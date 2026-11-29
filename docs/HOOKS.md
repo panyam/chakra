@@ -27,6 +27,15 @@ an event, so it has its own path to the surfaces. A server's sampling request
 (`sampling/createMessage`) uses that path too. The host asks the user through
 it, then the session's provider answers (`host/sampling.go`).
 
+Some behavior wraps a whole turn rather than hooking into one. Say a caller
+runs the same question three times and keeps the answer most runs agree on.
+None of the five points sees the other runs, so the caller loops around
+`Runner.RunTurn` itself. `Consensus` is that loop (`consensus.go`). It runs
+the turn several times, votes on the answers, and reports a split vote. The
+caller decides what a split means, such as asking a bigger model. In an eval,
+the loop goes in a ladder step's `eval.Driver`. analyst's vote step and its
+frontier step work this way (`examples/agents/analyst`, #356).
+
 A surface can also drive an extension's process directly, outside any turn.
 An extension that implements `ProcessController` lets the user resize a
 terminal process to fit a view and type into it (`App.ResizeProcess`,

@@ -5,6 +5,7 @@ go 1.26.11
 toolchain go1.27.4
 
 require (
+	github.com/mattn/go-sqlite3 v1.14.22
 	github.com/panyam/chakra v0.3.10
 	github.com/panyam/chakra/host v0.3.10
 	github.com/panyam/demokit v0.0.33

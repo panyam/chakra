@@ -8,6 +8,7 @@ package agents
 import (
 	"fmt"
 
+	"github.com/panyam/chakra/examples/agents/analyst"
 	"github.com/panyam/chakra/examples/agents/calc"
 	"github.com/panyam/chakra/examples/agents/codefix"
 	"github.com/panyam/chakra/examples/agents/codeq"
@@ -25,6 +26,7 @@ var All = []common.Agent{
 	support.Agent(),
 	copilot.Agent(),
 	research.Agent(),
+	analyst.Agent(),
 }
 
 // Find returns the agent called name.
