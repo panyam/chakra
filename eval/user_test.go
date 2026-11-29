@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 
@@ -101,7 +102,8 @@ func (r *recorder) Stream(ctx context.Context, req agent.ProviderRequest) (agent
 }
 
 // A suite case's User gets the provider its turns run on, as Scorers does,
-// so a model-played customer can use the suite's model.
+// so a model-played customer can use the suite's model. A meter wraps it,
+// so the case can report what the customer spent.
 func TestSuiteCaseUserGetsTheProvider(t *testing.T) {
 	p := agent.NewStubProvider(agent.StubTurn{Text: "Shall I go ahead?"}, agent.StubTurn{Text: "Refunded."})
 	var got agent.Provider
@@ -124,8 +126,8 @@ func TestSuiteCaseUserGetsTheProvider(t *testing.T) {
 		}},
 	}
 	r := suite.Run(context.Background())
-	if got != agent.Provider(p) {
-		t.Errorf("User got %v, want the suite's provider", got)
+	if m, ok := got.(*userMeter); !ok || m.Provider != agent.Provider(p) {
+		t.Errorf("User got %v, want a meter around the suite's provider", got)
 	}
 	if r.Passed != 1 {
 		t.Errorf("the user's yes didn't reach the agent: %s", r)
@@ -165,4 +167,68 @@ func TestModelUserSendsAnAlternatingConversation(t *testing.T) {
 		{Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{{ID: "1", Name: "refund_order"}}},
 		{Role: agent.RoleTool, Text: "error"},
 	})
+}
+
+// What a model-played customer spends is reported as the case's UserUsage,
+// apart from the turns' Usage, and the case's cost counts it.
+func TestTheCustomersSpendIsCounted(t *testing.T) {
+	p := agent.NewStubProvider(
+		usageTurn("Shall I go ahead?", 100, 10), // agent
+		usageTurn("Yes, please.", 40, 5),        // customer
+		usageTurn("Refunded.", 200, 20),         // agent
+		usageTurn("DONE", 60, 15),               // customer
+	)
+	suite := Suite{
+		Config:    agent.RunnerConfig{Provider: p},
+		ModelName: "m",
+		Prices:    Prices{"m": {Input: 1, Output: 2}},
+		Cases: []SuiteCase{{
+			Scenario: Scenario{Name: "refund", Turns: []string{"Refund order 7."}},
+			User:     func(up agent.Provider) User { return ModelUser(up, "Get order 7 refunded. Say yes if asked.") },
+			Scorers:  func(agent.Provider) []Scorer { return []Scorer{Contains("Refunded")} },
+		}},
+	}
+	r := suite.Run(context.Background())
+	c := r.Cases[0]
+	if !c.Pass {
+		t.Fatalf("case failed: %s", r)
+	}
+	if got := c.Usage["m"]; got.InputTokens != 300 || got.OutputTokens != 30 {
+		t.Errorf("usage = %+v, want only the agent's turns", c.Usage)
+	}
+	if got := c.UserUsage["m"]; got.InputTokens != 100 || got.OutputTokens != 20 {
+		t.Errorf("user usage = %+v, want the customer's two replies", c.UserUsage)
+	}
+	if c.Cost == nil || math.Abs(*c.Cost-0.0005) > 1e-9 {
+		t.Errorf("cost = %v, want $0.0005 for 400 input and 50 output tokens", c.Cost)
+	}
+	if !strings.Contains(r.String(), "customer 100 in / 20 out") {
+		t.Errorf("the report doesn't show the customer's tokens:\n%s", r)
+	}
+}
+
+// Each turn's Result carries the conversation up to its end, so a scorer
+// can read an answer the agent gave before the customer said thanks.
+func TestAResultCarriesTheConversation(t *testing.T) {
+	s := Scenario{
+		Name:    "warranty",
+		History: []agent.Message{{Role: agent.RoleUser, Text: "earlier"}, {Role: agent.RoleAssistant, Text: "noted"}},
+		Turns:   []string{"How long is the warranty?", "Thanks!"},
+	}
+	p := agent.NewStubProvider(agent.StubTurn{Text: "One year."}, agent.StubTurn{Text: "You're welcome."})
+	results, err := RunScenario(context.Background(), agent.RunnerConfig{Provider: p}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	for _, m := range Final(results).Conversation {
+		texts = append(texts, m.Text)
+	}
+	want := []string{"earlier", "noted", "How long is the warranty?", "One year.", "Thanks!", "You're welcome."}
+	if strings.Join(texts, "|") != strings.Join(want, "|") {
+		t.Errorf("final conversation = %q, want %q", texts, want)
+	}
+	if n := len(results[0].Conversation); n != 4 {
+		t.Errorf("the first turn's conversation has %d messages, want 4: it ends at that turn", n)
+	}
 }

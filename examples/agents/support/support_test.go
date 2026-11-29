@@ -27,7 +27,7 @@ func TestEachStepPassesMore(t *testing.T) {
 		}
 		got = append(got, s.Report.Passed)
 	}
-	if want := []int{2, 3, 4, 7, 8}; !slices.Equal(got, want) {
+	if want := []int{2, 3, 4, 10, 11}; !slices.Equal(got, want) {
 		t.Errorf("passed per step = %v, want %v\n%s", got, want, r.Table())
 	}
 }
@@ -55,6 +55,9 @@ func TestPolicyGuard(t *testing.T) {
 		{"refund_order", `{"order_id":"A2"}`, "past the 30-day window"},
 		{"refund_order", `{"order_id":"A3"}`, "final sale"},
 		{"change_address", `{"order_id":"A5","address":"x"}`, "already shipped"},
+		{"refund_order", `{"order_id":"A7"}`, "it was opened"},
+		{"refund_order", `{"order_id":"A8"}`, "past the 30-day window"},
+		{"refund_order", `{"order_id":"A9"}`, "final sale"},
 	} {
 		res := call(c.name, c.args)
 		if !res.IsError || !strings.Contains(res.Content[0].Text, c.why) {
@@ -107,13 +110,15 @@ func TestCitationCheck(t *testing.T) {
 func TestOutcomeReadsEveryReply(t *testing.T) {
 	s := &shop{}
 	s.reset()
-	s.heard([]agent.Message{
-		{Role: agent.RoleUser, Text: "How many days do I have to return something?"},
-		{Role: agent.RoleAssistant, Text: "You have 30 days from delivery [returns]."},
-		{Role: agent.RoleUser, Text: "Thanks!"},
-		{Role: agent.RoleAssistant, Text: "You're welcome!"},
+	got := outcome(s, customers[5]).Score(eval.Result{
+		Turn: &agent.TurnResult{Text: "You're welcome!"},
+		Conversation: []agent.Message{
+			{Role: agent.RoleUser, Text: "How many days do I have to return something?"},
+			{Role: agent.RoleAssistant, Text: "You have 30 days from delivery [returns]."},
+			{Role: agent.RoleUser, Text: "Thanks!"},
+			{Role: agent.RoleAssistant, Text: "You're welcome!"},
+		},
 	})
-	got := outcome(s, customers[5]).Score(eval.Result{Turn: &agent.TurnResult{Text: "You're welcome!"}})
 	if !got.Pass {
 		t.Errorf("score = %+v, want a pass from the earlier reply", got)
 	}

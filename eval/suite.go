@@ -95,7 +95,9 @@ func (sc SuiteCase) Prepare(ctx context.Context, cfg agent.RunnerConfig) (agent.
 		}
 	}
 	if sc.User != nil {
-		scenario.User = sc.User(cfg.Provider)
+		m := &userMeter{Provider: cfg.Provider}
+		scenario.User = sc.User(m)
+		st.user = m.spent
 	}
 	return cfg, scenario, st, nil
 }
@@ -125,6 +127,10 @@ type Setup struct {
 	// are such calls, and so is a turn-end hook that asks a model. The
 	// suite adds it to CaseReport.Usage, so the case's cost counts it.
 	Spent func() map[string]agent.Usage
+
+	// user reports what the case's User spent through the provider Prepare
+	// handed it.
+	user func() map[string]agent.Usage
 }
 
 // Prices maps a model name to its connection.Price, the same price a
@@ -249,12 +255,20 @@ type CaseReport struct {
 	// SetupUsage is what SuiteCase.Setup reported spending, by model name.
 	SetupUsage map[string]agent.Usage `json:"setupUsage,omitempty"`
 
+	// UserUsage is what the case's simulated customer spent, by model name:
+	// every call the User made through the provider SuiteCase.User was
+	// handed. ModelUser makes all its calls there. Cost counts it, since
+	// the customer runs on the suite's model, and its tokens are billed
+	// with the agent's.
+	UserUsage map[string]agent.Usage `json:"userUsage,omitempty"`
+
 	// Elapsed is the wall time of the turns, and SetupElapsed the wall time
 	// of SuiteCase.Setup. Neither includes scoring.
 	Elapsed      time.Duration `json:"elapsed,omitempty"`
 	SetupElapsed time.Duration `json:"setupElapsed,omitempty"`
 
-	// Cost is Usage plus SetupUsage priced by Suite.Prices, in dollars. It
+	// Cost is Usage, SetupUsage and UserUsage priced by Suite.Prices, in
+	// dollars. It
 	// is nil when the suite has no prices or a model that spent tokens has
 	// none.
 	Cost *float64 `json:"cost,omitempty"`
@@ -381,6 +395,9 @@ func (s Suite) runOnce(ctx context.Context, run int, report *SuiteReport) {
 		if st.Spent != nil {
 			cr.Usage = s.addUsage(cr.Usage, st.Spent())
 		}
+		if st.user != nil {
+			cr.UserUsage = s.addUsage(nil, st.user())
+		}
 		if err != nil {
 			fail("%v", err)
 			continue
@@ -451,7 +468,7 @@ func (s Suite) addUsage(into, from map[string]agent.Usage) map[string]agent.Usag
 
 // price sets cr.Cost from the suite's prices.
 func (s Suite) price(cr *CaseReport) {
-	if cost, ok := s.Prices.Cost(cr.Usage, cr.SetupUsage); ok {
+	if cost, ok := s.Prices.Cost(cr.Usage, cr.SetupUsage, cr.UserUsage); ok {
 		cr.Cost = &cost
 	}
 }
@@ -528,7 +545,7 @@ func (r SuiteReport) String() string {
 // spendLine renders a case's tokens, time and cost on one line, or "" when
 // the case reported none.
 func spendLine(c CaseReport) string {
-	if len(c.Usage) == 0 && len(c.SetupUsage) == 0 {
+	if len(c.Usage) == 0 && len(c.SetupUsage) == 0 && len(c.UserUsage) == 0 {
 		return ""
 	}
 	total := func(u map[string]agent.Usage) (in, out int) {
@@ -545,6 +562,10 @@ func spendLine(c CaseReport) string {
 	}
 	in, out := total(c.Usage)
 	parts = append(parts, fmt.Sprintf("turns %d in / %d out (%s)", in, out, c.Elapsed.Round(time.Millisecond)))
+	if len(c.UserUsage) > 0 {
+		in, out := total(c.UserUsage)
+		parts = append(parts, fmt.Sprintf("customer %d in / %d out", in, out))
+	}
 	if c.Cost != nil {
 		parts = append(parts, fmt.Sprintf("$%.4f", *c.Cost))
 	}

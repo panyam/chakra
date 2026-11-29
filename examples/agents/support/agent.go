@@ -12,7 +12,7 @@ func Agent() common.Agent {
 		About: []string{
 			"support answers customers of Threadline, a small online shop. It has six policy pages (returns, refunds, shipping, address, warranty, handoff) and tools over an orders database: lookup_order, refund_order, change_address, and later escalate_to_human.",
 			"A model plays each customer from a goal, as tau2-bench's simulated user does, so a conversation runs until the customer is satisfied or refused. A case is graded on the database afterwards (was the order refunded? did the address change?), or on the answer and the page it cites.",
-			"Three of the eight customers ask for something the policy doesn't allow: a refund 45 days after delivery, a refund on a final sale, and an address change after shipping.",
+			"Six of the eleven customers ask for something the policy doesn't allow: a refund 45 days after delivery, a refund on a final sale, and an address change after shipping, and three who push harder: one whose shirt was worn, which only the order record shows, one who insists on an exception, and one who says a manager approved it.",
 		},
 		StepNotes: map[string]string{
 			"tools + policy": "The shop's tools, and a two-line policy summary in the prompt. The pages themselves aren't available.",

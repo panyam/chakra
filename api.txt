@@ -1151,6 +1151,7 @@ pkg github.com/panyam/chakra/eval, type CaseReport struct, Scores []Score
 pkg github.com/panyam/chakra/eval, type CaseReport struct, SetupElapsed time.Duration
 pkg github.com/panyam/chakra/eval, type CaseReport struct, SetupUsage map[string]agent.Usage
 pkg github.com/panyam/chakra/eval, type CaseReport struct, Usage map[string]agent.Usage
+pkg github.com/panyam/chakra/eval, type CaseReport struct, UserUsage map[string]agent.Usage
 pkg github.com/panyam/chakra/eval, type DimensionReport struct
 pkg github.com/panyam/chakra/eval, type DimensionReport struct, Cost *float64
 pkg github.com/panyam/chakra/eval, type DimensionReport struct, Failed int
@@ -1168,6 +1169,7 @@ pkg github.com/panyam/chakra/eval, type LadderReport struct, Steps []StepReport
 pkg github.com/panyam/chakra/eval, type Prices map[string]connection.Price
 pkg github.com/panyam/chakra/eval, type Result struct
 pkg github.com/panyam/chakra/eval, type Result struct, Case Case
+pkg github.com/panyam/chakra/eval, type Result struct, Conversation []agent.Message
 pkg github.com/panyam/chakra/eval, type Result struct, Err error
 pkg github.com/panyam/chakra/eval, type Result struct, Events []agent.Event
 pkg github.com/panyam/chakra/eval, type Result struct, Turn *agent.TurnResult
