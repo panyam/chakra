@@ -16,6 +16,7 @@ pkg github.com/panyam/chakra/ext/exec, func Unconfined() Sandbox
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) ApprovalClassifiers() []host.ApprovalClassifier
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) ApprovalRenderers() []host.ApprovalRenderer
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Close() error
+pkg github.com/panyam/chakra/ext/exec, method (*Extension) Middleware() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Name() string
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) PromptSections() []host.PromptSection
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) ResizeProcess(string, int, int) error
@@ -25,6 +26,7 @@ pkg github.com/panyam/chakra/ext/exec, method (*Extension) SetProcessOutput(func
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Tools() (agent.ToolSource, error)
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) WriteProcess(string, string) error
 pkg github.com/panyam/chakra/ext/exec, method (*Source) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
+pkg github.com/panyam/chakra/ext/exec, method (*Source) CheckAfterWrite() agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/exec, method (*Source) Close() error
 pkg github.com/panyam/chakra/ext/exec, method (*Source) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra/ext/exec, method (PrefixRule) String() string
@@ -32,6 +34,12 @@ pkg github.com/panyam/chakra/ext/exec, type ArgPolicy struct
 pkg github.com/panyam/chakra/ext/exec, type ArgPolicy struct, Match string
 pkg github.com/panyam/chakra/ext/exec, type ArgPolicy struct, Max int
 pkg github.com/panyam/chakra/ext/exec, type ArgPolicy struct, Paths bool
+pkg github.com/panyam/chakra/ext/exec, type CheckSpec struct
+pkg github.com/panyam/chakra/ext/exec, type CheckSpec struct, Argv []string
+pkg github.com/panyam/chakra/ext/exec, type CheckSpec struct, Dir string
+pkg github.com/panyam/chakra/ext/exec, type CheckSpec struct, Extensions []string
+pkg github.com/panyam/chakra/ext/exec, type CheckSpec struct, Name string
+pkg github.com/panyam/chakra/ext/exec, type CheckSpec struct, Timeout time.Duration
 pkg github.com/panyam/chakra/ext/exec, type CommandSpec struct
 pkg github.com/panyam/chakra/ext/exec, type CommandSpec struct, AllowNetwork bool
 pkg github.com/panyam/chakra/ext/exec, type CommandSpec struct, Args *ArgPolicy
@@ -43,6 +51,7 @@ pkg github.com/panyam/chakra/ext/exec, type CommandSpec struct, ReadOnly bool
 pkg github.com/panyam/chakra/ext/exec, type CommandSpec struct, Reversible bool
 pkg github.com/panyam/chakra/ext/exec, type CommandSpec struct, Timeout time.Duration
 pkg github.com/panyam/chakra/ext/exec, type Config struct
+pkg github.com/panyam/chakra/ext/exec, type Config struct, Checks []CheckSpec
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Commands []CommandSpec
 pkg github.com/panyam/chakra/ext/exec, type Config struct, DenyRead []string
 pkg github.com/panyam/chakra/ext/exec, type Config struct, InlineOutput int
@@ -53,6 +62,7 @@ pkg github.com/panyam/chakra/ext/exec, type Config struct, Sandbox Sandbox
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Shell *ShellConfig
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Timeout time.Duration
 pkg github.com/panyam/chakra/ext/exec, type Config struct, WritePaths []string
+pkg github.com/panyam/chakra/ext/exec, type Config struct, Writes []WriteSpec
 pkg github.com/panyam/chakra/ext/exec, type Decision string
 pkg github.com/panyam/chakra/ext/exec, type Extension struct
 pkg github.com/panyam/chakra/ext/exec, type Extension struct, embedded host.BaseExtension
@@ -89,5 +99,8 @@ pkg github.com/panyam/chakra/ext/exec, type ShellConfig struct, Processes *Proce
 pkg github.com/panyam/chakra/ext/exec, type ShellConfig struct, Rules []PrefixRule
 pkg github.com/panyam/chakra/ext/exec, type ShellConfig struct, Timeout time.Duration
 pkg github.com/panyam/chakra/ext/exec, type Source struct
+pkg github.com/panyam/chakra/ext/exec, type WriteSpec struct
+pkg github.com/panyam/chakra/ext/exec, type WriteSpec struct, Paths func(map[string]any) []string
+pkg github.com/panyam/chakra/ext/exec, type WriteSpec struct, Tool string
 pkg github.com/panyam/chakra/ext/exec, var DefaultDenyRead
 pkg github.com/panyam/chakra/ext/exec, var DefaultWritePaths

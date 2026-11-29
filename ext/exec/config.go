@@ -54,6 +54,14 @@ type Config struct {
 	// isn't a degenerate case worth supporting.
 	Commands []CommandSpec
 
+	// Checks run after a file write, and their output joins the write's
+	// result. See CheckSpec. A config with Checks and no Commands is valid,
+	// and offers no tools.
+	Checks []CheckSpec
+
+	// Writes names the tools whose calls trigger Checks. Checks needs it.
+	Writes []WriteSpec
+
 	// Shell turns on the general command tool, "shell", governed by prefix
 	// rules instead of an allowlist. Nil leaves it off. See ShellConfig.
 	Shell *ShellConfig
