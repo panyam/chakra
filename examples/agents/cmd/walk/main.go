@@ -25,6 +25,7 @@ func main() {
 	name := flag.String("agent", "", "the agent to walk")
 	live := flag.String("live", "", "run on this connection from -profile, rather than the scripted model")
 	profile := flag.String("profile", "", "the agentchat config holding -live's connection")
+	frontier := flag.String("frontier", "", "hand a step's escalations to this connection from -profile, such as analyst's frontier step")
 	flag.CommandLine.Parse(demokit.FilterArgs(os.Args[1:]))
 
 	a, err := agents.Find(*name)
@@ -38,6 +39,14 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+	}
+	if *frontier != "" {
+		f, err := common.Live(*profile, *frontier)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		m.Frontier = &f
 	}
 	d, stop, err := common.Walk(context.Background(), a, m)
 	if err != nil {

@@ -37,6 +37,10 @@ type Agent struct {
 	Instructions string
 	// Scripted is the stand-in model CI runs the ladder on.
 	Scripted func() agent.Provider
+	// ScriptedFrontier is the stand-in for the frontier model on a scripted
+	// run, for a ladder with a step that reads FrontierOf. Nil means the
+	// scripted run has no frontier model.
+	ScriptedFrontier func() agent.Provider
 	// MaxSteps caps each turn. Zero means 8.
 	MaxSteps int
 	// Chat sets the agent up for agentchat, as its last step, for its make
@@ -105,6 +109,42 @@ type Model struct {
 	// Live is true for a model built from a connection, whose answers can
 	// vary between runs, and false for a scripted stand-in.
 	Live bool
+	// Frontier, when set, is a bigger model that a ladder step may hand a
+	// case to, such as analyst's step that asks it only when drafts
+	// disagree. The step reads it with FrontierOf. Its usage counts under
+	// its own Name, at its own Prices. make FRONTIER=<connection> sets it.
+	Frontier *Model
+}
+
+type frontierKey struct{}
+
+// FrontierOf returns the frontier model that Climb or Walk put in ctx, and
+// false when the run has none.
+func FrontierOf(ctx context.Context) (Model, bool) {
+	m, ok := ctx.Value(frontierKey{}).(*Model)
+	if !ok || m == nil {
+		return Model{}, false
+	}
+	return *m, true
+}
+
+// withFrontier puts m's frontier model in ctx for a's ladder, and returns
+// m with the frontier's prices added to its own. A scripted run with no
+// frontier gets a's ScriptedFrontier, when a has one.
+func withFrontier(ctx context.Context, a Agent, m Model) (context.Context, Model) {
+	if m.Frontier == nil && !m.Live && a.ScriptedFrontier != nil {
+		m.Frontier = &Model{Provider: a.ScriptedFrontier(), Name: "scripted-frontier"}
+	}
+	if m.Frontier == nil {
+		return ctx, m
+	}
+	if m.Prices != nil || m.Frontier.Prices != nil {
+		prices := eval.Prices{}
+		maps.Copy(prices, m.Prices)
+		maps.Copy(prices, m.Frontier.Prices)
+		m.Prices = prices
+	}
+	return context.WithValue(ctx, frontierKey{}, m.Frontier), m
 }
 
 // Climb runs a's ladder on m. It fails only when the ladder can't start.
@@ -112,6 +152,7 @@ type Model struct {
 // and each case as it finishes: PASS or FAIL, time, cost when priced, the
 // question, and why a failed case failed.
 func Climb(ctx context.Context, a Agent, m Model, progress io.Writer) (eval.LadderReport, error) {
+	ctx, m = withFrontier(ctx, a, m)
 	l, stop, err := a.Ladder(ctx)
 	if err != nil {
 		return eval.LadderReport{}, err

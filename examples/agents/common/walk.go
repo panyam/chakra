@@ -36,6 +36,7 @@ type Walker struct {
 // tool server is running by the time it returns, and stop releases it.
 // Run the demo with demokit's Execute, or harness.Run for its modes.
 func Walk(ctx context.Context, a Agent, m Model) (d *demokit.Demo, stop func(), err error) {
+	ctx, m = withFrontier(ctx, a, m)
 	l, stop, err := a.Ladder(ctx)
 	if err != nil {
 		return nil, nil, err
