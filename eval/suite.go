@@ -258,7 +258,8 @@ type CaseReport struct {
 	// UserUsage is what the case's simulated customer spent, by model name:
 	// every call the User made through the provider SuiteCase.User was
 	// handed. ModelUser makes all its calls there. Cost counts it, since
-	// the customer runs on the suite's model and a live run pays for it.
+	// the customer runs on the suite's model, and its tokens are billed
+	// with the agent's.
 	UserUsage map[string]agent.Usage `json:"userUsage,omitempty"`
 
 	// Elapsed is the wall time of the turns, and SetupElapsed the wall time
