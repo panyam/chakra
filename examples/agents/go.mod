@@ -6,8 +6,8 @@ toolchain go1.27.4
 
 require (
 	github.com/mattn/go-sqlite3 v1.14.22
-	github.com/panyam/chakra v0.3.10
-	github.com/panyam/chakra/host v0.3.10
+	github.com/panyam/chakra v0.4.0
+	github.com/panyam/chakra/host v0.4.0
 	github.com/panyam/demokit v0.0.33
 	github.com/panyam/mcpkit v0.8.23
 )
@@ -62,8 +62,8 @@ require (
 	github.com/muesli/ansi v0.0.0-20230316100256-276c6243b2f6 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/muesli/termenv v0.16.0 // indirect
-	github.com/panyam/chakra/ext/exec v0.3.10
-	github.com/panyam/chakra/ext/files v0.3.10
+	github.com/panyam/chakra/ext/exec v0.4.0
+	github.com/panyam/chakra/ext/files v0.4.0
 	github.com/panyam/demokit/notebook v0.0.33 // indirect
 	github.com/panyam/gocurrent v0.1.4 // indirect
 	github.com/panyam/goutils v0.1.13 // indirect

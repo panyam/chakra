@@ -5,6 +5,25 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.4.0] - 2026-11-29
+
+Full notes in [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
+
+### Removed
+- `eval.Price`. `eval.Prices` maps a model name to a `connection.Price` (`Input`, `CachedInput`, `Output`), and `connection.Price.Cost` prices every row, so cached input is counted (PR 382).
+
+### Added
+- `ProviderRequest.Effort` and `GenerationParams.Effort` set thinking per call, and `Capabilities.Effort` lists the levels a provider sends (PR 404).
+- Gemini 3 thought signatures go back with their tool calls, and `OpenAIConfig.ThoughtSignatures` and `LateSystemAsUser` are set for gemini connections (PRs 381, 396).
+- `host.App.Settle` and `EventInjectionPolicy.DrainCritical` (PRs 382, 396).
+- `ext/exec`'s `CheckSpec` runs operator checks after a write and reports only the lines it added (PR 412).
+- `eval`'s `Suite.Repeats`, `StepReport.Resolved`, `Setup.Spent`, `Result.Conversation`, `CaseReport.UserUsage`, `Driver`, and `longmemeval.DatasetAdapter.Judge` (PRs 382, 396, 399, 406, 407, 414).
+- The copilot, research, memory and analyst agents, and harder codeq, codefix and support evals (PRs 382, 384, 396, 401, 406, 407, 409, 412, 414).
+
+### Fixed
+- Gemini's parallel streamed tool calls stay apart (PR 381).
+- A critical event reaches a trigger's turn while it runs, and `Close` stops trigger turns before closing extensions (PR 402).
+
 ## [v0.3.10] - 2026-11-25
 
 Full notes in [docs/releases/v0.3.10.md](docs/releases/v0.3.10.md).
