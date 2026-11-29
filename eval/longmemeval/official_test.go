@@ -2,8 +2,8 @@ package longmemeval
 
 import (
 	"bufio"
-	"errors"
 	"context"
+	"errors"
 	"os"
 	"regexp"
 	"strconv"
