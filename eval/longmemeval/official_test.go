@@ -2,6 +2,7 @@ package longmemeval
 
 import (
 	"bufio"
+	"errors"
 	"context"
 	"os"
 	"regexp"
@@ -104,8 +105,8 @@ func TestOfficialScorerAsksLikeUpstream(t *testing.T) {
 		if len(req.Messages) != 1 || req.Messages[0].Role != agent.RoleUser || req.Messages[0].Text != want {
 			t.Errorf("judge request messages = %+v, want the one prompt as a user message", req.Messages)
 		}
-		if req.Instructions != "" || req.Temperature == nil || *req.Temperature != 0 || req.MaxTokens != 10 {
-			t.Errorf("judge request = instructions %q, temperature %v, max tokens %d; want none, 0, 10",
+		if req.Instructions != "" || req.Temperature == nil || *req.Temperature != 0 || req.MaxTokens != 16 {
+			t.Errorf("judge request = instructions %q, temperature %v, max tokens %d; want none, 0, 16",
 				req.Instructions, req.Temperature, req.MaxTokens)
 		}
 	}
@@ -154,5 +155,38 @@ func TestArmReplacesTheHaystack(t *testing.T) {
 	}
 	if len(seen) != len(cases) {
 		t.Errorf("arm ran %d times for %d cases", len(seen), len(cases))
+	}
+}
+
+func TestJudgeGradesTheOfficialPromptsInAnyBuild(t *testing.T) {
+	judge := agent.NewStubProvider(agent.StubTurn{Text: "yes"}, agent.StubTurn{Text: "yes"}, agent.StubTurn{Text: "yes"})
+	suite := agent.NewStubProvider()
+	cases, err := DatasetAdapter{Path: samplePath, OfficialJudge: true, Judge: judge}.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		scorers := c.Scorers(suite)
+		if len(scorers) != 1 {
+			t.Fatalf("%s: %d scorers, want 1", c.Scenario.Name, len(scorers))
+		}
+		if score := scorers[0].Score(eval.Result{Turn: &agent.TurnResult{Text: "an answer"}}); score.Name != "Official" || !score.Pass {
+			t.Errorf("%s: score = %+v, want the judge's yes", c.Scenario.Name, score)
+		}
+	}
+	if got := len(judge.Requests()); got != len(cases) {
+		t.Errorf("judge graded %d answers, want %d", got, len(cases))
+	}
+	if got := len(suite.Requests()); got != 0 {
+		t.Errorf("the suite's provider graded %d answers, want 0", got)
+	}
+}
+
+func TestAJudgeErrorReadsAsUngradeable(t *testing.T) {
+	inst := Instance{QuestionID: "q1", QuestionType: "multi-session", Question: "?", Answer: "a"}
+	judge := agent.NewStubProvider(agent.StubTurn{Err: errors.New("max_output_tokens below minimum")})
+	score := officialScorer(judge, inst).Score(eval.Result{Turn: &agent.TurnResult{Text: "a"}})
+	if score.Pass || !strings.HasPrefix(score.Detail, "Ungradeable: judge model error: ") {
+		t.Errorf("score = %+v, want a failure whose detail says the judge couldn't grade", score)
 	}
 }

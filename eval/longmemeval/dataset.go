@@ -173,6 +173,16 @@ type DatasetAdapter struct {
 	// beside published ones. Like the rubric, it needs the eval_llm tag and
 	// a live provider, and without them each case fails as Ungradeable.
 	OfficialJudge bool
+
+	// Judge is the model that grades the answers. Nil grades with the model
+	// under test, the suite's provider. Upstream grades every run with
+	// gpt-4o-2024-08-06, so a score compares with published ones only under
+	// that judge.
+	//
+	// Setting Judge with OfficialJudge grades in every build, since the
+	// caller chose the model that grades. The rubric still needs the
+	// eval_llm tag, and grades with Judge under it.
+	Judge agent.Provider
 }
 
 // Name identifies the suite in reports and skip messages.
@@ -309,12 +319,19 @@ func (a DatasetAdapter) caseFor(inst Instance) eval.SuiteCase {
 		sc.Setup = func(ctx context.Context) (eval.Setup, error) { return arm(ctx, inst) }
 	}
 
+	if a.OfficialJudge && a.Judge != nil {
+		sc.Scorers = func(agent.Provider) []eval.Scorer { return []eval.Scorer{officialScorer(a.Judge, inst)} }
+		return sc
+	}
 	if a.OfficialJudge {
 		sc.Scorers = func(p agent.Provider) []eval.Scorer { return appendOfficial(nil, p, inst) }
 		return sc
 	}
 	rubric := rubricFor(inst)
 	sc.Scorers = func(p agent.Provider) []eval.Scorer {
+		if a.Judge != nil {
+			p = a.Judge
+		}
 		// No deterministic scorer here. The expected answers are free-form
 		// prose, so a substring check would fail correct paraphrases and
 		// pass answers that merely quote the question. The rubric does the

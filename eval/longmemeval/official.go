@@ -53,8 +53,9 @@ func officialPrompt(inst Instance, response string) (string, error) {
 
 // officialScorer grades a response the way evaluate_qa.py does. It sends the
 // prompt as one user message with no system prompt, at temperature 0 and at
-// most 10 tokens, and passes when "yes" appears anywhere in the lowercased
-// reply. Unlike eval.Judge, the judge sees only the final answer and never
+// most 16 tokens, and passes when "yes" appears anywhere in the lowercased
+// reply. Upstream asks for 10, but OpenAI's Responses API refuses a cap
+// below 16 (#343), and 16 still holds a yes or a no. Unlike eval.Judge, the judge sees only the final answer and never
 // the transcript, so the tool calls that led to it can't sway the grade.
 //
 // It is built in every build so CI can test it against a stub. Only the
@@ -75,10 +76,13 @@ func officialScorer(p agent.Provider, inst Instance) eval.Scorer {
 		resp, err := p.Generate(context.Background(), agent.ProviderRequest{
 			Messages:    []agent.Message{{Role: agent.RoleUser, Text: prompt}},
 			Temperature: &zero,
-			MaxTokens:   10,
+			MaxTokens:   16,
 		})
 		if err != nil {
-			return fail("judge model error: " + err.Error())
+			// A broken judge still fails the case, as eval.Ungradeable does,
+			// but the detail says the grade is missing, not that the answer
+			// was wrong.
+			return fail("Ungradeable: judge model error: " + err.Error())
 		}
 		if resp == nil {
 			return fail("judge returned no reply")
