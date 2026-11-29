@@ -1276,6 +1276,7 @@ pkg github.com/panyam/chakra/eval/longmemeval, method (SmokeAdapter) Name() stri
 pkg github.com/panyam/chakra/eval/longmemeval, type Category string
 pkg github.com/panyam/chakra/eval/longmemeval, type DatasetAdapter struct
 pkg github.com/panyam/chakra/eval/longmemeval, type DatasetAdapter struct, Arm func(context.Context, Instance) (eval.Setup, error)
+pkg github.com/panyam/chakra/eval/longmemeval, type DatasetAdapter struct, Judge agent.Provider
 pkg github.com/panyam/chakra/eval/longmemeval, type DatasetAdapter struct, Limit int
 pkg github.com/panyam/chakra/eval/longmemeval, type DatasetAdapter struct, LongContext bool
 pkg github.com/panyam/chakra/eval/longmemeval, type DatasetAdapter struct, NewStore func() (agent.MemoryStore, error)
