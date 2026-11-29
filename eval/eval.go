@@ -78,6 +78,13 @@ type Result struct {
 	// Events is every event the Runner emitted, in order.
 	Events []agent.Event
 
+	// Conversation is every message up to the end of this turn: the
+	// scenario's History, each earlier turn, and this one, tool calls and
+	// results included. RunScenario sets it. A scorer reads it to grade a
+	// whole conversation. A simulated customer often says thanks after an
+	// answer, and then the last turn's text is only "You're welcome".
+	Conversation []agent.Message
+
 	// Err is the run error: ctx cancellation, provider failure, or the step
 	// cap (wrapping agent.ErrMaxSteps). Tool failures do not appear here.
 	// The Runner feeds those back to the model, so they show up as

@@ -3,6 +3,7 @@ package eval
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/panyam/chakra"
 )
@@ -79,7 +80,9 @@ type Scenario struct {
 
 // User picks the next message in a conversation with the agent, or reports
 // done. conversation is everything so far, the agent's latest reply last.
-// What a User spends isn't counted in the case's usage, as a Judge's isn't.
+// What a User spends isn't counted in the case's Usage. In a Suite,
+// CaseReport.UserUsage reports what it spends through the provider
+// SuiteCase.User is handed.
 type User func(ctx context.Context, conversation []agent.Message) (next string, done bool, err error)
 
 // Driver runs one scenario on cfg and returns one Result per turn, the
@@ -157,10 +160,10 @@ func RunScenario(ctx context.Context, cfg agent.RunnerConfig, s Scenario) ([]Res
 		// Each turn is named "<scenario>#<n>" so a per-turn Result is
 		// traceable back to its position in the scenario.
 		c := Case{Name: fmt.Sprintf("%s#%d", s.Name, len(results)+1), Input: input}
-		results = append(results, Result{Case: c, Turn: turn, Events: events, Err: runErr})
 		if turn != nil {
 			history = append(history, turn.Messages...)
 		}
+		results = append(results, Result{Case: c, Turn: turn, Events: events, Err: runErr, Conversation: slices.Clone(history)})
 	}
 	for _, input := range s.Turns {
 		run(input)
