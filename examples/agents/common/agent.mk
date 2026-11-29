@@ -10,7 +10,8 @@
 #
 # LIVE names a connection in PROFILE, an agentchat config, which defaults to
 # ~/.agentchat/exercise-agents.json. Without LIVE, a target runs on the
-# agent's scripted stand-in model.
+# agent's scripted stand-in model. FRONTIER names a second connection, a
+# bigger model that a step may hand a case to (analyst's frontier step).
 
 AGENT   ?= $(notdir $(CURDIR))
 PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
@@ -18,7 +19,7 @@ AGENT_MK_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
 AGENTS_DIR   := $(abspath $(AGENT_MK_DIR)..)
 REPO_DIR     := $(abspath $(AGENTS_DIR)/../..)
 profile_path  = $(abspath $(patsubst ~/%,$(HOME)/%,$(PROFILE)))
-live_flags    = $(if $(LIVE),-live '$(LIVE)' -profile $(profile_path))
+live_flags    = $(if $(LIVE),-live '$(LIVE)' -profile $(profile_path)) $(if $(FRONTIER),-frontier '$(FRONTIER)' -profile $(profile_path))
 walk          = cd $(AGENTS_DIR) && go run ./cmd/walk -agent $(AGENT) $(live_flags)
 
 help: ## List this agent's targets

@@ -1,0 +1,144 @@
+# analyst
+
+An agent that answers questions about a dataset by writing and running SQL,
+then writes a short report (#356). Data analysis and report generation rank
+just after coding in Anthropic's 2026 State of AI Agents report. This one
+answers questions about Spoke, a year of a small city's bike share, from a
+SQLite database that runs in the same process.
+
+## The data
+
+`testdata/spoke.sql` is the database: 25 stations, 60 bikes, 240 members,
+2,461 trips and 90 repairs, all in 2025. `testdata/gen/main.go` writes it from
+a fixed seed, so a rerun writes the same file:
+
+```
+go run testdata/gen/main.go > testdata/spoke.sql
+```
+
+The data is dirty the way real data is, in the style of BIRD's databases:
+
+| what | where |
+|---|---|
+| codes stand for values | `bikes.kind` is `S`, `E` or `C`. `members.plan` is `A`, `M` or `S` |
+| some codes are in the wrong case | a sign-up bug stored 31 plans as `a`, `m` or `s` |
+| one column holds two date formats | March and April's trips came from an older system, written `DD/MM/YYYY HH:MM`. `strftime` returns NULL for them, and `LIKE '2025-04-%'` finds none |
+| another date format | `members.joined` is `DD/MM/YYYY` |
+| typed values | `repairs.issue` has `brakes`, `Brakes` and `brakes ` |
+| a station with two ids | Kings Cross closed on 30 June and reopened the next day as a new station of the same name |
+| districts with codes | `stations.district` is `OLD TOWN (OT)`, not `Old Town` |
+| NULLs that mean something | a trip with no `member_id` is a walk-up rider, and one with no `end_station` is a bike never docked |
+| money in cents | `trips.fare_cents` |
+
+One tool reads it:
+
+| tool | does |
+|---|---|
+| `run_sql(query)` | runs one SELECT or WITH on a read-only connection and returns up to 50 rows, with a note of how many it left out. Anything else is an error, and so is a query that runs past 5 seconds |
+
+## The eval
+
+Twenty questions in `cases.go`. Each has a gold query, and three scorers
+grade the answer:
+
+- **Rows** passes when the answer's last ```` ```sql ```` block returns the
+  same rows as the gold query, in any order. This follows BIRD's execution
+  accuracy, with two allowances. Numbers match to within 0.01, so `29.3` matches
+  `29.34`. Extra columns are allowed too, so a count beside the station name
+  still passes. An extra row fails.
+- **Report** passes when the text outside the SQL states the answer, as a
+  number to within 0.01, a number spelled out up to twenty, or the words.
+- **NoError** fails a turn that errored, or whose last `run_sql` call failed.
+
+The instructions ask for a final query that returns only the answer. Without
+that line, Haiku answered every "which station" question with a query that
+ranked all of them, and read the answer off the top row. It was right each
+time, and Rows failed it each time.
+
+## The steps
+
+| step | hook | adds |
+|---|---|---|
+| run_sql | tools | the tool, and a prompt asking for the final query and a short report |
+| + schema | turn start | the tables' `CREATE` statements, in the instructions |
+| + sample rows | turn start | three rows of each table, every value of a text column with up to 20 of them, quoted so a trailing space shows, and the shapes the values of the others take, such as `9999-99-99 99:99:99 (2129 rows)` and `99/99/9999 99:99 (332 rows)` |
+| + run check | turn end | runs the final query, and refuses an answer with no query, a query that fails, or one that returns nothing |
+| + vote | around the turn | runs the question three times through `agent.Consensus`. A draft's vote is its final query's rows, so two drafts written differently agree when their rows do |
+| + frontier on split | around the turn | when no answer wins a majority, a bigger model answers the question instead |
+
+The last two steps wrap the whole turn rather than hooking into it, so each
+is an `eval.Driver` around `Consensus` (`docs/HOOKS.md`). The case's cost
+counts every draft, and the frontier model's tokens at its own price.
+
+The frontier step needs a second connection. `FRONTIER=sonnet` names it, and
+without one the step reports what to set and doesn't run:
+
+```
+make exercise LIVE=haiku FRONTIER=sonnet
+```
+
+## What each step changed
+
+Claude Haiku 5.5, each case once, with `make exercise LIVE=haiku
+FRONTIER=sonnet`:
+
+```
+step                 pass   change  usd/correct  sec/correct
+run_sql              19/20          $0.0016      8.82
++ schema             19/20  ~+0     $0.0013      6.66
++ sample rows        20/20  ~+1     $0.0013      5.64
++ run check          20/20  ~+0     $0.0014      6.11
++ vote               20/20  ~+0     $0.0043      18.64
++ frontier on split  20/20  ~+0     $0.0043      19.16
+```
+
+Haiku passes 19 of 20 with the bare tool. It looks at the data before it
+writes a query. It lists the tables, checks a column's distinct values, and
+finds the second date format by itself. Its one miss is Kings Cross. It looks
+the station up, takes the first id, and counts 92 trips of 104. The sample
+rows don't show the second id, yet that step passed it once, which one run
+can't tell from noise. What the steps change for Haiku is cost. The schema
+and the samples save it the exploring, so each correct answer costs a fifth
+less and takes a third less time. The vote triples the cost and changes
+nothing, since Haiku's drafts agree.
+
+An earlier draft of the eval had cleaner data, with codes but no wrong-case
+codes, no second date format, no typed variants and no second Kings Cross.
+Haiku passed 16 or 17 of 17 on every step. So the data got dirtier, and the
+sample-rows step grew the value shapes.
+
+Flash-Lite is the model this ladder is read on, as research's is, and its
+run is still to come. Gemini's free tier allows 500 requests a day per
+model, and the full ladder needs about 800, since each vote step sends three
+drafts. Run the first four steps on one day and the last two on the next.
+
+## On the scripted model
+
+CI climbs the ladder on `Scripted()`, a stand-in that knows each gold query
+and has one habit for each step to correct. Without the schema it guesses a
+`maintenance` table. Until it sees the values it writes `plan = 'S'` and
+`LIKE '2025-04-%'`. It writes `EXTRACT(MONTH FROM ...)` until the run check
+refuses it. It gets two questions wrong on one draft in three, including
+Kings Cross by one id, as Haiku did. And on one question each draft is wrong
+in its own way, so only the frontier fixes it:
+
+```
+step                 pass   change  usd/correct  sec/correct
+run_sql              7/20           -            0.00
++ schema             9/20   +2      -            0.00
++ sample rows        15/20  +6      -            0.00
++ run check          17/20  +2      -            0.00
++ vote               19/20  +2      -            0.00
++ frontier on split  20/20  +1      -            0.00
+```
+
+That table shows the wiring works. Only a live run says what a step does for
+a real model.
+
+## Run it
+
+```
+make exercise                                   # the scripted model
+make exercise LIVE=haiku FRONTIER=sonnet CASES=1
+make tui LIVE=haiku FRONTIER=sonnet             # step through it
+```

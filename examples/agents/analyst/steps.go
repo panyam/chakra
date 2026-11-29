@@ -1,0 +1,113 @@
+package analyst
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/examples/agents/common"
+)
+
+// draws is how many drafts the vote step runs per question.
+const draws = 3
+
+// escalation is the model the frontier step hands a split vote to, and the
+// name its usage counts under.
+type escalation struct {
+	provider agent.Provider
+	name     string
+}
+
+// frontierOf is the run's frontier model, from FRONTIER or the scripted
+// stand-in.
+func frontierOf(ctx context.Context) (*escalation, error) {
+	m, ok := common.FrontierOf(ctx)
+	if !ok {
+		return nil, fmt.Errorf("the frontier step needs a second model: run with FRONTIER=<connection>, such as FRONTIER=sonnet")
+	}
+	return &escalation{provider: m.Provider, name: m.Name}, nil
+}
+
+// draftKey is a draft's vote: its final query's rows. A draft whose query
+// is missing, fails or returns nothing agrees with no other.
+func draftKey(d *database) func(*agent.TurnResult) (string, bool) {
+	return func(res *agent.TurnResult) (string, bool) {
+		q, ok := finalSQL(res.Text)
+		if !ok {
+			return "", false
+		}
+		r, err := d.query(context.Background(), q)
+		if err != nil || r.empty() {
+			return "", false
+		}
+		return r.key(), true
+	}
+}
+
+// vote runs each question's turn draws times, through agent.Consensus, and
+// answers with the draft whose rows most drafts share. With up set, a
+// split vote goes to that model, which answers the question afresh.
+//
+// The case's usage is every draft's, plus the frontier model's under its
+// name. The events and the answer are the chosen draft's alone, so
+// NoError judges the answer that was kept.
+func vote(d *database, up *escalation) eval.Driver {
+	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
+		runner, err := agent.NewRunner(cfg)
+		if err != nil {
+			return nil, err
+		}
+		history := []agent.Message{{Role: agent.RoleUser, Text: s.Turns[0]}}
+		events := map[int][]agent.Event{}
+		c := agent.Consensus{
+			Runner: runner,
+			Draws:  draws,
+			Key:    draftKey(d),
+			Emit:   func(e agent.DrawEvent) { events[e.Draw] = append(events[e.Draw], e.Event) },
+		}
+		res, err := c.Run(ctx, agent.TurnRequest{History: history})
+		if err != nil {
+			return nil, err
+		}
+		var spent agent.Usage
+		chosen := -1
+		for i, dr := range res.Draws {
+			if dr.Result == nil {
+				continue
+			}
+			spent = spent.Add(dr.Result.Usage)
+			if dr.Result == res.Winner || (res.Winner == nil && chosen < 0) {
+				chosen = i
+			}
+		}
+		usage := map[string]agent.Usage{"": spent}
+		result := eval.Result{Case: eval.Case{Name: s.Name + "#1", Input: s.Turns[0]}}
+		if chosen >= 0 {
+			result.Turn, result.Events = res.Draws[chosen].Result, events[chosen]
+		} else {
+			result.Err = fmt.Errorf("analyst: no draft finished")
+		}
+		if up != nil && res.Split {
+			fcfg := cfg
+			fcfg.Provider = up.provider
+			fr, err := agent.NewRunner(fcfg)
+			if err != nil {
+				return nil, err
+			}
+			var fev []agent.Event
+			turn, runErr := fr.Run(ctx, history, func(e agent.Event) { fev = append(fev, e) })
+			if turn != nil {
+				usage[up.name] = usage[up.name].Add(turn.Usage)
+				result.Turn, result.Events = turn, fev
+			}
+			result.Err = runErr
+		}
+		if result.Turn != nil {
+			t := *result.Turn
+			t.UsageByModel = usage
+			result.Turn = &t
+		}
+		return []eval.Result{result}, nil
+	}
+}

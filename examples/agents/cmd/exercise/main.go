@@ -23,6 +23,7 @@ func main() {
 	only := flag.String("agent", "", "run only this agent")
 	live := flag.String("live", "", "run on this connection from -profile, rather than the scripted model")
 	profile := flag.String("profile", "", "the agentchat config holding -live's connection")
+	frontier := flag.String("frontier", "", "hand a step's escalations to this connection from -profile, such as analyst's frontier step")
 	cases := flag.Bool("cases", false, "after each table, print every failing case with its scores")
 	quiet := flag.Bool("quiet", false, "print only the tables, not each step and case as it runs")
 	repeats := flag.Int("repeats", 1, "run every case this many times, and show each step's mean pass with its range")
@@ -69,8 +70,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "exercise: -ladder needs -agent, the agent whose ladder it is")
 		os.Exit(2)
 	}
-	if *live != "" && *profile == "" {
-		fmt.Fprintln(os.Stderr, "exercise: -live needs -profile, the agentchat config that defines it")
+	if (*live != "" || *frontier != "") && *profile == "" {
+		fmt.Fprintln(os.Stderr, "exercise: -live and -frontier need -profile, the agentchat config that defines them")
 		os.Exit(2)
 	}
 
@@ -84,6 +85,14 @@ func main() {
 			}
 		}
 		m.Repeats = *repeats
+		if *frontier != "" {
+			f, err := common.Live(*profile, *frontier)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			m.Frontier = &f
+		}
 		if i > 0 {
 			fmt.Println()
 		}

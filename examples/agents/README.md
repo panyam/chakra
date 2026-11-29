@@ -15,6 +15,7 @@ step changed.
 | [copilot](copilot/README.md) | Work beside a user on a kanban board inside a `host.App`: see their actions as events, react through a trigger, and don't overwrite what they change mid-turn. |
 | [research](research/README.md) | Research a question across snapshots of real Wikipedia and Wikivoyage pages, and answer with citations. |
 | [memory](memory/README.md) | Answer a user's question from earlier conversations that don't fit the model's window, with LongMemEval's questions. |
+| [analyst](analyst/README.md) | Answer questions about a bike share's dirty SQLite database by writing and running SQL, and report the answer. |
 
 ## Running an agent
 
@@ -69,6 +70,11 @@ overlaps the step before's, the change starts with `~`, as in `~+1.0`, and a
 line under the table says why. Those two steps haven't been told apart.
 One live run has no range at all, so it marks every change. The scripted
 model gives the same answers every run, so its table has no marks (#398).
+
+`FRONTIER` names a second connection in the same profile, a bigger model that
+a step may hand a case to. analyst's last step uses it, and asks it only when
+the vote splits. Its tokens count under its own name, at its own price. On the
+scripted model, an agent's `ScriptedFrontier` stands in for it.
 
 A profile holds only a `connections` block. This one has Claude Haiku 5.5 and
 Sonnet 5.5, with prices per million tokens:
