@@ -7,17 +7,63 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 )
+
+// startClimbs climbs every agent's ladder on its scripted model, all at
+// once, the first time it's called. scripted waits for the climbs and
+// returns them, so the tests that read the tables share one climb each.
+// Each Ladder call builds its own state, so the climbs share none, and a
+// walk can run beside them.
+var startClimbs = sync.OnceFunc(func() {
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, a := range All {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r, err := common.Climb(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"}, nil)
+			mu.Lock()
+			climbs[a.Name] = climb{r, err}
+			mu.Unlock()
+		}()
+	}
+	go func() {
+		wg.Wait()
+		close(climbed)
+	}()
+})
+
+var (
+	climbs  = map[string]climb{}
+	climbed = make(chan struct{})
+)
+
+func scripted() map[string]climb {
+	startClimbs()
+	<-climbed
+	return climbs
+}
+
+type climb struct {
+	report eval.LadderReport
+	err    error
+}
 
 // Every agent's ladder climbs on its scripted model with no step failing to
 // configure, and its table has a row per step. This is the mission's
 // exercise as CI runs it.
 func TestEveryLadderClimbs(t *testing.T) {
+	// Parallel, so it waits for the serial tests, and TestEveryAgentWalks
+	// walks while the climbs it started run.
+	t.Parallel()
+	climbs := scripted()
 	for _, a := range All {
-		r, err := common.Climb(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"}, nil)
+		r, err := climbs[a.Name].report, climbs[a.Name].err
 		if err != nil {
 			t.Fatalf("%s: %v", a.Name, err)
 		}

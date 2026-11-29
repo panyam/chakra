@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,25 +15,33 @@ import (
 // inputs when given, and returns each step's recorded output by step ID.
 func walk(t *testing.T, a common.Agent, replay []demokit.TraceEntry) map[string]string {
 	t.Helper()
+	saved := os.Args
+	defer func() { os.Args = saved }()
+	os.Args = walkArgs
+	return walkNow(t, a, replay)
+}
+
+// walkArgs are the flags every walk in these tests runs with. demokit reads
+// them from os.Args, so walks running at once share one value, set before
+// any of them starts.
+var walkArgs = []string{"walk", "--non-interactive"}
+
+// walkNow is walk without setting os.Args, for walks that run at once.
+func walkNow(t *testing.T, a common.Agent, replay []demokit.TraceEntry) map[string]string {
+	t.Helper()
 	d, stop, err := common.Walk(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer stop()
-	trace := filepath.Join(t.TempDir(), "walk.json")
-	saved := os.Args
-	defer func() { os.Args = saved }()
-	os.Args = []string{"walk", "--non-interactive", "--record", trace}
+	rec := &demokit.MemoryRecorder{}
+	d.WithRecorder(rec)
 	if replay != nil {
 		d.WithReplay(replay)
 	}
 	d.Execute()
-	entries, err := demokit.LoadTrace(trace)
-	if err != nil {
-		t.Fatal(err)
-	}
 	out := map[string]string{}
-	for _, e := range entries {
+	for _, e := range rec.Entries {
 		if e.Kind == demokit.KindStep {
 			out[e.StepID] += e.Output
 		}
@@ -45,23 +52,33 @@ func walk(t *testing.T, a common.Agent, replay []demokit.TraceEntry) map[string]
 // Every agent walks every step, and each step passes what the exercise
 // passes, so the walk and make exercise-agents agree.
 func TestEveryAgentWalks(t *testing.T) {
-	for _, a := range All {
-		r, err := common.Climb(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"}, nil)
-		if err != nil {
-			t.Fatal(err)
+	startClimbs()
+	saved := os.Args
+	t.Cleanup(func() { os.Args = saved })
+	os.Args = walkArgs
+	t.Run("agents", func(t *testing.T) {
+		for _, a := range All {
+			t.Run(a.Name, func(t *testing.T) {
+				t.Parallel()
+				out := walkNow(t, a, nil)
+				c := scripted()[a.Name]
+				r, err := c.report, c.err
+				if err != nil {
+					t.Fatal(err)
+				}
+				for i, s := range r.Steps {
+					id := fmt.Sprintf("step-%d", i+1)
+					want := fmt.Sprintf("%s passed %d of %d", s.Step, s.Report.Passed, s.Report.Total)
+					if !strings.Contains(out[id], want) {
+						t.Errorf("%s: output lacks %q:\n%s", id, want, out[id])
+					}
+				}
+				if !strings.Contains(out["table"], "step") || !strings.Contains(out["table"], r.Steps[len(r.Steps)-1].Step) {
+					t.Errorf("no table at the end:\n%s", out["table"])
+				}
+			})
 		}
-		out := walk(t, a, nil)
-		for i, s := range r.Steps {
-			id := fmt.Sprintf("step-%d", i+1)
-			want := fmt.Sprintf("%s passed %d of %d", s.Step, s.Report.Passed, s.Report.Total)
-			if !strings.Contains(out[id], want) {
-				t.Errorf("%s %s: output lacks %q:\n%s", a.Name, id, want, out[id])
-			}
-		}
-		if !strings.Contains(out["table"], "step") || !strings.Contains(out["table"], r.Steps[len(r.Steps)-1].Step) {
-			t.Errorf("%s: no table at the end:\n%s", a.Name, out["table"])
-		}
-	}
+	})
 }
 
 // Each step says what it changed: codeq's second step adds instructions,

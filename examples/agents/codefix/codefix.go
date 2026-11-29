@@ -33,9 +33,10 @@ const Instructions = "You fix bugs in a Go module. Read the code, edit it, and f
 // time, so the tools, the repo map, the plan slot and the test gate all
 // read it, and each case's Setup points it at a fresh copy.
 type workspace struct {
-	mu    sync.Mutex
-	dir   string
-	slots *agent.Slots
+	mu     sync.Mutex
+	dir    string
+	slots  *agent.Slots
+	checks agent.ToolMiddleware
 }
 
 func (w *workspace) get() (string, *agent.Slots) {
@@ -49,6 +50,7 @@ func (w *workspace) get() (string, *agent.Slots) {
 type kit struct {
 	ws    *workspace
 	tests bool
+	vet   bool
 	plan  bool
 
 	mu    sync.Mutex
@@ -72,6 +74,19 @@ func (k *kit) source() (agent.ToolSource, error) {
 	return k.build(dir, slots)
 }
 
+// checkAfterWrite runs go vet after each edit, through the check middleware
+// the current case's tools built. Before a case builds its tools, it only
+// passes the call on.
+func (w *workspace) checkAfterWrite(ctx context.Context, info agent.ToolCallInfo, next agent.ToolCallFunc) (*core.ToolResult, error) {
+	w.mu.Lock()
+	mw := w.checks
+	w.mu.Unlock()
+	if mw == nil {
+		return next(ctx, info)
+	}
+	return mw(ctx, info, next)
+}
+
 // build makes the tools for the module in dir.
 func (k *kit) build(dir string, slots *agent.Slots) (agent.ToolSource, error) {
 	m := agent.NewMultiSource()
@@ -82,26 +97,34 @@ func (k *kit) build(dir string, slots *agent.Slots) (agent.ToolSource, error) {
 	if err := m.Add("files", fsrc); err != nil {
 		return nil, err
 	}
-	if k.tests {
-		// The one command is go test ./... with no arguments, in a
-		// temporary copy, so it runs unconfined rather than needing each
-		// platform's sandbox to allow the Go build cache.
-		ext, err := exec.New(exec.Config{
-			Roots:    []string{dir},
-			Commands: []exec.CommandSpec{{Name: "tests", Argv: []string{"go", "test", "./..."}, Dir: dir, Description: "Run go test ./... in the module and show the output.", ReadOnly: true}},
-			Sandbox:  exec.Unconfined(),
-			Timeout:  2 * time.Minute,
-		})
+	var checks agent.ToolMiddleware
+	if k.tests || k.vet {
+		// The commands run in a temporary copy, so they run unconfined
+		// rather than needing each platform's sandbox to allow the Go build
+		// cache.
+		cfg := exec.Config{Roots: []string{dir}, Sandbox: exec.Unconfined(), Timeout: 2 * time.Minute}
+		if k.tests {
+			cfg.Commands = []exec.CommandSpec{{Name: "tests", Argv: []string{"go", "test", "-trimpath", "./..."}, Dir: dir, Description: "Run go test ./... in the module and show the output.", ReadOnly: true}}
+		}
+		if k.vet {
+			cfg.Checks = []exec.CheckSpec{{Name: "vet", Argv: []string{"go", "vet", "./..."}, Extensions: []string{".go"}}}
+			cfg.Writes = writes(dir)
+		}
+		src, err := exec.NewSource(cfg)
 		if err != nil {
 			return nil, err
 		}
-		src, err := ext.Tools()
-		if err != nil {
-			return nil, err
+		if k.tests {
+			if err := m.Add("exec", src); err != nil {
+				return nil, err
+			}
 		}
-		if err := m.Add("exec", src); err != nil {
-			return nil, err
-		}
+		checks = src.CheckAfterWrite()
+	}
+	if k.ws != nil {
+		k.ws.mu.Lock()
+		k.ws.checks = checks
+		k.ws.mu.Unlock()
 	}
 	if k.plan && slots != nil {
 		if err := m.Add("slots", slots.Tool("plan")); err != nil {
@@ -123,7 +146,7 @@ func (k *kit) Tools(ctx context.Context) ([]core.ToolDef, error) {
 			return nil, err
 		}
 		slots, _ := agent.NewSlots(agent.SlotSpec{Name: "plan"})
-		src, err = (&kit{tests: k.tests, plan: k.plan}).build(dir, slots)
+		src, err = (&kit{tests: k.tests, vet: k.vet, plan: k.plan}).build(dir, slots)
 	}
 	if err != nil {
 		return nil, err
@@ -139,7 +162,26 @@ func (k *kit) Call(ctx context.Context, name string, args map[string]any) (*core
 	return src.Call(ctx, name, args)
 }
 
-// Ladder is codefix's five steps over its five tasks.
+// writes says which file tools write, and where, for the vet check.
+func writes(dir string) []exec.WriteSpec {
+	paths := func(args map[string]any) []string {
+		p, _ := args["path"].(string)
+		if p == "" {
+			return nil
+		}
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
+		}
+		return []string{p}
+	}
+	var out []exec.WriteSpec
+	for _, t := range []string{"edit_file", "write_file"} {
+		out = append(out, exec.WriteSpec{Tool: t, Paths: paths})
+	}
+	return out
+}
+
+// Ladder is codefix's six steps over its eight tasks.
 func Ladder(context.Context) (eval.Ladder, func(), error) {
 	ws := &workspace{}
 	parent, err := os.MkdirTemp("", "codefix")
@@ -165,21 +207,26 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 				ws.mu.Unlock()
 				return eval.Setup{}, nil
 			},
-			Scorers: func(agent.Provider) []eval.Scorer { return []eval.Scorer{testsPass(ws)} },
+			Scorers: func(agent.Provider) []eval.Scorer { return []eval.Scorer{testsPass(ws, t.count), eval.NoError()} },
 		})
 	}
-	tools := func(c agent.RunnerConfig, tests, plan bool) agent.RunnerConfig {
-		c.Tools = &kit{ws: ws, tests: tests, plan: plan}
+	tools := func(c agent.RunnerConfig, tests, vet, plan bool) agent.RunnerConfig {
+		c.Tools = &kit{ws: ws, tests: tests, vet: vet, plan: plan}
 		return c
 	}
 	l := eval.Ladder{
 		Name: "codefix",
 		Steps: []eval.Step{
 			{Name: "read + edit", Configure: func(c agent.RunnerConfig) (agent.RunnerConfig, error) {
-				return tools(c, false, false), nil
+				return tools(c, false, false, false), nil
 			}},
 			{Name: "+ run tests", Configure: func(c agent.RunnerConfig) (agent.RunnerConfig, error) {
-				return tools(c, true, false), nil
+				return tools(c, true, false, false), nil
+			}},
+			{Name: "+ vet on edit", Configure: func(c agent.RunnerConfig) (agent.RunnerConfig, error) {
+				c = tools(c, true, true, false)
+				c.ToolMiddleware = append(slices.Clip(c.ToolMiddleware), ws.checkAfterWrite)
+				return c, nil
 			}},
 			{Name: "+ repo map", Configure: func(c agent.RunnerConfig) (agent.RunnerConfig, error) {
 				c.StepStages = append(slices.Clip(c.StepStages), agent.NewRetrievalStage(agent.RetrievalConfig{
@@ -195,7 +242,7 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 				return c, nil
 			}},
 			{Name: "+ plan slot", Configure: func(c agent.RunnerConfig) (agent.RunnerConfig, error) {
-				c = tools(c, true, true)
+				c = tools(c, true, true, true)
 				c.StepStages = append(slices.Clip(c.StepStages), agent.StepStage{
 					Name:  "codefix.plan",
 					Scope: agent.ScopeRequest,
@@ -220,7 +267,7 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 
 // testsPass grades a case: go test ./... passes in the workspace, and no
 // test file changed.
-func testsPass(ws *workspace) eval.Scorer {
+func testsPass(ws *workspace, count int) eval.Scorer {
 	return scorer(func(eval.Result) eval.Score {
 		dir, _ := ws.get()
 		score := eval.Score{Name: "Tests", Want: "go test ./... passes, tests unchanged"}
@@ -228,7 +275,7 @@ func testsPass(ws *workspace) eval.Scorer {
 			score.Detail = "a _test.go file changed"
 			return score
 		}
-		out, ok := runTests(dir)
+		out, ok := runTests(dir, count)
 		score.Pass = ok
 		if ok {
 			score.Value = 1
@@ -253,7 +300,7 @@ func testGate(ws *workspace) agent.TurnEndHook {
 			return agent.TurnEndVerdict{}, nil
 		}
 		dir, _ := ws.get()
-		out, ok := runTests(dir)
+		out, ok := runTests(dir, 1)
 		if ok {
 			return agent.TurnEndVerdict{}, nil
 		}

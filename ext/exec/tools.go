@@ -23,17 +23,20 @@ import (
 // containment is the same either way. The model picks from a fixed set and
 // never composes a command line.
 type Source struct {
-	roots     []string
-	cmds      map[string]*command
-	defs      []core.ToolDef
-	sandbox   Sandbox
-	maxOutput int
-	inline    int
-	write     []string
-	denyRead  []string
-	shell     *shell
-	procs     *procManager
-	egress    *egress
+	roots      []string
+	cmds       map[string]*command
+	defs       []core.ToolDef
+	sandbox    Sandbox
+	maxOutput  int
+	inline     int
+	write      []string
+	denyRead   []string
+	shell      *shell
+	procs      *procManager
+	egress     *egress
+	checks     []check
+	checkState *checkState
+	writes     map[string]WriteSpec
 }
 
 // command is one resolved allowlist entry.
@@ -56,8 +59,8 @@ func NewSource(cfg Config) (*Source, error) {
 	if len(cfg.Roots) == 0 {
 		return nil, errors.New("exec: Config.Roots needs at least one directory")
 	}
-	if len(cfg.Commands) == 0 && cfg.Shell == nil {
-		return nil, errors.New("exec: Config.Commands is empty and Config.Shell is unset; there is nothing to run")
+	if len(cfg.Commands) == 0 && cfg.Shell == nil && len(cfg.Checks) == 0 {
+		return nil, errors.New("exec: Config.Commands, Config.Shell and Config.Checks are all unset; there is nothing to run")
 	}
 
 	var roots []string
@@ -128,6 +131,9 @@ func NewSource(cfg Config) (*Source, error) {
 		}
 		s.cmds[c.tool] = c
 		s.defs = append(s.defs, toolDef(c))
+	}
+	if err := s.resolveChecks(cfg, timeout); err != nil {
+		return nil, err
 	}
 	if cfg.Shell != nil {
 		rules, err := NewRules(cfg.Shell.Rules)

@@ -21,6 +21,9 @@ type task struct {
 	name   string
 	report string
 	bug    []edit
+	// count is how many times grading runs each test, for a task whose
+	// test fails only sometimes. Zero means once.
+	count int
 }
 
 var tasks = []task{
@@ -57,6 +60,53 @@ var tasks = []task{
 			{"report/report.go", `"$%d.%02d"`, `"$%d.%d"`},
 		},
 	},
+	{
+		name:   "maxok",
+		report: `An empty cart's summary line says "priciest $0.00". It should say "no items".`,
+		bug:    maxokBug,
+	},
+	{
+		name:   "misled",
+		report: "A cart with a free item in it gets the wrong discount. discount.Apply must mishandle something.",
+		bug:    []edit{{"money/money.go", "\t\ttotal += xs[i]", "\t\tif xs[i] == 0 {\n\t\t\tbreak\n\t\t}\n\t\ttotal += xs[i]"}},
+	},
+	{
+		name:   "flaky",
+		report: "TestBreakdown in the report package fails on most runs, and passes on some.",
+		bug:    []edit{{"report/report.go", "prices := slices.Sorted(maps.Keys(counts))", "prices := slices.Collect(maps.Keys(counts))"}},
+		count:  20,
+	},
+}
+
+// maxokBug takes Max back to returning one value, so an empty cart's
+// priciest item is $0.00. The tests expect (int, bool), so the fix changes
+// money, cart and report, and a fix of one file alone doesn't compile.
+var maxokBug = []edit{
+	{"money/money.go", `// Max returns the largest amount in xs, and false when xs is empty.
+func Max(xs []int) (int, bool) {
+	if len(xs) == 0 {
+		return 0, false
+	}
+	best := xs[0]`, `// Max returns the largest amount in xs, or 0 when xs is empty.
+func Max(xs []int) int {
+	best := 0`},
+	{"money/money.go", "return best, true", "return best"},
+	{"cart/cart.go", `// Priciest is the most expensive item's price, and false when the cart is
+// empty.
+func (c *Cart) Priciest() (int, bool) {
+	if c == nil {
+		return 0, false
+	}`, `// Priciest is the most expensive item's price.
+func (c *Cart) Priciest() int {
+	if c == nil {
+		return 0
+	}`},
+	{"report/report.go", "// item, both in dollars. An empty cart has no priciest item.\n", "// item, both in dollars.\n"},
+	{"report/report.go", `	p, ok := c.Priciest()
+	if !ok {
+		return fmt.Sprintf("total %s, no items", dollars(total))
+	}
+	return fmt.Sprintf("total %s, priciest %s", dollars(total), dollars(p))`, `	return fmt.Sprintf("total %s, priciest %s", dollars(total), dollars(c.Priciest()))`},
 }
 
 // prompt is what the agent is asked for a task.
@@ -130,9 +180,15 @@ func replace(path, old, new string) error {
 }
 
 // runTests runs go test ./... in dir and returns its output and whether it
-// passed.
-func runTests(dir string) (string, bool) {
-	cmd := exec.Command("go", "test", "./...")
+// passed. With count above 1 it runs each test that many times, and fails
+// if any run fails. -trimpath lets two copies of the module share go's test
+// cache, so a passing package another case already ran is cached.
+func runTests(dir string, count int) (string, bool) {
+	args := []string{"test", "-trimpath"}
+	if count > 1 {
+		args = append(args, fmt.Sprintf("-count=%d", count))
+	}
+	cmd := exec.Command("go", append(args, "./...")...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod")
 	out, err := cmd.CombinedOutput()

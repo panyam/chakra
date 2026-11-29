@@ -8,18 +8,19 @@ import (
 // Every task's bug fails go test, and undoing it passes, so each case can be
 // fixed and none passes by accident.
 func TestEachTaskFailsUntilFixed(t *testing.T) {
+	t.Parallel()
 	for _, task := range tasks {
 		dir, err := task.workspace(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if out, ok := runTests(dir); ok {
+		if out, ok := runTests(dir, task.count); ok {
 			t.Errorf("%s: go test passes with the bug in:\n%s", task.name, out)
 		}
 		if err := task.fix(dir); err != nil {
 			t.Fatal(err)
 		}
-		if out, ok := runTests(dir); !ok {
+		if out, ok := runTests(dir, task.count); !ok {
 			t.Errorf("%s: go test fails after the fix:\n%s", task.name, out)
 		}
 		if same, err := testsUnchanged(dir); err != nil || !same {
@@ -31,11 +32,12 @@ func TestEachTaskFailsUntilFixed(t *testing.T) {
 // The panic task's test output names the line that panics, which is what
 // running the tests tells a model that reading alone doesn't.
 func TestNilCartPanicNamesTotal(t *testing.T) {
+	t.Parallel()
 	dir, err := tasks[2].workspace(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, _ := runTests(dir)
+	out, _ := runTests(dir, 1)
 	if !strings.Contains(out, "cart.(*Cart).Total") {
 		t.Errorf("the panic doesn't name Total:\n%s", out)
 	}

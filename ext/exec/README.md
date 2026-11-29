@@ -191,6 +191,49 @@ Limits:
 - A read-only mode (GET and HEAD only) isn't offered, because the proxy can't see methods inside an
   HTTPS tunnel without decrypting it.
 
+## Checks after a write (#371)
+
+A model edits `money.Max` to return two values, and `cart.go` stops
+compiling. Without a check, the model learns that at the next test run, or
+never if it answers first. A check runs a command after each write and adds
+its report to that write's result.
+
+```go
+src, _ := exec.NewSource(exec.Config{
+    Roots:  []string{"/work/shop"},
+    Checks: []exec.CheckSpec{{Name: "vet", Argv: []string{"go", "vet", "./..."}, Extensions: []string{".go"}}},
+    Writes: []exec.WriteSpec{
+        {Tool: "edit_file", Paths: fx.WritePaths}, // fx is the files.Extension
+        {Tool: "write_file", Paths: fx.WritePaths},
+    },
+})
+```
+
+The operator writes the checks, as with commands. The model can't call or
+name one. A check runs only after a write succeeds, and only when a written
+path ends in one of its `Extensions`. It runs under the same sandbox as a
+command. A passing check adds one line, so the model knows it ran.
+
+A failing check adds only the lines this write added. Each command line
+keeps what it reported last time, and the first write runs it once before
+writing to find out. A repo with 40 warnings already doesn't repeat all 40
+after every edit. The comparison leaves out line and column numbers, since
+an edit above a warning moves it.
+
+An argument may name the written file. `{file}` becomes `./money/money.go`
+and `{dir}` becomes `./money`, both relative to the check's `Dir`, and the
+check runs once for each different expansion. `go vet {dir}` checks only the
+edited package. It misses a caller another package has, and `go vet ./...`
+sees that caller.
+
+`Source.CheckAfterWrite` returns the tool middleware, and
+`Extension.Middleware` hands it to a host. A config with checks and no
+commands is valid, and offers no tools.
+
+`ext/lsp` also reports problems after a write. It reports only the files the
+write touched. A check runs the whole build, so it also reports a caller in
+another file that the edit broke.
+
 ## Arguments, when they are permitted at all
 
 `Args` is nil by default and the tool then exposes no argument. If a command

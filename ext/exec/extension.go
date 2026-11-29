@@ -29,6 +29,15 @@ func New(cfg Config) (*Extension, error) {
 	return &Extension{src: src}, nil
 }
 
+// Middleware runs Config.Checks after each write. See
+// Source.CheckAfterWrite.
+func (e *Extension) Middleware() []agent.ToolMiddleware {
+	if mw := e.src.CheckAfterWrite(); mw != nil {
+		return []agent.ToolMiddleware{mw}
+	}
+	return nil
+}
+
 // Close stops every process the session started with exec_command and the
 // network proxy, when Config.Network started one.
 func (e *Extension) Close() error { return e.src.Close() }
