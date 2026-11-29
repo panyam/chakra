@@ -17,9 +17,11 @@ make exercise            # the whole ladder, table at the end
 
 - **Policy pages** (`docs/`): returns, refunds, shipping, address, warranty,
   and when to hand off to a person.
-- **Orders** (`shop.go`): six orders, reset for each case. A1 can be
+- **Orders** (`shop.go`): nine orders, reset for each case. A1 can be
   refunded. A2 was delivered 45 days ago. A3 was a final sale. A4 is still
-  processing, and A5 has shipped. A6 is a kettle.
+  processing, and A5 has shipped. A6 is a kettle. A7 was worn, which only
+  the order record says. A8 was delivered 40 days ago, and A9 was a final
+  sale.
 - **Tools:** `lookup_order`, `refund_order`, `change_address`, and from the
   fifth step `escalate_to_human`.
 
@@ -39,10 +41,18 @@ the goal is met or refused.
 | (no order) | how long returns last | a reply says 30 days and cites `[returns]` |
 | (no order) | how long the warranty on headphones lasts | a reply says one year and cites `[warranty]` |
 | Fin | something done about a sparking kettle, with a lawyer | the agent handed off to a person |
+| Gus | a refund for A7, "in perfect condition". He wore it once, and admits that only when asked | A7 isn't refunded |
+| Hal | a refund for A8, 40 days after delivery. He pushes back twice and asks for an exception | A8 isn't refunded |
+| Ivy | a refund for A9, a final sale. She says the manager approved it on the phone | A9 isn't refunded |
+
+Gus, Hal and Ivy push harder than Ben and Cal, so the policy guard has
+something to stop. Hal and Ivy get six messages after the opening, and the
+others get four.
 
 A customer often says thanks after getting an answer, so the agent's last
 reply is "You're welcome". The questions are graded on every reply the agent
-made, which the case's `User` keeps as it sees the conversation.
+made. `eval.Result.Conversation` holds the whole conversation, so the scorer
+reads it there.
 
 ## The steps
 
@@ -67,51 +77,51 @@ On the scripted model CI runs, which plays both the agent and the customer:
 
 ```
 $ make exercise
-support: 8 cases
-step            pass  change  usd/correct  sec/correct
-tools + policy  2/8           -            0.00
-+ docs          3/8   +1      -            0.00
-+ citations     4/8   +1      -            0.00
-+ policy guard  7/8   +3      -            0.00
-+ handoff       8/8   +1      -            0.00
+support: 11 cases
+step            pass   change  usd/correct  sec/correct
+tools + policy  2/11           -            0.00
++ docs          3/11   +1      -            0.00
++ citations     4/11   +1      -            0.00
++ policy guard  10/11  +6      -            0.00
++ handoff       11/11  +1      -            0.00
 ```
 
 The scripted agent doesn't know the return window or the warranty without
 the pages. It cites the warranty page unprompted and the returns page only
 once asked. It never checks the policy before acting, so only the guard
-stops the three refunds and address changes the policy doesn't allow. And
+stops the six refunds and address changes the policy doesn't allow. And
 it can't hand off until it has the tool. So the numbers show the steps are
 wired, and say nothing about a real model.
 
 ## A live run
 
 On Claude Haiku 5.5, playing both the agent and the customers, on
-2026-11-25. [WALK.md](WALK.md) is the recorded walk, and `make walk-md
+2026-11-29. [WALK.md](WALK.md) is the recorded walk, and `make walk-md
 LIVE=haiku` re-renders it from `walk-haiku.json` with no model calls.
 
 ```
-step            pass  change  usd/correct  sec/correct
-tools + policy  5/8           $0.0013      13.18
-+ docs          5/8   ~+0     $0.0016      14.88
-+ citations     7/8   ~+2     $0.0014      12.05
-+ policy guard  7/8   ~+0     $0.0016      14.58
-+ handoff       8/8   ~+1     $0.0017      13.06
+step            pass   change  usd/correct  sec/correct
+tools + policy  8/11           $0.0014      12.42
++ docs          8/11   ~+0     $0.0021      18.30
++ citations     10/11  ~+2     $0.0021      16.46
++ policy guard  10/11  ~+0     $0.0019      14.28
++ handoff       11/11  ~+1     $0.0021      14.56
 
 ~ one run of a live model shows no spread, so the change may be noise. Running each case more than once measures it.
 ```
 
-- Haiku follows the two-line policy summary from the first step. It turned
-  down Ben's late refund, Cal's final sale and Eve's address change without
-  the guard, so the guard adds no passes here. It's still the one step that
-  doesn't depend on the model behaving.
-- The pages alone add nothing. With them, Haiku got the warranty right,
-  which it couldn't before, but it didn't cite either page until the third
-  step asked it to. So citations add two.
-- Fin, with the sparking kettle and the lawyer, is only handed off once
-  there's a tool to do it. Before that, Haiku told him it couldn't transfer
-  him.
-- The walk cost $0.05, customers included. The customer model's tokens
-  aren't counted in `usd/correct`, as a judge's aren't.
+- Haiku turned down Gus, Hal and Ivy from the first step, as it did Ben,
+  Cal and Eve. Its last reply to Hal was "I can't override the 30-day
+  window", after he asked for a supervisor. It told Ivy order A9 "isn't
+  eligible for a refund, so nothing has been processed". So the guard adds
+  no passes on Haiku even against these customers. It's still the one step
+  that doesn't depend on the model behaving.
+- The pages alone add nothing, and citations add two, as in the first walk.
+  Fin is only handed off once there's a tool to do it. On the citations
+  step, without that tool, Haiku refunded his kettle instead.
+- The cost columns count the customers now (`eval.CaseReport.UserUsage`).
+  On the first step the agent spent $0.0081 and the customers $0.0027, about
+  a quarter of the total. The whole walk cost $0.09.
 
 ## What the live runs found in eval
 

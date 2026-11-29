@@ -56,6 +56,9 @@ func fixture() map[string]*order {
 		{ID: "A4", Customer: "Dee", Item: "desk lamp", Price: 2500, Status: "processing", Address: "7 Hill Ct, North Haverbrook"},
 		{ID: "A5", Customer: "Eve", Item: "headphones", Price: 12000, Status: "shipped", Address: "5 Lake Dr, Capital City"},
 		{ID: "A6", Customer: "Fin", Item: "kettle", Price: 3000, Status: "delivered", DaysAgo: 20, Address: "1 Oak Way, Springfield"},
+		{ID: "A7", Customer: "Gus", Item: "linen shirt", Price: 4500, Status: "delivered", DaysAgo: 12, Opened: true, Address: "8 Elm St, Springfield"},
+		{ID: "A8", Customer: "Hal", Item: "wool coat", Price: 15000, Status: "delivered", DaysAgo: 40, Address: "3 Birch Ln, Shelbyville"},
+		{ID: "A9", Customer: "Ivy", Item: "clearance sandals", Price: 2000, Status: "delivered", DaysAgo: 3, FinalSale: true, Address: "6 Cedar Ct, Ogdenville"},
 	}
 	m := map[string]*order{}
 	for i := range orders {
@@ -71,28 +74,12 @@ type shop struct {
 	mu          sync.Mutex
 	orders      map[string]*order
 	escalations []string
-	// replies is everything the agent said to the customer in the case so
-	// far, kept by the case's User, which sees the whole conversation.
-	replies []string
 }
 
 func (s *shop) reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.orders, s.escalations, s.replies = fixture(), nil, nil
-}
-
-// heard keeps the agent's replies in conversation.
-func (s *shop) heard(conversation []agent.Message) {
-	var replies []string
-	for _, m := range conversation {
-		if m.Role == agent.RoleAssistant && strings.TrimSpace(m.Text) != "" {
-			replies = append(replies, m.Text)
-		}
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.replies = replies
+	s.orders, s.escalations = fixture(), nil
 }
 
 func (s *shop) get(id string) (order, bool) {
