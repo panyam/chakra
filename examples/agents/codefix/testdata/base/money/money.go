@@ -10,13 +10,16 @@ func Sum(xs []int) int {
 	return total
 }
 
-// Max returns the largest amount in xs, or 0 when xs is empty.
-func Max(xs []int) int {
-	best := 0
+// Max returns the largest amount in xs, and false when xs is empty.
+func Max(xs []int) (int, bool) {
+	if len(xs) == 0 {
+		return 0, false
+	}
+	best := xs[0]
 	for _, x := range xs {
 		if x > best {
 			best = x
 		}
 	}
-	return best
+	return best, true
 }

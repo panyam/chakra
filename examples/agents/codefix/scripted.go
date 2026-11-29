@@ -13,14 +13,18 @@ import (
 // Scripted is a stand-in model for CI. It knows each task's fix, and it has
 // one habit for each step after the first to correct:
 //
-//   - Without a test tool it can't find the line that panics.
+//   - Without a test tool it can't find the line that panics, and it trusts
+//     the misled report, which blames discount.Apply for money.Sum's bug.
+//   - Without vet on edit it changes money.Max to return (int, bool) and
+//     stops, though cart and report no longer compile.
 //   - Without a repo map it looks for the priciest bug in report.go, where
 //     the symptom shows, and gives up.
 //   - Without a plan slot it fixes the first of two bugs and stops.
 //   - On the threshold task it changes the constant, which breaks another
 //     test, and calls it done. Only the test gate sends it back.
 //
-// So each step passes one more task in CI, with no model. Only a live run
+// It fixes sum and flaky on every step. So the steps pass 2, 4, 5, 6, 7
+// and 8 of the eight tasks in CI, with no model. Only a live run
 // says what a step does for a real one.
 func Scripted() agent.Provider { return scripted{} }
 
@@ -51,7 +55,7 @@ func fix(path, old, new string) []action {
 
 func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	var report, testOutput string
-	calls, repoMap, refused := 0, false, false
+	calls, repoMap, refused, vetFailed := 0, false, false, false
 	for _, m := range req.Messages {
 		switch {
 		case m.Role == agent.RoleUser && report == "":
@@ -61,6 +65,7 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		case m.Role == agent.RoleTool && strings.Contains(m.Text, "FAIL"):
 			testOutput = m.Text
 		}
+		vetFailed = vetFailed || (m.Role == agent.RoleTool && strings.Contains(m.Text, "Check vet (go vet ./...) fails"))
 		repoMap = repoMap || strings.Contains(m.Text, "Files in the module, with what each declares")
 		refused = refused || strings.Contains(m.Text, "The tests still fail")
 	}
@@ -116,6 +121,26 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		}
 		acts = append(acts, fix("report/report.go", `"$%d.%d"`, `"$%d.%02d"`)...)
 		say("Both fixed: the discount rounds to the nearest cent, and cents print with two digits.")
+	case strings.HasPrefix(report, tasks[5].report):
+		acts = append(acts, fix("money/money.go", "func Max(xs []int) int {\n\tbest := 0", "func Max(xs []int) (int, bool) {\n\tif len(xs) == 0 {\n\t\treturn 0, false\n\t}\n\tbest := xs[0]")...)
+		acts = append(acts, fix("money/money.go", "return best\n", "return best, true\n")...)
+		if !vetFailed {
+			say("Max returns false for an empty list now.")
+			break
+		}
+		acts = append(acts, fix("cart/cart.go", "func (c *Cart) Priciest() int {\n\tif c == nil {\n\t\treturn 0\n\t}", "func (c *Cart) Priciest() (int, bool) {\n\tif c == nil {\n\t\treturn 0, false\n\t}")...)
+		acts = append(acts, fix("report/report.go", "\treturn fmt.Sprintf(\"total %s, priciest %s\", dollars(total), dollars(c.Priciest()))", "\tp, ok := c.Priciest()\n\tif !ok {\n\t\treturn fmt.Sprintf(\"total %s, no items\", dollars(total))\n\t}\n\treturn fmt.Sprintf(\"total %s, priciest %s\", dollars(total), dollars(p))")...)
+		say("Max and Priciest say when there's nothing, and the summary says no items.")
+	case strings.HasPrefix(report, tasks[6].report):
+		if !strings.Contains(testOutput, "TestSumWithAFreeItem") {
+			say("discount.Apply has no special case for a free item, so I couldn't find the bug.")
+			break
+		}
+		acts = append(acts, fix("money/money.go", "\t\tif xs[i] == 0 {\n\t\t\tbreak\n\t\t}\n", "")...)
+		say("money.Sum stopped at the first free item, so the total missed the rest and fell under the threshold.")
+	case strings.HasPrefix(report, tasks[7].report):
+		acts = append(acts, fix("report/report.go", "slices.Collect(maps.Keys(counts))", "slices.Sorted(maps.Keys(counts))")...)
+		say("Breakdown listed prices in map order, which changes from run to run. It sorts them now.")
 	default:
 		return agent.StubTurn{Text: "I don't know this task."}
 	}

@@ -16,10 +16,11 @@ make exercise            # the whole ladder, table at the end
 ## The tasks
 
 `shopkit` has four packages, each with tests: `money` (Sum, Max), `cart`
-(Total, Priciest), `discount` (Apply over a $10.00 threshold) and `report`
-(one summary line). `tasks.go` lists five bugs as edits to the correct
-module, so undoing an edit is the fix. `TestEachTaskFailsUntilFixed` checks
-each bug fails `go test` and each fix passes.
+(Total, Priciest, Counts), `discount` (Apply over a $10.00 threshold) and
+`report` (a summary line and a breakdown). `tasks.go` lists eight bugs as
+edits to the correct module, so undoing an edit is the fix.
+`TestEachTaskFailsUntilFixed` checks each bug fails `go test` and each fix
+passes.
 
 | task | bug report | where the bug is |
 |---|---|---|
@@ -28,6 +29,9 @@ each bug fails `go test` and each fix passes.
 | nilcart | A test in the cart package panics. | `Cart.Total` lost its nil check |
 | priciest | The report's summary line shows the wrong priciest item. | `money.Max`, one package away from where it shows |
 | twobugs | Discounts round down, and cents under ten lose their leading zero. | one bug in `discount`, one in `report` |
+| maxok | An empty cart's summary line says "priciest $0.00". | `money.Max` returns one value, and the tests expect `(int, bool)`. The fix changes `money`, `cart` and `report`, and a change to one file alone doesn't compile |
+| misled | A cart with a free item gets the wrong discount. discount.Apply must mishandle something. | `money.Sum` stops at the first free item. The report blames the wrong package |
+| flaky | TestBreakdown fails on most runs, and passes on some. | `Breakdown` lists prices in map order. Grading runs each test 20 times |
 
 ## The steps
 
@@ -36,12 +40,17 @@ each bug fails `go test` and each fix passes.
    returned, so a model has to read a file before it edits it.
 2. **+ run tests.** `ext/exec` offers `run_tests`, which runs `go test ./...`
    and shows which test failed, and where a panic happened.
-3. **+ repo map.** A retrieval stage puts a map of the module before the
+3. **+ vet on edit.** After each `edit_file` or `write_file`, `ext/exec` runs
+   `go vet ./...` and adds its report to the edit's result. The report names
+   only the problems this edit added. An edit to `money.Max` that breaks
+   `cart.go` says so at once, rather than at the next test run.
+   `exec.CheckSpec` configures it (see `ext/exec/README.md`).
+4. **+ repo map.** A retrieval stage puts a map of the module before the
    first model call: each file, what it declares, and the functions it calls
    in other packages. The map shows that `cart.Priciest` calls `money.Max`.
-4. **+ plan slot.** A `plan` slot the model writes with `write_slot`. Its
+5. **+ plan slot.** A `plan` slot the model writes with `write_slot`. Its
    text is shown on every call.
-5. **+ test gate.** A turn-end hook runs the tests when the model says it's
+6. **+ test gate.** A turn-end hook runs the tests when the model says it's
    done. While they fail, it sends the model back with the output.
 
 A step only says which tools are on. Each case's `Setup` makes the copy and
@@ -49,9 +58,11 @@ points a shared workspace at it, and the tools, the repo map, the plan slot
 and the gate all read the workspace. Before any case runs, the tools list
 against the clean module, so a walk can show them, and a call is refused.
 
-The test tool runs `go test ./...` with no arguments in a temporary copy, so
-it runs with `exec.Unconfined()` rather than a sandbox that would need to
-allow the Go build cache.
+The test tool and the vet check run in a temporary copy, so they run with
+`exec.Unconfined()` rather than a sandbox that would need to allow the Go
+build cache. The test tool and the grader pass `-trimpath` to `go test`, so
+two copies of the module share go's test cache. A package that passed in an
+earlier case comes back cached.
 
 ## The table
 
@@ -59,46 +70,57 @@ On the scripted model CI runs:
 
 ```
 $ make exercise
-codefix: 5 cases
-step         pass  change  usd/correct  sec/correct
-read + edit  1/5           -            0.29
-+ run tests  2/5   +1      -            1.09
-+ repo map   3/5   +1      -            0.71
-+ plan slot  4/5   +1      -            0.54
-+ test gate  5/5   +1      -            0.88
+codefix: 8 cases
+step           pass  change  usd/correct  sec/correct
+read + edit    2/8           -            0.22
++ run tests    4/8   +2      -            0.58
++ vet on edit  5/8   +1      -            0.98
++ repo map     6/8   +1      -            0.73
++ plan slot    7/8   +1      -            0.64
++ test gate    8/8   +1      -            0.70
 ```
 
-The scripted model has one habit for each step to fix. It can't find the
-panicking line without the test output. It looks for the priciest bug in
-`report.go` without the repo map. It fixes one of two bugs without a plan.
-And on the threshold task it changes the constant, which breaks
-`TestThresholdIsTenDollars`, and calls it done until the gate sends it back.
-So the numbers show the steps are wired, and say nothing about a real model.
+The scripted model has one habit for each step to fix. It fixes sum and
+flaky on every step. Without the test output, it can't find the panicking
+line, and it trusts the misled report. Without vet on edit, it changes
+`money.Max` and stops, though `cart.go` no longer compiles. It looks for the
+priciest bug in `report.go` without the repo map. It fixes one of two bugs
+without a plan. And on the threshold task it changes the constant, which
+breaks `TestThresholdIsTenDollars`, and calls it done until the gate sends
+it back. So the numbers show the steps are wired, and say nothing about a real model.
 
 ## A live run
 
-On Claude Haiku 5.5, on 2026-11-25. [WALK.md](WALK.md) is the recorded walk,
+On Claude Haiku 5.5, on 2026-11-29. [WALK.md](WALK.md) is the recorded walk,
 with every case's answer. `make walk-md LIVE=haiku` re-renders it from
 `walk-haiku.json` with no model calls.
 
 ```
-step         pass  change  usd/correct  sec/correct
-read + edit  5/5           $0.0033      7.58
-+ run tests  5/5   ~+0     $0.0022      5.30
-+ repo map   5/5   ~+0     $0.0014      4.23
-+ plan slot  5/5   ~+0     $0.0015      4.25
-+ test gate  5/5   ~+0     $0.0015      4.32
+step           pass  change  usd/correct  sec/correct
+read + edit    8/8           $0.0041      9.28
++ run tests    8/8   ~+0     $0.0028      6.84
++ vet on edit  8/8   ~+0     $0.0035      8.21
++ repo map     8/8   ~+0     $0.0033      10.59
++ plan slot    8/8   ~+0     $0.0037      9.50
++ test gate    7/8   ~-1     $0.0044      11.88
 
 ~ one run of a live model shows no spread, so the change may be noise. Running each case more than once measures it.
 ```
 
-Haiku fixes all five bugs from the start, even without running the tests.
-On the two-bug task it said "I couldn't run go test because I have no shell
-here", and fixed both anyway. The steps don't add passes here. They make a
-fix cheaper and faster. Running the tests cut the cost per fix by a third,
-since the model stopped reading every file to find the bug, and the repo
-map cut it by about a third again. The plan slot and the gate cost a little
-and changed nothing. The whole walk cost $0.05.
+Haiku fixes all eight bugs from the first step, the three new ones
+included. It reads the tests before it edits. The tests for maxok expect
+`Max` to return `(int, bool)`, so Haiku changed all three files without
+running anything. Running the tests cut the cost per fix by a third, as it
+did on the first five tasks. Vet on edit added a little cost and no pass.
+The steps after it added cost too.
 
-The tasks are small enough for Haiku to see the bug from the report and one
-file. #365 asks for a harder eval for codeq, and the same applies here.
+On the test gate step, Haiku fixed maxok and then ran out of its 10 steps
+before it answered. `eval.NoError` fails a case whose turn ended in an
+error, so that case fails. Before #371, codefix had no `NoError`. A turn
+that failed showed "(no answer)" and no reason. One earlier run on this
+branch lost most of its cases that way, to HTTP 429 from the provider.
+
+To make Haiku miss a task, the module would have to be too big to read in
+full. #411 tracks that, and a table on Gemini Flash-Lite. This branch's
+Flash-Lite runs can't be read: its daily quota ran out partway through, and
+before `NoError` a 429 looked like a wrong answer.
