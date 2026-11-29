@@ -17,6 +17,7 @@ import (
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/examples/agents/common"
 )
 
 // Instructions is the agent's system prompt on every step.
@@ -52,15 +53,15 @@ const (
 type state struct {
 	mu    sync.Mutex
 	slots *agent.Slots
-	m     *meter
+	m     *common.Meter
 }
 
 // meter returns the ladder's meter, wrapping p the first time.
-func (s *state) meter(p agent.Provider) *meter {
+func (s *state) meter(p agent.Provider) *common.Meter {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.m == nil {
-		s.m = &meter{Provider: p}
+		s.m = &common.Meter{Provider: p}
 	}
 	return s.m
 }
@@ -73,7 +74,7 @@ func (s *state) spent() map[string]agent.Usage {
 	if m == nil {
 		return nil
 	}
-	return map[string]agent.Usage{"": m.take()}
+	return map[string]agent.Usage{"": m.Take()}
 }
 
 func (s *state) get() *agent.Slots {
@@ -93,7 +94,7 @@ func (s *state) reset() error {
 	s.mu.Lock()
 	s.slots = slots
 	if s.m != nil {
-		s.m.take()
+		s.m.Take()
 	}
 	s.mu.Unlock()
 	return nil

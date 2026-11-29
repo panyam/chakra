@@ -13,6 +13,7 @@ import (
 	"github.com/panyam/chakra/examples/agents/codeq"
 	"github.com/panyam/chakra/examples/agents/common"
 	"github.com/panyam/chakra/examples/agents/copilot"
+	"github.com/panyam/chakra/examples/agents/memory"
 	"github.com/panyam/chakra/examples/agents/research"
 	"github.com/panyam/chakra/examples/agents/support"
 )
@@ -25,6 +26,7 @@ var All = []common.Agent{
 	support.Agent(),
 	copilot.Agent(),
 	research.Agent(),
+	memory.Agent(),
 }
 
 // Find returns the agent called name.
