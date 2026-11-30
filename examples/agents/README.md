@@ -73,10 +73,16 @@ line under the table says why. Those two steps haven't been told apart.
 One live run has no range at all, so it marks every change. The scripted
 model gives the same answers every run, so its table has no marks (#398).
 
-`FRONTIER` names a second connection in the same profile, a bigger model that
-a step may hand a case to. analyst's last step uses it, and asks it only when
-the vote splits. Its tokens count under its own name, at its own price. On the
-scripted model, an agent's `ScriptedFrontier` stands in for it.
+`MODELS=haiku,sonnet` lists connections in the same profile, cheapest first.
+The first runs every step, as `LIVE=` does. A step that escalates hands the
+case to the next one. analyst's last step does, and asks the second entry only
+when the vote splits. Each entry's tokens count under its own name, at its own
+price. A connection pins its exact model and its `reasoningEffort`, so one
+model at two efforts is two entries, and so are two versions of one family.
+The table's first line names each entry's model and effort, such as `analyst
+on haiku (claude-haiku-5-5), then sonnet (claude-sonnet-5-5)`. `LIVE=haiku
+FRONTIER=sonnet` is shorthand for `MODELS=haiku,sonnet`. On the scripted
+model, an agent's `ScriptedFrontier` stands in for the second entry.
 
 A profile holds only a `connections` block. This one has Claude Haiku 5.5 and
 Sonnet 5.5, with prices per million tokens:

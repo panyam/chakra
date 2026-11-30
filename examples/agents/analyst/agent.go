@@ -24,7 +24,7 @@ func Agent() common.Agent {
 			"+ sample rows":       "Three rows of each table go in the prompt, with every value of the text columns that have few, and the shapes the values of the others take.",
 			"+ run check":         "A turn-end hook runs the answer's final query, and refuses an answer with no query, a query that fails, or one that returns nothing.",
 			"+ vote":              "Each question runs three times, through agent.Consensus, and the answer whose rows most drafts share wins.",
-			"+ frontier on split": "When no two drafts agree, a bigger model answers the question instead. Set it with FRONTIER=<connection>.",
+			"+ frontier on split": "When no two drafts agree, a bigger model answers the question instead. Set it as the second entry of MODELS=, such as MODELS=haiku,sonnet.",
 		},
 	}
 }

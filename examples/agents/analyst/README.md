@@ -70,11 +70,11 @@ The last two steps wrap the whole turn rather than hooking into it, so each
 is an `eval.Driver` around `Consensus` (`docs/HOOKS.md`). The case's cost
 counts every draft, and the frontier model's tokens at its own price.
 
-The frontier step needs a second connection. `FRONTIER=sonnet` names it, and
-without one the step reports what to set and doesn't run:
+The frontier step needs a second connection, the second entry of `MODELS=`.
+Without one the step reports what to set and doesn't run:
 
 ```
-make exercise LIVE=haiku FRONTIER=sonnet
+make exercise MODELS=haiku,sonnet
 ```
 
 ## What each step changed
@@ -164,10 +164,17 @@ run_sql              7/20           -            0.00
 That table shows the wiring works. Only a live run says what a step does for
 a real model.
 
+[WALK.md](WALK.md) is one recorded walk on Haiku, with Sonnet as the
+frontier model, with every case's line and what each step adds. It was
+recorded with `make record MODELS=haiku,sonnet`. Haiku passed all 20 on
+every step, so no question split the vote and Sonnet never ran. The walk
+cost $0.28. It re-renders from `walk-haiku.json` with no model calls:
+`make walk-md MODELS=haiku,sonnet` in this directory.
+
 ## Run it
 
 ```
 make exercise                                   # the scripted model
-make exercise LIVE=haiku FRONTIER=sonnet CASES=1
-make tui LIVE=haiku FRONTIER=sonnet             # step through it
+make exercise MODELS=haiku,sonnet CASES=1
+make tui MODELS=haiku,sonnet                    # step through it
 ```
