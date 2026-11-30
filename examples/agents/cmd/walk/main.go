@@ -25,7 +25,8 @@ func main() {
 	name := flag.String("agent", "", "the agent to walk")
 	live := flag.String("live", "", "run on this connection from -profile, rather than the scripted model")
 	profile := flag.String("profile", "", "the agentchat config holding -live's connection")
-	frontier := flag.String("frontier", "", "hand a step's escalations to this connection from -profile, such as analyst's frontier step")
+	frontier := flag.String("frontier", "", "hand a step's escalations to this connection from -profile, such as analyst's frontier step; short for -models <live>,<frontier>")
+	models := flag.String("models", "", "connections from -profile, cheapest first, such as haiku,sonnet: the first runs every step and the rest are its escalations")
 	flag.CommandLine.Parse(demokit.FilterArgs(os.Args[1:]))
 
 	a, err := agents.Find(*name)
@@ -33,20 +34,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	m := common.Model{Provider: a.Scripted(), Name: "scripted"}
-	if *live != "" {
-		if m, err = common.Live(*profile, *live); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-	}
-	if *frontier != "" {
-		f, err := common.Live(*profile, *frontier)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		m.Frontier = &f
+	m, err := common.ModelFlags(*profile, *models, *live, *frontier, a.Scripted())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
 	}
 	d, stop, err := common.Walk(context.Background(), a, m)
 	if err != nil {

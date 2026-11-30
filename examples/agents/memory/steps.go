@@ -7,17 +7,17 @@ import (
 	"hash/fnv"
 	"math"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/mcpkit/core"
 )
 
-// The names of the steps' stages, so a later step can take one out.
+// The names of the steps' stages and hooks, so a later step can take one
+// out.
 const (
 	transcriptStage = "memory.transcript"
-	recallStage     = "memory.recall"
+	recallHook      = "memory.recall"
 )
 
 // reserve is the room a transcript leaves in the window for the rest of
@@ -28,9 +28,20 @@ const reserve = 1500
 // first until the window is full. With summarize, each conversation that
 // doesn't fit goes in as a summary, made once per case by a model call
 // through the meter. Without it, those conversations are left out.
-func transcript(st *state, cfg agent.RunnerConfig, summarize bool) agent.StepStage {
+func transcript(st *state, cfg agent.RunnerConfig, summarize bool) (agent.StepStage, error) {
 	fixed := len(cfg.Instructions) / 4
-	sum := st.meter(cfg.Provider)
+	// A conversation can hold more than the window, so the compactor
+	// summarizes it a chunk at a time.
+	sum, err := agent.NewSummarizingCompactor(agent.SummarizingConfig{
+		Provider:     st.meter(cfg.Provider),
+		MaxTokens:    contextWindow,
+		Instructions: summarizeInstructions,
+		ChunkTokens:  contextWindow - reserve,
+		ReplyTokens:  400,
+	})
+	if err != nil {
+		return agent.StepStage{}, err
+	}
 	return agent.StepStage{
 		Name:  transcriptStage,
 		Scope: agent.ScopeRequest,
@@ -73,14 +84,14 @@ func transcript(st *state, cfg agent.RunnerConfig, summarize bool) agent.StepSta
 			view.Messages = append([]agent.Message{{Role: agent.RoleSystem, Text: b.String()}}, view.Messages...)
 			return view, nil
 		},
-	}
+	}, nil
 }
 
 // summarizeInstructions asks for a summary of one earlier conversation.
 const summarizeInstructions = `You summarize a conversation between a user and an assistant, for the assistant to read in a later conversation. Keep every fact the user gave about themselves: names, places, numbers, dates, and what they did, bought or plan. Leave out the assistant's advice. Write short notes, and invent nothing.`
 
 // summary is the case's summary of conversation i, made on first use.
-func (s *state) summary(ctx context.Context, p agent.Provider, i int) (string, error) {
+func (s *state) summary(ctx context.Context, c *agent.SummarizingCompactor, i int) (string, error) {
 	s.mu.Lock()
 	it, got, ok := s.cur, s.summaries[i], false
 	if got != "" {
@@ -90,36 +101,30 @@ func (s *state) summary(ctx context.Context, p agent.Provider, i int) (string, e
 	if ok {
 		return got, nil
 	}
-	resp, err := p.Generate(ctx, agent.ProviderRequest{
-		Instructions: summarizeInstructions,
-		Messages:     []agent.Message{{Role: agent.RoleUser, Text: session(it.inst, i)}},
-		MaxTokens:    400,
-	})
+	parts, err := c.Summarize(ctx, sessionMessages(it.inst, i))
 	if err != nil {
 		return "", fmt.Errorf("memory: summarizing the conversation on %s: %w", it.inst.HaystackDates[i], err)
 	}
-	text := "Summary of the conversation on " + it.inst.HaystackDates[i] + ":\n" + strings.TrimSpace(resp.Text) + "\n"
+	text := "Summary of the conversation on " + it.inst.HaystackDates[i] + ":\n" + strings.Join(parts, "\n") + "\n"
 	s.mu.Lock()
 	s.summaries[i] = text
 	s.mu.Unlock()
 	return text, nil
 }
 
-// recall puts the user's five messages most like the question before each
-// model call, ranked by the semantic store. With byDate it lists them in
-// date order instead of by rank, so a newer message comes after the one it
-// replaces.
-func recall(st *state, byDate bool) agent.StepStage {
-	return agent.StepStage{
-		Name:  recallStage,
-		Scope: agent.ScopeRequest,
-		Run: func(ctx context.Context, info agent.StepInfo, view agent.StepView) (agent.StepView, error) {
+// recall puts the user's five messages most like the question in front of
+// the model, ranked by the semantic store, once at the start of the turn.
+// With byDate it lists them in date order instead of by rank, so a newer
+// message comes after the one it replaces.
+func recall(st *state, byDate bool) agent.TurnStartHook {
+	return agent.TurnStartHook{
+		Name: recallHook,
+		Run: func(ctx context.Context, _ agent.TurnStartInfo) ([]agent.Message, error) {
 			text, err := st.recall(ctx, byDate)
 			if err != nil || text == "" {
-				return view, err
+				return nil, err
 			}
-			view.Messages = append([]agent.Message{{Role: agent.RoleSystem, Text: text}}, view.Messages...)
-			return view, nil
+			return []agent.Message{{Role: agent.RoleSystem, Text: text}}, nil
 		},
 	}
 }
@@ -129,10 +134,10 @@ const recallTopK = 5
 
 func (s *state) recall(ctx context.Context, byDate bool) (string, error) {
 	s.mu.Lock()
-	it, store, got, emb := s.cur, s.semantic, s.recalled[byDate], s.emb
+	it, store, emb := s.cur, s.semantic, s.emb
 	s.mu.Unlock()
-	if it == nil || got != "" {
-		return got, nil
+	if it == nil {
+		return "", nil
 	}
 	if store == nil {
 		if emb == nil {
@@ -151,29 +156,89 @@ func (s *state) recall(ctx context.Context, byDate bool) (string, error) {
 		s.semantic, store = sem, sem
 		s.mu.Unlock()
 	}
-	resp, err := store.ListMemories(ctx, agent.ListMemoriesRequest{Query: it.inst.Question, Limit: recallTopK})
+	src, err := agent.NewMemorySource(store)
 	if err != nil {
 		return "", err
 	}
-	items := make([]agent.MemoryItem, len(resp.Items))
-	for i, sm := range resp.Items {
-		items[i] = sm.Item
-	}
-	head := "From your memory, the user's messages most like this question:\n"
+	opts := agent.RecallOptions{TopK: recallTopK, Heading: "From your memory, the user's messages most like this question:"}
 	if byDate {
-		sort.SliceStable(items, func(i, j int) bool { return items[i].Key < items[j].Key })
-		head = "From your memory, the user's messages most like this question, oldest first:\n"
+		opts.ByDate, opts.Heading = true, "From your memory, the user's messages most like this question, oldest first:"
 	}
-	var b strings.Builder
-	b.WriteString(head)
-	for _, mi := range items {
-		fmt.Fprintf(&b, "- %s: %s\n", mi.Key, mi.Value)
+	return src.RecallRelevant(ctx, it.inst.Question, opts)
+}
+
+// lessonsHook puts what the model learned about the user in front of it,
+// once at the start of the turn. The lessons live in the user's namespace
+// of a store, and a model call writes them from each earlier conversation,
+// oldest first, the first time the user asks something. A lesson has a
+// topic, and a newer lesson on a topic replaces the older one.
+func lessonsHook(st *state, p agent.Provider) agent.TurnStartHook {
+	return agent.TurnStartHook{
+		Name: "memory.lessons",
+		Run: func(ctx context.Context, _ agent.TurnStartInfo) ([]agent.Message, error) {
+			src, err := st.learn(ctx, p)
+			if err != nil || src == nil {
+				return nil, err
+			}
+			text, err := src.Summary(ctx, agent.SummaryOptions{MaxChars: lessonChars})
+			if err != nil || text == "" {
+				return nil, err
+			}
+			return []agent.Message{{Role: agent.RoleSystem, Text: text}}, nil
+		},
 	}
-	text := b.String()
+}
+
+// userScope is the namespace that holds a user's lessons. Each case is a
+// different user, so no case reads another's lessons.
+func userScope(it *item) string { return "user/" + it.inst.QuestionID }
+
+// lessonChars caps the lessons shown, newest kept, at about 1,000 tokens.
+const lessonChars = 4000
+
+// lessonInstructions asks for the lessons in one earlier conversation.
+const lessonInstructions = `You read a conversation between a user and an assistant, and note what the assistant should remember about the user. Write one line for each fact the user gave about themselves or something they did, bought or plan, as "topic: fact". The topic is a word or two, such as "car" or "job". Give a fact that changes something the user had said before the same topic as before. Keep names, numbers and dates. Leave out the assistant's advice, and invent nothing.`
+
+// learn writes the current user's lessons on first use, and returns the
+// memory source over the user's namespace.
+func (s *state) learn(ctx context.Context, p agent.Provider) (*agent.MemorySource, error) {
 	s.mu.Lock()
-	s.recalled[byDate] = text
+	it, store, done := s.cur, s.lessons, s.learned
 	s.mu.Unlock()
-	return text, nil
+	if it == nil {
+		return nil, nil
+	}
+	ns := userScope(it)
+	src, err := agent.NewMemorySource(store, agent.WithMemoryNamespaceFunc(func() string { return ns }))
+	if err != nil || done {
+		return src, err
+	}
+	for i := range it.inst.HaystackSessions {
+		resp, err := p.Generate(ctx, agent.ProviderRequest{
+			Instructions: lessonInstructions,
+			Messages:     []agent.Message{{Role: agent.RoleUser, Text: session(it.inst, i)}},
+			MaxTokens:    400,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("memory: lessons from the conversation on %s: %w", it.inst.HaystackDates[i], err)
+		}
+		said := saidAt(it.inst.HaystackDates[i], 0)
+		for _, line := range strings.Split(resp.Text, "\n") {
+			topic, fact, ok := strings.Cut(strings.TrimLeft(strings.TrimSpace(line), "-* "), ":")
+			topic, fact = strings.ToLower(strings.TrimSpace(topic)), strings.TrimSpace(fact)
+			if !ok || topic == "" || fact == "" {
+				continue
+			}
+			item := agent.MemoryItem{Key: topic, Value: fact + " (said " + it.inst.HaystackDates[i] + ")", CreatedAt: said}
+			if _, err := store.PutMemory(ctx, agent.PutMemoryRequest{Item: item, Namespace: ns}); err != nil {
+				return nil, err
+			}
+		}
+	}
+	s.mu.Lock()
+	s.learned = true
+	s.mu.Unlock()
+	return src, nil
 }
 
 // caseTools is the current case's memory tools.

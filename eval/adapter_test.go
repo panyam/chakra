@@ -373,3 +373,34 @@ func TestSuiteOnCaseHearsEachCase(t *testing.T) {
 		t.Errorf("heard %v, want %v", heard, want)
 	}
 }
+
+// A case report keeps the turn's last tool error, so a case whose sub-agent
+// failed with an HTTP 429 shows the 429 and not only an empty answer (#405).
+func TestSuiteCaseReportKeepsTheLastToolError(t *testing.T) {
+	suite := Suite{
+		Config: agent.RunnerConfig{
+			Provider: agent.NewStubProvider(toolCallTurn("c1", "lookup", `{"key":"x"}`), toolCallTurn("c2", "boom", `{}`), agent.StubTurn{Text: ""}),
+			Tools:    lookupSource(t),
+		},
+		Cases: []SuiteCase{Single(Case{Name: "france", Input: "capital of france"}, ExactMatch("paris"))},
+	}
+	cr := suite.Run(context.Background()).Cases[0]
+	if !strings.Contains(cr.ToolErr, "boom") || !strings.Contains(cr.ToolErr, "kaput") {
+		t.Errorf("ToolErr = %q, want the boom tool's error", cr.ToolErr)
+	}
+}
+
+// A dispatch error, such as a call to a tool the source doesn't have, is a
+// tool error too.
+func TestSuiteCaseReportKeepsADispatchError(t *testing.T) {
+	suite := Suite{
+		Config: agent.RunnerConfig{
+			Provider: agent.NewStubProvider(toolCallTurn("c1", "ghost", `{}`), agent.StubTurn{Text: "rome"}),
+			Tools:    agent.NewFuncSource(),
+		},
+		Cases: []SuiteCase{Single(Case{Name: "france", Input: "capital of france"}, ExactMatch("paris"))},
+	}
+	if cr := suite.Run(context.Background()).Cases[0]; !strings.Contains(cr.ToolErr, "ghost") {
+		t.Errorf("ToolErr = %q, want the ghost call's dispatch error", cr.ToolErr)
+	}
+}

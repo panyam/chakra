@@ -24,6 +24,10 @@ import (
 //   - When it can see both an old fact and the update that replaced it, it
 //     answers with whichever it reads first. When its instructions say the
 //     newer one holds, it compares their dates.
+//   - It needs every event a question names in front of it. Recall brings
+//     back five messages, and on a question about two events it can miss
+//     one. Its lessons note each event the user tells of, so both are
+//     there once the lessons are.
 //
 // So each step passes more in CI, with no model. Only a live run says what
 // a step does for a real one.
@@ -55,6 +59,9 @@ var (
 )
 
 func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+	if req.Instructions == lessonInstructions && len(req.Messages) == 1 {
+		return lessons(req.Messages[0].Text)
+	}
 	if req.Instructions == summarizeInstructions && len(req.Messages) == 1 {
 		var b strings.Builder
 		for _, line := range strings.Split(req.Messages[0].Text, "\n") {
@@ -65,6 +72,9 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 					}
 				}
 			}
+		}
+		if b.Len() == 0 {
+			b.WriteString("- Nothing to note.\n")
 		}
 		return agent.StubTurn{Text: b.String()}
 	}
@@ -121,4 +131,30 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		}
 	}
 	return agent.StubTurn{Text: "It's " + k.answers[0] + "."}
+}
+
+// event is a sentence that tells of something the user did on a day.
+var event = regexp.MustCompile(`\b(today|yesterday)\b`)
+
+// lessons notes each of the user's sentences that tells of an event, under
+// a topic of the four words before the day.
+func lessons(conversation string) agent.StubTurn {
+	var b strings.Builder
+	for _, line := range strings.Split(conversation, "\n") {
+		rest, ok := strings.CutPrefix(line, "user: ")
+		if !ok {
+			continue
+		}
+		for _, sent := range sentence.FindAllString(rest, -1) {
+			sent = strings.TrimSpace(sent)
+			at := event.FindStringIndex(sent)
+			if at == nil {
+				continue
+			}
+			words := strings.Fields(sent[:at[0]])
+			topic := strings.Join(words[max(0, len(words)-4):], " ")
+			b.WriteString(strings.ReplaceAll(topic, ":", "") + ": " + sent + "\n")
+		}
+	}
+	return agent.StubTurn{Text: b.String()}
 }

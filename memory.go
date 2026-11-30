@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -274,6 +276,20 @@ type MemorySource struct {
 	// per call so it can track the live session id). Nil = the default/global
 	// scratchpad, so a host that does not opt into session-scoping is unchanged.
 	nsFn func() string
+	// recallLimit caps how many notes the recall tool lists.
+	recallLimit int
+}
+
+// defaultRecallLimit is how many notes the recall tool lists when neither
+// the call nor WithRecallLimit says.
+const defaultRecallLimit = 50
+
+// WithRecallLimit sets how many notes the recall tool lists when the model
+// passes no limit of its own. The default is 50. An empty query lists the
+// whole store, and a small window can't hold a big one (#408). recall then
+// says how many it left out, so the model can narrow the query.
+func WithRecallLimit(n int) MemorySourceOption {
+	return func(m *MemorySource) { m.recallLimit = n }
 }
 
 // MemorySourceOption configures a MemorySource.
@@ -306,6 +322,8 @@ type rememberArgs struct {
 type recallArgs struct {
 	// Query filters notes by substring of key or value. Omit to list all.
 	Query string `json:"query,omitempty"`
+	// Limit is the most notes to list.
+	Limit int `json:"limit,omitempty" jsonschema:"The most notes to list. Omit for the default."`
 }
 
 type forgetArgs struct {
@@ -316,7 +334,7 @@ type forgetArgs struct {
 // NewMemorySource builds a MemorySource over store and registers its three
 // tools. The store is required.
 func NewMemorySource(store MemoryStore, opts ...MemorySourceOption) (*MemorySource, error) {
-	m := &MemorySource{store: store, fs: NewFuncSource()}
+	m := &MemorySource{store: store, fs: NewFuncSource(), recallLimit: defaultRecallLimit}
 	for _, o := range opts {
 		o(m)
 	}
@@ -326,7 +344,7 @@ func NewMemorySource(store MemoryStore, opts ...MemorySourceOption) (*MemorySour
 		return nil, err
 	}
 	if err := AddFunc(m.fs, RecallToolName,
-		"Read from your working memory. Optionally pass a query to filter notes by a substring of the key or value; omit it to list everything you have stored.",
+		"Read from your working memory. Optionally pass a query to filter notes by a substring of the key or value; omit it to list what you have stored. A long list is cut at a limit, and says how many notes it left out.",
 		m.recall, ReadOnly()); err != nil {
 		return nil, err
 	}
@@ -360,7 +378,15 @@ func (m *MemorySource) recall(ctx context.Context, in recallArgs) (string, error
 		}
 		return "no memories match " + in.Query, nil
 	}
-	return renderMemories(itemsOf(resp.Items)), nil
+	items := itemsOf(resp.Items)
+	limit := in.Limit
+	if limit <= 0 {
+		limit = m.recallLimit
+	}
+	if limit <= 0 || len(items) <= limit {
+		return renderMemories(items), nil
+	}
+	return renderMemories(items[:limit]) + fmt.Sprintf("\n(%d more. Pass a query to narrow the list, or a larger limit.)", len(items)-limit), nil
 }
 
 // itemsOf drops the per-query Score, yielding the bare stored items for
@@ -449,6 +475,16 @@ type RecallOptions struct {
 	// value tuned against a semantic store does nothing after a swap to a
 	// substring one. Tune it against the backend actually in use.
 	MinScore float64
+
+	// ByDate lists the kept notes oldest first by CreatedAt, rather than by
+	// rank. A note that replaces an older one then comes after it, which a
+	// model reading "the newer one holds" needs (#408). Notes with the same
+	// CreatedAt keep their rank order.
+	ByDate bool
+
+	// Heading is the block's first line. Empty uses "Relevant to the current
+	// message (from your memory):".
+	Heading string
 }
 
 // RecallRelevant queries the store for notes relevant to query and renders
@@ -481,7 +517,14 @@ func (m *MemorySource) RecallRelevant(ctx context.Context, query string, opts Re
 	if len(kept) == 0 {
 		return "", nil
 	}
-	return "Relevant to the current message (from your memory):\n" + renderMemories(kept), nil
+	if opts.ByDate {
+		slices.SortStableFunc(kept, func(a, b MemoryItem) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	}
+	heading := opts.Heading
+	if heading == "" {
+		heading = "Relevant to the current message (from your memory):"
+	}
+	return heading + "\n" + renderMemories(kept), nil
 }
 
 // budgetMemories trims items (oldest-first) to opts, keeping the newest that

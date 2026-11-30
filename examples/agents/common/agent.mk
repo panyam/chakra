@@ -10,8 +10,12 @@
 #
 # LIVE names a connection in PROFILE, an agentchat config, which defaults to
 # ~/.agentchat/exercise-agents.json. Without LIVE, a target runs on the
-# agent's scripted stand-in model. FRONTIER names a second connection, a
-# bigger model that a step may hand a case to (analyst's frontier step).
+# agent's scripted stand-in model. MODELS lists connections cheapest first,
+# such as MODELS=haiku,sonnet: the first runs every step, as LIVE does, and
+# a step that escalates hands the case to the next (analyst's frontier
+# step). LIVE=haiku FRONTIER=sonnet is short for MODELS=haiku,sonnet. A list
+# is one run with escalations, unlike declaire's ARMS=, which runs each
+# model on its own.
 
 AGENT   ?= $(notdir $(CURDIR))
 PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
@@ -19,7 +23,11 @@ AGENT_MK_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
 AGENTS_DIR   := $(abspath $(AGENT_MK_DIR)..)
 REPO_DIR     := $(abspath $(AGENTS_DIR)/../..)
 profile_path  = $(abspath $(patsubst ~/%,$(HOME)/%,$(PROFILE)))
-live_flags    = $(if $(LIVE),-live '$(LIVE)' -profile $(profile_path)) $(if $(FRONTIER),-frontier '$(FRONTIER)' -profile $(profile_path))
+live_flags    = $(if $(LIVE),-live '$(LIVE)') $(if $(FRONTIER),-frontier '$(FRONTIER)') $(if $(MODELS),-models '$(MODELS)') $(if $(LIVE)$(FRONTIER)$(MODELS),-profile $(profile_path))
+# run_name is the connection a recording is named after: LIVE, or the first
+# entry of MODELS.
+run_name      = $(or $(LIVE),$(firstword $(subst $(comma), ,$(MODELS))))
+comma        := ,
 walk          = cd $(AGENTS_DIR) && go run ./cmd/walk -agent $(AGENT) $(live_flags)
 
 help: ## List this agent's targets
@@ -37,13 +45,13 @@ walk: ## Walk the ladder in plain text, Enter at each step
 serve: ## Walk the ladder in a browser on http://localhost:8765
 	@$(walk) --serve :8765 $(ARGS)
 
-record: ## Record a full walk on LIVE to walk-<connection>.json, with no prompts
-	@[ -n "$(LIVE)" ] || { echo "make record needs LIVE, such as LIVE=haiku"; exit 2; }
-	@$(walk) --non-interactive --record $(CURDIR)/walk-$(LIVE).json
+record: ## Record a full walk on LIVE (or MODELS) to walk-<connection>.json, with no prompts
+	@[ -n "$(run_name)" ] || { echo "make record needs LIVE or MODELS, such as LIVE=haiku"; exit 2; }
+	@$(walk) --non-interactive --record $(CURDIR)/walk-$(run_name).json
 
 walk-md: ## Render walk-<LIVE>.json to WALK.md, with no model calls
-	@[ -n "$(LIVE)" ] || { echo "make walk-md needs LIVE, the connection the walk was recorded on"; exit 2; }
-	@$(walk) --doc md --from $(CURDIR)/walk-$(LIVE).json > $(CURDIR)/WALK.md
+	@[ -n "$(run_name)" ] || { echo "make walk-md needs LIVE or MODELS, as the walk was recorded"; exit 2; }
+	@$(walk) --doc md --from $(CURDIR)/walk-$(run_name).json > $(CURDIR)/WALK.md
 	@echo "wrote WALK.md"
 
 exercise: ## Run the whole ladder and print its table (CASES=1 prints failing cases, REPEATS=3 runs each case 3 times, LADDER=<name> runs another ladder)

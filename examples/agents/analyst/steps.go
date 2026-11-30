@@ -19,14 +19,14 @@ type escalation struct {
 	name     string
 }
 
-// frontierOf is the run's frontier model, from FRONTIER or the scripted
-// stand-in.
+// frontierOf is the run's first escalation, the second entry of MODELS or
+// the scripted stand-in.
 func frontierOf(ctx context.Context) (*escalation, error) {
-	m, ok := common.FrontierOf(ctx)
-	if !ok {
-		return nil, fmt.Errorf("the frontier step needs a second model: run with FRONTIER=<connection>, such as FRONTIER=sonnet")
+	es := common.EscalationsOf(ctx)
+	if len(es) == 0 {
+		return nil, fmt.Errorf("the frontier step needs a second model: run with MODELS=<base>,<frontier>, such as MODELS=haiku,sonnet")
 	}
-	return &escalation{provider: m.Provider, name: m.Name}, nil
+	return &escalation{provider: es[0].Provider, name: es[0].Name}, nil
 }
 
 // draftKey is a draft's vote: its final query's rows. A draft whose query

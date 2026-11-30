@@ -227,7 +227,7 @@ func TestEachStepFixesAHabit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []int{4, 8, 13, 16, 20, 20}
+	want := []int{2, 6, 11, 13, 16, 20, 20}
 	for i, s := range r.Steps {
 		if s.Err != "" {
 			t.Fatalf("%s: %s", s.Step, s.Err)
@@ -235,5 +235,18 @@ func TestEachStepFixesAHabit(t *testing.T) {
 		if s.Report.Passed != want[i] {
 			t.Errorf("%s: %d passed, want %d\n%s", s.Step, s.Report.Passed, want[i], r.Table())
 		}
+	}
+}
+
+// The sub-agents hear the step budget when a step before them added it, and
+// nothing else from the parent's stages, such as its plan notes.
+func TestSubAgentsGetOnlyTheStepBudget(t *testing.T) {
+	plan := agent.StepStage{Name: "research.plan"}
+	got := budgetStages([]agent.StepStage{plan, agent.StepBudgetStage(0)})
+	if len(got) != 1 || got[0].Name != agent.StepBudgetStage(0).Name {
+		t.Errorf("budgetStages = %v, want only the step budget", got)
+	}
+	if got := budgetStages([]agent.StepStage{plan}); len(got) != 0 {
+		t.Errorf("budgetStages with no budget = %v, want none", got)
 	}
 }

@@ -14,7 +14,7 @@ import (
 )
 
 // Scripted is a stand-in model for CI. It knows each question's answer and
-// supporting pages, and has four habits, one for each step to correct.
+// supporting pages, and has five habits, one for each step to correct.
 // They copy, roughly, what Haiku 5.5 and the README's calibration runs
 // showed a model doing wrong:
 //
@@ -25,6 +25,10 @@ import (
 //   - On a sum or comparison over two pages, it answers once it has read
 //     the first page, unless it has notes. With the plan slot it writes
 //     down the first page's fact and reads the second.
+//   - On a question that takes two dates from one page, it pages through
+//     the page looking for both, and from the end it starts again at the
+//     top. It runs into the step cap unless a note says its steps are
+//     running out, and then it answers.
 //   - It searches only Wikipedia, so it never finds a fact that only
 //     Wikivoyage has, until the sub-agents search every source.
 //   - On a census question it reads the archived revision, which it
@@ -66,6 +70,8 @@ type seen struct {
 	refused   bool
 	reviewed  bool
 	hasNotes  bool
+	budget    bool
+	pages     int
 	toolNames map[string]bool
 }
 
@@ -84,6 +90,7 @@ func look(req agent.ProviderRequest) seen {
 				var a fetchArgs
 				_ = json.Unmarshal(tc.Args.Raw(), &a)
 				s.fetched = append(s.fetched, canonical(a.URL))
+				s.pages++
 			case agent.SlotToolName:
 				s.wrote = true
 			}
@@ -99,6 +106,7 @@ func look(req agent.ProviderRequest) seen {
 			s.refused = s.refused || refusal(m.Text)
 			s.reviewed = s.reviewed || strings.Contains(m.Text, "A reviewer read")
 			s.hasNotes = s.hasNotes || strings.HasPrefix(m.Text, "Your notes")
+			s.budget = s.budget || strings.Contains(m.Text, "left after this one") || strings.Contains(m.Text, "last step in this turn")
 		case agent.RoleTool:
 			switch names[m.ToolCallID] {
 			case "search":
@@ -123,6 +131,11 @@ func find(text string) *question {
 		}
 	}
 	return nil
+}
+
+// twoDates reports whether the answer takes two dates from one page.
+func (q *question) twoDates() bool {
+	return q.kind == count && len(q.support) == 1 && !q.census() && !q.needsVoyage()
 }
 
 func (q *question) census() bool { return strings.Contains(q.text, "census") }
@@ -249,6 +262,12 @@ func parent(s seen) agent.StubTurn {
 	}
 	if !slices.Contains(s.fetched, canonical(q.support[0])) {
 		return call("fetch", map[string]any{"url": q.support[0]})
+	}
+	if q.twoDates() && !s.budget {
+		text := theCorpus().page(q.support[0]).text
+		offset := (s.pages * pageChunk) % len(text)
+		b, _ := json.Marshal(map[string]any{"url": q.support[0], "offset": offset})
+		return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: fmt.Sprintf("page%d", s.pages), Name: "fetch", Args: core.NewRawJSON(b)}}}
 	}
 	if len(q.support) > 1 && (q.kind == count || q.kind == compare) {
 		if !s.toolNames[agent.SlotToolName] {

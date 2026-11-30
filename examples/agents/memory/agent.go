@@ -22,8 +22,9 @@ func Agent() common.Agent {
 			"+ transcript":           "The earlier conversations go before each model call, newest first, until the window is full. The older ones are left out.",
 			"+ summaries":            "Each conversation that doesn't fit goes in as a summary, which a model call writes once per question.",
 			"+ memory store":         "A store holds every message the user sent, each labelled with its date, and the recall tool searches it for a word or phrase.",
-			"+ recall at turn start": "Before the first model call, a semantic store finds the user's five messages most like the question and puts them in front of the model.",
+			"+ recall at turn start": "Once at turn start, a semantic store finds the user's five messages most like the question and puts them in front of the model.",
 			"+ newest wins":          "The recalled messages are listed in date order, and the prompt says a newer message replaces an older one.",
+			"+ lessons per user":     "The first time a user asks, a model call per earlier conversation writes lessons about them, one per topic, into a store under the user's namespace. A newer lesson on a topic replaces the older one. The lessons go in front of the model at turn start.",
 		},
 	}
 }

@@ -309,7 +309,7 @@ func TestTheFrontierStepNeedsAFrontier(t *testing.T) {
 	}
 	defer stop()
 	last := l.Steps[len(l.Steps)-1]
-	if _, err := last.Configure(agent.RunnerConfig{}); err == nil || !strings.Contains(err.Error(), "FRONTIER=") {
-		t.Errorf("configure = %v, want an error naming FRONTIER", err)
+	if _, err := last.Configure(agent.RunnerConfig{}); err == nil || !strings.Contains(err.Error(), "MODELS=") {
+		t.Errorf("configure = %v, want an error naming MODELS", err)
 	}
 }

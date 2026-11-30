@@ -21,6 +21,7 @@ func Agent() common.Agent {
 			"search + fetch":   "The model gets the two tools and a prompt that asks for a short answer and its URLs.",
 			"+ citation check": "A turn-end hook refuses an answer that cites nothing, or cites a page the turn never fetched.",
 			"+ plan slot":      "The model keeps notes in a slot: the sub-questions, and each fact with its URL. The notes go before every model call.",
+			"+ step budget":    "A note before each of the turn's last three model calls says how many steps are left, and asks the model to finish with what it has. The sub-agents get it too.",
 			"+ sub-agents":     "search gives way to research, which sends a task to three sub-agents at once, one for each source. Each searches and fetches in its own source and reports facts with URLs.",
 			"+ critic":         "A second call to the model reads the cited pages and refuses an answer they don't support.",
 			"+ cost cap":       "A token budget across the question and its sub-agents ends a question that runs long.",

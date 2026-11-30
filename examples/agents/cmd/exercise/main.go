@@ -23,7 +23,8 @@ func main() {
 	only := flag.String("agent", "", "run only this agent")
 	live := flag.String("live", "", "run on this connection from -profile, rather than the scripted model")
 	profile := flag.String("profile", "", "the agentchat config holding -live's connection")
-	frontier := flag.String("frontier", "", "hand a step's escalations to this connection from -profile, such as analyst's frontier step")
+	frontier := flag.String("frontier", "", "hand a step's escalations to this connection from -profile, such as analyst's frontier step; short for -models <live>,<frontier>")
+	models := flag.String("models", "", "connections from -profile, cheapest first, such as haiku,sonnet: the first runs every step and the rest are its escalations")
 	cases := flag.Bool("cases", false, "after each table, print every failing case with its scores")
 	quiet := flag.Bool("quiet", false, "print only the tables, not each step and case as it runs")
 	repeats := flag.Int("repeats", 1, "run every case this many times, and show each step's mean pass with its range")
@@ -70,29 +71,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "exercise: -ladder needs -agent, the agent whose ladder it is")
 		os.Exit(2)
 	}
-	if (*live != "" || *frontier != "") && *profile == "" {
-		fmt.Fprintln(os.Stderr, "exercise: -live and -frontier need -profile, the agentchat config that defines them")
-		os.Exit(2)
-	}
-
 	for i, a := range list {
-		m := common.Model{Provider: a.Scripted(), Name: "scripted"}
-		if *live != "" {
-			var err error
-			if m, err = common.Live(*profile, *live); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				os.Exit(1)
-			}
+		m, err := common.ModelFlags(*profile, *models, *live, *frontier, a.Scripted())
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
 		}
 		m.Repeats = *repeats
-		if *frontier != "" {
-			f, err := common.Live(*profile, *frontier)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				os.Exit(1)
-			}
-			m.Frontier = &f
-		}
 		if i > 0 {
 			fmt.Println()
 		}
@@ -105,7 +90,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		fmt.Printf("on %s\n", m.Name)
+		fmt.Printf("on %s\n", m.Heading())
 		fmt.Print(r.Table())
 		if *cases {
 			printFailures(r)
@@ -124,6 +109,9 @@ func printFailures(r eval.LadderReport) {
 			fmt.Printf("\n[%s] FAIL %s\n", s.Step, c.Case)
 			if c.RunErr != "" {
 				fmt.Printf("    run error: %s\n", c.RunErr)
+			}
+			if c.ToolErr != "" {
+				fmt.Printf("    last tool error: %s\n", c.ToolErr)
 			}
 			for _, sc := range c.Scores {
 				if !sc.Pass {

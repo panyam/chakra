@@ -123,7 +123,10 @@ func TestTheTranscriptFitsTheWindow(t *testing.T) {
 	cfg := agent.RunnerConfig{Provider: Scripted(), Instructions: Instructions}
 	for _, summarize := range []bool{false, true} {
 		st := &state{}
-		stage := transcript(st, cfg, summarize)
+		stage, err := transcript(st, cfg, summarize)
+		if err != nil {
+			t.Fatal(err)
+		}
 		for i := range items {
 			it := &items[i]
 			if err := st.start(context.Background(), it); err != nil {
@@ -212,7 +215,7 @@ func TestEachStepFixesAHabit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []int{3, 11, 15, 16, 17, 19}
+	want := []int{3, 11, 15, 16, 17, 19, 20}
 	for i, s := range r.Steps {
 		if s.Err != "" {
 			t.Fatalf("%s: %s", s.Step, s.Err)
@@ -242,5 +245,60 @@ func TestTheEmbedderEnvPicksTheEmbedder(t *testing.T) {
 	t.Setenv(EmbedderEnv, "bogus")
 	if _, err := embedder(); err == nil {
 		t.Errorf("bogus: no error")
+	}
+}
+
+// fixedLessons answers each lessons call with the next reply in turn.
+type fixedLessons struct {
+	agent.Provider
+	replies []string
+	n       *int
+}
+
+func (f fixedLessons) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error) {
+	text := f.replies[*f.n%len(f.replies)]
+	*f.n++
+	return &agent.ProviderResponse{Text: text}, nil
+}
+
+// A newer lesson on a topic replaces the older one, and a user's lessons
+// stay in that user's namespace, so the next case starts with none.
+func TestLessonsKeepTheNewestPerTopicInTheUsersScope(t *testing.T) {
+	items, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &state{}
+	if err := st.start(context.Background(), &items[11]); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	p := fixedLessons{Provider: Scripted(), replies: []string{"trip: went to Hawaii", "- Trip: went to Paris\nnot a lesson"}, n: &n}
+	msgs, err := lessonsHook(st, p).Run(context.Background(), agent.TurnStartInfo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 1 || strings.Count(msgs[0].Text, "- trip: ") != 1 {
+		t.Fatalf("lessons = %v, want one trip lesson", msgs)
+	}
+	sessions := len(items[11].inst.HaystackSessions)
+	newest := map[int]string{0: "Hawaii", 1: "Paris"}[(sessions-1)%2]
+	if want := newest + " (said " + items[11].inst.HaystackDates[sessions-1] + ")"; !strings.Contains(msgs[0].Text, want) {
+		t.Errorf("lessons = %q, want the newest trip, %s", msgs[0].Text, want)
+	}
+	calls := n
+	if _, err := lessonsHook(st, p).Run(context.Background(), agent.TurnStartInfo{}); err != nil || n != calls {
+		t.Errorf("a second turn made %d more lesson calls, want none", n-calls)
+	}
+
+	st.lessons.PutMemory(context.Background(), agent.PutMemoryRequest{Item: agent.MemoryItem{Key: "other", Value: "x"}, Namespace: "user/someone-else"})
+	resp, err := st.lessons.ListMemories(context.Background(), agent.ListMemoriesRequest{Namespace: userScope(&items[11])})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sm := range resp.Items {
+		if sm.Item.Key == "other" {
+			t.Errorf("the user's scope holds another user's lesson")
+		}
 	}
 }

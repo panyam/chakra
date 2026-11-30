@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -186,5 +187,88 @@ func TestRunnerNoCompactionEventWhenNoOp(t *testing.T) {
 		if e.Kind == EventCompaction {
 			t.Fatal("EventCompaction should not fire on a no-op compaction")
 		}
+	}
+}
+
+// smallWindow refuses a request over max tokens, as a model with a small
+// window does.
+type smallWindow struct {
+	*StubProvider
+	max int
+}
+
+func (w smallWindow) Generate(ctx context.Context, req ProviderRequest) (*ProviderResponse, error) {
+	if n := (CharTokenEstimator{}).Estimate(req.Messages); n > w.max {
+		return nil, fmt.Errorf("request of %d tokens is over the %d-token window", n, w.max)
+	}
+	return w.StubProvider.Generate(ctx, req)
+}
+
+// A head bigger than the summarizer's window fails in one call. With
+// ChunkTokens it is summarized a chunk at a time, one summary each, in
+// order (#408).
+func TestSummarizingCompactor_ChunksAHeadBiggerThanTheWindow(t *testing.T) {
+	history := []Message{
+		{Role: RoleUser, Text: strings.Repeat("monday ", 23)},
+		{Role: RoleUser, Text: strings.Repeat("tuesday ", 20)},
+		{Role: RoleUser, Text: strings.Repeat("wednesday ", 16)},
+		{Role: RoleUser, Text: "now"},
+	}
+	whole := smallWindow{NewStubProvider(StubTurn{Text: "all of it"}), 60}
+	c, err := NewSummarizingCompactor(SummarizingConfig{Provider: whole, MaxTokens: 10, KeepRecent: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Compact(context.Background(), history); err == nil {
+		t.Fatal("one call over a head of 120 tokens should be refused by a 60-token window")
+	}
+
+	chunked := smallWindow{NewStubProvider(StubTurn{Text: "mon"}, StubTurn{Text: "tue"}, StubTurn{Text: "wed"}), 60}
+	c, err = NewSummarizingCompactor(SummarizingConfig{Provider: chunked, MaxTokens: 10, KeepRecent: 1, ChunkTokens: 45, ReplyTokens: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := c.Compact(context.Background(), history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range out {
+		got = append(got, m.Text)
+	}
+	if len(out) != 4 || !strings.HasSuffix(got[0], "mon") || !strings.HasSuffix(got[1], "tue") || !strings.HasSuffix(got[2], "wed") || got[3] != "now" {
+		t.Fatalf("compacted = %q, want three summaries in order, then the tail", got)
+	}
+	for i, req := range chunked.Requests() {
+		if req.MaxTokens != 50 {
+			t.Errorf("summary call %d asked for %d tokens, want ReplyTokens", i+1, req.MaxTokens)
+		}
+	}
+}
+
+// Summarize groups messages into chunks of at most ChunkTokens, never
+// splitting a message, and a message over ChunkTokens goes alone.
+func TestSummarizingCompactor_SummarizeGroupsMessagesIntoChunks(t *testing.T) {
+	stub := NewStubProvider(StubTurn{Text: "a"}, StubTurn{Text: "b"}, StubTurn{Text: "c"})
+	c, err := NewSummarizingCompactor(SummarizingConfig{Provider: stub, MaxTokens: 10, ChunkTokens: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs := []Message{
+		{Role: RoleUser, Text: strings.Repeat("x", 40)},  // 10 tokens
+		{Role: RoleUser, Text: strings.Repeat("y", 40)},  // 10, joins the first
+		{Role: RoleUser, Text: strings.Repeat("z", 200)}, // 50, alone
+		{Role: RoleUser, Text: strings.Repeat("w", 40)},  // 10
+	}
+	got, err := c.Summarize(context.Background(), msgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != "a,b,c" {
+		t.Fatalf("summaries = %q, want one per chunk: xy, z, w", got)
+	}
+	reqs := stub.Requests()
+	if !strings.Contains(reqs[0].Messages[0].Text, "yyyy") || strings.Contains(reqs[0].Messages[0].Text, "zzzz") {
+		t.Errorf("first chunk = %q, want x and y only", reqs[0].Messages[0].Text)
 	}
 }

@@ -4,7 +4,8 @@
 // model's window holds 16,000, so the whole history never fits. Each step
 // adds a way to carry it: a transcript cut to fit, summaries of what
 // doesn't fit, a store of the user's messages to search, recall before the
-// first model call, and a rule that a newer message replaces an older one.
+// first model call, a rule that a newer message replaces an older one, and
+// lessons a model writes about the user, kept in the user's own namespace.
 package memory
 
 import (
@@ -17,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
@@ -85,11 +87,14 @@ type state struct {
 	summaries map[int]string
 	plain     *agent.MemorySource
 	semantic  agent.MemoryStore
-	recalled  map[bool]string
+	// lessons holds every user's lessons, each in the user's namespace,
+	// and learned says the current user's are written.
+	lessons agent.MemoryStore
+	learned bool
 }
 
 // messages is every message the user sent in the earlier conversations,
-// one memory item each, keyed by its date.
+// one memory item each, keyed and timed by its date.
 func messages(in longmemeval.Instance) []agent.MemoryItem {
 	var out []agent.MemoryItem
 	for i, sess := range in.HaystackSessions {
@@ -99,8 +104,32 @@ func messages(in longmemeval.Instance) []agent.MemoryItem {
 				continue
 			}
 			n++
-			out = append(out, agent.MemoryItem{Key: fmt.Sprintf("%s, message %d", in.HaystackDates[i], n), Value: t.Content})
+			out = append(out, agent.MemoryItem{Key: fmt.Sprintf("%s, message %d", in.HaystackDates[i], n), Value: t.Content, CreatedAt: saidAt(in.HaystackDates[i], n)})
 		}
+	}
+	return out
+}
+
+// saidAt is when the nth message of a conversation dated date was said: the
+// date, plus n seconds to keep the conversation's messages in order. A date
+// that doesn't parse gives the zero time.
+func saidAt(date string, n int) time.Time {
+	t, err := time.Parse("2006/01/02 (Mon) 15:04", date)
+	if err != nil {
+		return time.Time{}
+	}
+	return t.Add(time.Duration(n) * time.Second)
+}
+
+// sessionMessages is conversation i as messages, for the summarizer.
+func sessionMessages(in longmemeval.Instance, i int) []agent.Message {
+	var out []agent.Message
+	for _, t := range in.HaystackSessions[i] {
+		role := agent.RoleUser
+		if t.Role == "assistant" {
+			role = agent.RoleAssistant
+		}
+		out = append(out, agent.Message{Role: role, Text: t.Content})
 	}
 	return out
 }
@@ -121,7 +150,8 @@ func (s *state) start(ctx context.Context, it *item) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cur, s.summaries, s.plain, s.semantic, s.recalled = it, map[int]string{}, src, nil, map[bool]string{}
+	s.cur, s.summaries, s.plain, s.semantic = it, map[int]string{}, src, nil
+	s.lessons, s.learned = agent.NewInMemoryMemoryStore(), false
 	if s.m != nil {
 		s.m.Take()
 	}
@@ -187,12 +217,14 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 				return cfg, nil
 			}},
 			{Name: "+ transcript", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.StepStages = append(slices.Clip(cfg.StepStages), transcript(st, cfg, false))
-				return cfg, nil
+				t, err := transcript(st, cfg, false)
+				cfg.StepStages = append(slices.Clip(cfg.StepStages), t)
+				return cfg, err
 			}},
 			{Name: "+ summaries", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.StepStages = append(without(cfg.StepStages, transcriptStage), transcript(st, cfg, true))
-				return cfg, nil
+				t, err := transcript(st, cfg, true)
+				cfg.StepStages = append(without(cfg.StepStages, transcriptStage), t)
+				return cfg, err
 			}},
 			{Name: "+ memory store", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 				cfg.Tools = caseTools{st}
@@ -200,14 +232,19 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 				return cfg, nil
 			}},
 			{Name: "+ recall at turn start", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				// Recall goes first, so the transcript counts it when it
-				// fills the window.
-				cfg.StepStages = append([]agent.StepStage{recall(st, false)}, cfg.StepStages...)
+				// A turn-start hook's messages reach the model ahead of the
+				// transcript stage, which counts them when it fills the window.
+				cfg.TurnStart = append(slices.Clip(cfg.TurnStart), recall(st, false))
 				return cfg, nil
 			}},
 			{Name: "+ newest wins", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.StepStages = append([]agent.StepStage{recall(st, true)}, without(cfg.StepStages, recallStage)...)
+				cfg.TurnStart = slices.DeleteFunc(slices.Clone(cfg.TurnStart), func(h agent.TurnStartHook) bool { return h.Name == recallHook })
+				cfg.TurnStart = append(cfg.TurnStart, recall(st, true))
 				cfg.Instructions += "\n" + newestRule
+				return cfg, nil
+			}},
+			{Name: "+ lessons per user", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+				cfg.TurnStart = append(slices.Clip(cfg.TurnStart), lessonsHook(st, st.meter(cfg.Provider)))
 				return cfg, nil
 			}},
 		},

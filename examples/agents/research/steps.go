@@ -60,6 +60,7 @@ func withSubAgents(cfg agent.RunnerConfig, c *corpus, st *state) (agent.RunnerCo
 			Tools:        tools,
 			Instructions: fmt.Sprintf(childInstructions, src),
 			MaxSteps:     8,
+			StepStages:   budgetStages(cfg.StepStages),
 		})
 		if err != nil {
 			return cfg, err
@@ -92,6 +93,19 @@ func withSubAgents(cfg agent.RunnerConfig, c *corpus, st *state) (agent.RunnerCo
 	cfg.Tools = &planTools{base: m, st: st}
 	cfg.Instructions += "\n" + subAgentRules
 	return cfg, nil
+}
+
+// budgetStages is the step budget note from stages, when a step before the
+// sub-agents added it, so each sub-agent hears how many steps it has left
+// as well.
+func budgetStages(stages []agent.StepStage) []agent.StepStage {
+	var out []agent.StepStage
+	for _, s := range stages {
+		if s.Name == agent.StepBudgetStage(0).Name {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // onlyTool is one tool of a source.

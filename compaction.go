@@ -89,6 +89,19 @@ type SummarizingConfig struct {
 	// built-in prompt that asks for durable facts, decisions, and open
 	// threads.
 	Instructions string
+
+	// ChunkTokens, when positive, summarizes the head a chunk at a time
+	// rather than in one call (#408). A head can hold more than the
+	// summarizer's own window, and then one call is refused. Each chunk holds
+	// whole messages up to ChunkTokens by the Estimator. A message over
+	// ChunkTokens is a chunk on its own. Compact then replaces the head with
+	// one RoleSystem summary per chunk, in order. Zero summarizes the whole
+	// head in one call.
+	ChunkTokens int
+
+	// ReplyTokens caps each summary's reply, as ProviderRequest.MaxTokens.
+	// Zero leaves the cap to the provider.
+	ReplyTokens int
 }
 
 // SummarizingCompactor collapses the head of an over-budget conversation into
@@ -147,15 +160,56 @@ func (c *SummarizingCompactor) Compact(ctx context.Context, history []Message) (
 	}
 
 	head, tail := history[:cut], history[cut:]
-	summary, err := c.summarize(ctx, head)
+	summaries, err := c.Summarize(ctx, head)
 	if err != nil {
 		return nil, err
 	}
 
-	out := make([]Message, 0, 1+len(tail))
-	out = append(out, Message{Role: RoleSystem, Text: summary})
+	out := make([]Message, 0, len(summaries)+len(tail))
+	for _, s := range summaries {
+		out = append(out, Message{Role: RoleSystem, Text: "Summary of earlier conversation:\n" + s})
+	}
 	out = append(out, tail...)
 	return out, nil
+}
+
+// Summarize summarizes msgs with the compactor's provider and prompt,
+// whatever their size, and returns the summaries in order. That is one
+// summary for the whole of msgs, or one per chunk with ChunkTokens set. A
+// caller can use it to summarize part of a conversation on its own, such as
+// each earlier session that won't fit in the window.
+func (c *SummarizingCompactor) Summarize(ctx context.Context, msgs []Message) ([]string, error) {
+	var out []string
+	for _, chunk := range c.chunks(msgs) {
+		s, err := c.summarize(ctx, chunk)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// chunks splits msgs into runs of whole messages of at most ChunkTokens
+// each, or returns msgs whole when ChunkTokens is zero.
+func (c *SummarizingCompactor) chunks(msgs []Message) [][]Message {
+	if c.cfg.ChunkTokens <= 0 {
+		return [][]Message{msgs}
+	}
+	var out [][]Message
+	start, size := 0, 0
+	for i := range msgs {
+		n := c.cfg.Estimator.Estimate(msgs[i : i+1])
+		if i > start && size+n > c.cfg.ChunkTokens {
+			out = append(out, msgs[start:i])
+			start, size = i, 0
+		}
+		size += n
+	}
+	if start < len(msgs) {
+		out = append(out, msgs[start:])
+	}
+	return out
 }
 
 // Fits reports whether msgs are within MaxTokens by the configured estimator.
@@ -173,6 +227,7 @@ func (c *SummarizingCompactor) summarize(ctx context.Context, head []Message) (s
 			Role: RoleUser,
 			Text: "Conversation excerpt to summarize:\n\n" + renderHistory(head),
 		}},
+		MaxTokens: c.cfg.ReplyTokens,
 	}
 	resp, err := c.cfg.Provider.Generate(ctx, req)
 	if err != nil {
@@ -181,7 +236,7 @@ func (c *SummarizingCompactor) summarize(ctx context.Context, head []Message) (s
 	if resp == nil || strings.TrimSpace(resp.Text) == "" {
 		return "", fmt.Errorf("agent: summarizer returned no text")
 	}
-	return "Summary of earlier conversation:\n" + strings.TrimSpace(resp.Text), nil
+	return strings.TrimSpace(resp.Text), nil
 }
 
 // renderHistory flattens messages to a role-prefixed text block for the

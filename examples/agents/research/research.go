@@ -135,6 +135,10 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 			{Name: "+ plan slot", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 				return withPlan(cfg, st)
 			}},
+			{Name: "+ step budget", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+				cfg.StepStages = append(slices.Clip(cfg.StepStages), agent.StepBudgetStage(0))
+				return cfg, nil
+			}},
 			{Name: "+ sub-agents", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 				return withSubAgents(cfg, c, st)
 			}},

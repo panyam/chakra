@@ -243,6 +243,14 @@ type CaseReport struct {
 	// empty when the run failed before that turn answered.
 	Answer string `json:"answer,omitempty"`
 
+	// ToolErr is the last tool error in the scenario's final turn: a
+	// tool-error dispatch failure, or a tool-end whose result IsError,
+	// prefixed with the tool's name. It is empty when every call succeeded.
+	// The model reads tool errors and carries on, so neither RunErr nor a
+	// score shows one. A case whose sub-agent hit a rate limit and then
+	// answered nothing reads here as the 429 behind the empty answer (#405).
+	ToolErr string `json:"toolErr,omitempty"`
+
 	// Usage sums the tokens of every turn in the scenario, by model name.
 	// For a one-question benchmark that is the question's turn. It leaves
 	// out sub-agents, as TurnResult.Usage does, unless the case's
@@ -392,6 +400,9 @@ func (s Suite) runOnce(ctx context.Context, run int, report *SuiteReport) {
 			}
 			cr.Usage = s.addUsage(cr.Usage, byModel)
 		}
+		if len(results) > 0 {
+			cr.ToolErr = lastToolErr(results[len(results)-1].Events)
+		}
 		if st.Spent != nil {
 			cr.Usage = s.addUsage(cr.Usage, st.Spent())
 		}
@@ -442,6 +453,32 @@ func (s Suite) runOnce(ctx context.Context, run int, report *SuiteReport) {
 }
 
 // heard passes a finished case to OnCase, when it is set.
+// lastToolErr is the last tool failure in events, as "name: error", or ""
+// when there is none.
+func lastToolErr(events []agent.Event) string {
+	last := ""
+	for _, e := range events {
+		name := ""
+		if e.ToolCall != nil {
+			name = e.ToolCall.Name
+		}
+		switch {
+		case e.Kind == agent.EventToolError:
+			last = name + ": " + e.Error
+		case e.Kind == agent.EventToolEnd && e.ToolResult != nil && e.ToolResult.IsError:
+			text := ""
+			for _, c := range e.ToolResult.Content {
+				if c.Type == "text" && c.Text != "" {
+					text = c.Text
+					break
+				}
+			}
+			last = name + ": " + text
+		}
+	}
+	return last
+}
+
 func (s Suite) heard(i int, cr CaseReport) {
 	if s.OnCase != nil {
 		s.OnCase(i, cr)
