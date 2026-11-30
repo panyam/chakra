@@ -205,6 +205,10 @@ func (p *Provider) params(req agent.ProviderRequest, names agent.ToolNames) (bui
 	// Each assistant message goes as the API returned it, thinking included,
 	// when the conversation before it is the one its thinking was made in.
 	// Otherwise it goes as chakra rebuilds it, without thinking.
+	// A reply with nothing to send is left out, since the API refuses a
+	// message with no content. A reply that spent all its tokens thinking
+	// has no text, and goes this way when its thinking can't be sent back
+	// (#403).
 	at := newPrefix(p.cfg.Model, out.System, out.Tools)
 	resent := 0
 	for _, m := range req.Messages {
@@ -214,6 +218,9 @@ func (p *Provider) params(req agent.ProviderRequest, names agent.ToolNames) (bui
 				mp = t.msg
 				resent += t.blocks
 			}
+		}
+		if emptyReply(mp) {
+			continue
 		}
 		out.Messages = append(out.Messages, mp)
 		at = at.add(mp)
@@ -267,9 +274,17 @@ func (p *Provider) params(req agent.ProviderRequest, names agent.ToolNames) (bui
 func messages(in []agent.Message, names agent.ToolNames) []sdk.MessageParam {
 	out := make([]sdk.MessageParam, 0, len(in))
 	for _, m := range in {
-		out = append(out, message(m, names))
+		if mp := message(m, names); !emptyReply(mp) {
+			out = append(out, mp)
+		}
 	}
 	return out
+}
+
+// emptyReply says whether mp is an assistant message with no blocks, which
+// the API refuses.
+func emptyReply(mp sdk.MessageParam) bool {
+	return mp.OfAssistant != nil && len(mp.OfAssistant.Content) == 0
 }
 
 // message maps one message. A tool result is a user turn, and a RoleSystem

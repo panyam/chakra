@@ -211,6 +211,11 @@ func (p *AnthropicProvider) buildBody(req ProviderRequest, stream bool) map[stri
 					"input": rawToInput(tc.Args),
 				})
 			}
+			// A reply with no text and no tool calls is left out, since the
+			// API refuses an empty content array (#403).
+			if len(content) == 0 {
+				continue
+			}
 			msgs = append(msgs, map[string]any{"role": "assistant", "content": content})
 		case RoleTool:
 			msgs = append(msgs, map[string]any{

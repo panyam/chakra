@@ -381,3 +381,37 @@ func TestStructuredSchemaSentAsTheSupportedSubset(t *testing.T) {
 		t.Errorf("schema sent\n got %s\nwant %s", got, want)
 	}
 }
+
+// At high effort a reply can spend all its tokens thinking and carry no
+// text. The answer check then refuses the empty answer and asks again, and
+// the API answers 400 "messages.N.content: Field required" if the empty
+// reply goes back as a message (#403). Both providers leave it out. The
+// user turns on either side reach the model as one turn.
+func TestAnEmptyReplyIsLeftOut(t *testing.T) {
+	req := agent.ProviderRequest{Messages: []agent.Message{
+		{Role: agent.RoleUser, Text: "which packages import money?"},
+		{Role: agent.RoleAssistant},
+		{Role: agent.RoleSystem, Text: "Answer with the rows only."},
+	}}
+	ts, sdkBody, _ := capture(t, "text/event-stream", okStream)
+	p, _ := New(client(ts.URL), Config{Model: "claude-haiku-5-5"})
+	if _, err := p.Generate(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	ref, refBody, _ := capture(t, "application/json", okMessage)
+	q, _ := agent.NewAnthropicProvider(agent.AnthropicConfig{BaseURL: ref.URL, Model: "claude-haiku-5-5"})
+	if _, err := q.Generate(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]map[string]any{"sdk": *sdkBody, "no-sdk": *refBody} {
+		msgs, _ := body["messages"].([]any)
+		for i, m := range msgs {
+			if c, _ := m.(map[string]any)["content"].([]any); len(c) == 0 {
+				t.Errorf("%s: message %d has no content: %v", name, i, m)
+			}
+		}
+		if len(msgs) != 2 {
+			t.Errorf("%s sent %d messages, want the two user turns", name, len(msgs))
+		}
+	}
+}

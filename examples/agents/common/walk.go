@@ -37,7 +37,7 @@ type Walker struct {
 // Run the demo with demokit's Execute, or harness.Run for its modes.
 func Walk(ctx context.Context, a Agent, m Model) (d *demokit.Demo, stop func(), err error) {
 	ctx, m = withFrontier(ctx, a, m)
-	l, stop, err := a.Ladder(ctx)
+	l, stop, err := a.Ladder(context.WithValue(ctx, modelKey{}, m))
 	if err != nil {
 		return nil, nil, err
 	}

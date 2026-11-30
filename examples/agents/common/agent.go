@@ -18,6 +18,7 @@ import (
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/connection"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/demokit"
 )
 
@@ -118,6 +119,17 @@ type Model struct {
 
 type frontierKey struct{}
 
+type modelKey struct{}
+
+// ModelOf returns the model that Climb or Walk runs the ladder on, as they
+// put it in ctx, and false outside a run. A ladder reads it to shape its
+// steps to the model, such as codeq's effort ladder asking only for the
+// levels the model's provider sends.
+func ModelOf(ctx context.Context) (Model, bool) {
+	m, ok := ctx.Value(modelKey{}).(Model)
+	return m, ok
+}
+
 // FrontierOf returns the frontier model that Climb or Walk put in ctx, and
 // false when the run has none.
 func FrontierOf(ctx context.Context) (Model, bool) {
@@ -153,7 +165,7 @@ func withFrontier(ctx context.Context, a Agent, m Model) (context.Context, Model
 // question, and why a failed case failed.
 func Climb(ctx context.Context, a Agent, m Model, progress io.Writer) (eval.LadderReport, error) {
 	ctx, m = withFrontier(ctx, a, m)
-	l, stop, err := a.Ladder(ctx)
+	l, stop, err := a.Ladder(context.WithValue(ctx, modelKey{}, m))
 	if err != nil {
 		return eval.LadderReport{}, err
 	}
@@ -290,7 +302,8 @@ func Connections(path string) ([]Connection, error) {
 }
 
 // Live builds the model for the connection called name in an agentchat
-// config at path, with connection.Build. The connection's Price, when it
+// config at path, the way agentchat builds it (surfaces.ConnectionTypes),
+// so an anthropic connection runs on Anthropic's SDK and takes an effort. The connection's Price, when it
 // has one, prices the run, cached-input rate included. A name the config lacks is an error
 // that lists the names it has. "active", or "1", names the config's active
 // connection, so LIVE=1 means "on whatever the profile is set to".
@@ -309,7 +322,7 @@ func Live(path, name string) (Model, error) {
 	if !ok {
 		return Model{}, fmt.Errorf("agents: %s has no connection %q. It has %s", path, name, strings.Join(slices.Sorted(maps.Keys(m)), ", "))
 	}
-	p, err := connection.Build(c)
+	p, err := surfaces.ConnectionTypes().Build(c)
 	if err != nil {
 		return Model{}, fmt.Errorf("agents: connection %q: %w", name, err)
 	}
