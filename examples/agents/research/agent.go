@@ -1,6 +1,9 @@
 package research
 
 import (
+	"context"
+
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 )
 
@@ -9,6 +12,7 @@ func Agent() common.Agent {
 	return common.Agent{
 		Name:         "research",
 		Ladder:       Ladder,
+		Ladders:      map[string]func(context.Context) (eval.Ladder, func(), error){"effort": EffortLadder},
 		Instructions: Instructions,
 		Scripted:     Scripted,
 		MaxSteps:     12,
