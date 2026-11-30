@@ -53,7 +53,7 @@ func withCalc(c agent.RunnerConfig) (agent.RunnerConfig, error) {
 	src := agent.NewFuncSource()
 	err := agent.AddFunc(src, "calc", "Evaluate one arithmetic operation, such as \"17 * 23\". It takes two integers and one of + - * /.",
 		func(_ context.Context, in struct {
-			Expr string `json:"expr" jsonschema:"the operation, such as 17 * 23"`
+			Expr string `json:"expr" jsonschema_description:"the operation, such as 17 * 23"`
 		}) (string, error) {
 			return evaluate(in.Expr)
 		}, agent.ReadOnly())

@@ -14,7 +14,7 @@ as its main decision, and updates this page in the same PR.
 
 | Point | Runs | What hooks in today | Shape | Code |
 |---|---|---|---|---|
-| **Turn start** (host) | once per turn, before the Runner | `Extension.TurnStart`, `InputTransform`s (agentsmd's `@rule` mentions), durable `ContextStage`s (event injection), the user message, transient `ContextStage`s (memory summary, recall), `PromptSection`s | one ordered pipeline with two phases | `host/app.go` `RunTurn`, `host/contextpipeline.go` |
+| **Turn start** (host, Runner) | once per turn, before the first model call | `Extension.TurnStart`, `InputTransform`s (agentsmd's `@rule` mentions), durable `ContextStage`s (event injection), the user message, transient `ContextStage`s (memory summary, recall), `PromptSection`s; in the Runner, `RunnerConfig.TurnStart` hooks, whose messages go at the front of every call of the turn and never join the record, for a caller with no host such as an eval (memory's recall, #420) | in the host, one ordered pipeline with two phases; in the Runner, an ordered list | `host/app.go` `RunTurn`, `host/contextpipeline.go`, `turnstart.go` |
 | **Before each model call** (Runner) | every step | the step chain: `Compactor` (turn scope), `Selector` (request scope), then `StepStages` such as the host's step-budget note and its step routes (`connections.stepRoutes`), then extensions' `StepStages` (agentsmd's instruction files found mid-session), `NewStuckDetector` where a caller adds it (#278), whose policy can send that call a view with the repeated steps removed (`CollapseStuckSteps`, the graph-query preset's `FirstStuck`, #330), `Slots.StepStage` showing the named state slots after the history (#279), and `NewRetrievalStage` for context gathered before the first call (#280); a request stage may also set one call's `Generation`, such as its thinking `Effort` (codeq's effort ladder, #375); also the tree budget | one ordered chain, run by scope: session, turn, request | `stepstage.go`, `runner.go` `Run` |
 | **Around each tool call** (Runner) | every tool call, in parallel | `ToolMiddleware`: spotlight, extension middleware, critique, the permission gate (with `ApprovalClassifier`s, `ApprovalRenderer`s, `ApprovalChooser`s, and the skill grants the host passes as a `GrantFunc`, #187); offloading wraps the tool source at the end of the chain. A middleware's `DenyToolFree` refusal costs no step when every call of the step is refused free, up to `MaxFreeRefusals` (#281). A `FreeResult` answers a call with text the model reads as the result, and costs no step under the same rule (#316). An `AddFunc` tool can return either one itself. `NewRepeatCache` uses it to answer a repeated idempotent call from the turn's first answer (#317). `ext/exec`'s `CheckAfterWrite` runs the operator's checks, such as `go vet ./...`, after a write and adds their report to its result (#371) | one ordered chain, gate last | `toolmiddleware.go`, `approval.go`, `host/app.go` |
 | **Turn end** (Runner) | each time the model answers without calling a tool, before the answer is accepted | `RunnerConfig.TurnEnd` hooks (#150): accept, refuse with a message (a system note, or a user message with `AsUser`) so the loop takes another step, or stop the turn on the refused answer with `ErrTurnStopped` (#222). In the host, an extension contributes them through `Extension.TurnEndHooks`, for the main agent only, and the host keeps a stopped turn in history (#223). A Continue with `Free` costs no step, up to `MaxFreeRefusals` (#281) | an ordered list, first refusal wins; runs before `ResponseSchema`'s finalize | `turnend.go`, `runner.go` `Run`, `host/extension.go` |
@@ -57,7 +57,8 @@ flowchart TD
   end
 
   subgraph RUN["Runner.Run"]
-    R0["system prompt: Instructions / PromptSections, once"] --> S1
+    R0["system prompt: Instructions / PromptSections, once"] --> R1["TurnStart hooks, once"]
+    R1 --> S1
     subgraph STEP["each step: before the model call"]
       S1["tree budget: charge one step"] --> S2["list tools"]
       S2 --> S3["session stages: append to the record"]
@@ -153,6 +154,10 @@ Ask these in order.
 1. **Does the model decide when it happens?** Then it's a tool, not a hook.
 2. **Is it about the user's input, or context for the whole turn?** Turn
    start. Durable stage if the session should remember it, transient if not.
+   A caller of the Runner with no host, such as an eval, uses a
+   `TurnStartHook` for transient context. It runs once, and its messages go
+   at the front of every call of the turn (#420). Ranked snippets kept under
+   a token budget go through `NewRetrievalStage` instead (point 3).
 3. **Does it need to see or change what one model call sends** (messages,
    tools, budget, grammar, which provider answers it)? A `StepStage`, before each
    model call; an extension contributes one through `Extension.StepStages`.

@@ -174,6 +174,13 @@ type RunnerConfig struct {
 	// request stage.
 	StepStages []StepStage
 
+	// TurnStart hooks run once per turn, in order, before the first model
+	// call. Their messages go at the front of every request in the turn,
+	// ahead of what request StepStages add, and never join the record. They
+	// are the Runner's "turn start" hook point in docs/HOOKS.md. Nil runs
+	// none.
+	TurnStart []TurnStartHook
+
 	// Interruptible lets a child break this Runner's fan-out join barrier by
 	// raising an upward Signal mid-flight (issue 1167, piece C of the 1036
 	// control axis). It defaults to false, and the turn is then a pure
@@ -543,6 +550,15 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 
 	msgs := slices.Clone(history)
 	chain := r.stepChain(emit)
+	if len(r.cfg.TurnStart) > 0 {
+		start, err := runTurnStart(ctx, r.cfg.TurnStart, TurnStartInfo{History: history, MaxSteps: r.cfg.MaxSteps})
+		if err != nil {
+			return nil, r.failSpan(emit, turnSpan, err)
+		}
+		if len(start) > 0 {
+			chain = withTurnStart(chain, turnStartStage(start))
+		}
+	}
 	var added []Message
 	var usage Usage
 	byModel := usageByModel{}

@@ -177,13 +177,13 @@ func (c *corpus) search(query, source string, n int) []hit {
 }
 
 type searchArgs struct {
-	Query  string `json:"query" jsonschema:"Words to look for."`
-	Source string `json:"source,omitempty" jsonschema:"Keep only pages from one source: wikipedia, wikivoyage or archive. Empty searches them all."`
+	Query  string `json:"query" jsonschema_description:"Words to look for."`
+	Source string `json:"source,omitempty" jsonschema:"enum=wikipedia,enum=wikivoyage,enum=archive" jsonschema_description:"Keep only pages from one source: wikipedia, wikivoyage or archive. Empty searches them all."`
 }
 
 type fetchArgs struct {
-	URL    string `json:"url" jsonschema:"The URL of a page, as search returned it."`
-	Offset int    `json:"offset,omitempty" jsonschema:"Where to start reading, in characters. Zero is the top of the page."`
+	URL    string `json:"url" jsonschema_description:"The URL of a page, as search returned it."`
+	Offset int    `json:"offset,omitempty" jsonschema_description:"Where to start reading, in characters. Zero is the top of the page."`
 }
 
 // pageChunk is how much of a page one fetch returns, in characters.

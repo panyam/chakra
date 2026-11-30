@@ -60,7 +60,7 @@ func NewServer(ix *Index) *server.Server {
 }
 
 type pkgArg struct {
-	Package string `json:"package" jsonschema:"an import path, such as example.com/ledger/money"`
+	Package string `json:"package" jsonschema_description:"an import path, such as example.com/ledger/money"`
 }
 
 func edgeRows(edges []Edge) string {
@@ -79,15 +79,15 @@ func edgeRows(edges []Edge) string {
 }
 
 type moduleArg struct {
-	Module string `json:"module" jsonschema:"a module path, such as example.com/shop"`
+	Module string `json:"module" jsonschema_description:"a module path, such as example.com/shop"`
 }
 
 type nameArg struct {
-	Name string `json:"name" jsonschema:"a function or type name, bare (Save) or qualified"`
+	Name string `json:"name" jsonschema_description:"a function or type name, bare (Save) or qualified"`
 }
 
 type funcArg struct {
-	Function string `json:"function" jsonschema:"a qualified function name, such as example.com/shop/internal/db.Save"`
+	Function string `json:"function" jsonschema_description:"a qualified function name, such as example.com/shop/internal/db.Save"`
 }
 
 // readOnly marks a tool as one that changes nothing, so an approval gate
