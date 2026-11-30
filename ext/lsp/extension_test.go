@@ -324,3 +324,47 @@ func TestMiddlewareDoesNotReportCleanForAProvisionalPublication(t *testing.T) {
 		t.Fatalf("the real diagnostic never reached the model: %q", got)
 	}
 }
+
+// An edit that breaks a caller in another file reports the caller's new
+// problem too, once the server publishes it a little after the edited
+// file's (#430).
+func TestAWriteReportsNewProblemsInOtherFiles(t *testing.T) {
+	root := workspace(t, map[string]string{"money.go": "package a\n", "cart.go": "package a\n"})
+	script := stubScript{
+		Ripples:       map[string][]diagnostic{"cart.go": {{Range: textRange{Start: position{Line: 6}}, Severity: severityError, Message: "not enough return values"}}},
+		RippleDelayMs: 400,
+	}
+	ext := newStubExtension(t, root, script, WriteSpec{Tool: "edit_file", Paths: pathArg})
+	res, err := ext.Middleware()[0](context.Background(), callInfo("edit_file", "money.go"), okResult("edited"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := resultText(res)
+	if !strings.Contains(got, "cart.go: 1 new problem(s) in a file this edit didn't touch") || !strings.Contains(got, "not enough return values") {
+		t.Errorf("the broken caller isn't reported:\n%s", got)
+	}
+	// The same problem is old news on the next edit.
+	res, _ = ext.Middleware()[0](context.Background(), callInfo("edit_file", "money.go"), okResult("edited"))
+	if got := resultText(res); strings.Contains(got, "cart.go") {
+		t.Errorf("a problem reported before is reported again:\n%s", got)
+	}
+}
+
+func TestOtherFilesWaitOffReportsOnlyTheWrittenFile(t *testing.T) {
+	root := workspace(t, map[string]string{"money.go": "package a\n", "cart.go": "package a\n"})
+	ext, err := New(Config{
+		Roots:              []string{root},
+		Servers:            []ServerSpec{stubSpec(t, stubScript{Ripples: map[string][]diagnostic{"cart.go": {{Severity: severityError, Message: "broken"}}}})},
+		Writes:             []WriteSpec{{Tool: "edit_file", Paths: pathArg}},
+		DiagnosticsTimeout: 3 * time.Second,
+		OtherFilesWait:     -1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ext.Close() })
+	res, _ := ext.Middleware()[0](context.Background(), callInfo("edit_file", "money.go"), okResult("edited"))
+	if got := resultText(res); strings.Contains(got, "cart.go") {
+		t.Errorf("OtherFilesWait < 0 still reported another file:\n%s", got)
+	}
+}

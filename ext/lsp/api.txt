@@ -8,6 +8,7 @@ pkg github.com/panyam/chakra/ext/lsp, method (*Extension) Tools() (agent.ToolSou
 pkg github.com/panyam/chakra/ext/lsp, type Config struct
 pkg github.com/panyam/chakra/ext/lsp, type Config struct, DiagnosticsTimeout time.Duration
 pkg github.com/panyam/chakra/ext/lsp, type Config struct, MaxDiagnostics int
+pkg github.com/panyam/chakra/ext/lsp, type Config struct, OtherFilesWait time.Duration
 pkg github.com/panyam/chakra/ext/lsp, type Config struct, RepoMap *RepoMapConfig
 pkg github.com/panyam/chakra/ext/lsp, type Config struct, Roots []string
 pkg github.com/panyam/chakra/ext/lsp, type Config struct, Servers []ServerSpec

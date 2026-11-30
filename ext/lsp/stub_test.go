@@ -90,6 +90,12 @@ type stubScript struct {
 	// that isn't open, like a server that only knows about files it was given.
 	SymbolsOnlyWhenOpen bool `json:"symbolsOnlyWhenOpen,omitempty"`
 
+	// Ripples are diagnostics the server publishes for other files after
+	// any change, RippleDelayMs later, as gopls reports a broken caller in
+	// cart.go a little after an edit to money.go. Keyed as Diagnostics.
+	Ripples       map[string][]diagnostic `json:"ripples,omitempty"`
+	RippleDelayMs int                     `json:"rippleDelayMs,omitempty"`
+
 	// IgnoreShutdown makes the server refuse to exit politely, so a test can
 	// reach the kill path in client.close.
 	IgnoreShutdown bool `json:"ignoreShutdown,omitempty"`
@@ -257,6 +263,14 @@ func runStubServer(script string) {
 			}
 			_ = json.Unmarshal(msg.Params, &p)
 			go publish(p.TextDocument.URI)
+			if len(s.Ripples) > 0 {
+				go func() {
+					time.Sleep(time.Duration(s.RippleDelayMs) * time.Millisecond)
+					for rel, d := range s.Ripples {
+						emit((&url.URL{Scheme: "file", Path: filepath.Join(root, rel)}).String(), d)
+					}
+				}()
+			}
 		case "textDocument/documentSymbol":
 			var p struct {
 				TextDocument struct {

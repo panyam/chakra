@@ -51,6 +51,8 @@ type Extension struct {
 	writes  map[string]WriteSpec
 	timeout time.Duration
 	maxDiag int
+	// others is Config.OtherFilesWait, or 0 when it is off.
+	others time.Duration
 
 	repoMap *repoMap
 
@@ -101,7 +103,15 @@ func New(cfg Config) (*Extension, error) {
 	if cfg.RepoMap != nil && len(p.clients) > 0 {
 		rm = startRepoMap(p, *cfg.RepoMap)
 	}
+	others := cfg.OtherFilesWait
+	switch {
+	case others == 0:
+		others = defaultOtherFilesWait
+	case others < 0:
+		others = 0
+	}
 	return &Extension{
+		others:  others,
 		pool:    p,
 		repoMap: rm,
 		writes:  writes,
@@ -198,6 +208,7 @@ func (e *Extension) checkAfterWrite(ctx context.Context, info agent.ToolCallInfo
 	if !watched {
 		return next(ctx, info)
 	}
+	before := e.snapshots()
 	res, err := next(ctx, info)
 	if err != nil || res == nil || res.IsError {
 		return res, err
@@ -210,6 +221,9 @@ func (e *Extension) checkAfterWrite(ctx context.Context, info agent.ToolCallInfo
 		}
 	}
 	report := e.recheck(ctx, spec.Paths(args))
+	if others := e.otherFiles(ctx, spec.Paths(args), before); others != "" {
+		report = strings.TrimLeft(report+"\n"+others, "\n")
+	}
 	if report == "" {
 		return res, nil
 	}
@@ -253,6 +267,68 @@ func (e *Extension) recheck(ctx context.Context, paths []string) string {
 	}
 	return strings.TrimLeft(b.String(), "\n")
 }
+
+// snapshots is every client's diagnostics, by client.
+func (e *Extension) snapshots() map[*client]map[string][]diagnostic {
+	if e.others == 0 {
+		return nil
+	}
+	out := map[*client]map[string][]diagnostic{}
+	for _, c := range e.pool.clients {
+		out[c] = c.snapshot()
+	}
+	return out
+}
+
+// otherFiles waits for the servers to go quiet, then reports the problems
+// that appeared since before in files the write didn't touch. A problem
+// counts as new when no problem of the same severity and message was there
+// before, so a line moved by the edit isn't reported again.
+func (e *Extension) otherFiles(ctx context.Context, written []string, before map[*client]map[string][]diagnostic) string {
+	if before == nil {
+		return ""
+	}
+	mine := map[string]bool{}
+	for _, p := range written {
+		if abs, err := e.pool.resolve(p); err == nil {
+			mine[abs] = true
+		}
+	}
+	deadline := time.Now().Add(e.timeout)
+	var b strings.Builder
+	for _, c := range e.pool.clients {
+		c.quiet(ctx, e.others, deadline)
+		was := before[c]
+		now := c.snapshot()
+		files := make([]string, 0, len(now))
+		for abs := range now {
+			if !mine[abs] {
+				files = append(files, abs)
+			}
+		}
+		sort.Strings(files)
+		for _, abs := range files {
+			seen := map[string]int{}
+			for _, d := range was[abs] {
+				seen[diagKey(d)]++
+			}
+			var added []diagnostic
+			for _, d := range now[abs] {
+				if k := diagKey(d); seen[k] > 0 {
+					seen[k]--
+					continue
+				}
+				added = append(added, d)
+			}
+			if len(added) > 0 {
+				fmt.Fprintf(&b, "\n%s: %d new problem(s) in a file this edit didn't touch:\n%s", abs, len(added), renderDiagnostics(c, abs, added, e.maxDiag))
+			}
+		}
+	}
+	return strings.TrimLeft(b.String(), "\n")
+}
+
+func diagKey(d diagnostic) string { return fmt.Sprintf("%d\x00%s", d.Severity, d.Message) }
 
 // injectDiagnostics weaves the current problem set in just before the user's
 // message. The transient phase puts its most salient block there.

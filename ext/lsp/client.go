@@ -111,6 +111,8 @@ type client struct {
 	begun      int
 
 	waiters map[string][]chan struct{}
+	// anyWaiters are closed by the next publication for any file.
+	anyWaiters []chan struct{}
 
 	closeOnce sync.Once
 }
@@ -240,8 +242,9 @@ func (c *client) onNotify(method string, params json.RawMessage) {
 	c.mu.Lock()
 	c.diags[abs] = p.Diagnostics
 	c.answered[abs] = c.sent[abs]
-	waiters := c.waiters[abs]
+	waiters := append(c.waiters[abs], c.anyWaiters...)
 	delete(c.waiters, abs)
+	c.anyWaiters = nil
 	c.mu.Unlock()
 	for _, ch := range waiters {
 		close(ch)
@@ -592,4 +595,53 @@ func (c *client) pathFromURI(uri string) (string, bool) {
 		return abs, true
 	}
 	return "", false
+}
+
+// snapshot is the diagnostics the client holds for every file.
+func (c *client) snapshot() map[string][]diagnostic {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[string][]diagnostic, len(c.diags))
+	for abs, d := range c.diags {
+		out[abs] = append([]diagnostic(nil), d...)
+	}
+	return out
+}
+
+// awaitAny registers interest in the next publication for any file.
+func (c *client) awaitAny() chan struct{} {
+	ch := make(chan struct{})
+	c.mu.Lock()
+	c.anyWaiters = append(c.anyWaiters, ch)
+	c.mu.Unlock()
+	return ch
+}
+
+// quiet waits until the server has published nothing for settle, or the
+// server is no longer busy and wait has passed, whichever comes later, and
+// never past deadline. A server re-checks other files after an edit, and
+// reports them a little after the edited file (#430).
+func (c *client) quiet(ctx context.Context, wait time.Duration, deadline time.Time) {
+	end := time.Now().Add(wait)
+	for {
+		now := time.Now()
+		if ctx.Err() != nil || now.After(deadline) {
+			return
+		}
+		if now.After(end) && !c.busy() {
+			return
+		}
+		next := c.awaitAny()
+		t := time.NewTimer(min(time.Until(end)+time.Millisecond, time.Until(deadline)))
+		select {
+		case <-next:
+			// Something arrived, so more may follow. Wait settle past it.
+			if later := time.Now().Add(c.settle); later.After(end) {
+				end = later
+			}
+		case <-t.C:
+		case <-ctx.Done():
+		}
+		t.Stop()
+	}
 }

@@ -146,3 +146,38 @@ func TestLiveServerExits(t *testing.T) {
 		t.Fatalf("pid %d was never reaped", pid)
 	}
 }
+
+// An edit that changes Get's signature breaks its callers in use.go, which
+// the write never touched. gopls reports use.go a little after lib.go, and
+// the write's result names it (#430).
+func TestLiveAWriteReportsABrokenCallerInAnotherFile(t *testing.T) {
+	root, spec := liveWorkspace(t)
+	ext, err := New(Config{
+		Roots:              []string{root},
+		Servers:            []ServerSpec{spec},
+		Writes:             []WriteSpec{{Tool: "edit_file", Paths: pathArg}},
+		DiagnosticsTimeout: 30 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer func() { _ = ext.Close() }()
+
+	// The first write opens lib.go and lets gopls load the package.
+	if _, err := ext.Middleware()[0](context.Background(), callInfo("edit_file", "lib.go"), okResult("wrote lib.go")); err != nil {
+		t.Fatal(err)
+	}
+	changed := "package livetest\n\n// Get returns a number and whether it has one.\nfunc Get() (int, bool) {\n\treturn 1, true\n}\n"
+	if err := os.WriteFile(filepath.Join(root, "lib.go"), []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := ext.Middleware()[0](context.Background(), callInfo("edit_file", "lib.go"), okResult("wrote lib.go"))
+	if err != nil {
+		t.Fatalf("middleware: %v", err)
+	}
+	got := resultText(res)
+	t.Logf("server reported:\n%s", got)
+	if !strings.Contains(got, "use.go") {
+		t.Fatalf("the broken callers in use.go were not reported: %q", got)
+	}
+}
