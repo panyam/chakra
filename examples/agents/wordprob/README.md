@@ -39,8 +39,7 @@ Qwen3 solves most of these problems with thinking off. From 4B up, every
 problem is solved at least once in 16 tries, so a primitive that picks the
 right sample could close the gap, but the gap is small: 9 points at 4B, 4 at
 8B. Only 1.7B has much room. It misses 20% in one try and 8% in 16, so
-sampling recovers about three fifths of its misses. These are GSM8K's first
-50 test problems, and its later ones are no harder on average. A harder set
+sampling recovers about three fifths of its misses. A harder set of problems
 would give the larger sizes room too.
 
 ## The eval

@@ -307,8 +307,8 @@ qwen3-8b    20     0.50    0.50    0.50
 qwen3-14b   20     0.57    0.60    0.60
 ```
 
-Every size passes the one-lookup questions, such as callers and reverse hops,
-from 4B up. None passes the multi-hop questions: pass@16 is 0.00 or 0.12 at
+From 4B up, every size passes the callers and reverse-hop questions, which
+need one or two lookups. None passes the multi-hop questions: pass@16 is 0.00 or 0.12 at
 every size, about what pass@1 is. The models answer after a call or two,
 about 100 output tokens, and don't walk the hops. So more samples don't help
 here, and search has nothing to pick from. A step where code walks the hops
