@@ -108,6 +108,11 @@ type Model struct {
 	Name     string
 	Prices   eval.Prices
 	Repeats  int
+	// Concurrency runs up to this many cases at once, for a provider that
+	// serves requests in parallel (eval.Suite.Concurrency). Zero or one runs
+	// them one at a time. Only an agent whose cases share no state, such as
+	// wordprob, should set it. make PAR=4 sets it.
+	Concurrency int
 	// Live is true for a model built from a connection, whose answers can
 	// vary between runs, and false for a scripted stand-in.
 	Live bool
@@ -195,7 +200,7 @@ func Climb(ctx context.Context, a Agent, m Model, progress io.Writer) (eval.Ladd
 		steps = 8
 	}
 	base := agent.RunnerConfig{Provider: m.Provider, Instructions: a.Instructions, MaxSteps: steps}
-	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: m.Repeats, Live: m.Live}
+	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: m.Repeats, Concurrency: m.Concurrency, Live: m.Live}
 	if progress != nil {
 		fmt.Fprintf(progress, "%s on %s: %d steps, %d cases each\n", a.Name, m.Label(), len(l.Steps), len(l.Cases))
 		for i := range l.Steps {

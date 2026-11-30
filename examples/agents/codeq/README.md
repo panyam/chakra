@@ -293,6 +293,27 @@ thinking and wrote no text, and the answer check asked again. The empty
 reply went back with no content, and the API answered HTTP 400. Both
 Anthropic providers now leave such a reply out.
 
+## On small local models
+
+The thinking mission (#395) calibrated codeq's "+ instructions" step on Qwen3
+with thinking off, 16 runs of each question, on 2026-11-30 (#385):
+
+```
+$ make calibrate K=16 PAR=2 STEP='+ instructions' LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
+model       cases  pass@1  pass@4  pass@16
+qwen3-1.7b  20     0.30    0.34    0.35
+qwen3-4b    20     0.50    0.52    0.55
+qwen3-8b    20     0.50    0.50    0.50
+qwen3-14b   20     0.57    0.60    0.60
+```
+
+From 4B up, every size passes the callers and reverse-hop questions, which
+need one or two lookups. None passes the multi-hop questions: pass@16 is 0.00 or 0.12 at
+every size, about what pass@1 is. The models answer after a call or two,
+about 100 output tokens, and don't walk the hops. So more samples don't help
+here, and search has nothing to pick from. A step where code walks the hops
+fits instead (#423).
+
 ## Chatting with it
 
 `make chat LIVE=sonnet`, in this directory, opens agentchat with the last step's

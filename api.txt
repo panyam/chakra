@@ -572,6 +572,7 @@ pkg github.com/panyam/chakra, type LlamaCppConfig struct, BaseURL string
 pkg github.com/panyam/chakra, type LlamaCppConfig struct, HTTPClient *http.Client
 pkg github.com/panyam/chakra, type LlamaCppConfig struct, MaxTokens int
 pkg github.com/panyam/chakra, type LlamaCppConfig struct, Model string
+pkg github.com/panyam/chakra, type LlamaCppConfig struct, Thinking *bool
 pkg github.com/panyam/chakra, type LoadRunRequest struct
 pkg github.com/panyam/chakra, type LoadRunRequest struct, RunID string
 pkg github.com/panyam/chakra, type LoadRunResponse struct
@@ -1112,6 +1113,7 @@ pkg github.com/panyam/chakra/eval, func ModelUser(agent.Provider, string) User
 pkg github.com/panyam/chakra/eval, func NoError() Scorer
 pkg github.com/panyam/chakra/eval, func NotContains(string) Scorer
 pkg github.com/panyam/chakra/eval, func NotDenied() Scorer
+pkg github.com/panyam/chakra/eval, func PassAtK(int, int, int) float64
 pkg github.com/panyam/chakra/eval, func Rows([]string, []string) Scorer
 pkg github.com/panyam/chakra/eval, func Run(context.Context, agent.RunnerConfig, Case) (Result, error)
 pkg github.com/panyam/chakra/eval, func RunScenario(context.Context, agent.RunnerConfig, Scenario) ([]Result, error)
@@ -1136,6 +1138,7 @@ pkg github.com/panyam/chakra/eval, method (SuiteReport) Dimensions() []Dimension
 pkg github.com/panyam/chakra/eval, method (SuiteReport) Distinct() int
 pkg github.com/panyam/chakra/eval, method (SuiteReport) Pass() bool
 pkg github.com/panyam/chakra/eval, method (SuiteReport) PassAtK() int
+pkg github.com/panyam/chakra/eval, method (SuiteReport) PassAtKEstimate(int, func(CaseReport) bool) (float64, int, bool)
 pkg github.com/panyam/chakra/eval, method (SuiteReport) PassesPerRun() []int
 pkg github.com/panyam/chakra/eval, method (SuiteReport) ReasoningPerCorrect() (int, bool)
 pkg github.com/panyam/chakra/eval, method (SuiteReport) ReasoningTokens() int
@@ -1225,6 +1228,7 @@ pkg github.com/panyam/chakra/eval, type StepReport struct, Report SuiteReport
 pkg github.com/panyam/chakra/eval, type StepReport struct, Step string
 pkg github.com/panyam/chakra/eval, type Suite struct
 pkg github.com/panyam/chakra/eval, type Suite struct, Cases []SuiteCase
+pkg github.com/panyam/chakra/eval, type Suite struct, Concurrency int
 pkg github.com/panyam/chakra/eval, type Suite struct, Config agent.RunnerConfig
 pkg github.com/panyam/chakra/eval, type Suite struct, Driver Driver
 pkg github.com/panyam/chakra/eval, type Suite struct, Live bool

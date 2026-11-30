@@ -28,6 +28,13 @@ type LlamaCppConfig struct {
 	// DefaultLocalMaxTokens. A negative value sends none, and llama-server
 	// then generates until the context is full.
 	MaxTokens int
+
+	// Thinking, when set, switches the model's built-in thinking on or off
+	// for every request, through the chat template's enable_thinking. Qwen3
+	// thinks by default, and false makes it answer straight away, as a
+	// model with no thinking would (#385). Nil sends nothing, and the
+	// template's default holds. A template without the variable ignores it.
+	Thinking *bool
 }
 
 // DefaultLocalMaxTokens is the reply cap the llama.cpp and Ollama presets
@@ -83,7 +90,7 @@ func NewLlamaCppProvider(cfg LlamaCppConfig) (*OpenAIProvider, error) {
 		HTTPClient:    cfg.HTTPClient,
 		GuidedDialect: GuidedDialectLlamaCpp,
 		Penalties:     []string{PenaltyRepeat, PenaltyFrequency, PenaltyPresence, PenaltyDRY},
-		ExtraBody:     map[string]any{"cache_prompt": true},
+		ExtraBody:     llamaCppBody(cfg.Thinking),
 		TextToolCalls: true,
 		MaxTokens:     localMaxTokens(cfg.MaxTokens),
 	})
@@ -138,4 +145,14 @@ func NewOllamaProvider(cfg OllamaConfig) (*OpenAIProvider, error) {
 		GuidedDialect: GuidedDialectOllama,
 		MaxTokens:     localMaxTokens(cfg.MaxTokens),
 	})
+}
+
+// llamaCppBody is the fields every llama.cpp request carries: prompt
+// caching, and the template's enable_thinking when thinking is set.
+func llamaCppBody(thinking *bool) map[string]any {
+	body := map[string]any{"cache_prompt": true}
+	if thinking != nil {
+		body["chat_template_kwargs"] = map[string]any{"enable_thinking": *thinking}
+	}
+	return body
 }

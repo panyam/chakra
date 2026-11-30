@@ -500,3 +500,34 @@ func TestGeminiConnectionsSendNoSeed(t *testing.T) {
 		}
 	}
 }
+
+// A llamacpp connection's reasoningEffort switches Qwen3's built-in thinking
+// through the chat template: none turns it off, any other level on, and no
+// level leaves the template's default (#385).
+func TestLlamaCppEffortSwitchesTheTemplatesThinking(t *testing.T) {
+	var kwargs json.RawMessage
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]json.RawMessage
+		json.NewDecoder(r.Body).Decode(&body)
+		kwargs = body["chat_template_kwargs"]
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}]}`)
+	}))
+	defer ts.Close()
+	for _, tc := range []struct{ effort, want string }{
+		{"none", `{"enable_thinking":false}`},
+		{"high", `{"enable_thinking":true}`},
+		{"", ``},
+	} {
+		kwargs = nil
+		p, err := Build(Config{Type: "llamacpp", BaseURL: ts.URL, ReasoningEffort: tc.effort})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: []agent.Message{{Role: agent.RoleUser, Text: "hi"}}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(kwargs); got != tc.want {
+			t.Errorf("effort %q sent chat_template_kwargs %s, want %s", tc.effort, got, tc.want)
+		}
+	}
+}
