@@ -285,6 +285,7 @@ func frames(t *testing.T, out string) []execTestFrame {
 		if err := json.Unmarshal(sc.Bytes(), &f); err != nil {
 			t.Fatalf("stdout line is not a JSON frame: %q (%v)", sc.Text(), err)
 		}
+		f.raw = append([]byte(nil), sc.Bytes()...)
 		fs = append(fs, f)
 	}
 	return fs
@@ -293,6 +294,7 @@ func frames(t *testing.T, out string) []execTestFrame {
 type execTestFrame struct {
 	Kind    string          `json:"kind"`
 	Payload json.RawMessage `json:"payload"`
+	raw     []byte
 }
 
 func lastSummary(t *testing.T, out string) execTally {
