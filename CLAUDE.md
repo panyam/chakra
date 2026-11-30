@@ -29,11 +29,11 @@ the PR says so as its main decision and updates the page in the same PR.
 ## Issues and missions
 
 Work is ranked by which mission it serves, not by how recently it was filed. The active mission is
-#349 (`mission_build_your_agents`). Someone builds an agent for a job in `examples/agents/<job>/`, a
-step at a time, and each step's table shows what it changed on the job's eval. The exercise is
-`make exercise-agents`, and `LIVE=<connection>` runs it on a real model. Each agent's directory
-has its own targets, such as `make tui` and `make chat` (`examples/agents/README.md`). After each merge on the mission, run it and log the tables on #349.
-Closed missions keep their exercises running: #299 (the same Declaire exercise), #162 (`make coding-harness-exercise`, `make
+#395 (`mission_thinking_primitives`). A small local model runs on checkable tasks, and chakra runs
+its thinking as primitives, each step showing what it adds. #385 makes its exercise runnable, and
+the tasks come from `examples/agents/`. After each merge on the mission, run it and log it on #395.
+Closed missions keep their exercises running: #349 (`make exercise-agents`, and `LIVE=<connection>`
+for a real model, see `examples/agents/README.md`), #299 (the same Declaire exercise), #162 (`make coding-harness-exercise`, `make
 mission-tbench`, see `examples/coding-harness/README.md` and `examples/terminal-bench/README.md`),
 #57 (`make dogfood`), #89 (`make host-exercise`). #172's exercise lives in jaala. Two missions are
 paused. #142 (`mission_api_v1`) has its exercise `make api-report` in CI. #337 (14B translator loop
