@@ -43,16 +43,7 @@ func startWatchSession(t *testing.T, ctx context.Context, client webv1connect.Ho
 	if err != nil {
 		t.Fatalf("Watch(%q): %v", sessionID, err)
 	}
-	w := &watcher{}
-	go func() {
-		for stream.Receive() {
-			f := stream.Msg()
-			w.mu.Lock()
-			w.frames = append(w.frames, f)
-			w.mu.Unlock()
-		}
-	}()
-	return w
+	return record(t, stream)
 }
 
 // TestBridge_SessionsAreIsolated is the multi-session acceptance: two sessions
