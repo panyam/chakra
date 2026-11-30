@@ -60,7 +60,9 @@ config's path. It defaults to `~/.agentchat/exercise-agents.json`. `make
 profiles` (or `make exercise LIVE=?`) lists its connections with their type, model and
 price, and a name it lacks is an error that lists the ones it has. A
 connection's `price` prices the run. Cached input tokens bill at its
-`cachedInput` rate, or at the input rate when it has none.
+`cachedInput` rate, or at the input rate when it has none. A connection is
+built the way agentchat builds it (`surfaces.ConnectionTypes`), so an
+`anthropic` one runs on Anthropic's SDK and takes an effort (#403).
 
 A live model gives different answers from run to run, so one run can move a
 step by a case or two either way. `REPEATS=3` runs each case three times. The
@@ -154,8 +156,11 @@ climb replays real mistakes.
 1. A package under `examples/agents/<job>/` with its ladder, its
    `Instructions`, and `Scripted() agent.Provider`, a stand-in model for CI.
    The ladder is `func(ctx) (eval.Ladder, stop func(), error)`, so it can
-   start what its steps share, as codeq starts its tool server. A ladder that
-   starts nothing is `func() eval.Ladder`, wrapped with `common.Static`.
+   start what its steps share, as codeq starts its tool server. The ctx holds
+   the model the ladder runs on (`common.ModelOf`), so a ladder can shape its
+   steps to it, as codeq's effort ladder asks only for the levels the provider
+   sends. A ladder that starts nothing is `func() eval.Ladder`, wrapped with
+   `common.Static`.
 2. `Agent() common.Agent` in that package, and an entry in `All` in
    `agents.go`.
 3. For the walk, `About` (the opening section) and `StepNotes` (why each step
@@ -170,6 +175,11 @@ climb replays real mistakes.
 
 `common` holds what every agent shares: `Agent`, `Climb`, the profile
 helpers, `ChatConfig`, and `Walk`.
+
+`copilot/web` is its own module, and it requires this one. So when this
+module's go.mod gains a chakra module, `copilot/web/go.mod` needs that
+module's `replace` line too, and a `go mod tidy`. CI's vet fails on it
+otherwise (PR 418).
 
 A step that needs something chakra lacks, or something awkward to use, becomes
 a ticket on mission 349.
