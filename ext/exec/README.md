@@ -244,9 +244,17 @@ the integration tests, belong in `Commands` as tools the model calls.
 `Extension.Middleware` hands it to a host. A config with checks and no
 commands is valid, and offers no tools unless `CheckSwitch` is on.
 
-`ext/lsp` also reports problems after a write. It reports only the files the
-write touched. A check runs the whole build, so it also reports a caller in
-another file that the edit broke.
+`ext/lsp` also reports problems after a write, in the files the write touched
+and in the files the server re-checked because of it (#430).
+
+`Formatters` have a check's shape and run right after a write, before the
+checks, such as `gofmt -w {file}` or `prettier --write {file}`. When one
+changes the file, the write's result says so and asks the model to read the
+file again before it edits it. The file no longer matches what the model
+wrote, and an edit tool that checks a hash would refuse the next edit. A
+formatter that fails, say on a syntax error, adds its output to the result.
+A formatter in check mode, such as `gofmt -l` or `prettier --check`, belongs in
+`Checks` instead.
 
 ## Arguments, when they are permitted at all
 

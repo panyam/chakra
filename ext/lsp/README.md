@@ -61,6 +61,24 @@ The per-turn block reports only what is currently wrong, and says nothing at all
 when nothing is. If an all-clear were repeated every turn, it would spend
 context to say nothing and train the model to skip the section.
 
+An edit can also break a file it never touched. Change `Get` to return
+`(int, bool)`, and every caller in `use.go` stops compiling. The server
+re-checks `use.go` and reports it a little after the edited file. So after the
+edited file's report, the write keeps listening until the server has been
+quiet for a moment, and adds the problems that are new in other files (#430):
+
+```
+  lib.go: no problems reported
+  use.go: 2 new problem(s) in a file this edit didn't touch:
+    3:25: error: too many return values
+```
+
+`Config.OtherFilesWait` sets how long it listens, 1s by default. Each
+publication extends the wait by the server's settle delay, and
+`DiagnosticsTimeout` bounds it. A negative value turns it off. A problem
+counts as new when no problem with the same severity and message was there
+before the write, so a line the edit only moved isn't reported again.
+
 If a server does not answer in time, the result says so:
 
 ```

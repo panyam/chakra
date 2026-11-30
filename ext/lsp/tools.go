@@ -93,6 +93,14 @@ type Config struct {
 	// means 50. The block always reports what the cap drops.
 	MaxDiagnostics int
 
+	// OtherFilesWait is how long a write keeps listening for problems in
+	// files it didn't touch, such as a caller in cart.go that an edit to
+	// money.Max broke. A server reports those a little after the edited
+	// file (#430). Each publication extends the wait by the server's settle
+	// delay, and DiagnosticsTimeout bounds it. Zero means 1s. Negative
+	// turns it off, and a write then reports only its own files.
+	OtherFilesWait time.Duration
+
 	// RepoMap adds a ranked repository map to the system prompt. Nil leaves it
 	// off.
 	//
@@ -115,6 +123,8 @@ const (
 	// and means it. Most servers do. It is short enough that a clean edit is
 	// not noticeably slower.
 	defaultSettleDelay = 250 * time.Millisecond
+	// defaultOtherFilesWait is Config.OtherFilesWait when it is zero.
+	defaultOtherFilesWait = time.Second
 
 	defaultMaxDiagnostics = 50
 )

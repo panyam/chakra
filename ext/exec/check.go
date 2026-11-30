@@ -2,9 +2,13 @@ package exec
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -145,8 +149,8 @@ type checkState struct {
 }
 
 func (s *Source) resolveChecks(cfg Config, timeout time.Duration) error {
-	if len(cfg.Checks) > 0 && len(cfg.Writes) == 0 {
-		return fmt.Errorf("exec: Config.Checks needs Config.Writes to say which tools write files")
+	if len(cfg.Checks)+len(cfg.Formatters) > 0 && len(cfg.Writes) == 0 {
+		return fmt.Errorf("exec: Config.Checks and Config.Formatters need Config.Writes to say which tools write files")
 	}
 	s.checkState = &checkState{last: map[string]checkRun{}}
 	s.writes = make(map[string]WriteSpec, len(cfg.Writes))
@@ -171,6 +175,21 @@ func (s *Source) resolveChecks(cfg Config, timeout time.Duration) error {
 		}
 		c.tool = "check " + spec.Name
 		s.checks = append(s.checks, check{cmd: c, exts: spec.Extensions})
+	}
+	for _, spec := range cfg.Formatters {
+		if seen[spec.Name] {
+			return fmt.Errorf("exec: two checks or formatters named %q", spec.Name)
+		}
+		seen[spec.Name] = true
+		if len(spec.Argv) > 0 && slicesHasPlaceholder(spec.Argv[:1]) {
+			return fmt.Errorf("exec: formatter %q: Argv[0] can't hold {file} or {dir}", spec.Name)
+		}
+		c, err := s.resolveCommand(CommandSpec{Name: spec.Name, Argv: spec.Argv, Dir: spec.Dir, Description: "formatter", Timeout: spec.Timeout}, timeout)
+		if err != nil {
+			return fmt.Errorf("exec: formatter %q: %w", spec.Name, err)
+		}
+		c.tool = "format " + spec.Name
+		s.formatters = append(s.formatters, check{cmd: c, exts: spec.Extensions})
 	}
 	return nil
 }
@@ -198,13 +217,17 @@ func (s *Source) resolveChecks(cfg Config, timeout time.Duration) error {
 // since an edit above a warning moves it. A passing check adds one line, so
 // the model knows it ran.
 func (s *Source) CheckAfterWrite() agent.ToolMiddleware {
-	if len(s.checks) == 0 {
+	if len(s.checks) == 0 && len(s.formatters) == 0 {
 		return nil
 	}
 	return func(ctx context.Context, info agent.ToolCallInfo, next agent.ToolCallFunc) (*core.ToolResult, error) {
 		paths, ok := s.writtenPaths(info.Call)
-		if !ok || len(s.plan(paths)) == 0 {
+		if !ok {
 			return next(ctx, info)
+		}
+		if len(s.plan(paths)) == 0 {
+			res, err := next(ctx, info)
+			return s.format(ctx, paths, res, err)
 		}
 		// The step's writes that trigger a check, this one included.
 		var writers []string
@@ -220,6 +243,7 @@ func (s *Source) CheckAfterWrite() agent.ToolMiddleware {
 		}
 		s.baseline(ctx, s.plan(all))
 		res, err := next(ctx, info)
+		res, err = s.format(ctx, paths, res, err)
 		wrote := err == nil && res != nil && !res.IsError
 		g := s.checkGroups.join(info.Step, writers)
 		last := g.finish(info.Call.ID, paths, wrote)
@@ -595,4 +619,63 @@ func orNone(names []string) string {
 		return "none"
 	}
 	return strings.Join(names, ", ")
+}
+
+// format runs the formatters on the paths a successful write wrote, and adds
+// a note to res for each file one rewrote or failed on. A failed write
+// skips them.
+func (s *Source) format(ctx context.Context, paths []string, res *core.ToolResult, err error) (*core.ToolResult, error) {
+	if len(s.formatters) == 0 || err != nil || res == nil || res.IsError {
+		return res, err
+	}
+	var notes []string
+	for _, f := range s.formatters {
+		for _, argv := range f.argvs(paths) {
+			before := fileSums(paths)
+			run, ok := s.runCheck(ctx, f, argv)
+			name, line := strings.TrimPrefix(f.cmd.tool, "format "), strings.Join(argv, " ")
+			switch {
+			case !ok:
+				notes = append(notes, fmt.Sprintf("Formatter %s (%s) timed out after %s.", name, line, f.cmd.timeout))
+			case run.exit != 0:
+				notes = append(notes, fmt.Sprintf("Formatter %s (%s) failed, exit %d:\n%s", name, line, run.exit, strings.Join(run.lines, "\n")))
+			default:
+				for _, p := range changed(before, fileSums(paths)) {
+					notes = append(notes, fmt.Sprintf("Formatter %s (%s) rewrote %s, so it no longer matches what you wrote. Read it again before you edit it.", name, line, p))
+				}
+			}
+		}
+	}
+	if len(notes) == 0 {
+		return res, nil
+	}
+	return withText(res, strings.Join(notes, "\n")), nil
+}
+
+// fileSums is each path's content hash, or "" for a file it can't read.
+func fileSums(paths []string) map[string]string {
+	out := make(map[string]string, len(paths))
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			out[p] = ""
+			continue
+		}
+		sum := sha256.Sum256(b)
+		out[p] = hex.EncodeToString(sum[:])
+	}
+	return out
+}
+
+// changed is the paths whose hash differs between before and after, in
+// order.
+func changed(before, after map[string]string) []string {
+	var out []string
+	for p, h := range after {
+		if before[p] != h {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
