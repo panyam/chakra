@@ -2,6 +2,7 @@ package analyst
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -208,6 +209,37 @@ func TestVoteAsksTheFrontierOnlyOnASplit(t *testing.T) {
 		if got := turn.UsageByModel["big"].InputTokens; c.asked && got != 100 || !c.asked && got != 0 {
 			t.Errorf("%s: frontier's input tokens = %d", c.name, got)
 		}
+	}
+}
+
+// broken is a provider whose every call fails, as Gemini's did when it
+// refused the seed field.
+type broken struct{}
+
+var errBroken = errors.New("HTTP 400: Unknown name \"seed\"")
+
+func (broken) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error) {
+	return nil, errBroken
+}
+
+func (broken) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error) {
+	return nil, errBroken
+}
+
+// When every draft errors there is no vote to split, so the case fails
+// with the drafts' error, and the frontier model isn't asked (#410).
+func TestVoteFailsWhenEveryDraftErrors(t *testing.T) {
+	up := &drafts{queries: []string{"SELECT 528"}}
+	drive := vote(testDB(t), &escalation{provider: up, name: "big"})
+	res, err := drive(context.Background(), agent.RunnerConfig{Provider: broken{}, MaxSteps: 2}, eval.Scenario{Name: "q", Turns: []string{"How many?"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up.calls.Load() != 0 {
+		t.Errorf("frontier asked %d times, want 0", up.calls.Load())
+	}
+	if res[0].Err == nil || !strings.Contains(res[0].Err.Error(), "Unknown name") {
+		t.Errorf("case error = %v, want the drafts' error", res[0].Err)
 	}
 }
 

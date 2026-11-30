@@ -45,9 +45,20 @@ func draftKey(d *database) func(*agent.TurnResult) (string, bool) {
 	}
 }
 
+// firstErr is the first failed draft's error.
+func firstErr(ds []agent.DrawResult) string {
+	for _, d := range ds {
+		if d.Err != "" {
+			return d.Err
+		}
+	}
+	return "no error recorded"
+}
+
 // vote runs each question's turn draws times, through agent.Consensus, and
 // answers with the draft whose rows most drafts share. With up set, a
-// split vote goes to that model, which answers the question afresh.
+// split vote goes to that model, which answers the question afresh. A
+// vote with no finished draft fails with the first draft's error.
 //
 // The case's usage is every draft's, plus the frontier model's under its
 // name. The events and the answer are the chosen draft's alone, so
@@ -86,9 +97,12 @@ func vote(d *database, up *escalation) eval.Driver {
 		if chosen >= 0 {
 			result.Turn, result.Events = res.Draws[chosen].Result, events[chosen]
 		} else {
-			result.Err = fmt.Errorf("analyst: no draft finished")
+			result.Err = fmt.Errorf("analyst: no draft finished: %s", firstErr(res.Draws))
 		}
-		if up != nil && res.Split {
+		// Consensus calls a vote with no finished draft split too. Only
+		// finished drafts that disagree go to the frontier model, so an
+		// error such as a provider's 400 fails the case instead.
+		if up != nil && res.Split && res.Counted > 0 {
 			fcfg := cfg
 			fcfg.Provider = up.provider
 			fr, err := agent.NewRunner(fcfg)

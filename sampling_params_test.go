@@ -55,6 +55,14 @@ func TestOpenAISeedOnTheWire(t *testing.T) {
 	}
 }
 
+func TestOpenAINoSeedLeavesTheSeedOut(t *testing.T) {
+	p := openaiFor(t, OpenAIConfig{NoSeed: true})
+	body := p.buildBody(ProviderRequest{Seed: intPtr(3)}, false)
+	if got, ok := body["seed"]; ok {
+		t.Fatalf("seed = %v, want none: the endpoint answers 400 to a seed field", got)
+	}
+}
+
 func TestOpenAIGuidedDialects(t *testing.T) {
 	schema := core.NewRawJSON([]byte(`{"type":"object"}`))
 	cases := []struct {

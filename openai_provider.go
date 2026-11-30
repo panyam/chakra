@@ -55,6 +55,12 @@ type OpenAIConfig struct {
 	// knows not to send one. A Temperature on the request is still forwarded.
 	NoTemperature bool
 
+	// NoSeed says the endpoint refuses a seed field, as Gemini's OpenAI
+	// endpoint does with a 400 (#410). It sets Capabilities.Seed to false,
+	// so agent.Consensus runs its draws unseeded, and the provider leaves
+	// a request's Seed out of the body.
+	NoSeed bool
+
 	// NoResponseSchema says the endpoint refuses response_format json_schema
 	// but takes json_object, as DeepSeek does (#215). A ResponseSchema then
 	// goes out as json_object. json_object has no schema field, so the
@@ -184,15 +190,15 @@ func NewOpenAIProvider(cfg OpenAIConfig) (*OpenAIProvider, error) {
 	return &OpenAIProvider{cfg: cfg, http: hc, sigs: &signatures{}}, nil
 }
 
-// ProviderCapabilities always reports a seed, since the provider sends one
-// whenever it's set. It reports a temperature unless
+// ProviderCapabilities reports a seed unless OpenAIConfig.NoSeed says the
+// endpoint refuses one. It reports a temperature unless
 // OpenAIConfig.NoTemperature says the model refuses one. It reports the
 // guided kinds that its GuidedDialect encodes. llama.cpp gets grammar and
 // JSON schema, vLLM gets all three, Ollama gets JSON schema, and no dialect
 // gets none. It reports the penalty kinds in OpenAIConfig.Penalties, and the
 // effort levels in OpenAIConfig.Efforts.
 func (p *OpenAIProvider) ProviderCapabilities() Capabilities {
-	c := Capabilities{Seed: true, Temperature: !p.cfg.NoTemperature, Penalties: slices.Clone(p.cfg.Penalties), Effort: slices.Clone(p.cfg.Efforts)}
+	c := Capabilities{Seed: !p.cfg.NoSeed, Temperature: !p.cfg.NoTemperature, Penalties: slices.Clone(p.cfg.Penalties), Effort: slices.Clone(p.cfg.Efforts)}
 	switch p.cfg.GuidedDialect {
 	case GuidedDialectLlamaCpp:
 		c.Guided = []string{GuidedGrammar, GuidedJSONSchema}
@@ -466,7 +472,7 @@ func (p *OpenAIProvider) buildBody(req ProviderRequest, stream bool) map[string]
 	} else if n := p.cfg.MaxTokens; n > 0 {
 		body["max_tokens"] = n
 	}
-	if req.Seed != nil {
+	if req.Seed != nil && !p.cfg.NoSeed {
 		body["seed"] = *req.Seed
 	}
 	if req.Effort != "" {

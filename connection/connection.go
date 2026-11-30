@@ -338,6 +338,7 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			Efforts:           efforts,
 			ThoughtSignatures: c.Type == "gemini",
 			LateSystemAsUser:  c.Type == "gemini",
+			NoSeed:            c.Type == "gemini",
 		})
 	}
 }
