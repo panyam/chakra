@@ -181,76 +181,234 @@ func (s *Source) resolveChecks(cfg Config, timeout time.Duration) error {
 //
 // A check runs only after a write succeeds, and only when one of the written
 // paths has one of its Extensions. A refused or failed write wrote nothing,
-// so it skips the checks.
+// so it skips the checks. A check the model switched off (Config.CheckSwitch)
+// doesn't run.
 //
-// The result names only what the write added. Each command line keeps what
+// When one model call sends several writes, they run in parallel, and the
+// checks run once, after the step's last write, over every path the step
+// wrote (#411). That write's result carries the report, and the others say
+// so. A write waits at most checkGrace for the rest of its step. Past that,
+// say while a sibling waits for a user's approval, it runs the checks on
+// what has been written so far, and a later sibling runs them again.
+//
+// The result names only what the step added. Each command line keeps what
 // it reported last time, and the first write runs it once before writing
 // to find out. So a repo with 40 warnings already doesn't repeat all 40
 // after every edit. Line and column numbers are left out of the comparison,
 // since an edit above a warning moves it. A passing check adds one line, so
-// the model knows it ran. Writes that trigger checks run one at a time, so
-// each compares against the one before.
+// the model knows it ran.
 func (s *Source) CheckAfterWrite() agent.ToolMiddleware {
 	if len(s.checks) == 0 {
 		return nil
 	}
 	return func(ctx context.Context, info agent.ToolCallInfo, next agent.ToolCallFunc) (*core.ToolResult, error) {
-		spec, ok := s.writes[info.Call.Name]
-		if !ok {
+		paths, ok := s.writtenPaths(info.Call)
+		if !ok || len(s.plan(paths)) == 0 {
 			return next(ctx, info)
 		}
-		args := map[string]any{}
-		if info.Call.Args.Len() > 0 {
-			if info.Call.Args.Bind(&args) != nil {
-				return next(ctx, info)
+		// The step's writes that trigger a check, this one included.
+		var writers []string
+		var all []string
+		for _, c := range info.StepCalls {
+			if p, ok := s.writtenPaths(c); ok && len(s.plan(p)) > 0 {
+				writers = append(writers, c.ID)
+				all = append(all, p...)
 			}
 		}
-		type planned struct {
-			c    check
-			argv []string
+		if len(writers) < 2 {
+			writers, all = []string{info.Call.ID}, paths
 		}
-		var plan []planned
-		for _, c := range s.checks {
-			for _, argv := range c.argvs(spec.Paths(args)) {
-				plan = append(plan, planned{c, argv})
-			}
-		}
-		if len(plan) == 0 {
-			return next(ctx, info)
-		}
-
-		st := s.checkState
-		st.mu.Lock()
-		defer st.mu.Unlock()
-		for _, p := range plan {
-			key := strings.Join(p.argv, "\x00")
-			if _, ok := st.last[key]; !ok {
-				if run, ok := s.runCheck(ctx, p.c, p.argv); ok {
-					st.last[key] = run
-				}
-			}
-		}
+		s.baseline(ctx, s.plan(all))
 		res, err := next(ctx, info)
-		if err != nil || res == nil || res.IsError {
+		wrote := err == nil && res != nil && !res.IsError
+		g := s.checkGroups.join(info.Step, writers)
+		last := g.finish(info.Call.ID, paths, wrote)
+		if !last && !g.wait(ctx, checkGrace) {
+			// The rest of the step is late. Check what is written so far.
+			last = true
+		}
+		if !last {
+			if !wrote {
+				return res, err
+			}
+			return withText(res, fmt.Sprintf("The checks run once for this step's %d writes, after the last one. Its result has their report.", len(writers))), nil
+		}
+		// The last write runs the checks even when it failed itself, since
+		// its siblings' results point here.
+		report := s.runChecks(ctx, g.take())
+		if report == "" || res == nil {
 			return res, err
 		}
-		var blocks []string
-		for _, p := range plan {
-			key := strings.Join(p.argv, "\x00")
-			name, line := strings.TrimPrefix(p.c.cmd.tool, "check "), strings.Join(p.argv, " ")
-			run, ok := s.runCheck(ctx, p.c, p.argv)
-			if !ok {
-				blocks = append(blocks, fmt.Sprintf("Check %s (%s) timed out after %s, so this edit is unchecked.", name, line, p.c.cmd.timeout))
-				continue
-			}
-			before, had := st.last[key]
-			st.last[key] = run
-			blocks = append(blocks, renderCheck(name, line, run, before, had))
-		}
-		out := *res
-		out.Content = append(append([]core.Content{}, res.Content...), core.Content{Type: "text", Text: strings.Join(blocks, "\n")})
-		return &out, nil
+		return withText(res, report), err
 	}
+}
+
+// checkGrace is how long a write waits for the rest of its step's writes
+// before it runs the checks itself. A test shortens it.
+var checkGrace = 10 * time.Second
+
+// writtenPaths is the files call writes, and false when it isn't a write
+// tool or its arguments don't parse.
+func (s *Source) writtenPaths(call agent.ToolCall) ([]string, bool) {
+	spec, ok := s.writes[call.Name]
+	if !ok {
+		return nil, false
+	}
+	args := map[string]any{}
+	if call.Args.Len() > 0 {
+		if call.Args.Bind(&args) != nil {
+			return nil, false
+		}
+	}
+	return spec.Paths(args), true
+}
+
+// planned is one command line a write triggers.
+type planned struct {
+	c    check
+	argv []string
+}
+
+// plan is each command line the switched-on checks run for paths.
+func (s *Source) plan(paths []string) []planned {
+	var out []planned
+	for _, c := range s.checks {
+		if !s.checkOn(c) {
+			continue
+		}
+		for _, argv := range c.argvs(paths) {
+			out = append(out, planned{c, argv})
+		}
+	}
+	return out
+}
+
+// baseline runs each command line in plan that has never run, so the first
+// report after it can say what the write added.
+func (s *Source) baseline(ctx context.Context, plan []planned) {
+	st := s.checkState
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, p := range plan {
+		key := strings.Join(p.argv, "\x00")
+		if _, ok := st.last[key]; !ok {
+			if run, ok := s.runCheck(ctx, p.c, p.argv); ok {
+				st.last[key] = run
+			}
+		}
+	}
+}
+
+// runChecks runs the checks paths trigger and renders what each reported
+// against its last run. It is "" when paths trigger none.
+func (s *Source) runChecks(ctx context.Context, paths []string) string {
+	plan := s.plan(paths)
+	if len(plan) == 0 {
+		return ""
+	}
+	st := s.checkState
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	var blocks []string
+	for _, p := range plan {
+		key := strings.Join(p.argv, "\x00")
+		name, line := strings.TrimPrefix(p.c.cmd.tool, "check "), strings.Join(p.argv, " ")
+		run, ok := s.runCheck(ctx, p.c, p.argv)
+		if !ok {
+			blocks = append(blocks, fmt.Sprintf("Check %s (%s) timed out after %s, so this edit is unchecked.", name, line, p.c.cmd.timeout))
+			continue
+		}
+		before, had := st.last[key]
+		st.last[key] = run
+		blocks = append(blocks, renderCheck(name, line, run, before, had))
+	}
+	return strings.Join(blocks, "\n")
+}
+
+// withText is res with text added as one more content block.
+func withText(res *core.ToolResult, text string) *core.ToolResult {
+	out := *res
+	out.Content = append(append([]core.Content{}, res.Content...), core.Content{Type: "text", Text: text})
+	return &out
+}
+
+// checkGroups tracks each step's writes, so the checks run once after the
+// last of them.
+type checkGroups struct {
+	mu     sync.Mutex
+	groups map[string]*checkGroup
+}
+
+// checkGroup is one step's writes that trigger checks.
+type checkGroup struct {
+	mu      sync.Mutex
+	want    int
+	joined  int
+	done    int
+	paths   []string
+	settled chan struct{}
+}
+
+// join returns the group for these writers in step, made on first use. The
+// writers' IDs name it, since a step's call IDs are unique.
+func (gs *checkGroups) join(step int, writers []string) *checkGroup {
+	key := fmt.Sprint(step) + "\x00" + strings.Join(writers, "\x00")
+	gs.mu.Lock()
+	defer gs.mu.Unlock()
+	if gs.groups == nil {
+		gs.groups = map[string]*checkGroup{}
+	}
+	g, ok := gs.groups[key]
+	if !ok {
+		g = &checkGroup{want: len(writers), settled: make(chan struct{})}
+		gs.groups[key] = g
+	}
+	g.joined++
+	if g.joined == g.want {
+		// Every writer has its pointer, so the map can let it go.
+		delete(gs.groups, key)
+	}
+	return g
+}
+
+// finish records one write, with its paths when it wrote, and reports
+// whether it was the group's last.
+func (g *checkGroup) finish(id string, paths []string, wrote bool) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if wrote {
+		g.paths = append(g.paths, paths...)
+	}
+	g.done++
+	if g.done == g.want {
+		close(g.settled)
+		return true
+	}
+	return false
+}
+
+// wait reports whether the group's last write finished within grace.
+func (g *checkGroup) wait(ctx context.Context, grace time.Duration) bool {
+	t := time.NewTimer(grace)
+	defer t.Stop()
+	select {
+	case <-g.settled:
+		return true
+	case <-t.C:
+	case <-ctx.Done():
+	}
+	return false
+}
+
+// take returns the paths written since the last take, and clears them, so
+// a write past its grace and the last write don't check the same paths
+// twice for nothing.
+func (g *checkGroup) take() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	p := g.paths
+	g.paths = nil
+	return p
 }
 
 // runCheck runs one command line of a check under the sandbox. It reports
@@ -314,4 +472,114 @@ func renderCheck(name, line string, run, before checkRun, had bool) string {
 		fmt.Fprintf(&b, "\nLines it reported before that still stand: %d.", kept)
 	}
 	return b.String()
+}
+
+// SetChecksTool is the tool Config.CheckSwitch offers.
+const SetChecksTool = "set_checks"
+
+// checkSwitch is which checks the model switched off.
+type checkSwitch struct {
+	offered bool
+	mu      sync.Mutex
+	off     map[string]bool
+}
+
+// checkOn reports whether c runs after a write.
+func (s *Source) checkOn(c check) bool {
+	s.checkSwitch.mu.Lock()
+	defer s.checkSwitch.mu.Unlock()
+	return !s.checkSwitch.off[checkName(c)]
+}
+
+func checkName(c check) string { return strings.TrimPrefix(c.cmd.tool, "check ") }
+
+func (s *Source) setChecksDef() core.ToolDef {
+	s.checkSwitch.offered = true
+	var names, lines []string
+	for _, c := range s.checks {
+		names = append(names, checkName(c))
+		lines = append(lines, checkName(c)+" ("+strings.Join(c.cmd.spec.Argv, " ")+")")
+	}
+	list := map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": names}}
+	return core.ToolDef{
+		Name:  SetChecksTool,
+		Title: "Switch checks on or off",
+		Description: "After each edit, these checks run and their report joins the edit's result: " + strings.Join(lines, ", ") + ". " +
+			"Switch off a check whose report you don't need for now, and switch it back on when you do. A check stays off until you switch it on. " +
+			"Call with neither list to see which are on.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"off": withDesc(list, "Checks to switch off."),
+				"on":  withDesc(list, "Checks to switch back on."),
+			},
+		},
+		Annotations: map[string]any{"destructiveHint": false, "idempotentHint": true},
+	}
+}
+
+func withDesc(schema map[string]any, desc string) map[string]any {
+	out := map[string]any{"description": desc}
+	for k, v := range schema {
+		out[k] = v
+	}
+	return out
+}
+
+// setChecks switches the named checks and says which are on. A name that
+// isn't a check is refused, and nothing changes.
+func (s *Source) setChecks(args map[string]any) *core.ToolResult {
+	known := map[string]bool{}
+	for _, c := range s.checks {
+		known[checkName(c)] = true
+	}
+	read := func(key string) ([]string, error) {
+		raw, _ := args[key].([]any)
+		var out []string
+		for _, v := range raw {
+			n, _ := v.(string)
+			if !known[n] {
+				return nil, fmt.Errorf("no check named %q", n)
+			}
+			out = append(out, n)
+		}
+		return out, nil
+	}
+	off, err := read("off")
+	if err != nil {
+		return toolError(err.Error())
+	}
+	on, err := read("on")
+	if err != nil {
+		return toolError(err.Error())
+	}
+	sw := &s.checkSwitch
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	if sw.off == nil {
+		sw.off = map[string]bool{}
+	}
+	for _, n := range off {
+		sw.off[n] = true
+	}
+	for _, n := range on {
+		delete(sw.off, n)
+	}
+	var onNow, offNow []string
+	for _, c := range s.checks {
+		if n := checkName(c); sw.off[n] {
+			offNow = append(offNow, n)
+		} else {
+			onNow = append(onNow, n)
+		}
+	}
+	text := "On: " + orNone(onNow) + ". Off: " + orNone(offNow) + "."
+	return &core.ToolResult{Content: []core.Content{{Type: "text", Text: text}}}
+}
+
+func orNone(names []string) string {
+	if len(names) == 0 {
+		return "none"
+	}
+	return strings.Join(names, ", ")
 }

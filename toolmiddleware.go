@@ -62,6 +62,14 @@ type ToolCallInfo struct {
 	// parse.
 	Call ToolCall
 
+	// StepCalls are all the calls the same model call requested, this one
+	// included, in the model's order. They run in parallel. A middleware
+	// that wants to act once per step, such as running a check after the
+	// step's last write, reads its siblings here. Each sibling's Args are
+	// as the model sent them, before any middleware rewrote them. Nil when
+	// the caller built the info by hand.
+	StepCalls []ToolCall
+
 	// Scope says where in the run this call sits. It has the agent ancestry,
 	// the remaining sub-agent call budget, and the turn tree's usage against
 	// its caps. The Runner fills it in at dispatch. See RunScope.

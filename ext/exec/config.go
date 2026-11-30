@@ -62,6 +62,13 @@ type Config struct {
 	// Writes names the tools whose calls trigger Checks. Checks needs it.
 	Writes []WriteSpec
 
+	// CheckSwitch offers the set_checks tool, which lets the model switch
+	// any of Checks off and back on, so a session doesn't run every checker
+	// after every edit (#411). The model picks only from Checks by name, and
+	// never writes a command. A check stays off until the model switches it
+	// back on. CheckSwitch needs Checks.
+	CheckSwitch bool
+
 	// Shell turns on the general command tool, "shell", governed by prefix
 	// rules instead of an allowlist. Nil leaves it off. See ShellConfig.
 	Shell *ShellConfig

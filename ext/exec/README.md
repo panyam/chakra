@@ -226,9 +226,23 @@ check runs once for each different expansion. `go vet {dir}` checks only the
 edited package. It misses a caller another package has, and `go vet ./...`
 sees that caller.
 
+A model often sends several edits in one step, and they run in parallel.
+The checks then run once, after the step's last write, over every file the
+step wrote (#411). That write's result carries the report, and the others
+say where it is. The middleware reads the step's calls from
+`ToolCallInfo.StepCalls`. A write waits at most 10 seconds for the rest of
+its step. Past that, say while another edit waits for the user's approval,
+it checks what has been written so far.
+
+`CheckSwitch: true` offers one tool, `set_checks`, so the model can switch
+a check off when its report isn't useful for now, and back on later. The
+model picks checks by name from the operator's list, and a check stays off
+until the model switches it on. Expensive checks, such as staticcheck or
+the integration tests, belong in `Commands` as tools the model calls.
+
 `Source.CheckAfterWrite` returns the tool middleware, and
 `Extension.Middleware` hands it to a host. A config with checks and no
-commands is valid, and offers no tools.
+commands is valid, and offers no tools unless `CheckSwitch` is on.
 
 `ext/lsp` also reports problems after a write. It reports only the files the
 write touched. A check runs the whole build, so it also reports a caller in

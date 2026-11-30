@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/panyam/mcpkit/core"
@@ -14,12 +15,15 @@ import (
 func echoHarness(t *testing.T, mw []ToolMiddleware, turns ...StubTurn) (*Runner, *[]string) {
 	t.Helper()
 	var seen []string
+	var mu sync.Mutex
 	src := NewFuncSource()
 	type in struct {
 		Msg string `json:"msg"`
 	}
 	if err := AddFunc(src, "echo", "echoes msg", func(_ context.Context, i in) (string, error) {
+		mu.Lock()
 		seen = append(seen, i.Msg)
+		mu.Unlock()
 		return "echo: " + i.Msg, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -224,5 +228,35 @@ func TestTieredApprovalIsToolMiddleware(t *testing.T) {
 	}
 	if len(*seen) != 0 {
 		t.Fatalf("refused call executed anyway: %v", *seen)
+	}
+}
+
+// Each call's middleware sees every call of its step, so a middleware can
+// act once per step, as ext/exec's checks do (#411).
+func TestToolMiddlewareSeesTheStepsOtherCalls(t *testing.T) {
+	var mu sync.Mutex
+	saw := map[string][]string{}
+	record := BeforeToolCall(func(_ context.Context, info *ToolCallInfo) error {
+		var ids []string
+		for _, c := range info.StepCalls {
+			ids = append(ids, c.ID)
+		}
+		mu.Lock()
+		saw[info.Call.ID] = ids
+		mu.Unlock()
+		return nil
+	})
+	two := StubTurn{ToolCalls: []ToolCall{
+		{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"msg":"a"}`))},
+		{ID: "c2", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"msg":"b"}`))},
+	}}
+	r, _ := echoHarness(t, []ToolMiddleware{record}, two, StubTurn{Text: "done"})
+	if _, err := r.Run(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"c1", "c2"} {
+		if got := strings.Join(saw[id], ","); got != "c1,c2" {
+			t.Errorf("%s saw step calls %q, want c1,c2", id, got)
+		}
 	}
 }
