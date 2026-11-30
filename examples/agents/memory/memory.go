@@ -86,7 +86,6 @@ type state struct {
 	summaries map[int]string
 	plain     *agent.MemorySource
 	semantic  agent.MemoryStore
-	recalled  map[bool]string
 }
 
 // messages is every message the user sent in the earlier conversations,
@@ -134,7 +133,7 @@ func (s *state) start(ctx context.Context, it *item) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cur, s.summaries, s.plain, s.semantic, s.recalled = it, map[int]string{}, src, nil, map[bool]string{}
+	s.cur, s.summaries, s.plain, s.semantic = it, map[int]string{}, src, nil
 	if s.m != nil {
 		s.m.Take()
 	}
@@ -213,13 +212,13 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 				return cfg, nil
 			}},
 			{Name: "+ recall at turn start", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				// Recall goes first, so the transcript counts it when it
-				// fills the window.
-				cfg.StepStages = append([]agent.StepStage{recall(st, false)}, cfg.StepStages...)
+				// A turn-start hook's messages reach the model ahead of the
+				// transcript stage, which counts them when it fills the window.
+				cfg.TurnStart = append(slices.Clip(cfg.TurnStart), recall(st, false))
 				return cfg, nil
 			}},
 			{Name: "+ newest wins", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.StepStages = append([]agent.StepStage{recall(st, true)}, without(cfg.StepStages, recallStage)...)
+				cfg.TurnStart = append(slices.DeleteFunc(slices.Clone(cfg.TurnStart), func(h agent.TurnStartHook) bool { return h.Name == recallHook }), recall(st, true))
 				cfg.Instructions += "\n" + newestRule
 				return cfg, nil
 			}},

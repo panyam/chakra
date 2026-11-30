@@ -183,9 +183,11 @@ func compactionStage(c Compactor, emit func(Event)) StepStage {
 }
 
 // selectorStage is RunnerConfig.Selector as a ScopeRequest stage.
+const selectorStageName = "agent.selector"
+
 func selectorStage(sel ToolSelector) StepStage {
 	return StepStage{
-		Name:  "agent.selector",
+		Name:  selectorStageName,
 		Scope: ScopeRequest,
 		Run: func(ctx context.Context, _ StepInfo, v StepView) (StepView, error) {
 			tools, err := sel(ctx, v.Messages, v.Tools)
@@ -249,6 +251,22 @@ func (r *Runner) stepChain(emit func(Event)) []StepStage {
 	chain = append(chain, r.cfg.StepStages...)
 	slices.SortStableFunc(chain, func(a, b StepStage) int { return int(a.Scope) - int(b.Scope) })
 	return chain
+}
+
+// withTurnStart puts st first among chain's request stages, after the
+// selector when there is one, so a caller's request stages see its messages.
+func withTurnStart(chain []StepStage, st StepStage) []StepStage {
+	at := len(chain)
+	for i, s := range chain {
+		if s.Scope == ScopeRequest {
+			at = i
+			if s.Name == selectorStageName {
+				at = i + 1
+			}
+			break
+		}
+	}
+	return slices.Insert(slices.Clone(chain), at, st)
 }
 
 // runStepChain applies the chain before one model call. It returns the

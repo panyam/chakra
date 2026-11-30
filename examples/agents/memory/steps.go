@@ -16,7 +16,7 @@ import (
 // The names of the steps' stages, so a later step can take one out.
 const (
 	transcriptStage = "memory.transcript"
-	recallStage     = "memory.recall"
+	recallHook      = "memory.recall"
 )
 
 // reserve is the room a transcript leaves in the window for the rest of
@@ -104,21 +104,20 @@ func (s *state) summary(ctx context.Context, p agent.Provider, i int) (string, e
 	return text, nil
 }
 
-// recall puts the user's five messages most like the question before each
-// model call, ranked by the semantic store, through
-// MemorySource.RecallRelevant. With byDate it lists them in date order
-// instead of by rank, so a newer message comes after the one it replaces.
-func recall(st *state, byDate bool) agent.StepStage {
-	return agent.StepStage{
-		Name:  recallStage,
-		Scope: agent.ScopeRequest,
-		Run: func(ctx context.Context, info agent.StepInfo, view agent.StepView) (agent.StepView, error) {
+// recall puts the user's five messages most like the question in front of
+// every model call of the turn, ranked by the semantic store, through
+// MemorySource.RecallRelevant. It is a TurnStart hook, so it recalls once
+// per turn (#420). With byDate it lists them in date order instead of by
+// rank, so a newer message comes after the one it replaces.
+func recall(st *state, byDate bool) agent.TurnStartHook {
+	return agent.TurnStartHook{
+		Name: recallHook,
+		Run: func(ctx context.Context, _ agent.TurnStartInfo) ([]agent.Message, error) {
 			text, err := st.recall(ctx, byDate)
 			if err != nil || text == "" {
-				return view, err
+				return nil, err
 			}
-			view.Messages = append([]agent.Message{{Role: agent.RoleSystem, Text: text}}, view.Messages...)
-			return view, nil
+			return []agent.Message{{Role: agent.RoleSystem, Text: text}}, nil
 		},
 	}
 }
@@ -133,10 +132,10 @@ const recallLimit = 20
 
 func (s *state) recall(ctx context.Context, byDate bool) (string, error) {
 	s.mu.Lock()
-	it, store, got, emb := s.cur, s.semantic, s.recalled[byDate], s.emb
+	it, store, emb := s.cur, s.semantic, s.emb
 	s.mu.Unlock()
-	if it == nil || got != "" {
-		return got, nil
+	if it == nil {
+		return "", nil
 	}
 	if store == nil {
 		if emb == nil {
@@ -159,14 +158,7 @@ func (s *state) recall(ctx context.Context, byDate bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text, err := src.RecallRelevant(ctx, it.inst.Question, agent.RecallOptions{TopK: recallTopK, ByDate: byDate})
-	if err != nil {
-		return "", err
-	}
-	s.mu.Lock()
-	s.recalled[byDate] = text
-	s.mu.Unlock()
-	return text, nil
+	return src.RecallRelevant(ctx, it.inst.Question, agent.RecallOptions{TopK: recallTopK, ByDate: byDate})
 }
 
 // caseTools is the current case's memory tools.
