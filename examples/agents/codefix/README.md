@@ -121,6 +121,27 @@ that failed showed "(no answer)" and no reason. One earlier run on this
 branch lost most of its cases that way, to HTTP 429 from the provider.
 
 To make Haiku miss a task, the module would have to be too big to read in
-full. #411 tracks that, and a table on Gemini Flash-Lite. This branch's
-Flash-Lite runs can't be read: its daily quota ran out partway through, and
-before `NoError` a 429 looked like a wrong answer.
+full. That needs another eval, so the ladder doesn't try.
+
+Gemini 3.5 Flash-Lite, each case once, with `make exercise
+LIVE=gemini-flash-lite`, on 2026-11-30:
+
+```
+step           pass  change  usd/correct  sec/correct  reasoning/correct
+read + edit    4/8           $0.0235      17.42        2404
++ run tests    4/8   ~+0     $0.0236      18.61        2227
++ vet on edit  3/8   ~-1     $0.0309      24.29        2574
++ repo map     3/8   ~+0     $0.0325      26.30        2860
++ plan slot    4/8   ~+1     $0.0261      19.54        2471
++ test gate    4/8   ~+0     $0.0256      19.17        2564
+```
+
+Flash-Lite fixes half the tasks on every step. Every miss, all 26 of them,
+is a turn that ran out of its 10 steps, and the case line says so. No step
+gives it room. Vet on edit and the repo map make each fix cost about a
+third more, and the plan slot brings it back down. Each correct answer
+costs about six times what it costs on Haiku, mostly in reasoning tokens.
+The run cost $0.59.
+
+A step's edits now share one vet run (#411). The table can't show what
+that saves, since the case lines don't say how many edits each step sent.
