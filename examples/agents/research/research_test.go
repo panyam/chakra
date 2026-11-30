@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -221,13 +222,15 @@ func TestChunksCoverThePage(t *testing.T) {
 }
 
 // On the stand-in model each step corrects one of its habits, so the
-// ladder climbs at every step but the cost cap.
+// ladder climbs at every step but the cost cap and the step budget. The
+// stand-in never runs out of steps, so only a live model shows what the
+// step budget does.
 func TestEachStepFixesAHabit(t *testing.T) {
 	r, err := common.Climb(context.Background(), Agent(), common.Model{Provider: Scripted(), Name: "scripted"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []int{4, 8, 13, 16, 20, 20}
+	want := []int{4, 8, 13, 16, 20, 20, 20}
 	for i, s := range r.Steps {
 		if s.Err != "" {
 			t.Fatalf("%s: %s", s.Step, s.Err)
@@ -235,5 +238,30 @@ func TestEachStepFixesAHabit(t *testing.T) {
 		if s.Report.Passed != want[i] {
 			t.Errorf("%s: %d passed, want %d\n%s", s.Step, s.Report.Passed, want[i], r.Table())
 		}
+	}
+}
+
+// The step-budget step adds chakra's step-budget note to the steps before
+// it (#405).
+func TestTheStepBudgetStepAddsTheNote(t *testing.T) {
+	l, done, err := Ladder(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	last := l.Steps[len(l.Steps)-1]
+	if last.Name != "+ step budget" {
+		t.Fatalf("last step %q, want + step budget", last.Name)
+	}
+	cfg, err := last.Configure(agent.RunnerConfig{StepStages: []agent.StepStage{{Name: "earlier"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, st := range cfg.StepStages {
+		names = append(names, st.Name)
+	}
+	if !slices.Equal(names, []string{"earlier", "agent.step_budget"}) {
+		t.Errorf("stages %v, want the earlier ones then agent.step_budget", names)
 	}
 }

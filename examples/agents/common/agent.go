@@ -12,6 +12,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -230,13 +231,48 @@ func caseLine(r eval.CaseReport) string {
 	if r.Pass {
 		return line
 	}
-	why := r.RunErr
+	return line + "\n         " + clip(redact(why(r)))
+}
+
+// why is the reason a case failed. A harness or turn error comes first,
+// since a scorer sees only its effect, such as "Rows: no answer" for an
+// HTTP 429. With no answer, a failing NoError comes next, because it names
+// the tool that failed, such as a sub-agent. Otherwise it is the first
+// failing scorer.
+func why(r eval.CaseReport) string {
+	if r.RunErr != "" {
+		return r.RunErr
+	}
+	if r.TurnErr != "" {
+		return r.TurnErr
+	}
+	first := ""
 	for _, sc := range r.Scores {
-		if why == "" && !sc.Pass {
-			why = sc.Name + ": " + sc.Detail
+		if sc.Pass {
+			continue
+		}
+		reason := sc.Name + ": " + sc.Detail
+		if r.Answer == "" && sc.Name == "NoError" {
+			return reason
+		}
+		if first == "" {
+			first = reason
 		}
 	}
-	return line + "\n         " + clip(why)
+	return first
+}
+
+// keyRE matches an API key in an error, as a URL's key parameter or a
+// Google key, so a case line never prints one.
+var keyRE = regexp.MustCompile(`(key=)[^&\s"]+|AIza[0-9A-Za-z_-]{10,}`)
+
+func redact(text string) string {
+	return keyRE.ReplaceAllStringFunc(text, func(m string) string {
+		if strings.HasPrefix(m, "key=") {
+			return "key=REDACTED"
+		}
+		return "REDACTED"
+	})
 }
 
 // clip puts text on one line, joining its lines with " | ", and cuts it to
