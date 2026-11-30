@@ -36,7 +36,7 @@ type Walker struct {
 // tool server is running by the time it returns, and stop releases it.
 // Run the demo with demokit's Execute, or harness.Run for its modes.
 func Walk(ctx context.Context, a Agent, m Model) (d *demokit.Demo, stop func(), err error) {
-	ctx, m = withFrontier(ctx, a, m)
+	ctx, m = withEscalations(ctx, a, m)
 	l, stop, err := a.Ladder(context.WithValue(ctx, modelKey{}, m))
 	if err != nil {
 		return nil, nil, err
@@ -53,7 +53,7 @@ func Walk(ctx context.Context, a Agent, m Model) (d *demokit.Demo, stop func(), 
 		applied: make([]bool, len(l.Steps)),
 		priced:  m.Prices != nil,
 	}
-	d = demokit.New(fmt.Sprintf("%s on %s", a.Name, m.Name)).
+	d = demokit.New(fmt.Sprintf("%s on %s", a.Name, m.Label())).
 		Description(fmt.Sprintf("A walk through %s's ladder, one step at a time: what each step adds to the agent, what it passes on %d cases, and what it costs.", a.Name, len(l.Cases)))
 	layout := a.Walk
 	if layout == nil {

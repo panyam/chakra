@@ -40,7 +40,7 @@ type Agent struct {
 	// Scripted is the stand-in model CI runs the ladder on.
 	Scripted func() agent.Provider
 	// ScriptedFrontier is the stand-in for the frontier model on a scripted
-	// run, for a ladder with a step that reads FrontierOf. Nil means the
+	// run, for a ladder with a step that reads EscalationsOf. Nil means the
 	// scripted run has no frontier model.
 	ScriptedFrontier func() agent.Provider
 	// MaxSteps caps each turn. Zero means 8.
@@ -111,14 +111,34 @@ type Model struct {
 	// Live is true for a model built from a connection, whose answers can
 	// vary between runs, and false for a scripted stand-in.
 	Live bool
-	// Frontier, when set, is a bigger model that a ladder step may hand a
-	// case to, such as analyst's step that asks it only when drafts
-	// disagree. The step reads it with FrontierOf. Its usage counts under
-	// its own Name, at its own Prices. make FRONTIER=<connection> sets it.
-	Frontier *Model
+	// Detail names the exact model and effort the connection pins, such as
+	// "gemini-3.5-flash-lite, effort medium". A table header prints it, so
+	// two runs on one connection name that points at different models look
+	// different. Empty for a scripted model.
+	Detail string
+	// Escalations are the models a ladder step may hand a case to, cheapest
+	// first, such as analyst's step that asks the first one only when drafts
+	// disagree. A step reads them with EscalationsOf. Each one's usage counts
+	// under its own Name, at its own Prices, so two entries that share a
+	// model id and differ in effort never merge. make MODELS=a,b,c sets them
+	// to b and c.
+	Escalations []Model
 }
 
-type frontierKey struct{}
+// Label is how a table header names m: its Name, its Detail, then each
+// escalation the same way.
+func (m Model) Label() string {
+	label := m.Name
+	if m.Detail != "" {
+		label += " (" + m.Detail + ")"
+	}
+	for _, e := range m.Escalations {
+		label += ", then " + e.Label()
+	}
+	return label
+}
+
+type escalationsKey struct{}
 
 type modelKey struct{}
 
@@ -131,33 +151,32 @@ func ModelOf(ctx context.Context) (Model, bool) {
 	return m, ok
 }
 
-// FrontierOf returns the frontier model that Climb or Walk put in ctx, and
-// false when the run has none.
-func FrontierOf(ctx context.Context) (Model, bool) {
-	m, ok := ctx.Value(frontierKey{}).(*Model)
-	if !ok || m == nil {
-		return Model{}, false
-	}
-	return *m, true
+// EscalationsOf returns the escalation models that Climb or Walk put in
+// ctx, cheapest first, and nil when the run has none.
+func EscalationsOf(ctx context.Context) []Model {
+	ms, _ := ctx.Value(escalationsKey{}).([]Model)
+	return ms
 }
 
-// withFrontier puts m's frontier model in ctx for a's ladder, and returns
-// m with the frontier's prices added to its own. A scripted run with no
-// frontier gets a's ScriptedFrontier, when a has one.
-func withFrontier(ctx context.Context, a Agent, m Model) (context.Context, Model) {
-	if m.Frontier == nil && !m.Live && a.ScriptedFrontier != nil {
-		m.Frontier = &Model{Provider: a.ScriptedFrontier(), Name: "scripted-frontier"}
+// withEscalations puts m's escalations in ctx for a's ladder, and returns m
+// with their prices added to its own. A scripted run with none gets a's
+// ScriptedFrontier, when a has one.
+func withEscalations(ctx context.Context, a Agent, m Model) (context.Context, Model) {
+	if len(m.Escalations) == 0 && !m.Live && a.ScriptedFrontier != nil {
+		m.Escalations = []Model{{Provider: a.ScriptedFrontier(), Name: "scripted-frontier"}}
 	}
-	if m.Frontier == nil {
+	if len(m.Escalations) == 0 {
 		return ctx, m
 	}
-	if m.Prices != nil || m.Frontier.Prices != nil {
-		prices := eval.Prices{}
-		maps.Copy(prices, m.Prices)
-		maps.Copy(prices, m.Frontier.Prices)
+	prices := eval.Prices{}
+	maps.Copy(prices, m.Prices)
+	for _, e := range m.Escalations {
+		maps.Copy(prices, e.Prices)
+	}
+	if len(prices) > 0 {
 		m.Prices = prices
 	}
-	return context.WithValue(ctx, frontierKey{}, m.Frontier), m
+	return context.WithValue(ctx, escalationsKey{}, m.Escalations), m
 }
 
 // Climb runs a's ladder on m. It fails only when the ladder can't start.
@@ -165,7 +184,7 @@ func withFrontier(ctx context.Context, a Agent, m Model) (context.Context, Model
 // and each case as it finishes: PASS or FAIL, time, cost when priced, the
 // question, and why a failed case failed.
 func Climb(ctx context.Context, a Agent, m Model, progress io.Writer) (eval.LadderReport, error) {
-	ctx, m = withFrontier(ctx, a, m)
+	ctx, m = withEscalations(ctx, a, m)
 	l, stop, err := a.Ladder(context.WithValue(ctx, modelKey{}, m))
 	if err != nil {
 		return eval.LadderReport{}, err
@@ -178,7 +197,7 @@ func Climb(ctx context.Context, a Agent, m Model, progress io.Writer) (eval.Ladd
 	base := agent.RunnerConfig{Provider: m.Provider, Instructions: a.Instructions, MaxSteps: steps}
 	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: m.Repeats, Live: m.Live}
 	if progress != nil {
-		fmt.Fprintf(progress, "%s on %s: %d steps, %d cases each\n", a.Name, m.Name, len(l.Steps), len(l.Cases))
+		fmt.Fprintf(progress, "%s on %s: %d steps, %d cases each\n", a.Name, m.Label(), len(l.Steps), len(l.Cases))
 		for i := range l.Steps {
 			l.Steps[i] = announce(l.Steps[i], i, len(l.Steps), progress)
 		}
@@ -362,11 +381,56 @@ func Live(path, name string) (Model, error) {
 	if err != nil {
 		return Model{}, fmt.Errorf("agents: connection %q: %w", name, err)
 	}
-	model := Model{Provider: p, Name: name, Live: true}
+	model := Model{Provider: p, Name: name, Live: true, Detail: detail(c)}
 	if c.Price != nil {
 		model.Prices = eval.Prices{name: *c.Price}
 	}
 	return model, nil
+}
+
+// detail is the exact model and effort c pins, for Model.Detail.
+func detail(c connection.Config) string {
+	d := c.Model
+	if c.ReasoningEffort != "" {
+		d += ", effort " + c.ReasoningEffort
+	}
+	return d
+}
+
+// Models builds a run's model from list, a comma-separated list of the
+// connections in path, cheapest first. The first runs every step, as Live
+// does, and the rest become its Escalations in order. Each entry is a
+// connection, and a connection pins its exact model and effort. So two
+// versions of one family, or one model at two efforts, are two entries.
+func Models(path, list string) (Model, error) {
+	var names []string
+	seen := map[string]bool{}
+	for n := range strings.SplitSeq(list, ",") {
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		if seen[n] {
+			return Model{}, fmt.Errorf("agents: %q names %s twice", list, n)
+		}
+		seen[n] = true
+		names = append(names, n)
+	}
+	if len(names) == 0 {
+		return Model{}, fmt.Errorf("agents: no connections in %q", list)
+	}
+	m, err := Live(path, names[0])
+	if err != nil {
+		return Model{}, err
+	}
+	for _, n := range names[1:] {
+		e, err := Live(path, n)
+		if err != nil {
+			return Model{}, err
+		}
+		m.Escalations = append(m.Escalations, e)
+	}
+	return m, nil
 }
 
 // ChatConfig writes an agentchat config that runs a as its last step. It
@@ -400,4 +464,38 @@ func ChatConfig(a Agent, profile string) ([]byte, error) {
 		"maxSteps":     steps,
 		"servers":      setup.Servers,
 	}, "", "  ")
+}
+
+// ModelFor is the model a command runs a ladder on, from its flags. models
+// is a MODELS= list for Models. Without it, live names the base connection
+// and frontier one escalation, so LIVE=haiku FRONTIER=sonnet means
+// MODELS=haiku,sonnet. With neither models nor live, the base is scripted,
+// and frontier still adds a live escalation. models with live or frontier
+// is an error, since the two would disagree.
+func ModelFor(scripted agent.Provider, profile, models, live, frontier string) (Model, error) {
+	if models != "" && (live != "" || frontier != "") {
+		return Model{}, fmt.Errorf("agents: MODELS= replaces LIVE= and FRONTIER=, so set one or the other")
+	}
+	if (models != "" || live != "" || frontier != "") && profile == "" {
+		return Model{}, fmt.Errorf("agents: MODELS=, LIVE= and FRONTIER= need a profile, the agentchat config that defines them")
+	}
+	if models == "" && live != "" {
+		models = live
+		if frontier != "" {
+			models += "," + frontier
+		}
+		frontier = ""
+	}
+	if models != "" {
+		return Models(profile, models)
+	}
+	m := Model{Provider: scripted, Name: "scripted"}
+	if frontier != "" {
+		f, err := Live(profile, frontier)
+		if err != nil {
+			return Model{}, err
+		}
+		m.Escalations = []Model{f}
+	}
+	return m, nil
 }

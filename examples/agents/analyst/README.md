@@ -70,11 +70,11 @@ The last two steps wrap the whole turn rather than hooking into it, so each
 is an `eval.Driver` around `Consensus` (`docs/HOOKS.md`). The case's cost
 counts every draft, and the frontier model's tokens at its own price.
 
-The frontier step needs a second connection. `FRONTIER=sonnet` names it, and
-without one the step reports what to set and doesn't run:
+The frontier step needs a second connection, the second entry of `MODELS=`.
+Without one the step reports what to set and doesn't run:
 
 ```
-make exercise LIVE=haiku FRONTIER=sonnet
+make exercise MODELS=haiku,sonnet
 ```
 
 ## What each step changed
@@ -168,6 +168,6 @@ a real model.
 
 ```
 make exercise                                   # the scripted model
-make exercise LIVE=haiku FRONTIER=sonnet CASES=1
-make tui LIVE=haiku FRONTIER=sonnet             # step through it
+make exercise MODELS=haiku,sonnet CASES=1
+make tui MODELS=haiku,sonnet                    # step through it
 ```
