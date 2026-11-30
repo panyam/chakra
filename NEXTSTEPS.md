@@ -5,9 +5,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #395 is active (1/16). Its next ready ticket is #385: measure pass@1 against pass@k on small local models, and make the exercise runnable. #423 and #424 are ready too.
-- Mission #349 closed on 2026-11-30 with its closing log. Missions #337 and #142 are paused. #142's next ready ticket is #315.
-- This run: closed #349 and made #395 active. CLAUDE.md names #395.
+- main — mission #395 is active (3/18). The next ready ticket is #388, the search primitive. #386 and #387 (both P1) and #423 are ready too. The exercise ran at b1d757f and works: wordprob `bare` passes 40/50 on qwen3-1.7b.
+- Mission #349 is closed. Missions #337 and #142 are paused, and #142's next ready ticket is #315.
+- This run: #385 (PR 441) and #424 (PR 440) merged. Filed #439 to move research's main ladder to minimal-effort sub-agents, and #442 (waiting on #439) to offload fetched pages.
 
 ## Across threads
 
@@ -18,9 +18,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## main
 
-- **Last touched**: 2026-11-30 (local:~/newstack/chakra/main)
-- **Ticket**: mission #395. Next ready: #385.
-- **Why**: a weak local model answers more checkable questions when chakra runs its thinking as primitives.
-- **Where it stopped**: #395's comments list the patterns to move out of #349's agents, and the A8 question to settle before #388's search.
-- **Next action**: `/start-pr 385`. Pick the local models and the task from codeq, analyst (Spoke or BIRD) and codefix.
-- **Open questions**: should #349's README live tables be rerun now that the model sees its tools' argument descriptions (PR 431)? support's and codeq's effort tables already are. The rest is about a day of live runs.
+- **Last touched**: 2026-11-30 (local:~/newstack/chakra/codex)
+- **Ticket**: mission #395. Next ready: #388.
+- **Why**: a small local model answers more checkable questions when chakra runs its thinking as primitives.
+- **Where it stopped**: #385 picked wordprob on qwen3-1.7b as the subject (pass@1 0.80, pass@16 0.92). Its ladder has one step, `bare`. #395's comments list the patterns to move out of #349's agents, and the A8 question to settle before #388.
+- **Next action**: check `gh pr list --search <n>` for #388, #386 and #387, then `/start-pr` the first one that's free. #386 adds wordprob's next steps.
+- **Open questions**: should #349's other README live tables be rerun now that the model sees its tools' argument descriptions (PR 431)? Research's are rerun under #439, and support's and codeq's already were.

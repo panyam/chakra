@@ -754,6 +754,13 @@ delegate to cheap sub-agents with no special machinery. Within one conversation:
 `connectionRegistry` plus `providerSwitch` (`/provider`), `FailoverProvider` (primary/backup),
 and the deferred routing policy (#991).
 
+A parent's `StepStages` never reach a sub-agent's calls, since each child Runner runs its own
+stage chain. So a per-call setting for the children, such as effort, goes on the child's
+`RunnerConfig.StepStages` as a request stage (#424). On research, Flash-Lite's sub-agents at
+minimal effort passed as many cases as at medium, with 2% of the reasoning tokens. A token cap
+can't stand in for a cost cap, though, since cached input, input and output differ tenfold in
+price (#28).
+
 ### Composition axes (design discussion → #1157)
 
 "Who responds to the user" splits into three orthogonal seams, and none is coupled to the agent.
