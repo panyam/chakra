@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -274,6 +276,9 @@ type MemorySource struct {
 	// per call so it can track the live session id). Nil = the default/global
 	// scratchpad, so a host that does not opt into session-scoping is unchanged.
 	nsFn func() string
+	// recallLimit caps how many notes one recall call returns. Zero means
+	// no cap.
+	recallLimit int
 }
 
 // MemorySourceOption configures a MemorySource.
@@ -285,6 +290,15 @@ type MemorySourceOption func(*MemorySource)
 // scratchpad.
 func WithMemoryNamespaceFunc(fn func() string) MemorySourceOption {
 	return func(m *MemorySource) { m.nsFn = fn }
+}
+
+// WithRecallLimit caps the recall tool at n notes per call. A recall with an
+// empty query lists the whole store, and a store bigger than the model's
+// window would overflow it. Past the cap, the result says more notes exist
+// and asks for a query to narrow them. Zero or negative means no cap, the
+// default.
+func WithRecallLimit(n int) MemorySourceOption {
+	return func(m *MemorySource) { m.recallLimit = max(n, 0) }
 }
 
 // ns is the current namespace for a store operation.
@@ -350,7 +364,12 @@ func (m *MemorySource) remember(ctx context.Context, in rememberArgs) (string, e
 }
 
 func (m *MemorySource) recall(ctx context.Context, in recallArgs) (string, error) {
-	resp, err := m.store.ListMemories(ctx, ListMemoriesRequest{Query: in.Query, Namespace: m.ns()})
+	req := ListMemoriesRequest{Query: in.Query, Namespace: m.ns()}
+	if m.recallLimit > 0 {
+		// One more than the cap tells a full page from a store with more.
+		req.Limit = m.recallLimit + 1
+	}
+	resp, err := m.store.ListMemories(ctx, req)
 	if err != nil {
 		return "", err
 	}
@@ -360,7 +379,11 @@ func (m *MemorySource) recall(ctx context.Context, in recallArgs) (string, error
 		}
 		return "no memories match " + in.Query, nil
 	}
-	return renderMemories(itemsOf(resp.Items)), nil
+	items := itemsOf(resp.Items)
+	if m.recallLimit > 0 && len(items) > m.recallLimit {
+		return renderMemories(items[:m.recallLimit]) + fmt.Sprintf("\n(more notes match than the %d shown. Pass a narrower query to see others.)", m.recallLimit), nil
+	}
+	return renderMemories(items), nil
 }
 
 // itemsOf drops the per-query Score, yielding the bare stored items for
@@ -449,6 +472,11 @@ type RecallOptions struct {
 	// value tuned against a semantic store does nothing after a swap to a
 	// substring one. Tune it against the backend actually in use.
 	MinScore float64
+	// ByDate lists the kept notes oldest first, by CreatedAt, in place of
+	// rank order. Two notes that disagree then appear in the order they
+	// were written, so the newer one comes last. Notes with the same
+	// CreatedAt keep their rank order.
+	ByDate bool
 }
 
 // RecallRelevant queries the store for notes relevant to query and renders
@@ -480,6 +508,10 @@ func (m *MemorySource) RecallRelevant(ctx context.Context, query string, opts Re
 	}
 	if len(kept) == 0 {
 		return "", nil
+	}
+	if opts.ByDate {
+		slices.SortStableFunc(kept, func(a, b MemoryItem) int { return a.CreatedAt.Compare(b.CreatedAt) })
+		return "Relevant to the current message (from your memory, oldest first):\n" + renderMemories(kept), nil
 	}
 	return "Relevant to the current message (from your memory):\n" + renderMemories(kept), nil
 }
