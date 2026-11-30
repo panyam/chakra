@@ -161,6 +161,7 @@ func TestCapabilitiesOfEachProvider(t *testing.T) {
 	anth, _ := NewAnthropicProvider(AnthropicConfig{Model: "m", APIKey: "k"})
 	plain := plainProvider{NewStubProvider()}
 	gpt5 := openaiFor(t, OpenAIConfig{NoTemperature: true})
+	noSeed := openaiFor(t, OpenAIConfig{NoSeed: true})
 	resp, _ := NewResponsesProvider(ResponsesConfig{BaseURL: "http://unused", Model: "m"})
 	respTemp, _ := NewResponsesProvider(ResponsesConfig{BaseURL: "http://unused", Model: "m", Temperature: true})
 	fo := func(a, b Provider) Provider {
@@ -181,6 +182,7 @@ func TestCapabilitiesOfEachProvider(t *testing.T) {
 		{"vllm", vllm, []string{GuidedGrammar, GuidedRegex, GuidedJSONSchema}, true, true},
 		{"ollama", ollama, []string{GuidedJSONSchema}, true, true},
 		{"openai with NoTemperature", gpt5, nil, true, false},
+		{"openai with NoSeed", noSeed, nil, false, true},
 		{"responses", resp, nil, false, false},
 		{"responses with Temperature", respTemp, nil, false, true},
 		{"anthropic", anth, nil, false, false},

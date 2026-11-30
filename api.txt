@@ -622,6 +622,7 @@ pkg github.com/panyam/chakra, type OpenAIConfig struct, LateSystemAsUser bool
 pkg github.com/panyam/chakra, type OpenAIConfig struct, MaxTokens int
 pkg github.com/panyam/chakra, type OpenAIConfig struct, Model string
 pkg github.com/panyam/chakra, type OpenAIConfig struct, NoResponseSchema bool
+pkg github.com/panyam/chakra, type OpenAIConfig struct, NoSeed bool
 pkg github.com/panyam/chakra, type OpenAIConfig struct, NoTemperature bool
 pkg github.com/panyam/chakra, type OpenAIConfig struct, Penalties []string
 pkg github.com/panyam/chakra, type OpenAIConfig struct, TextToolCalls bool

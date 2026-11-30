@@ -467,3 +467,36 @@ func TestGeminiConnectionsSignReplayedToolCalls(t *testing.T) {
 		}
 	}
 }
+
+// Gemini's OpenAI endpoint answers 400 to a seed field, so a gemini
+// connection reports no seed and sends none. agent.Consensus then runs its
+// draws unseeded instead of failing every one (#410).
+func TestGeminiConnectionsSendNoSeed(t *testing.T) {
+	var seeded bool
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]json.RawMessage
+		json.NewDecoder(r.Body).Decode(&body)
+		_, seeded = body["seed"]
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}]}`)
+	}))
+	defer ts.Close()
+	seed := 1
+	for _, tc := range []struct {
+		typ  string
+		want bool
+	}{{"gemini", false}, {"openai", true}} {
+		p, err := Build(Config{Type: tc.typ, BaseURL: ts.URL, Model: "m"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := agent.CapabilitiesOf(p).Seed; got != tc.want {
+			t.Errorf("%s: Capabilities.Seed = %v, want %v", tc.typ, got, tc.want)
+		}
+		if _, err := p.Generate(context.Background(), agent.ProviderRequest{Seed: &seed, Messages: []agent.Message{{Role: agent.RoleUser, Text: "hi"}}}); err != nil {
+			t.Fatal(err)
+		}
+		if seeded != tc.want {
+			t.Errorf("%s: seed sent = %v, want %v", tc.typ, seeded, tc.want)
+		}
+	}
+}
