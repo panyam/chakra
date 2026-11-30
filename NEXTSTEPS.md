@@ -22,5 +22,5 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - **Ticket**: mission #349, all tickets closed.
 - **Why**: each agent in `examples/agents/` should show what each step changes on its eval, on a live model.
 - **Where it stopped**: PR 431 put the tools' argument descriptions in front of the model for the first time (NOTES.md, "A tool's argument descriptions"). So every README live table predates them. PR 431's comment has BIRD on Flash-Lite after the fix, 5, 15, 14, 17, 18, 19, with no earlier run of main's BIRD ladder to compare it with.
-- **Next action**: start #413, after checking `gh pr list --search 413` for a session already on it.
+- **Next action**: run `make exercise-agents` and post #349's closing log, then ask the user to close #349 and make #395 active. support's and codeq's effort tables from PRs 436 and 437 already ran after PR 431, so they see the argument descriptions.
 - **Open questions**: should every agent's README table be rerun now that the model sees its tools' argument descriptions? It's about a day of live runs. Leaning: rerun the agents whose tools take enumerated or formatted arguments first (research, analyst, support, copilot).
