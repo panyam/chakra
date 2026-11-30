@@ -64,41 +64,71 @@ through `OpenAIEmbedder`, and reads `GEMINI_API_KEY`.
 
 ## What each step changed
 
-Claude Haiku 5.5, each case once, with `make exercise LIVE=haiku`:
+Claude Haiku 5.5, each case three times, with `make exercise LIVE=haiku
+REPEATS=3`, on 2026-11-29:
 
 ```
-step                    pass   change  usd/correct  sec/correct
-no memory               3/20           $0.00036     7.49
-+ transcript            11/20  ~+8     $0.0033      2.64
-+ summaries             15/20  ~+4     $0.0056      15.18
-+ memory store          18/20  ~+3     $0.0052      13.53
-+ recall at turn start  19/20  ~+1     $0.0048      12.54
-+ newest wins           19/20  ~+0     $0.0047      12.68
+step                    pass             change  usd/correct  sec/correct
+no memory               3.0/20 (3-3)             $0.00036     7.72
++ transcript            11.0/20 (11-11)  +8.0    $0.0033      2.44
++ summaries             15.3/20 (14-16)  +4.3    $0.0055      15.93
++ memory store          17.7/20 (17-18)  +2.3    $0.0059      14.70
++ recall at turn start  18.3/20 (17-19)  ~+0.7   $0.0049      13.02
++ newest wins           19.0/20 (19-19)  ~+0.7   $0.0047      12.58
 ```
+
+The first three steps each beat the step before on every run. The last two
+overlap the step before, so each moves the table by less than the spread.
+The three runs cost $1.21 in all.
 
 With no memory, Haiku passes only the three abstentions. The transcript
 adds the eight questions whose evidence is in the newest conversations.
-The summaries recover five of the facts the transcript left out. They
+The summaries recover four or five of the facts the transcript left out. They
 also put the old Hawaii trip in front of Haiku, and it answers Hawaii
 where the transcript step had said Paris.
 
-The memory store adds three more. Haiku searches it for the sums and the
+The memory store adds two or three more. Haiku searches it for the sums and the
 dated events the summaries dropped. It still finds nothing on Michael's
 engagement party, and recall at turn start brings that message in.
 
-Newest wins changes nothing on this run. Haiku already took the newer of
+Newest wins adds less than a case. Haiku already took the newer of
 two facts once both were in front of it, with the dates beside them.
 
-The question Haiku misses on the last three steps asks where the user
-redeemed a coupon. The user names Target elsewhere in that conversation,
-and LongMemEval's answer is Target. Haiku passes it only on the summaries
-step. On the others it says the user never named the store, which is
-true. One run can't tell a change of a case or two from noise.
+On an earlier single run, the question Haiku missed on the last three
+steps asked where the user redeemed a coupon. The user names Target elsewhere in that conversation,
+and LongMemEval's answer is Target. Haiku passed it only on the summaries
+step. On the others it said the user never named the store, which is
+true.
 
-After this run, one question's history changed: the racket question lost
-a session that held a GitHub token, and other sessions took its place.
-That question alone, rerun on every step, failed and passed on the same
-steps as before.
+Gemini 3.5 Flash-Lite, each case once, with `make exercise
+LIVE=gemini-flash-lite`. The connection has no price, so the cost column is
+empty:
+
+```
+step                    pass   change  usd/correct  sec/correct  reasoning/correct
+no memory               3/20           -            8.87         1970
++ transcript            12/20  ~+9     -            3.46         959
++ summaries             10/20  ~-2     -            17.97        4562
++ memory store          17/20  ~+7     -            11.43        2715
++ recall at turn start  18/20  ~+1     -            10.00        2317
++ newest wins           18/20  ~+0     -            9.63         2257
+```
+
+Flash-Lite climbs about as Haiku does, with one difference. The summaries
+cost it two cases where they gave Haiku four, and it spent the most
+reasoning tokens on that step.
+
+`MEMORY_EMBEDDER=gemini make exercise LIVE=haiku` swaps the stand-in
+embedder for Gemini's. One run passed 3, 11, 15, 18, 19, 19, within a case
+of the stand-in on every step. Gemini's embedder took twice as long per
+correct answer on the two steps that recall at turn start, about 29
+seconds against 13, since each turn embeds the question over the network.
+So the stand-in recalls as well as Gemini's on this eval.
+
+[WALK.md](WALK.md) is one recorded walk on Haiku, with every case's line
+and what each step adds. It passed 3, 11, 14, 19, 17, 18, and it cost
+$0.41. It re-renders from `walk-haiku.json` with no model calls: `make
+walk-md LIVE=haiku` in this directory.
 
 On the stand-in model the ladder climbs 3, 11, 15, 16, 17, 19.
 `TestEachStepFixesAHabit` checks it, and `scripted.go` lists the habits
