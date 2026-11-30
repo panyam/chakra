@@ -197,8 +197,10 @@ agentchat exec --config agentchat.json --workspace . --approve reversible-auto \
 ```
 
 - The prompt comes from `-p`, `--prompt-file`, the arguments, or stdin.
-- `--json` writes every event to stdout as JSON lines, `{"kind": ..., "payload": ...}`, the same
-  frames that agentweb's Watch sends. Without it only the final message is printed.
+- `--json` writes every event to stdout as JSON lines, `{"kind": ..., "ts": ..., "payload": ...}`,
+  with the same kind and payload that agentweb's Watch sends. `ts` is when the line was written,
+  in UTC to the millisecond, such as `2026-11-30T09:00:01.500Z`, so a driver can time the steps.
+  Without `--json` only the final message is printed.
 - `--output-schema` asks for the final answer as JSON valid against the schema. The Runner
   checks it, shows the model what was wrong, and retries once.
 - `--approve` is required, since nobody can answer an approval prompt. If the mode would ask
@@ -234,17 +236,24 @@ agentchat exec --config examples/benchmark/agentchat.json --active gpt-5.5 \
 
 With `--json`, exec adds three frames to the event stream:
 
-- `run-start` comes first. It names the connection, the model, the servers, `maxSteps`, the
+- `run-start` comes first. It names agentchat's `version`, the connection, the model, the servers, `maxSteps`, the
   approval mode, and any `AGENTCHAT_` variable set in the environment. Those variables override
   flags, so a reproducible run sets none, and `env` should be empty.
 - `cost` follows each model call: `{"step", "scope", "connection", "usd"}`. `scope` names the
   sub-agent, and is empty for the main agent. `usd` is null when the connection has no `price`
   or the provider reported no usage. The tokens are on the `step` runner event just before it.
 - `summary` comes last, on every exit after the usage check: `modelCalls`, `steps`,
-  `toolCalls`, `toolCallsByName`, `toolCallsDenied`, `usage`, `usageByConnection`, `usd`, `unpricedCalls` and
-  `exitCode`. It counts sub-agents, and the structured finalize call that `--output-schema`
+  `toolCalls`, `toolCallsByName`, `toolCallsDenied`, `usage`, `usageByConnection`, `usd`, `unpricedCalls`,
+  `exitCode` and `durationMs`, the run's wall time. It counts sub-agents, and the structured finalize call that `--output-schema`
   makes. `usd` sums the priced calls, and is null when none was priced. `toolCalls` counts
   every call the model made, and the approval mode refused `toolCallsDenied` of them.
+
+To pin the agentchat a benchmark runs, install a release with `make install-agentchat
+VERSION=v0.4.0` from the repo root. `go install ...@v0.4.0` doesn't work, because
+`surfaces/chat/go.mod` keeps relative `replace` lines at its tags. So the target clones the tag
+and the mcpkit version it requires, side by side, and builds there. The binary's `--version`
+reports the tag. Any other build reports `devel+<commit>`, with `-dirty` when the tree had
+changes, or the module version when installed at a tag (#335).
 
 A connection's `price` sets its cost, in US dollars per million tokens:
 `{"input": 5, "cachedInput": 0.5, "output": 30}`. Leave out `cachedInput` to bill cached

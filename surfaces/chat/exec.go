@@ -55,7 +55,7 @@ func newExecCmd(v *viper.Viper) *cobra.Command {
 		Long: "exec runs a single task without a terminal UI and exits. The prompt comes from -p, --prompt-file, the arguments, or stdin.\n" +
 			"Nobody can answer an approval prompt, so --approve is required, and a call the mode would ask about is denied.\n" +
 			"Every configured MCP server must be connected when the turn starts, or exec exits 5.\n" +
-			"With --json, a run-start frame comes first, a cost frame follows each model call, and a summary frame comes last with the run's totals and exit code.\n" +
+			"With --json, a run-start frame comes first, a cost frame follows each model call, and a summary frame comes last with the run's totals, duration and exit code. Every frame carries ts, the time it was written.\n" +
 			"Exit codes: 0 done, 1 the turn failed, 2 it hit the step limit, 3 --output-schema was set and no answer matched it, 4 a hook stopped the turn, 5 the model connection or an MCP server could not start, 64 bad usage.",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
