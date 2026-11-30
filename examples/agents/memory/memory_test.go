@@ -302,3 +302,18 @@ func TestLessonsKeepTheNewestPerTopicInTheUsersScope(t *testing.T) {
 		}
 	}
 }
+
+// The summarizer reads each conversation exactly as session writes it, the
+// text its prompt was tuned on.
+func TestTheSummarizerReadsTheSessionText(t *testing.T) {
+	items, err := load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := items[0].inst
+	for i := range in.HaystackSessions {
+		if got, want := renderSession(sessionMessages(in, i)), session(in, i); got != want {
+			t.Fatalf("conversation %d renders as\n%.200q\nwant\n%.200q", i, got, want)
+		}
+	}
+}

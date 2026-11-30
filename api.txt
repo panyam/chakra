@@ -907,6 +907,7 @@ pkg github.com/panyam/chakra, type SummarizingConfig struct, Instructions string
 pkg github.com/panyam/chakra, type SummarizingConfig struct, KeepRecent int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, MaxTokens int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, Provider Provider
+pkg github.com/panyam/chakra, type SummarizingConfig struct, Render func([]Message) string
 pkg github.com/panyam/chakra, type SummarizingConfig struct, ReplyTokens int
 pkg github.com/panyam/chakra, type SummaryOptions struct
 pkg github.com/panyam/chakra, type SummaryOptions struct, MaxChars int

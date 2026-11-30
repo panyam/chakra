@@ -121,9 +121,11 @@ func saidAt(date string, n int) time.Time {
 	return t.Add(time.Duration(n) * time.Second)
 }
 
-// sessionMessages is conversation i as messages, for the summarizer.
+// sessionMessages is conversation i as messages, for the summarizer. A
+// system message dates it first, and renderSession writes them back as the
+// text session gives.
 func sessionMessages(in longmemeval.Instance, i int) []agent.Message {
-	var out []agent.Message
+	out := []agent.Message{{Role: agent.RoleSystem, Text: fmt.Sprintf("Conversation on %s:", in.HaystackDates[i])}}
 	for _, t := range in.HaystackSessions[i] {
 		role := agent.RoleUser
 		if t.Role == "assistant" {
@@ -132,6 +134,21 @@ func sessionMessages(in longmemeval.Instance, i int) []agent.Message {
 		out = append(out, agent.Message{Role: role, Text: t.Content})
 	}
 	return out
+}
+
+// renderSession writes messages as session does: the date line, then each
+// turn as "role: text". The summaries were tuned on that text, and the
+// compactor's own wording lost Haiku two to three questions (#408).
+func renderSession(msgs []agent.Message) string {
+	var b strings.Builder
+	for _, m := range msgs {
+		if m.Role == agent.RoleSystem {
+			b.WriteString(m.Text + "\n")
+			continue
+		}
+		fmt.Fprintf(&b, "%s: %s\n", m.Role, m.Text)
+	}
+	return b.String()
 }
 
 // start makes the case's memory store. The semantic store waits for its

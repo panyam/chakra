@@ -38,6 +38,7 @@ func transcript(st *state, cfg agent.RunnerConfig, summarize bool) (agent.StepSt
 		Instructions: summarizeInstructions,
 		ChunkTokens:  contextWindow - reserve,
 		ReplyTokens:  400,
+		Render:       renderSession,
 	})
 	if err != nil {
 		return agent.StepStage{}, err

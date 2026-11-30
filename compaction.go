@@ -102,6 +102,14 @@ type SummarizingConfig struct {
 	// ReplyTokens caps each summary's reply, as ProviderRequest.MaxTokens.
 	// Zero leaves the cap to the provider.
 	ReplyTokens int
+
+	// Render writes the messages of one summary call as the text the
+	// summarizer reads. Nil writes "Conversation excerpt to summarize:" and
+	// then each message with its role. A caller that tuned its prompt, such
+	// as one that dates each conversation, keeps it with its own Render. On
+	// memory's eval, moving to the default wording lost Haiku two to three
+	// questions on every step after summaries (#408).
+	Render func([]Message) string
 }
 
 // SummarizingCompactor collapses the head of an over-budget conversation into
@@ -221,13 +229,14 @@ func (c *SummarizingCompactor) Fits(msgs []Message) bool {
 }
 
 func (c *SummarizingCompactor) summarize(ctx context.Context, head []Message) (string, error) {
+	text := "Conversation excerpt to summarize:\n\n" + renderHistory(head)
+	if c.cfg.Render != nil {
+		text = c.cfg.Render(head)
+	}
 	req := ProviderRequest{
 		Instructions: c.cfg.Instructions,
-		Messages: []Message{{
-			Role: RoleUser,
-			Text: "Conversation excerpt to summarize:\n\n" + renderHistory(head),
-		}},
-		MaxTokens: c.cfg.ReplyTokens,
+		Messages:     []Message{{Role: RoleUser, Text: text}},
+		MaxTokens:    c.cfg.ReplyTokens,
 	}
 	resp, err := c.cfg.Provider.Generate(ctx, req)
 	if err != nil {

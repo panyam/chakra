@@ -272,3 +272,21 @@ func TestSummarizingCompactor_SummarizeGroupsMessagesIntoChunks(t *testing.T) {
 		t.Errorf("first chunk = %q, want x and y only", reqs[0].Messages[0].Text)
 	}
 }
+
+// Render replaces how the summarizer's request shows the messages, so a
+// caller can keep a prompt it tuned, such as a dated conversation (#408).
+func TestSummarizingCompactor_RenderShapesTheRequest(t *testing.T) {
+	stub := NewStubProvider(StubTurn{Text: "s"})
+	c, err := NewSummarizingCompactor(SummarizingConfig{Provider: stub, MaxTokens: 10, Render: func(msgs []Message) string {
+		return "Conversation on Monday:\n" + msgs[0].Text
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Summarize(context.Background(), []Message{{Role: RoleUser, Text: "hi"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := stub.Requests()[0].Messages[0].Text; got != "Conversation on Monday:\nhi" {
+		t.Errorf("request = %q, want Render's text alone", got)
+	}
+}
