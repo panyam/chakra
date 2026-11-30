@@ -35,6 +35,7 @@ func main() {
 	ladder := flag.String("ladder", "", "run -agent's other ladder by this name, such as codeq's effort")
 	chat := flag.String("chat-config", "", "write an agentchat config for -agent, using -profile's connections, to this path and exit")
 	calibrate := flag.Int("calibrate", 0, "run -agent's -step this many times per case on each connection in -live, a comma-separated list, and print pass@1 against pass@k (#385)")
+	par := flag.Int("par", 1, "run up to this many cases at once, for a server with parallel slots, such as llama-server -np 4. Only for agents whose cases share no state")
 	step := flag.String("step", "", "the ladder step -calibrate runs, with the steps before it applied. Empty means the first")
 	flag.Parse()
 
@@ -46,7 +47,7 @@ func main() {
 		return
 	}
 	if *calibrate > 0 {
-		if err := runCalibration(*only, *ladder, *profile, *live, *step, *calibrate, *quiet); err != nil {
+		if err := runCalibration(*only, *ladder, *profile, *live, *step, *calibrate, *par, *quiet); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -91,6 +92,7 @@ func main() {
 			os.Exit(1)
 		}
 		m.Repeats = *repeats
+		m.Concurrency = *par
 		if i > 0 {
 			fmt.Println()
 		}
@@ -179,7 +181,7 @@ func writeRows(path string, r eval.LadderReport) error {
 // live, or on the scripted model when live is empty, and prints one table.
 // Each connection runs on its own, unlike MODELS=, where later entries are
 // escalations.
-func runCalibration(name, ladder, profile, live, step string, k int, quiet bool) error {
+func runCalibration(name, ladder, profile, live, step string, k, par int, quiet bool) error {
 	a, err := agents.Find(name)
 	if err != nil {
 		return err
@@ -210,6 +212,7 @@ func runCalibration(name, ladder, profile, live, step string, k int, quiet bool)
 	}
 	var rows []common.Calibration
 	for _, m := range models {
+		m.Concurrency = par
 		c, err := common.Calibrate(context.Background(), a, step, m, k, progress)
 		if err != nil {
 			return err

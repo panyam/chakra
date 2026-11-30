@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/panyam/chakra"
@@ -216,6 +217,15 @@ type Suite struct {
 	// the next repeat, and each CaseReport says which repeat it came from.
 	Repeats int
 
+	// Concurrency runs up to this many cases at once within each repeat,
+	// for a provider that serves requests in parallel, such as a
+	// llama-server started with -np 4 or a vLLM deployment (#385). Zero or
+	// one runs them one at a time. The report keeps the cases in order
+	// either way, and OnCase hears each one as it finishes, one call at a
+	// time. Turn it on only when the cases share no mutable state: a ladder
+	// whose steps track "the current case" would see them mix.
+	Concurrency int
+
 	// Live says the model's answers can vary from one run to the next, as
 	// a hosted model's do. A scripted stand-in answers the same way every
 	// time, and leaves it false. A ladder table uses it to mark a change
@@ -364,96 +374,124 @@ func (s Suite) Run(ctx context.Context) SuiteReport {
 
 // runOnce runs every case once, as repeat run, adding to report.
 func (s Suite) runOnce(ctx context.Context, run int, report *SuiteReport) {
-	for i, sc := range s.Cases {
-		cr := CaseReport{Case: sc.Scenario.Name, Tags: sc.Tags, Pass: true, Run: run}
-
-		fail := func(format string, args ...any) {
-			cr.RunErr = fmt.Sprintf(format, args...)
-			cr.Pass = false
-			s.price(&cr)
-			report.Cases = append(report.Cases, cr)
-			report.Failed++
-			s.heard(i, cr)
+	results := make([]CaseReport, len(s.Cases))
+	if s.Concurrency <= 1 {
+		for i := range s.Cases {
+			results[i] = s.runCase(ctx, run, i)
+			s.heard(i, results[i])
 		}
-
-		setupStart := time.Now()
-		cfg, scenario, st, err := sc.Prepare(ctx, s.Config)
-		if sc.Setup != nil {
-			cr.SetupElapsed = time.Since(setupStart)
-			cr.SetupUsage = s.addUsage(nil, st.Usage)
+	} else {
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		next := make(chan int)
+		for range min(s.Concurrency, len(s.Cases)) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range next {
+					cr := s.runCase(ctx, run, i)
+					mu.Lock()
+					results[i] = cr
+					s.heard(i, cr)
+					mu.Unlock()
+				}
+			}()
 		}
-		if err != nil {
-			fail("%v", err)
-			continue
+		for i := range s.Cases {
+			next <- i
 		}
-
-		start := time.Now()
-		drive := s.Driver
-		if drive == nil {
-			drive = RunScenario
-		}
-		results, err := drive(ctx, cfg, scenario)
-		cr.Elapsed = time.Since(start)
-		for _, r := range results {
-			if r.Turn == nil {
-				continue
-			}
-			byModel := r.Turn.UsageByModel
-			if byModel == nil {
-				byModel = map[string]agent.Usage{"": r.Turn.Usage}
-			}
-			cr.Usage = s.addUsage(cr.Usage, byModel)
-		}
-		if st.Spent != nil {
-			cr.Usage = s.addUsage(cr.Usage, st.Spent())
-		}
-		if st.user != nil {
-			cr.UserUsage = s.addUsage(nil, st.user())
-		}
-		if err != nil {
-			fail("%v", err)
-			continue
-		}
-		// Final panics on an empty slice. If a case's Scenario has no Turns,
-		// RunScenario returns one. That is a plausible adapter bug (History
-		// populated, the question forgotten), so we report it as this case's
-		// failure and the suite keeps going.
-		if len(results) == 0 {
-			fail("scenario %q ran no turns", sc.Scenario.Name)
-			continue
-		}
-		final := Final(results)
-		if final.Turn != nil {
-			cr.Answer = final.Turn.Text
-		}
-		if final.Err != nil {
-			cr.TurnErr = final.Err.Error()
-		}
-
-		var scorers []Scorer
-		if sc.Scorers != nil {
-			scorers = sc.Scorers(s.Config.Provider)
-		}
-		for _, scorer := range scorers {
-			verdict := scorer.Score(final)
-			cr.Scores = append(cr.Scores, verdict)
-			if !verdict.Pass {
-				cr.Pass = false
-			}
-		}
-		if len(scorers) == 0 {
-			cr.Pass = false
-		}
-		s.price(&cr)
-
+		close(next)
+		wg.Wait()
+	}
+	for _, cr := range results {
 		report.Cases = append(report.Cases, cr)
 		if cr.Pass {
 			report.Passed++
 		} else {
 			report.Failed++
 		}
-		s.heard(i, cr)
 	}
+}
+
+// runCase runs case i once, as repeat run, and returns its report.
+func (s Suite) runCase(ctx context.Context, run, i int) CaseReport {
+	sc := s.Cases[i]
+	cr := CaseReport{Case: sc.Scenario.Name, Tags: sc.Tags, Pass: true, Run: run}
+
+	fail := func(format string, args ...any) CaseReport {
+		cr.RunErr = fmt.Sprintf(format, args...)
+		cr.Pass = false
+		s.price(&cr)
+		return cr
+	}
+
+	setupStart := time.Now()
+	cfg, scenario, st, err := sc.Prepare(ctx, s.Config)
+	if sc.Setup != nil {
+		cr.SetupElapsed = time.Since(setupStart)
+		cr.SetupUsage = s.addUsage(nil, st.Usage)
+	}
+	if err != nil {
+		return fail("%v", err)
+	}
+
+	start := time.Now()
+	drive := s.Driver
+	if drive == nil {
+		drive = RunScenario
+	}
+	results, err := drive(ctx, cfg, scenario)
+	cr.Elapsed = time.Since(start)
+	for _, r := range results {
+		if r.Turn == nil {
+			continue
+		}
+		byModel := r.Turn.UsageByModel
+		if byModel == nil {
+			byModel = map[string]agent.Usage{"": r.Turn.Usage}
+		}
+		cr.Usage = s.addUsage(cr.Usage, byModel)
+	}
+	if st.Spent != nil {
+		cr.Usage = s.addUsage(cr.Usage, st.Spent())
+	}
+	if st.user != nil {
+		cr.UserUsage = s.addUsage(nil, st.user())
+	}
+	if err != nil {
+		return fail("%v", err)
+	}
+	// Final panics on an empty slice. If a case's Scenario has no Turns,
+	// RunScenario returns one. That is a plausible adapter bug (History
+	// populated, the question forgotten), so we report it as this case's
+	// failure and the suite keeps going.
+	if len(results) == 0 {
+		return fail("scenario %q ran no turns", sc.Scenario.Name)
+	}
+	final := Final(results)
+	if final.Turn != nil {
+		cr.Answer = final.Turn.Text
+	}
+	if final.Err != nil {
+		cr.TurnErr = final.Err.Error()
+	}
+
+	var scorers []Scorer
+	if sc.Scorers != nil {
+		scorers = sc.Scorers(s.Config.Provider)
+	}
+	for _, scorer := range scorers {
+		verdict := scorer.Score(final)
+		cr.Scores = append(cr.Scores, verdict)
+		if !verdict.Pass {
+			cr.Pass = false
+		}
+	}
+	if len(scorers) == 0 {
+		cr.Pass = false
+	}
+	s.price(&cr)
+	return cr
 }
 
 // heard passes a finished case to OnCase, when it is set.

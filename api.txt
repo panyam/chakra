@@ -1228,6 +1228,7 @@ pkg github.com/panyam/chakra/eval, type StepReport struct, Report SuiteReport
 pkg github.com/panyam/chakra/eval, type StepReport struct, Step string
 pkg github.com/panyam/chakra/eval, type Suite struct
 pkg github.com/panyam/chakra/eval, type Suite struct, Cases []SuiteCase
+pkg github.com/panyam/chakra/eval, type Suite struct, Concurrency int
 pkg github.com/panyam/chakra/eval, type Suite struct, Config agent.RunnerConfig
 pkg github.com/panyam/chakra/eval, type Suite struct, Driver Driver
 pkg github.com/panyam/chakra/eval, type Suite struct, Live bool

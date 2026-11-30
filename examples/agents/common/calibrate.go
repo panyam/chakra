@@ -69,7 +69,7 @@ func Calibrate(ctx context.Context, a Agent, step string, m Model, k int, progre
 		steps = 8
 	}
 	base := agent.RunnerConfig{Provider: m.Provider, Instructions: a.Instructions, MaxSteps: steps}
-	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: k, Live: m.Live}
+	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: k, Concurrency: m.Concurrency, Live: m.Live}
 	if progress != nil {
 		fmt.Fprintf(progress, "%s on %s: calibrating %q, %d cases, %d runs each\n", a.Name, m.Label(), merged.Name, len(l.Cases), k)
 		suite.OnCase = func(_ int, r eval.CaseReport) { fmt.Fprintln(progress, caseLine(r)) }
