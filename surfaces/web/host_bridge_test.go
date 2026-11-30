@@ -43,7 +43,12 @@ func (r *recObserver) snapshot() []host.HostEventKind {
 type watcher struct {
 	mu     sync.Mutex
 	frames []*webv1.Frame
+	// ready closes when the server's ready frame, the first one, arrives.
+	ready chan struct{}
 }
+
+// readyWait is how long a Watch may take to send its ready frame.
+const readyWait = 5 * time.Second
 
 func startWatch(t *testing.T, ctx context.Context, client webv1connect.HostServiceClient) *watcher {
 	t.Helper()
@@ -51,15 +56,33 @@ func startWatch(t *testing.T, ctx context.Context, client webv1connect.HostServi
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
-	w := &watcher{}
+	return record(t, stream)
+}
+
+// record collects stream's frames in the background. It returns once the
+// server's ready frame has arrived, so a Watch that never opens fails here
+// with its own message rather than later in waitForKind (#419).
+func record(t *testing.T, stream *connect.ServerStreamForClient[webv1.Frame]) *watcher {
+	t.Helper()
+	w := &watcher{ready: make(chan struct{})}
 	go func() {
+		first := true
 		for stream.Receive() {
 			f := stream.Msg()
 			w.mu.Lock()
 			w.frames = append(w.frames, f)
 			w.mu.Unlock()
+			if first {
+				first = false
+				close(w.ready)
+			}
 		}
 	}()
+	select {
+	case <-w.ready:
+	case <-time.After(readyWait):
+		t.Fatalf("Watch returned, but its ready frame didn't arrive in %v (stream err: %v)", readyWait, stream.Err())
+	}
 	return w
 }
 
@@ -89,7 +112,7 @@ func (w *watcher) waitForKind(t *testing.T, kind string) *webv1.Frame {
 		w.mu.Unlock()
 		time.Sleep(2 * time.Millisecond)
 	}
-	t.Fatalf("no frame of kind %q arrived; saw %v", kind, w.kinds())
+	t.Fatalf("no frame of kind %q arrived; the watch opened and then saw %v", kind, w.kinds())
 	return nil
 }
 

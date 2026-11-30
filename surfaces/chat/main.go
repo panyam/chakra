@@ -5,6 +5,7 @@
 package main
 
 import (
+	"runtime/debug"
 	// Root certificates for a machine that has none, such as a minimal
 	// container. Without them every HTTPS call to a model fails before the
 	// agent does anything (#203). Used only when the system offers no roots.
@@ -87,7 +88,54 @@ func buildSemanticMemoryStore(sessionStore string, embedder agent.Embedder, dim 
 	return agent.NewInMemorySemanticStore(embedder, agent.WithSemanticTracerProvider(tp))
 }
 
-const version = "0.1.0"
+// releaseVersion is set at link time by scripts/install-agentchat.sh, which
+// builds a tagged release from a clone, so the binary reports the tag rather
+// than the clone's commit.
+var releaseVersion string
+
+// agentchatVersion is the agentchat that is running: releaseVersion when
+// the build set it, else read from the build (versionFrom).
+func agentchatVersion() string {
+	if releaseVersion != "" {
+		return releaseVersion
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		info = nil
+	}
+	return versionFrom(info)
+}
+
+// versionFrom reads a version from build info: the module version when
+// agentchat was installed at a tag, else "devel+" and the first 12
+// characters of the commit, with "-dirty" when the tree had changes, else
+// "devel" (#335).
+func versionFrom(info *debug.BuildInfo) string {
+	if info == nil {
+		return "devel"
+	}
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	var rev string
+	var dirty bool
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if rev == "" {
+		return "devel"
+	}
+	v := "devel+" + rev[:min(12, len(rev))]
+	if dirty {
+		v += "-dirty"
+	}
+	return v
+}
 
 // newRoot builds the CLI. Every flag is env-overridable with the AGENTCHAT_
 // prefix (dashes become underscores: --base-url is AGENTCHAT_BASE_URL);
@@ -102,7 +150,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 		Use:          "agentchat",
 		Short:        "terminal chat over any set of MCP servers",
 		Long:         "agentchat connects MCP servers and an OpenAI-compatible model into a terminal agent:\nlive tool calls, streamed output, schema-driven elicitation prompts, per-server allowlists.",
-		Version:      version,
+		Version:      agentchatVersion(),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runChat(v)

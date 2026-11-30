@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
@@ -54,7 +55,7 @@ func newExecCmd(v *viper.Viper) *cobra.Command {
 		Long: "exec runs a single task without a terminal UI and exits. The prompt comes from -p, --prompt-file, the arguments, or stdin.\n" +
 			"Nobody can answer an approval prompt, so --approve is required, and a call the mode would ask about is denied.\n" +
 			"Every configured MCP server must be connected when the turn starts, or exec exits 5.\n" +
-			"With --json, a run-start frame comes first, a cost frame follows each model call, and a summary frame comes last with the run's totals and exit code.\n" +
+			"With --json, a run-start frame comes first, a cost frame follows each model call, and a summary frame comes last with the run's totals, duration and exit code. Every frame carries ts, the time it was written.\n" +
 			"Exit codes: 0 done, 1 the turn failed, 2 it hit the step limit, 3 --output-schema was set and no answer matched it, 4 a hook stopped the turn, 5 the model connection or an MCP server could not start, 64 bad usage.",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -103,7 +104,7 @@ func runExec(ctx context.Context, v *viper.Viper, args []string, stdin io.Reader
 		schema = core.NewRawJSON(json.RawMessage(b))
 	}
 
-	out := &execOutput{w: stdout, jsonl: v.GetBool("exec-json")}
+	out := &execOutput{w: stdout, jsonl: v.GetBool("exec-json"), started: now()}
 	err = runExecTurn(ctx, v, mode, prompt, schema, out, stderr)
 	out.writeSummary(err)
 	return err
@@ -244,6 +245,8 @@ type execOutput struct {
 	conns  map[string]host.ConnectionConfig
 	active string
 	tally  execTally
+	// started is when the run began, for the summary's DurationMs.
+	started time.Time
 	// mainUsage sums the main agent's step events, so the summary can add
 	// what TurnResult counted beyond them: the structured finalize call.
 	mainUsage agent.Usage
@@ -272,6 +275,9 @@ type execTally struct {
 	USD           *float64 `json:"usd"`
 	UnpricedCalls int      `json:"unpricedCalls"`
 	ExitCode      int      `json:"exitCode"`
+	// DurationMs is the run's wall time, from the start of exec to the
+	// summary, so a replayed transcript can recover it (#335).
+	DurationMs int64 `json:"durationMs"`
 }
 
 // execCost is the cost frame's payload, one per model call.
@@ -309,6 +315,7 @@ func (o *execOutput) start(app *host.App, cfg *host.Config, mode string) {
 	}
 	sort.Strings(env)
 	o.writeLocked("run-start", map[string]any{
+		"version":    agentchatVersion(),
 		"connection": o.active,
 		"model":      app.ModelLabel(),
 		"servers":    servers,
@@ -405,15 +412,22 @@ func (o *execOutput) writeSummary(err error) {
 			o.tally.ExitCode = ee.code
 		}
 	}
+	o.tally.DurationMs = now().Sub(o.started).Milliseconds()
 	o.writeLocked("summary", o.tally)
 }
 
 // execFrame is one JSON line. A decoded agentweb Watch frame has the same
-// shape, so a tool that reads one can read the other.
+// kind and payload, so a tool that reads one can read the other. TS is when
+// the line was written, in UTC to the millisecond, so a driver can time the
+// steps between frames (#335).
 type execFrame struct {
 	Kind    string `json:"kind"`
+	TS      string `json:"ts"`
 	Payload any    `json:"payload"`
 }
+
+// now is the clock frames and the summary read. Tests replace it.
+var now = time.Now
 
 func (o *execOutput) On(ev host.HostEvent) {
 	o.mu.Lock()
@@ -439,7 +453,7 @@ func (o *execOutput) On(ev host.HostEvent) {
 }
 
 func (o *execOutput) writeLocked(kind string, payload any) {
-	b, err := json.Marshal(execFrame{Kind: kind, Payload: payload})
+	b, err := json.Marshal(execFrame{Kind: kind, TS: now().UTC().Format("2006-01-02T15:04:05.000Z07:00"), Payload: payload})
 	if err != nil {
 		return
 	}
