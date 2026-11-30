@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/panyam/chakra/connection"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents"
 	"github.com/panyam/chakra/examples/agents/common"
@@ -26,6 +28,7 @@ func main() {
 	frontier := flag.String("frontier", "", "hand a step's escalations to this connection from -profile, such as analyst's frontier step. -live x -frontier y means -models x,y")
 	models := flag.String("models", "", "connections from -profile, cheapest first: the first runs every step, and a step that escalates hands the case to the next")
 	cases := flag.Bool("cases", false, "after each table, print every failing case with its scores")
+	rowsPath := flag.String("rows", "", "write each step's connection.Rows, one per case tag, to this JSON file, for a TableRouter (#416)")
 	quiet := flag.Bool("quiet", false, "print only the tables, not each step and case as it runs")
 	repeats := flag.Int("repeats", 1, "run every case this many times, and show each step's mean pass with its range")
 	profiles := flag.Bool("profiles", false, "list the connections in -profile and exit")
@@ -96,6 +99,12 @@ func main() {
 		if *cases {
 			printFailures(r)
 		}
+		if *rowsPath != "" {
+			if err := writeRows(*rowsPath, r); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		}
 	}
 }
 
@@ -141,4 +150,18 @@ func listConnections(profile string) error {
 		fmt.Fprintf(w, "  %s\t%s\t%s\t%s\n", c.Name, c.Type, c.Model, price)
 	}
 	return w.Flush()
+}
+
+// writeRows writes each step's rows to path, the step's name as the
+// connection, so a TableRouter can route between a ladder's steps.
+func writeRows(path string, r eval.LadderReport) error {
+	var rows []connection.Row
+	for _, s := range r.Steps {
+		rows = append(rows, s.Report.TagRows(s.Step, "")...)
+	}
+	b, err := json.MarshalIndent(rows, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o644)
 }

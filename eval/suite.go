@@ -57,6 +57,11 @@ type SuiteCase struct {
 	// on. The Usage returned with an error is still reported.
 	Setup func(context.Context) (Setup, error)
 
+	// Tags name the kinds of task this case is, such as "multi-hop" or
+	// "definition". The report carries them, so SuiteReport.TagRows can give a
+	// row per tag for connection.TableRouter. Nil means untagged.
+	Tags []string
+
 	// User builds the case's simulated user, which picks the messages after
 	// the Scenario's Turns (Scenario.User). It takes the provider the turns
 	// run on, as Scorers does, so ModelUser can play the customer on the
@@ -228,9 +233,10 @@ type Suite struct {
 // built cleanly. It also holds what the case spent in tokens, time and,
 // when the suite has prices, dollars.
 type CaseReport struct {
-	Case   string  `json:"case"`
-	Scores []Score `json:"scores"`
-	Pass   bool    `json:"pass"`
+	Case   string   `json:"case"`
+	Tags   []string `json:"tags,omitempty"`
+	Scores []Score  `json:"scores"`
+	Pass   bool     `json:"pass"`
 	// Run is the repeat this report came from, counting from 0. It is
 	// always 0 when Suite.Repeats is 0 or 1.
 	Run int `json:"run,omitempty"`
@@ -359,7 +365,7 @@ func (s Suite) Run(ctx context.Context) SuiteReport {
 // runOnce runs every case once, as repeat run, adding to report.
 func (s Suite) runOnce(ctx context.Context, run int, report *SuiteReport) {
 	for i, sc := range s.Cases {
-		cr := CaseReport{Case: sc.Scenario.Name, Pass: true, Run: run}
+		cr := CaseReport{Case: sc.Scenario.Name, Tags: sc.Tags, Pass: true, Run: run}
 
 		fail := func(format string, args ...any) {
 			cr.RunErr = fmt.Sprintf(format, args...)
@@ -664,6 +670,62 @@ func (r SuiteReport) Dimensions() []DimensionReport {
 			d.Cost = &cost
 		}
 		out = append(out, d)
+	}
+	return out
+}
+
+// TagRows turns r into connection.Rows for a TableRouter: one row over every
+// case, with no Tag, and one row per tag the cases carry. Connection and
+// Arm label every row. A passing case counts as Pass and a failing one as
+// Wrong, since a report can't tell an abstention from a wrong answer. Each
+// row carries its cases' tokens and time, and their dollars when every case
+// has a cost. A case's simulated user and setup are left out of the
+// tokens, since a router picks the model the turns run on.
+func (r SuiteReport) TagRows(conn, arm string) []connection.Row {
+	byTag := map[string]*connection.Row{}
+	var order []string
+	costed := map[string]bool{}
+	row := func(tag string) *connection.Row {
+		if byTag[tag] == nil {
+			byTag[tag] = &connection.Row{Connection: conn, Arm: arm, Tag: tag, Runs: 1}
+			costed[tag] = true
+			order = append(order, tag)
+		}
+		return byTag[tag]
+	}
+	for _, c := range r.Cases {
+		for _, tag := range append([]string{""}, c.Tags...) {
+			x := row(tag)
+			if c.Pass {
+				x.Pass++
+			} else {
+				x.Wrong++
+			}
+			for _, u := range c.Usage {
+				x.TokensIn += u.InputTokens
+				x.TokensCached += u.CachedInputTokens
+				x.TokensOut += u.OutputTokens
+				x.TokensReasoning += u.ReasoningTokens
+			}
+			x.Seconds += c.Elapsed.Seconds()
+			if c.Cost == nil {
+				costed[tag] = false
+				continue
+			}
+			d := *c.Cost
+			if x.Dollars != nil {
+				d += *x.Dollars
+			}
+			x.Dollars = &d
+		}
+	}
+	out := make([]connection.Row, 0, len(order))
+	for _, tag := range order {
+		x := *byTag[tag]
+		if !costed[tag] {
+			x.Dollars = nil
+		}
+		out = append(out, x)
 	}
 	return out
 }
