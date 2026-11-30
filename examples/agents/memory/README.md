@@ -46,14 +46,26 @@ them, and CI needs no model.
 | no memory | none | the question and its date. A `windowed` provider refuses any request over 16,000 tokens, as a model with that window would |
 | + transcript | each model call | a step stage puts the earlier conversations first, newest first, until the window is full. The older ones are left out |
 | + summaries | each model call | each conversation that doesn't fit goes in as a summary. A model call through a meter writes it, once per question |
-| + memory store | tools | an `InMemoryMemoryStore` holds every message the user sent, one item each, keyed by its date. `MemorySource` gives the model `recall`, `remember` and `forget` |
-| + recall at turn start | each model call | before the first model call, an `InMemorySemanticStore` finds the user's five messages most like the question, and a step stage puts them first |
-| + newest wins | each model call | the recalled messages are in date order, and the prompt says a newer message replaces an older one |
+| + memory store | tools | an `InMemoryMemoryStore` holds every message the user sent, one item each, keyed by its date. `MemorySource` gives the model `recall`, `remember` and `forget`. `WithRecallLimit(20)` caps one recall at 20 messages, so an empty query can't fill the window |
+| + recall at turn start | each model call | before the first model call, an `InMemorySemanticStore` finds the user's five messages most like the question, and `MemorySource.RecallRelevant` renders them, and a step stage puts them first |
+| + newest wins | each model call | `RecallOptions.ByDate` lists the recalled messages oldest first, and the prompt says a newer message replaces an older one |
 
 The summaries cost a model call for each conversation that doesn't fit.
 That call runs outside the turn's Runner, so the turn's `Usage` leaves it
 out. A `common.Meter` counts it, and each case's `eval.Setup.Spent`
 reports it. The cost column includes it.
+
+The summaries step summarizes each conversation by hand rather than
+through `SummarizingCompactor`. A compactor shrinks the Runner's own
+messages, and the earlier conversations reach the model through a step
+stage, not as messages. `SummarizingConfig.ChunkTokens` now summarizes a
+head too big for one call in parts, for a host whose history is the
+Runner's.
+
+#353's ladder ended with lessons per scope. The ladder leaves it out.
+Each LongMemEval question has its own user, so a lesson saved on one
+question can't help another. An agent whose cases share a user can
+measure it.
 
 The semantic store embeds with `wordEmbedder`. It hashes each word into
 one of 512 dimensions, so two messages score high when they share
