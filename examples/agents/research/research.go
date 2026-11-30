@@ -146,6 +146,10 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 				cfg.TreeBudget = agent.TreeBudget{MaxTokens: costCap}
 				return cfg, nil
 			}},
+			{Name: "+ step budget", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+				cfg.StepStages = append(slices.Clip(cfg.StepStages), agent.StepBudgetStage(0))
+				return cfg, nil
+			}},
 		},
 		Cases: cs,
 	}, func() {}, nil
