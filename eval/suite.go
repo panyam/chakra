@@ -729,3 +729,62 @@ func (r SuiteReport) TagRows(conn, arm string) []connection.Row {
 	}
 	return out
 }
+
+// PassAtK is the chance that at least one of k samples passes, estimated
+// from n samples of which c passed: 1 - C(n-c, k) / C(n, k). That is the
+// unbiased estimator from Chen et al. 2021 (the Codex paper). Taking the
+// first k of n runs would waste the other n-k and add noise. It is 0 when
+// n or k is out of range, such as k > n.
+func PassAtK(n, c, k int) float64 {
+	if n <= 0 || k <= 0 || k > n || c < 0 || c > n {
+		return 0
+	}
+	if n-c < k {
+		return 1
+	}
+	// C(n-c, k) / C(n, k) as a product, so no factorial overflows.
+	miss := 1.0
+	for i := 0; i < k; i++ {
+		miss *= float64(n-c-i) / float64(n-i)
+	}
+	return 1 - miss
+}
+
+// PassAtKEstimate is r's mean pass@k over its cases, each case's
+// estimated from all its runs with PassAtK, and the number of cases. It
+// gives pass@1 and pass@4 from a 16-run suite too, where SuiteReport.PassAtK
+// counts only the cases that passed in any run. It reports false when a case ran fewer than k
+// times, as a suite with Repeats under k does. With keep set, only the
+// cases keep accepts count, such as one tag's (#385).
+func (r SuiteReport) PassAtKEstimate(k int, keep func(CaseReport) bool) (float64, int, bool) {
+	type tally struct{ n, c int }
+	byCase := map[string]*tally{}
+	var order []string
+	for _, c := range r.Cases {
+		if keep != nil && !keep(c) {
+			continue
+		}
+		t := byCase[c.Case]
+		if t == nil {
+			t = &tally{}
+			byCase[c.Case] = t
+			order = append(order, c.Case)
+		}
+		t.n++
+		if c.Pass {
+			t.c++
+		}
+	}
+	if len(order) == 0 {
+		return 0, 0, false
+	}
+	sum := 0.0
+	for _, name := range order {
+		t := byCase[name]
+		if t.n < k {
+			return 0, len(order), false
+		}
+		sum += PassAtK(t.n, t.c, k)
+	}
+	return sum / float64(len(order)), len(order), true
+}

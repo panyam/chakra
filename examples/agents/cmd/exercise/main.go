@@ -34,10 +34,19 @@ func main() {
 	profiles := flag.Bool("profiles", false, "list the connections in -profile and exit")
 	ladder := flag.String("ladder", "", "run -agent's other ladder by this name, such as codeq's effort")
 	chat := flag.String("chat-config", "", "write an agentchat config for -agent, using -profile's connections, to this path and exit")
+	calibrate := flag.Int("calibrate", 0, "run -agent's -step this many times per case on each connection in -live, a comma-separated list, and print pass@1 against pass@k (#385)")
+	step := flag.String("step", "", "the ladder step -calibrate runs, with the steps before it applied. Empty means the first")
 	flag.Parse()
 
 	if *profiles || *live == "?" {
 		if err := listConnections(*profile); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *calibrate > 0 {
+		if err := runCalibration(*only, *ladder, *profile, *live, *step, *calibrate, *quiet); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -164,4 +173,52 @@ func writeRows(path string, r eval.LadderReport) error {
 		return err
 	}
 	return os.WriteFile(path, append(b, '\n'), 0o644)
+}
+
+// runCalibration runs agent's step k times per case on each connection in
+// live, or on the scripted model when live is empty, and prints one table.
+// Each connection runs on its own, unlike MODELS=, where later entries are
+// escalations.
+func runCalibration(name, ladder, profile, live, step string, k int, quiet bool) error {
+	a, err := agents.Find(name)
+	if err != nil {
+		return err
+	}
+	if ladder != "" {
+		if a, err = a.WithLadder(ladder); err != nil {
+			return err
+		}
+	}
+	var models []common.Model
+	if live == "" {
+		models = []common.Model{{Provider: a.Scripted(), Name: "scripted"}}
+	} else {
+		if profile == "" {
+			return fmt.Errorf("exercise: -calibrate with -live needs -profile")
+		}
+		for _, n := range strings.Split(live, ",") {
+			m, err := common.Live(profile, strings.TrimSpace(n))
+			if err != nil {
+				return err
+			}
+			models = append(models, m)
+		}
+	}
+	var progress io.Writer = os.Stderr
+	if quiet {
+		progress = nil
+	}
+	var rows []common.Calibration
+	for _, m := range models {
+		c, err := common.Calibrate(context.Background(), a, step, m, k, progress)
+		if err != nil {
+			return err
+		}
+		rows = append(rows, c)
+		// Print as each model finishes, so a long run shows its rows early.
+		fmt.Printf("%s, step %q, %d runs per case\n", a.Name, c.Step, k)
+		fmt.Print(common.CalibrationTable(rows))
+		fmt.Println()
+	}
+	return nil
 }

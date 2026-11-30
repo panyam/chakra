@@ -88,8 +88,10 @@ type Config struct {
 	// OpenAI wire it is sent as reasoning_effort, which OpenAI's reasoning
 	// models and Gemini's OpenAI endpoint read; Gemini thinks only when it
 	// is set. Only reasoning models accept it: leave it empty for any other
-	// model, or the request is refused. llamacpp, ollama and the root
-	// module's anthropic provider ignore it. A binary that
+	// model, or the request is refused. For llamacpp, "none" switches a
+	// model's built-in thinking off through the chat template's
+	// enable_thinking, as Qwen3 reads it, and any other level switches it
+	// on (#385). ollama and the root module's anthropic provider ignore it. A binary that
 	// routes "anthropic" through Anthropic's SDK (Types) sends it as
 	// output_config.effort there, and the root module's provider ignores it.
 	// It is the connection's default. A request that sets
@@ -310,7 +312,12 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			OnFullHistory:   onFullHistory,
 		})
 	case "llamacpp":
-		return agent.NewLlamaCppProvider(agent.LlamaCppConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens})
+		var thinking *bool
+		if c.ReasoningEffort != "" {
+			on := c.ReasoningEffort != agent.EffortNone
+			thinking = &on
+		}
+		return agent.NewLlamaCppProvider(agent.LlamaCppConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: thinking})
 	case "ollama":
 		return agent.NewOllamaProvider(agent.OllamaConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens})
 	default:
