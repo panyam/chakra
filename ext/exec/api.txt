@@ -7,6 +7,7 @@ pkg github.com/panyam/chakra/ext/exec, const Forbidden Decision
 pkg github.com/panyam/chakra/ext/exec, const KillProcessTool
 pkg github.com/panyam/chakra/ext/exec, const ListProcessesTool
 pkg github.com/panyam/chakra/ext/exec, const Prompt Decision
+pkg github.com/panyam/chakra/ext/exec, const SetChecksTool
 pkg github.com/panyam/chakra/ext/exec, const ShellTool
 pkg github.com/panyam/chakra/ext/exec, const WriteStdinTool
 pkg github.com/panyam/chakra/ext/exec, func New(Config) (*Extension, error)
@@ -51,6 +52,7 @@ pkg github.com/panyam/chakra/ext/exec, type CommandSpec struct, ReadOnly bool
 pkg github.com/panyam/chakra/ext/exec, type CommandSpec struct, Reversible bool
 pkg github.com/panyam/chakra/ext/exec, type CommandSpec struct, Timeout time.Duration
 pkg github.com/panyam/chakra/ext/exec, type Config struct
+pkg github.com/panyam/chakra/ext/exec, type Config struct, CheckSwitch bool
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Checks []CheckSpec
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Commands []CommandSpec
 pkg github.com/panyam/chakra/ext/exec, type Config struct, DenyRead []string

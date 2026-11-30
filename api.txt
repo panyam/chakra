@@ -936,6 +936,7 @@ pkg github.com/panyam/chakra, type ToolCallInfo struct, Idempotent bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, ReadOnly bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Scope RunScope
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Step int
+pkg github.com/panyam/chakra, type ToolCallInfo struct, StepCalls []ToolCall
 pkg github.com/panyam/chakra, type ToolChoice struct
 pkg github.com/panyam/chakra, type ToolChoice struct, Mode string
 pkg github.com/panyam/chakra, type ToolChoice struct, Name string

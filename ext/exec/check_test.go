@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/mcpkit/core"
@@ -169,5 +171,146 @@ func TestAMovedProblemIsNotNew(t *testing.T) {
 	got := renderCheck("vet", "go vet ./...", after, before, true)
 	if !strings.Contains(got, "New since the last check:\nreport/report.go:16:9") || strings.Contains(got, "cart.go") {
 		t.Errorf("render:\n%s", got)
+	}
+}
+
+// countingSource has one check that appends a line to runs.log in its root
+// each time it runs, so a test can count the runs.
+func countingSource(t *testing.T, extra func(*Config)) (*Source, string) {
+	t.Helper()
+	root := workspace(t)
+	cfg := Config{
+		Roots:   []string{root},
+		Sandbox: Unconfined(),
+		Checks: []CheckSpec{{
+			Name:       "lint",
+			Argv:       []string{"sh", "-c", `echo run >> runs.log; if grep -l broken *.go; then exit 1; fi`},
+			Extensions: []string{".go"},
+		}},
+		Writes: []WriteSpec{{Tool: "write_file", Paths: func(args map[string]any) []string {
+			p, _ := args["path"].(string)
+			return []string{filepath.Join(root, p)}
+		}}},
+	}
+	if extra != nil {
+		extra(&cfg)
+	}
+	return mustSource(t, cfg), root
+}
+
+func runs(t *testing.T, root string) int {
+	t.Helper()
+	b, _ := os.ReadFile(filepath.Join(root, "runs.log"))
+	return strings.Count(string(b), "run")
+}
+
+func writeCall(id, path string) agent.ToolCall {
+	raw, _ := json.Marshal(map[string]any{"path": path})
+	return agent.ToolCall{ID: id, Name: "write_file", Args: core.NewRawJSON(raw)}
+}
+
+// stepWrite runs the middleware for one of a step's writes.
+func stepWrite(t *testing.T, src *Source, root string, step int, call agent.ToolCall, siblings []agent.ToolCall, text string) string {
+	info := agent.ToolCallInfo{Step: step, Call: call, StepCalls: siblings}
+	res, err := src.CheckAfterWrite()(context.Background(), info, func(context.Context, agent.ToolCallInfo) (*core.ToolResult, error) {
+		var a map[string]any
+		_ = call.Args.Bind(&a)
+		if err := os.WriteFile(filepath.Join(root, a["path"].(string)), []byte(text), 0o644); err != nil {
+			return nil, err
+		}
+		return wrote(), nil
+	})
+	if err != nil {
+		t.Error(err)
+		return ""
+	}
+	var parts []string
+	for _, c := range res.Content {
+		parts = append(parts, c.Text)
+	}
+	return strings.Join(parts, "\n")
+}
+
+func TestAStepsWritesRunTheChecksOnce(t *testing.T) {
+	src, root := countingSource(t, nil)
+	calls := []agent.ToolCall{writeCall("w1", "a.go"), writeCall("w2", "b.go"), writeCall("w3", "c.go")}
+	out := make([]string, len(calls))
+	var wg sync.WaitGroup
+	for i, c := range calls {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			text := "package x"
+			if i == 1 {
+				text = "package x // broken"
+			}
+			out[i] = stepWrite(t, src, root, 1, c, calls, text)
+		}()
+	}
+	wg.Wait()
+	// One run before the step's writes, for the baseline, and one after.
+	if n := runs(t, root); n != 2 {
+		t.Errorf("the check ran %d times for three writes, want 2", n)
+	}
+	var reports, pointers int
+	for _, o := range out {
+		if strings.Contains(o, "Check lint (") {
+			reports++
+			if !strings.Contains(o, "b.go") {
+				t.Errorf("the report misses the broken file:\n%s", o)
+			}
+		}
+		if strings.Contains(o, "run once for this step's 3 writes") {
+			pointers++
+		}
+	}
+	if reports != 1 || pointers != 2 {
+		t.Errorf("%d results carry the report and %d point to it, want 1 and 2:\n%s", reports, pointers, strings.Join(out, "\n---\n"))
+	}
+}
+
+// A sibling that never reaches the check, say one an earlier middleware
+// refused, doesn't keep the step's report from the model.
+func TestALateSiblingDoesNotHoldTheReport(t *testing.T) {
+	old := checkGrace
+	checkGrace = 50 * time.Millisecond
+	defer func() { checkGrace = old }()
+	src, root := countingSource(t, nil)
+	calls := []agent.ToolCall{writeCall("w1", "a.go"), writeCall("w2", "b.go")}
+	got := stepWrite(t, src, root, 1, calls[0], calls, "package x // broken")
+	if !strings.Contains(got, "Check lint (") || !strings.Contains(got, "a.go") {
+		t.Errorf("a write whose sibling never came should carry the report:\n%s", got)
+	}
+	if n := len(src.checkGroups.groups); n != 0 {
+		t.Errorf("%d groups left in the map after the grace ran out, want 0", n)
+	}
+}
+
+func TestTheModelSwitchesACheckOffAndOn(t *testing.T) {
+	src, root := countingSource(t, func(c *Config) { c.CheckSwitch = true })
+	defs, _ := src.Tools(context.Background())
+	if len(defs) != 1 || defs[0].Name != SetChecksTool || !strings.Contains(defs[0].Description, "lint (sh -c") {
+		t.Fatalf("tools = %+v, want set_checks naming lint", defs)
+	}
+	res, err := src.Call(context.Background(), SetChecksTool, map[string]any{"off": []any{"lint"}})
+	if err != nil || res.IsError || res.Content[0].Text != "On: none. Off: lint." {
+		t.Fatalf("switching lint off = %+v, %v", res, err)
+	}
+	if got := write(t, src, root, "write_file", "a.go", "package a // broken", wrote()); strings.Contains(got, "Check lint") || runs(t, root) != 0 {
+		t.Errorf("lint is off but ran:\n%s", got)
+	}
+	src.Call(context.Background(), SetChecksTool, map[string]any{"on": []any{"lint"}})
+	if got := write(t, src, root, "write_file", "a.go", "package a // broken", wrote()); !strings.Contains(got, "Check lint") {
+		t.Errorf("lint is back on but didn't run:\n%s", got)
+	}
+	if res, _ := src.Call(context.Background(), SetChecksTool, map[string]any{"off": []any{"rm"}}); !res.IsError {
+		t.Error("switching an unknown check should be refused")
+	}
+}
+
+func TestCheckSwitchNeedsChecks(t *testing.T) {
+	_, err := NewSource(Config{Roots: []string{workspace(t)}, Sandbox: Unconfined(), Commands: []CommandSpec{{Name: "ls", Argv: []string{"ls"}, Description: "list files"}}, CheckSwitch: true})
+	if err == nil || !strings.Contains(err.Error(), "CheckSwitch needs Config.Checks") {
+		t.Errorf("err = %v", err)
 	}
 }

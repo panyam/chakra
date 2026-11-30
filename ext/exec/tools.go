@@ -23,20 +23,22 @@ import (
 // containment is the same either way. The model picks from a fixed set and
 // never composes a command line.
 type Source struct {
-	roots      []string
-	cmds       map[string]*command
-	defs       []core.ToolDef
-	sandbox    Sandbox
-	maxOutput  int
-	inline     int
-	write      []string
-	denyRead   []string
-	shell      *shell
-	procs      *procManager
-	egress     *egress
-	checks     []check
-	checkState *checkState
-	writes     map[string]WriteSpec
+	roots       []string
+	cmds        map[string]*command
+	defs        []core.ToolDef
+	sandbox     Sandbox
+	maxOutput   int
+	inline      int
+	write       []string
+	denyRead    []string
+	shell       *shell
+	procs       *procManager
+	egress      *egress
+	checks      []check
+	checkState  *checkState
+	writes      map[string]WriteSpec
+	checkGroups checkGroups
+	checkSwitch checkSwitch
 }
 
 // command is one resolved allowlist entry.
@@ -134,6 +136,12 @@ func NewSource(cfg Config) (*Source, error) {
 	}
 	if err := s.resolveChecks(cfg, timeout); err != nil {
 		return nil, err
+	}
+	if cfg.CheckSwitch {
+		if len(s.checks) == 0 {
+			return nil, errors.New("exec: Config.CheckSwitch needs Config.Checks to switch")
+		}
+		s.defs = append(s.defs, s.setChecksDef())
 	}
 	if cfg.Shell != nil {
 		rules, err := NewRules(cfg.Shell.Rules)
@@ -307,6 +315,9 @@ func (s *Source) Tools(context.Context) ([]core.ToolDef, error) {
 func (s *Source) Call(ctx context.Context, name string, args map[string]any) (*core.ToolResult, error) {
 	if name == ShellTool && s.shell != nil {
 		return s.callShell(ctx, args), nil
+	}
+	if name == SetChecksTool && s.checkSwitch.offered {
+		return s.setChecks(args), nil
 	}
 	if s.procs != nil {
 		switch name {

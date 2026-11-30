@@ -1161,7 +1161,7 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools
 			toolCtx, toolSpan := r.cfg.TracerProvider.StartSpan(callCtx, "agent.tool",
 				core.Attribute{Key: "agent.tool.name", Value: call.Name})
 			locked(Event{Kind: EventToolBegin, Step: step, ToolCall: &call})
-			text := r.callTool(toolCtx, parent, step, call, tools, locked, toolSpan, &freeReasons[i])
+			text := r.callTool(toolCtx, parent, step, call, calls, tools, locked, toolSpan, &freeReasons[i])
 			toolSpan.End()
 			results[i] = Message{Role: RoleTool, ToolCallID: call.ID, Text: text}
 		}(i, call)
@@ -1229,7 +1229,7 @@ func toolHints(tools []core.ToolDef, name string) (readOnly, destructive, idempo
 // step's context. If ctx is cancelled while parent is live, the cancellation
 // was per call. It feeds back as "cancelled by user", so the model knows the
 // user stopped the call and the tool didn't fail.
-func (r *Runner) callTool(ctx context.Context, parent context.Context, step int, call ToolCall, tools []core.ToolDef, emit func(Event), span core.Span, freeReason *string) string {
+func (r *Runner) callTool(ctx context.Context, parent context.Context, step int, call ToolCall, stepCalls []ToolCall, tools []core.ToolDef, emit func(Event), span core.Span, freeReason *string) string {
 	// status is the terminal outcome recorded on the tool-call metric. The
 	// closures and branches below set it as they resolve. The record is
 	// deferred, so every return path counts exactly once, including the
@@ -1281,6 +1281,7 @@ func (r *Runner) callTool(ctx context.Context, parent context.Context, step int,
 	res, err := chainToolMiddleware(r.cfg.ToolMiddleware, dispatch)(ctx, ToolCallInfo{
 		Step:        step,
 		Call:        call,
+		StepCalls:   stepCalls,
 		Scope:       ScopeFrom(ctx),
 		ReadOnly:    readOnly,
 		Destructive: destructive,
