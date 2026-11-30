@@ -184,49 +184,77 @@ vendor's own field. Each step replaces the policy before it, so a row compares
 two policies.
 
 - **connection's effort.** No policy, so the connection's `reasoningEffort`
-  applies. The profile sets `medium` for Gemini.
-- **effort minimal, low, high.** The same level on every call.
+  applies. The profile sets `medium` for Gemini and nothing for Haiku.
+- **effort minimal, low, high, max.** The same level on every call. The
+  ladder gives a row to each of these levels the connection sends (#403). A
+  `gemini` connection sends minimal, low and high. An `anthropic` connection
+  runs on Anthropic's SDK, as it does in agentchat, and sends low, high and
+  max.
 - **high on repair.** Low until the answer check refuses an answer in the
   turn, then high.
 
-The first step checks the connection sends `minimal`, `low` and `high`, and
-stops the ladder with one error if it doesn't. A `gemini` or `openai`
-connection does. An `anthropic` connection builds the SDK-free provider,
-which sends no effort.
+The first step stops the ladder with one error if the connection doesn't
+send both low and high.
 
-On Gemini 3.5 Flash-Lite, one run of each case, on 2026-11-27:
+On Gemini 3.5 Flash-Lite, three runs of each case, on 2026-11-29:
 
 ```
-$ make exercise LADDER=effort LIVE=gemini-flash-lite
-step                 pass   change  usd/correct  sec/correct  reasoning/correct
-connection's effort  18/20          -            11.81        1297
-effort none          0/20   ~-18    -            -            -
-effort low           11/20  ~+11    -            32.42        0
-effort high          20/20  ~+9     -            12.73        1733
-high on repair       11/20  ~-9     -            25.44        0
+$ make exercise LADDER=effort LIVE=gemini-flash-lite REPEATS=3
+step                 pass             change  usd/correct  sec/correct  reasoning/correct
+connection's effort  20.0/20 (20-20)          -            5.38         1308
+effort minimal       11.0/20 (11-11)  -9.0    -            6.06         0
+effort low           11.7/20 (11-12)  ~+0.7   -            5.81         0
+effort high          19.3/20 (19-20)  +7.7    -            6.77         1981
+high on repair       11.0/20 (10-12)  -8.3    -            6.56         136
 
-~ one run of a live model shows no spread, so the change may be noise. Running each case more than once measures it.
+~ this step's runs overlap the step before's, so the change is within the spread.
 ```
 
-The second step was "effort none" in that run. Gemini answered every call
-with HTTP 400, since Flash-Lite can't turn thinking off, so its 0/20 measures
-nothing. The ladder now asks for `minimal` there, which Flash-Lite takes.
+- **minimal and low.** Gemini reported no reasoning tokens at either level.
+  Minimal failed the same nine cases in all three runs. Eight are multi-hop
+  questions, which need a walk, and the ninth is the negation question.
+- **medium and high.** Both pass nearly every case. High spends half as
+  many reasoning tokens again per correct answer, and gains nothing on this
+  eval.
+- **high on repair** scored with low. The answer check refuses an answer
+  that isn't rows from the index. A multi-hop answer with too few rows
+  passes it, so the repair never reaches the cases low loses. On this eval
+  Gemini needs the thinking on its first draft.
 
-In this one run, effort moves the table more than any step of codeq's own
-ladder moved it on Haiku.
+The profile gives Gemini no price, so the dollar column is empty.
 
-- **low.** Gemini reported no reasoning tokens at all, and nine cases
-  failed. Eight of them are multi-hop questions, which need a walk.
-- **high.** Every case passed, at 1733 reasoning tokens per correct answer,
-  a third more than medium's 1297. It also took less time per correct
-  answer than low did, since low's failing turns ran long.
-- **high on repair** scored the same as low and reported no reasoning. So no
-  call in that step asked for high, and the answer check never refused an
-  answer. On this eval Gemini needs the thinking on its first draft.
+On Haiku, three runs of each case, on the same day:
 
-The profile gives Gemini no price, so the dollar column is empty. The
-`minimal` row and a `REPEATS=3` run wait on the free tier's 500 requests a
-day, which this run used up.
+```
+$ make exercise LADDER=effort LIVE=haiku REPEATS=3
+step                 pass             change  usd/correct  sec/correct
+connection's effort  19.3/20 (19-20)          $0.0014      10.78
+effort low           19.0/20 (19-19)  ~-0.3   $0.0013      9.91
+effort high          19.0/20 (19-19)  ~+0.0   $0.0017      12.61
+effort max           16.0/20 (15-17)  -3.0    $0.0086      68.37
+high on repair       19.3/20 (19-20)  +3.3    $0.0015      10.96
+
+~ this step's runs overlap the step before's, so the change is within the spread.
+```
+
+Anthropic counts thinking inside output tokens and reports no separate
+count, so the table has no reasoning column.
+
+- **low, high and the default** score the same. Low is the cheapest and
+  the fastest per correct answer. The one case every step misses is the
+  "only through" package question, which loses example.com/shop/payments.
+- **max** lost three to five cases a run, all multi-hop, and most ended
+  with no answer. It also cost six times as much per correct answer, and
+  took six times as long. A probe of one of those cases at max used seven
+  of the turn's eight steps, since it ran one more lookup after the answer
+  check refused its first answer. Its last call wrote 11326 output tokens,
+  against the profile's cap of 16000. A case that needs one more lookup
+  runs out of steps.
+
+The first Haiku run hit a provider bug at max. Haiku spent a whole reply
+thinking and wrote no text, and the answer check asked again. The empty
+reply went back with no content, and the API answered HTTP 400. Both
+Anthropic providers now leave such a reply out.
 
 ## Chatting with it
 
