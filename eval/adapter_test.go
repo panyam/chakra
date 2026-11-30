@@ -356,6 +356,22 @@ func TestSuiteCaseReportKeepsTheAnswer(t *testing.T) {
 	}
 }
 
+// A case report keeps the final turn's error, so a suite with no NoError
+// scorer can still say why a case has no answer (#405).
+func TestSuiteCaseReportKeepsTheTurnError(t *testing.T) {
+	failing := func(context.Context, agent.RunnerConfig, Scenario) ([]Result, error) {
+		return []Result{{Case: Case{Name: "france#1"}, Err: errors.New("HTTP 429: quota exceeded")}}, nil
+	}
+	suite := Suite{
+		Config: agent.RunnerConfig{Provider: agent.NewStubProvider()},
+		Driver: failing,
+		Cases:  []SuiteCase{Single(Case{Name: "france", Input: "capital of france"}, ExactMatch("paris"))},
+	}
+	if got := suite.Run(context.Background()).Cases[0].TurnErr; got != "HTTP 429: quota exceeded" {
+		t.Errorf("TurnErr = %q, want the turn's error", got)
+	}
+}
+
 // OnCase hears each case as it finishes, in order, failures included, so a
 // long run can show progress.
 func TestSuiteOnCaseHearsEachCase(t *testing.T) {

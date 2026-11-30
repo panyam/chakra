@@ -1151,6 +1151,7 @@ pkg github.com/panyam/chakra/eval, type CaseReport struct, RunErr string
 pkg github.com/panyam/chakra/eval, type CaseReport struct, Scores []Score
 pkg github.com/panyam/chakra/eval, type CaseReport struct, SetupElapsed time.Duration
 pkg github.com/panyam/chakra/eval, type CaseReport struct, SetupUsage map[string]agent.Usage
+pkg github.com/panyam/chakra/eval, type CaseReport struct, TurnErr string
 pkg github.com/panyam/chakra/eval, type CaseReport struct, Usage map[string]agent.Usage
 pkg github.com/panyam/chakra/eval, type CaseReport struct, UserUsage map[string]agent.Usage
 pkg github.com/panyam/chakra/eval, type DimensionReport struct

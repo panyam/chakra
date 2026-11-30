@@ -243,6 +243,12 @@ type CaseReport struct {
 	// empty when the run failed before that turn answered.
 	Answer string `json:"answer,omitempty"`
 
+	// TurnErr is the final turn's error, as Result.Err holds it, and empty
+	// when the turn ended cleanly. NoError reports the same error as a
+	// score, but a suite without NoError has only this field to say why a
+	// case has no answer.
+	TurnErr string `json:"turnErr,omitempty"`
+
 	// Usage sums the tokens of every turn in the scenario, by model name.
 	// For a one-question benchmark that is the question's turn. It leaves
 	// out sub-agents, as TurnResult.Usage does, unless the case's
@@ -413,6 +419,9 @@ func (s Suite) runOnce(ctx context.Context, run int, report *SuiteReport) {
 		final := Final(results)
 		if final.Turn != nil {
 			cr.Answer = final.Turn.Text
+		}
+		if final.Err != nil {
+			cr.TurnErr = final.Err.Error()
 		}
 
 		var scorers []Scorer
