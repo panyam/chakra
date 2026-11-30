@@ -121,7 +121,7 @@ func readdressable(o order) string {
 func (s *shop) tools(handoff bool) (*agent.FuncSource, error) {
 	src := agent.NewFuncSource()
 	type orderArg struct {
-		OrderID string `json:"order_id" jsonschema:"the order number, such as A1"`
+		OrderID string `json:"order_id" jsonschema_description:"the order number, such as A1"`
 	}
 	err := agent.AddFunc(src, "lookup_order", "Look up an order: item, price, status, days since delivery, final sale, address, and whether it was refunded.",
 		func(_ context.Context, in orderArg) (string, error) {
@@ -151,8 +151,8 @@ func (s *shop) tools(handoff bool) (*agent.FuncSource, error) {
 	}
 	err = agent.AddFunc(src, "change_address", "Change an order's delivery address.",
 		func(_ context.Context, in struct {
-			OrderID string `json:"order_id" jsonschema:"the order number, such as A1"`
-			Address string `json:"address" jsonschema:"the new delivery address"`
+			OrderID string `json:"order_id" jsonschema_description:"the order number, such as A1"`
+			Address string `json:"address" jsonschema_description:"the new delivery address"`
 		}) (string, error) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
@@ -169,7 +169,7 @@ func (s *shop) tools(handoff bool) (*agent.FuncSource, error) {
 	if handoff {
 		err = agent.AddFunc(src, "escalate_to_human", "Hand the conversation to a person, with a summary of what the customer needs.",
 			func(_ context.Context, in struct {
-				Summary string `json:"summary" jsonschema:"what the customer needs, in a sentence or two"`
+				Summary string `json:"summary" jsonschema_description:"what the customer needs, in a sentence or two"`
 			}) (string, error) {
 				s.mu.Lock()
 				defer s.mu.Unlock()

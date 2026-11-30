@@ -257,7 +257,7 @@ func (b *board) turnEnded() {
 func (b *board) tools() (*agent.FuncSource, error) {
 	src := agent.NewFuncSource()
 	type cardArg struct {
-		Card string `json:"card" jsonschema:"the card's id, such as C1"`
+		Card string `json:"card" jsonschema_description:"the card's id, such as C1"`
 	}
 	err := agent.AddFunc(src, "read_board", "Read the board: every card's id, column, title and checklist, and the board's version.",
 		func(context.Context, struct{}) (string, error) {
@@ -269,8 +269,8 @@ func (b *board) tools() (*agent.FuncSource, error) {
 	if err == nil {
 		err = agent.AddFunc(src, "move_card", "Move a card to a column: To do, Doing or Done.",
 			func(_ context.Context, in struct {
-				Card   string `json:"card" jsonschema:"the card's id, such as C1"`
-				Column string `json:"column" jsonschema:"To do, Doing or Done"`
+				Card   string `json:"card" jsonschema_description:"the card's id, such as C1"`
+				Column string `json:"column" jsonschema_description:"To do, Doing or Done"`
 			}) (string, error) {
 				b.mu.Lock()
 				defer b.mu.Unlock()
@@ -288,8 +288,8 @@ func (b *board) tools() (*agent.FuncSource, error) {
 	if err == nil {
 		err = agent.AddFunc(src, "add_card", "Add a card to a column.",
 			func(_ context.Context, in struct {
-				Title  string `json:"title" jsonschema:"the card's title"`
-				Column string `json:"column" jsonschema:"To do, Doing or Done"`
+				Title  string `json:"title" jsonschema_description:"the card's title"`
+				Column string `json:"column" jsonschema_description:"To do, Doing or Done"`
 			}) (string, error) {
 				b.mu.Lock()
 				defer b.mu.Unlock()
@@ -306,8 +306,8 @@ func (b *board) tools() (*agent.FuncSource, error) {
 	if err == nil {
 		err = agent.AddFunc(src, "rename_card", "Change a card's title.",
 			func(_ context.Context, in struct {
-				Card  string `json:"card" jsonschema:"the card's id, such as C1"`
-				Title string `json:"title" jsonschema:"the new title"`
+				Card  string `json:"card" jsonschema_description:"the card's id, such as C1"`
+				Title string `json:"title" jsonschema_description:"the new title"`
 			}) (string, error) {
 				b.mu.Lock()
 				defer b.mu.Unlock()

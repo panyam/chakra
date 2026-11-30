@@ -80,6 +80,20 @@ func (d *database) close() {
 	}
 }
 
+// refusal says why a statement can't run, naming its first word, so the
+// case line shows what the model tried. A PRAGMA learns the SELECT form
+// that reads the same thing.
+func refusal(body string) error {
+	word := strings.ToUpper(strings.SplitN(strings.TrimSpace(body)+" ", " ", 2)[0])
+	if word == "" {
+		return fmt.Errorf("the query is empty: run one SELECT or WITH statement")
+	}
+	if word == "PRAGMA" || strings.HasPrefix(word, "PRAGMA(") {
+		return fmt.Errorf("only SELECT and WITH queries can run, and this one is a PRAGMA. To list a table's columns, run SELECT name, type FROM pragma_table_info('table')")
+	}
+	return fmt.Errorf("only SELECT and WITH queries can run, and this one starts with %s", word)
+}
+
 // rows is a query's result: its column names and its values, each a
 // string, an int64, a float64 or nil.
 type rows struct {
@@ -89,13 +103,17 @@ type rows struct {
 
 var readRE = regexp.MustCompile(`(?is)^\s*(select|with)\b`)
 
+// leadingComments matches the comments before a statement's first word, so
+// a query that opens with "-- count them" still reads as a SELECT (#428).
+var leadingComments = regexp.MustCompile(`(?s)^(\s*(--[^\n]*(\n|$)|/\*.*?\*/))*`)
+
 // query runs one read-only statement. It refuses anything but a SELECT or
 // a WITH, and more than one statement.
 func (d *database) query(ctx context.Context, q string) (*rows, error) {
 	q = strings.TrimSpace(q)
 	q = strings.TrimSuffix(q, ";")
-	if !readRE.MatchString(q) {
-		return nil, fmt.Errorf("only SELECT and WITH queries can run")
+	if body := leadingComments.ReplaceAllString(q, ""); !readRE.MatchString(body) {
+		return nil, refusal(body)
 	}
 	if strings.Contains(q, ";") && strings.TrimSpace(q[strings.Index(q, ";")+1:]) != "" {
 		return nil, fmt.Errorf("run one statement at a time")
@@ -190,7 +208,7 @@ func (r *rows) empty() bool {
 func (d *database) tools() (*agent.FuncSource, error) {
 	s := agent.NewFuncSource()
 	err := agent.AddFunc(s, "run_sql", fmt.Sprintf("Run one read-only SQLite query (SELECT or WITH) on the database and return up to %d rows.", maxRows), func(ctx context.Context, in struct {
-		Query string `json:"query" jsonschema:"the SQLite query"`
+		Query string `json:"query" jsonschema_description:"the SQLite query"`
 	}) (string, error) {
 		r, err := d.query(ctx, in.Query)
 		if err != nil {
