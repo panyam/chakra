@@ -61,9 +61,23 @@ func openDB() (*database, error) {
 	return &database{db: db, dir: dir}, nil
 }
 
+// openFile opens the SQLite file at path read-only. close leaves the file.
+func openFile(path string) (*database, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, fmt.Errorf("analyst: %w. Run make fetch-bird in examples/agents/analyst", err)
+	}
+	db, err := sql.Open("sqlite3", "file:"+path+"?mode=ro&_query_only=1")
+	if err != nil {
+		return nil, err
+	}
+	return &database{db: db}, nil
+}
+
 func (d *database) close() {
 	d.db.Close()
-	os.RemoveAll(d.dir)
+	if d.dir != "" {
+		os.RemoveAll(d.dir)
+	}
 }
 
 // rows is a query's result: its column names and its values, each a

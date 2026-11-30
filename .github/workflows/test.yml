@@ -205,7 +205,19 @@ jobs:
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('chakra/main/**/go.sum') }}-
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-
 
+      # analyst's bird ladder reads a slice of BIRD mini-dev (#425). fetchbird
+      # checks each file against a pinned hash, so the key follows bird.go,
+      # where the hashes live.
+      - uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/chakra/bird
+          key: bird-${{ hashFiles('chakra/main/examples/agents/analyst/bird.go') }}
+      - name: Fetch BIRD mini-dev
+        run: make -C examples/agents/analyst fetch-bird
+
       - name: Test every example
+        env:
+          BIRD_REQUIRED: "1"
         run: make test-examples GOTESTFLAGS='-v -race -count=1 -timeout 300s'
 
       - if: github.ref == 'refs/heads/main' && !cancelled()
