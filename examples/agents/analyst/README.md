@@ -107,10 +107,39 @@ codes, no second date format, no typed variants and no second Kings Cross.
 Haiku passed 16 or 17 of 17 on every step. So the data got dirtier, and the
 sample-rows step grew the value shapes.
 
-Flash-Lite is the model this ladder is read on, as research's is, and its
-run is still to come. Gemini's free tier allows 500 requests a day per
-model, and the full ladder needs about 800, since each vote step sends three
-drafts. Run the first four steps on one day and the last two on the next.
+Gemini 3.5 Flash-Lite is the model this ladder is read on, as research's
+is. Each case ran once, with `make exercise LIVE=gemini-flash-lite
+FRONTIER=sonnet`:
+
+```
+step                 pass   change  usd/correct  sec/correct
+run_sql              13/20          -            11.64
++ schema             14/20  ~+1     -            8.82
++ sample rows        16/20  ~+2     -            8.52
++ run check          16/20  ~+0     -            8.26
++ vote               19/20  ~+3     -            18.51
++ frontier on split  18/20  ~-1     -            20.47
+```
+
+The cost column is empty because the profile we ran with has no price for
+Flash-Lite.
+
+Flash-Lite's misses on the bare tool are mostly turns that end with no
+answer at all. The schema and the sample rows cut those down, and each
+correct answer takes less time as it explores less. Kings Cross fails on
+every step before the vote, at 92 trips of 104, as it did for Haiku. The
+vote passes it, along with the June trip length and the members with no
+trips, and it doubles the time per correct answer.
+
+The frontier step scored one less than the vote. One run can't tell that
+from noise. Its two misses are an Old Town answer whose report left out
+the number, and the June trip length, where all three drafts errored. A
+vote with no finished draft fails the case rather than handing it on
+(#410).
+
+Gemini takes no seed, so its drafts run unseeded at its default
+temperature. An earlier run sent one, Gemini refused every draft with a
+400, and both vote steps scored 0 (#410).
 
 ## On the scripted model
 
