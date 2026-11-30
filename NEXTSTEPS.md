@@ -5,20 +5,22 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #349 (22/28) — next: #405, research's next steps. Exercise last ran at a3bbae2 after PR 418, and every ladder climbs.
+- main — mission #349 (28/32) — #411 is in flight as PR 432 (feat/checks-411), so the next free ticket is #413, then #416 and #430. Exercise last ran at 9842a1e after PR 431, and every ladder climbs.
 - Missions #337 and #142 are paused. #142's next ready ticket is #315.
-- This run: PR 418 merged and closed #403. Filed #416 (effort as a router arm) and #419 (a `surfaces/web` flake, `waiting`). Dropped the #337 thread, since #338 and #334 are closed.
+- This run: PR 431 merged and closed #420 (Runner `TurnStart`) and #428 (tool descriptions now reach the model). Closed PR 429, which duplicated PRs 421, 422, 426 and 427 from another session. `queue.sh` showed nothing in progress elsewhere both times, though PR 432 was open.
 
 ## Across threads
 
 - The checkout lives at `~/newstack/chakra/<branch>`. Every go.mod replaces mcpkit with a relative path, so worktrees go at `~/newstack/chakra/<name>` (CLAUDE.md Traps).
 - #234, #258, #298, #329 and #419 are `waiting` on the trigger each issue names.
-- Live runs source `~/personal/envvars` for `GEMINI_API_KEY` and `ANTHROPIC_API_KEY`. The Gemini key is on the paid tier since 2026-11-29, so the 500-a-day quota no longer stops a `REPEATS=3` run.
+- Live runs source `~/personal/envvars` for `GEMINI_API_KEY` and `ANTHROPIC_API_KEY`. The Gemini key is on the paid tier since 2026-11-29.
+- Other sessions take mission tickets in parallel. Before starting one, check `gh pr list --search <n>` and `git log HEAD..origin/main`, since `queue.sh` missed PR 432 for #411.
 
 ## main
 
-- **Last touched**: 2026-11-29 (local:~/newstack/chakra/codex)
-- **Ticket**: mission #349, next ready #405, then #408, #410, #411, #413 and #416.
+- **Last touched**: 2026-11-30 (local:~/newstack/chakra/codex)
+- **Ticket**: mission #349. #411 has PR 432 open. Free: #413, #416, #430.
 - **Why**: each agent in `examples/agents/` should show what each step changes on its eval, on a live model.
-- **Where it stopped**: PR 418 merged. codeq's effort ladder has three-run tables on gemini-flash-lite and haiku in `examples/agents/codeq/README.md`. Haiku at max effort runs out of the eight-step cap. #416 could raise `MaxSteps` for that ladder.
-- **Next action**: start #405. Its Flash-Lite rows waited on the free tier's quota, and the paid key removes that wait.
+- **Where it stopped**: PR 431 merged. Before it, 21 tool-argument descriptions in six agents never reached the model (NOTES.md, "A tool's argument descriptions"). So every README live table predates them. Partway through one Flash-Lite run each, BIRD read 5, 15, 14, 17 on its first four steps (7, 10, 11, 11 before), and research made no `source: google` searches.
+- **Next action**: post the tables from one Flash-Lite run each on PR 431, from research (`make exercise LIVE=gemini-flash-lite`) and analyst (`make exercise LADDER=bird MODELS=gemini-flash-lite,sonnet`). This session's runs were still going at checkpoint. Rerun them if their tables never reached the PR.
+- **Open questions**: should every agent's README table be rerun now that the model sees its tools' argument descriptions? It's about a day of live runs. Leaning: rerun the agents whose tools take enumerated or formatted arguments first (research, analyst, support, copilot).

@@ -227,6 +227,13 @@ aborts the turn, as Selector does. Imagine a turn past step 1 that still doesn't
 compacting. It ends with `ErrContextBudget` and keeps its messages, rather than summarizing a
 summary every step.
 
+A summarizer is sensitive to how its request shows the conversation. In a closed branch for #408,
+memory's summaries moved from their own request, a dated `Conversation on <date>:` block, onto
+`SummarizingCompactor`'s default `Conversation excerpt to summarize:` text. Over three runs on
+Haiku, every step from summaries on lost two to three of 20 questions, and the ranges didn't
+overlap. Memory on main still sends its own request. Run memory's ladder with `REPEATS=3` on a live
+model before moving it, or any tuned summarizer, onto the compactor.
+
 ### Embedder
 
 `agent/embedder.go` is a sibling seam to Provider: `Embed([]string) ([]Embedding, error)`.
@@ -1116,6 +1123,17 @@ them into an error result. A tool can then decide for itself, without a middlewa
 (#317). A middleware sees `Step` restart at 1 but nothing that names the turn, and a Runner can run
 two turns at once for different sessions. A cache keyed on the Runner would mix them, and one keyed
 on the step count would miss a turn that ends early.
+
+### A tool's argument descriptions go in `jsonschema_description` (#428)
+
+`AddFunc` builds a tool's input schema with invopop/jsonschema. invopop reads a `jsonschema:"..."`
+tag as comma-separated `key=value` pairs, and it drops plain prose without an error. So
+`jsonschema:"Keep only pages from one source: wikipedia, wikivoyage or archive."` sent the model
+`{"type":"string"}`. 21 descriptions across six agents never reached a model, and every live table
+in the agents' READMEs before PR 431 was measured without them. Research's `source` was one of
+them, and Flash-Lite asked it for a source called `google`. Free text goes in a
+`jsonschema_description:"..."` tag, and a fixed set of values in `jsonschema:"enum=a,enum=b"`.
+`TestSchemaTagsAreKeyValues` in `examples/agents` fails on a prose `jsonschema` tag there.
 
 ### Presets (#282, #300)
 
