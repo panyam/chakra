@@ -164,6 +164,13 @@ run_sql              7/20           -            0.00
 That table shows the wiring works. Only a live run says what a step does for
 a real model.
 
+[WALK.md](WALK.md) is one recorded walk on Haiku, with Sonnet as the
+frontier model, with every case's line and what each step adds. It was
+recorded with `make record MODELS=haiku,sonnet`. Haiku passed all 20 on
+every step, so no question split the vote and Sonnet never ran. The walk
+cost $0.28. It re-renders from `walk-haiku.json` with no model calls:
+`make walk-md MODELS=haiku,sonnet` in this directory.
+
 ## Run it
 
 ```
