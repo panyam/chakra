@@ -183,6 +183,7 @@ pkg github.com/panyam/chakra, func WithInputHandler(client.InputHandler) ClientS
 pkg github.com/panyam/chakra, func WithMaxMemories(int) MemoryStoreOption
 pkg github.com/panyam/chakra, func WithMaxToolResults(int) ToolResultStoreOption
 pkg github.com/panyam/chakra, func WithMemoryNamespaceFunc(func() string) MemorySourceOption
+pkg github.com/panyam/chakra, func WithRecallLimit(int) MemorySourceOption
 pkg github.com/panyam/chakra, func WithRememberApprovals(bool) TieredOption
 pkg github.com/panyam/chakra, func WithRememberKey(RememberKeyFunc) TieredOption
 pkg github.com/panyam/chakra, func WithResolver(Resolver) MultiOption
@@ -285,6 +286,7 @@ pkg github.com/panyam/chakra, method (*StubProvider) Requests() []ProviderReques
 pkg github.com/panyam/chakra, method (*StubProvider) Stream(context.Context, ProviderRequest) (Stream, error)
 pkg github.com/panyam/chakra, method (*SummarizingCompactor) Compact(context.Context, []Message) ([]Message, error)
 pkg github.com/panyam/chakra, method (*SummarizingCompactor) Fits([]Message) bool
+pkg github.com/panyam/chakra, method (*SummarizingCompactor) Summarize(context.Context, []Message) ([]string, error)
 pkg github.com/panyam/chakra, method (*Team) Run(context.Context, string, func(Event)) (*TurnResult, error)
 pkg github.com/panyam/chakra, method (*Team) RunTurn(context.Context, []Message, string, func(Event)) (*TurnResult, string, error)
 pkg github.com/panyam/chakra, method (*Team) StartAgent() string
@@ -681,6 +683,8 @@ pkg github.com/panyam/chakra, type PutToolResultRequest struct, Ref string
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Result core.ToolResult
 pkg github.com/panyam/chakra, type PutToolResultResponse struct
 pkg github.com/panyam/chakra, type RecallOptions struct
+pkg github.com/panyam/chakra, type RecallOptions struct, ByDate bool
+pkg github.com/panyam/chakra, type RecallOptions struct, Heading string
 pkg github.com/panyam/chakra, type RecallOptions struct, MinScore float64
 pkg github.com/panyam/chakra, type RecallOptions struct, TopK int
 pkg github.com/panyam/chakra, type RegisteredAgent struct
@@ -777,6 +781,7 @@ pkg github.com/panyam/chakra, type RunnerConfig struct, Tools ToolSource
 pkg github.com/panyam/chakra, type RunnerConfig struct, TracerProvider core.TracerProvider
 pkg github.com/panyam/chakra, type RunnerConfig struct, TreeBudget TreeBudget
 pkg github.com/panyam/chakra, type RunnerConfig struct, TurnEnd []TurnEndHook
+pkg github.com/panyam/chakra, type RunnerConfig struct, TurnStart []TurnStartHook
 pkg github.com/panyam/chakra, type SamplingPenalties struct
 pkg github.com/panyam/chakra, type SamplingPenalties struct, DRYAllowedLength *int
 pkg github.com/panyam/chakra, type SamplingPenalties struct, DRYBase *float64
@@ -896,11 +901,13 @@ pkg github.com/panyam/chakra, type SubAgentEvent struct, Event Event
 pkg github.com/panyam/chakra, type SubAgentEvent struct, Scope string
 pkg github.com/panyam/chakra, type SummarizingCompactor struct
 pkg github.com/panyam/chakra, type SummarizingConfig struct
+pkg github.com/panyam/chakra, type SummarizingConfig struct, ChunkTokens int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, Estimator TokenEstimator
 pkg github.com/panyam/chakra, type SummarizingConfig struct, Instructions string
 pkg github.com/panyam/chakra, type SummarizingConfig struct, KeepRecent int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, MaxTokens int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, Provider Provider
+pkg github.com/panyam/chakra, type SummarizingConfig struct, ReplyTokens int
 pkg github.com/panyam/chakra, type SummaryOptions struct
 pkg github.com/panyam/chakra, type SummaryOptions struct, MaxChars int
 pkg github.com/panyam/chakra, type SummaryOptions struct, MaxItems int
@@ -1009,6 +1016,12 @@ pkg github.com/panyam/chakra, type TurnResult struct, StructuredError string
 pkg github.com/panyam/chakra, type TurnResult struct, Text string
 pkg github.com/panyam/chakra, type TurnResult struct, Usage Usage
 pkg github.com/panyam/chakra, type TurnResult struct, UsageByModel map[string]Usage
+pkg github.com/panyam/chakra, type TurnStartHook struct
+pkg github.com/panyam/chakra, type TurnStartHook struct, Name string
+pkg github.com/panyam/chakra, type TurnStartHook struct, Run func(context.Context, TurnStartInfo) ([]Message, error)
+pkg github.com/panyam/chakra, type TurnStartInfo struct
+pkg github.com/panyam/chakra, type TurnStartInfo struct, History []Message
+pkg github.com/panyam/chakra, type TurnStartInfo struct, MaxSteps int
 pkg github.com/panyam/chakra, type Usage struct
 pkg github.com/panyam/chakra, type Usage struct, CachedInputTokens int
 pkg github.com/panyam/chakra, type Usage struct, InputTokens int
@@ -1151,6 +1164,7 @@ pkg github.com/panyam/chakra/eval, type CaseReport struct, RunErr string
 pkg github.com/panyam/chakra/eval, type CaseReport struct, Scores []Score
 pkg github.com/panyam/chakra/eval, type CaseReport struct, SetupElapsed time.Duration
 pkg github.com/panyam/chakra/eval, type CaseReport struct, SetupUsage map[string]agent.Usage
+pkg github.com/panyam/chakra/eval, type CaseReport struct, ToolErr string
 pkg github.com/panyam/chakra/eval, type CaseReport struct, Usage map[string]agent.Usage
 pkg github.com/panyam/chakra/eval, type CaseReport struct, UserUsage map[string]agent.Usage
 pkg github.com/panyam/chakra/eval, type DimensionReport struct

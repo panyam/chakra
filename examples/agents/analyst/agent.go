@@ -1,6 +1,9 @@
 package analyst
 
 import (
+	"context"
+
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 )
 
@@ -9,6 +12,7 @@ func Agent() common.Agent {
 	return common.Agent{
 		Name:             "analyst",
 		Ladder:           Ladder,
+		Ladders:          map[string]func(context.Context) (eval.Ladder, func(), error){"bird": BirdLadder},
 		Instructions:     Instructions,
 		Scripted:         Scripted,
 		ScriptedFrontier: ScriptedFrontier,

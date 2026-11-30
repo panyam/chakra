@@ -313,3 +313,25 @@ func TestTheFrontierStepNeedsAFrontier(t *testing.T) {
 		t.Errorf("configure = %v, want an error naming MODELS", err)
 	}
 }
+
+// The BIRD ladder loads its database, every gold query runs, and on the
+// stand-in, which answers with the gold query, every step passes every
+// case. Its column names have spaces, so the sample rows quote them.
+func TestTheBirdLadderRuns(t *testing.T) {
+	a, err := Agent().WithLadder("bird")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := common.Climb(context.Background(), a, common.Model{Provider: Scripted(), Name: "scripted"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Steps) != 6 {
+		t.Fatalf("%d steps, want analyst's six", len(r.Steps))
+	}
+	for _, s := range r.Steps {
+		if s.Err != "" || s.Report.Passed != 20 {
+			t.Errorf("%s: %d of 20 passed, err %q\n%s", s.Step, s.Report.Passed, s.Err, r.Table())
+		}
+	}
+}

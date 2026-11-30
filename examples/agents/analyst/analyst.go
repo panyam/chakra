@@ -26,23 +26,48 @@ const Instructions = "You answer questions about Spoke, a city bike share, from 
 	"End your answer with the final query in a ```sql block, then a report of one to three sentences that states the answer.\n" +
 	"The final query returns only the answer: one row with one value when the question asks for one thing, not a table to read it from."
 
-// Ladder returns analyst's steps over its questions.
+// Ladder returns analyst's steps over its questions about Spoke.
 func Ladder(ctx context.Context) (eval.Ladder, func(), error) {
-	d, err := openDB()
+	return ladder(ctx, dataset{name: "analyst", questions: questions, open: openDB})
+}
+
+// dataset is a database and the questions a ladder asks about it.
+type dataset struct {
+	// name is the ladder's.
+	name string
+	// instructions replaces the agent's prompt, for a database other than
+	// Spoke. Empty keeps it.
+	instructions string
+	questions    []question
+	open         func() (*database, error)
+}
+
+// ladder returns analyst's steps over ds. A question with no says gets the
+// gold query's value when it returns one, and no report scorer when it
+// returns more.
+func ladder(ctx context.Context, ds dataset) (eval.Ladder, func(), error) {
+	d, err := ds.open()
 	if err != nil {
 		return eval.Ladder{}, nil, err
 	}
 	var cs []eval.SuiteCase
-	for _, q := range questions {
+	for _, q := range ds.questions {
 		want, err := d.query(context.Background(), q.gold)
 		if err != nil {
 			d.close()
 			return eval.Ladder{}, nil, fmt.Errorf("analyst: gold query for %q: %w", q.text, err)
 		}
+		if len(q.says) == 0 && len(want.vals) == 1 && len(want.cols) == 1 {
+			q.says = []string{cell(want.vals[0][0])}
+		}
 		cs = append(cs, eval.SuiteCase{
 			Scenario: eval.Scenario{Name: q.text, Turns: []string{q.text}},
 			Scorers: func(agent.Provider) []eval.Scorer {
-				return []eval.Scorer{rowsScorer(d, q, want), reportScorer(q), eval.NoError()}
+				ss := []eval.Scorer{rowsScorer(d, q, want)}
+				if len(q.says) > 0 {
+					ss = append(ss, reportScorer(q))
+				}
+				return append(ss, eval.NoError())
 			},
 		})
 	}
@@ -63,10 +88,13 @@ func Ladder(ctx context.Context) (eval.Ladder, func(), error) {
 	}
 	up, upErr := frontierOf(ctx)
 	return eval.Ladder{
-		Name: "analyst",
+		Name: ds.name,
 		Steps: []eval.Step{
 			{Name: "run_sql", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 				cfg.Tools = tools
+				if ds.instructions != "" {
+					cfg.Instructions = ds.instructions
+				}
 				return cfg, nil
 			}},
 			{Name: "+ schema", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
@@ -123,7 +151,7 @@ func (d *database) samples(ctx context.Context) (string, error) {
 	var profile []string
 	for _, t := range tables.vals {
 		name := cell(t[0])
-		r, err := d.query(ctx, "SELECT * FROM "+name+" LIMIT 3")
+		r, err := d.query(ctx, "SELECT * FROM "+ident(name)+" LIMIT 3")
 		if err != nil {
 			return "", err
 		}
@@ -150,7 +178,7 @@ func (d *database) samples(ctx context.Context) (string, error) {
 // profile describes a text column's values, or "" when it has none worth
 // listing.
 func (d *database) profile(ctx context.Context, table, col string) (string, error) {
-	v, err := d.query(ctx, fmt.Sprintf("SELECT %s, COUNT(*) FROM %s WHERE typeof(%s) = 'text' GROUP BY 1 ORDER BY 1", col, table, col))
+	v, err := d.query(ctx, fmt.Sprintf("SELECT %s, COUNT(*) FROM %s WHERE typeof(%s) = 'text' GROUP BY 1 ORDER BY 1", ident(col), ident(table), ident(col)))
 	if err != nil {
 		return "", err
 	}
@@ -178,6 +206,10 @@ func (d *database) profile(ctx context.Context, table, col string) (string, erro
 	}
 	return strings.Join(out, ", "), nil
 }
+
+// ident quotes a table or column name for SQL, since BIRD's have spaces,
+// such as "Academic Year".
+func ident(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
 
 // shape is s with each digit as 9 and each letter as a.
 func shape(s string) string {

@@ -34,20 +34,23 @@ type database struct {
 	dir string
 }
 
-// openDB writes the fixture to a new SQLite file and opens it read-only.
-// close removes the file.
-func openDB() (*database, error) {
+// openDB opens Spoke, the fixture.
+func openDB() (*database, error) { return openSQL("spoke", fixture) }
+
+// openSQL runs dump, a SQL script, into a new SQLite file called name and
+// opens it read-only. close removes the file.
+func openSQL(name, dump string) (*database, error) {
 	dir, err := os.MkdirTemp("", "analyst-")
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, "spoke.db")
+	path := filepath.Join(dir, name+".db")
 	w, err := sql.Open("sqlite3", path)
 	if err != nil {
 		os.RemoveAll(dir)
 		return nil, err
 	}
-	_, err = w.Exec(fixture)
+	_, err = w.Exec(dump)
 	w.Close()
 	if err != nil {
 		os.RemoveAll(dir)

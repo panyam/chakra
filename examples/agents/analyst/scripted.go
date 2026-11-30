@@ -30,7 +30,9 @@ import (
 //     splits. The frontier model answers with the gold query.
 //
 // Each step passes more in CI, with no model. Only a live run says what a
-// step does for a real one.
+// step does for a real one. On the BIRD ladder it has no habits, and
+// answers each question with its gold query, so CI checks only that the
+// ladder runs.
 func Scripted() agent.Provider { return scripted{} }
 
 // ScriptedFrontier is the stand-in for the frontier model: it answers
@@ -140,6 +142,12 @@ func find(text string) *question {
 	for i := range questions {
 		if strings.Contains(text, questions[i].text) {
 			return &questions[i]
+		}
+	}
+	bird, _ := birdQuestions()
+	for i := range bird {
+		if strings.Contains(text, bird[i].text) {
+			return &bird[i]
 		}
 	}
 	return nil
