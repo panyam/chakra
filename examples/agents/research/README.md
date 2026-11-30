@@ -137,3 +137,40 @@ habit fixed by each step up to the cost cap. The step budget has no habit
 of its own to fix, and `TestTheStepBudgetStepAddsTheNote` checks it adds
 the note. `TestEachStepFixesAHabit` checks it, and `scripted.go`
 lists the habits.
+
+## Do the sub-agents need to think?
+
+Each sub-agent gets a narrow task, such as finding one fact in one source.
+But on Flash-Lite at medium effort, they sent 25 times the reasoning tokens
+per correct answer. The effort ladder (#424) asks whether that thinking
+helps. It runs the ladder through `+ sub-agents` twice. The first row keeps
+the connection's effort everywhere. The second asks the sub-agents for the
+lowest effort the provider sends, which is minimal on Gemini and low on
+Anthropic. The lead agent stays at the connection's effort. A request stage
+on each sub-agent's Runner sets the effort, as codeq's effort ladder does
+for the whole agent.
+
+Gemini 3.5 Flash-Lite at medium effort, each case three times, with `make
+exercise LADDER=effort LIVE=gemini-flash-lite REPEATS=3`, on 2026-11-30:
+
+```
+step                   pass             change  usd/correct  sec/correct  reasoning/correct
++ sub-agents           16.3/20 (16-17)          $0.1562      38.36        15563
+sub-agents at minimal  17.3/20 (16-18)  ~+1.0   $0.0937      27.95        353
+```
+
+At minimal effort the sub-agents pass about as many cases, within the
+spread. Reasoning tokens per correct answer drop from about 15,600 to about
+350, so nearly all of the first row's thinking came from the sub-agents.
+Each correct answer costs 40% less and takes 27% less time. Fewer turns ran
+out of steps too. All 11 of the first row's failed turns hit the 12-step
+cap, against 4 of the second row's 8.
+
+So on this eval, the sub-agents' narrow tasks don't need native thinking.
+The main ladder still runs them at the connection's effort. Moving it to
+minimal would change every later row, so it needs a full rerun of both
+tables.
+
+On the stand-in model both rows pass 16, and
+`TestOnlyTheSubAgentsAskForMinimalEffort` checks which calls ask for which
+effort.
