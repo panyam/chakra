@@ -1,8 +1,6 @@
 module github.com/panyam/chakra/examples/agents/copilot/web
 
-go 1.26.11
-
-toolchain go1.27.4
+go 1.27.4
 
 replace github.com/panyam/chakra => ../../../..
 
@@ -45,12 +43,12 @@ require (
 	github.com/panyam/chakra/examples/agents v0.0.0-00010101000000-000000000000
 	github.com/panyam/chakra/host v0.4.0
 	github.com/panyam/chakra/surfaces/web v0.4.0
-	github.com/panyam/mcpkit v0.8.23
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.23
-	github.com/panyam/mcpkit/experimental/ext/rooms v0.8.23
-	github.com/panyam/mcpkit/experimental/ext/rooms/massrelay v0.8.20
-	github.com/panyam/mcpkit/experimental/integrations/roomsevents v0.8.23
-	github.com/panyam/servicekit v0.2.5
+	github.com/panyam/mcpkit v0.8.25
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.25
+	github.com/panyam/mcpkit/experimental/ext/rooms v0.8.25
+	github.com/panyam/mcpkit/experimental/ext/rooms/massrelay v0.8.25
+	github.com/panyam/mcpkit/experimental/integrations/roomsevents v0.8.25
+	github.com/panyam/servicekit v0.2.8
 )
 
 require (
@@ -102,16 +100,16 @@ require (
 	github.com/panyam/chakra/store/gorm v0.4.0 // indirect
 	github.com/panyam/chakra/store/redis v0.4.0 // indirect
 	github.com/panyam/chakra/surfaces v0.4.0 // indirect
-	github.com/panyam/demokit v0.0.33 // indirect
+	github.com/panyam/demokit v0.0.34 // indirect
 	github.com/panyam/gocurrent v0.1.4 // indirect
-	github.com/panyam/goutils v0.1.13 // indirect
-	github.com/panyam/massrelay v0.3.7 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.23 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.20 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.23 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.20 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.20 // indirect
-	github.com/panyam/oneauth v0.3.19 // indirect
+	github.com/panyam/goutils v0.1.16 // indirect
+	github.com/panyam/massrelay v0.3.10 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.25 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.25 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.25 // indirect
+	github.com/panyam/mcpkit/ext/auth v0.8.25 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.25 // indirect
+	github.com/panyam/oneauth v0.3.26 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/prometheus/client_golang v1.24.1 // indirect
