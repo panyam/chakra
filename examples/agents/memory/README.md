@@ -45,10 +45,11 @@ them, and CI needs no model.
 |---|---|---|
 | no memory | none | the question and its date. A `windowed` provider refuses any request over 16,000 tokens, as a model with that window would |
 | + transcript | each model call | a step stage puts the earlier conversations first, newest first, until the window is full. The older ones are left out |
-| + summaries | each model call | each conversation that doesn't fit goes in as a summary. A model call through a meter writes it, once per question |
+| + summaries | each model call | each conversation that doesn't fit goes in as a summary. `SummarizingCompactor.Summarize` writes it through a meter, once per question, a chunk at a time when a conversation is bigger than the window. Its `Render` keeps the dated text the prompt was tuned on |
 | + memory store | tools | an `InMemoryMemoryStore` holds every message the user sent, one item each, keyed by its date. `MemorySource` gives the model `recall`, `remember` and `forget` |
-| + recall at turn start | each model call | before the first model call, an `InMemorySemanticStore` finds the user's five messages most like the question, and a step stage puts them first |
-| + newest wins | each model call | the recalled messages are in date order, and the prompt says a newer message replaces an older one |
+| + recall at turn start | turn start | a `RunnerConfig.TurnStart` hook runs once per turn. An `InMemorySemanticStore` finds the user's five messages most like the question, and `MemorySource.RecallRelevant` puts them in front of every model call of the turn |
+| + newest wins | turn start | `RecallOptions.ByDate` lists the recalled messages in date order, and the prompt says a newer message replaces an older one |
+| + lessons per user | turn start | the first time a user asks, a model call per earlier conversation writes lessons about them, one per topic, into a store under the user's namespace. A newer lesson on a topic replaces the older one. A second `TurnStart` hook shows them |
 
 The summaries cost a model call for each conversation that doesn't fit.
 That call runs outside the turn's Runner, so the turn's `Usage` leaves it
@@ -64,7 +65,26 @@ through `OpenAIEmbedder`, and reads `GEMINI_API_KEY`.
 
 ## What each step changed
 
-Claude Haiku 5.5, each case once, with `make exercise LIVE=haiku`:
+Claude Haiku 5.5, each case three times, on main before the lessons step
+and the move to `TurnStart` (#408), with `make exercise LIVE=haiku
+REPEATS=3`:
+
+```
+step                    pass             change  usd/correct  sec/correct
+no memory               3.0/20 (3-3)             $0.00035     7.24
++ transcript            11.3/20 (11-12)  +8.3    $0.0032      2.21
++ summaries             15.3/20 (15-16)  +4.0    $0.0055      15.02
++ memory store          18.0/20 (17-19)  +2.7    $0.0054      13.32
++ recall at turn start  18.3/20 (17-19)  ~+0.3   $0.0049      12.80
++ newest wins           19.0/20 (19-19)  ~+0.7   $0.0046      12.09
+```
+
+The same three runs after #408 are pending. A first run with the
+compactor's own wording for the summaries lost two to three questions on
+every step from summaries on, so the summaries now pass memory's dated
+text through `SummarizingConfig.Render`.
+
+An earlier run, each case once, with `make exercise LIVE=haiku`:
 
 ```
 step                    pass   change  usd/correct  sec/correct
@@ -100,6 +120,6 @@ a session that held a GitHub token, and other sessions took its place.
 That question alone, rerun on every step, failed and passed on the same
 steps as before.
 
-On the stand-in model the ladder climbs 3, 11, 15, 16, 17, 19.
+On the stand-in model the ladder climbs 3, 11, 15, 16, 17, 19, 20.
 `TestEachStepFixesAHabit` checks it, and `scripted.go` lists the habits
 each step works around.

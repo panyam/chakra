@@ -70,12 +70,20 @@ The last two steps wrap the whole turn rather than hooking into it, so each
 is an `eval.Driver` around `Consensus` (`docs/HOOKS.md`). The case's cost
 counts every draft, and the frontier model's tokens at its own price.
 
-The frontier step needs a second connection. `FRONTIER=sonnet` names it, and
-without one the step reports what to set and doesn't run:
+The frontier step needs a second connection. `MODELS` lists connections
+cheapest first. The first runs every step, and the frontier step hands a
+split vote to the second. Without a second entry the step reports what to
+set and doesn't run:
 
 ```
-make exercise LIVE=haiku FRONTIER=sonnet
+make exercise MODELS=haiku,sonnet
 ```
+
+`LIVE=haiku FRONTIER=sonnet` is short for `MODELS=haiku,sonnet`. Each entry
+is a connection, which pins a model and its `reasoningEffort`. So
+`MODELS=sonnet,sonnet-high` escalates from one effort to another, and the
+two keep separate usage and prices. The table's heading names each entry's
+model and effort, read from its connection (#410).
 
 ## What each step changed
 
@@ -164,10 +172,42 @@ run_sql              7/20           -            0.00
 That table shows the wiring works. Only a live run says what a step does for
 a real model.
 
+## On BIRD's questions
+
+I wrote Spoke's traps and the steps that fix them, so the climb could
+reflect my choices. `LADDER=bird` runs the same six steps on 20 questions
+from BIRD mini-dev, on its `california_schools` database (#410). Someone
+else wrote those questions and their gold queries. The database has wide
+tables: `schools` has 49 columns, and its column names have spaces. Each
+question carries BIRD's evidence as a hint, as BIRD's own runs give it.
+`testdata/bird/NOTICE.md` names the source and its license, CC BY-SA 4.0,
+and which questions are in the slice.
+
+Gemini 3.5 Flash-Lite, escalating to Sonnet, each case once, with `make
+exercise LADDER=bird MODELS=gemini-flash-lite,sonnet`:
+
+```
+step                 pass   change  usd/correct  sec/correct  reasoning/correct
+run_sql              7/20           $0.0278      29.51        3207
++ schema             10/20  ~+3     $0.0188      16.41        2543
++ sample rows        11/20  ~+1     $0.0213      15.27        2243
++ run check          11/20  ~+0     $0.0196      14.52        2154
++ vote               10/20  ~-1     $0.0545      50.81        6052
++ frontier on split  11/20  ~+1     $0.0506      46.22        5995
+```
+
+Flash-Lite passes 13 to 19 of Spoke's questions, and 7 to 11 of these. The
+schema helps by three, and no step after it moves the count by more than
+one. 22 failed cases end with `run_sql` refusing a statement that isn't a
+SELECT or a WITH, and 17 run out of their 12 steps. On the stand-in model,
+which answers with the gold query, every step passes all 20, so CI checks
+only that the ladder runs.
+
 ## Run it
 
 ```
 make exercise                                   # the scripted model
-make exercise LIVE=haiku FRONTIER=sonnet CASES=1
-make tui LIVE=haiku FRONTIER=sonnet             # step through it
+make exercise MODELS=haiku,sonnet CASES=1
+make tui MODELS=haiku,sonnet                    # step through it
+make exercise LADDER=bird MODELS=haiku,sonnet   # the steps on BIRD's questions
 ```

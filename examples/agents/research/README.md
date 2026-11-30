@@ -67,6 +67,7 @@ These trip a model:
 | search + fetch | tools | the two tools, and a prompt asking for a short answer and its URLs |
 | + citation check | turn end | refuses an answer that cites nothing, or cites a URL the turn never fetched |
 | + plan slot | each model call | a `plan` slot the model writes with `write_slot`: the sub-questions, and each fact with its URL. The slot goes before every model call |
+| + step budget | each model call | `agent.StepBudgetStage`: before each of the turn's last three model calls, a note says how many steps are left and asks the model to finish with what it has. The sub-agents get the note too (#405) |
 | + sub-agents | each tool call | `search` gives way to `research`, a `FanOutSource` that sends one task to three sub-agents at once, one for each source |
 | + critic | turn end | a second call to the model reads the cited pages, and refuses an answer they don't support |
 | + cost cap | each model call | a `TreeBudget` of 300,000 tokens per question, counted across the sub-agents too. In the calibration run on Haiku, the middle question took about 150,000 tokens and the costliest about 1,100,000, so the cap cuts off only the three longest |
@@ -78,47 +79,50 @@ cost column includes them.
 
 ## What each step changed
 
-Gemini 3.5 Flash-Lite, each case once, with `make exercise
-LIVE=gemini-flash-lite`. The connection has no price, so the cost column is
-empty:
+Gemini 3.5 Flash-Lite, each case three times, with `make exercise
+LIVE=gemini-flash-lite REPEATS=3`. The run predates the connection's price,
+so the cost column is empty:
 
 ```
-step              pass   change  usd/correct  sec/correct  reasoning/correct
-search + fetch    12/20          -            28.59        594
-+ citation check  12/20  ~+0     -            30.76        634
-+ plan slot       13/20  ~+1     -            35.81        398
-+ sub-agents      0/20   ~-13    -            -            -
-+ critic          0/20   ~+0     -            -            -
-+ cost cap        0/20   ~+0     -            -            -
+step              pass             change  usd/correct  sec/correct  reasoning/correct
+search + fetch    13.0/20 (12-14)          -            9.69         681
++ citation check  12.3/20 (9-15)   ~-0.7   -            11.78        749
++ plan slot       14.7/20 (14-15)  ~+2.3   -            9.29         452
++ step budget     14.3/20 (14-15)  ~-0.3   -            9.59         459
++ sub-agents      18.3/20 (18-19)  +4.0    -            29.90        20864
++ critic          18.3/20 (18-19)  ~+0.0   -            33.34        26595
++ cost cap        17.3/20 (16-18)  ~-1.0   -            33.18        24783
 ```
 
-The last three rows didn't run. Gemini's free tier allows 500 requests a
-day per model, and each question on the sub-agents step sends three
-sub-agents. The quota ran out early in that step, and every call after it
-got HTTP 429. So the table shows only the first three steps. On those,
-Flash-Lite fails 8 of 20 with the bare step, and neither the citation check
-nor the plan slot moves it by more than a case.
+The sub-agents are the one step whose range clears the step before. They
+add four questions, mostly the ones that need a Wikivoyage page. They also
+cost about 45 times the reasoning tokens per correct answer. No turn on any
+step ran into the step cap, so the step budget had nothing to fix. Flash-Lite
+asked `search` for a source called `google` 26 times, and the tool refused
+each one. The case line shows those refusals as the turn's last tool error.
 
 Claude Haiku 5.5, each case once, with `make exercise LIVE=haiku`:
 
 ```
 step              pass   change  usd/correct  sec/correct
-search + fetch    18/20          $0.0023      8.07
-+ citation check  18/20  ~+0     $0.0024      9.18
-+ plan slot       17/20  ~-1     $0.0037      14.27
-+ sub-agents      19/20  ~+2     $0.0145      26.59
-+ critic          19/20  ~+0     $0.0219      39.57
-+ cost cap        17/20  ~-2     $0.0225      44.05
+search + fetch    18/20          $0.0020      7.09
++ citation check  19/20  ~+1     $0.0021      7.32
++ plan slot       18/20  ~-1     $0.0029      11.80
++ step budget     17/20  ~-1     $0.0034      14.27
++ sub-agents      19/20  ~+2     $0.0139      30.46
++ critic          20/20  ~+1     $0.0148      33.94
++ cost cap        18/20  ~-2     $0.0149      34.58
 ```
 
-Haiku answers 18 of 20 with search and fetch alone. No step moves it by
-more than two cases, and one run can't tell a change that small from noise.
-Each step costs more: the sub-agents cost six times as much per correct
-answer as the bare step, and the critic half as much again. Most of
-Haiku's misses on the two hardest questions are turns that ran out of their
-12 steps while paging through pages. The cost cap ended two turns that
-would have answered.
+Haiku answers 18 of 20 with search and fetch alone, and no step moves it by
+more than two cases. One run can't tell a change that small from noise. An
+earlier run put most of Haiku's misses on the two hardest questions down to
+turns that ran out of their 12 steps. That didn't happen on this run, on any
+step. The step budget's three misses are wrong answers. The sub-agents cost
+about seven times as much per correct answer as the bare step. Haiku tried
+four times to fetch Robert Louis Stevenson's page, which the snapshots don't
+hold.
 
-On the stand-in model the ladder climbs 4, 8, 13, 16, 20, 20, one habit
+On the stand-in model the ladder climbs 2, 6, 11, 13, 16, 20, 20, one habit
 fixed by each step. `TestEachStepFixesAHabit` checks it, and `scripted.go`
 lists the habits.
