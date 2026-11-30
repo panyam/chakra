@@ -183,6 +183,7 @@ pkg github.com/panyam/chakra, func WithInputHandler(client.InputHandler) ClientS
 pkg github.com/panyam/chakra, func WithMaxMemories(int) MemoryStoreOption
 pkg github.com/panyam/chakra, func WithMaxToolResults(int) ToolResultStoreOption
 pkg github.com/panyam/chakra, func WithMemoryNamespaceFunc(func() string) MemorySourceOption
+pkg github.com/panyam/chakra, func WithRecallLimit(int) MemorySourceOption
 pkg github.com/panyam/chakra, func WithRememberApprovals(bool) TieredOption
 pkg github.com/panyam/chakra, func WithRememberKey(RememberKeyFunc) TieredOption
 pkg github.com/panyam/chakra, func WithResolver(Resolver) MultiOption
@@ -681,6 +682,7 @@ pkg github.com/panyam/chakra, type PutToolResultRequest struct, Ref string
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Result core.ToolResult
 pkg github.com/panyam/chakra, type PutToolResultResponse struct
 pkg github.com/panyam/chakra, type RecallOptions struct
+pkg github.com/panyam/chakra, type RecallOptions struct, ByDate bool
 pkg github.com/panyam/chakra, type RecallOptions struct, MinScore float64
 pkg github.com/panyam/chakra, type RecallOptions struct, TopK int
 pkg github.com/panyam/chakra, type RegisteredAgent struct
@@ -896,6 +898,7 @@ pkg github.com/panyam/chakra, type SubAgentEvent struct, Event Event
 pkg github.com/panyam/chakra, type SubAgentEvent struct, Scope string
 pkg github.com/panyam/chakra, type SummarizingCompactor struct
 pkg github.com/panyam/chakra, type SummarizingConfig struct
+pkg github.com/panyam/chakra, type SummarizingConfig struct, ChunkTokens int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, Estimator TokenEstimator
 pkg github.com/panyam/chakra, type SummarizingConfig struct, Instructions string
 pkg github.com/panyam/chakra, type SummarizingConfig struct, KeepRecent int

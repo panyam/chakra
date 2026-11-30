@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
@@ -99,10 +100,22 @@ func messages(in longmemeval.Instance) []agent.MemoryItem {
 				continue
 			}
 			n++
-			out = append(out, agent.MemoryItem{Key: fmt.Sprintf("%s, message %d", in.HaystackDates[i], n), Value: t.Content})
+			out = append(out, agent.MemoryItem{Key: fmt.Sprintf("%s, message %d", in.HaystackDates[i], n), Value: t.Content, CreatedAt: sentAt(in.HaystackDates[i], n)})
 		}
 	}
 	return out
+}
+
+// sentAt is when message n of a conversation on date was sent, for
+// RecallOptions.ByDate. LongMemEval dates a conversation to the minute and
+// not its messages, so message n goes n seconds after the conversation
+// starts. A date that doesn't parse gives the zero time.
+func sentAt(date string, n int) time.Time {
+	t, err := time.Parse("2006/01/02 (Mon) 15:04", date)
+	if err != nil {
+		return time.Time{}
+	}
+	return t.Add(time.Duration(n) * time.Second)
 }
 
 // start makes the case's memory store. The semantic store waits for its
@@ -115,7 +128,7 @@ func (s *state) start(ctx context.Context, it *item) error {
 			return err
 		}
 	}
-	src, err := agent.NewMemorySource(plain)
+	src, err := agent.NewMemorySource(plain, agent.WithRecallLimit(recallLimit))
 	if err != nil {
 		return err
 	}

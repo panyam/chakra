@@ -89,6 +89,14 @@ type SummarizingConfig struct {
 	// built-in prompt that asks for durable facts, decisions, and open
 	// threads.
 	Instructions string
+
+	// ChunkTokens, when positive, splits the head into runs of messages of
+	// about this many tokens and summarizes each run with its own call. A
+	// head bigger than the summarizer's own window would otherwise be
+	// refused. The summaries go into the one RoleSystem message in order.
+	// A single message over ChunkTokens goes in a run of its own. Zero
+	// summarizes the whole head in one call.
+	ChunkTokens int
 }
 
 // SummarizingCompactor collapses the head of an over-budget conversation into
@@ -147,13 +155,17 @@ func (c *SummarizingCompactor) Compact(ctx context.Context, history []Message) (
 	}
 
 	head, tail := history[:cut], history[cut:]
-	summary, err := c.summarize(ctx, head)
-	if err != nil {
-		return nil, err
+	var notes []string
+	for _, run := range c.chunks(head) {
+		note, err := c.summarize(ctx, run)
+		if err != nil {
+			return nil, err
+		}
+		notes = append(notes, note)
 	}
 
 	out := make([]Message, 0, 1+len(tail))
-	out = append(out, Message{Role: RoleSystem, Text: summary})
+	out = append(out, Message{Role: RoleSystem, Text: "Summary of earlier conversation:\n" + strings.Join(notes, "\n\n")})
 	out = append(out, tail...)
 	return out, nil
 }
@@ -164,6 +176,24 @@ func (c *SummarizingCompactor) Compact(ctx context.Context, history []Message) (
 // turn ends with ErrContextBudget instead.
 func (c *SummarizingCompactor) Fits(msgs []Message) bool {
 	return c.cfg.Estimator.Estimate(msgs) <= c.cfg.MaxTokens
+}
+
+// chunks splits head into the runs Compact summarizes one call each. With
+// no ChunkTokens it is head in one run. A run ends before the message that
+// would take it past ChunkTokens.
+func (c *SummarizingCompactor) chunks(head []Message) [][]Message {
+	if c.cfg.ChunkTokens <= 0 {
+		return [][]Message{head}
+	}
+	var runs [][]Message
+	start := 0
+	for i := 1; i <= len(head); i++ {
+		if i == len(head) || c.cfg.Estimator.Estimate(head[start:i+1]) > c.cfg.ChunkTokens {
+			runs = append(runs, head[start:i])
+			start = i
+		}
+	}
+	return runs
 }
 
 func (c *SummarizingCompactor) summarize(ctx context.Context, head []Message) (string, error) {
@@ -181,7 +211,7 @@ func (c *SummarizingCompactor) summarize(ctx context.Context, head []Message) (s
 	if resp == nil || strings.TrimSpace(resp.Text) == "" {
 		return "", fmt.Errorf("agent: summarizer returned no text")
 	}
-	return "Summary of earlier conversation:\n" + strings.TrimSpace(resp.Text), nil
+	return strings.TrimSpace(resp.Text), nil
 }
 
 // renderHistory flattens messages to a role-prefixed text block for the

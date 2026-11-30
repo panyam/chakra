@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestInMemoryMemoryStore_CRUD(t *testing.T) {
@@ -217,5 +218,62 @@ func TestMemorySource_SummaryBudget(t *testing.T) {
 	}
 	if strings.Contains(tight, "a: 1") {
 		t.Fatalf("MaxChars=10 should drop the oldest notes; got %q", tight)
+	}
+}
+
+func TestRecallToolStopsAtItsLimit(t *testing.T) {
+	ctx := context.Background()
+	store := NewInMemoryMemoryStore()
+	for _, k := range []string{"a", "b", "c", "d"} {
+		if _, err := store.PutMemory(ctx, PutMemoryRequest{Item: MemoryItem{Key: k, Value: "note " + k}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := NewMemorySource(store, WithRecallLimit(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := m.Call(ctx, RecallToolName, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := res.Content[0].Text
+	if got := strings.Count(text, "- "); got != 2 {
+		t.Fatalf("recall listed %d notes, want 2:\n%s", got, text)
+	}
+	if !strings.Contains(text, "narrower query") {
+		t.Fatalf("recall past its limit doesn't say more notes exist:\n%s", text)
+	}
+
+	res, _ = m.Call(ctx, RecallToolName, map[string]any{"query": "note a"})
+	if text := res.Content[0].Text; strings.Contains(text, "narrower query") {
+		t.Fatalf("a recall under the limit says more notes exist:\n%s", text)
+	}
+}
+
+func TestRecallRelevantByDateListsOldestFirst(t *testing.T) {
+	ctx := context.Background()
+	store := NewInMemoryMemoryStore()
+	day := time.Date(2023, 5, 20, 0, 0, 0, 0, time.UTC)
+	// The newer note goes in first, so rank order puts it first.
+	for _, it := range []MemoryItem{
+		{Key: "moved", Value: "I live in Paris now", CreatedAt: day.AddDate(0, 1, 0)},
+		{Key: "home", Value: "I live in Lyon", CreatedAt: day},
+	} {
+		if _, err := store.PutMemory(ctx, PutMemoryRequest{Item: it}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := NewMemorySource(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ranked, _ := m.RecallRelevant(ctx, "live", RecallOptions{})
+	if strings.Index(ranked, "Paris") > strings.Index(ranked, "Lyon") {
+		t.Fatalf("rank order should keep the store's order:\n%s", ranked)
+	}
+	dated, _ := m.RecallRelevant(ctx, "live", RecallOptions{ByDate: true})
+	if strings.Index(dated, "Lyon") > strings.Index(dated, "Paris") {
+		t.Fatalf("ByDate should list the older note first:\n%s", dated)
 	}
 }

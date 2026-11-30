@@ -7,7 +7,6 @@ import (
 	"hash/fnv"
 	"math"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/panyam/chakra"
@@ -106,9 +105,9 @@ func (s *state) summary(ctx context.Context, p agent.Provider, i int) (string, e
 }
 
 // recall puts the user's five messages most like the question before each
-// model call, ranked by the semantic store. With byDate it lists them in
-// date order instead of by rank, so a newer message comes after the one it
-// replaces.
+// model call, ranked by the semantic store, through
+// MemorySource.RecallRelevant. With byDate it lists them in date order
+// instead of by rank, so a newer message comes after the one it replaces.
 func recall(st *state, byDate bool) agent.StepStage {
 	return agent.StepStage{
 		Name:  recallStage,
@@ -126,6 +125,11 @@ func recall(st *state, byDate bool) agent.StepStage {
 
 // recallTopK is how many messages recall at turn start brings back.
 const recallTopK = 5
+
+// recallLimit is the most messages one call to the recall tool returns. An
+// empty query would otherwise list every message the user sent, which
+// overflows the 16,000-token window.
+const recallLimit = 20
 
 func (s *state) recall(ctx context.Context, byDate bool) (string, error) {
 	s.mu.Lock()
@@ -151,25 +155,14 @@ func (s *state) recall(ctx context.Context, byDate bool) (string, error) {
 		s.semantic, store = sem, sem
 		s.mu.Unlock()
 	}
-	resp, err := store.ListMemories(ctx, agent.ListMemoriesRequest{Query: it.inst.Question, Limit: recallTopK})
+	src, err := agent.NewMemorySource(store)
 	if err != nil {
 		return "", err
 	}
-	items := make([]agent.MemoryItem, len(resp.Items))
-	for i, sm := range resp.Items {
-		items[i] = sm.Item
+	text, err := src.RecallRelevant(ctx, it.inst.Question, agent.RecallOptions{TopK: recallTopK, ByDate: byDate})
+	if err != nil {
+		return "", err
 	}
-	head := "From your memory, the user's messages most like this question:\n"
-	if byDate {
-		sort.SliceStable(items, func(i, j int) bool { return items[i].Key < items[j].Key })
-		head = "From your memory, the user's messages most like this question, oldest first:\n"
-	}
-	var b strings.Builder
-	b.WriteString(head)
-	for _, mi := range items {
-		fmt.Fprintf(&b, "- %s: %s\n", mi.Key, mi.Value)
-	}
-	text := b.String()
 	s.mu.Lock()
 	s.recalled[byDate] = text
 	s.mu.Unlock()

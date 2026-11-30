@@ -188,3 +188,37 @@ func TestRunnerNoCompactionEventWhenNoOp(t *testing.T) {
 		}
 	}
 }
+
+func TestSummarizingCompactorSummarizesEachChunk(t *testing.T) {
+	stub := NewStubProvider(StubTurn{Text: "first part"}, StubTurn{Text: "second part"})
+	c, err := NewSummarizingCompactor(SummarizingConfig{
+		Provider: stub, MaxTokens: 5, KeepRecent: 1, ChunkTokens: 25,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each long message estimates 15 tokens, so two don't fit one chunk.
+	long := strings.Repeat("x", 60)
+	history := []Message{
+		{Role: RoleUser, Text: "early " + long},
+		{Role: RoleAssistant, Text: "later " + long},
+		{Role: RoleUser, Text: "recent"},
+	}
+	out, err := c.Compact(context.Background(), history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqs := stub.Requests()
+	if len(reqs) != 2 {
+		t.Fatalf("summarizer calls = %d, want one per chunk (2)", len(reqs))
+	}
+	if !strings.Contains(reqs[0].Messages[0].Text, "early") || strings.Contains(reqs[0].Messages[0].Text, "later") {
+		t.Fatalf("first chunk should hold only the first message:\n%s", reqs[0].Messages[0].Text)
+	}
+	if len(out) != 2 || out[1].Text != "recent" {
+		t.Fatalf("want one summary and the tail, got %+v", out)
+	}
+	if i, j := strings.Index(out[0].Text, "first part"), strings.Index(out[0].Text, "second part"); i < 0 || j < i {
+		t.Fatalf("the summary should hold both parts in order:\n%s", out[0].Text)
+	}
+}
