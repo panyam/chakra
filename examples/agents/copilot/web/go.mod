@@ -41,10 +41,10 @@ replace github.com/panyam/mcpkit/ext/tasks => ../../../../../../mcpkit/main/ext/
 replace github.com/panyam/mcpkit/experimental/integrations/roomsevents => ../../../../../../mcpkit/main/experimental/integrations/roomsevents
 
 require (
-	github.com/panyam/chakra v0.3.10
+	github.com/panyam/chakra v0.4.0
 	github.com/panyam/chakra/examples/agents v0.0.0-00010101000000-000000000000
-	github.com/panyam/chakra/host v0.3.10
-	github.com/panyam/chakra/surfaces/web v0.3.10
+	github.com/panyam/chakra/host v0.4.0
+	github.com/panyam/chakra/surfaces/web v0.4.0
 	github.com/panyam/mcpkit v0.8.23
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.23
 	github.com/panyam/mcpkit/experimental/ext/rooms v0.8.23
