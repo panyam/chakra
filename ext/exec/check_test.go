@@ -281,6 +281,9 @@ func TestALateSiblingDoesNotHoldTheReport(t *testing.T) {
 	if !strings.Contains(got, "Check lint (") || !strings.Contains(got, "a.go") {
 		t.Errorf("a write whose sibling never came should carry the report:\n%s", got)
 	}
+	if n := len(src.checkGroups.groups); n != 0 {
+		t.Errorf("%d groups left in the map after the grace ran out, want 0", n)
+	}
 }
 
 func TestTheModelSwitchesACheckOffAndOn(t *testing.T) {

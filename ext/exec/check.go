@@ -224,7 +224,10 @@ func (s *Source) CheckAfterWrite() agent.ToolMiddleware {
 		g := s.checkGroups.join(info.Step, writers)
 		last := g.finish(info.Call.ID, paths, wrote)
 		if !last && !g.wait(ctx, checkGrace) {
-			// The rest of the step is late. Check what is written so far.
+			// The rest of the step is late. Check what is written so far,
+			// and let the group go, since a write that never came would
+			// keep it in the map.
+			s.checkGroups.drop(g)
 			last = true
 		}
 		if !last {
@@ -342,6 +345,7 @@ type checkGroups struct {
 // checkGroup is one step's writes that trigger checks.
 type checkGroup struct {
 	mu      sync.Mutex
+	key     string
 	want    int
 	joined  int
 	done    int
@@ -360,7 +364,7 @@ func (gs *checkGroups) join(step int, writers []string) *checkGroup {
 	}
 	g, ok := gs.groups[key]
 	if !ok {
-		g = &checkGroup{want: len(writers), settled: make(chan struct{})}
+		g = &checkGroup{key: key, want: len(writers), settled: make(chan struct{})}
 		gs.groups[key] = g
 	}
 	g.joined++
@@ -369,6 +373,15 @@ func (gs *checkGroups) join(step int, writers []string) *checkGroup {
 		delete(gs.groups, key)
 	}
 	return g
+}
+
+// drop removes g from the map, if it is still there.
+func (gs *checkGroups) drop(g *checkGroup) {
+	gs.mu.Lock()
+	defer gs.mu.Unlock()
+	if gs.groups[g.key] == g {
+		delete(gs.groups, g.key)
+	}
 }
 
 // finish records one write, with its paths when it wrote, and reports
