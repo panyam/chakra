@@ -225,7 +225,7 @@ func (w *Walker) runAll(ctx context.Context, i int) {
 		return
 	}
 	w.spent += cost
-	fmt.Printf("This step cost $%.5f, and the walk has spent $%.5f.\n", cost, w.spent)
+	fmt.Println(costLine(rep, w.m.Prices, cost, w.spent))
 	if i+1 < len(w.ladder.Steps) {
 		fmt.Printf("The next step runs the same %d cases, so expect about $%.5f more.\n", rep.Total, cost)
 	}
@@ -315,4 +315,24 @@ func changes(prev, next agent.RunnerConfig) []string {
 		out = append(out, "(the config is unchanged: this is the starting point)")
 	}
 	return out
+}
+
+// costLine says what a step cost and what the walk has spent. When the
+// cases have a simulated customer, it also says the customer's share of
+// the step, so a run doesn't have to be repeated to separate the two
+// (#413).
+func costLine(rep eval.SuiteReport, prices eval.Prices, cost, spent float64) string {
+	line := fmt.Sprintf("This step cost $%.5f", cost)
+	users := make([]map[string]agent.Usage, 0, len(rep.Cases))
+	for _, c := range rep.Cases {
+		if len(c.UserUsage) > 0 {
+			users = append(users, c.UserUsage)
+		}
+	}
+	if len(users) > 0 {
+		if share, ok := prices.Cost(users...); ok {
+			line += fmt.Sprintf(", $%.5f of it on the simulated customers", share)
+		}
+	}
+	return line + fmt.Sprintf(", and the walk has spent $%.5f.", spent)
 }

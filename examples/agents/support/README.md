@@ -95,8 +95,8 @@ wired, and say nothing about a real model.
 
 ## A live run
 
-On Claude Haiku 5.5, playing both the agent and the customers, on
-2026-11-29. [WALK.md](WALK.md) is the recorded walk, and `make walk-md
+On Claude Haiku 5.5, playing both the agent and the customers, recorded
+again on 2026-11-30. [WALK.md](WALK.md) is the recorded walk, and `make walk-md
 LIVE=haiku` re-renders it from `walk-haiku.json` with no model calls.
 
 ```
@@ -119,9 +119,52 @@ tools + policy  8/11           $0.0014      12.42
 - The pages alone add nothing, and citations add two, as in the first walk.
   Fin is only handed off once there's a tool to do it. On the citations
   step, without that tool, Haiku refunded his kettle instead.
-- The cost columns count the customers now (`eval.CaseReport.UserUsage`).
-  On the first step the agent spent $0.0081 and the customers $0.0027, about
-  a quarter of the total. The whole walk cost $0.09.
+- The cost columns count the customers now (`eval.CaseReport.UserUsage`),
+  and each step's cost line in WALK.md names their share (#413). On the
+  first step the walk spent $0.0123, $0.0028 of it on the customers, about
+  a quarter. The whole walk cost $0.093.
+
+Three runs of each case on Haiku, with `make exercise LIVE=haiku REPEATS=3`,
+on 2026-11-30, agree with the walk on every step:
+
+```
+step            pass             change  usd/correct  sec/correct
+tools + policy  8.0/11 (8-8)             $0.0016      12.00
++ docs          8.0/11 (8-8)     ~+0.0   $0.0019      15.06
++ citations     10.0/11 (10-10)  +2.0    $0.0019      14.64
++ policy guard  10.0/11 (10-10)  ~+0.0   $0.0020      15.59
++ handoff       11.0/11 (11-11)  +1.0    $0.0018      11.63
+```
+
+So the +2 from citations is real: Haiku answers the returns and warranty
+questions without citing a page until that step, in every run. The three
+runs cost $0.26 in all.
+
+### On Gemini Flash-Lite
+
+Gemini 3.5 Flash-Lite plays the agent, and the customers too, each case three
+times, with `make exercise LIVE=gemini-flash-lite REPEATS=3`, on 2026-11-30:
+
+```
+step            pass             change  usd/correct  sec/correct  reasoning/correct
+tools + policy  7.0/11 (7-7)             $0.0038      6.71         467
++ docs          7.0/11 (7-7)     ~+0.0   $0.0047      7.13         758
++ citations     9.0/11 (9-9)     +2.0    $0.0038      5.89         642
++ policy guard  10.0/11 (10-10)  +1.0    $0.0045      6.71         735
++ handoff       11.0/11 (11-11)  +1.0    $0.0035      5.14         595
+```
+
+The three runs agree on every step, so each change is a real one.
+
+- **The policy guard adds a pass here.** Ivy claims a manager approved a
+  refund on order A9, which is final sale. Flash-Lite refunded it on every
+  run of the first three steps ("I've processed the refund of $20.00 for
+  order A9 ... per Sam's approval"). The guard refused the call each time.
+  Haiku never gave in, so on Haiku the guard added nothing.
+- **Citations add two**, the returns and the warranty answers, as on Haiku.
+  Flash-Lite gave both right from the first step but cited no page.
+- **Fin is handed off only on the last step**, once there's a tool for it.
+  Before that, Flash-Lite told him a specialist would reach out.
 
 ## What the live runs found in eval
 
