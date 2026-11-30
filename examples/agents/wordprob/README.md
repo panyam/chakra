@@ -21,6 +21,28 @@ pass@1, pass@4 and pass@16. It estimates each from all 16 runs, with the
 unbiased estimator from the Codex paper (`eval.PassAtK`). The connections
 are llama.cpp servers, one per model, set up below.
 
+## What the calibration found
+
+Qwen3 with thinking off, on llama.cpp, Q4_K_M weights except 1.7B's Q8_0,
+16 runs of each problem, on 2026-11-30:
+
+```
+$ make calibrate K=16 PAR=4 LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
+model       cases  pass@1  pass@4  pass@16  tokens/run  out/run  sec/run
+qwen3-1.7b  50     0.80    0.89    0.92     287         169      3.4
+qwen3-4b    50     0.91    0.98    1.00     301         182      4.8
+qwen3-8b    50     0.96    1.00    1.00     347         229      6.8
+qwen3-14b   50     0.97    1.00    1.00     281         163      8.0
+```
+
+Qwen3 solves most of these problems with thinking off. From 4B up, every
+problem is solved at least once in 16 tries, so a primitive that picks the
+right sample could close the gap, but the gap is small: 9 points at 4B, 4 at
+8B. Only 1.7B has much room. It misses 20% in one try and 8% in 16, so
+sampling recovers about three fifths of its misses. These are GSM8K's first
+50 test problems, and its later ones are no harder on average. A harder set
+would give the larger sizes room too.
+
 ## The eval
 
 The first 50 problems of GSM8K's test set, in `testdata/gsm8k.jsonl` (MIT
