@@ -24,7 +24,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - **Ticket**: mission #349. #413 and #416 are in flight on their own branches.
 - **Why**: each agent in `examples/agents/` should show what each step changes on its eval, on a live model.
 - **Where it stopped**: PR 431 put the tools' argument descriptions in front of the model for the first time (NOTES.md, "A tool's argument descriptions"). So every README live table predates them. PR 431's comment has BIRD on Flash-Lite after the fix, 5, 15, 14, 17, 18, 19, with no earlier run of main's BIRD ladder to compare it with.
-- **Next action**: post research's Flash-Lite table on PR 431. Run `make exercise LIVE=gemini-flash-lite` in `examples/agents/research` if this session's run never reached the PR.
+- **Next action**: start #413, after checking `gh pr list --search 413` for a session already on it.
 - **Open questions**: should every agent's README table be rerun now that the model sees its tools' argument descriptions? It's about a day of live runs. Leaning: rerun the agents whose tools take enumerated or formatted arguments first (research, analyst, support, copilot).
 
 ## feat/effort-416
