@@ -192,6 +192,12 @@ two policies.
   max.
 - **high on repair.** Low until the answer check refuses an answer in the
   turn, then high.
+- **effort by tag.** A `connection.TableRouter` picks each question's level
+  by its tag, from rows an earlier run recorded (#416). The rows are in
+  `testdata/effort-rows.json`, one per fixed-level step and tag, written by
+  `make exercise LADDER=effort ROWS=<file>`. They come from another run than
+  the one they steer, so the step isn't graded on the answers it learned
+  from. A tie in pass rate goes to the cheaper level.
 
 The first step stops the ladder with one error if the connection doesn't
 send both low and high.
@@ -222,6 +228,37 @@ high on repair       11.0/20 (10-12)  -8.3    -            6.56         136
   Gemini needs the thinking on its first draft.
 
 The profile gives Gemini no price, so the dollar column is empty.
+
+The effort-by-tag step, on Flash-Lite, three runs of each case, on
+2026-11-30, with rows from an earlier three-run pass:
+
+```
+$ make exercise LADDER=effort LIVE=gemini-flash-lite REPEATS=3
+step                 pass             change  usd/correct  sec/correct  reasoning/correct
+connection's effort  19.7/20 (19-20)          $0.0052      5.59         1371
+effort minimal       11.0/20 (11-11)  -8.7    $0.0030      5.84         0
+effort low           11.3/20 (11-12)  ~+0.3   $0.0029      5.63         0
+effort high          20.0/20 (20-20)  +8.7    $0.0070      6.86         2033
+high on repair       11.3/20 (11-12)  -8.7    $0.0036      6.29         294
+effort by tag        19.7/20 (19-20)  +8.3    $0.0051      5.49         1341
+```
+
+In the rows, low passed every definition, imports, reverse-hop and callers
+question with no reasoning tokens, and failed every multi-hop and negation
+one. High passed 21 of 24 multi-hop cases. So the router asks for low on the
+first four tags and high on the last two.
+
+- **Against effort high,** effort by tag passes within a case, 19.7 against
+  20, at about three quarters of the cost per correct answer and two thirds
+  of the reasoning tokens.
+- **Against the connection's medium,** it changes almost nothing: the same
+  pass rate, and within 3% on cost and reasoning. On this eval medium
+  already thinks hard only where it needs to. A router that picks per tag
+  earns its keep when the fixed default is high, or on a model whose
+  medium overthinks the easy questions.
+
+The rows' run scored minimal 11.0, low 11.0 and high 19.0, within a case
+of this run's fixed-level steps. The two runs cost $1.31 and $1.36.
 
 On Haiku, three runs of each case, on the same day:
 

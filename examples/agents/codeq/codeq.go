@@ -145,7 +145,9 @@ func Ladder(ctx context.Context) (l eval.Ladder, stop func(), err error) {
 		others := slices.DeleteFunc(slices.Clone(among), func(r string) bool {
 			return strings.Contains(q.text, r) || slices.ContainsFunc(q.want, func(w string) bool { return strings.HasPrefix(w, r+".") })
 		})
-		cs = append(cs, eval.Single(eval.Case{Name: q.text, Input: q.text}, eval.Rows(q.want, others), eval.NoError()))
+		sc := eval.Single(eval.Case{Name: q.text, Input: q.text}, eval.Rows(q.want, others), eval.NoError())
+		sc.Tags = []string{q.tag}
+		cs = append(cs, sc)
 	}
 	tools := agent.NewClientSource(c)
 	return eval.Ladder{

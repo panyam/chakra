@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/connection"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/provider/anthropic"
 )
@@ -137,9 +138,9 @@ func TestTheEffortLadderAsksForWhatTheProviderSends(t *testing.T) {
 		efforts []string
 		want    []string
 	}{
-		{"gemini", []string{"minimal", agent.EffortLow, agent.EffortMedium, agent.EffortHigh}, []string{"connection's effort", "effort minimal", "effort low", "effort high", "high on repair"}},
-		{"anthropic", anthropic.Efforts, []string{"connection's effort", "effort low", "effort high", "effort max", "high on repair"}},
-		{"no low", []string{"minimal", agent.EffortHigh}, []string{"connection's effort", "effort minimal", "effort low", "effort high", "high on repair"}},
+		{"gemini", []string{"minimal", agent.EffortLow, agent.EffortMedium, agent.EffortHigh}, []string{"connection's effort", "effort minimal", "effort low", "effort high", "high on repair", "effort by tag"}},
+		{"anthropic", anthropic.Efforts, []string{"connection's effort", "effort low", "effort high", "effort max", "high on repair", "effort by tag"}},
+		{"no low", []string{"minimal", agent.EffortHigh}, []string{"connection's effort", "effort minimal", "effort low", "effort high", "high on repair", "effort by tag"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l, stop, err := effortLadderFor(context.Background(), effortCaps{Provider: Scripted(), efforts: tc.efforts})
@@ -155,5 +156,37 @@ func TestTheEffortLadderAsksForWhatTheProviderSends(t *testing.T) {
 				t.Errorf("steps = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// The effort-by-tag step asks for high on a multi-hop question, where only
+// high passed, and for low on a definition, where both passed and low cost
+// less (#416).
+func TestEffortByTagPicksEachTagsBestLevel(t *testing.T) {
+	price := func(d float64) *float64 { return &d }
+	rows := []connection.Row{
+		{Connection: "effort low", Tag: multiHop, Pass: 1, Wrong: 5, Dollars: price(0.006)},
+		{Connection: "effort high", Tag: multiHop, Pass: 6, Dollars: price(0.03)},
+		{Connection: "effort low", Tag: definition, Pass: 6, Dollars: price(0.006)},
+		{Connection: "effort high", Tag: definition, Pass: 6, Dollars: price(0.03)},
+	}
+	pick := byTag(rows, []string{agent.EffortLow, agent.EffortHigh})
+	ask := func(tag string) string {
+		for _, q := range questions {
+			if q.tag == tag {
+				return pick(agent.StepInfo{Turn: []agent.Message{{Role: agent.RoleUser, Text: q.text}}})
+			}
+		}
+		t.Fatalf("no question tagged %s", tag)
+		return ""
+	}
+	if got := ask(multiHop); got != agent.EffortHigh {
+		t.Errorf("multi-hop asks for %q, want high", got)
+	}
+	if got := ask(definition); got != agent.EffortLow {
+		t.Errorf("definition asks for %q, want low", got)
+	}
+	if got := pick(agent.StepInfo{}); got != "" {
+		t.Errorf("a turn with no question asks for %q, want the connection's effort", got)
 	}
 }

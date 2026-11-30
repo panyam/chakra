@@ -2,11 +2,14 @@ package codeq
 
 import (
 	"context"
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/connection"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 )
@@ -130,5 +133,73 @@ func effortLadderFor(ctx context.Context, p agent.Provider) (eval.Ladder, func()
 		l.Steps = append(l.Steps, eval.Step{Name: "effort " + e, Configure: policy(fixed(e))})
 	}
 	l.Steps = append(l.Steps, eval.Step{Name: "high on repair", Configure: policy(highOnRepair)})
+	rows, err := readEffortRows()
+	if err != nil {
+		stop()
+		return eval.Ladder{}, nil, err
+	}
+	l.Steps = append(l.Steps, eval.Step{Name: "effort by tag", Configure: policy(byTag(rows, levels))})
 	return l, stop, nil
+}
+
+// effortRowsFile holds rows from an earlier run of the effort ladder, one
+// per step and tag, for the effort-by-tag step (#416). The rows come from
+// another run than the one they steer, so the step isn't graded on the
+// answers it learned from. make effort-rows writes it.
+const effortRowsFile = "testdata/effort-rows.json"
+
+//go:embed testdata/effort-rows.json
+var effortRowsJSON []byte
+
+func readEffortRows() ([]connection.Row, error) {
+	var rows []connection.Row
+	if err := json.Unmarshal(effortRowsJSON, &rows); err != nil {
+		return nil, fmt.Errorf("codeq: %s: %w", effortRowsFile, err)
+	}
+	return rows, nil
+}
+
+// byTagLambda is how many points of pass rate a dollar per question is
+// worth. A cent per question then weighs 0.05, which breaks a tie in pass
+// rate toward the cheaper effort and never outweighs one case in a tag of
+// nine.
+const byTagLambda = 5
+
+// byTag picks each call's effort with a TableRouter over rows, by the
+// question's tag. The router routes between the ladder's fixed-effort
+// steps, named as the rows name them, such as "effort low", and the best
+// one's level is the call's effort. A question with no tag, or no rows,
+// leaves the connection's effort.
+func byTag(rows []connection.Row, levels []string) effortPolicy {
+	conns := map[string]connection.Config{}
+	for _, e := range levels {
+		conns["effort "+e] = connection.Config{}
+	}
+	r := connection.TableRouter{Rows: rows, Connections: conns}
+	return func(info agent.StepInfo) string {
+		tag := questionTag(info.Turn)
+		if tag == "" {
+			return ""
+		}
+		best, _ := r.Route(context.Background(), connection.Request{Tags: []string{tag}, Lambda: byTagLambda})
+		if len(best) == 0 {
+			return ""
+		}
+		return strings.TrimPrefix(best[0], "effort ")
+	}
+}
+
+// questionTag is the tag of the question the turn asks, or "".
+func questionTag(turn []agent.Message) string {
+	for _, m := range turn {
+		if m.Role != agent.RoleUser {
+			continue
+		}
+		for _, q := range questions {
+			if strings.Contains(m.Text, q.text) {
+				return q.tag
+			}
+		}
+	}
+	return ""
 }
