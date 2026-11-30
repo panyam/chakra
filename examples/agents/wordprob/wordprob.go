@@ -25,6 +25,13 @@ const Instructions = "Solve the word problem. Work it out step by step if that h
 //go:embed testdata/gsm8k.jsonl
 var problemsJSONL []byte
 
+// mathJSONL is 50 MATH competition problems at levels 3 to 5 with integer
+// answers, the harder set #385's calibration asked for once GSM8K left the
+// larger models no room.
+//
+//go:embed testdata/math.jsonl
+var mathJSONL []byte
+
 // problem is one case: the question, and the number that answers it.
 type problem struct {
 	ID       int    `json:"id"`
@@ -32,14 +39,18 @@ type problem struct {
 	Answer   string `json:"answer"`
 }
 
-func problems() ([]problem, error) {
+func problems() ([]problem, error) { return readProblems(problemsJSONL, "gsm8k.jsonl") }
+
+func mathProblems() ([]problem, error) { return readProblems(mathJSONL, "math.jsonl") }
+
+func readProblems(raw []byte, name string) ([]problem, error) {
 	var out []problem
-	sc := bufio.NewScanner(bytes.NewReader(problemsJSONL))
+	sc := bufio.NewScanner(bytes.NewReader(raw))
 	sc.Buffer(make([]byte, 0, 1<<16), 1<<20)
 	for sc.Scan() {
 		var p problem
 		if err := json.Unmarshal(sc.Bytes(), &p); err != nil {
-			return nil, fmt.Errorf("wordprob: testdata/gsm8k.jsonl: %w", err)
+			return nil, fmt.Errorf("wordprob: testdata/%s: %w", name, err)
 		}
 		out = append(out, p)
 	}
@@ -53,12 +64,26 @@ func Ladder() eval.Ladder {
 	if err != nil {
 		panic(err)
 	}
+	return ladderOver("wordprob", ps)
+}
+
+// MathLadder is the same steps over 50 MATH problems, levels 3 to 5. Run
+// it with make calibrate LADDER=math.
+func MathLadder() eval.Ladder {
+	ps, err := mathProblems()
+	if err != nil {
+		panic(err)
+	}
+	return ladderOver("wordprob math", ps)
+}
+
+func ladderOver(name string, ps []problem) eval.Ladder {
 	var cs []eval.SuiteCase
 	for _, p := range ps {
 		cs = append(cs, eval.Single(eval.Case{Name: p.Question, Input: p.Question}, answerScorer(p.Answer), eval.NoError()))
 	}
 	return eval.Ladder{
-		Name:  "wordprob",
+		Name:  name,
 		Steps: []eval.Step{{Name: "bare"}},
 		Cases: cs,
 	}

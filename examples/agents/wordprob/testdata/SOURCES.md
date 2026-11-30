@@ -24,3 +24,11 @@ GSM8K is © 2021 OpenAI, under the MIT License:
 > COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
 > AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 > WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+`math.jsonl` holds 50 problems from the MATH test set (Hendrycks et al. 2021),
+from the Hugging Face dataset `EleutherAI/hendrycks_math` at revision
+`21a5633873b6a120296cce3e2df9d5550074f4a3`, fetched on 2026-11-30. They are
+the problems at levels 3 to 5 whose `\boxed{}` answer is a plain integer,
+taken in test-set order and in turn from each of the seven subjects. Each line
+keeps the problem, the integer answer, the level and the subject. MATH is
+under the MIT License, © 2021 Dan Hendrycks and the dataset's other authors.
