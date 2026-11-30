@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/panyam/chakra"
@@ -47,8 +48,9 @@ const subAgentRules = `The research tool sends a task to three researchers at on
 
 // withSubAgents replaces search with the research tool, which fans a task
 // out to one sub-agent per source. The parent keeps fetch, to check a page
-// itself, and its notes.
-func withSubAgents(cfg agent.RunnerConfig, c *corpus, st *state) (agent.RunnerConfig, error) {
+// itself, and its notes. Each sub-agent's Runner gets childStages, and the
+// parent's config doesn't.
+func withSubAgents(cfg agent.RunnerConfig, c *corpus, st *state, childStages []agent.StepStage) (agent.RunnerConfig, error) {
 	var members []*agent.AgentSource
 	for _, src := range sources {
 		tools, err := c.tools(src)
@@ -60,6 +62,7 @@ func withSubAgents(cfg agent.RunnerConfig, c *corpus, st *state) (agent.RunnerCo
 			Tools:        tools,
 			Instructions: fmt.Sprintf(childInstructions, src),
 			MaxSteps:     8,
+			StepStages:   slices.Clone(childStages),
 		})
 		if err != nil {
 			return cfg, err

@@ -38,6 +38,13 @@ func Scripted() agent.Provider { return scripted{} }
 
 type scripted struct{}
 
+// ProviderCapabilities says the stand-in takes the efforts the effort
+// ladder asks for. It ignores them, so only the requests show the ladder's
+// choice.
+func (scripted) ProviderCapabilities() agent.Capabilities {
+	return agent.Capabilities{Effort: []string{"minimal", agent.EffortLow, agent.EffortHigh}}
+}
+
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
 	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
 }

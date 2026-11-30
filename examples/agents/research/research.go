@@ -102,9 +102,26 @@ func (s *state) reset() error {
 
 // Ladder returns research's steps over its questions.
 func Ladder(context.Context) (eval.Ladder, func(), error) {
-	c, err := loadCorpus()
+	r, err := newRig()
 	if err != nil {
 		return eval.Ladder{}, nil, err
+	}
+	return eval.Ladder{Name: "research", Steps: r.steps(), Cases: r.cases}, func() {}, nil
+}
+
+// rig is what research's ladders share: the corpus, the current case's
+// state, the search and fetch tools, and the cases.
+type rig struct {
+	c     *corpus
+	st    *state
+	tools agent.ToolSource
+	cases []eval.SuiteCase
+}
+
+func newRig() (*rig, error) {
+	c, err := loadCorpus()
+	if err != nil {
+		return nil, err
 	}
 	st := &state{}
 	var cs []eval.SuiteCase
@@ -119,41 +136,45 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 	}
 	tools, err := c.tools("")
 	if err != nil {
-		return eval.Ladder{}, nil, err
+		return nil, err
 	}
-	return eval.Ladder{
-		Name: "research",
-		Steps: []eval.Step{
-			{Name: "search + fetch", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.Tools = tools
-				return cfg, nil
-			}},
-			{Name: "+ citation check", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.TurnEnd = append(slices.Clip(cfg.TurnEnd), citationCheck(c))
-				return cfg, nil
-			}},
-			{Name: "+ plan slot", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				return withPlan(cfg, st)
-			}},
-			{Name: "+ sub-agents", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				return withSubAgents(cfg, c, st)
-			}},
-			{Name: "+ critic", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.TurnEnd = append(slices.Clip(cfg.TurnEnd), critic(st.meter(cfg.Provider), c))
-				return cfg, nil
-			}},
-			{Name: "+ cost cap", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.TreeBudget = agent.TreeBudget{MaxTokens: costCap}
-				return cfg, nil
-			}},
-			{Name: "+ step budget", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.StepStages = append(slices.Clip(cfg.StepStages), agent.StepBudgetStage(0))
-				return cfg, nil
-			}},
-		},
-		Cases: cs,
-	}, func() {}, nil
+	return &rig{c: c, st: st, tools: tools, cases: cs}, nil
 }
+
+// steps are the main ladder's steps.
+func (r *rig) steps() []eval.Step {
+	return []eval.Step{
+		{Name: "search + fetch", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+			cfg.Tools = r.tools
+			return cfg, nil
+		}},
+		{Name: "+ citation check", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+			cfg.TurnEnd = append(slices.Clip(cfg.TurnEnd), citationCheck(r.c))
+			return cfg, nil
+		}},
+		{Name: "+ plan slot", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+			return withPlan(cfg, r.st)
+		}},
+		{Name: subAgentsStep, Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+			return withSubAgents(cfg, r.c, r.st, nil)
+		}},
+		{Name: "+ critic", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+			cfg.TurnEnd = append(slices.Clip(cfg.TurnEnd), critic(r.st.meter(cfg.Provider), r.c))
+			return cfg, nil
+		}},
+		{Name: "+ cost cap", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+			cfg.TreeBudget = agent.TreeBudget{MaxTokens: costCap}
+			return cfg, nil
+		}},
+		{Name: "+ step budget", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+			cfg.StepStages = append(slices.Clip(cfg.StepStages), agent.StepBudgetStage(0))
+			return cfg, nil
+		}},
+	}
+}
+
+// subAgentsStep names the step that adds the sub-agents.
+const subAgentsStep = "+ sub-agents"
 
 // withPlan offers the plan slot as a tool and shows its notes before each
 // model call.
