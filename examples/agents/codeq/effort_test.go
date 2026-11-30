@@ -9,6 +9,7 @@ import (
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/provider/anthropic"
 )
 
 // effortRecorder answers as the scripted model and notes each request's
@@ -115,5 +116,44 @@ func TestTheEffortLadderNeedsAProviderThatSendsEffort(t *testing.T) {
 	}
 	if n := len(stub.Requests()); n != 0 {
 		t.Errorf("%d model calls, want 0", n)
+	}
+}
+
+type effortCaps struct {
+	agent.Provider
+	efforts []string
+}
+
+func (p effortCaps) ProviderCapabilities() agent.Capabilities {
+	return agent.Capabilities{Effort: p.efforts}
+}
+
+// The ladder gives a row to each of its levels the run's provider sends
+// (#403). Gemini sends minimal and no max, and Anthropic's SDK provider
+// sends max and no minimal, so each gets the rows it can run.
+func TestTheEffortLadderAsksForWhatTheProviderSends(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		efforts []string
+		want    []string
+	}{
+		{"gemini", []string{"minimal", agent.EffortLow, agent.EffortMedium, agent.EffortHigh}, []string{"connection's effort", "effort minimal", "effort low", "effort high", "high on repair"}},
+		{"anthropic", anthropic.Efforts, []string{"connection's effort", "effort low", "effort high", "effort max", "high on repair"}},
+		{"no low", []string{"minimal", agent.EffortHigh}, []string{"connection's effort", "effort minimal", "effort low", "effort high", "high on repair"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, stop, err := effortLadderFor(context.Background(), effortCaps{Provider: Scripted(), efforts: tc.efforts})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stop()
+			var got []string
+			for _, s := range l.Steps {
+				got = append(got, s.Name)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("steps = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
