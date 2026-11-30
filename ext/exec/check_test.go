@@ -314,3 +314,51 @@ func TestCheckSwitchNeedsChecks(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// formatSource has one formatter, "fmt", run through sh: it rewrites a .go
+// file whose text says "messy", and fails on one that says "bad".
+func formatSource(t *testing.T) (*Source, string) {
+	t.Helper()
+	root := workspace(t)
+	return mustSource(t, Config{
+		Roots:   []string{root},
+		Sandbox: Unconfined(),
+		Formatters: []CheckSpec{{
+			Name:       "fmt",
+			Argv:       []string{"sh", "-c", `if grep -q bad "$1"; then echo "syntax error" >&2; exit 2; fi; if grep -q messy "$1"; then echo "package a // tidy" > "$1"; fi`, "fmt", "{file}"},
+			Extensions: []string{".go"},
+		}},
+		Writes: []WriteSpec{{Tool: "write_file", Paths: func(args map[string]any) []string {
+			p, _ := args["path"].(string)
+			return []string{filepath.Join(root, p)}
+		}}},
+	}), root
+}
+
+func TestAFormatterThatRewritesAFileSaysToReadItAgain(t *testing.T) {
+	src, root := formatSource(t)
+	got := write(t, src, root, "write_file", "a.go", "package a // messy", wrote())
+	if !strings.Contains(got, "Formatter fmt (") || !strings.Contains(got, "rewrote") || !strings.Contains(got, "Read it again before you edit it.") {
+		t.Errorf("a rewritten file:\n%s", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "a.go")); !strings.Contains(string(b), "tidy") {
+		t.Errorf("the formatter didn't run: %q", b)
+	}
+	if got := write(t, src, root, "write_file", "a.go", "package a", wrote()); strings.Contains(got, "Formatter") {
+		t.Errorf("a file the formatter left alone shouldn't mention it:\n%s", got)
+	}
+	if got := write(t, src, root, "write_file", "a.go", "package a // bad", wrote()); !strings.Contains(got, "failed, exit 2:\nsyntax error") {
+		t.Errorf("a failing formatter should report its output:\n%s", got)
+	}
+}
+
+func TestAFormatterSkipsAFailedWrite(t *testing.T) {
+	src, root := formatSource(t)
+	if err := os.WriteFile(filepath.Join(root, "a.go"), []byte("package a // messy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refused := &core.ToolResult{IsError: true, Content: []core.Content{{Type: "text", Text: "refused"}}}
+	if got := write(t, src, root, "write_file", "a.go", "x", refused); strings.Contains(got, "Formatter") {
+		t.Errorf("a refused write ran the formatter:\n%s", got)
+	}
+}

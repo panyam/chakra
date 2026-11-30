@@ -56,6 +56,7 @@ pkg github.com/panyam/chakra/ext/exec, type Config struct, CheckSwitch bool
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Checks []CheckSpec
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Commands []CommandSpec
 pkg github.com/panyam/chakra/ext/exec, type Config struct, DenyRead []string
+pkg github.com/panyam/chakra/ext/exec, type Config struct, Formatters []CheckSpec
 pkg github.com/panyam/chakra/ext/exec, type Config struct, InlineOutput int
 pkg github.com/panyam/chakra/ext/exec, type Config struct, MaxOutput int
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Network *NetworkConfig

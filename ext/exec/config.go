@@ -59,8 +59,18 @@ type Config struct {
 	// and offers no tools.
 	Checks []CheckSpec
 
-	// Writes names the tools whose calls trigger Checks. Checks needs it.
+	// Writes names the tools whose calls trigger Checks and Formatters.
+	// Both need it.
 	Writes []WriteSpec
+
+	// Formatters rewrite a file right after a write, such as gofmt -w
+	// {file} or prettier --write {file}, before any check runs. Each has a
+	// CheckSpec's shape. When one changes the file, the write's result says
+	// so and asks the model to read the file before its next edit, since
+	// the file no longer matches what the model wrote, and an edit tool
+	// that checks a hash would refuse it (#430). A formatter that fails,
+	// say on a syntax error, adds its output to the result.
+	Formatters []CheckSpec
 
 	// CheckSwitch offers the set_checks tool, which lets the model switch
 	// any of Checks off and back on, so a session doesn't run every checker

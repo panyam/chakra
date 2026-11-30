@@ -35,6 +35,7 @@ type Source struct {
 	procs       *procManager
 	egress      *egress
 	checks      []check
+	formatters  []check
 	checkState  *checkState
 	writes      map[string]WriteSpec
 	checkGroups checkGroups
@@ -61,8 +62,8 @@ func NewSource(cfg Config) (*Source, error) {
 	if len(cfg.Roots) == 0 {
 		return nil, errors.New("exec: Config.Roots needs at least one directory")
 	}
-	if len(cfg.Commands) == 0 && cfg.Shell == nil && len(cfg.Checks) == 0 {
-		return nil, errors.New("exec: Config.Commands, Config.Shell and Config.Checks are all unset; there is nothing to run")
+	if len(cfg.Commands) == 0 && cfg.Shell == nil && len(cfg.Checks) == 0 && len(cfg.Formatters) == 0 {
+		return nil, errors.New("exec: Config.Commands, Config.Shell, Config.Checks and Config.Formatters are all unset; there is nothing to run")
 	}
 
 	var roots []string
