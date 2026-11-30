@@ -12,6 +12,15 @@ type question struct {
 	trap string
 }
 
+// ask is the question as the user asks it, with its BIRD evidence when it
+// has some.
+func (q question) ask() string {
+	if h := birdHints[q.text]; h != "" {
+		return q.text + "\nHint: " + h
+	}
+	return q.text
+}
+
 // The traps.
 const (
 	coded   = "coded value"     // a value stored as a code, or in upper case with a code

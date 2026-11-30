@@ -32,17 +32,28 @@ func Ladder(ctx context.Context) (eval.Ladder, func(), error) {
 	if err != nil {
 		return eval.Ladder{}, nil, err
 	}
+	return ladderOn(ctx, d, "analyst", "", questions)
+}
+
+// ladderOn builds analyst's steps over qs on d, and closes d when the
+// ladder stops. instructions, when set, replaces the agent's on the first
+// step, for a ladder over another database.
+func ladderOn(ctx context.Context, d *database, name, instructions string, qs []question) (eval.Ladder, func(), error) {
 	var cs []eval.SuiteCase
-	for _, q := range questions {
+	for _, q := range qs {
 		want, err := d.query(context.Background(), q.gold)
 		if err != nil {
 			d.close()
 			return eval.Ladder{}, nil, fmt.Errorf("analyst: gold query for %q: %w", q.text, err)
 		}
 		cs = append(cs, eval.SuiteCase{
-			Scenario: eval.Scenario{Name: q.text, Turns: []string{q.text}},
+			Scenario: eval.Scenario{Name: q.text, Turns: []string{q.ask()}},
 			Scorers: func(agent.Provider) []eval.Scorer {
-				return []eval.Scorer{rowsScorer(d, q, want), reportScorer(q), eval.NoError()}
+				scorers := []eval.Scorer{rowsScorer(d, q, want)}
+				if len(q.says) > 0 {
+					scorers = append(scorers, reportScorer(q))
+				}
+				return append(scorers, eval.NoError())
 			},
 		})
 	}
@@ -63,10 +74,13 @@ func Ladder(ctx context.Context) (eval.Ladder, func(), error) {
 	}
 	up, upErr := frontierOf(ctx)
 	return eval.Ladder{
-		Name: "analyst",
+		Name: name,
 		Steps: []eval.Step{
 			{Name: "run_sql", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 				cfg.Tools = tools
+				if instructions != "" {
+					cfg.Instructions = instructions
+				}
 				return cfg, nil
 			}},
 			{Name: "+ schema", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
@@ -123,7 +137,7 @@ func (d *database) samples(ctx context.Context) (string, error) {
 	var profile []string
 	for _, t := range tables.vals {
 		name := cell(t[0])
-		r, err := d.query(ctx, "SELECT * FROM "+name+" LIMIT 3")
+		r, err := d.query(ctx, "SELECT * FROM "+ident(name)+" LIMIT 3")
 		if err != nil {
 			return "", err
 		}
@@ -150,7 +164,7 @@ func (d *database) samples(ctx context.Context) (string, error) {
 // profile describes a text column's values, or "" when it has none worth
 // listing.
 func (d *database) profile(ctx context.Context, table, col string) (string, error) {
-	v, err := d.query(ctx, fmt.Sprintf("SELECT %s, COUNT(*) FROM %s WHERE typeof(%s) = 'text' GROUP BY 1 ORDER BY 1", col, table, col))
+	v, err := d.query(ctx, fmt.Sprintf("SELECT %s, COUNT(*) FROM %s WHERE typeof(%s) = 'text' GROUP BY 1 ORDER BY 1", ident(col), ident(table), ident(col)))
 	if err != nil {
 		return "", err
 	}
@@ -177,6 +191,12 @@ func (d *database) profile(ctx context.Context, table, col string) (string, erro
 		out = append(out, fmt.Sprintf("'%s' (%d rows)", k, shapes[k]))
 	}
 	return strings.Join(out, ", "), nil
+}
+
+// ident quotes a table or column name for SQLite, since BIRD's have
+// spaces and brackets in them.
+func ident(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }
 
 // shape is s with each digit as 9 and each letter as a.

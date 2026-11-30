@@ -171,6 +171,68 @@ every step, so no question split the vote and Sonnet never ran. The walk
 cost $0.28. It re-renders from `walk-haiku.json` with no model calls:
 `make walk-md MODELS=haiku,sonnet` in this directory.
 
+## BIRD mini-dev
+
+The same person wrote Spoke's traps and the steps that fix them. So a
+second ladder runs the same six steps on traps someone else wrote: 20
+questions from [BIRD mini-dev](https://huggingface.co/datasets/birdsql/bird_mini_dev)
+(CC BY-SA 4.0), all on its `california_schools` database (#425). That
+database has three tables and 89 columns: the state's school directory,
+its free and reduced-price meal counts, and its SAT scores. Each question
+goes to the model with BIRD's evidence hint, as BIRD scores it. A case
+passes when its final query returns the gold query's rows, and a question
+whose answer is one value is graded on the report too.
+
+The data isn't committed. `make fetch-bird` downloads the questions from
+Hugging Face at a pinned revision. It reads `california_schools` out of
+BIRD's 800 MB zip with range requests, about 3 MB, and checks each file
+against a pinned SHA-256. The files go in `~/.cache/chakra/bird` on Linux,
+the user cache directory elsewhere, or `$BIRD_DIR`. CI caches them.
+
+```
+make fetch-bird
+make exercise LADDER=bird MODELS=haiku,sonnet
+```
+
+Haiku 5.5 with Sonnet 5.5 as the frontier model, each case once, on
+2026-11-30:
+
+```
+step                 pass   change  usd/correct  sec/correct
+run_sql              18/20          $0.0026      10.03
++ schema             18/20  ~+0     $0.0024      8.49
++ sample rows        18/20  ~+0     $0.0038      7.73
++ run check          19/20  ~+1     $0.0034      8.14
++ vote               19/20  ~+0     $0.0117      23.04
++ frontier on split  20/20  ~+1     $0.0123      21.41
+```
+
+Haiku answers 18 of 20 with run_sql alone, as it does on Spoke. Its misses
+are BIRD's kind of trap:
+
+- **A percent written as a fraction.** BIRD's gold query for the Alusine
+  question returns 70.15, and Haiku's returns 0.70. Haiku missed it on three
+  of the six steps.
+- **A grade span stored as a code.** "Kindergarten to 9th grade" is `K-9`
+  in `GSserved`. On two steps Haiku looked for a spelled-out span, found
+  nothing, and said so. The column has more than 20 values, so the sample rows show
+  only their shapes, not `K-9`.
+- **A definition the question leaves open.** On two steps of the charter
+  question, Haiku counted a different set of active charters. On one step
+  of an SAT question, it counted 143 open high schools with no test takers
+  where the gold query counts 952, since it read "high school" more
+  narrowly.
+
+So the steps change little on this slice, about as on Spoke. The run cost
+$0.69 in all. #425 expected a schema too wide to put in the prompt.
+`california_schools` isn't one: its schema takes about 1,000 tokens and
+the samples about 2,600.
+
+On the scripted model the BIRD ladder climbs 0, 5, 16, 18, 19, 20.
+`TestBirdStepsFixTheStandInsHabits` checks it. `birdHabit` in
+`scripted.go` makes each question's habits from its gold query, since
+nobody wrote them by hand.
+
 ## Run it
 
 ```
