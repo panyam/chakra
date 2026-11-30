@@ -1,1 +1,222 @@
-[]
+[
+  {
+    "connection": "effort minimal",
+    "pass": 33,
+    "wrong": 27,
+    "runs": 1,
+    "dollars": 0.098951,
+    "tokensIn": 250995,
+    "tokensOut": 9461,
+    "seconds": 193.63462645999994
+  },
+  {
+    "connection": "effort minimal",
+    "tag": "definition",
+    "pass": 9,
+    "runs": 1,
+    "dollars": 0.007573,
+    "tokensIn": 20985,
+    "tokensOut": 511,
+    "seconds": 19.553301875000002
+  },
+  {
+    "connection": "effort minimal",
+    "tag": "imports",
+    "pass": 6,
+    "runs": 1,
+    "dollars": 0.0109505,
+    "tokensIn": 25885,
+    "tokensOut": 1274,
+    "seconds": 21.987647085
+  },
+  {
+    "connection": "effort minimal",
+    "tag": "reverse hop",
+    "pass": 12,
+    "runs": 1,
+    "dollars": 0.0088361,
+    "tokensIn": 19937,
+    "tokensOut": 1142,
+    "seconds": 21.344890792
+  },
+  {
+    "connection": "effort minimal",
+    "tag": "callers",
+    "pass": 6,
+    "runs": 1,
+    "dollars": 0.00438,
+    "tokensIn": 10050,
+    "tokensOut": 546,
+    "seconds": 10.909252792
+  },
+  {
+    "connection": "effort minimal",
+    "tag": "negation",
+    "wrong": 3,
+    "runs": 1,
+    "dollars": 0.0054184,
+    "tokensIn": 9953,
+    "tokensOut": 973,
+    "seconds": 8.169157333000001
+  },
+  {
+    "connection": "effort minimal",
+    "tag": "multi-hop",
+    "wrong": 24,
+    "runs": 1,
+    "dollars": 0.061793,
+    "tokensIn": 164185,
+    "tokensOut": 5015,
+    "seconds": 111.670376583
+  },
+  {
+    "connection": "effort low",
+    "pass": 33,
+    "wrong": 27,
+    "runs": 1,
+    "dollars": 0.0986409,
+    "tokensIn": 246978,
+    "tokensOut": 9819,
+    "seconds": 185.03982821099996
+  },
+  {
+    "connection": "effort low",
+    "tag": "definition",
+    "pass": 9,
+    "runs": 1,
+    "dollars": 0.0056231,
+    "tokensIn": 15077,
+    "tokensOut": 440,
+    "seconds": 15.677038874999997
+  },
+  {
+    "connection": "effort low",
+    "tag": "imports",
+    "pass": 6,
+    "runs": 1,
+    "dollars": 0.010962300000000001,
+    "tokensIn": 25891,
+    "tokensOut": 1278,
+    "seconds": 20.595218293
+  },
+  {
+    "connection": "effort low",
+    "tag": "reverse hop",
+    "pass": 12,
+    "runs": 1,
+    "dollars": 0.0087941,
+    "tokensIn": 19922,
+    "tokensOut": 1127,
+    "seconds": 20.439794625999994
+  },
+  {
+    "connection": "effort low",
+    "tag": "callers",
+    "pass": 6,
+    "runs": 1,
+    "dollars": 0.004363199999999999,
+    "tokensIn": 10044,
+    "tokensOut": 540,
+    "seconds": 10.958752334
+  },
+  {
+    "connection": "effort low",
+    "tag": "negation",
+    "wrong": 3,
+    "runs": 1,
+    "dollars": 0.0054352,
+    "tokensIn": 9959,
+    "tokensOut": 979,
+    "seconds": 7.904509624000001
+  },
+  {
+    "connection": "effort low",
+    "tag": "multi-hop",
+    "wrong": 24,
+    "runs": 1,
+    "dollars": 0.06346299999999999,
+    "tokensIn": 166085,
+    "tokensOut": 5455,
+    "seconds": 109.46451445899999
+  },
+  {
+    "connection": "effort high",
+    "pass": 57,
+    "wrong": 3,
+    "runs": 1,
+    "dollars": 0.3841711099999999,
+    "tokensIn": 284383,
+    "tokensCached": 1977,
+    "tokensOut": 119756,
+    "tokensReasoning": 109607,
+    "seconds": 381.555966584
+  },
+  {
+    "connection": "effort high",
+    "tag": "definition",
+    "pass": 9,
+    "runs": 1,
+    "dollars": 0.015380599999999998,
+    "tokensIn": 15702,
+    "tokensOut": 4268,
+    "tokensReasoning": 3851,
+    "seconds": 22.602948998000002
+  },
+  {
+    "connection": "effort high",
+    "tag": "imports",
+    "pass": 6,
+    "runs": 1,
+    "dollars": 0.05058549999999999,
+    "tokensIn": 27610,
+    "tokensOut": 16921,
+    "tokensReasoning": 15616,
+    "seconds": 54.623837668
+  },
+  {
+    "connection": "effort high",
+    "tag": "reverse hop",
+    "pass": 12,
+    "runs": 1,
+    "dollars": 0.0224747,
+    "tokensIn": 20699,
+    "tokensOut": 6506,
+    "tokensReasoning": 5515,
+    "seconds": 31.507915418000007
+  },
+  {
+    "connection": "effort high",
+    "tag": "callers",
+    "pass": 6,
+    "runs": 1,
+    "dollars": 0.013846500000000001,
+    "tokensIn": 12330,
+    "tokensOut": 4059,
+    "tokensReasoning": 3517,
+    "seconds": 17.865092708
+  },
+  {
+    "connection": "effort high",
+    "tag": "negation",
+    "pass": 3,
+    "runs": 1,
+    "dollars": 0.0273742,
+    "tokensIn": 13739,
+    "tokensOut": 9301,
+    "tokensReasoning": 8325,
+    "seconds": 24.187591043
+  },
+  {
+    "connection": "effort high",
+    "tag": "multi-hop",
+    "pass": 21,
+    "wrong": 3,
+    "runs": 1,
+    "dollars": 0.25450961,
+    "tokensIn": 194303,
+    "tokensCached": 1977,
+    "tokensOut": 78701,
+    "tokensReasoning": 72783,
+    "seconds": 230.768580749
+  }
+]
