@@ -695,7 +695,7 @@ Every draw is the same turn, and the caller decides what to do with a split vote
 
 A few things we found while building it:
 
-- Draw `i` runs with seed `i`, and only when `CapabilitiesOf` says the provider takes a seed.
+- Draw `i` runs with seed `SeedBase+i`, and only when `CapabilitiesOf` says the provider takes a seed.
   Unseeded draws at temperature 0 agree by construction, so the result says `Seeded: false`
   instead of passing 5/5 off as confidence.
 - The Runner's `TreeBudget` has to be installed once, before the first draw. `RunTurn` installs
@@ -706,10 +706,10 @@ A few things we found while building it:
   and `Parallel: 2` on one slot in 1 of 8. As far as we can tell, a draw that hits a
   different slot's cache samples differently. The live test skips unless the server was started
   with `-np 1`.
-- The flip side shows up under `REPEATS`. Every repeat seeds its draws 0 to N-1 again, so on a
-  single-slot server all three repeats of wordprob's vote row drew the same samples, and the
-  spread came out zero (#445). Read a vote row's spread as zero by construction until the seeds
-  take an offset per repeat (#20).
+- The flip side shows up under `REPEATS`. With seeds 0 to N-1 in every repeat, all three repeats
+  of wordprob's vote row drew the same samples on a single-slot server, and the spread came out
+  zero (#445). So an eval driver sets `SeedBase` from `eval.RunOf(ctx)`, and each repeat draws
+  its own seeds (#20).
 
 ### Team (handoff)
 

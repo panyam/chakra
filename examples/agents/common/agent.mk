@@ -55,11 +55,11 @@ walk-md: ## Render walk-<LIVE>.json to WALK.md, with no model calls
 	@$(walk) --doc md --from $(CURDIR)/walk-$(record_name).json > $(CURDIR)/WALK.md
 	@echo "wrote WALK.md"
 
-exercise: ## Run the whole ladder and print its table (CASES=1 prints failing cases, REPEATS=3 runs each case 3 times, LADDER=<name> runs another ladder, ROWS=<file> writes each step's rows per tag)
-	@cd $(AGENTS_DIR) && go run ./cmd/exercise -agent $(AGENT) $(if $(CASES),-cases) $(if $(QUIET),-quiet) $(if $(REPEATS),-repeats $(REPEATS)) $(if $(PAR),-par $(PAR)) $(if $(LADDER),-ladder $(LADDER)) $(if $(ROWS),-rows $(abspath $(ROWS))) $(live_flags)
+exercise: ## Run the whole ladder and print its table (CASES=1 prints failing cases, REPEATS=3 runs each case 3 times, LADDER=<name> runs another ladder, ROWS=<file> writes each step's rows per tag, JOURNAL=<file> resumes a stopped run)
+	@cd $(AGENTS_DIR) && go run ./cmd/exercise -agent $(AGENT) $(if $(CASES),-cases) $(if $(QUIET),-quiet) $(if $(REPEATS),-repeats $(REPEATS)) $(if $(PAR),-par $(PAR)) $(if $(LADDER),-ladder $(LADDER)) $(if $(ROWS),-rows $(abspath $(ROWS))) $(if $(JOURNAL),-journal $(abspath $(JOURNAL))) $(live_flags)
 
-calibrate: ## Run one step K times per case on each LIVE connection (LIVE=a,b,c), and print pass@1 against pass@k (K=16, STEP=<name>, PAR=4 for parallel cases)
-	@cd $(AGENTS_DIR) && go run ./cmd/exercise -agent $(AGENT) -calibrate $(or $(K),16) $(if $(PAR),-par $(PAR)) $(if $(STEP),-step '$(STEP)') $(if $(LADDER),-ladder $(LADDER)) $(if $(QUIET),-quiet) $(if $(LIVE),-live '$(LIVE)' -profile $(profile_path))
+calibrate: ## Run one step K times per case on each LIVE connection (LIVE=a,b,c), and print pass@1 against pass@k (K=16, STEP=<name>, PAR=4 for parallel cases, JOURNAL=<file> resumes a stopped run)
+	@cd $(AGENTS_DIR) && go run ./cmd/exercise -agent $(AGENT) -calibrate $(or $(K),16) $(if $(PAR),-par $(PAR)) $(if $(STEP),-step '$(STEP)') $(if $(LADDER),-ladder $(LADDER)) $(if $(QUIET),-quiet) $(if $(JOURNAL),-journal $(abspath $(JOURNAL))) $(if $(LIVE),-live '$(LIVE)' -profile $(profile_path))
 
 chat: ## Chat with the ladder's last step in agentchat (LIVE picks the connection)
 	@cfg="$(AGENTS_DIR)/.chat-$(AGENT).json" && \

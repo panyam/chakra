@@ -89,6 +89,24 @@ func TestConsensusMajorityWins(t *testing.T) {
 	}
 }
 
+// SeedBase shifts every fresh draw's seed, so a second vote over the same
+// turn, such as an eval's next repeat, draws different samples (#20).
+func TestConsensusSeedBaseShiftsTheSeeds(t *testing.T) {
+	p := &bySeed{answers: []string{"", "", "", "", "", "a", "b", "a"}}
+	res := vote(t, &Consensus{Runner: runnerOver(t, p, RunnerConfig{}), Draws: 3, SeedBase: 5, Key: keyText})
+	if !slices.Equal(p.seeds, []int{5, 6, 7}) {
+		t.Fatalf("seeds sent %v, want 5..7", p.seeds)
+	}
+	for i, d := range res.Draws {
+		if d.Seed == nil || *d.Seed != 5+i {
+			t.Fatalf("draw %d recorded seed %v, want %d", i, d.Seed, 5+i)
+		}
+	}
+	if res.WinnerKey != "a" || res.Agree != 2 {
+		t.Fatalf("vote = key %q %d, want a 2", res.WinnerKey, res.Agree)
+	}
+}
+
 // Refused draws don't form a bloc. Three refusals against two agreeing
 // answers still elect the answer. With no strict majority, the vote is split.
 func TestConsensusRefusalsAgreeWithNothing(t *testing.T) {

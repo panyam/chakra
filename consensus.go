@@ -10,8 +10,8 @@ import (
 
 // Consensus runs one turn several times and votes on the answers
 // (self-consistency). Each draw is an independent RunTurn over the same
-// request. It is seeded by its index, so a rerun repeats it. Key groups the
-// answers, and the most common key wins. The caller threads Winner.Messages
+// request. It is seeded by its index plus SeedBase, so a rerun repeats it.
+// Key groups the answers, and the most common key wins. The caller threads Winner.Messages
 // into its history. Consensus appends nothing.
 //
 // It is a bounded loop over one turn, not orchestration (A8). Every draw is
@@ -32,10 +32,16 @@ type Consensus struct {
 	// turn already accepted. The vote counts them without the cost of
 	// redrawing them. Each is keyed and counted like a draw that ran before
 	// draw 0. Priors come first in ConsensusResult.Draws, are unseeded, and
-	// win ties against fresh draws. Fresh draws keep seeds 0..Draws-1, so
+	// win ties against fresh draws. Fresh draws keep their seeds, so
 	// adding a prior doesn't change what they sample. A nil entry is a
 	// misconfigured Consensus.
 	Prior []*TurnResult
+	// SeedBase is added to every fresh draw's index to make its seed, so
+	// draw i runs with seed SeedBase+i. Zero gives seeds 0..Draws-1. A
+	// caller that votes on the same turn more than once, such as an eval
+	// that repeats each case, sets it per vote, or every vote draws the
+	// same samples on a provider that honours the seed (#20).
+	SeedBase int
 
 	// Parallel bounds how many draws run at once. Values below 1 mean 1, so
 	// draws run in order by default. Running draws at once is faster, but it
@@ -60,8 +66,8 @@ type Consensus struct {
 // DrawEvent is one Runner event from one draw. The draw index goes on the
 // envelope, not inside Event, so Event is still wire-serializable as is (A2).
 type DrawEvent struct {
-	// Draw is the draw's index, 0-based, which is also its seed when the
-	// draws are seeded.
+	// Draw is the draw's index, 0-based. Its seed, when the draws are
+	// seeded, is Consensus.SeedBase plus the index.
 	Draw int `json:"draw"`
 	// Event is the Runner event, unchanged.
 	Event Event `json:"event"`
@@ -120,8 +126,9 @@ type ConsensusResult struct {
 }
 
 // Run draws the turn c.Draws times and votes. req is used as is for every
-// draw, except that Generation.Seed is set to the draw's index when the
-// provider takes a seed, and Emit is replaced by c.Emit's envelope.
+// draw, except that Generation.Seed is set to SeedBase plus the draw's
+// index when the provider takes a seed, and Emit is replaced by c.Emit's
+// envelope.
 //
 // A draw can fail with an ordinary error. Run records the error on its
 // DrawResult, and the vote goes on. A turn-end hook can also stop a draw
@@ -226,7 +233,7 @@ type drawOutcome struct {
 func (c *Consensus) draw(ctx context.Context, req TurnRequest, i int, seeded bool, emitMu *sync.Mutex) drawOutcome {
 	var d drawOutcome
 	if seeded {
-		seed := i
+		seed := c.SeedBase + i
 		d.Seed = &seed
 		req.Generation.Seed = &seed
 	}

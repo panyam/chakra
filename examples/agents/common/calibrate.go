@@ -27,8 +27,8 @@ type Calibration struct {
 
 // Calibrate runs a's ladder up to and including step on m, every case k
 // times, and returns the report. It runs one suite rather than the steps
-// before step one by one: their Configures apply in order, and step's own
-// Driver, if any, drives the cases. An empty step means the first.
+// before step one by one: their Configures apply in order, and the latest
+// Driver among them drives the cases, as it would in the ladder. An empty step means the first.
 func Calibrate(ctx context.Context, a Agent, step string, m Model, k int, progress io.Writer) (Calibration, error) {
 	ctx, m = withEscalations(ctx, a, m)
 	l, stop, err := a.Ladder(context.WithValue(ctx, modelKey{}, m))
@@ -50,7 +50,15 @@ func Calibrate(ctx context.Context, a Agent, step string, m Model, k int, progre
 		}
 	}
 	prefix := l.Steps[:i+1]
-	merged := eval.Step{Name: prefix[i].Name, Driver: prefix[i].Driver, Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+	// A Driver carries on to the steps after it, as eval.Ladder runs them,
+	// so the latest one in the prefix drives the cases.
+	var driver eval.Driver
+	for _, s := range prefix {
+		if s.Driver != nil {
+			driver = s.Driver
+		}
+	}
+	merged := eval.Step{Name: prefix[i].Name, Driver: driver, Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 		for _, s := range prefix {
 			if s.Configure == nil {
 				continue
@@ -69,7 +77,7 @@ func Calibrate(ctx context.Context, a Agent, step string, m Model, k int, progre
 		steps = 8
 	}
 	base := agent.RunnerConfig{Provider: m.Provider, Instructions: a.Instructions, MaxSteps: steps}
-	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: k, Concurrency: m.Concurrency, Live: m.Live}
+	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: k, Concurrency: m.Concurrency, Live: m.Live, Journal: m.journal()}
 	if progress != nil {
 		fmt.Fprintf(progress, "%s on %s: calibrating %q, %d cases, %d runs each\n", a.Name, m.Label(), merged.Name, len(l.Cases), k)
 		suite.OnCase = func(_ int, r eval.CaseReport) { fmt.Fprintln(progress, caseLine(r)) }
@@ -99,7 +107,8 @@ func calibrationKs(k int) []int {
 
 // CalibrationTable is one row per calibration, and under it a row per case
 // tag when the cases carry tags: pass@1, pass@k at each power of 4 up to K,
-// and per-run tokens and seconds. A wide gap between pass@1 and pass@K says
+// how many cases passed in every run, in some and in none, how many runs
+// were cut off at the token cap, and per-run tokens and seconds. A wide gap between pass@1 and pass@K says
 // the right answer is in the model's samples, so search can find it (#395).
 func CalibrationTable(cs []Calibration) string {
 	if len(cs) == 0 {
@@ -112,7 +121,7 @@ func CalibrationTable(cs []Calibration) string {
 	for _, k := range ks {
 		head = append(head, fmt.Sprintf("pass@%d", k))
 	}
-	head = append(head, "tokens/run", "out/run", "sec/run")
+	head = append(head, "always", "sometimes", "never", "cut", "tokens/run", "out/run", "sec/run")
 	fmt.Fprintln(tw, strings.Join(head, "\t"))
 	for _, c := range cs {
 		row := func(label string, keep func(eval.CaseReport) bool) {
@@ -127,12 +136,24 @@ func CalibrationTable(cs []Calibration) string {
 				}
 				cells = append(cells, fmt.Sprintf("%.2f", p))
 			}
-			in, out, secs, runs := 0, 0, 0.0, 0
+			in, out, secs, runs, cut := 0, 0, 0.0, 0, 0
+			passes, tries := map[string]int{}, map[string]int{}
+			var names []string
 			for _, r := range c.Report.Cases {
 				if keep != nil && !keep(r) {
 					continue
 				}
 				runs++
+				if tries[r.Case] == 0 {
+					names = append(names, r.Case)
+				}
+				tries[r.Case]++
+				if r.Pass {
+					passes[r.Case]++
+				}
+				if cutOff(r.FinishReason) {
+					cut++
+				}
 				secs += r.Elapsed.Seconds()
 				for _, u := range r.Usage {
 					in += u.InputTokens
@@ -140,6 +161,16 @@ func CalibrationTable(cs []Calibration) string {
 				}
 			}
 			cells = slices.Insert(cells, 1, fmt.Sprint(n))
+			always, never := 0, 0
+			for _, name := range names {
+				switch passes[name] {
+				case tries[name]:
+					always++
+				case 0:
+					never++
+				}
+			}
+			cells = append(cells, fmt.Sprint(always), fmt.Sprint(len(names)-always-never), fmt.Sprint(never), fmt.Sprint(cut))
 			if runs > 0 {
 				cells = append(cells, fmt.Sprint((in+out)/runs), fmt.Sprint(out/runs), fmt.Sprintf("%.1f", secs/float64(runs)))
 			}
@@ -152,6 +183,12 @@ func CalibrationTable(cs []Calibration) string {
 	}
 	tw.Flush()
 	return b.String()
+}
+
+// cutOff says a reply ended at the token cap. OpenAI-compatible servers,
+// llama-server among them, say "length", and Anthropic says "max_tokens".
+func cutOff(finish string) bool {
+	return finish == "length" || finish == "max_tokens"
 }
 
 // tagsOf is every tag r's cases carry, in first-seen order.

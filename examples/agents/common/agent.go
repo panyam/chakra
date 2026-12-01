@@ -116,6 +116,11 @@ type Model struct {
 	// Live is true for a model built from a connection, whose answers can
 	// vary between runs, and false for a scripted stand-in.
 	Live bool
+	// Journal, when set, keeps each finished case, so a stopped exercise
+	// or calibration resumes where it stopped (#444). Its runs are kept
+	// under Label, so two connections on one model don't share them.
+	// make JOURNAL=<file> sets it.
+	Journal eval.Journal
 	// Detail names the exact model and effort the connection pins, such as
 	// "gemini-3.5-flash-lite, effort medium". A table header prints it, so
 	// two runs on one connection name that points at different models look
@@ -200,7 +205,7 @@ func Climb(ctx context.Context, a Agent, m Model, progress io.Writer) (eval.Ladd
 		steps = 8
 	}
 	base := agent.RunnerConfig{Provider: m.Provider, Instructions: a.Instructions, MaxSteps: steps}
-	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: m.Repeats, Concurrency: m.Concurrency, Live: m.Live}
+	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: m.Repeats, Concurrency: m.Concurrency, Live: m.Live, Journal: m.journal()}
 	if progress != nil {
 		fmt.Fprintf(progress, "%s on %s: %d steps, %d cases each\n", a.Name, m.Label(), len(l.Steps), len(l.Cases))
 		for i := range l.Steps {
@@ -503,4 +508,30 @@ func ModelFor(scripted agent.Provider, profile, models, live, frontier string) (
 		m.Escalations = []Model{f}
 	}
 	return m, nil
+}
+
+// journal is m.Journal with its runs kept under m's label, nil when m has
+// none.
+func (m Model) journal() eval.Journal {
+	if m.Journal == nil {
+		return nil
+	}
+	return labelled{m.Journal, m.Label()}
+}
+
+// labelled keeps a journal's runs under one model label, in place of the
+// suite's ModelName, which two connections can share.
+type labelled struct {
+	eval.Journal
+	label string
+}
+
+func (l labelled) Done(k eval.JournalKey) (eval.CaseReport, bool) {
+	k.Model = l.label
+	return l.Journal.Done(k)
+}
+
+func (l labelled) Record(k eval.JournalKey, r eval.CaseReport) error {
+	k.Model = l.label
+	return l.Journal.Record(k, r)
 }
