@@ -17,10 +17,13 @@ func Agent() common.Agent {
 		Scripted:     Scripted,
 		About: []string{
 			"wordprob answers 50 grade-school word problems from GSM8K, each with one number that code checks exactly.",
-			"It's the thinking mission's first task (#395). Its first step is the bare model, which `make calibrate` measures at pass@1 and pass@k.",
+			"It's the thinking mission's first task (#395). Its ladder adds what chakra already has, one step at a time, and `make calibrate` measures any step at pass@1 and pass@k.",
 		},
 		StepNotes: map[string]string{
-			"bare": "The model answers from its head, with no tools, and ends with \"Answer: <number>\".",
+			"bare":               "The model gives the answer line alone, with no working and no tools.",
+			"+ chain of thought": "The model works the problem step by step, then ends with \"Answer: <number>\".",
+			"+ checked steps":    "Under the vote, the model gets a calc tool for arithmetic, and the prompt asks it to compute every number with the tool. Each number the tool returns is a step that code checked.",
+			"+ vote":             "Each problem runs five times, through agent.Consensus, with a seed per draw. The number most draws give wins.",
 		},
 	}
 }

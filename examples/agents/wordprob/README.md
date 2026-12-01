@@ -1,8 +1,9 @@
 # wordprob
 
 50 grade-school word problems from GSM8K, each with one numeric answer that
-code checks exactly. It's the first task of the thinking mission (#395), and
-its ladder has one step for now: the bare model. #386 adds the steps after it.
+code checks exactly. It's the first task of the thinking mission (#395). Its
+ladder starts from the bare model and adds one primitive per step: chain of
+thought, then a vote, then a calculator tool under the vote.
 
 Before anything gets built on a task, the mission measures whether search can
 help on it at all (#385). A model asked the same question 16 times, with
@@ -13,21 +14,24 @@ is among the model's samples, so voting, checks or search can find it. A
 narrow gap says the model needs a tool or more knowledge instead.
 
 ```
-make calibrate K=16 LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
+make calibrate K=16 STEP='+ chain of thought' LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
 ```
 
-`make calibrate` runs a step K times per case on each connection, and prints
+`make calibrate` runs a step K times per case on each connection, with the
+steps before it applied, and prints
 pass@1, pass@4 and pass@16. It estimates each from all 16 runs, with the
 unbiased estimator from the Codex paper (`eval.PassAtK`). The connections
 are llama.cpp servers, one per model, set up below.
 
 ## What the calibration found
 
-Qwen3 with thinking off, on llama.cpp, Q4_K_M weights except 1.7B's Q8_0,
-16 runs of each problem, on 2026-11-30:
+#385 ran these calibrations before the ladder had its answer-only step. Its
+prompt is the one the chain-of-thought step uses now, so the commands below
+name that step. Qwen3 with thinking off, on llama.cpp, Q4_K_M weights except
+1.7B's Q8_0, 16 runs of each problem, on 2026-11-30:
 
 ```
-$ make calibrate K=16 PAR=4 LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
+$ make calibrate K=16 PAR=4 STEP='+ chain of thought' LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
 model       cases  pass@1  pass@4  pass@16  tokens/run  out/run  sec/run
 qwen3-1.7b  50     0.80    0.89    0.92     287         169      3.4
 qwen3-4b    50     0.91    0.98    1.00     301         182      4.8
@@ -44,14 +48,15 @@ the larger sizes room too.
 
 ## The harder set
 
-The `math` ladder asks 50 problems from MATH at levels 3 to 5 instead
+The `math` ladder runs the same steps over 50 problems from MATH at levels 3
+to 5
 (`testdata/math.jsonl`, see `testdata/SOURCES.md`). Each has an integer
 answer, and the same scorer checks it. Solutions run longer here, so the
 connections cap replies at 2048 tokens rather than 1024. The same setup, on
 2026-11-30:
 
 ```
-$ make calibrate K=16 PAR=4 LADDER=math LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
+$ make calibrate K=16 PAR=4 LADDER=math STEP='+ chain of thought' LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
 model       cases  pass@1  pass@4  pass@16  tokens/run  out/run  sec/run
 qwen3-1.7b  50     0.54    0.73    0.88     1113        949      11.5
 qwen3-4b    50     0.64    0.79    0.88     1069        905      17.0
@@ -77,6 +82,49 @@ search can work on those 32. 14B leaves 17. On this machine 1.7B also
 answers about seven times faster than 14B, so it can try a problem several
 times while 14B tries it once.
 
+## What each step adds
+
+On 1.7B, each case three times, on 2026-12-01:
+
+```
+$ make exercise LIVE=qwen3-1.7b REPEATS=3
+step                pass             change
+bare                8.3/50 (7-9)
++ chain of thought  39.0/50 (39-39)  +30.7
++ vote              42.0/50 (42-42)  +3.0
++ checked steps     37.0/50 (37-37)  -5.0
+```
+
+The table leaves out the time column. A 14B calibration from another session
+shared the GPU for the middle two rows, so their times aren't comparable.
+
+- **bare.** Asked for the answer alone, 1.7B gets about one problem in six.
+  Sampling doesn't help it much. `make calibrate K=16 STEP=bare` gives
+  pass@1 0.19 and pass@16 0.24, so the right answer is rarely among its
+  samples.
+- **+ chain of thought.** Writing out the working adds about 31 problems. That
+  matches the calibration above, which measured pass@1 0.80 with this prompt.
+- **+ vote.** Five draws per problem, and the most common number wins. It adds
+  3 problems over chain of thought. A first run with chain of thought scored 40
+  (39 to 42), so the vote sits at the top of chain of thought's range rather
+  than clearly above it. The calibration said sampling could recover up to
+  about three fifths of the misses (pass@16 0.92), and a five-draw majority
+  recovers about a quarter. The vote seeds its draws 0 to 4, and llama.cpp
+  honours the seed, so all three runs drew the same samples. So its spread of
+  zero comes from the seeds and says nothing about how stable it is.
+- **+ checked steps.** Under the vote, the calc tool drops the score by 5.
+  It lost 7 problems and gained 2. Replays of the earlier run, with calc but no vote,
+  show why. The misses are setup errors, and the arithmetic was right. On the
+  Dana problem, the model took her skipping speed as her running speed, and
+  in five of six runs it didn't call the tool at all. On the Melanie problem,
+  it sent an equation with an unknown to calc, got an error, and solved it by
+  hand. So on 1.7B the tool fixes no mistakes the model was making, and the
+  longer prompt and tool schema seem to hurt its reasoning.
+
+The calc tool only runs arithmetic. It takes numbers, `+ - * /`, unary minus
+and parentheses, and refuses anything else, so each result it returns is a
+step that code checked.
+
 ## The eval
 
 The first 50 problems of GSM8K's test set, in `testdata/gsm8k.jsonl` (MIT
@@ -85,8 +133,8 @@ The scorer reads the last number on the last such line, or the last number
 in the answer when there's no such line, and passes it when it equals the
 problem's answer.
 
-On the scripted model, which answers the even-numbered problems right and the
-odd ones one too high, the bare step passes 25 of 50.
+The scripted model has one habit for each step to fix, so in CI the ladder
+climbs 25, 40, 45 and 50. `scripted.go` lists the habits.
 
 ## Running local models
 
