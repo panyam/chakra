@@ -2,6 +2,7 @@ package wordprob
 
 import (
 	"context"
+	"strconv"
 	"testing"
 
 	"github.com/panyam/chakra"
@@ -35,5 +36,27 @@ func TestTheStandInPassesHalf(t *testing.T) {
 	s := eval.Suite{Config: agent.RunnerConfig{Provider: Scripted(), Instructions: Instructions}, Cases: l.Cases}
 	if r := s.Run(context.Background()); r.Passed != 25 {
 		t.Errorf("the stand-in passed %d, want 25", r.Passed)
+	}
+}
+
+// The math ladder holds 50 MATH problems at levels 3 to 5, each with an
+// integer answer the scorer reads exactly.
+func TestTheMathLadderHasFiftyIntegerProblems(t *testing.T) {
+	ps, err := mathProblems()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ps) != 50 {
+		t.Fatalf("%d problems, want 50", len(ps))
+	}
+	for _, p := range ps {
+		if _, err := strconv.Atoi(p.Answer); err != nil {
+			t.Errorf("problem %d's answer %q isn't an integer", p.ID, p.Answer)
+		}
+	}
+	l := MathLadder()
+	s := eval.Suite{Config: agent.RunnerConfig{Provider: Scripted(), Instructions: Instructions}, Cases: l.Cases}
+	if r := s.Run(context.Background()); r.Passed != 25 {
+		t.Errorf("the stand-in passed %d of the math set, want 25", r.Passed)
 	}
 }
