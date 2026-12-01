@@ -114,7 +114,8 @@ type SearchNode[S any] struct {
 type SearchResult[S any] struct {
 	// Goal is the done node the policy settled on, nil when none was found.
 	// Beam takes the highest-scoring done node of the first level that has
-	// one. Best-first takes the first done node it creates.
+	// one. Best-first takes the first done node it would expand next, so
+	// open states that score higher go first.
 	Goal *SearchNode[S]
 	// Best is the highest-scoring node that wasn't pruned, done or not,
 	// with ties to the earlier node. A caller with no Goal can fall back
@@ -313,20 +314,21 @@ func (r *searchRun[S]) pickGoal(ids []int) bool {
 func (r *searchRun[S]) bestFirst(ctx context.Context) {
 	open := []int{0}
 	for len(open) > 0 {
-		// open is kept sorted, best first, earliest first on ties.
+		// open is kept sorted, best first, earliest first on ties. A done
+		// node waits its turn like any other, so a better partial state
+		// is expanded before a poorly scored answer is accepted.
 		id := open[0]
 		open = open[1:]
+		if r.out.Nodes[id].Done {
+			r.goal = id
+			return
+		}
 		if !r.canExpand(id) {
 			continue
 		}
 		kids, ok := r.expand(ctx, id)
-		for _, k := range kids {
-			if r.out.Nodes[k].Done {
-				r.goal = k
-				return
-			}
-		}
 		if !ok {
+			r.pickGoal(kids)
 			return
 		}
 		open = append(open, kids...)

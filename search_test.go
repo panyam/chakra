@@ -61,6 +61,24 @@ func TestBeamKeepsTheWidthBestOfEachLevel(t *testing.T) {
 	}
 }
 
+// A done state waits in the queue by its score. Expanding 1 creates the
+// answer 13 before the answer 11, but 11 scores higher, so it wins.
+func TestBestFirstAcceptsAnAnswerOnlyWhenItIsTheBestOpenState(t *testing.T) {
+	s := digits()
+	s.Policy = SearchBestFirst
+	s.Expand = func(_ context.Context, n SearchNode[int], _ int) ([]int, error) {
+		return []int{n.State*10 + 3, n.State*10 + 1}, nil
+	}
+	s.Verify = func(_ context.Context, _ SearchNode[int], c int) (Verdict, error) {
+		score := map[int]float64{1: 2, 3: 1, 11: 3, 13: 1, 31: 0, 33: 0}
+		return Verdict{Score: score[c], Done: c == 13 || c == 11}, nil
+	}
+	r := run(t, s)
+	if r.Goal == nil || r.Goal.State != 11 {
+		t.Fatalf("goal = %+v, want 11", r.Goal)
+	}
+}
+
 func TestBestFirstExpandsTheHighestScoreAtAnyDepth(t *testing.T) {
 	s := digits()
 	s.Policy = SearchBestFirst

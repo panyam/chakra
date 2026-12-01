@@ -21,6 +21,12 @@ import (
 //     them right. On those ending in 6 it slips on the arithmetic.
 //   - With the calc tool, it computes the answer with the tool, which fixes
 //     the slips. It still misreads the same questions.
+//   - Asked for one step at a time, it writes one equation, then an answer
+//     line with the equation's result. The first of each three draws (seed
+//     divisible by 3) carries a habit. On the problems ending in 6 its
+//     equation slips, and only the search's arithmetic check catches that.
+//     On those ending in 1 its answer line misreads, and only its judge
+//     catches that, since as a judge it notices misreads and nothing else.
 //
 // Only a live run says what a real model does.
 func Scripted() agent.Provider { return scripted{} }
@@ -47,6 +53,9 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		return agent.StubTurn{Text: "I don't know."}
 	}
 	n, _ := strconv.ParseFloat(p.Answer, 64)
+	if t, ok := searchReply(req, p, n); ok {
+		return t
+	}
 	misreads := p.ID%10 == 1 && (req.Seed == nil || *req.Seed == 0)
 	if strings.Contains(req.Instructions, calcRules) {
 		if last := req.Messages[len(req.Messages)-1]; last.Role == agent.RoleTool {
@@ -66,6 +75,39 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		n++
 	}
 	return agent.StubTurn{Text: "Answer: " + strconv.FormatFloat(n, 'f', -1, 64)}
+}
+
+// searchReply answers the search's step and judge prompts.
+func searchReply(req agent.ProviderRequest, p *problem, n float64) (agent.StubTurn, bool) {
+	num := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+	switch req.Instructions {
+	case stepInstructions:
+		habit := req.Seed != nil && *req.Seed%3 == 0
+		prompt := req.Messages[len(req.Messages)-1].Text
+		if strings.Contains(prompt, "(none yet)") {
+			got := n
+			if habit && p.ID%10 == 6 {
+				got++
+			}
+			return agent.StubTurn{Text: num(n-1) + " + 1 = " + num(got)}, true
+		}
+		got := n
+		if i := strings.LastIndex(prompt, "= "); i >= 0 {
+			got, _ = strconv.ParseFloat(firstLine(strings.Fields(prompt[i+2:])[0]), 64)
+		}
+		if habit && p.ID%10 == 1 {
+			got++
+		}
+		return agent.StubTurn{Text: "Answer: " + num(got)}, true
+	case judgeInstructions:
+		steps := req.Messages[len(req.Messages)-1].Text
+		steps = strings.TrimSuffix(strings.TrimSpace(steps), "Is the last step correct?")
+		if got, ok := finalAnswer(lastLine(steps)); ok && got != n && p.ID%10 == 1 {
+			return agent.StubTurn{Text: "no"}, true
+		}
+		return agent.StubTurn{Text: "yes"}, true
+	}
+	return agent.StubTurn{}, false
 }
 
 // theProblem is the problem the conversation asks, or nil.
