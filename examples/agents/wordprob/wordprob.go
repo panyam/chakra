@@ -1,13 +1,15 @@
 // Package wordprob is the thinking mission's first checked task (#385, #395):
 // 50 grade-school word problems from GSM8K, each with one numeric answer that
-// code checks exactly. Its ladder has one step for now, the bare model, so
-// `make calibrate` can measure pass@1 against pass@k before any thinking
-// primitive gets built on it.
+// code checks exactly. Its ladder starts from the bare model and adds what
+// chakra already has, one step at a time: chain of thought, a calculator
+// tool, and a vote (#386, #387). `make calibrate` measures any step's pass@1
+// against its pass@k.
 package wordprob
 
 import (
 	"bufio"
 	"bytes"
+	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -16,11 +18,23 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 )
 
-// Instructions is the agent's system prompt.
-const Instructions = "Solve the word problem. Work it out step by step if that helps, then end with a last line of the form \"Answer: <number>\", with the number alone: no units, no commas."
+// Instructions is the bare step's system prompt. It asks for the answer
+// alone, so the next step's working shows what working adds.
+const Instructions = "Solve the word problem. Reply with one line of the form \"Answer: <number>\", with the number alone: no units, no commas. Don't show any working."
+
+// cotInstructions is the chain-of-thought step's prompt. #385 calibrated
+// with it, as the bare step of the time.
+const cotInstructions = "Solve the word problem. Work it out step by step if that helps, then end with a last line of the form \"Answer: <number>\", with the number alone: no units, no commas."
+
+// calcRules is what the checked-steps step adds to the prompt.
+const calcRules = "Work out every number with the calc tool, one expression per call, and use the results it returns. Don't do arithmetic in your head."
+
+// draws is how many times the vote step runs each problem.
+const draws = 5
 
 //go:embed testdata/gsm8k.jsonl
 var problemsJSONL []byte
@@ -46,8 +60,7 @@ func problems() ([]problem, error) {
 	return out, sc.Err()
 }
 
-// Ladder is wordprob's steps over its 50 problems. "bare" is the model
-// alone, the arm #385 calibrates. #386 adds the steps after it.
+// Ladder is wordprob's steps over its 50 problems.
 func Ladder() eval.Ladder {
 	ps, err := problems()
 	if err != nil {
@@ -58,8 +71,16 @@ func Ladder() eval.Ladder {
 		cs = append(cs, eval.Single(eval.Case{Name: p.Question, Input: p.Question}, answerScorer(p.Answer), eval.NoError()))
 	}
 	return eval.Ladder{
-		Name:  "wordprob",
-		Steps: []eval.Step{{Name: "bare"}},
+		Name: "wordprob",
+		Steps: []eval.Step{
+			{Name: "bare"},
+			{Name: "+ chain of thought", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+				cfg.Instructions = cotInstructions
+				return cfg, nil
+			}},
+			{Name: "+ checked steps", Configure: withCalc},
+			{Name: "+ vote", Driver: vote(draws)},
+		},
 		Cases: cs,
 	}
 }
@@ -109,3 +130,79 @@ func answerScorer(want string) eval.Scorer {
 type scorer func(eval.Result) eval.Score
 
 func (f scorer) Score(r eval.Result) eval.Score { return f(r) }
+
+// withCalc offers the calc tool, and asks the model to compute with it.
+// Each number the tool returns is a step that code checked (#387).
+func withCalc(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+	src := agent.NewFuncSource()
+	err := agent.AddFunc(src, "calc", "Evaluate one arithmetic expression, such as \"(16 - 3 - 4) * 2\" or \"1250.5 / 3\". It takes numbers, + - * /, and parentheses.",
+		func(_ context.Context, in struct {
+			Expr string `json:"expr" jsonschema_description:"the expression, such as (16 - 3 - 4) * 2"`
+		}) (string, error) {
+			v, err := evaluate(in.Expr)
+			if err != nil {
+				return "", fmt.Errorf("calc: %w", err)
+			}
+			return strconv.FormatFloat(v, 'f', -1, 64), nil
+		}, agent.ReadOnly())
+	if err != nil {
+		return cfg, err
+	}
+	cfg.Tools = src
+	cfg.Instructions += "\n" + calcRules
+	return cfg, nil
+}
+
+// vote runs each problem n times through agent.Consensus, and answers with
+// the number most draws give. Draws are seeded when the provider takes a
+// seed, and sample at the connection's temperature, as #385's calibration
+// did. The case's usage is every draw's. The events and the answer are the
+// winning draw's, or the first finished draw's on a vote with no winner.
+func vote(n int) eval.Driver {
+	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
+		runner, err := agent.NewRunner(cfg)
+		if err != nil {
+			return nil, err
+		}
+		events := map[int][]agent.Event{}
+		c := agent.Consensus{
+			Runner: runner,
+			Draws:  n,
+			Key: func(res *agent.TurnResult) (string, bool) {
+				v, ok := answerOf(res.Text)
+				return strconv.FormatFloat(v, 'f', -1, 64), ok
+			},
+			Emit: func(e agent.DrawEvent) { events[e.Draw] = append(events[e.Draw], e.Event) },
+		}
+		res, err := c.Run(ctx, agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: s.Turns[0]}}})
+		if err != nil {
+			return nil, err
+		}
+		var spent agent.Usage
+		chosen := -1
+		for i, d := range res.Draws {
+			if d.Result == nil {
+				continue
+			}
+			spent = spent.Add(d.Result.Usage)
+			if d.Result == res.Winner || (res.Winner == nil && chosen < 0) {
+				chosen = i
+			}
+		}
+		result := eval.Result{Case: eval.Case{Name: s.Name + "#1", Input: s.Turns[0]}}
+		if chosen < 0 {
+			result.Err = fmt.Errorf("wordprob: no draw finished")
+			for _, d := range res.Draws {
+				if d.Err != "" {
+					result.Err = fmt.Errorf("wordprob: no draw finished: %s", d.Err)
+					break
+				}
+			}
+			return []eval.Result{result}, nil
+		}
+		t := *res.Draws[chosen].Result
+		t.Usage, t.UsageByModel = spent, map[string]agent.Usage{"": spent}
+		result.Turn, result.Events = &t, events[chosen]
+		return []eval.Result{result}, nil
+	}
+}

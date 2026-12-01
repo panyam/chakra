@@ -2,18 +2,36 @@ package wordprob
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 
 	"github.com/panyam/chakra"
+	"github.com/panyam/mcpkit/core"
 )
 
-// Scripted is a stand-in model for CI. It answers the even-numbered problems
-// right and the odd ones one too high, so the bare step passes half. Only a
-// live run says what a real model does.
+// Scripted is a stand-in model for CI. It has three habits, one for each
+// step after bare to correct, so the ladder climbs 25, 40, 45, 50:
+//
+//   - Asked for the answer alone, it gets the odd-numbered problems wrong,
+//     as a model does on a problem with several steps.
+//   - Working step by step, it gets all but ten right. It slips on the
+//     arithmetic of the problems whose ID ends in 1 or 6.
+//   - With the calc tool, it computes the answer with the tool, which fixes
+//     the slips on the problems ending in 6. On those ending in 1 it still
+//     misreads the question, unless the draw is seeded with a seed other
+//     than 0. So four of five draws in a vote get them right.
+//
+// Only a live run says what a real model does.
 func Scripted() agent.Provider { return scripted{} }
 
 type scripted struct{}
+
+// ProviderCapabilities says the stand-in takes a seed, so the vote's draws
+// differ.
+func (scripted) ProviderCapabilities() agent.Capabilities {
+	return agent.Capabilities{Seed: true}
+}
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
 	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
@@ -24,22 +42,43 @@ func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*age
 }
 
 func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+	p := theProblem(req.Messages)
+	if p == nil {
+		return agent.StubTurn{Text: "I don't know."}
+	}
+	n, _ := strconv.ParseFloat(p.Answer, 64)
+	if strings.Contains(req.Instructions, calcRules) {
+		if last := req.Messages[len(req.Messages)-1]; last.Role == agent.RoleTool {
+			return agent.StubTurn{Text: "Answer: " + strings.TrimSpace(last.Text)}
+		}
+		if p.ID%10 == 1 && (req.Seed == nil || *req.Seed == 0) {
+			n++
+		}
+		args, _ := json.Marshal(map[string]string{"expr": strconv.FormatFloat(n, 'f', -1, 64) + " * 1"})
+		return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "calc", Args: core.NewRawJSON(args)}}}
+	}
+	wrong := p.ID%2 == 1
+	if strings.Contains(req.Instructions, "step by step") {
+		wrong = p.ID%5 == 1
+	}
+	if wrong {
+		n++
+	}
+	return agent.StubTurn{Text: "Answer: " + strconv.FormatFloat(n, 'f', -1, 64)}
+}
+
+// theProblem is the problem the conversation asks, or nil.
+func theProblem(msgs []agent.Message) *problem {
 	ps, _ := problems()
-	for _, m := range req.Messages {
+	for _, m := range msgs {
 		if m.Role != agent.RoleUser {
 			continue
 		}
-		for _, p := range ps {
-			if !strings.Contains(m.Text, p.Question) {
-				continue
+		for i := range ps {
+			if strings.Contains(m.Text, ps[i].Question) {
+				return &ps[i]
 			}
-			ans := p.Answer
-			if p.ID%2 == 1 {
-				n, _ := strconv.ParseFloat(p.Answer, 64)
-				ans = strconv.FormatFloat(n+1, 'f', -1, 64)
-			}
-			return agent.StubTurn{Text: "Answer: " + ans}
 		}
 	}
-	return agent.StubTurn{Text: "I don't know."}
+	return nil
 }
