@@ -71,6 +71,8 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 // theProblem is the problem the conversation asks, or nil.
 func theProblem(msgs []agent.Message) *problem {
 	ps, _ := problems()
+	more, _ := mathProblems()
+	ps = append(ps, more...)
 	for _, m := range msgs {
 		if m.Role != agent.RoleUser {
 			continue

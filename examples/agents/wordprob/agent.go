@@ -1,12 +1,18 @@
 package wordprob
 
-import "github.com/panyam/chakra/examples/agents/common"
+import (
+	"context"
+
+	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/examples/agents/common"
+)
 
 // Agent is wordprob as the exercise, the walk and the calibration run it.
 func Agent() common.Agent {
 	return common.Agent{
 		Name:         "wordprob",
 		Ladder:       common.Static(Ladder),
+		Ladders:      map[string]func(context.Context) (eval.Ladder, func(), error){"math": common.Static(MathLadder)},
 		Instructions: Instructions,
 		Scripted:     Scripted,
 		About: []string{

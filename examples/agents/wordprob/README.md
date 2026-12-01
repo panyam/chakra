@@ -14,22 +14,24 @@ is among the model's samples, so voting, checks or search can find it. A
 narrow gap says the model needs a tool or more knowledge instead.
 
 ```
-make calibrate K=16 LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
+make calibrate K=16 STEP='+ chain of thought' LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
 ```
 
-`make calibrate` runs a step K times per case on each connection, and prints
+`make calibrate` runs a step K times per case on each connection, with the
+steps before it applied, and prints
 pass@1, pass@4 and pass@16. It estimates each from all 16 runs, with the
 unbiased estimator from the Codex paper (`eval.PassAtK`). The connections
 are llama.cpp servers, one per model, set up below.
 
 ## What the calibration found
 
-#385 ran this calibration before the ladder had its answer-only step, so its
-prompt is the one the chain-of-thought step uses now. Qwen3 with thinking off, on llama.cpp, Q4_K_M weights except 1.7B's Q8_0,
-16 runs of each problem, on 2026-11-30:
+#385 ran these calibrations before the ladder had its answer-only step. Its
+prompt is the one the chain-of-thought step uses now, so the commands below
+name that step. Qwen3 with thinking off, on llama.cpp, Q4_K_M weights except
+1.7B's Q8_0, 16 runs of each problem, on 2026-11-30:
 
 ```
-$ make calibrate K=16 PAR=4 LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
+$ make calibrate K=16 PAR=4 STEP='+ chain of thought' LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
 model       cases  pass@1  pass@4  pass@16  tokens/run  out/run  sec/run
 qwen3-1.7b  50     0.80    0.89    0.92     287         169      3.4
 qwen3-4b    50     0.91    0.98    1.00     301         182      4.8
@@ -41,8 +43,44 @@ Qwen3 solves most of these problems with thinking off. From 4B up, every
 problem is solved at least once in 16 tries, so a primitive that picks the
 right sample could close the gap, but the gap is small: 9 points at 4B, 4 at
 8B. Only 1.7B has much room. It misses 20% in one try and 8% in 16, so
-sampling recovers about three fifths of its misses. A harder set of problems
-would give the larger sizes room too.
+sampling recovers about three fifths of its misses. The harder set below gives
+the larger sizes room too.
+
+## The harder set
+
+The `math` ladder runs the same steps over 50 problems from MATH at levels 3
+to 5
+(`testdata/math.jsonl`, see `testdata/SOURCES.md`). Each has an integer
+answer, and the same scorer checks it. Solutions run longer here, so the
+connections cap replies at 2048 tokens rather than 1024. The same setup, on
+2026-11-30:
+
+```
+$ make calibrate K=16 PAR=4 LADDER=math STEP='+ chain of thought' LIVE=qwen3-1.7b,qwen3-4b,qwen3-8b,qwen3-14b
+model       cases  pass@1  pass@4  pass@16  tokens/run  out/run  sec/run
+qwen3-1.7b  50     0.54    0.73    0.88     1113        949      11.5
+qwen3-4b    50     0.64    0.79    0.88     1069        905      17.0
+qwen3-8b    50     0.67    0.78    0.86     1146        982      31.5
+qwen3-14b   50     0.73    0.83    0.88     1047        883      83.9
+```
+
+Every size now has a gap. pass@1 climbs with size, from 0.54 to 0.73, but
+pass@16 sits at 0.86 to 0.88 for all four. Six or seven problems are never
+solved at any size. So a primitive that picks the right sample could take
+1.7B to about the same ceiling as 14B. Counting the 16 runs of each problem:
+
+```
+model       always  sometimes  never
+qwen3-1.7b  12      32         6
+qwen3-4b    19      25         6
+qwen3-8b    21      22         7
+qwen3-14b   27      17         6
+```
+
+1.7B gets 32 problems right only some of the time. A vote, a check or a
+search can work on those 32. 14B leaves 17. On this machine 1.7B also
+answers about seven times faster than 14B, so it can try a problem several
+times while 14B tries it once.
 
 ## What each step adds
 
@@ -113,5 +151,5 @@ and a connection in the profile:
 
 ```json
 "qwen3-4b": {"type": "llamacpp", "baseUrl": "http://127.0.0.1:8092/v1",
-             "model": "qwen3-4b", "reasoningEffort": "none", "maxTokens": 1024}
+             "model": "qwen3-4b", "reasoningEffort": "none", "maxTokens": 2048}
 ```
