@@ -706,6 +706,10 @@ A few things we found while building it:
   and `Parallel: 2` on one slot in 1 of 8. As far as we can tell, a draw that hits a
   different slot's cache samples differently. The live test skips unless the server was started
   with `-np 1`.
+- The flip side shows up under `REPEATS`. Every repeat seeds its draws 0 to N-1 again, so on a
+  single-slot server all three repeats of wordprob's vote row drew the same samples, and the
+  spread came out zero (#445). Read a vote row's spread as zero by construction until the seeds
+  take an offset per repeat (#20).
 
 ### Team (handoff)
 

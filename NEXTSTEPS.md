@@ -5,9 +5,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #395 is active (3/18). The next ready ticket is #388, the search primitive. #386 and #387 (both P1) and #423 are ready too. The exercise ran at b1d757f and works: wordprob `bare` passes 40/50 on qwen3-1.7b.
+- main — mission #395 is active (5/19). The next ready ticket is #388, the search primitive, judged against wordprob's vote row (42/50 on qwen3-1.7b). The exercise ran at 1beb9c4 and works.
 - Mission #349 is closed. Missions #337 and #142 are paused, and #142's next ready ticket is #315.
-- This run: #385 (PR 441) and #424 (PR 440) merged. Filed #439 to move research's main ladder to minimal-effort sub-agents, and #442 (waiting on #439) to offload fetched pages.
+- This run: #386 and #387 (PR 445) and the MATH ladder (PR 443) merged. Dropped feat/wordprob-ladder-386-387's worktree.
 
 ## Across threads
 
@@ -18,9 +18,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## main
 
-- **Last touched**: 2026-11-30 (local:~/newstack/chakra/codex)
+- **Last touched**: 2026-12-01 (local:~/newstack/chakra/codex)
 - **Ticket**: mission #395. Next ready: #388.
 - **Why**: a small local model answers more checkable questions when chakra runs its thinking as primitives.
-- **Where it stopped**: #385 picked wordprob on qwen3-1.7b as the subject (pass@1 0.80, pass@16 0.92). Its ladder has one step, `bare`. #395's comments list the patterns to move out of #349's agents, and the A8 question to settle before #388.
-- **Next action**: check `gh pr list --search <n>` for #388, #386 and #387, then `/start-pr` the first one that's free. #386 adds wordprob's next steps.
-- **Open questions**: should #349's other README live tables be rerun now that the model sees its tools' argument descriptions (PR 431)? Research's are rerun under #439, and support's and codeq's already were.
+- **Where it stopped**: wordprob's ladder on 1.7B is bare 8.3, chain of thought 39, vote 42, calc under the vote 37 (README, #395's log). Calc doesn't help 1.7B, because its misses are setup errors. The `math` ladder has the same four steps and has only been calibrated, not laddered.
+- **Next action**: check `gh pr list --search 388`, then `/start-pr 388`. Decide whether #20 (library vote, per-repeat seeds) goes first.
+- **Open questions**: should #388 be measured on GSM8K, where the vote leaves 8 misses, or on the `math` set, where 1.7B gets 32 problems only sometimes? The math set has more room. Should #349's other README live tables be rerun after PR 431? Research's are rerun under #439.
