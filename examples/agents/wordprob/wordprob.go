@@ -1,8 +1,8 @@
 // Package wordprob is the thinking mission's first checked task (#385, #395):
 // 50 grade-school word problems from GSM8K, each with one numeric answer that
 // code checks exactly. Its ladder starts from the bare model and adds what
-// chakra already has, one step at a time: chain of thought, a calculator
-// tool, and a vote (#386, #387). `make calibrate` measures any step's pass@1
+// chakra already has, one step at a time: chain of thought and a vote
+// (#386), then a calculator tool under the vote (#387). `make calibrate` measures any step's pass@1
 // against its pass@k.
 package wordprob
 
@@ -78,8 +78,8 @@ func Ladder() eval.Ladder {
 				cfg.Instructions = cotInstructions
 				return cfg, nil
 			}},
-			{Name: "+ checked steps", Configure: withCalc},
 			{Name: "+ vote", Driver: vote(draws)},
+			{Name: "+ checked steps", Configure: withCalc},
 		},
 		Cases: cs,
 	}

@@ -16,7 +16,7 @@ func Agent() common.Agent {
 		StepNotes: map[string]string{
 			"bare":               "The model gives the answer line alone, with no working and no tools.",
 			"+ chain of thought": "The model works the problem step by step, then ends with \"Answer: <number>\".",
-			"+ checked steps":    "The model gets a calc tool for arithmetic, and the prompt asks it to compute every number with the tool. Each number the tool returns is a step that code checked.",
+			"+ checked steps":    "Under the vote, the model gets a calc tool for arithmetic, and the prompt asks it to compute every number with the tool. Each number the tool returns is a step that code checked.",
 			"+ vote":             "Each problem runs five times, through agent.Consensus, with a seed per draw. The number most draws give wins.",
 		},
 	}
