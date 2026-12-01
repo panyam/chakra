@@ -90,24 +90,67 @@ func MathLadder() eval.Ladder {
 	return ladderOver("wordprob math", ps)
 }
 
-func ladderOver(name string, ps []problem) eval.Ladder {
-	var cs []eval.SuiteCase
-	for _, p := range ps {
-		cs = append(cs, eval.Single(eval.Case{Name: p.Question, Input: p.Question}, answerScorer(p.Answer), eval.NoError()))
+// DecomposeLadder compares chain of thought with least-to-most on the GSM8K
+// problems (#390). It is its own ladder because a step's driver replaces
+// the one before it, so a decompose step in the main ladder would end the
+// vote. Run it with make exercise LADDER=decompose.
+func DecomposeLadder() eval.Ladder {
+	ps, err := problems()
+	if err != nil {
+		panic(err)
 	}
+	return decomposeOver("wordprob decompose", ps)
+}
+
+// MathDecomposeLadder is DecomposeLadder over the MATH problems. Run it with
+// make exercise LADDER=math-decompose.
+func MathDecomposeLadder() eval.Ladder {
+	ps, err := mathProblems()
+	if err != nil {
+		panic(err)
+	}
+	return decomposeOver("wordprob math decompose", ps)
+}
+
+// maxParts is how many smaller questions decompose asks at most.
+const maxParts = 5
+
+func ladderOver(name string, ps []problem) eval.Ladder {
 	return eval.Ladder{
 		Name: name,
 		Steps: []eval.Step{
 			{Name: "bare"},
-			{Name: "+ chain of thought", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.Instructions = cotInstructions
-				return cfg, nil
-			}},
+			{Name: "+ chain of thought", Configure: withCoT},
 			{Name: "+ vote", Driver: vote(draws)},
 			{Name: "+ checked steps", Configure: withCalc},
 		},
-		Cases: cs,
+		Cases: casesOf(ps),
 	}
+}
+
+func decomposeOver(name string, ps []problem) eval.Ladder {
+	return eval.Ladder{
+		Name: name,
+		Steps: []eval.Step{
+			{Name: "chain of thought", Configure: withCoT},
+			{Name: "+ decompose", Driver: decompose(maxParts)},
+		},
+		Cases: casesOf(ps),
+	}
+}
+
+func casesOf(ps []problem) []eval.SuiteCase {
+	var cs []eval.SuiteCase
+	for _, p := range ps {
+		cs = append(cs, eval.Single(eval.Case{Name: p.Question, Input: p.Question}, answerScorer(p.Answer), eval.NoError()))
+	}
+	return cs
+}
+
+// withCoT asks for the working before the answer.
+func withCoT(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+	cfg.Instructions = cotInstructions
+	return cfg, nil
 }
 
 var (

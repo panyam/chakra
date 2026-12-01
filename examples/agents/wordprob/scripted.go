@@ -21,6 +21,9 @@ import (
 //     them right. On those ending in 6 it slips on the arithmetic.
 //   - With the calc tool, it computes the answer with the tool, which fixes
 //     the slips. It still misreads the same questions.
+//   - Asked for smaller questions first (the decompose ladder), it lists
+//     two and answers them. Solving the problem after them fixes the
+//     slips, but not the misreads, so that ladder climbs 40, 45.
 //
 // Only a live run says what a real model does.
 func Scripted() agent.Provider { return scripted{} }
@@ -48,6 +51,13 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	}
 	n, _ := strconv.ParseFloat(p.Answer, 64)
 	misreads := p.ID%10 == 1 && (req.Seed == nil || *req.Seed == 0)
+	if strings.Contains(req.Instructions, planRules) {
+		return agent.StubTurn{Text: "1. What do we know?\n2. What follows from it?"}
+	}
+	decomposed := strings.Contains(req.Messages[0].Text, "\n\nFirst, ")
+	if decomposed && req.Messages[len(req.Messages)-1].Text != finalPart {
+		return agent.StubTurn{Text: "Answer: 1"}
+	}
 	if strings.Contains(req.Instructions, calcRules) {
 		if last := req.Messages[len(req.Messages)-1]; last.Role == agent.RoleTool {
 			return agent.StubTurn{Text: "Answer: " + strings.TrimSpace(last.Text)}
@@ -60,7 +70,7 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	}
 	wrong := p.ID%2 == 1
 	if strings.Contains(req.Instructions, "step by step") {
-		wrong = misreads || p.ID%10 == 6
+		wrong = misreads || (p.ID%10 == 6 && !decomposed)
 	}
 	if wrong {
 		n++

@@ -180,6 +180,36 @@ func TestLadderTableShowsReasoningOnlyWhenAStepThought(t *testing.T) {
 	}
 }
 
+// A step that spent tokens shows its tokens per correct answer, input and
+// output, so two steps on an unpriced local model can be compared at equal
+// spend (#390). A ladder with no token counts, such as a scripted one, keeps
+// the table it had.
+func TestLadderTableShowsTokensPerCorrectWhenStepsSpentTokens(t *testing.T) {
+	step := func(name string, passed, in, out int) StepReport {
+		return StepReport{Step: name, Report: SuiteReport{Passed: passed, Total: 4, Cases: []CaseReport{
+			{Usage: map[string]agent.Usage{"m": {InputTokens: in, OutputTokens: out}}},
+			{SetupUsage: map[string]agent.Usage{"m": {InputTokens: in, OutputTokens: out}}},
+		}}}
+	}
+	spent := LadderReport{Ladder: "local", Steps: []StepReport{step("one", 2, 100, 300), step("two", 4, 500, 1500)}}
+	if n, ok := spent.Steps[1].Report.TokensPerCorrect(); !ok || n != 1000 {
+		t.Errorf("two: TokensPerCorrect = %d, %v; want 1000 (4000 over four correct)", n, ok)
+	}
+	if _, ok := (SuiteReport{}).TokensPerCorrect(); ok {
+		t.Error("a step with nothing correct has a tokens/correct")
+	}
+	table := spent.Table()
+	for _, want := range []string{"tokens/correct", "400", "1000"} {
+		if !strings.Contains(table, want) {
+			t.Errorf("table lacks %q:\n%s", want, table)
+		}
+	}
+	none := LadderReport{Ladder: "scripted", Steps: []StepReport{step("one", 2, 0, 0)}}
+	if strings.Contains(none.Table(), "tokens") {
+		t.Errorf("a ladder with no token counts shows a tokens column:\n%s", none.Table())
+	}
+}
+
 // The suite's per-case sum keeps every count, so a ladder built from real
 // turns sees reasoning tokens, and cached tokens too.
 func TestSuiteUsageSumKeepsEveryCount(t *testing.T) {
