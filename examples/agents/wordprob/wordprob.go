@@ -193,6 +193,9 @@ func vote(n int) eval.Driver {
 		c := agent.Consensus{
 			Runner: runner,
 			Draws:  n,
+			// Each repeat draws its own n seeds, so REPEATS shows how the
+			// vote varies (#20).
+			SeedBase: eval.RunOf(ctx) * n,
 			Key: func(res *agent.TurnResult) (string, bool) {
 				v, ok := answerOf(res.Text)
 				return strconv.FormatFloat(v, 'f', -1, 64), ok

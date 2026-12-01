@@ -74,6 +74,14 @@ line under the table says why. Those two steps haven't been told apart.
 One live run has no range at all, so it marks every change. The scripted
 model gives the same answers every run, so its table has no marks (#398).
 
+A long live run can stop partway, when a laptop sleeps or a server dies.
+`JOURNAL=runs.jsonl` keeps each finished case in that file, and a rerun with
+the same file skips the cases it holds, so the run picks up where it stopped
+(#444). `make exercise` and `make calibrate` both take it, and they share
+results for the same step, model and repeat. The file doesn't know what the
+cases ran with. So start a new file after changing the code, the prompt or
+the connection.
+
 `MODELS=haiku,sonnet` lists connections in the same profile, cheapest first.
 The first runs every step, as `LIVE=` does. A step that escalates hands the
 case to the next one. analyst's last step does, and asks the second entry only

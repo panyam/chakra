@@ -118,6 +118,7 @@ func (l Ladder) Run(ctx context.Context, s Suite) LadderReport {
 			s.Driver = step.Driver
 		}
 		s.Config = cfg
+		s.step = step.Name
 		sr.Report = s.Run(ctx)
 		before = sr.Report.Passed
 		beforeRuns = sr.Report.PassesPerRun()

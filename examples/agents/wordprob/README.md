@@ -82,6 +82,21 @@ search can work on those 32. 14B leaves 17. On this machine 1.7B also
 answers about seven times faster than 14B, so it can try a problem several
 times while 14B tries it once.
 
+Some of those misses are the token cap rather than the model. A rerun on 1.7B
+on 2026-12-01 counted the replies that hit `maxTokens`:
+
+```
+$ make calibrate K=16 PAR=4 LADDER=math STEP='+ chain of thought' LIVE=qwen3-1.7b
+model       cases  pass@1  pass@4  pass@16  always  sometimes  never  cut
+qwen3-1.7b  50     0.56    0.73    0.90     15      30         5      125
+```
+
+125 of the 800 replies stopped at 2048 tokens. Of the five problems it never
+solved, one was cut off in 15 of its 16 runs and another in 12, so those two
+may be the cap and not the model. The other 88 cut-off replies fell on
+problems it solves some of the time. A higher cap would likely raise pass@1
+here, and the table above is a floor.
+
 ## What each step adds
 
 On 1.7B, each case three times, on 2026-12-01:
@@ -109,9 +124,20 @@ shared the GPU for the middle two rows, so their times aren't comparable.
   (39 to 42), so the vote sits at the top of chain of thought's range rather
   than clearly above it. The calibration said sampling could recover up to
   about three fifths of the misses (pass@16 0.92), and a five-draw majority
-  recovers about a quarter. The vote seeds its draws 0 to 4, and llama.cpp
-  honours the seed, so all three runs drew the same samples. So its spread of
-  zero comes from the seeds and says nothing about how stable it is.
+  recovers about a quarter. In this run every repeat drew with seeds 0 to 4,
+  and llama.cpp honours the seed, so all three repeats drew the same samples
+  and the spread came out zero. Each repeat now draws its own seeds (#20).
+  Three runs of the vote alone on a one-slot server passed 42, 38 and 43,
+  with 7 problems solved only some of the time:
+
+  ```
+  $ make calibrate K=3 STEP='+ vote' LIVE=qwen3-1.7b
+  model       cases  pass@1  pass@3  always  sometimes  never  cut
+  qwen3-1.7b  50     0.82    0.88    37      7          6      0
+  ```
+
+  So the vote's range, 38 to 43, overlaps chain of thought's, and five draws
+  haven't been told apart from one.
 - **+ checked steps.** Under the vote, the calc tool drops the score by 5.
   It lost 7 problems and gained 2. Replays of the earlier run, with calc but no vote,
   show why. The misses are setup errors, and the arithmetic was right. On the

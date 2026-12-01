@@ -2,8 +2,10 @@ package wordprob
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/panyam/chakra"
@@ -150,5 +152,48 @@ func TestTheMathLadderHasFiftyIntegerProblems(t *testing.T) {
 	s := eval.Suite{Config: agent.RunnerConfig{Provider: Scripted(), Instructions: Instructions}, Cases: l.Cases}
 	if r := s.Run(context.Background()); r.Passed != 25 {
 		t.Errorf("the stand-in passed %d of the math set, want 25", r.Passed)
+	}
+}
+
+// seedLog answers "Answer: 4" and records the seed each call sent.
+type seedLog struct {
+	mu    sync.Mutex
+	seeds []int
+}
+
+func (p *seedLog) ProviderCapabilities() agent.Capabilities { return agent.Capabilities{Seed: true} }
+
+func (p *seedLog) turn(req agent.ProviderRequest) agent.StubTurn {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if req.Seed != nil {
+		p.seeds = append(p.seeds, *req.Seed)
+	}
+	return agent.StubTurn{Text: "Answer: 4"}
+}
+
+func (p *seedLog) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
+	return agent.NewStubProvider(p.turn(req)).Stream(ctx, req)
+}
+
+func (p *seedLog) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
+	return agent.NewStubProvider(p.turn(req)).Generate(ctx, req)
+}
+
+// Each repeat of the vote draws with its own seeds, so REPEATS measures
+// how the vote varies rather than rerunning the same draws (#20).
+func TestEachRepeatOfTheVoteDrawsNewSeeds(t *testing.T) {
+	p := &seedLog{}
+	s := eval.Suite{
+		Config:  agent.RunnerConfig{Provider: p},
+		Cases:   []eval.SuiteCase{eval.Single(eval.Case{Name: "q", Input: "q"}, answerScorer("4"))},
+		Driver:  vote(5),
+		Repeats: 2,
+	}
+	if r := s.Run(context.Background()); r.Passed != 2 {
+		t.Fatalf("passed %d of 2", r.Passed)
+	}
+	if want := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}; !slices.Equal(p.seeds, want) {
+		t.Errorf("seeds %v, want %v", p.seeds, want)
 	}
 }

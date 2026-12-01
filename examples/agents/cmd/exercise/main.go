@@ -37,7 +37,29 @@ func main() {
 	calibrate := flag.Int("calibrate", 0, "run -agent's -step this many times per case on each connection in -live, a comma-separated list, and print pass@1 against pass@k (#385)")
 	par := flag.Int("par", 1, "run up to this many cases at once, for a server with parallel slots, such as llama-server -np 4. Only for agents whose cases share no state")
 	step := flag.String("step", "", "the ladder step -calibrate runs, with the steps before it applied. Empty means the first")
+	journalPath := flag.String("journal", "", "keep each finished case in this JSONL file, and skip the cases it already holds, so a stopped run resumes. Start a new file after changing the code, prompt or model")
 	flag.Parse()
+
+	var journal *eval.FileJournal
+	if *journalPath != "" {
+		j, err := eval.OpenJournal(*journalPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		journal = j
+	}
+	// closeJournal reports a write the journal lost, which would make the
+	// next resume run that case again.
+	closeJournal := func() {
+		if journal == nil {
+			return
+		}
+		if err := journal.Close(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 
 	if *profiles || *live == "?" {
 		if err := listConnections(*profile); err != nil {
@@ -47,7 +69,9 @@ func main() {
 		return
 	}
 	if *calibrate > 0 {
-		if err := runCalibration(*only, *ladder, *profile, *live, *step, *calibrate, *par, *quiet); err != nil {
+		err := runCalibration(*only, *ladder, *profile, *live, *step, *calibrate, *par, *quiet, journal)
+		closeJournal()
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -93,6 +117,9 @@ func main() {
 		}
 		m.Repeats = *repeats
 		m.Concurrency = *par
+		if journal != nil {
+			m.Journal = journal
+		}
 		if i > 0 {
 			fmt.Println()
 		}
@@ -102,6 +129,7 @@ func main() {
 		}
 		r, err := common.Climb(context.Background(), a, m, progress)
 		if err != nil {
+			closeJournal()
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -117,6 +145,7 @@ func main() {
 			}
 		}
 	}
+	closeJournal()
 }
 
 // printFailures prints each step's failing cases, with every score's detail
@@ -181,7 +210,7 @@ func writeRows(path string, r eval.LadderReport) error {
 // live, or on the scripted model when live is empty, and prints one table.
 // Each connection runs on its own, unlike MODELS=, where later entries are
 // escalations.
-func runCalibration(name, ladder, profile, live, step string, k, par int, quiet bool) error {
+func runCalibration(name, ladder, profile, live, step string, k, par int, quiet bool, journal *eval.FileJournal) error {
 	a, err := agents.Find(name)
 	if err != nil {
 		return err
@@ -213,6 +242,9 @@ func runCalibration(name, ladder, profile, live, step string, k, par int, quiet 
 	var rows []common.Calibration
 	for _, m := range models {
 		m.Concurrency = par
+		if journal != nil {
+			m.Journal = journal
+		}
 		c, err := common.Calibrate(context.Background(), a, step, m, k, progress)
 		if err != nil {
 			return err

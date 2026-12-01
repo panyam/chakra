@@ -236,6 +236,15 @@ type Suite struct {
 	// Cases, before the next one starts. A long run can print progress
 	// with it. It runs on the goroutine that called Run.
 	OnCase func(i int, r CaseReport)
+
+	// Journal, when set, keeps each finished case, and a case it already
+	// holds isn't run again. Its report comes back from the journal, so a
+	// stopped run resumes where it stopped (#444). Nil runs every case.
+	Journal Journal
+
+	// step is the ladder step this suite runs for, set by Ladder.Run, so a
+	// journal keeps each step's runs apart.
+	step string
 }
 
 // CaseReport is one case's outcome. It holds the per-scorer verdicts and
@@ -264,6 +273,12 @@ type CaseReport struct {
 	// score, but a suite without NoError has only this field to say why a
 	// case has no answer.
 	TurnErr string `json:"turnErr,omitempty"`
+
+	// FinishReason is why the final turn's last model call ended, in the
+	// provider's own words, as TurnResult.FinishReason. A reply cut off by
+	// maxTokens ends with "length" or "max_tokens", and its answer may be
+	// missing rather than wrong.
+	FinishReason string `json:"finishReason,omitempty"`
 
 	// Usage sums the tokens of every turn in the scenario, by model name.
 	// For a one-question benchmark that is the question's turn. It leaves
@@ -413,8 +428,26 @@ func (s Suite) runOnce(ctx context.Context, run int, report *SuiteReport) {
 	}
 }
 
-// runCase runs case i once, as repeat run, and returns its report.
+// runCase runs case i once, as repeat run, and returns its report. With a
+// journal, a run the journal holds comes back from it instead.
 func (s Suite) runCase(ctx context.Context, run, i int) CaseReport {
+	if s.Journal == nil {
+		return s.runFresh(ctx, run, i)
+	}
+	k := JournalKey{Model: s.ModelName, Step: s.step, Run: run, Case: i, Name: s.Cases[i].Scenario.Name}
+	if cr, ok := s.Journal.Done(k); ok {
+		return cr
+	}
+	cr := s.runFresh(ctx, run, i)
+	// A failed write leaves this case out of the journal, and the run
+	// carries on. The journal's Close reports it.
+	_ = s.Journal.Record(k, cr)
+	return cr
+}
+
+// runFresh runs case i once, as repeat run.
+func (s Suite) runFresh(ctx context.Context, run, i int) CaseReport {
+	ctx = context.WithValue(ctx, runKey{}, run)
 	sc := s.Cases[i]
 	cr := CaseReport{Case: sc.Scenario.Name, Tags: sc.Tags, Pass: true, Run: run}
 
@@ -474,6 +507,9 @@ func (s Suite) runCase(ctx context.Context, run, i int) CaseReport {
 	}
 	if final.Err != nil {
 		cr.TurnErr = final.Err.Error()
+	}
+	if final.Turn != nil {
+		cr.FinishReason = final.Turn.FinishReason
 	}
 
 	var scorers []Scorer
