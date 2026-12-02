@@ -26,7 +26,10 @@ const (
 	// been expanded, plays a Rollout from that node's first new child, and
 	// adds the rollout's value to every node on the path. A child no
 	// rollout has visited goes first, so the search tries each branch once
-	// before it deepens the ones whose rollouts scored well.
+	// before it deepens the ones whose rollouts scored well. A done node is
+	// rolled out once, since it is already finished, and the walk skips a
+	// branch once every node under it is done and rolled out. The search
+	// ends early when the whole tree is.
 	SearchMCTS
 )
 
@@ -236,6 +239,9 @@ type searchRun[S any] struct {
 	calls int
 	// kids holds each expanded node's kept children, for MCTS.
 	kids map[int][]int
+	// spent marks MCTS nodes with nothing left to roll out: a done node
+	// after its rollout, or an expanded node whose children are all spent.
+	spent map[int]bool
 }
 
 func (r *searchRun[S]) add(n SearchNode[S]) int {
@@ -409,8 +415,8 @@ func (r *searchRun[S]) mcts(ctx context.Context) {
 	if c <= 0 {
 		c = math.Sqrt2
 	}
-	r.kids = map[int][]int{}
-	for played := 0; played < r.s.MaxRollouts; played++ {
+	r.kids, r.spent = map[int][]int{}, map[int]bool{}
+	for played := 0; played < r.s.MaxRollouts && !r.spent[0]; played++ {
 		if err := ctx.Err(); err != nil {
 			r.out.Stopped = err
 			break
@@ -441,9 +447,13 @@ func (r *searchRun[S]) mcts(ctx context.Context) {
 		} else {
 			r.out.Rollouts = append(r.out.Rollouts, SearchRollout[S]{From: id, State: st, Value: v})
 		}
+		r.spent[id] = r.out.Nodes[id].Done
 		for n := id; n >= 0; n = r.out.Nodes[n].Parent {
 			r.out.Nodes[n].Visits++
 			r.out.Nodes[n].Value += v
+			if kids := r.kids[n]; len(kids) > 0 && !slices.ContainsFunc(kids, func(k int) bool { return !r.spent[k] }) {
+				r.spent[n] = true
+			}
 		}
 	}
 	for i, n := range r.out.Nodes {
@@ -453,13 +463,16 @@ func (r *searchRun[S]) mcts(ctx context.Context) {
 	}
 }
 
-// uct picks the child to walk into: the first one no rollout has visited,
-// or else the one with the highest mean value plus c times the
-// exploration term, the earliest on ties.
+// uct picks the child to walk into, among those not spent: the first one
+// no rollout has visited, or else the one with the highest mean value plus
+// c times the exploration term, the earliest on ties.
 func (r *searchRun[S]) uct(kids []int, parentVisits int, c float64) int {
 	best, bestScore := -1, math.Inf(-1)
 	for _, k := range kids {
 		n := r.out.Nodes[k]
+		if r.spent[k] {
+			continue
+		}
 		if n.Visits == 0 {
 			return k
 		}

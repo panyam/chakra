@@ -386,3 +386,29 @@ func TestMCTSNeedsRolloutAndMaxRollouts(t *testing.T) {
 		t.Fatal("an MCTS Search with no MaxRollouts should be refused")
 	}
 }
+
+// 1 is an answer and 2 is not. 1's rollout is worth more, but it is
+// already finished, so later rounds go under 2. When everything left is
+// done and rolled out, the search ends.
+func TestMCTSRollsOutADoneStateOnce(t *testing.T) {
+	s, from := mcts(10)
+	s.MaxDepth = 2
+	s.Expand = func(_ context.Context, n SearchNode[int], _ int) ([]int, error) {
+		return []int{n.State*10 + 1, n.State*10 + 2}, nil
+	}
+	s.Verify = func(_ context.Context, _ SearchNode[int], c int) (Verdict, error) {
+		return Verdict{Done: c%10 == 1 || c >= 10}, nil
+	}
+	rollout := s.Rollout
+	s.Rollout = func(ctx context.Context, n SearchNode[int], seed int) (int, float64, error) {
+		st, _, err := rollout(ctx, n, seed)
+		return st, map[int]float64{1: 1}[st], err
+	}
+	r := run(t, s)
+	if want := []int{1, 21, 22}; !slices.Equal(*from, want) {
+		t.Fatalf("rollouts from %v, want %v", *from, want)
+	}
+	if r.Stopped != nil {
+		t.Errorf("stopped %v, want nil for a finished tree", r.Stopped)
+	}
+}
