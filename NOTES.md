@@ -1827,6 +1827,17 @@ took one script over a journal, and it would have predicted all four results. So
 a primitive on a checker, run the checker over the baseline's wrong answers and count how many it
 flags.
 
+### Worked examples teach their style along with their method (#391)
+
+wordprob showed 1.7B the three nearest solved GSM8K problems before each one. pass@1 fell from
+0.76 to 0.65. The wrong answers weren't copied numbers. Only 3 of 53 matched an example's answer.
+The model copied the solutions' terse style, and it stopped writing out the given facts before
+using them, which is where its setup errors start. Its drafts also grew alike, and the problems
+it solved only some of the time fell from 14 to 5, which left a vote less to work with. A rule to
+use the examples for the setup and write the working in full brought it back to 0.72. So before
+showing a small model solved examples, compare its reply length and pass@k with and without them.
+Shorter replies and a narrower pass@k mean the examples set the form, and the answers follow it.
+
 ## Tracking mcpkit main (PR 56, PR 62)
 
 Every module `replace`s each mcpkit module it uses with a relative path into
