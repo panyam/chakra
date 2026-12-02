@@ -67,7 +67,7 @@ These trip a model:
 | search + fetch | tools | the two tools, and a prompt asking for a short answer and its URLs |
 | + citation check | turn end | refuses an answer that cites nothing, or cites a URL the turn never fetched |
 | + plan slot | each model call | a `plan` slot the model writes with `write_slot`: the sub-questions, and each fact with its URL. The slot goes before every model call |
-| + sub-agents | each tool call | `search` gives way to `research`, a `FanOutSource` that sends one task to three sub-agents at once, one for each source |
+| + sub-agents | each tool call | `search` gives way to `research`, a `FanOutSource` that sends one task to three sub-agents at once, one for each source. Each sub-agent asks for the lowest effort the provider sends, minimal on Gemini and low on Anthropic (#439) |
 | + critic | turn end | a second call to the model reads the cited pages, and refuses an answer they don't support |
 | + cost cap | each model call | a `TreeBudget` of 300,000 tokens per question, counted across the sub-agents too. In the calibration run on Haiku, the middle question took about 150,000 tokens and the costliest about 1,100,000, so the cap cuts off only the three longest |
 | + step budget | each model call | from three steps before the cap of 12, each model call says how many steps are left, and asks the model to answer with what it has |
@@ -79,52 +79,60 @@ cost column includes them.
 
 ## What each step changed
 
-Gemini 3.5 Flash-Lite, each case three times, with `make exercise
-LIVE=gemini-flash-lite REPEATS=3`, on 2026-11-29. The connection has no
-price, so the cost column is empty:
+Gemini 3.5 Flash-Lite at medium effort, each case three times, with `make
+exercise LIVE=gemini-flash-lite REPEATS=3 PAR=4`, on 2026-12-01:
 
 ```
-step              pass             change  usd/correct  sec/correct  reasoning/correct
-search + fetch    13.7/20 (13-14)          -            9.19         674
-+ citation check  12.7/20 (12-13)  ~-1.0   -            9.84         668
-+ plan slot       14.7/20 (14-15)  +2.0    -            9.57         486
-+ sub-agents      16.7/20 (16-17)  +2.0    -            34.82        17031
-+ critic          16.7/20 (15-18)  ~+0.0   -            35.59        19460
-+ cost cap        15.7/20 (15-16)  ~-1.0   -            38.52        19309
-+ step budget     16.0/20 (15-17)  ~+0.3   -            39.60        19213
+step              pass             change  usd/correct  sec/correct  tokens/correct  reasoning/correct
+search + fetch    14.3/20 (14-15)          $0.0070      8.09         17367           555
++ citation check  14.7/20 (14-15)  ~+0.3   $0.0066      7.40         16222           526
++ plan slot       14.3/20 (14-15)  ~-0.3   $0.0101      10.42        23532           848
++ sub-agents      16.7/20 (16-18)  +2.3    $0.0874      25.41        230727          645
++ critic          16.3/20 (14-18)  ~-0.3   $0.1005      27.84        252445          1002
++ cost cap        16.7/20 (16-17)  ~+0.3   $0.0946      28.60        249481          1001
++ step budget     17.0/20 (17-17)  ~+0.3   $0.0918      28.66        242910          1046
 ```
 
-The plan slot and the sub-agents each add two cases on every run. The
-sub-agents also send 25 times the reasoning tokens per correct answer,
-since three sub-agents think on each task. So most of what a Flash-Lite run
-costs is in the last four rows. The critic, the cost cap and the step
-budget each move the table by less than the spread.
+The sub-agents add about two cases on every run. Before #439 they ran at
+the connection's medium effort and sent 17,031 reasoning tokens per correct
+answer. At minimal effort they send 645, and the row passes the same 16.7.
+They still cost about 12 times the bare step per correct answer, because
+three sub-agents read pages on each task. The plan slot added two cases in
+the 2026-11-29 run and adds none in this one.
+
+The critic, the cost cap and the step budget each still move the table by
+less than the spread. The step budget passed 17 on all three runs, so it
+narrows the spread, but its mean is within the rows above it.
 
 Most of Flash-Lite's misses are turns that hit the 12-step cap. The case
-lines say so ("agent: max steps exceeded"), and the cap ended 18 of the 19
-failed turns on the bare step over the three runs. The sub-agents cut that
-to 9. The step budget aims at exactly these turns, and it ended 10 of its
-12. So Flash-Lite keeps searching after the note tells it to answer.
+lines say so ("agent: max steps exceeded"). The cap ended all 17 failed
+turns on the bare step over the three runs. The sub-agents cut that to 5
+of 10. The step budget aims at exactly these turns, and the cap still ended
+all 9 of its failed turns. So Flash-Lite keeps searching after the note
+tells it to answer.
 
-Claude Haiku 5.5, each case once, with `make exercise LIVE=haiku`:
+Claude Haiku 5.5, each case once, with `make exercise LIVE=haiku PAR=4`,
+on 2026-12-01:
 
 ```
-step              pass   change  usd/correct  sec/correct
-search + fetch    18/20          $0.0023      8.07
-+ citation check  18/20  ~+0     $0.0024      9.18
-+ plan slot       17/20  ~-1     $0.0037      14.27
-+ sub-agents      19/20  ~+2     $0.0145      26.59
-+ critic          19/20  ~+0     $0.0219      39.57
-+ cost cap        17/20  ~-2     $0.0225      44.05
+step              pass   change  usd/correct  sec/correct  tokens/correct
+search + fetch    18/20          $0.0021      6.18         17181
++ citation check  18/20  ~+0     $0.0022      6.47         18556
++ plan slot       18/20  ~+0     $0.0034      15.85        26083
++ sub-agents      18/20  ~+0     $0.0286      43.21        225326
++ critic          19/20  ~+1     $0.0258      45.33        202761
++ cost cap        18/20  ~-1     $0.0210      43.46        161279
++ step budget     17/20  ~-1     $0.0209      40.03        163610
 ```
 
 Haiku answers 18 of 20 with search and fetch alone. No step moves it by
-more than two cases, and one run can't tell a change that small from noise.
-Each step costs more: the sub-agents cost six times as much per correct
-answer as the bare step, and the critic half as much again. Most of
-Haiku's misses on the two hardest questions are turns that ran out of their
-12 steps while paging through pages. The cost cap ended two turns that
-would have answered.
+more than one case, and one run can't tell a change that small from noise.
+The sub-agents cost about 14 times the bare step per correct answer. They
+cost twice what they did in the run before #439. The effort ladder on the
+same day cost about as much at the connection's effort (see below), so low
+effort didn't cause the rise. The bare step's two misses are turns that ran out of their 12
+steps. The cost cap ended both of its failed turns, and all three of the step
+budget's, so on Haiku the cap cuts off turns that might have answered.
 
 [WALK.md](WALK.md) is one recorded walk on Haiku, with every case's line
 and what each step adds. It runs all seven steps and passed 18, 18, 19, 19,
@@ -167,9 +175,21 @@ out of steps too. All 11 of the first row's failed turns hit the 12-step
 cap, against 4 of the second row's 8.
 
 So on this eval, the sub-agents' narrow tasks don't need native thinking.
-The main ladder still runs them at the connection's effort. Moving it to
-minimal would change every later row, so it needs a full rerun of both
-tables.
+Since #439 the main ladder runs them at the lowest effort, and both tables
+above come from that ladder. We kept this ladder as the record of why.
+
+Claude Haiku 5.5, each case once, with `make exercise LADDER=effort
+LIVE=haiku PAR=4`, on 2026-12-01:
+
+```
+step               pass   change  usd/correct  sec/correct  tokens/correct
++ sub-agents       20/20          $0.0275      43.14        218176
+sub-agents at low  18/20  ~-2     $0.0238      40.68        189785
+```
+
+Anthropic has no minimal, so Haiku's sub-agents get low. That saves about
+14% per correct answer. The two lost cases are within what one run can
+tell apart from noise.
 
 On the stand-in model both rows pass 16, and
 `TestOnlyTheSubAgentsAskForMinimalEffort` checks which calls ask for which

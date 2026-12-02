@@ -156,7 +156,7 @@ func (r *rig) steps() []eval.Step {
 			return withPlan(cfg, r.st)
 		}},
 		{Name: subAgentsStep, Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-			return withSubAgents(cfg, r.c, r.st, nil)
+			return withSubAgents(cfg, r.c, r.st, lowEffortStages(cfg.Provider))
 		}},
 		{Name: "+ critic", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 			cfg.TurnEnd = append(slices.Clip(cfg.TurnEnd), critic(r.st.meter(cfg.Provider), r.c))

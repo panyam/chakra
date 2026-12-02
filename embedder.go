@@ -113,7 +113,8 @@ type embeddingResponse struct {
 
 // Embed implements Embedder. It sends all texts in one request. The API
 // echoes an index per embedding, and the indexes need not be in request
-// order. So Embed reorders the embeddings to match the input order.
+// order. So Embed reorders the embeddings to match the input order. It
+// retries the same failures the chat providers do (see sendWithRetry).
 func (e *OpenAIEmbedder) Embed(ctx context.Context, texts []string) ([]Embedding, error) {
 	ctx, span := e.tp.StartSpan(ctx, "agent.embed",
 		core.Attribute{Key: "agent.embed.count", Value: fmt.Sprint(len(texts))},
@@ -129,29 +130,22 @@ func (e *OpenAIEmbedder) Embed(ctx context.Context, texts []string) ([]Embedding
 		span.RecordError(err)
 		return nil, fmt.Errorf("agent: encode embedding request: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.cfg.BaseURL+"/embeddings", bytes.NewReader(body))
-	if err != nil {
-		span.RecordError(err)
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if e.cfg.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+e.cfg.APIKey)
-	}
-
-	resp, err := e.http.Do(req)
+	resp, err := sendWithRetry(ctx, e.http, func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.cfg.BaseURL+"/embeddings", bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if e.cfg.APIKey != "" {
+			req.Header.Set("Authorization", "Bearer "+e.cfg.APIKey)
+		}
+		return req, nil
+	})
 	if err != nil {
 		span.RecordError(err)
 		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg := new(bytes.Buffer)
-		_, _ = msg.ReadFrom(resp.Body)
-		err := &ProviderError{StatusCode: resp.StatusCode, Body: msg.String()}
-		span.RecordError(err)
-		return nil, err
-	}
 
 	var out embeddingResponse
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {

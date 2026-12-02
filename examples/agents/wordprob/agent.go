@@ -10,9 +10,13 @@ import (
 // Agent is wordprob as the exercise, the walk and the calibration run it.
 func Agent() common.Agent {
 	return common.Agent{
-		Name:         "wordprob",
-		Ladder:       common.Static(Ladder),
-		Ladders:      map[string]func(context.Context) (eval.Ladder, func(), error){"math": common.Static(MathLadder)},
+		Name:   "wordprob",
+		Ladder: common.Static(Ladder),
+		Ladders: map[string]func(context.Context) (eval.Ladder, func(), error){
+			"math":           common.Static(MathLadder),
+			"decompose":      common.Static(DecomposeLadder),
+			"math-decompose": common.Static(MathDecomposeLadder),
+		},
 		Instructions: Instructions,
 		Scripted:     Scripted,
 		About: []string{
@@ -23,6 +27,8 @@ func Agent() common.Agent {
 			"bare":               "The model gives the answer line alone, with no working and no tools.",
 			"+ chain of thought": "The model works the problem step by step, then ends with \"Answer: <number>\".",
 			"+ checked steps":    "Under the vote, the model gets a calc tool for arithmetic, and the prompt asks it to compute every number with the tool. Each number the tool returns is a step that code checked.",
+			"chain of thought":   "The model works the problem step by step, then ends with \"Answer: <number>\".",
+			"+ decompose":        "One call lists up to five smaller questions. Then the model answers them in order, in one conversation, and solves the problem last.",
 			"+ vote":             "Each problem runs five times, through agent.Consensus, with a seed per draw. The number most draws give wins.",
 			"+ beam search":      "agent.Search builds the solution a line at a time. The model proposes three next lines, code checks their arithmetic, the model judges each one, and the two best partial solutions go on to the next level.",
 			"+ best-first":       "The same search, but it always extends the best-scoring partial solution, at any depth, and takes an answer only when no open line scores higher.",
