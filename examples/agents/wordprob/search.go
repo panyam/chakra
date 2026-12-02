@@ -31,6 +31,99 @@ const (
 	maxNodes = 30
 )
 
+// searchKit holds a search's three runners and adds up every call's
+// usage, so tokens per correct answer counts the whole search. The
+// expander writes the next line, the judge says whether a line is right,
+// and the finisher completes a partial solution with the chain-of-thought
+// prompt.
+type searchKit struct {
+	expander, judge, finisher *agent.Runner
+	problem                   string
+	seeded                    bool
+
+	mu    sync.Mutex
+	spent agent.Usage
+	last  *agent.TurnResult
+}
+
+func newSearchKit(cfg agent.RunnerConfig, s eval.Scenario) (*searchKit, error) {
+	cfg.Tools = nil
+	expandCfg, judgeCfg := cfg, cfg
+	expandCfg.Instructions, judgeCfg.Instructions = stepInstructions, judgeInstructions
+	expandCfg.MaxSteps, judgeCfg.MaxSteps = 1, 1
+	finishCfg := expandCfg
+	finishCfg.Instructions = cotInstructions
+	k := &searchKit{problem: s.Turns[0], seeded: agent.CapabilitiesOf(cfg.Provider).Seed}
+	var err error
+	if k.finisher, err = agent.NewRunner(finishCfg); err != nil {
+		return nil, err
+	}
+	if k.expander, err = agent.NewRunner(expandCfg); err != nil {
+		return nil, err
+	}
+	if k.judge, err = agent.NewRunner(judgeCfg); err != nil {
+		return nil, err
+	}
+	return k, nil
+}
+
+func (k *searchKit) call(ctx context.Context, r *agent.Runner, prompt string, seed int, maxTokens int) (string, error) {
+	gen := agent.GenerationParams{MaxTokens: maxTokens}
+	if k.seeded {
+		gen.Seed = &seed
+	}
+	res, err := r.RunTurn(ctx, agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: prompt}}, Generation: gen})
+	if res != nil {
+		k.mu.Lock()
+		k.spent = k.spent.Add(res.Usage)
+		k.last = res
+		k.mu.Unlock()
+	}
+	if err != nil {
+		return "", err
+	}
+	return res.Text, nil
+}
+
+// expand proposes branch next lines from the partial solution n.
+func (k *searchKit) expand(ctx context.Context, n agent.SearchNode[string], seed int) ([]string, error) {
+	var out []string
+	for i := range branch {
+		text, err := k.call(ctx, k.expander, stepsPrompt(k.problem, n.State), seed*branch+i, 200)
+		if err != nil {
+			return out, err
+		}
+		if line := firstLine(text); line != "" {
+			out = append(out, n.State+line+"\n")
+		}
+	}
+	return out, nil
+}
+
+// finish completes a partial solution in one call.
+func (k *searchKit) finish(ctx context.Context, steps string, seed int) (string, error) {
+	if steps == "" {
+		steps = "(none yet)\n"
+	}
+	return k.call(ctx, k.finisher, k.problem+"\n\nSteps so far:\n"+steps+"\nFinish the solution.", seed, 1024)
+}
+
+// result is the case's result for the solution text, with every call's
+// usage. err, when set, is a failed last call.
+func (k *searchKit) result(s eval.Scenario, text string, why string, err error) []eval.Result {
+	result := eval.Result{Case: eval.Case{Name: s.Name + "#1", Input: k.problem}}
+	if k.last == nil {
+		result.Err = fmt.Errorf("wordprob: the search made no model call: %s", why)
+		return []eval.Result{result}
+	}
+	result.Err = err
+	t := *k.last
+	t.Text = strings.TrimSpace(text)
+	t.Usage, t.UsageByModel = k.spent, map[string]agent.Usage{"": k.spent}
+	result.Turn = &t
+	return []eval.Result{result}
+}
+
 // searchStep runs each problem through agent.Search. The model proposes
 // the next line of working (expand). Code checks any arithmetic in the line
 // with evaluate and throws out a line that gets it wrong. The model then
@@ -39,53 +132,13 @@ const (
 // line merges with another that computed the same numbers in the same
 // order, and an "Answer:" line ends a branch.
 //
-// The case's usage is every call's, so tokens per correct answer counts
-// the whole search. The answer is the goal's. With no goal, the best
-// partial solution is finished with the chain-of-thought prompt in one more
-// call.
+// The answer is the goal's. With no goal, the best partial solution is
+// finished with the chain-of-thought prompt in one more call.
 func searchStep(policy agent.SearchPolicy) eval.Driver {
 	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
-		cfg.Tools = nil
-		expandCfg, judgeCfg := cfg, cfg
-		expandCfg.Instructions, judgeCfg.Instructions = stepInstructions, judgeInstructions
-		expandCfg.MaxSteps, judgeCfg.MaxSteps = 1, 1
-		finishCfg := expandCfg
-		finishCfg.Instructions = cotInstructions
-		finisher, err := agent.NewRunner(finishCfg)
+		k, err := newSearchKit(cfg, s)
 		if err != nil {
 			return nil, err
-		}
-		expander, err := agent.NewRunner(expandCfg)
-		if err != nil {
-			return nil, err
-		}
-		judge, err := agent.NewRunner(judgeCfg)
-		if err != nil {
-			return nil, err
-		}
-		seeded := agent.CapabilitiesOf(cfg.Provider).Seed
-		problem := s.Turns[0]
-		var (
-			mu    sync.Mutex
-			spent agent.Usage
-			last  *agent.TurnResult
-		)
-		call := func(ctx context.Context, r *agent.Runner, prompt string, seed int, maxTokens int) (string, error) {
-			gen := agent.GenerationParams{MaxTokens: maxTokens}
-			if seeded {
-				gen.Seed = &seed
-			}
-			res, err := r.RunTurn(ctx, agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: prompt}}, Generation: gen})
-			if res != nil {
-				mu.Lock()
-				spent = spent.Add(res.Usage)
-				last = res
-				mu.Unlock()
-			}
-			if err != nil {
-				return "", err
-			}
-			return res.Text, nil
 		}
 		search := agent.Search[string]{
 			Policy:   policy,
@@ -94,25 +147,13 @@ func searchStep(policy agent.SearchPolicy) eval.Driver {
 			MaxNodes: maxNodes,
 			SeedBase: eval.RunOf(ctx) * 1000,
 			Key:      workingKey,
-			Expand: func(ctx context.Context, n agent.SearchNode[string], seed int) ([]string, error) {
-				var out []string
-				for i := range branch {
-					text, err := call(ctx, expander, stepsPrompt(problem, n.State), seed*branch+i, 200)
-					if err != nil {
-						return out, err
-					}
-					if line := firstLine(text); line != "" {
-						out = append(out, n.State+line+"\n")
-					}
-				}
-				return out, nil
-			},
+			Expand:   k.expand,
 			Verify: func(ctx context.Context, parent agent.SearchNode[string], child string) (agent.Verdict, error) {
 				line := lastLine(child)
 				if !arithmeticHolds(line) {
 					return agent.Verdict{Prune: true}, nil
 				}
-				reply, err := call(ctx, judge, judgePrompt(problem, child), stateSeed(child), 4)
+				reply, err := k.call(ctx, k.judge, judgePrompt(k.problem, child), stateSeed(child), 4)
 				if err != nil {
 					return agent.Verdict{}, err
 				}
@@ -129,31 +170,152 @@ func searchStep(policy agent.SearchPolicy) eval.Driver {
 		if err != nil {
 			return nil, err
 		}
-		result := eval.Result{Case: eval.Case{Name: s.Name + "#1", Input: problem}}
-		pick := res.Goal
-		if pick == nil {
-			pick = res.Best
+		if res.Goal != nil {
+			return k.result(s, res.Goal.State, res.FirstErr, nil), nil
 		}
-		if last == nil {
-			result.Err = fmt.Errorf("wordprob: the search made no model call: %s", res.FirstErr)
-			return []eval.Result{result}, nil
-		}
-		text := pick.State
-		if res.Goal == nil {
-			// No branch reached a checked answer within the budget, so the
-			// best partial solution is finished in one call.
-			more, err := call(ctx, finisher, problem+"\n\nSteps so far:\n"+pick.State+"\nFinish the solution.", stateSeed(pick.State), 1024)
-			if err != nil {
-				result.Err = err
-			}
-			text += more
-		}
-		t := *last
-		t.Text = strings.TrimSpace(text)
-		t.Usage, t.UsageByModel = spent, map[string]agent.Usage{"": spent}
-		result.Turn = &t
-		return []eval.Result{result}, nil
+		// No branch reached a checked answer within the budget, so the
+		// best partial solution is finished in one call.
+		more, err := k.finish(ctx, res.Best.State, stateSeed(res.Best.State))
+		return k.result(s, res.Best.State+more, res.FirstErr, err), nil
 	}
+}
+
+// mctsRollouts is how many rollouts MCTS plays per problem. Each round
+// also expands a node with branch calls, so 8 rounds spend about what beam
+// search does.
+const mctsRollouts = 8
+
+// mctsStep runs each problem through agent.Search with SearchMCTS. Expand
+// is beam search's, and verify checks only the arithmetic, so no judge
+// call is made. A rollout finishes the partial solution with the
+// chain-of-thought prompt, and an answer line is its own rollout. A
+// rollout's value is 1 when all its arithmetic holds and its answer leads
+// the rollouts' tally so far, ½ when only the arithmetic holds, and 0
+// otherwise. So branches whose rollouts agree get visited more, as a vote
+// would favor them. The answer leads the tally of rollouts weighted by
+// value.
+func mctsStep() eval.Driver {
+	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
+		k, err := newSearchKit(cfg, s)
+		if err != nil {
+			return nil, err
+		}
+		var tally answerTally
+		search := agent.Search[string]{
+			Policy:      agent.SearchMCTS,
+			MaxDepth:    maxLines,
+			MaxRollouts: mctsRollouts,
+			SeedBase:    eval.RunOf(ctx) * 1000,
+			Key:         workingKey,
+			Expand:      k.expand,
+			Verify: func(_ context.Context, _ agent.SearchNode[string], child string) (agent.Verdict, error) {
+				line := lastLine(child)
+				_, done := finalAnswer(line)
+				return agent.Verdict{Prune: !arithmeticHolds(line), Done: done}, nil
+			},
+			Rollout: func(ctx context.Context, n agent.SearchNode[string], seed int) (string, float64, error) {
+				text := n.State
+				if !n.Done {
+					more, err := k.finish(ctx, n.State, seed)
+					if err != nil {
+						return "", 0, err
+					}
+					text += more
+				}
+				return text, tally.value(text), nil
+			},
+		}
+		res, err := search.Run(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		text, ok := pickRollout(res.Rollouts)
+		if !ok {
+			return k.result(s, "", res.FirstErr, fmt.Errorf("wordprob: no rollout finished: %s", res.FirstErr)), nil
+		}
+		return k.result(s, text, res.FirstErr, nil), nil
+	}
+}
+
+// answerTally counts the rollouts' answers in the order first reached.
+type answerTally struct {
+	order  []float64
+	counts map[float64]int
+}
+
+// value adds text's answer to the tally and scores text: 1 when every
+// equation in it holds and its answer leads the tally, ½ when only the
+// equations hold, 0 when they don't or it has no answer. The earlier
+// answer leads a tie.
+func (t *answerTally) value(text string) float64 {
+	ans, ok := answerOf(text)
+	if !ok {
+		return 0
+	}
+	if t.counts == nil {
+		t.counts = map[float64]int{}
+	}
+	if t.counts[ans] == 0 {
+		t.order = append(t.order, ans)
+	}
+	t.counts[ans]++
+	for _, line := range strings.Split(text, "\n") {
+		if !arithmeticHolds(line) {
+			return 0
+		}
+	}
+	lead := t.order[0]
+	for _, a := range t.order {
+		if t.counts[a] > t.counts[lead] {
+			lead = a
+		}
+	}
+	if ans == lead {
+		return 1
+	}
+	return 0.5
+}
+
+// pickRollout returns the text of the best rollout for the answer with the
+// most rollout value, the earliest-reached answer on ties. With every
+// value 0, each rollout counts 1. ok is false when no rollout has an
+// answer.
+func pickRollout(rs []agent.SearchRollout[string]) (string, bool) {
+	weight := func(r agent.SearchRollout[string]) float64 { return r.Value }
+	total := 0.0
+	for _, r := range rs {
+		total += r.Value
+	}
+	if total == 0 {
+		weight = func(agent.SearchRollout[string]) float64 { return 1 }
+	}
+	var order []float64
+	sum := map[float64]float64{}
+	best := map[float64]int{}
+	for i, r := range rs {
+		ans, ok := answerOf(r.State)
+		if !ok {
+			continue
+		}
+		if _, seen := sum[ans]; !seen {
+			order = append(order, ans)
+			best[ans] = i
+		}
+		sum[ans] += weight(r)
+		if r.Value > rs[best[ans]].Value {
+			best[ans] = i
+		}
+	}
+	if len(order) == 0 {
+		return "", false
+	}
+	lead := order[0]
+	for _, a := range order {
+		if sum[a] > sum[lead] {
+			lead = a
+		}
+	}
+	return rs[best[lead]].State, true
 }
 
 func stepsPrompt(problem, steps string) string {

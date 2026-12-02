@@ -73,7 +73,7 @@ func TestEachStepFixesAHabit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []int{25, 40, 45, 50, 50, 50}
+	want := []int{25, 40, 45, 50, 50, 50, 50}
 	if len(r.Steps) != len(want) {
 		t.Fatalf("%d steps, want %d", len(r.Steps), len(want))
 	}

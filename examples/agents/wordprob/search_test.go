@@ -46,20 +46,61 @@ func TestWorkingKeyMergesTheSameNumbersInOrder(t *testing.T) {
 
 // On a problem ending in 6 the stand-in slips on its first line in one
 // draw of three, and on one ending in 1 its answer line misreads. The
-// arithmetic check prunes the slip and the judge rejects the misread, so
-// both searches answer right.
+// arithmetic check prunes the slip. The judge rejects the misread in beam
+// and best-first, and MCTS's rollouts outvote it.
 func TestTheSearchesCatchTheSlipAndTheMisread(t *testing.T) {
 	ps, _ := problems()
-	for _, policy := range []agent.SearchPolicy{agent.SearchBeam, agent.SearchBestFirst} {
+	for name, step := range map[string]eval.Driver{
+		"beam":       searchStep(agent.SearchBeam),
+		"best-first": searchStep(agent.SearchBestFirst),
+		"mcts":       mctsStep(),
+	} {
 		for _, p := range []problem{ps[6], ps[11]} {
-			rs, err := searchStep(policy)(context.Background(), agent.RunnerConfig{Provider: Scripted()}, eval.Scenario{Name: "q", Turns: []string{p.Question}})
+			rs, err := step(context.Background(), agent.RunnerConfig{Provider: Scripted()}, eval.Scenario{Name: "q", Turns: []string{p.Question}})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got, _ := answerOf(rs[0].Turn.Text); rs[0].Turn == nil || strconvF(got) != p.Answer {
-				t.Errorf("policy %d, problem %d: answered %q, want %s", policy, p.ID, rs[0].Turn.Text, p.Answer)
+				t.Errorf("%s, problem %d: answered %q, want %s", name, p.ID, rs[0].Turn.Text, p.Answer)
 			}
 		}
+	}
+}
+
+func TestARolloutIsWorthMoreWhenItsArithmeticHoldsAndItAgrees(t *testing.T) {
+	var tally answerTally
+	for _, c := range []struct {
+		text string
+		want float64
+	}{
+		{"2 + 3 = 5\nAnswer: 5", 1},     // the first answer leads
+		{"2 + 4 = 6\nAnswer: 6", 0.5},   // ties with 5, and 5 came first
+		{"2 + 4 = 6\nAnswer: 6", 1},     // 6 now leads
+		{"2 + 3 = 6\nAnswer: 6", 0},     // wrong arithmetic
+		{"I think it's about five.", 0}, // no answer
+	} {
+		if got := tally.value(c.text); got != c.want {
+			t.Errorf("value(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+}
+
+func TestPickRolloutTakesTheAnswerWithTheMostValue(t *testing.T) {
+	r := func(text string, v float64) agent.SearchRollout[string] {
+		return agent.SearchRollout[string]{State: text, Value: v}
+	}
+	// 6 has three rollouts, but 5's two are worth more.
+	got, ok := pickRollout([]agent.SearchRollout[string]{r("Answer: 6", 0.5), r("x\nAnswer: 5", 0.5), r("Answer: 6", 0.5), r("y\nAnswer: 5", 1), r("Answer: 6", 0)})
+	if !ok || got != "y\nAnswer: 5" {
+		t.Errorf("picked %q, want the best rollout for 5", got)
+	}
+	// With every value 0, each rollout counts once.
+	got, _ = pickRollout([]agent.SearchRollout[string]{r("Answer: 5", 0), r("Answer: 6", 0), r("Answer: 6", 0)})
+	if got != "Answer: 6" {
+		t.Errorf("picked %q, want 6 by count", got)
+	}
+	if _, ok := pickRollout([]agent.SearchRollout[string]{r("no answer", 0)}); ok {
+		t.Error("no answer should pick nothing")
 	}
 }
 
