@@ -107,9 +107,10 @@ codes, no second date format, no typed variants and no second Kings Cross.
 Haiku passed 16 or 17 of 17 on every step. So the data got dirtier, and the
 sample-rows step grew the value shapes.
 
-Gemini 3.5 Flash-Lite is the model this ladder is read on, as research's
-is. Each case ran once, with `make exercise LIVE=gemini-flash-lite
-FRONTIER=sonnet`:
+This is an earlier run, from before the model rules in [../README.md](../README.md#which-models-the-tables-run-on) (#454). Flash-Lite costs more per correct answer than Haiku and passes fewer cases, so its tables aren't rerun.
+
+Gemini 3.5 Flash-Lite, each case once, with `make exercise
+LIVE=gemini-flash-lite FRONTIER=sonnet`:
 
 ```
 step                 pass   change  usd/correct  sec/correct
@@ -184,8 +185,9 @@ passes when its final query returns the gold query's rows, and a question
 whose answer is one value is graded on the report too.
 
 The data isn't committed. `make fetch-bird` downloads the questions from
-Hugging Face at a pinned revision. It reads `california_schools` out of
-BIRD's 800 MB zip with range requests, about 3 MB, and checks each file
+Hugging Face at a pinned revision. It reads `california_schools` and
+`thrombosis_prediction`, the hard slice's database, out of BIRD's 800 MB
+zip with range requests, a few MB, and checks each file
 against a pinned SHA-256. The files go in `~/.cache/chakra/bird` on Linux,
 the user cache directory elsewhere, or `$BIRD_DIR`. CI caches them.
 
@@ -233,10 +235,81 @@ On the scripted model the BIRD ladder climbs 0, 5, 16, 18, 19, 20.
 `scripted.go` makes each question's habits from its gold query, since
 nobody wrote them by hand.
 
+## The hard BIRD slice
+
+Haiku passes 18 of 20 on the bird ladder's bare step, so no step there can
+show what it adds. The hard slice (#455) takes the questions Haiku gets
+wrong. BIRD labels almost every mini-dev question "challenging", so the
+label doesn't help. The first 20 usable questions of both `financial` and
+`thrombosis_prediction` gave Haiku 0.82 pass@1, about as on
+`california_schools`.
+
+So we ran Haiku's bare step three times on all 85 usable questions of
+`thrombosis_prediction`, a hospital's patients, their examinations and
+their lab results. It passed 0.84 of them. We read why it missed each of
+the 24 it missed at least once. 17 misses were the model's: a wrong
+number, the wrong patient, ten rows where the question asks for one, or
+columns the question didn't ask for. The slice is those 17. We left out 7
+whose misses came from the case: right numbers in another shape or with
+other labels, an age cutoff the question lets you read two ways, a
+rounding difference, a date format, and a gold query that timed out.
+
+A question chosen because Haiku missed it once looks harder on the runs
+that chose it than it is. So the table below comes from new runs.
+
+Haiku 5.5 with Sonnet 5.5 as the frontier model, each case three times,
+with `make exercise LADDER=bird-hard MODELS=haiku,sonnet REPEATS=3`, on
+2026-12-02:
+
+```
+step                 pass           change  usd/correct  sec/correct  tokens/correct
+run_sql              9.0/17 (8-10)          $0.0044      19.31        30194
++ schema             7.0/17 (6-8)   ~-2.0   $0.0058      25.05        38803
++ sample rows        6.0/17 (6-6)   ~-1.0   $0.0078      24.20        58760
++ run check          5.0/17 (4-6)   ~-1.0   $0.0111      32.50        85109
++ vote               7.3/17 (7-8)   +2.3    $0.0224      66.07        172411
++ frontier on split  7.0/17 (6-8)   ~-0.3   $0.0290      71.86        188420
+```
+
+On these questions the steps cost Haiku cases. The bare step passes about
+half. The schema, the sample rows and the run check each lose about one
+more, and the run check's row passes 5. The vote wins two back, and
+escalating to Sonnet adds nothing. Each correct answer costs six times as
+much at the last step as at the first.
+
+The runs we read lose cases in two ways.
+
+- **The context changes the reading.** One question asks how often lactate
+  dehydrogenase stays normal for inpatients and outpatients. The gold
+  query counts lab tests. The bare step counted tests too, and passed all
+  three runs. After the sample rows, Haiku counted patients on every run,
+  258 inpatients where the gold has 4,881. The question allows both
+  readings, so part of this loss is Haiku picking the reading the gold
+  didn't.
+- **The extra context leads it off.** On the question of the youngest age
+  at a high anti-RNP reading, the bare step answered 18 on every run. From
+  the schema step on, its query returned no rows or NULL, and once it ran
+  out of its 12 steps. On a percentage of SLE diagnoses, the bare step
+  passed two of three runs, and the run check's runs gave 50, 50 and
+  37.5, against 57.14.
+
+Three questions get the same wrong answer on most runs of every step,
+such as 72.73% for 75% female. No step here changes how Haiku reads
+those three.
+
+So on Haiku, analyst's steps change little on the first slice and cost
+cases on this one. A step that only adds context gives Haiku more to
+misread.
+
+On the scripted model the hard ladder climbs 0, 12, 12, 14, 16, 17, and
+`TestBirdHardStepsFixTheStandInsHabits` checks it. Its gold queries name
+no places in quotes, so the stand-in's sample-rows habit doesn't fire.
+
 ## Run it
 
 ```
 make exercise                                   # the scripted model
 make exercise MODELS=haiku,sonnet CASES=1
+make exercise LADDER=bird-hard MODELS=haiku,sonnet REPEATS=3   # the hard BIRD slice, after make fetch-bird
 make tui MODELS=haiku,sonnet                    # step through it
 ```

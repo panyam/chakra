@@ -79,6 +79,8 @@ cost column includes them.
 
 ## What each step changed
 
+This is an earlier run, from before the model rules in [../README.md](../README.md#which-models-the-tables-run-on) (#454). Flash-Lite costs more per correct answer than Haiku and passes fewer cases, so its tables aren't rerun.
+
 Gemini 3.5 Flash-Lite at medium effort, each case three times, with `make
 exercise LIVE=gemini-flash-lite REPEATS=3 PAR=4`, on 2026-12-01:
 
