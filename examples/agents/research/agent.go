@@ -12,7 +12,7 @@ func Agent() common.Agent {
 	return common.Agent{
 		Name:         "research",
 		Ladder:       Ladder,
-		Ladders:      map[string]func(context.Context) (eval.Ladder, func(), error){"effort": EffortLadder},
+		Ladders:      map[string]func(context.Context) (eval.Ladder, func(), error){"effort": EffortLadder, "hard": HardLadder},
 		Instructions: Instructions,
 		Scripted:     Scripted,
 		MaxSteps:     12,

@@ -109,6 +109,17 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 	return eval.Ladder{Name: "research", Steps: r.steps(), Cases: r.cases}, func() {}, nil
 }
 
+// HardLadder returns research's steps over its hard questions (#455).
+// Haiku passes 18 of 20 of the main questions on the bare step, so no step
+// can show what it adds there. The hard ones are those Haiku missed.
+func HardLadder(context.Context) (eval.Ladder, func(), error) {
+	r, err := newRigOver(hardQuestions)
+	if err != nil {
+		return eval.Ladder{}, nil, err
+	}
+	return eval.Ladder{Name: "research hard", Steps: r.steps(), Cases: r.cases}, func() {}, nil
+}
+
 // rig is what research's ladders share: the corpus, the current case's
 // state, the search and fetch tools, and the cases.
 type rig struct {
@@ -118,14 +129,17 @@ type rig struct {
 	cases []eval.SuiteCase
 }
 
-func newRig() (*rig, error) {
+func newRig() (*rig, error) { return newRigOver(questions) }
+
+// newRigOver builds a rig whose cases are qs.
+func newRigOver(qs []question) (*rig, error) {
 	c, err := loadCorpus()
 	if err != nil {
 		return nil, err
 	}
 	st := &state{}
 	var cs []eval.SuiteCase
-	for _, q := range questions {
+	for _, q := range qs {
 		cs = append(cs, eval.SuiteCase{
 			Scenario: eval.Scenario{Name: q.text, Turns: []string{q.text}},
 			Setup:    func(context.Context) (eval.Setup, error) { return eval.Setup{Spent: st.spent}, st.reset() },

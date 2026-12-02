@@ -148,6 +148,72 @@ of its own to fix, and `TestTheStepBudgetStepAddsTheNote` checks it adds
 the note. `TestEachStepFixesAHabit` checks it, and `scripted.go`
 lists the habits.
 
+## The hard questions
+
+Haiku passes 18 of 20 of the main questions on the bare step. So no step
+can show what it adds there. The hard ladder (#455) runs the same seven
+steps over 20 questions Haiku misses. They sit in `hardQuestions` in
+`questions.go`, and `make exercise LADDER=hard` runs them.
+
+We picked them by failure. Two drafts, 87 questions in all, went to Haiku's
+bare step three times. The first draft had multi-hop chains, sums over
+three pages, ages from two dates and archive conflicts, and Haiku passed
+0.89 of it. The second draft aimed at facts that are hard to find, and
+Haiku missed 29 of its 44 questions at least once. Three kinds of fact
+trip it:
+
+- **Buried.** "How high is the Hill of Sandwick, in metres?" The hill has
+  no page. West Burra's page gives its height, 65 metres. A search for the
+  hill ranks Yell first, because Yell's page mentions West Sandwick, and
+  West Burra isn't in the top five.
+- **Under another name.** "Which house served as headquarters for the
+  Shetland Bus base in the town that Hanseatic merchants called
+  Schaldewage?" Only Scalloway's page has the old name. It says the town
+  held the Shetland Bus headquarters, but it doesn't name the house. The
+  Shetland bus page names Dinapore House, and two other headquarters too.
+- **Behind a search trap.** "In what year was the lighthouse on South Rona
+  built?" A search ranks North Rona first. Its light dates from 1984. The
+  answer is 1857, in David Stevenson's list of lighthouses.
+
+When Haiku misses one, it mostly says it couldn't find the fact. It rarely
+guesses. The set holds 14 questions it missed in some probe runs and 6 it
+missed in every run. Two misses were the grader's fault, so we left them
+out. One answer was right with a wrong citation, and one needed two names.
+The table below comes from new runs, so the selection doesn't inflate it.
+
+Claude Haiku 5.5, each case three times, with `make exercise LADDER=hard
+LIVE=haiku REPEATS=3 PAR=4`, on 2026-12-02:
+
+```
+step              pass           change  usd/correct  sec/correct  tokens/correct
+search + fetch    5.7/20 (4-7)           $0.0227      41.33        202553
++ citation check  5.3/20 (2-7)   ~-0.3   $0.0250      45.26        223925
++ plan slot       3.3/20 (1-5)   ~-2.0   $0.0504      178.51       411741
++ sub-agents      8.7/20 (7-10)  +5.3    $0.0898      130.03       725431
++ critic          8.3/20 (7-9)   ~-0.3   $0.1208      179.16       973095
++ cost cap        7.7/20 (5-10)  ~-0.7   $0.0750      127.84       602047
++ step budget     5.0/20 (4-6)   ~-2.7   $0.1257      201.42       1012483
+```
+
+The bare step passes about 6 of 20, under the half we aimed for. The
+12-step cap ended 32 of its 43 failed turns. Haiku keeps searching for the
+buried fact and runs out of steps before it gives up.
+
+The sub-agents add about 5 cases on every run, the only step that clears
+the spread. Three sub-agents search the three sources at once, so a turn
+reads more pages within its 12 steps. They cost about 4 times the bare
+step per correct answer. The cap ended only 8 of their 34 failed turns.
+
+The plan slot costs about 2 cases. Writing the slot takes steps, and the
+cap ended 38 of its 50 failed turns. The cost cap's 300,000 tokens are
+too few here, since the sub-agents' row spends about 725,000 tokens per
+correct answer. It ended 34 of the cost cap's 37 failed turns, and 38 of
+the step budget's 45. So on hard questions the cap cuts off turns that
+were still finding things.
+
+On the stand-in model the hard ladder climbs 11, 14, 16, 20, 20, 20, 20.
+`TestTheHardQuestionsClimb` checks it.
+
 ## Do the sub-agents need to think?
 
 Each sub-agent gets a narrow task, such as finding one fact in one source.

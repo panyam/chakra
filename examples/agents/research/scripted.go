@@ -124,9 +124,11 @@ func refusal(text string) bool {
 
 // find is the question a task names.
 func find(text string) *question {
-	for i := range questions {
-		if strings.Contains(text, questions[i].text) {
-			return &questions[i]
+	for _, qs := range [][]question{questions, hardQuestions} {
+		for i := range qs {
+			if strings.Contains(text, qs[i].text) {
+				return &qs[i]
+			}
 		}
 	}
 	return nil
