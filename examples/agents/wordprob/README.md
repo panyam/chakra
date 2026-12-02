@@ -3,9 +3,10 @@
 50 grade-school word problems from GSM8K, each with one numeric answer that
 code checks exactly. It's the first task of the thinking mission (#395). Its
 ladder starts from the bare model and adds one primitive per step. It adds
-chain of thought, then a vote, then a calculator tool under the vote, then
-three searches over lines of working. Other ladders try a primitive against
-chain of thought on its own, such as least-to-most below.
+chain of thought, then a vote, then the same vote with each draft's
+arithmetic checked, then a calculator tool under the vote, then three
+searches over lines of working. Other ladders try a primitive against chain
+of thought on its own, such as least-to-most below.
 
 Before anything gets built on a task, the mission measures whether search can
 help on it at all (#385). A model asked the same question 16 times, with
@@ -153,6 +154,32 @@ The calc tool only runs arithmetic. It takes numbers, `+ - * /`, unary minus
 and parentheses, and refuses anything else, so each result it returns is a
 step that code checked.
 
+## A vote that checks its drafts
+
+`+ checked vote` draws the same five drafts as `+ vote`, with the same
+seeds (#453). Code checks every equation in each draft with calc's
+evaluator. A draft whose arithmetic fails doesn't count, and the number the
+most checked drafts give wins. When no draft passes, the plain vote decides.
+It costs no extra model call.
+
+On 1.7B, three times, on one 4-slot server, on 2026-12-02. A run that
+counted a failed draft as half a vote scored the same:
+
+```
+$ make calibrate K=3 PAR=4 STEP='+ checked vote' LIVE=qwen3-1.7b
+step            pass@1  pass@3  always  sometimes  never  tokens/run  out/run  sec/run
++ vote          0.81    0.86    37      6          7      1404        817      9.0
++ checked vote  0.81    0.86    37      6          7      1434        842      8.7
+```
+
+It ties the vote on every problem. The check has almost nothing to throw
+out. Of the vote's 29 wrong answers in #388's run, 17 hold equations the
+check can evaluate, and all but one of those hold up. The other 12 write
+their working in prose or LaTeX, which the check skips. So 1.7B's wrong
+drafts mostly have the right arithmetic for the wrong setup, as #445 found
+under the calc tool. A check that would help has to read the setup, and
+arithmetic can't.
+
 ## Search against the vote
 
 The last three steps run `agent.Search` (#388, #392). The model writes the
@@ -227,8 +254,9 @@ its 8 rollouts and the expansions above them.
 
 So on GSM8K, searching over 1.7B's own lines doesn't beat a plain vote.
 The checkable part, arithmetic, is not where 1.7B goes wrong. The next
-thing to try keeps what the vote and MCTS do well: draw whole
-chain-of-thought solutions, check them, and count agreeing answers (#20).
+thing to try kept what the vote and MCTS do well: draw whole
+chain-of-thought solutions, check them, and count agreeing answers. That's
+the checked vote above, and it ties the plain vote.
 
 ## Breaking the problem down
 
