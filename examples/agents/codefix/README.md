@@ -123,6 +123,8 @@ branch lost most of its cases that way, to HTTP 429 from the provider.
 To make Haiku miss a task, the module would have to be too big to read in
 full. That needs another eval, so the ladder doesn't try.
 
+This is an earlier run, from before the model rules in [../README.md](../README.md#which-models-the-tables-run-on) (#454). Flash-Lite costs more per correct answer than Haiku and passes fewer cases, so its tables aren't rerun.
+
 Gemini 3.5 Flash-Lite, each case once, with `make exercise
 LIVE=gemini-flash-lite`, on 2026-11-30:
 

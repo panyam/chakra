@@ -112,6 +112,8 @@ and LongMemEval's answer is Target. Haiku passed it only on the summaries
 step. On the others it said the user never named the store, which is
 true.
 
+This is an earlier run, from before the model rules in [../README.md](../README.md#which-models-the-tables-run-on) (#454). Flash-Lite costs more per correct answer than Haiku and passes fewer cases, so its tables aren't rerun.
+
 Gemini 3.5 Flash-Lite, each case once, with `make exercise
 LIVE=gemini-flash-lite`. The connection has no price, so the cost column is
 empty:

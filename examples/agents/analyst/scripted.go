@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/panyam/chakra"
@@ -143,10 +144,12 @@ func find(text string) *question {
 			return &questions[i]
 		}
 	}
-	bird, _ := birdQuestions()
-	for i := range bird {
-		if strings.Contains(text, bird[i].text) {
-			return &bird[i]
+	for _, b := range birdSets {
+		qs, _ := b.questions()
+		for i := range qs {
+			if strings.Contains(text, qs[i].text) {
+				return &qs[i]
+			}
 		}
 	}
 	return nil
@@ -209,21 +212,16 @@ func reportOf(result string) string {
 	return "The answer is " + strings.Split(lines[1], " | ")[0] + "."
 }
 
-// birdTables are the stand-in's guesses at BIRD's table names before it
-// sees the schema. It guesses schools right.
-var birdTables = map[string]string{"frpm": "free_meals", "satscores": "sat_scores"}
-
 var (
-	birdTableRE = regexp.MustCompile(`\b(frpm|satscores)\b`)
-	placeRE     = regexp.MustCompile(`'([A-Z][a-z]+(?: [A-Z][a-z]+)*)'`)
-	yearRE      = regexp.MustCompile(`(?i)strftime\('%Y', ([^)]+)\)`)
+	placeRE = regexp.MustCompile(`'([A-Z][a-z]+(?: [A-Z][a-z]+)*)'`)
+	yearRE  = regexp.MustCompile(`(?i)strftime\('%Y', ([^)]+)\)`)
 )
 
 // birdHabit is how the stand-in gets a BIRD question wrong, made from its
 // gold query the way Spoke's habits are written by hand:
 //
-//   - With no schema, it names the meal and SAT tables free_meals and
-//     sat_scores.
+//   - With no schema, it guesses the set's table names wrong, such as
+//     free_meals for frpm.
 //   - Until it sees the values, it writes a capitalized name in the
 //     question, such as a county, in upper case.
 //   - It writes a year as EXTRACT(YEAR FROM ...), which SQLite lacks.
@@ -232,8 +230,17 @@ var (
 //     different way, so the vote splits.
 func birdHabit(q question) habit {
 	var h habit
-	if birdTableRE.MatchString(q.gold) {
-		h.guess = birdTableRE.ReplaceAllStringFunc(q.gold, func(t string) string { return birdTables[t] })
+	b, n := birdSetOf(q.text)
+	if b != nil {
+		var names []string
+		for t := range b.tables {
+			names = append(names, regexp.QuoteMeta(t))
+		}
+		slices.Sort(names)
+		re := regexp.MustCompile(`\b(` + strings.Join(names, "|") + `)\b`)
+		if re.MatchString(q.gold) {
+			h.guess = re.ReplaceAllStringFunc(q.gold, func(t string) string { return b.tables[t] })
+		}
 	}
 	if placeRE.MatchString(q.gold) {
 		h.naive = placeRE.ReplaceAllStringFunc(q.gold, strings.ToUpper)
@@ -242,22 +249,11 @@ func birdHabit(q question) habit {
 		h.dialect = yearRE.ReplaceAllString(q.gold, "EXTRACT(YEAR FROM $1)")
 	}
 	count := func(extra string) string { return "SELECT COUNT(*)" + extra + " FROM (" + q.gold + ")" }
-	switch birdNumber(q) {
+	switch n {
 	case 5, 7:
 		h.drafts = []string{count(""), "", ""}
 	case 12:
 		h.drafts = []string{count(""), count(" + 1"), count(" + 2")}
 	}
 	return h
-}
-
-// birdNumber is q's place in birdIDs, from 1.
-func birdNumber(q question) int {
-	bird, _ := birdQuestions()
-	for i := range bird {
-		if bird[i].text == q.text {
-			return i + 1
-		}
-	}
-	return 0
 }

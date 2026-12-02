@@ -12,7 +12,7 @@ func Agent() common.Agent {
 	return common.Agent{
 		Name:             "analyst",
 		Ladder:           Ladder,
-		Ladders:          map[string]func(context.Context) (eval.Ladder, func(), error){"bird": BirdLadder},
+		Ladders:          map[string]func(context.Context) (eval.Ladder, func(), error){"bird": BirdLadder, "bird-hard": BirdHardLadder},
 		Instructions:     Instructions,
 		Scripted:         Scripted,
 		ScriptedFrontier: ScriptedFrontier,

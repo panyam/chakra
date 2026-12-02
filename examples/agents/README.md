@@ -110,6 +110,37 @@ Sonnet 5.5, with prices per million tokens:
 }
 ```
 
+## Which models the tables run on
+
+chakra aims to lift cheap models to high quality with its primitives. So
+the live tables run on cheap models, and they judge a model by dollars per
+correct answer rather than by its price per token (#454). A model that is
+cheap per token can still cost more per correct answer. Flash-Lite costs
+$0.30 and $2.50 per million input and output tokens, against Haiku's $0.10
+and $0.50. But on research it spent $0.092 per correct answer to Haiku's
+$0.021, and on codefix $0.026 to $0.0044. At medium effort it sends
+thousands of reasoning tokens, and it keeps searching until the step cap, so
+each failed case spends every step.
+
+- **Local Qwen3 1.7B and 4B** measure what each step adds. A run costs
+  nothing per token, and a small model leaves the most room to climb.
+  Mission #395 runs on them. Their tables show tokens per correct answer.
+- **Haiku**, or the cheapest capable API model of the day, is the live
+  baseline. Its table shows whether the agent reaches high quality cheaply.
+  Where Haiku passes nearly every case on the bare step, no step can show
+  what it adds, so the agent gets a harder set (#455).
+- **No expensive model is a ladder's base model.** A pricier model appears
+  only as a step the agent takes, such as analyst's escalation to Sonnet on
+  a split vote. Its tokens count in the dollars per correct answer.
+  Comparisons across frontier models are for others to run.
+- **Flash-Lite** runs only the experiments that need a minimal thinking
+  effort, such as codeq's and research's effort ladders. Anthropic has no
+  minimal. The other Flash-Lite tables are earlier runs, and nobody reruns
+  them.
+
+Every live table leads with dollars per correct answer, or tokens per
+correct answer on a local model.
+
 ## Chatting with an agent
 
 The ladders are batch evals. To talk to an agent yourself, `make chat` in its

@@ -142,6 +142,8 @@ runs cost $0.26 in all.
 
 ### On Gemini Flash-Lite
 
+This is an earlier run, from before the model rules in [../README.md](../README.md#which-models-the-tables-run-on) (#454). Flash-Lite costs more per correct answer than Haiku and passes fewer cases, so its tables aren't rerun.
+
 Gemini 3.5 Flash-Lite plays the agent, and the customers too, each case three
 times, with `make exercise LIVE=gemini-flash-lite REPEATS=3`, on 2026-11-30:
 
