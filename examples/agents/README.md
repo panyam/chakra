@@ -189,6 +189,18 @@ Two checks come before any code, and the plan records both.
   it. codeq skipped this check at first, and Haiku passed 10 of 10 on every
   step (#365). Run it with `REPEATS=3`, so a step's spread shows. The run
   costs a few cents.
+- **Pick a hard set by failure.** Drafts that look hard often aren't, so
+  probe the bare step with `make calibrate STEP='<bare step>' K=3
+  LIVE=haiku` and keep the cases Haiku misses in some or all runs. Read
+  each miss first, and leave out the ones the grader or a made-up tool
+  call caused. Then run the table on new runs, since the probe's own
+  numbers are biased low. analyst, research and codefix each have a
+  `LADDER=hard` (or `bird-hard`) built this way (#455). Project a live
+  run's cost from the probe's failed runs, because a failing turn uses
+  every step.
+- **Say whether cases share state.** An agent whose cases share a
+  workspace sets `Serial`, and `make exercise` and `make calibrate` then
+  refuse `PAR` above 1. codefix sets it.
 - **Name each step's hook point.** List the steps, and give each one its
   point from [`docs/HOOKS.md`](../../docs/HOOKS.md): turn start, each model
   call, each tool call, turn end, or events. A step with no matching point

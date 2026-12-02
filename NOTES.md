@@ -1846,6 +1846,17 @@ mostly finished wrong. A small model that runs long has usually lost its way. So
 alone doesn't say the cap costs accuracy. Raise the cap and compare pass@1 before calling a table
 a floor. MATH runs keep 4096 anyway, so a miss is a miss and not a cut.
 
+### Haiku misses what is hard to find, not what is hard to reason (#455)
+
+Haiku passed 0.89 of research questions with three hops, sums and archive
+conflicts, and 0.88 of codefix bugs far from their symptom. It missed facts
+buried in another page, named by an alias or behind a search trap. On code
+it missed fixes that reach several files, and reports with two bugs. On all
+three hard sets, a step that hands Haiku a signal helped: research's
+sub-agents added 5.3 of 20 and codefix's test runner 7.7 of 15. Steps that
+add context or spend steps hurt, such as analyst's schema and research's
+cost cap. The READMEs have the tables.
+
 ## Tracking mcpkit main (PR 56, PR 62)
 
 Every module `replace`s each mcpkit module it uses with a relative path into
