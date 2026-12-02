@@ -4,8 +4,9 @@
 code checks exactly. It's the first task of the thinking mission (#395). Its
 ladder starts from the bare model and adds one primitive per step. It adds
 chain of thought, then a vote, then the same vote with each draft's
-arithmetic checked, then a calculator tool under the vote, then three searches over lines of working. Other ladders try a primitive against
-chain of thought on its own, such as least-to-most below.
+arithmetic checked, then a calculator tool under the vote, then three
+searches over lines of working. Other ladders try a primitive against chain
+of thought on its own, such as least-to-most below.
 
 Before anything gets built on a task, the mission measures whether search can
 help on it at all (#385). A model asked the same question 16 times, with
