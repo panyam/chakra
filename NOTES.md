@@ -1809,6 +1809,24 @@ the spend into `SetupUsage`, and keeps the spend when an ingest fails.
 
 ---
 
+### A prompt's example ends up in the answers (#451)
+
+wordprob's step prompt showed "16 - 3 - 4 = 9" as an example equation. It came from the first
+GSM8K problem. 1.7B copied it as the first line of other problems in about one run in six, and
+the arithmetic check passed it, because the arithmetic is right. Beam search and best-first lost
+6 and 4 points to it, and #448's README blamed other causes. So a prompt for a small model
+describes the format in words and gives no example taken from the eval set. When a step does
+worse than expected, grep its answers for the prompt's own text.
+
+### Count what a check can see before building on it (#453)
+
+calc under the vote (#445), three searches (#448, #451) and a checked vote (#453) all check
+arithmetic. None beat the plain vote on 1.7B. Of the vote's 29 wrong answers, 17 had equations
+the check could evaluate, and 16 of those held. The other 12 were prose or LaTeX. That count
+took one script over a journal, and it would have predicted all four results. So before building
+a primitive on a checker, run the checker over the baseline's wrong answers and count how many it
+flags.
+
 ## Tracking mcpkit main (PR 56, PR 62)
 
 Every module `replace`s each mcpkit module it uses with a relative path into

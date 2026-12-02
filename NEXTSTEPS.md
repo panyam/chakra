@@ -5,9 +5,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #395 is active (5/19). The next ready ticket is #388, the search primitive, judged against wordprob's vote row (42/50 on qwen3-1.7b). The exercise ran at 1beb9c4 and works.
-- Mission #349 is closed. Missions #337 and #142 are paused, and #142's next ready ticket is #315.
-- This run: #386 and #387 (PR 445) and the MATH ladder (PR 443) merged. Dropped feat/wordprob-ladder-386-387's worktree.
+- main — mission #395 is active (13/24). The next ready ticket is #391, worked examples, aimed at 1.7B's setup errors. The exercise last ran at 0f3c848 (after PR 451) and works. PR 456 merged since, so the next merge's exercise covers both.
+- Missions #337 and #142 are paused, and #142's next ready ticket is #315.
+- This run: PRs 448 (#388), 451 (#392) and 456 (#453) merged. The worktrees feat-ladder-386, feat-search-388, feat-mcts-392 and feat-checked-vote-453 can go, and their `.cal/` logs are now gitignored.
 
 ## Across threads
 
@@ -18,9 +18,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## main
 
-- **Last touched**: 2026-12-01 (local:~/newstack/chakra/codex)
-- **Ticket**: mission #395. Next ready: #388.
+- **Last touched**: 2026-12-02 (local:~/newstack/chakra/main)
+- **Ticket**: mission #395. Next ready: #391.
 - **Why**: a small local model answers more checkable questions when chakra runs its thinking as primitives.
-- **Where it stopped**: wordprob's ladder on 1.7B is bare 8.3, chain of thought 39, vote 42, calc under the vote 37 (README, #395's log). Calc doesn't help 1.7B, because its misses are setup errors. The `math` ladder has the same four steps and has only been calibrated, not laddered.
-- **Next action**: check `gh pr list --search 388`, then `/start-pr 388`. Decide whether #20 (library vote, per-repeat seeds) goes first.
-- **Open questions**: should #388 be measured on GSM8K, where the vote leaves 8 misses, or on the `math` set, where 1.7B gets 32 problems only sometimes? The math set has more room. Should #349's other README live tables be rerun after PR 431? Research's are rerun under #439.
+- **Where it stopped**: wordprob's GSM8K ladder on 1.7B, at K=3: vote 0.81, checked vote 0.81, MCTS 0.73, beam search 0.65, best-first 0.62, chain of thought about 0.78 (README). Every arithmetic check has failed to beat the vote, because 1.7B's wrong drafts mostly hold their arithmetic (NOTES.md, Eval).
+- **Next action**: `/start-pr 391`. Before building it, count how many of the vote's wrong answers a worked example could plausibly fix, using the journal in `feat-search-388/.cal/gsm8k-vote.journal`.
+- **Open questions**: should #389 (a strong model running the search as tools) still go ahead, now that search loses on 1.7B? Should the mission move to the `math` set, where 1.7B solves 32 problems only some of the time and has more room?

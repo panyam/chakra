@@ -72,3 +72,6 @@ benchmarks/matrix/
 
 # make chat-agent writes these
 examples/agents/.chat-*.json
+
+# Calibration logs and journals from make calibrate JOURNAL=.cal/...
+.cal/
