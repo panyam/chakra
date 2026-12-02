@@ -84,6 +84,8 @@ pkg github.com/panyam/chakra, const RuleDeny ToolRule
 pkg github.com/panyam/chakra, const ScopeRequest StepScope
 pkg github.com/panyam/chakra, const ScopeSession StepScope
 pkg github.com/panyam/chakra, const ScopeTurn StepScope
+pkg github.com/panyam/chakra, const SearchBeam SearchPolicy
+pkg github.com/panyam/chakra, const SearchBestFirst SearchPolicy
 pkg github.com/panyam/chakra, const SignalCustom SignalKind
 pkg github.com/panyam/chakra, const SignalEscalate SignalKind
 pkg github.com/panyam/chakra, const SignalParentToolName
@@ -273,6 +275,8 @@ pkg github.com/panyam/chakra, method (*ResponsesProvider) ProviderCapabilities()
 pkg github.com/panyam/chakra, method (*ResponsesProvider) Stream(context.Context, ProviderRequest) (Stream, error)
 pkg github.com/panyam/chakra, method (*Runner) Run(context.Context, []Message, func(Event)) (*TurnResult, error)
 pkg github.com/panyam/chakra, method (*Runner) RunTurn(context.Context, TurnRequest) (*TurnResult, error)
+pkg github.com/panyam/chakra, method (*SearchResult[S]) Path(*SearchNode[S]) []S
+pkg github.com/panyam/chakra, method (*Search[S]) Run(context.Context, S) (*SearchResult[S], error)
 pkg github.com/panyam/chakra, method (*Slots) Get(string) string
 pkg github.com/panyam/chakra, method (*Slots) Has(string) bool
 pkg github.com/panyam/chakra, method (*Slots) Render() string
@@ -793,6 +797,34 @@ pkg github.com/panyam/chakra, type SamplingPenalties struct, RepeatLastN *int
 pkg github.com/panyam/chakra, type ScoredMemory struct
 pkg github.com/panyam/chakra, type ScoredMemory struct, Item MemoryItem
 pkg github.com/panyam/chakra, type ScoredMemory struct, Score float64
+pkg github.com/panyam/chakra, type Search struct, Expand func(context.Context, SearchNode[S], int) ([]S, error)
+pkg github.com/panyam/chakra, type Search struct, Key func(S) (string, bool)
+pkg github.com/panyam/chakra, type Search struct, MaxDepth int
+pkg github.com/panyam/chakra, type Search struct, MaxNodes int
+pkg github.com/panyam/chakra, type Search struct, Policy SearchPolicy
+pkg github.com/panyam/chakra, type Search struct, SeedBase int
+pkg github.com/panyam/chakra, type Search struct, TreeBudget TreeBudget
+pkg github.com/panyam/chakra, type Search struct, Verify func(context.Context, SearchNode[S], S) (Verdict, error)
+pkg github.com/panyam/chakra, type Search struct, Width int
+pkg github.com/panyam/chakra, type SearchNode struct, Depth int
+pkg github.com/panyam/chakra, type SearchNode struct, Done bool
+pkg github.com/panyam/chakra, type SearchNode struct, ID int
+pkg github.com/panyam/chakra, type SearchNode struct, Parent int
+pkg github.com/panyam/chakra, type SearchNode struct, Score float64
+pkg github.com/panyam/chakra, type SearchNode struct, State S
+pkg github.com/panyam/chakra, type SearchNode[S any] struct
+pkg github.com/panyam/chakra, type SearchPolicy int
+pkg github.com/panyam/chakra, type SearchResult struct, Best *SearchNode[S]
+pkg github.com/panyam/chakra, type SearchResult struct, Expanded int
+pkg github.com/panyam/chakra, type SearchResult struct, Failed int
+pkg github.com/panyam/chakra, type SearchResult struct, FirstErr string
+pkg github.com/panyam/chakra, type SearchResult struct, Goal *SearchNode[S]
+pkg github.com/panyam/chakra, type SearchResult struct, Merged int
+pkg github.com/panyam/chakra, type SearchResult struct, Nodes []SearchNode[S]
+pkg github.com/panyam/chakra, type SearchResult struct, Pruned int
+pkg github.com/panyam/chakra, type SearchResult struct, Stopped error
+pkg github.com/panyam/chakra, type SearchResult[S any] struct
+pkg github.com/panyam/chakra, type Search[S any] struct
 pkg github.com/panyam/chakra, type ServerAgentConfig struct
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, Backing ToolSource
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, Description string
@@ -1027,12 +1059,17 @@ pkg github.com/panyam/chakra, type Usage struct, CachedInputTokens int
 pkg github.com/panyam/chakra, type Usage struct, InputTokens int
 pkg github.com/panyam/chakra, type Usage struct, OutputTokens int
 pkg github.com/panyam/chakra, type Usage struct, ReasoningTokens int
+pkg github.com/panyam/chakra, type Verdict struct
+pkg github.com/panyam/chakra, type Verdict struct, Done bool
+pkg github.com/panyam/chakra, type Verdict struct, Prune bool
+pkg github.com/panyam/chakra, type Verdict struct, Score float64
 pkg github.com/panyam/chakra, type WindowStrategy string
 pkg github.com/panyam/chakra, var ErrContextBudget
 pkg github.com/panyam/chakra, var ErrInputRequired
 pkg github.com/panyam/chakra, var ErrMaxHandoffs
 pkg github.com/panyam/chakra, var ErrMaxSteps
 pkg github.com/panyam/chakra, var ErrNotAvailableNow
+pkg github.com/panyam/chakra, var ErrSearchNodes
 pkg github.com/panyam/chakra, var ErrSignalAbort
 pkg github.com/panyam/chakra, var ErrTreeBudget
 pkg github.com/panyam/chakra, var ErrTurnStopped

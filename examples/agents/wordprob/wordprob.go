@@ -123,6 +123,8 @@ func ladderOver(name string, ps []problem) eval.Ladder {
 			{Name: "+ chain of thought", Configure: withCoT},
 			{Name: "+ vote", Driver: vote(draws)},
 			{Name: "+ checked steps", Configure: withCalc},
+			{Name: "+ beam search", Driver: searchStep(agent.SearchBeam)},
+			{Name: "+ best-first", Driver: searchStep(agent.SearchBestFirst)},
 		},
 		Cases: casesOf(ps),
 	}

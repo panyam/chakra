@@ -153,6 +153,63 @@ The calc tool only runs arithmetic. It takes numbers, `+ - * /`, unary minus
 and parentheses, and refuses anything else, so each result it returns is a
 step that code checked.
 
+## Search against the vote
+
+The last two steps run `agent.Search` (#388). The model writes the solution
+one line at a time, proposing three next lines from each partial solution.
+Code checks every equation in a line with calc's evaluator and throws out a
+line whose arithmetic is wrong. The model then judges each line yes or no,
+and a partial solution scores the share of its lines judged right. Beam
+search keeps the best two partial solutions at each level. Best-first
+always extends the best one at any depth. Lines that computed the same
+numbers in the same order merge. A problem gets at most 30 judged lines,
+and a search with no answer by then finishes its best partial solution in
+one more call.
+
+On 1.7B, the vote and both searches three times each, on one 4-slot server,
+on 2026-12-01:
+
+```
+$ make calibrate K=3 PAR=4 STEP='<step>' LIVE=qwen3-1.7b
+step           pass@1  pass@3  always  sometimes  never  tokens/run  out/run  sec/run
++ vote         0.81    0.86    37      6          7      1404        817      9.0
++ beam search  0.59    0.80    16      24         10     11144       1215     17.5
++ best-first   0.58    0.74    20      17         13     11783       1307     17.8
+```
+
+Search does worse than the vote and costs about eight times the tokens.
+Beam search does at least two runs worse than the vote on 10 problems and
+better on one. Best-first does worse on 14 and better on one. Both score
+below chain of thought alone, which passed 0.78 in the ladder above and
+0.80 in the calibration, so the search loses ground rather than failing to
+add any. We didn't replay the
+losses to count their causes. The failures we read, and how the search is
+built, point at three.
+
+- **One line at a time breaks up the working.** On the robe problem (2
+  bolts of blue, half that much white), the search set up a variable x for
+  the blue fiber, dropped the given 2, and answered 1.5. Chain of thought
+  gets it right. A model that writes one line per call can't plan the
+  lines after it.
+- **The judge is the same 1.7B, and it misses setup errors.** On the James
+  problem (3 sprints, 3 times a week, 60 meters each), it judged
+  "3 sprints × 60 meters = 180 meters" right. The arithmetic is right too,
+  so the code check passed it, and the search answered 180 instead of 540.
+  #445 found setup errors are most of 1.7B's misses, and only the judge can
+  catch them.
+- **The search throws away agreement.** The vote keeps the answer most
+  drafts reach, and at 80% right per draft the majority is usually right. A
+  merge in the search drops the second branch that reached the same
+  working, instead of counting it in that working's favor.
+
+The tokens go mostly to the judge. Each judgement resends the problem and
+every line so far, and a problem can take 30 of them.
+
+So a search over 1.7B's own lines, judged by 1.7B, doesn't help on GSM8K.
+The checkable part, arithmetic, is not where 1.7B goes wrong. Two changes
+keep what the vote does well: search over whole chain-of-thought solutions
+rather than lines, and count merged branches as votes for their answer.
+
 ## Breaking the problem down
 
 Least-to-most prompting splits a problem into smaller questions and answers
