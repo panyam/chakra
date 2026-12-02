@@ -238,3 +238,20 @@ func TestSendDoesNotRetryATransportErrorAfterTheRequestWentOut(t *testing.T) {
 		}
 	}
 }
+
+func TestEmbedRetriesARequestTheServerClosedTheIdleConnectionOn(t *testing.T) {
+	recordWaits(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"data":[{"index":0,"embedding":[1,0]}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	rt := &dropFirst{n: 1, err: closedIdleErr, next: srv.Client().Transport}
+	e, err := NewOpenAIEmbedder(OpenAIEmbedderConfig{BaseURL: srv.URL, Model: "m", HTTPClient: &http.Client{Transport: rt}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vecs, err := e.Embed(context.Background(), []string{"a"})
+	if err != nil || len(vecs) != 1 || rt.sent != 2 {
+		t.Errorf("vectors %v, err %v after %d tries; want one vector after 2", vecs, err, rt.sent)
+	}
+}
