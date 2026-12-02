@@ -115,6 +115,10 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+		if err := a.CheckPar(*par); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
 		m.Repeats = *repeats
 		m.Concurrency = *par
 		if journal != nil {
@@ -219,6 +223,9 @@ func runCalibration(name, ladder, profile, live, step string, k, par int, quiet 
 		if a, err = a.WithLadder(ladder); err != nil {
 			return err
 		}
+	}
+	if err := a.CheckPar(par); err != nil {
+		return err
 	}
 	var models []common.Model
 	if live == "" {

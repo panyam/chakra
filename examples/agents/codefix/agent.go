@@ -1,15 +1,22 @@
 package codefix
 
-import "github.com/panyam/chakra/examples/agents/common"
+import (
+	"context"
+
+	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/examples/agents/common"
+)
 
 // Agent is codefix as the exercise and the walk run it.
 func Agent() common.Agent {
 	return common.Agent{
 		Name:         "codefix",
 		Ladder:       Ladder,
+		Ladders:      map[string]func(context.Context) (eval.Ladder, func(), error){"hard": HardLadder},
 		Instructions: Instructions,
 		Scripted:     Scripted,
 		MaxSteps:     10,
+		Serial:       true,
 		About: []string{
 			"codefix fixes bugs in a small Go module, example.com/shopkit: money, cart, discount and report packages, each with tests.",
 			"Each case copies the module, brings in one bug and hands the agent a bug report. It passes when go test ./... passes and no _test.go file changed.",

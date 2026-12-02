@@ -45,6 +45,10 @@ type Agent struct {
 	ScriptedFrontier func() agent.Provider
 	// MaxSteps caps each turn. Zero means 8.
 	MaxSteps int
+	// Serial is true for an agent whose cases share state, such as
+	// codefix's one workspace. Its cases have to run one at a time, so
+	// CheckPar refuses more.
+	Serial bool
 	// Chat sets the agent up for agentchat, as its last step, for its make
 	// chat target. Nil means the agent can't run there yet.
 	Chat func() (ChatSetup, error)
@@ -59,6 +63,16 @@ type Agent struct {
 	// default pieces, and can put its own sections and steps between them.
 	// Nil means DefaultWalk.
 	Walk func(d *demokit.Demo, w *Walker)
+}
+
+// CheckPar returns an error when a can't run par cases at once. A Serial
+// agent's parallel cases would edit and grade each other's state, and
+// the table would look like real misses.
+func (a Agent) CheckPar(par int) error {
+	if a.Serial && par > 1 {
+		return fmt.Errorf("agents: %s's cases share state and run one at a time, so PAR=%d would mix them up. Leave PAR unset", a.Name, par)
+	}
+	return nil
 }
 
 // WithLadder returns a with its ladder called name in place of Ladder. An

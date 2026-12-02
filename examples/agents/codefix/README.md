@@ -120,8 +120,8 @@ error, so that case fails. Before #371, codefix had no `NoError`. A turn
 that failed showed "(no answer)" and no reason. One earlier run on this
 branch lost most of its cases that way, to HTTP 429 from the provider.
 
-To make Haiku miss a task, the module would have to be too big to read in
-full. That needs another eval, so the ladder doesn't try.
+So no step can show what it adds here. [The hard tasks](#the-hard-tasks)
+are bugs Haiku misses.
 
 This is an earlier run, from before the model rules in [../README.md](../README.md#which-models-the-tables-run-on) (#454). Flash-Lite costs more per correct answer than Haiku and passes fewer cases, so its tables aren't rerun.
 
@@ -147,3 +147,64 @@ The run cost $0.59.
 
 A step's edits now share one vet run (#411). The table can't show what
 that saves, since the case lines don't say how many edits each step sent.
+
+## The hard tasks
+
+Haiku fixes all eight tasks above on the bare step, so the hard ladder
+(#455) runs the same six steps over 15 bugs it misses. They sit in
+`hard_tasks.go`, in `testdata/billing`, an invoicing module of 14 packages
+and about 2,200 lines. `make exercise LADDER=hard` runs them.
+
+We picked them by failure, as research picked its hard questions. Two
+drafts of 24 bugs each went to Haiku's bare step three times. The first
+draft had bugs far from the symptom, reports that blame the wrong package,
+decoys and bugs seen only at run time. Haiku fixed 0.88 of them, since
+`search_files` finds most causes quickly. It missed fixes that have to
+reach several files. So the second draft had more of those, plus reports
+with two or three bugs in different packages, and Haiku fixed 0.64.
+
+- **A change across files.** "An invoice for a customer in France, where we
+  have no tax rate set up, goes out with no tax on it." `tax.Lookup` lost
+  its `ok`. Haiku puts it back in `tax` and `invoice`, and misses the
+  caller in `cmd/billctl`.
+- **More than one bug.** "Since the last release, a few invoice lines and
+  the tax on them come out a cent lower than they used to." Pricing,
+  proration and tax each round down, each in a different form of code. In
+  the probes Haiku never fixed all three.
+
+The set holds 10 bugs Haiku fixed in some probe runs and 5 it fixed in
+none. Three more it missed only by calling a tool that doesn't exist, so
+we left them out. The table comes from new runs.
+
+The cases share one workspace, so they run one at a time. A first probe
+ran them with `PAR=4`, and the cases graded each other's edits. The
+exercise now refuses `PAR` above 1 for codefix.
+
+Claude Haiku 5.5, each case three times, with `make exercise LADDER=hard
+LIVE=haiku REPEATS=3`, on 2026-12-02:
+
+```
+step           pass             change  usd/correct  sec/correct  tokens/correct
+read + edit    6.7/15 (5-8)             $0.0270      34.87        244827
++ run tests    14.3/15 (13-15)  +7.7    $0.0107      14.13        97935
++ vet on edit  12.7/15 (12-13)  ~-1.7   $0.0143      18.22        131045
++ repo map     14.3/15 (14-15)  +1.7    $0.0127      17.53        115122
++ plan slot    14.0/15 (13-15)  ~-0.3   $0.0123      16.49        111552
++ test gate    14.7/15 (14-15)  ~+0.7   $0.0113      14.75        102963
+```
+
+The bare step fixes about 7 of 15. Running the tests adds about 8, and
+each fix costs 60% less. With the test output, Haiku sees which test
+still fails after its first change, and it finds the file it missed. On
+the bare step, 22 of 25 failed turns ended with the tests still failing.
+Haiku thought it was done.
+
+Vet on edit costs about 2 cases. The cap of 10 steps ended 6 of its 7
+failed turns, so vet's report on every edit uses up steps. The repo map
+gets them back. The plan slot and the test gate move the table by less
+than the spread. The run cost $3.10.
+
+On the stand-in model the hard ladder climbs 3, 6, 8, 10, 13, 15, one
+habit per step. Without a step's help it fixes every file but the last,
+as Haiku does. `TestTheHardTasksClimb` checks it, and `scripted.go`
+lists which task needs which step.
