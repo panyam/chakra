@@ -54,8 +54,8 @@ the larger sizes room too.
 The `math` ladder runs the same steps over 50 problems from MATH at levels 3
 to 5
 (`testdata/math.jsonl`, see `testdata/SOURCES.md`). Each has an integer
-answer, and the same scorer checks it. Solutions run longer here, so the
-connections cap replies at 2048 tokens rather than 1024. The same setup, on
+answer, and the same scorer checks it. Solutions run longer here. These first runs
+capped replies at 2048 tokens rather than 1024. The same setup, on
 2026-11-30:
 
 ```
@@ -85,20 +85,29 @@ search can work on those 32. 14B leaves 17. On this machine 1.7B also
 answers about seven times faster than 14B, so it can try a problem several
 times while 14B tries it once.
 
-Some of those misses are the token cap rather than the model. A rerun on 1.7B
-on 2026-12-01 counted the replies that hit `maxTokens`:
+A rerun on 1.7B on 2026-12-01 counted the replies that hit `maxTokens`. 125
+of the 800 stopped at 2048 tokens. So the connections now cap replies at 4096,
+and #447 ran 1.7B again on 2026-12-02 to see what the cap had cost:
 
 ```
 $ make calibrate K=16 PAR=4 LADDER=math STEP='+ chain of thought' LIVE=qwen3-1.7b
-model       cases  pass@1  pass@4  pass@16  always  sometimes  never  cut
-qwen3-1.7b  50     0.56    0.73    0.90     15      30         5      125
+cap   pass@1  pass@4  pass@16  always  sometimes  never  cut  out/run  sec/run
+2048  0.56    0.73    0.90     15      30         5      125  949      11.5
+4096  0.56    0.77    0.90     11      34         5      12   1040     15.8
 ```
 
-125 of the 800 replies stopped at 2048 tokens. Of the five problems it never
-solved, one was cut off in 15 of its 16 runs and another in 12, so those two
-may be the cap and not the model. The other 88 cut-off replies fell on
-problems it solves some of the time. A higher cap would likely raise pass@1
-here, and the table above is a floor.
+At 4096, most of the replies the old cap stopped now finish, and most of them
+finish wrong. pass@1 doesn't move, and neither does pass@16. pass@4 rises 4
+points, about the spread between two runs at the same cap. The five problems
+it never solves average 1,000 to 2,600 output tokens a reply, well under the
+cap, so the model misses them rather than running out of room. A reply that
+runs past 2048 tokens is usually a solution that has gone wrong and keeps
+going. The 2048 table above stands for 1.7B, and the larger sizes weren't
+rerun, since they wrote about as many tokens per reply.
+
+Each reply costs about 10% more output and 35% more time at 4096. MATH runs
+still need the higher cap, so that a missed problem is the model's miss and
+not a cut.
 
 ## What each step adds
 
@@ -321,7 +330,7 @@ as Seattle) drew a problem with the same chain of multiples about toads.
 On 1.7B, each step three times on one 4-slot server, on 2026-12-02:
 
 ```
-$ WORDPROB_EMBEDDER=http://127.0.0.1:8093/v1 make calibrate K=3 PAR=4 LADDER=examples STEP='<step>' LIVE=qwen3-1.7b
+$ WORDPROB_EMBEDDER=http://127.0.0.1:8096/v1 make calibrate K=3 PAR=4 LADDER=examples STEP='<step>' LIVE=qwen3-1.7b
 step                          pass@1  pass@3  always  sometimes  never  tokens/run  out/run
 chain of thought              0.76    0.90    31      14         5      280         162
 + worked examples, first try  0.65    0.70    30      5          15     765         115
@@ -349,7 +358,7 @@ and it still trails chain of thought at pass@1 and pass@3. The whole ladder
 once, with that prompt:
 
 ```
-$ WORDPROB_EMBEDDER=http://127.0.0.1:8093/v1 make exercise LADDER=examples LIVE=qwen3-1.7b PAR=4
+$ WORDPROB_EMBEDDER=http://127.0.0.1:8096/v1 make exercise LADDER=examples LIVE=qwen3-1.7b PAR=4
 step               pass   change  tokens/correct
 chain of thought   37/50          395
 + worked examples  34/50  ~-3     1305
@@ -389,15 +398,16 @@ and a connection in the profile:
 
 ```json
 "qwen3-4b": {"type": "llamacpp", "baseUrl": "http://127.0.0.1:8092/v1",
-             "model": "qwen3-4b", "reasoningEffort": "none", "maxTokens": 2048}
+             "model": "qwen3-4b", "reasoningEffort": "none", "maxTokens": 4096}
 ```
 
 The worked-examples step embeds with Qwen3-Embedding-0.6B on its own server.
 It needs `--embedding` and Qwen3-Embedding's last-token pooling:
 
 ```
-llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --port 8093 --embedding \
+llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --port 8096 --embedding \
   --pooling last -c 8192 -ub 2048 -b 2048 -np 4 -ngl 99
 ```
 
-and `WORDPROB_EMBEDDER=http://127.0.0.1:8093/v1` on the run.
+and `WORDPROB_EMBEDDER=http://127.0.0.1:8096/v1` on the run. The 8B server
+already uses 8093.
