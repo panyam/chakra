@@ -1,6 +1,7 @@
 package codefix
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -9,7 +10,7 @@ import (
 // fixed and none passes by accident.
 func TestEachTaskFailsUntilFixed(t *testing.T) {
 	t.Parallel()
-	for _, task := range tasks {
+	for _, task := range slices.Concat(tasks, hardTasks) {
 		dir, err := task.workspace(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
@@ -23,7 +24,7 @@ func TestEachTaskFailsUntilFixed(t *testing.T) {
 		if out, ok := runTests(dir, task.count); !ok {
 			t.Errorf("%s: go test fails after the fix:\n%s", task.name, out)
 		}
-		if same, err := testsUnchanged(dir); err != nil || !same {
+		if same, err := task.testsUnchanged(dir); err != nil || !same {
 			t.Errorf("%s: the tests changed: %v", task.name, err)
 		}
 	}

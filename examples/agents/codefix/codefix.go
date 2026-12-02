@@ -182,14 +182,23 @@ func writes(dir string) []exec.WriteSpec {
 }
 
 // Ladder is codefix's six steps over its eight tasks.
-func Ladder(context.Context) (eval.Ladder, func(), error) {
+func Ladder(context.Context) (eval.Ladder, func(), error) { return ladderOver("codefix", tasks) }
+
+// HardLadder is the same six steps over the hard tasks (#455), bugs in a
+// module too big to read in full.
+func HardLadder(context.Context) (eval.Ladder, func(), error) {
+	return ladderOver("codefix hard", hardTasks)
+}
+
+// ladderOver builds the six steps over ts.
+func ladderOver(name string, ts []task) (eval.Ladder, func(), error) {
 	ws := &workspace{}
 	parent, err := os.MkdirTemp("", "codefix")
 	if err != nil {
 		return eval.Ladder{}, nil, err
 	}
 	var cs []eval.SuiteCase
-	for i, t := range tasks {
+	for i, t := range ts {
 		t := t
 		cs = append(cs, eval.SuiteCase{
 			Scenario: eval.Scenario{Name: t.report, Turns: []string{t.prompt()}},
@@ -207,7 +216,7 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 				ws.mu.Unlock()
 				return eval.Setup{}, nil
 			},
-			Scorers: func(agent.Provider) []eval.Scorer { return []eval.Scorer{testsPass(ws, t.count), eval.NoError()} },
+			Scorers: func(agent.Provider) []eval.Scorer { return []eval.Scorer{testsPass(ws, t), eval.NoError()} },
 		})
 	}
 	tools := func(c agent.RunnerConfig, tests, vet, plan bool) agent.RunnerConfig {
@@ -215,7 +224,7 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 		return c
 	}
 	l := eval.Ladder{
-		Name: "codefix",
+		Name: name,
 		Steps: []eval.Step{
 			{Name: "read + edit", Configure: func(c agent.RunnerConfig) (agent.RunnerConfig, error) {
 				return tools(c, false, false, false), nil
@@ -267,15 +276,15 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 
 // testsPass grades a case: go test ./... passes in the workspace, and no
 // test file changed.
-func testsPass(ws *workspace, count int) eval.Scorer {
+func testsPass(ws *workspace, t task) eval.Scorer {
 	return scorer(func(eval.Result) eval.Score {
 		dir, _ := ws.get()
 		score := eval.Score{Name: "Tests", Want: "go test ./... passes, tests unchanged"}
-		if same, err := testsUnchanged(dir); err != nil || !same {
+		if same, err := t.testsUnchanged(dir); err != nil || !same {
 			score.Detail = "a _test.go file changed"
 			return score
 		}
-		out, ok := runTests(dir, count)
+		out, ok := runTests(dir, t.count)
 		score.Pass = ok
 		if ok {
 			score.Value = 1
