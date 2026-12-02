@@ -52,3 +52,55 @@ var questions = []question{
 	{"By how many people did Foula's population fall between the 2011 and 2022 censuses?",
 		[]string{"13", "thirteen"}, []string{wp + "Foula"}, count, ""},
 }
+
+// hardQuestions are the hard ladder's (#455). Haiku passes 18 of 20 of the
+// main questions on the bare step, so no step can show what it adds there.
+// Two drafts of 87 questions went to Haiku's bare step three times each.
+// Multi-hop chains, sums over three pages, ages from two dates and archive
+// conflicts were easy for it. It missed facts that were hard to find: one
+// buried in a page about something else, one under another name, or one
+// where the obvious search ranks a wrong page first. These are the 14 it
+// missed in some runs and 6 it missed in every run, picked to cover each
+// kind of trap.
+var hardQuestions = []question{
+	{"In 1967 the 12-man crew of the Aberdeen trawler Juniper was rescued in Lyra Sound by a Shetland lifeboat. In what year did that lifeboat's station open?",
+		[]string{"1933"}, []string{wp + "Papa_Stour", wp + "Ve_Skerries"}, twoHop, ""},
+	{"Fair Isle's North Lighthouse is also known by another name, and the Stevenson brothers' list dates it to a particular year. Which of Fair Isle's two churches was built in that same year?",
+		[]string{"Church of Scotland"}, []string{wv + "Fair_Isle", wp + "Charles_Alexander_Stevenson", wp + "Fair_Isle"}, twoHop, ""},
+	{"According to the current articles, which island is the seventh largest of the Shetland Islands?",
+		[]string{"Muckle Roe"}, []string{wp + "Muckle_Roe"}, conflict, ""},
+	{"Three Scottish island properties were put up for sale: Ailsa Craig in May 2011, Vaila in June 2022, and Housay with Bruray in the Out Skerries in 2010. Which had the highest initial asking price?",
+		[]string{"Ailsa Craig"}, []string{wp + "Ailsa_Craig", wp + "Vaila", wv + "Out_Skerries"}, compare, "Vaila"},
+	{"Which was automated first: Noup Head Lighthouse, Helliar Holm lighthouse or Esha Ness Lighthouse?",
+		[]string{"Noup Head"}, []string{wp + "Noup_Head_Lighthouse", wp + "Helliar_Holm", wp + "Esha_Ness_Lighthouse"}, compare, "Helliar Holm"},
+	{"Of the Ailsa Craig, Isle of May, Dubh Artach and Bell Rock lighthouses, which was automated first?",
+		[]string{"Dubh Artach"}, []string{wp + "Ailsa_Craig", wp + "Isle_of_May", wp + "Dubh_Artach", wp + "Bell_Rock_Lighthouse"}, compare, "Isle of May"},
+	{"David Alan Stevenson drew up plans for an additional low light at a lighthouse his grandfather had built. The work was never finished. In what year did it begin?",
+		[]string{"1913"}, []string{wp + "Cape_Wrath_Lighthouse"}, twoHop, ""},
+	{"How high is the Hill of Sandwick, in metres?",
+		[]string{"65"}, []string{wp + "West_Burra"}, lookup, ""},
+	{"In what year was the lighthouse on Stroma built?",
+		[]string{"1896"}, []string{wp + "David_Alan_Stevenson", wp + "Charles_Alexander_Stevenson"}, lookup, ""},
+	{"Fair Isle has two Stevenson lighthouses, North and South. By what other name is the South lighthouse known?",
+		[]string{"Skadden"}, []string{wv + "Fair_Isle"}, lookup, ""},
+	{"Which house served as headquarters for the Shetland Bus base in the town that Hanseatic merchants called Schaldewage?",
+		[]string{"Dinapore"}, []string{wp + "Scalloway", wp + "Shetland_bus"}, twoHop, ""},
+	{"The planned replacement for the Fair Isle ferry is expected to be similar to an existing Shetland ferry. How many minutes does that ferry's regular crossing take?",
+		[]string{"45", "forty-five"}, []string{wp + "Good_Shepherd_IV", wp + "Papa_Stour"}, twoHop, ""},
+	{"Erraid served as the shore station for two lighthouses. In which decade was that shore station moved to Oban?",
+		[]string{"1950s"}, []string{wp + "Skerryvore"}, twoHop, ""},
+	{"In what year was the Noss Head lighthouse built?",
+		[]string{"1849"}, []string{wp + "Alan_Stevenson"}, lookup, ""},
+	{"In what year was the lighthouse built on the island nicknamed \"the Ailsa Craig of the East\"?",
+		[]string{"1903"}, []string{wp + "Ailsa_Craig", wp + "David_Alan_Stevenson", wp + "Charles_Alexander_Stevenson"}, twoHop, ""},
+	{"How far north of the Scottish mainland does Stack Skerry lie, in kilometres?",
+		[]string{"49"}, []string{wp + "Sule_Stack"}, lookup, ""},
+	{"In what year was the lighthouse on South Rona built?",
+		[]string{"1857"}, []string{wp + "David_Stevenson_(engineer)"}, lookup, ""},
+	{"In what year was the Whalsay Skerries lighthouse built?",
+		[]string{"1854"}, []string{wp + "David_Stevenson_(engineer)"}, lookup, ""},
+	{"In what year was Foula's lighthouse converted to solar and wind power?",
+		[]string{"1999"}, []string{wv + "Foula"}, lookup, ""},
+	{"In the storm on the night of 31 December 1991, what peak wind gust was measured at Muckle Flugga Lighthouse, in knots?",
+		[]string{"150"}, []string{wp + "Hermaness"}, lookup, ""},
+}

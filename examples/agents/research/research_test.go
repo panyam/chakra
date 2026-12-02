@@ -18,7 +18,7 @@ func TestEveryAnswerIsInASupportingPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range questions {
+	for _, q := range slices.Concat(questions, hardQuestions) {
 		found := false
 		for _, u := range q.support {
 			p := c.page(u)
@@ -231,6 +231,31 @@ func TestEachStepFixesAHabit(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []int{4, 8, 13, 16, 20, 20, 20}
+	for i, s := range r.Steps {
+		if s.Err != "" {
+			t.Fatalf("%s: %s", s.Step, s.Err)
+		}
+		if s.Report.Passed != want[i] {
+			t.Errorf("%s: %d passed, want %d\n%s", s.Step, s.Report.Passed, want[i], r.Table())
+		}
+	}
+}
+
+// The hard questions climb on the stand-in too. Its sub-agents step finds
+// the facts only one source has, and most hard questions have one.
+func TestTheHardQuestionsClimb(t *testing.T) {
+	a, err := Agent().WithLadder("hard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := common.Climb(context.Background(), a, common.Model{Provider: Scripted(), Name: "scripted"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []int{11, 14, 16, 20, 20, 20, 20}
+	if len(r.Steps) != len(want) {
+		t.Fatalf("%d steps, want %d", len(r.Steps), len(want))
+	}
 	for i, s := range r.Steps {
 		if s.Err != "" {
 			t.Fatalf("%s: %s", s.Step, s.Err)
