@@ -254,3 +254,135 @@ func TestSearchNeedsExpandAndVerify(t *testing.T) {
 		t.Fatal("a Search with no Expand or Verify should be refused")
 	}
 }
+
+// mcts plays rollouts on the digits tree. A rollout from a state that
+// starts with 3 is worth 1, and any other is worth 0. It records the state
+// each rollout started from.
+func mcts(rollouts int) (*Search[int], *[]int) {
+	s := digits()
+	s.Policy = SearchMCTS
+	s.MaxRollouts = rollouts
+	var from []int
+	s.Rollout = func(_ context.Context, n SearchNode[int], _ int) (int, float64, error) {
+		from = append(from, n.State)
+		v := 0.0
+		if strconv.Itoa(n.State)[0] == '3' {
+			v = 1
+		}
+		return n.State, v, nil
+	}
+	return s, &from
+}
+
+func TestMCTSTriesEachChildOnceThenDeepensTheBestByUCT(t *testing.T) {
+	s, from := mcts(6)
+	r := run(t, s)
+	// 1, 2 and 3 get one rollout each. After that 3's mean of 1 beats the
+	// others' 0 even with their exploration term, so the next rounds stay
+	// under 3: its unvisited children 32 and 33 go first (each expanded,
+	// so the rollout starts at its first child), then 31, the earliest of
+	// three tied children.
+	if want := []int{1, 21, 31, 321, 331, 311}; !slices.Equal(*from, want) {
+		t.Fatalf("rollouts from %v, want %v", *from, want)
+	}
+	if len(r.Rollouts) != 6 || r.Stopped != nil {
+		t.Errorf("%d rollouts, stopped %v; want 6, nil", len(r.Rollouts), r.Stopped)
+	}
+	// The goal is the done node with the highest mean, the earliest on ties.
+	if r.Goal == nil || r.Goal.State != 321 {
+		t.Errorf("goal = %+v, want 321", r.Goal)
+	}
+}
+
+func TestMCTSAddsEachRolloutToEveryNodeOnItsPath(t *testing.T) {
+	s, _ := mcts(6)
+	r := run(t, s)
+	byState := map[int]SearchNode[int]{}
+	for _, n := range r.Nodes {
+		byState[n.State] = n
+	}
+	for _, c := range []struct {
+		state, visits int
+		value         float64
+	}{{0, 6, 4}, {1, 1, 0}, {2, 1, 0}, {3, 4, 4}, {31, 2, 2}, {32, 1, 1}, {311, 1, 1}} {
+		n := byState[c.state]
+		if n.Visits != c.visits || n.Value != c.value {
+			t.Errorf("node %d: %d visits, value %v; want %d, %v", c.state, n.Visits, n.Value, c.visits, c.value)
+		}
+	}
+}
+
+func TestMCTSNeverRollsOutAPrunedState(t *testing.T) {
+	s, from := mcts(8)
+	verify := s.Verify
+	s.Verify = func(ctx context.Context, p SearchNode[int], c int) (Verdict, error) {
+		if c%10 == 1 {
+			return Verdict{Prune: true}, nil
+		}
+		return verify(ctx, p, c)
+	}
+	run(t, s)
+	for _, st := range *from {
+		if st%10 == 1 {
+			t.Fatalf("rolled out from pruned state %d (all: %v)", st, *from)
+		}
+	}
+}
+
+func TestATreeBudgetErrorStopsMCTS(t *testing.T) {
+	s, _ := mcts(10)
+	rollout := s.Rollout
+	played := 0
+	s.Rollout = func(ctx context.Context, n SearchNode[int], seed int) (int, float64, error) {
+		if played++; played == 3 {
+			return 0, 0, ErrTreeBudget
+		}
+		return rollout(ctx, n, seed)
+	}
+	r := run(t, s)
+	if !errors.Is(r.Stopped, ErrTreeBudget) || len(r.Rollouts) != 2 {
+		t.Fatalf("stopped %v after %d rollouts, want ErrTreeBudget after 2", r.Stopped, len(r.Rollouts))
+	}
+}
+
+func TestMCTSGivesExpandAndRolloutTheirOwnSeeds(t *testing.T) {
+	s, _ := mcts(3)
+	s.SeedBase = 100
+	var seeds []string
+	expand, rollout := s.Expand, s.Rollout
+	s.Expand = func(ctx context.Context, n SearchNode[int], seed int) ([]int, error) {
+		seeds = append(seeds, "e"+strconv.Itoa(seed))
+		return expand(ctx, n, seed)
+	}
+	s.Rollout = func(ctx context.Context, n SearchNode[int], seed int) (int, float64, error) {
+		seeds = append(seeds, "r"+strconv.Itoa(seed))
+		return rollout(ctx, n, seed)
+	}
+	run(t, s)
+	// The root's expansion, a rollout from 1, then 2 and 3 each expanded
+	// and rolled out.
+	if want := []string{"e100", "r101", "e102", "r103", "e104", "r105"}; !slices.Equal(seeds, want) {
+		t.Fatalf("seeds %v, want %v", seeds, want)
+	}
+}
+
+func TestMCTSRepeatsItsTree(t *testing.T) {
+	a, _ := mcts(8)
+	b, _ := mcts(8)
+	ra, rb := run(t, a), run(t, b)
+	if !reflect.DeepEqual(ra.Nodes, rb.Nodes) || !reflect.DeepEqual(ra.Rollouts, rb.Rollouts) {
+		t.Fatal("two runs built different trees")
+	}
+}
+
+func TestMCTSNeedsRolloutAndMaxRollouts(t *testing.T) {
+	s := digits()
+	s.Policy = SearchMCTS
+	if _, err := s.Run(context.Background(), 0); err == nil {
+		t.Fatal("an MCTS Search with no Rollout should be refused")
+	}
+	s, _ = mcts(0)
+	if _, err := s.Run(context.Background(), 0); err == nil {
+		t.Fatal("an MCTS Search with no MaxRollouts should be refused")
+	}
+}
