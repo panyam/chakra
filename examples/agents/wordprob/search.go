@@ -16,7 +16,7 @@ import (
 
 // stepInstructions asks for one line of working at a time, so the search
 // can check and rank each line before it builds on it. It gives no example
-// equation: an earlier one came from the first GSM8K problem, and 1.7B
+// equation. An earlier prompt took one from the first GSM8K problem, and 1.7B
 // copied it into the first line of other problems (#392).
 const stepInstructions = "Solve the word problem one step at a time. Reply with only the next step, as one line, using numbers from the problem or the steps so far, and writing any arithmetic as an equation that ends with \"= <result>\". When the steps so far give the answer, reply with one line of the form \"Answer: <number>\" instead, with the number alone: no units, no commas."
 
