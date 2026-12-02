@@ -261,10 +261,8 @@ func (t *answerTally) value(text string) float64 {
 		t.order = append(t.order, ans)
 	}
 	t.counts[ans]++
-	for _, line := range strings.Split(text, "\n") {
-		if !arithmeticHolds(line) {
-			return 0
-		}
+	if !textHolds(text) {
+		return 0
 	}
 	lead := t.order[0]
 	for _, a := range t.order {
@@ -390,6 +388,16 @@ func arithmeticHolds(line string) bool {
 			places = len(m[2]) - i - 1
 		}
 		if math.Abs(got-want) > 0.5*math.Pow(10, -float64(places))+1e-9 {
+			return false
+		}
+	}
+	return true
+}
+
+// textHolds checks the arithmetic on every line of text.
+func textHolds(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if !arithmeticHolds(line) {
 			return false
 		}
 	}

@@ -18,7 +18,10 @@ import (
 //   - Working step by step, it gets all but ten right. On the problems
 //     whose ID ends in 1 it misreads the question, unless the draw is
 //     seeded with a seed other than 0, so four of five draws in a vote get
-//     them right. On those ending in 6 it slips on the arithmetic.
+//     them right. On those ending in 6 it slips on the arithmetic, and
+//     writes the slip as an equation, in every draw but one in five (seed
+//     ending in 4 or 9). So the vote keeps the slip, and a vote that checks
+//     the equations throws it out.
 //   - With the calc tool, it computes the answer with the tool, which fixes
 //     the slips. It still misreads the same questions.
 //   - Asked for smaller questions first (the decompose ladder), it lists
@@ -82,7 +85,11 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	}
 	wrong := p.ID%2 == 1
 	if strings.Contains(req.Instructions, "step by step") {
-		wrong = misreads || (p.ID%10 == 6 && !decomposed)
+		if p.ID%10 == 6 && !decomposed && (req.Seed == nil || *req.Seed%5 != 4) {
+			num := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+			return agent.StubTurn{Text: num(n-1) + " + 1 = " + num(n+1) + "\nAnswer: " + num(n+1)}
+		}
+		wrong = misreads
 	}
 	if wrong {
 		n++

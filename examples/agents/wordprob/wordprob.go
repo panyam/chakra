@@ -122,6 +122,8 @@ func ladderOver(name string, ps []problem) eval.Ladder {
 			{Name: "bare"},
 			{Name: "+ chain of thought", Configure: withCoT},
 			{Name: "+ vote", Driver: vote(draws)},
+			{Name: "+ checked vote", Driver: checkedVote(draws, 0)},
+			{Name: "+ checked vote, half", Driver: checkedVote(draws, 0.5)},
 			{Name: "+ checked steps", Configure: withCalc},
 			{Name: "+ beam search", Driver: searchStep(agent.SearchBeam)},
 			{Name: "+ best-first", Driver: searchStep(agent.SearchBestFirst)},
@@ -229,7 +231,65 @@ func withCalc(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 // seed, and sample at the connection's temperature, as #385's calibration
 // did. The case's usage is every draw's. The events and the answer are the
 // winning draw's, or the first finished draw's on a vote with no winner.
-func vote(n int) eval.Driver {
+func vote(n int) eval.Driver { return voteWith(n, nil) }
+
+// checkedVote draws as vote does, with the same seeds, and counts the
+// draws differently (#453). Code checks every equation in each draft. A
+// draft whose arithmetic holds counts as one vote for its answer, and one
+// whose arithmetic fails counts failWeight. When no draft counts for
+// anything, the plain vote decides.
+func checkedVote(n int, failWeight float64) eval.Driver {
+	return voteWith(n, func(ds []agent.DrawResult) int { return checkedPick(ds, failWeight) })
+}
+
+// checkedPick returns the index of the draw to answer with, or -1 to leave
+// it to the plain vote. The answer with the most weight wins, and the
+// earliest answer wins a tie. Within it, the earliest draft whose
+// arithmetic holds is picked, or else the earliest draft.
+func checkedPick(ds []agent.DrawResult, failWeight float64) int {
+	var order []float64
+	weight := map[float64]float64{}
+	pick := map[float64]int{}
+	held := map[float64]bool{}
+	total := 0.0
+	for i, d := range ds {
+		if d.Result == nil {
+			continue
+		}
+		ans, ok := answerOf(d.Result.Text)
+		if !ok {
+			continue
+		}
+		holds := textHolds(d.Result.Text)
+		if _, seen := pick[ans]; !seen {
+			order = append(order, ans)
+			pick[ans] = i
+		}
+		if holds && !held[ans] {
+			pick[ans], held[ans] = i, true
+		}
+		w := failWeight
+		if holds {
+			w = 1
+		}
+		weight[ans] += w
+		total += w
+	}
+	if total == 0 {
+		return -1
+	}
+	lead := order[0]
+	for _, a := range order {
+		if weight[a] > weight[lead] {
+			lead = a
+		}
+	}
+	return pick[lead]
+}
+
+// voteWith is vote, with pick choosing the answering draw when it returns
+// an index. Nil, or -1, keeps the plain vote's choice.
+func voteWith(n int, pick func([]agent.DrawResult) int) eval.Driver {
 	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
 		runner, err := agent.NewRunner(cfg)
 		if err != nil {
@@ -260,6 +320,11 @@ func vote(n int) eval.Driver {
 			}
 			spent = spent.Add(d.Result.Usage)
 			if d.Result == res.Winner || (res.Winner == nil && chosen < 0) {
+				chosen = i
+			}
+		}
+		if pick != nil {
+			if i := pick(res.Draws); i >= 0 {
 				chosen = i
 			}
 		}

@@ -153,3 +153,37 @@ func TestASearchWithNoAnswerFinishesTheBestPartial(t *testing.T) {
 }
 
 func strconvF(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+
+func TestTheCheckedVoteDropsOrHalvesADraftWhoseArithmeticFails(t *testing.T) {
+	d := func(text string) agent.DrawResult { return agent.DrawResult{Result: &agent.TurnResult{Text: text}} }
+	draws := []agent.DrawResult{
+		d("2 + 3 = 6\nAnswer: 6"),
+		d("2 + 3 = 6\nAnswer: 6"),
+		d("2 + 3 = 6\nAnswer: 6"),
+		d("2 + 3 = 5\nAnswer: 5"),
+		d("2 + 2 = 5\nAnswer: 5"),
+		{Err: "server said no"},
+	}
+	// Dropped, 6's three failed drafts count nothing, and 5's one checked
+	// draft wins.
+	if got := checkedPick(draws, 0); got != 3 {
+		t.Errorf("weight 0 picked draw %d, want 3", got)
+	}
+	// At half, 6 has 1.5 and 5 has 1.5. 6 came first.
+	if got := checkedPick(draws, 0.5); got != 0 {
+		t.Errorf("weight 0.5 picked draw %d, want 0", got)
+	}
+	// Within the winning answer, the checked draft wins over an earlier
+	// failed one.
+	swapped := []agent.DrawResult{draws[4], draws[3]}
+	if got := checkedPick(swapped, 0.5); got != 1 {
+		t.Errorf("picked draw %d, want the checked draft after the failed one", got)
+	}
+}
+
+func TestTheCheckedVoteLeavesItToTheVoteWhenNothingChecks(t *testing.T) {
+	d := func(text string) agent.DrawResult { return agent.DrawResult{Result: &agent.TurnResult{Text: text}} }
+	if got := checkedPick([]agent.DrawResult{d("2 + 3 = 6\nAnswer: 6"), d("no answer here")}, 0); got != -1 {
+		t.Errorf("picked draw %d, want -1 so the plain vote decides", got)
+	}
+}
