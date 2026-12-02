@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 )
 
@@ -20,6 +21,16 @@ const (
 	// SearchBestFirst always expands the highest-scoring open state, at any
 	// depth. Ties go to the state created first.
 	SearchBestFirst
+	// SearchMCTS runs Monte Carlo tree search (#392). Each round walks down
+	// from the root by UCT, expands the first node it reaches that hasn't
+	// been expanded, plays a Rollout from that node's first new child, and
+	// adds the rollout's value to every node on the path. A child no
+	// rollout has visited goes first, so the search tries each branch once
+	// before it deepens the ones whose rollouts scored well. A done node is
+	// rolled out once, since it is already finished, and the walk skips a
+	// branch once every node under it is done and rolled out. The search
+	// ends early when the whole tree is.
+	SearchMCTS
 )
 
 // Search runs a bounded search over states (#388). Imagine a word problem
@@ -39,7 +50,7 @@ const (
 // from the root, Verify scores each, and MaxDepth is 1.
 type Search[S any] struct {
 	// Expand proposes the states that follow n. seed is distinct for each
-	// expansion in a run, counting from SeedBase. An Expand that draws
+	// Expand and Rollout call in a run, counting from SeedBase. An Expand that draws
 	// several children derives their seeds from it, such as seed*k+i. An
 	// error other than the budget's or ctx's leaves n with no children,
 	// and the search goes on.
@@ -59,6 +70,20 @@ type Search[S any] struct {
 
 	// Policy picks the next state to expand. The zero value is SearchBeam.
 	Policy SearchPolicy
+
+	// Rollout plays on from n to a finished state, such as a model writing
+	// the rest of a solution, and scores it. MCTS needs it, and the other
+	// policies ignore it. value should fall in [0, 1], so that Exploration
+	// keeps its usual meaning. An error other than the budget's or ctx's
+	// counts as a rollout of value 0 and records no finished state.
+	Rollout func(ctx context.Context, n SearchNode[S], seed int) (finished S, value float64, err error)
+
+	// MaxRollouts is how many rollouts MCTS plays. MCTS needs at least 1.
+	MaxRollouts int
+
+	// Exploration is MCTS's UCT constant. Higher values try less-visited
+	// branches more often. Zero or below means √2.
+	Exploration float64
 
 	// Width is how many states each beam level keeps. Values below 1 mean
 	// 1. Best-first ignores it.
@@ -108,6 +133,20 @@ type SearchNode[S any] struct {
 	Score float64
 	// Done says Verify marked it a goal.
 	Done bool
+	// Visits counts the MCTS rollouts played from this node or below it,
+	// and Value sums their values. Other policies leave both at zero.
+	Visits int
+	Value  float64
+}
+
+// SearchRollout is one MCTS rollout.
+type SearchRollout[S any] struct {
+	// From is the ID of the node the rollout started at.
+	From int
+	// State is the finished state Rollout returned.
+	State S
+	// Value is Rollout's score for it.
+	Value float64
 }
 
 // SearchResult is what a Search found.
@@ -115,7 +154,9 @@ type SearchResult[S any] struct {
 	// Goal is the done node the policy settled on, nil when none was found.
 	// Beam takes the highest-scoring done node of the first level that has
 	// one. Best-first takes the first done node it would expand next, so
-	// open states that score higher go first.
+	// open states that score higher go first. MCTS takes the done node with
+	// the highest mean rollout value among those visited, the earliest on
+	// ties.
 	Goal *SearchNode[S]
 	// Best is the highest-scoring node that wasn't pruned, done or not,
 	// with ties to the earlier node. A caller with no Goal can fall back
@@ -123,6 +164,9 @@ type SearchResult[S any] struct {
 	Best *SearchNode[S]
 	// Nodes holds every kept node, by ID.
 	Nodes []SearchNode[S]
+	// Rollouts holds MCTS's finished states in the order played. A caller
+	// can tally them, such as votes for an answer, rather than take Goal.
+	Rollouts []SearchRollout[S]
 	// Expanded counts Expand calls, Pruned the states Verify threw out,
 	// and Merged the states Key dropped as equal to an earlier one.
 	Expanded, Pruned, Merged int
@@ -152,6 +196,9 @@ func (s *Search[S]) Run(ctx context.Context, root S) (*SearchResult[S], error) {
 	if s.Expand == nil || s.Verify == nil {
 		return nil, fmt.Errorf("agent: Search requires Expand and Verify")
 	}
+	if s.Policy == SearchMCTS && (s.Rollout == nil || s.MaxRollouts < 1) {
+		return nil, fmt.Errorf("agent: an MCTS Search requires Rollout and MaxRollouts")
+	}
 	if !s.TreeBudget.zero() && treeBudgetFrom(ctx) == nil {
 		ctx = WithTreeBudget(ctx, s.TreeBudget)
 	}
@@ -162,9 +209,12 @@ func (s *Search[S]) Run(ctx context.Context, root S) (*SearchResult[S], error) {
 			r.seen[k] = true
 		}
 	}
-	if s.Policy == SearchBestFirst {
+	switch s.Policy {
+	case SearchBestFirst:
 		r.bestFirst(ctx)
-	} else {
+	case SearchMCTS:
+		r.mcts(ctx)
+	default:
 		r.beam(ctx)
 	}
 	best := 0
@@ -185,6 +235,13 @@ type searchRun[S any] struct {
 	out  *SearchResult[S]
 	seen map[string]bool
 	goal int
+	// calls counts Expand and Rollout calls, for their seeds.
+	calls int
+	// kids holds each expanded node's kept children, for MCTS.
+	kids map[int][]int
+	// spent marks MCTS nodes with nothing left to roll out: a done node
+	// after its rollout, or an expanded node whose children are all spent.
+	spent map[int]bool
 }
 
 func (r *searchRun[S]) add(n SearchNode[S]) int {
@@ -225,7 +282,8 @@ func (r *searchRun[S]) expand(ctx context.Context, id int) ([]int, bool) {
 		return nil, false
 	}
 	parent := r.out.Nodes[id]
-	seed := r.s.SeedBase + r.out.Expanded
+	seed := r.s.SeedBase + r.calls
+	r.calls++
 	r.out.Expanded++
 	states, err := r.s.Expand(ctx, parent, seed)
 	if err != nil {
@@ -350,4 +408,85 @@ func cmpScore(a, b float64) int {
 		return 1
 	}
 	return 0
+}
+
+func (r *searchRun[S]) mcts(ctx context.Context) {
+	c := r.s.Exploration
+	if c <= 0 {
+		c = math.Sqrt2
+	}
+	r.kids, r.spent = map[int][]int{}, map[int]bool{}
+	for played := 0; played < r.s.MaxRollouts && !r.spent[0]; played++ {
+		if err := ctx.Err(); err != nil {
+			r.out.Stopped = err
+			break
+		}
+		id := 0
+		for kids, ok := r.kids[id]; ok && len(kids) > 0; kids, ok = r.kids[id] {
+			id = r.uct(kids, r.out.Nodes[id].Visits, c)
+		}
+		if _, expanded := r.kids[id]; !expanded && r.canExpand(id) {
+			kids, ok := r.expand(ctx, id)
+			r.kids[id] = kids
+			if !ok {
+				break
+			}
+			if len(kids) > 0 {
+				id = kids[0]
+			}
+		}
+		seed := r.s.SeedBase + r.calls
+		r.calls++
+		st, v, err := r.s.Rollout(ctx, r.out.Nodes[id], seed)
+		if err != nil {
+			if r.stop(ctx, err) {
+				break
+			}
+			r.fail(err)
+			v = 0
+		} else {
+			r.out.Rollouts = append(r.out.Rollouts, SearchRollout[S]{From: id, State: st, Value: v})
+		}
+		r.spent[id] = r.out.Nodes[id].Done
+		for n := id; n >= 0; n = r.out.Nodes[n].Parent {
+			r.out.Nodes[n].Visits++
+			r.out.Nodes[n].Value += v
+			if kids := r.kids[n]; len(kids) > 0 && !slices.ContainsFunc(kids, func(k int) bool { return !r.spent[k] }) {
+				r.spent[n] = true
+			}
+		}
+	}
+	for i, n := range r.out.Nodes {
+		if n.Done && n.Visits > 0 && (r.goal < 0 || mean(n) > mean(r.out.Nodes[r.goal])) {
+			r.goal = i
+		}
+	}
+}
+
+// uct picks the child to walk into, among those not spent: the first one
+// no rollout has visited, or else the one with the highest mean value plus
+// c times the exploration term, the earliest on ties.
+func (r *searchRun[S]) uct(kids []int, parentVisits int, c float64) int {
+	best, bestScore := -1, math.Inf(-1)
+	for _, k := range kids {
+		n := r.out.Nodes[k]
+		if r.spent[k] {
+			continue
+		}
+		if n.Visits == 0 {
+			return k
+		}
+		score := mean(n) + c*math.Sqrt(math.Log(float64(parentVisits))/float64(n.Visits))
+		if score > bestScore {
+			best, bestScore = k, score
+		}
+	}
+	return best
+}
+
+func mean[S any](n SearchNode[S]) float64 {
+	if n.Visits == 0 {
+		return 0
+	}
+	return n.Value / float64(n.Visits)
 }

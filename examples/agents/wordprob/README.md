@@ -2,10 +2,10 @@
 
 50 grade-school word problems from GSM8K, each with one numeric answer that
 code checks exactly. It's the first task of the thinking mission (#395). Its
-ladder starts from the bare model and adds one primitive per step: chain of
-thought, then a vote, then a calculator tool under the vote. Other ladders
-try a primitive against chain of thought on its own, such as least-to-most
-below.
+ladder starts from the bare model and adds one primitive per step. It adds
+chain of thought, then a vote, then a calculator tool under the vote, then
+three searches over lines of working. Other ladders try a primitive against
+chain of thought on its own, such as least-to-most below.
 
 Before anything gets built on a task, the mission measures whether search can
 help on it at all (#385). A model asked the same question 16 times, with
@@ -155,60 +155,80 @@ step that code checked.
 
 ## Search against the vote
 
-The last two steps run `agent.Search` (#388). The model writes the solution
-one line at a time, proposing three next lines from each partial solution.
-Code checks every equation in a line with calc's evaluator and throws out a
-line whose arithmetic is wrong. The model then judges each line yes or no,
-and a partial solution scores the share of its lines judged right. Beam
-search keeps the best two partial solutions at each level. Best-first
-always extends the best one at any depth. Lines that computed the same
-numbers in the same order merge. A problem gets at most 30 judged lines,
-and a search with no answer by then finishes its best partial solution in
-one more call.
+The last three steps run `agent.Search` (#388, #392). The model writes the
+solution one line at a time, proposing three next lines from each partial
+solution. Code checks every equation in a line with calc's evaluator and
+throws out a line whose arithmetic is wrong. Lines that computed the same
+numbers in the same order merge.
 
-On 1.7B, the vote and both searches three times each, on one 4-slot server,
-on 2026-12-01:
+- **+ beam search** has the model judge each line yes or no, and a
+  partial solution scores the share of its lines judged right. It keeps the
+  best two partial solutions at each level.
+- **+ best-first** scores lines the same way, and always extends the best
+  partial solution at any depth.
+- **+ MCTS** makes no judge call. Each round walks down the tree by UCT,
+  expands one node, and finishes one partial solution with the
+  chain-of-thought prompt. That rollout is worth 1 when all its arithmetic
+  holds and its answer leads the rollouts so far, ½ when only the
+  arithmetic holds, and 0 otherwise, so branches whose rollouts agree get
+  more visits. The answer leads the rollouts' tally, weighted by value. A
+  problem gets 8 rollouts.
+
+Beam search and best-first get at most 30 judged lines, and a search with
+no answer by then finishes its best partial solution in one more call.
+
+On 1.7B, each step three times, on one 4-slot server, on 2026-12-01. The
+vote's row is from #388's run, since the vote doesn't use the step prompt:
 
 ```
 $ make calibrate K=3 PAR=4 STEP='<step>' LIVE=qwen3-1.7b
 step           pass@1  pass@3  always  sometimes  never  tokens/run  out/run  sec/run
 + vote         0.81    0.86    37      6          7      1404        817      9.0
-+ beam search  0.59    0.80    16      24         10     11144       1215     17.5
-+ best-first   0.58    0.74    20      17         13     11783       1307     17.8
++ beam search  0.65    0.80    26      14         10     11194       1280     33.3
++ best-first   0.62    0.78    21      18         11     12649       1435     36.0
++ MCTS         0.73    0.84    31      11         8      7674        1811     43.1
 ```
 
-Search does worse than the vote and costs about eight times the tokens.
-Beam search does at least two runs worse than the vote on 10 problems and
-better on one. Best-first does worse on 14 and better on one. Both score
-below chain of thought alone, which passed 0.78 in the ladder above and
-0.80 in the calibration, so the search loses ground rather than failing to
-add any. We didn't replay the
-losses to count their causes. The failures we read, and how the search is
-built, point at three.
+MCTS does best of the three searches on the fewest tokens. It beats beam
+search by at least two runs on 3 problems and loses on none. But it still
+does worse than the vote, on 5 problems against 1, and spends about five
+times the tokens. All three score below chain of thought alone, which
+passed 0.78 in the ladder above.
 
-- **One line at a time breaks up the working.** On the robe problem (2
-  bolts of blue, half that much white), the search set up a variable x for
-  the blue fiber, dropped the given 2, and answered 1.5. Chain of thought
-  gets it right. A model that writes one line per call can't plan the
-  lines after it.
-- **The judge is the same 1.7B, and it misses setup errors.** On the James
-  problem (3 sprints, 3 times a week, 60 meters each), it judged
-  "3 sprints × 60 meters = 180 meters" right. The arithmetic is right too,
-  so the code check passed it, and the search answered 180 instead of 540.
-  #445 found setup errors are most of 1.7B's misses, and only the judge can
-  catch them.
-- **The search throws away agreement.** The vote keeps the answer most
-  drafts reach, and at 80% right per draft the majority is usually right. A
-  merge in the search drops the second branch that reached the same
-  working, instead of counting it in that working's favor.
+#388's first runs of beam search and best-first scored 0.59 and 0.58. Their
+step prompt showed an example equation, "16 - 3 - 4 = 9", taken from the
+first problem in the set. 1.7B copied it as the first line of other
+problems in about one run in six, and the arithmetic check passed it,
+since the arithmetic is right. Half or more of those runs failed. The
+prompt now asks for numbers from the problem and shows no example, and no
+run above copies one.
 
-The tokens go mostly to the judge. Each judgement resends the problem and
-every line so far, and a problem can take 30 of them.
+What still goes wrong, from the failures we read rather than a replay:
 
-So a search over 1.7B's own lines, judged by 1.7B, doesn't help on GSM8K.
-The checkable part, arithmetic, is not where 1.7B goes wrong. Two changes
-keep what the vote does well: search over whole chain-of-thought solutions
-rather than lines, and count merged branches as votes for their answer.
+- **A wrong first line commits every branch under it.** On the robe
+  problem (2 bolts of blue, half that much white), the first line sets up
+  x for the blue fiber, and the rollouts carry the algebra on to "3x/2".
+  On the Gunter problem, the first line reads "20 more than half the first"
+  as x + 20. Chain of thought gets both right. A line-at-a-time search
+  commits to its first line before it can see where the line leads.
+- **The checks can't see setup errors.** The 1.7B judge said
+  "3 sprints × 60 meters = 180 meters" was right on the James problem,
+  where the answer is 540. MCTS uses no judge, and its arithmetic check
+  passes a wrong setup with right arithmetic. #445 found setup errors are
+  most of 1.7B's misses.
+- **Beam search and best-first throw away agreement.** A merge drops the
+  second branch that reached the same working, instead of counting it in
+  that working's favor. MCTS counts agreeing rollouts, and that's likely
+  most of its lead over the other two.
+
+The judge takes most of beam search's and best-first's tokens. Each
+judgement resends the problem and every line so far. MCTS's tokens go to
+its 8 rollouts and the expansions above them.
+
+So on GSM8K, searching over 1.7B's own lines doesn't beat a plain vote.
+The checkable part, arithmetic, is not where 1.7B goes wrong. The next
+thing to try keeps what the vote and MCTS do well: draw whole
+chain-of-thought solutions, check them, and count agreeing answers (#20).
 
 ## Breaking the problem down
 

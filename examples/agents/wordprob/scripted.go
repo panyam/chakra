@@ -30,6 +30,9 @@ import (
 //     equation slips, and only the search's arithmetic check catches that.
 //     On those ending in 1 its answer line misreads, and only its judge
 //     catches that, since as a judge it notices misreads and nothing else.
+//   - Asked to finish steps that end in an equation, it answers with the
+//     equation's result, so MCTS's rollouts from a right first line are
+//     right.
 //
 // Only a live run says what a real model does.
 func Scripted() agent.Provider { return scripted{} }
@@ -109,6 +112,13 @@ func searchReply(req agent.ProviderRequest, p *problem, n float64) (agent.StubTu
 			got++
 		}
 		return agent.StubTurn{Text: "Answer: " + num(got)}, true
+	case cotInstructions:
+		prompt := req.Messages[len(req.Messages)-1].Text
+		i := strings.LastIndex(prompt, "= ")
+		if !strings.Contains(prompt, "\n\nSteps so far:\n") || i < 0 {
+			return agent.StubTurn{}, false
+		}
+		return agent.StubTurn{Text: "Answer: " + strings.Fields(prompt[i+2:])[0]}, true
 	case judgeInstructions:
 		steps := req.Messages[len(req.Messages)-1].Text
 		steps = strings.TrimSuffix(strings.TrimSpace(steps), "Is the last step correct?")

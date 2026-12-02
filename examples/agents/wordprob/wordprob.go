@@ -125,6 +125,7 @@ func ladderOver(name string, ps []problem) eval.Ladder {
 			{Name: "+ checked steps", Configure: withCalc},
 			{Name: "+ beam search", Driver: searchStep(agent.SearchBeam)},
 			{Name: "+ best-first", Driver: searchStep(agent.SearchBestFirst)},
+			{Name: "+ MCTS", Driver: mctsStep()},
 		},
 		Cases: casesOf(ps),
 	}

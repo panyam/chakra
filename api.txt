@@ -86,6 +86,7 @@ pkg github.com/panyam/chakra, const ScopeSession StepScope
 pkg github.com/panyam/chakra, const ScopeTurn StepScope
 pkg github.com/panyam/chakra, const SearchBeam SearchPolicy
 pkg github.com/panyam/chakra, const SearchBestFirst SearchPolicy
+pkg github.com/panyam/chakra, const SearchMCTS SearchPolicy
 pkg github.com/panyam/chakra, const SignalCustom SignalKind
 pkg github.com/panyam/chakra, const SignalEscalate SignalKind
 pkg github.com/panyam/chakra, const SignalParentToolName
@@ -798,10 +799,13 @@ pkg github.com/panyam/chakra, type ScoredMemory struct
 pkg github.com/panyam/chakra, type ScoredMemory struct, Item MemoryItem
 pkg github.com/panyam/chakra, type ScoredMemory struct, Score float64
 pkg github.com/panyam/chakra, type Search struct, Expand func(context.Context, SearchNode[S], int) ([]S, error)
+pkg github.com/panyam/chakra, type Search struct, Exploration float64
 pkg github.com/panyam/chakra, type Search struct, Key func(S) (string, bool)
 pkg github.com/panyam/chakra, type Search struct, MaxDepth int
 pkg github.com/panyam/chakra, type Search struct, MaxNodes int
+pkg github.com/panyam/chakra, type Search struct, MaxRollouts int
 pkg github.com/panyam/chakra, type Search struct, Policy SearchPolicy
+pkg github.com/panyam/chakra, type Search struct, Rollout func(context.Context, SearchNode[S], int) (S, float64, error)
 pkg github.com/panyam/chakra, type Search struct, SeedBase int
 pkg github.com/panyam/chakra, type Search struct, TreeBudget TreeBudget
 pkg github.com/panyam/chakra, type Search struct, Verify func(context.Context, SearchNode[S], S) (Verdict, error)
@@ -812,6 +816,8 @@ pkg github.com/panyam/chakra, type SearchNode struct, ID int
 pkg github.com/panyam/chakra, type SearchNode struct, Parent int
 pkg github.com/panyam/chakra, type SearchNode struct, Score float64
 pkg github.com/panyam/chakra, type SearchNode struct, State S
+pkg github.com/panyam/chakra, type SearchNode struct, Value float64
+pkg github.com/panyam/chakra, type SearchNode struct, Visits int
 pkg github.com/panyam/chakra, type SearchNode[S any] struct
 pkg github.com/panyam/chakra, type SearchPolicy int
 pkg github.com/panyam/chakra, type SearchResult struct, Best *SearchNode[S]
@@ -822,8 +828,13 @@ pkg github.com/panyam/chakra, type SearchResult struct, Goal *SearchNode[S]
 pkg github.com/panyam/chakra, type SearchResult struct, Merged int
 pkg github.com/panyam/chakra, type SearchResult struct, Nodes []SearchNode[S]
 pkg github.com/panyam/chakra, type SearchResult struct, Pruned int
+pkg github.com/panyam/chakra, type SearchResult struct, Rollouts []SearchRollout[S]
 pkg github.com/panyam/chakra, type SearchResult struct, Stopped error
 pkg github.com/panyam/chakra, type SearchResult[S any] struct
+pkg github.com/panyam/chakra, type SearchRollout struct, From int
+pkg github.com/panyam/chakra, type SearchRollout struct, State S
+pkg github.com/panyam/chakra, type SearchRollout struct, Value float64
+pkg github.com/panyam/chakra, type SearchRollout[S any] struct
 pkg github.com/panyam/chakra, type Search[S any] struct
 pkg github.com/panyam/chakra, type ServerAgentConfig struct
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, Backing ToolSource

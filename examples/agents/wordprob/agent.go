@@ -32,6 +32,7 @@ func Agent() common.Agent {
 			"+ vote":             "Each problem runs five times, through agent.Consensus, with a seed per draw. The number most draws give wins.",
 			"+ beam search":      "agent.Search builds the solution a line at a time. The model proposes three next lines, code checks their arithmetic, the model judges each one, and the two best partial solutions go on to the next level.",
 			"+ best-first":       "The same search, but it always extends the best-scoring partial solution, at any depth, and takes an answer only when no open line scores higher.",
+			"+ MCTS":             "Monte Carlo tree search over the same lines, with code checking only the arithmetic. Each round finishes one partial solution with chain of thought, and its value is higher when its answer agrees with the other rollouts, so the search deepens the branches that agree. The answer leads the tally of rollouts.",
 		},
 	}
 }
