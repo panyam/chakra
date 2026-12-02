@@ -3,7 +3,9 @@
 50 grade-school word problems from GSM8K, each with one numeric answer that
 code checks exactly. It's the first task of the thinking mission (#395). Its
 ladder starts from the bare model and adds one primitive per step: chain of
-thought, then a vote, then a calculator tool under the vote.
+thought, then a vote, then a calculator tool under the vote. Other ladders
+try a primitive against chain of thought on its own, such as least-to-most
+below.
 
 Before anything gets built on a task, the mission measures whether search can
 help on it at all (#385). A model asked the same question 16 times, with
@@ -207,6 +209,48 @@ So a search over 1.7B's own lines, judged by 1.7B, doesn't help on GSM8K.
 The checkable part, arithmetic, is not where 1.7B goes wrong. Two changes
 keep what the vote does well: search over whole chain-of-thought solutions
 rather than lines, and count merged branches as votes for their answer.
+
+## Breaking the problem down
+
+Least-to-most prompting splits a problem into smaller questions and answers
+them in order, each with the earlier answers in view (#390). `LADDER=decompose`
+compares it with chain of thought on GSM8K, and `LADDER=math-decompose` does
+the same on MATH. They get their own ladders because a step's driver replaces
+the one before it, so a decompose step in the main ladder would end the vote.
+
+The `+ decompose` step makes one call that lists up to five smaller questions.
+Then one conversation asks them in order and asks the problem last. The
+solving turns keep chain of thought's prompt, so the breakdown is the only
+difference. With no list to read, it asks the problem in one turn.
+
+On 1.7B, each case three times, on 2026-12-01:
+
+```
+$ make exercise LADDER=decompose LIVE=qwen3-1.7b REPEATS=3 PAR=4
+step              pass             change  tokens/correct
+chain of thought  39.7/50 (38-42)          366
++ decompose       33.0/50 (32-34)  -6.7    2876
+
+$ make exercise LADDER=math-decompose LIVE=qwen3-1.7b REPEATS=3 PAR=4
+step              pass             change  tokens/correct
+chain of thought  27.0/50 (22-30)          1956
++ decompose       26.0/50 (22-31)  ~-1.0   15937
+```
+
+Decompose costs about eight times the tokens per correct answer on both sets.
+It loses about 7 problems on GSM8K and ties on MATH. On GSM8K it lost 6
+problems that chain of thought solved at least twice in three, and gained 1.
+In the lost runs we read, a wrong sub-answer carried through to the end. On the
+Janet problem the model answered "eggs for muffins: 3" where the problem says
+four. On the James problem the last answer repeated one sub-total, 180 meters,
+where the question asked for the week's 540. So on 1.7B, more turns give a
+mistake more places to start, and nothing checks a sub-answer before the next
+turn uses it.
+
+Seven of the 300 runs first failed on "server closed idle connection" from
+llama-server, five of them in the decompose step, which makes about four
+times as many calls. The tables above rerun those seven from the journal
+(#449 covers the retry).
 
 ## The eval
 

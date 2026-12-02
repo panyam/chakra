@@ -197,3 +197,100 @@ func TestEachRepeatOfTheVoteDrawsNewSeeds(t *testing.T) {
 		t.Errorf("seeds %v, want %v", p.seeds, want)
 	}
 }
+
+// The decompose ladder compares chain of thought with least-to-most on the
+// same problems. The scripted model slips on arithmetic in one long answer,
+// and solving smaller questions first fixes the slips (#390).
+func TestDecomposingFixesTheSlips(t *testing.T) {
+	a, err := Agent().WithLadder("decompose")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := common.Climb(context.Background(), a, common.Model{Provider: Scripted(), Name: "scripted"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []int{40, 45}
+	if len(r.Steps) != len(want) {
+		t.Fatalf("%d steps, want %d", len(r.Steps), len(want))
+	}
+	for i, s := range r.Steps {
+		if s.Err != "" {
+			t.Fatalf("%s: %s", s.Step, s.Err)
+		}
+		if s.Report.Passed != want[i] {
+			t.Errorf("%s: %d passed, want %d\n%s", s.Step, s.Report.Passed, want[i], r.Table())
+		}
+	}
+	if _, err := Agent().WithLadder("math-decompose"); err != nil {
+		t.Errorf("no MATH decompose ladder: %v", err)
+	}
+}
+
+func TestPartsReadsANumberedList(t *testing.T) {
+	got := parts("Here they are:\n1. How many eggs are left?\n2) What do they sell for?\n\n  3. How much is that?\nThat's all.", 2)
+	want := []string{"How many eggs are left?", "What do they sell for?"}
+	if !slices.Equal(got, want) {
+		t.Errorf("parts = %q, want %q (two at most)", got, want)
+	}
+	if got := parts("I'd just solve it.", 5); len(got) != 0 {
+		t.Errorf("parts of a reply with no list = %q, want none", got)
+	}
+}
+
+// decompose asks for the parts in one call, then asks each part and the
+// problem itself in turn, in one conversation. The case's answer is the
+// last turn's, and its usage is every call's.
+func TestDecomposeAsksEachPartThenTheProblem(t *testing.T) {
+	stub := agent.NewStubProvider(
+		agent.StubTurn{Text: "1. How many are left?\n2. What is that worth?"},
+		agent.StubTurn{Text: "16 - 7 = 9\nAnswer: 9"},
+		agent.StubTurn{Text: "9 * 2 = 18\nAnswer: 18"},
+		agent.StubTurn{Text: "So she makes 18.\nAnswer: 18"},
+	)
+	cfg := agent.RunnerConfig{Provider: stub, Instructions: cotInstructions}
+	rs, err := decompose(5)(context.Background(), cfg, eval.Scenario{Name: "eggs", Turns: []string{"Janet's eggs?"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 4 {
+		t.Fatalf("%d results, want 4: the plan, two parts and the problem", len(rs))
+	}
+	if got, _ := answerOf(eval.Final(rs).Turn.Text); got != 18 {
+		t.Errorf("final answer %q, want 18", eval.Final(rs).Turn.Text)
+	}
+	reqs := stub.Requests()
+	if len(reqs) != 4 {
+		t.Fatalf("%d model calls, want 4", len(reqs))
+	}
+	if !strings.Contains(reqs[0].Instructions, planRules) || strings.Contains(reqs[1].Instructions, planRules) {
+		t.Errorf("only the first call should ask for the parts: %q / %q", reqs[0].Instructions, reqs[1].Instructions)
+	}
+	last := reqs[3].Messages
+	var asked []string
+	for _, m := range last {
+		if m.Role == agent.RoleUser {
+			asked = append(asked, m.Text)
+		}
+	}
+	if len(asked) != 3 || !strings.Contains(asked[0], "Janet's eggs?") || !strings.Contains(asked[0], "How many are left?") ||
+		!strings.Contains(asked[1], "What is that worth?") || asked[2] != finalPart {
+		t.Errorf("the last call's user turns = %q, want the problem with part 1, then part 2, then %q", asked, finalPart)
+	}
+}
+
+// With no list to read, decompose asks the problem in one turn, as chain of
+// thought does, rather than failing the case.
+func TestDecomposeWithNoPartsAsksTheProblem(t *testing.T) {
+	stub := agent.NewStubProvider(
+		agent.StubTurn{Text: "It's simple enough to solve directly."},
+		agent.StubTurn{Text: "Answer: 18"},
+	)
+	rs, err := decompose(5)(context.Background(), agent.RunnerConfig{Provider: stub}, eval.Scenario{Name: "eggs", Turns: []string{"Janet's eggs?"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 2 || eval.Final(rs).Turn == nil || eval.Final(rs).Turn.Text != "Answer: 18" {
+		t.Fatalf("results %+v, want the plan and one answer", rs)
+	}
+}

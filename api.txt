@@ -1188,6 +1188,8 @@ pkg github.com/panyam/chakra/eval, method (SuiteReport) ReasoningTokens() int
 pkg github.com/panyam/chakra/eval, method (SuiteReport) String() string
 pkg github.com/panyam/chakra/eval, method (SuiteReport) TagRows(string, string) []connection.Row
 pkg github.com/panyam/chakra/eval, method (SuiteReport) TimePerCorrect() (time.Duration, bool)
+pkg github.com/panyam/chakra/eval, method (SuiteReport) Tokens() int
+pkg github.com/panyam/chakra/eval, method (SuiteReport) TokensPerCorrect() (int, bool)
 pkg github.com/panyam/chakra/eval, type Adapter interface
 pkg github.com/panyam/chakra/eval, type Adapter interface, Load() ([]SuiteCase, error)
 pkg github.com/panyam/chakra/eval, type Adapter interface, Name() string

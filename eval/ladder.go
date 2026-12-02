@@ -129,7 +129,9 @@ func (l Ladder) Run(ctx context.Context, s Suite) LadderReport {
 
 // Table renders the report as a plain-text table, a row per step: cases
 // passed, the change over the step before, dollars per correct answer and
-// seconds per correct answer. A cost or time it can't know prints as "-".
+// seconds per correct answer. When some step's cases counted tokens, a
+// tokens/correct column follows, so steps on an unpriced model can be
+// compared at equal spend. A cost or time it can't know prints as "-".
 // When the suite ran each case more than once, the pass cell is the mean
 // over the repeats with the lowest and highest run after it, such as
 // "7.3/10 (6-8)", and the change is the change in that mean.
@@ -145,12 +147,16 @@ func (r LadderReport) Table() string {
 	fmt.Fprintf(&b, "%s: %d cases\n", r.Ladder, cases)
 	// The reasoning column shows only when some step thought, so a ladder
 	// on models that don't keeps its table as it was.
-	thought := false
+	thought, spent := false, false
 	for _, s := range r.Steps {
 		thought = thought || s.Report.ReasoningTokens() > 0
+		spent = spent || s.Report.Tokens() > 0
 	}
 	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 	head := "step\tpass\tchange\tusd/correct\tsec/correct\t"
+	if spent {
+		head += "tokens/correct\t"
+	}
 	if thought {
 		head += "reasoning/correct\t"
 	}
@@ -159,6 +165,9 @@ func (r LadderReport) Table() string {
 	for i, s := range r.Steps {
 		if s.Err != "" {
 			dashes := "-\t-\t-\t-\t"
+			if spent {
+				dashes += "-\t"
+			}
 			if thought {
 				dashes += "-\t"
 			}
@@ -191,6 +200,13 @@ func (r LadderReport) Table() string {
 			sec = fmt.Sprintf("%.2f", t.Seconds())
 		}
 		row := fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t", s.Step, pass, change, usd, sec)
+		if spent {
+			tokens := "-"
+			if n, ok := s.Report.TokensPerCorrect(); ok {
+				tokens = fmt.Sprint(n)
+			}
+			row += tokens + "\t"
+		}
 		if thought {
 			think := "-"
 			if n, ok := s.Report.ReasoningPerCorrect(); ok {
@@ -255,6 +271,30 @@ func (r SuiteReport) ReasoningPerCorrect() (int, bool) {
 		return 0, false
 	}
 	return r.ReasoningTokens() / r.Passed, true
+}
+
+// Tokens is every input and output token r's cases spent: their turns, their
+// setup and their simulated users, the tokens Cost prices.
+func (r SuiteReport) Tokens() int {
+	n := 0
+	for _, c := range r.Cases {
+		for _, m := range []map[string]agent.Usage{c.Usage, c.SetupUsage, c.UserUsage} {
+			for _, u := range m {
+				n += u.InputTokens + u.OutputTokens
+			}
+		}
+	}
+	return n
+}
+
+// TokensPerCorrect is Tokens over the number of cases that passed, rounded
+// down. Failed cases count in the total, as in TimePerCorrect. It reports
+// false when nothing passed.
+func (r SuiteReport) TokensPerCorrect() (int, bool) {
+	if r.Passed == 0 {
+		return 0, false
+	}
+	return r.Tokens() / r.Passed, true
 }
 
 // dollars prints d with at least four decimals, and more when d is small, so
