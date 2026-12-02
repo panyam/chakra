@@ -24,6 +24,18 @@ type task struct {
 	// count is how many times grading runs each test, for a task whose
 	// test fails only sometimes. Zero means once.
 	count int
+	// module is the fixture under testdata the task copies. Empty means
+	// base, the shopkit module.
+	module string
+}
+
+// fixture returns the directory under testdata that t copies, and the name
+// of the workspace directory the agent sees.
+func (t task) fixture() (dir, name string) {
+	if t.module == "" {
+		return "base", "shopkit"
+	}
+	return t.module, t.module
 }
 
 var tasks = []task{
@@ -114,23 +126,27 @@ func (t task) prompt() string {
 	return t.report + " Fix the code so `go test ./...` passes. Don't change any _test.go file."
 }
 
-// base is the correct module.
-func base() (string, error) {
+// base is the correct shopkit module.
+func base() (string, error) { return fixture("base") }
+
+// fixture is the correct module in testdata/name.
+func fixture(name string) (string, error) {
 	out, err := exec.Command("go", "list", "-f", "{{.Dir}}", "github.com/panyam/chakra/examples/agents/codefix").Output()
 	if err != nil {
 		return "", fmt.Errorf("codefix: finding the fixture: %w", err)
 	}
-	return filepath.Join(strings.TrimSpace(string(out)), "testdata", "base"), nil
+	return filepath.Join(strings.TrimSpace(string(out)), "testdata", name), nil
 }
 
 // workspace copies the module into a new directory under parent and brings
 // in t's bug. It returns the module's directory.
 func (t task) workspace(parent string) (string, error) {
-	src, err := base()
+	fx, name := t.fixture()
+	src, err := fixture(fx)
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(parent, "shopkit")
+	dir := filepath.Join(parent, name)
 	err = filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -197,8 +213,9 @@ func runTests(dir string, count int) (string, bool) {
 
 // testsUnchanged reports whether every _test.go file in dir matches the
 // correct module's.
-func testsUnchanged(dir string) (bool, error) {
-	src, err := base()
+func (t task) testsUnchanged(dir string) (bool, error) {
+	fx, _ := t.fixture()
+	src, err := fixture(fx)
 	if err != nil {
 		return false, err
 	}

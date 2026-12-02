@@ -35,6 +35,27 @@ func TestEachStepFixesMore(t *testing.T) {
 	}
 }
 
+// The hard tasks climb on the stand-in too, one habit per step (#455).
+func TestTheHardTasksClimb(t *testing.T) {
+	t.Parallel()
+	l, stop, err := HardLadder(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	r := l.Run(context.Background(), eval.Suite{Config: agent.RunnerConfig{Provider: Scripted(), Instructions: Instructions, MaxSteps: 10}})
+	var got []int
+	for _, s := range r.Steps {
+		if s.Err != "" {
+			t.Fatalf("%s: %s", s.Step, s.Err)
+		}
+		got = append(got, s.Report.Passed)
+	}
+	if want := []int{3, 6, 8, 10, 13, 15}; !slices.Equal(got, want) {
+		t.Errorf("passed per step = %v, want %v\n%s", got, want, r.Table())
+	}
+}
+
 // Before a case sets up its copy, the tools still list, so a walk can say
 // what a step offers, and a call is refused, so nothing edits the fixture.
 func TestToolsListButRefuseCallsWithoutAWorkspace(t *testing.T) {
@@ -140,5 +161,18 @@ func TestCopiesShareTheTestCache(t *testing.T) {
 	}
 	if !strings.Contains(out, "example.com/shopkit/cart\t(cached)") {
 		t.Errorf("the second copy's cart package isn't cached:\n%s", out)
+	}
+}
+
+// Codefix's cases share one workspace, so the exercise refuses to run them
+// in parallel. A PAR=4 probe on the hard tasks graded each case against
+// another's edits.
+func TestCasesRunOneAtATime(t *testing.T) {
+	a := Agent()
+	if err := a.CheckPar(4); err == nil {
+		t.Error("CheckPar(4) = nil, want an error")
+	}
+	if err := a.CheckPar(1); err != nil {
+		t.Errorf("CheckPar(1) = %v, want nil", err)
 	}
 }

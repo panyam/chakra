@@ -55,7 +55,7 @@ func fix(path, old, new string) []action {
 
 func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	var report, testOutput string
-	calls, repoMap, refused, vetFailed := 0, false, false, false
+	calls, repoMap, refused, vetFailed, vetOn := 0, false, false, false, false
 	for _, m := range req.Messages {
 		switch {
 		case m.Role == agent.RoleUser && report == "":
@@ -68,6 +68,7 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		vetFailed = vetFailed || (m.Role == agent.RoleTool && strings.Contains(m.Text, "Check vet (go vet ./...) fails"))
 		repoMap = repoMap || strings.Contains(m.Text, "Files in the module, with what each declares")
 		refused = refused || strings.Contains(m.Text, "The tests still fail")
+		vetOn = vetOn || (m.Role == agent.RoleTool && strings.Contains(m.Text, "Check vet ("))
 	}
 	has := func(name string) bool {
 		for _, t := range req.Tools {
@@ -141,6 +142,8 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	case strings.HasPrefix(report, tasks[7].report):
 		acts = append(acts, fix("report/report.go", "slices.Collect(maps.Keys(counts))", "slices.Sorted(maps.Keys(counts))")...)
 		say("Breakdown listed prices in map order, which changes from run to run. It sorts them now.")
+	case hardTask(report) != nil:
+		acts = append(acts, hardActs(*hardTask(report), map[string]bool{"": true, "tests": tests, "vet": vetOn, "map": repoMap, "plan": plan}, refused)...)
 	default:
 		return agent.StubTurn{Text: "I don't know this task."}
 	}
@@ -159,6 +162,71 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	}
 	raw, _ := json.Marshal(a.args)
 	return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: fmt.Sprintf("c%d", done), Name: a.tool, Args: core.NewRawJSON(raw)}}}
+}
+
+// hardNeeds is the step each hard task needs before the stand-in fixes
+// all of it. Without it, the stand-in fixes every file but the last and
+// says it's done, as Haiku does on a fix that has to reach several
+// files. A task missing here needs no step. "gate" means only the test
+// gate's refusal sends it back for the last file. Vet's report shows up
+// only after an edit, so a "vet" task spans at least two files.
+var hardNeeds = map[string]string{
+	"parse-price":    "tests",
+	"setprice-copy":  "tests",
+	"coupon-two":     "tests",
+	"no-tax-rate":    "vet",
+	"negative-qty":   "vet",
+	"lookup-ignored": "map",
+	"price-err-lost": "map",
+	"seat-upgrade":   "plan",
+	"cent-low-three": "plan",
+	"trim-cleanup":   "plan",
+	"upgrade-three":  "gate",
+	"refund-three":   "gate",
+}
+
+// hardTask is the hard task whose report starts report, or nil.
+func hardTask(report string) *task {
+	for i := range hardTasks {
+		if strings.HasPrefix(report, hardTasks[i].report) {
+			return &hardTasks[i]
+		}
+	}
+	return nil
+}
+
+// hardActs undoes t's bug edits, one read and one edit_file per file, so
+// a fix across three files fits in the 10 steps. on says which steps'
+// signals the conversation shows.
+func hardActs(t task, on map[string]bool, refused bool) []action {
+	var files []string
+	byFile := map[string][]map[string]string{}
+	for _, e := range t.bug {
+		if byFile[e.file] == nil {
+			files = append(files, e.file)
+		}
+		byFile[e.file] = append(byFile[e.file], map[string]string{"old": e.new, "new": e.old})
+	}
+	undo := func(fs []string) []action {
+		var acts []action
+		for _, f := range fs {
+			acts = append(acts,
+				action{tool: "read_file", args: map[string]any{"path": f}},
+				action{tool: "edit_file", args: map[string]any{"path": f, "edits": byFile[f]}})
+		}
+		return acts
+	}
+	need := hardNeeds[t.name]
+	if on[need] {
+		return append(undo(files), action{text: "Fixed every change the report needed."})
+	}
+	last := len(files) - 1
+	acts := append(undo(files[:last]), action{text: "Fixed it."})
+	if need == "gate" && refused {
+		acts = append(acts, undo(files[last:])...)
+		acts = append(acts, action{text: "The gate's output showed one more change, and it's fixed now."})
+	}
+	return acts
 }
 
 // answers counts the assistant messages that answered without a tool call.
