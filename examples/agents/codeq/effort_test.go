@@ -138,9 +138,9 @@ func TestTheEffortLadderAsksForWhatTheProviderSends(t *testing.T) {
 		efforts []string
 		want    []string
 	}{
-		{"gemini", []string{"minimal", agent.EffortLow, agent.EffortMedium, agent.EffortHigh}, []string{"connection's effort", "effort minimal", "effort low", "effort high", "high on repair", "effort by tag"}},
-		{"anthropic", anthropic.Efforts, []string{"connection's effort", "effort low", "effort high", "effort max", "high on repair", "effort by tag"}},
-		{"no low", []string{"minimal", agent.EffortHigh}, []string{"connection's effort", "effort minimal", "effort low", "effort high", "high on repair", "effort by tag"}},
+		{"gemini", []string{"minimal", agent.EffortLow, agent.EffortMedium, agent.EffortHigh}, []string{"connection's effort", "effort minimal", "split at minimal", "split, plans at high", "effort low", "effort high", "high on repair", "effort by tag"}},
+		{"anthropic", anthropic.Efforts, []string{"connection's effort", "effort low", "split at low", "split, plans at high", "effort high", "effort max", "high on repair", "effort by tag"}},
+		{"no low", []string{"minimal", agent.EffortHigh}, []string{"connection's effort", "effort minimal", "split at minimal", "split, plans at high", "effort low", "effort high", "high on repair", "effort by tag"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l, stop, err := effortLadderFor(context.Background(), effortCaps{Provider: Scripted(), efforts: tc.efforts})

@@ -293,6 +293,63 @@ thinking and wrote no text, and the answer check asked again. The empty
 reply went back with no content, and the API answered HTTP 400. Both
 Anthropic providers now leave such a reply out.
 
+## Splitting the question
+
+At minimal effort, Flash-Lite answers a multi-hop question after one
+lookup. #423 tests whether code can walk the hops instead. Two split steps
+follow `effort minimal` in the effort ladder (`split.go`).
+
+One plan call reads the question, with no tools and a JSON schema. It
+answers `answer` when one lookup will do. Otherwise it answers `split`, with
+smaller questions and how their rows combine:
+
+- `each` walks. Code asks the second question about every new row,
+  such as "Which functions call {row}?", until no new row comes back.
+- `union` keeps the rows of every part, and `minus` drops the later
+  parts' rows from the first's.
+- `within` keeps one module's rows.
+
+Each smaller question gets its own plan, two levels deep at most. Code runs
+the leaves through the full agent at minimal effort, and their answer check
+also takes "none", so a walk's dead end costs one call. The second step
+makes its plan calls at high and everything else at minimal. Its row shows
+whether the plan or the walk fails.
+
+On Flash-Lite, three runs of each case, on 2026-12-02, with the other rows
+as above:
+
+```
+$ make exercise LADDER=effort LIVE=gemini-flash-lite REPEATS=3
+step                  pass             change  usd/correct  sec/correct  reasoning/correct
+connection's effort   19.7/20 (19-20)          $0.0053      5.70         1375
+effort minimal        11.0/20 (11-11)  -8.7    $0.0030      6.03         0
+split at minimal      14.7/20 (14-15)  +3.7    $0.0038      9.56         0
+split, plans at high  16.7/20 (16-17)  +2.0    $0.0143      19.46        4397
+effort high           19.7/20 (19-20)  +8.3    $0.0067      6.58         1840
+```
+
+- **The walk works.** The five "directly or through" questions passed 14
+  of 15 runs at minimal, with no reasoning tokens. Every one failed in
+  `effort minimal`.
+- **"Only through" fails in the plan.** At minimal, the three "only
+  through" answers named none of the rows they want, in every run. At high, the plan walks
+  but often leaves out the minus, so the answer keeps the direct callers.
+  It passed 2 of 9 runs. The negation question failed the same way at
+  both levels.
+- **A one-hop question got worse.** At minimal, "Which functions in
+  example.com/shop call journal.Post?" failed in 2 of 3 runs. It passed
+  every run of `effort minimal`.
+- **Cost.** Split at minimal costs about a quarter more per correct answer
+  than minimal alone, and a bit over half of what high costs. Planning at high
+  costs twice what high does, so high effort on the whole turn is better.
+
+The first runs scored 11.0 on both steps, for two reasons. The schema let
+Flash-Lite leave `how` out, so no walk ran, and the code now walks any
+split with a `{row}` part. The plan also wrote hops such as "what calls
+{row}", and the leaf answered with the caller's package rather than the
+function. The plan prompt now asks for full questions that name their
+rows, and says "only through" is a minus.
+
 ## On small local models
 
 The thinking mission (#395) calibrated codeq's "+ instructions" step on Qwen3
@@ -312,7 +369,7 @@ need one or two lookups. None passes the multi-hop questions: pass@16 is 0.00 or
 every size, about what pass@1 is. The models answer after a call or two,
 about 100 output tokens, and don't walk the hops. So more samples don't help
 here, and search has nothing to pick from. A step where code walks the hops
-fits instead (#423).
+fits instead. The split steps above test that on Flash-Lite (#423).
 
 ## Chatting with it
 
