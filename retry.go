@@ -2,8 +2,10 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -41,7 +43,8 @@ var retrySleep = func(ctx context.Context, d time.Duration) error {
 // wait that the endpoint asks for. If the endpoint doesn't say, it uses an
 // exponential backoff. Any other status, and the status on the last attempt,
 // comes back as a *ProviderError. A transport error is returned as is, since
-// the request may have reached the server.
+// the request may have reached the server. The one exception is a closed idle
+// connection, which sendWithRetry retries at once (#449).
 func sendWithRetry(ctx context.Context, client *http.Client, newReq func() (*http.Request, error)) (*http.Response, error) {
 	for attempt := 1; ; attempt++ {
 		req, err := newReq()
@@ -50,6 +53,9 @@ func sendWithRetry(ctx context.Context, client *http.Client, newReq func() (*htt
 		}
 		resp, err := client.Do(req)
 		if err != nil {
+			if attempt < maxSendAttempts && closedIdle(err) {
+				continue
+			}
 			return nil, err
 		}
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -65,6 +71,18 @@ func sendWithRetry(ctx context.Context, client *http.Client, newReq func() (*htt
 			return nil, perr
 		}
 	}
+}
+
+// closedIdle reports whether err is Go's "server closed idle connection".
+// The transport raises it when it read EOF on a kept-alive connection with
+// no request waiting on it. So the server closed the connection before it
+// took this request, and the model never ran it. Go resends such a request
+// itself only when it counts it as idempotent, and never resends a POST. A
+// local llama-server closes idle connections often enough to fail cases at
+// random. The error is unexported, so closedIdle matches its text.
+func closedIdle(err error) bool {
+	var uerr *url.Error
+	return errors.As(err, &uerr) && uerr.Err != nil && uerr.Err.Error() == "http: server closed idle connection"
 }
 
 func retryable(status int, body string) bool {

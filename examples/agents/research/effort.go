@@ -11,7 +11,7 @@ import (
 	"github.com/panyam/chakra/examples/agents/common"
 )
 
-// lowEfforts are the levels the effort ladder can give the sub-agents,
+// lowEfforts are the levels the sub-agents can get, in both ladders,
 // lowest first. Gemini sends minimal. Anthropic's SDK provider has no
 // minimal, so its sub-agents get low.
 var lowEfforts = []string{"minimal", agent.EffortLow}
@@ -30,6 +30,19 @@ func subAgentEffort(p agent.Provider) string {
 		}
 	}
 	return ""
+}
+
+// lowEffortStages are the main ladder's stages for each sub-agent (#439).
+// They ask for the lowest effort p sends, which is minimal on Gemini and low
+// on Anthropic. The effort ladder found the sub-agents' narrow tasks pass as
+// often at minimal on Flash-Lite, for 40% less per correct answer. A
+// provider that sends neither level gets no stage, so its sub-agents keep
+// the connection's effort.
+func lowEffortStages(p agent.Provider) []agent.StepStage {
+	if e := subAgentEffort(p); e != "" {
+		return []agent.StepStage{effortStage(e)}
+	}
+	return nil
 }
 
 // effortStage asks for effort e on each model call it sees. It is a request

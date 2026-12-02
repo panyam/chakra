@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -139,5 +140,54 @@ func TestTheResearchEffortLadderNeedsAProviderThatSendsEffort(t *testing.T) {
 	}
 	if n := len(stub.Requests()); n != 0 {
 		t.Errorf("%d model calls, want 0", n)
+	}
+}
+
+// The main ladder's sub-agents ask for the lowest effort the provider
+// sends from the step that adds them on (#439). The lead agent's calls keep
+// the connection's effort on every step.
+func TestTheMainLaddersSubAgentsAskForMinimalEffort(t *testing.T) {
+	l, stop, err := Ladder(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	rec := &effortRecorder{Provider: Scripted(), lead: map[string][]string{}, child: map[string][]string{}}
+	for i := range l.Steps {
+		name, configure := l.Steps[i].Name, l.Steps[i].Configure
+		l.Steps[i].Configure = func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+			rec.mu.Lock()
+			rec.step = name
+			rec.mu.Unlock()
+			return configure(cfg)
+		}
+	}
+	r := l.Run(context.Background(), eval.Suite{Config: effortConfig(rec)})
+	at := slices.IndexFunc(r.Steps, func(s eval.StepReport) bool { return s.Step == subAgentsStep })
+	if at < 0 {
+		t.Fatalf("no %s step in %v", subAgentsStep, l.Steps)
+	}
+	for i, s := range r.Steps {
+		if s.Err != "" {
+			t.Fatalf("%s: %s", s.Step, s.Err)
+		}
+		for _, e := range rec.lead[s.Step] {
+			if e != "" {
+				t.Errorf("%s: the lead agent asked for effort %q, want the connection's", s.Step, e)
+				break
+			}
+		}
+		if i < at {
+			continue
+		}
+		if len(rec.child[s.Step]) == 0 {
+			t.Errorf("%s: the sub-agents made no model calls", s.Step)
+		}
+		for _, e := range rec.child[s.Step] {
+			if e != "minimal" {
+				t.Errorf("%s: a sub-agent asked for effort %q, want minimal", s.Step, e)
+				break
+			}
+		}
 	}
 }
