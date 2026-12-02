@@ -22,6 +22,9 @@ import (
 //     writes the slip as an equation, in every draw but one in five (seed
 //     ending in 4 or 9). So the vote keeps the slip, and a vote that checks
 //     the equations throws it out.
+//   - Shown solved problems like the one asked (the examples ladder), it
+//     reads the question right, which fixes the misreads, but not the
+//     slips. So that ladder climbs 40, 45, and its checked vote 50.
 //   - With the calc tool, it computes the answer with the tool, which fixes
 //     the slips. It still misreads the same questions.
 //   - Asked for smaller questions first (the decompose ladder), it lists
@@ -65,7 +68,7 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	if t, ok := searchReply(req, p, n); ok {
 		return t
 	}
-	misreads := p.ID%10 == 1 && (req.Seed == nil || *req.Seed == 0)
+	misreads := p.ID%10 == 1 && (req.Seed == nil || *req.Seed == 0) && !shown(req.Messages)
 	if strings.Contains(req.Instructions, planRules) {
 		return agent.StubTurn{Text: "1. What do we know?\n2. What follows from it?"}
 	}
@@ -135,6 +138,17 @@ func searchReply(req agent.ProviderRequest, p *problem, n float64) (agent.StubTu
 		return agent.StubTurn{Text: "yes"}, true
 	}
 	return agent.StubTurn{}, false
+}
+
+// shown says the worked-examples step put solved problems in front of the
+// problem.
+func shown(msgs []agent.Message) bool {
+	for _, m := range msgs {
+		if strings.Contains(m.Text, exampleSource) {
+			return true
+		}
+	}
+	return false
 }
 
 // theProblem is the problem the conversation asks, or nil.
