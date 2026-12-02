@@ -1838,6 +1838,14 @@ use the examples for the setup and write the working in full brought it back to 
 showing a small model solved examples, compare its reply length and pass@k with and without them.
 Shorter replies and a narrower pass@k mean the examples set the form, and the answers follow it.
 
+### A cut-off reply is usually a wrong one (#447)
+
+On MATH, 125 of 1.7B's 800 calibration replies hit the 2048-token cap, so its pass@1 looked like
+a floor. At 4096 only 12 were cut, and pass@1 stayed at 0.56. The replies the old cap stopped
+mostly finished wrong. A small model that runs long has usually lost its way. So a cut count
+alone doesn't say the cap costs accuracy. Raise the cap and compare pass@1 before calling a table
+a floor. MATH runs keep 4096 anyway, so a miss is a miss and not a cut.
+
 ## Tracking mcpkit main (PR 56, PR 62)
 
 Every module `replace`s each mcpkit module it uses with a relative path into
