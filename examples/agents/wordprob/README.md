@@ -300,6 +300,69 @@ llama-server, five of them in the decompose step, which makes about four
 times as many calls. The tables above rerun those seven from the journal
 (#449 covers the retry).
 
+## Worked examples
+
+A small model might do better after seeing a solved problem like the one
+asked (#391). `LADDER=examples` tests that on GSM8K. Its `+ worked examples`
+step embeds the question, finds the three nearest of 1,000 solved problems
+from GSM8K's train split, and puts them in front of the problem through
+`agent.NewRetrievalStage`. Each one comes with its worked solution and its
+answer line. The eval comes from the test split, so the pool can't hold an
+eval problem, and a test checks that. The ladder ends with the checked vote
+over drafts that saw the examples.
+
+`WORDPROB_EMBEDDER` picks the embedder. Unset, it is `agent.StubEmbedder`, a
+bag of words, which CI uses. For a live run it is an http URL to an
+OpenAI-compatible embeddings endpoint, set up below. On the problems we
+looked at, Qwen3-Embedding found neighbours solved the same way. The sheep
+problem (Toulouse has twice as many as Charleston, which has 4 times as many
+as Seattle) drew a problem with the same chain of multiples about toads.
+
+On 1.7B, each step three times on one 4-slot server, on 2026-12-02:
+
+```
+$ WORDPROB_EMBEDDER=http://127.0.0.1:8093/v1 make calibrate K=3 PAR=4 LADDER=examples STEP='<step>' LIVE=qwen3-1.7b
+step                          pass@1  pass@3  always  sometimes  never  tokens/run  out/run
+chain of thought              0.76    0.90    31      14         5      280         162
++ worked examples, first try  0.65    0.70    30      5          15     765         115
++ worked examples             0.72    0.80    31      9          10     882         186
+```
+
+The first try showed the examples and nothing else. It fixed 4 problems that
+chain of thought missed at least twice in three, and broke 9 that chain of
+thought solved at least twice. The wrong answers weren't copied from the
+examples. Only 3 of the 53 matched an example's answer. Instead the model
+copied the examples' style. GSM8K's solutions are terse, one line per step,
+and the replies came out shorter, 115 tokens against chain of thought's 162.
+They stopped writing out the facts before using them. On the sheep problem,
+chain of thought worked from Seattle up to Toulouse and got 260. With the
+examples, the model wrote "Toulouse has 2 * 20 = 40 sheep" and got 140. The
+same reading came back in all three runs, and the "sometimes" problems fell
+from 14 to 5. So the examples also made the model's answers more alike, and
+there was less for sampling to recover. #451 saw the same with one example
+in a prompt.
+
+The step now also tells the model to use the examples for the setup only, and
+to write out its own working in full, each given fact first. That lifts it to
+0.72 and lengthens the replies again. It still breaks 3 problems and fixes 2,
+and it still trails chain of thought at pass@1 and pass@3. The whole ladder
+once, with that prompt:
+
+```
+$ WORDPROB_EMBEDDER=http://127.0.0.1:8093/v1 make exercise LADDER=examples LIVE=qwen3-1.7b PAR=4
+step               pass   change  tokens/correct
+chain of thought   37/50          395
++ worked examples  34/50  ~-3     1305
++ checked vote     37/50  ~+3     5951
+```
+
+The checked vote over drafts with examples gets 37. The main ladder's plain
+vote gets 42. So worked examples don't help 1.7B on GSM8K, and they cost
+three times the tokens per correct answer. The examples are long, and they
+narrow the drafts the vote depends on. A pool written in the model's own
+style, or examples picked by how a problem is solved rather than how it
+reads, may do better. Neither is built yet.
+
 ## The eval
 
 The first 50 problems of GSM8K's test set, in `testdata/gsm8k.jsonl` (MIT
@@ -328,3 +391,13 @@ and a connection in the profile:
 "qwen3-4b": {"type": "llamacpp", "baseUrl": "http://127.0.0.1:8092/v1",
              "model": "qwen3-4b", "reasoningEffort": "none", "maxTokens": 2048}
 ```
+
+The worked-examples step embeds with Qwen3-Embedding-0.6B on its own server.
+It needs `--embedding` and Qwen3-Embedding's last-token pooling:
+
+```
+llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --port 8093 --embedding \
+  --pooling last -c 8192 -ub 2048 -b 2048 -np 4 -ngl 99
+```
+
+and `WORDPROB_EMBEDDER=http://127.0.0.1:8093/v1` on the run.

@@ -6,6 +6,14 @@
 fetched on 2026-11-30. Each line keeps the problem, its worked solution, and the
 number after `####` as `answer`, with commas removed.
 
+`gsm8k-train.jsonl` holds the first 1,000 problems of GSM8K's train split,
+`grade_school_math/data/train.jsonl` from the same repository (SHA-256
+`17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465`), fetched
+on 2026-12-02. The worked-examples step (#391) shows the nearest of them before
+each problem. Each line keeps the problem, its worked solution with the
+`<<16-3-4=9>>` calculator notes taken out, and the number after `####` as
+`answer`, with commas removed. The id is the line's place in the train split.
+
 GSM8K is © 2021 OpenAI, under the MIT License:
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy of
