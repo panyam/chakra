@@ -31,7 +31,6 @@ func Agent() common.Agent {
 			"+ decompose":          "One call lists up to five smaller questions. Then the model answers them in order, in one conversation, and solves the problem last.",
 			"+ vote":               "Each problem runs five times, through agent.Consensus, with a seed per draw. The number most draws give wins.",
 			"+ checked vote":       "The same five draws, with code checking every equation in each. A draft whose arithmetic fails doesn't count, and the number the most checked drafts give wins.",
-			"+ checked vote, half": "The same five draws, but a draft whose arithmetic fails counts as half a vote.",
 			"+ beam search":        "agent.Search builds the solution a line at a time. The model proposes three next lines, code checks their arithmetic, the model judges each one, and the two best partial solutions go on to the next level.",
 			"+ best-first":         "The same search, but it always extends the best-scoring partial solution, at any depth, and takes an answer only when no open line scores higher.",
 			"+ MCTS":               "Monte Carlo tree search over the same lines, with code checking only the arithmetic. Each round finishes one partial solution with chain of thought, and its value is higher when its answer agrees with the other rollouts, so the search deepens the branches that agree. The answer leads the tally of rollouts.",
