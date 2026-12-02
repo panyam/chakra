@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -167,5 +168,73 @@ func TestOpenAIProviderStreamsAfterARateLimit(t *testing.T) {
 	res, err := r.Run(context.Background(), []Message{{Role: RoleUser, Text: "hi"}}, nil)
 	if err != nil || res.Text != "hello" || calls != 2 {
 		t.Fatalf("text %q, err %v, calls %d", res.Text, err, calls)
+	}
+}
+
+// dropFirst fails the first n requests with err before they reach the
+// server, as a transport does when it reuses a connection the server has
+// closed, and sends the rest.
+type dropFirst struct {
+	n    int
+	err  error
+	sent int
+	next http.RoundTripper
+}
+
+func (d *dropFirst) RoundTrip(r *http.Request) (*http.Response, error) {
+	d.sent++
+	if d.sent <= d.n {
+		return nil, d.err
+	}
+	return d.next.RoundTrip(r)
+}
+
+func sendThrough(srv *httptest.Server, rt http.RoundTripper) (*http.Response, error) {
+	return sendWithRetry(context.Background(), &http.Client{Transport: rt}, func() (*http.Request, error) {
+		return http.NewRequest(http.MethodPost, srv.URL, strings.NewReader("{}"))
+	})
+}
+
+// Go's transport raises this error with this text when the server closed
+// a kept-alive connection before taking the request (#449). It retries
+// the error itself only for a request it counts as idempotent, and never
+// for a POST.
+var closedIdleErr = errors.New("http: server closed idle connection")
+
+func TestSendRetriesARequestTheServerClosedTheIdleConnectionOn(t *testing.T) {
+	waits := recordWaits(t)
+	srv, n := scripted(t, nil, nil, "")
+	rt := &dropFirst{n: 2, err: closedIdleErr, next: srv.Client().Transport}
+	resp, err := sendThrough(srv, rt)
+	if err != nil {
+		t.Fatalf("err %v after %d tries, want the third to succeed", err, rt.sent)
+	}
+	resp.Body.Close()
+	if rt.sent != 3 || *n != 1 || len(*waits) != 0 {
+		t.Errorf("%d tries, %d reached the server, waits %v; want 3 tries, 1 reaching it, no waits", rt.sent, *n, *waits)
+	}
+}
+
+func TestSendGivesUpOnClosedIdleConnectionsAfterTheLastAttempt(t *testing.T) {
+	recordWaits(t)
+	srv, _ := scripted(t, nil, nil, "")
+	rt := &dropFirst{n: maxSendAttempts + 1, err: closedIdleErr, next: srv.Client().Transport}
+	_, err := sendThrough(srv, rt)
+	if err == nil || !strings.Contains(err.Error(), closedIdleErr.Error()) || rt.sent != maxSendAttempts {
+		t.Errorf("err %v after %d tries, want the closed-idle error after %d", err, rt.sent, maxSendAttempts)
+	}
+}
+
+// A request may have reached the server before an EOF or a reset, so a
+// retry could run the model twice.
+func TestSendDoesNotRetryATransportErrorAfterTheRequestWentOut(t *testing.T) {
+	recordWaits(t)
+	for _, e := range []error{io.EOF, errors.New("read tcp 127.0.0.1:1->127.0.0.1:2: read: connection reset by peer")} {
+		srv, n := scripted(t, nil, nil, "")
+		rt := &dropFirst{n: 1, err: e, next: srv.Client().Transport}
+		_, err := sendThrough(srv, rt)
+		if err == nil || rt.sent != 1 || *n != 0 {
+			t.Errorf("%v: err %v after %d tries, want the error after one", e, err, rt.sent)
+		}
 	}
 }
