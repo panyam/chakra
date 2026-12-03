@@ -361,6 +361,13 @@ type TurnResult struct {
 	// own vocabulary and unmapped. See ProviderResponse.FinishReason.
 	FinishReason string `json:"finishReason,omitempty"`
 
+	// Logprobs holds the last model call's token log probabilities. They
+	// cover Text, and also any reasoning the model wrote inline in think
+	// tags, since those tokens came back as text. It is empty unless the turn's Generation asked for them
+	// and the provider returned them (#18). LogprobStats scores a span of
+	// them.
+	Logprobs []TokenLogprob `json:"logprobs,omitempty"`
+
 	// Structured is the schema-coerced final answer, present only when
 	// RunnerConfig.ResponseSchema was set. It is the JSON document from the
 	// finalizing Generate call; Bind it into a typed value. Its Usage is
@@ -738,6 +745,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 				Steps:           counted + 1,
 				FreeRefusals:    free,
 				FinishReason:    resp.FinishReason,
+				Logprobs:        resp.Logprobs,
 				Structured:      structured,
 				StructuredError: structuredErr,
 			}

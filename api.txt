@@ -6,6 +6,7 @@ pkg github.com/panyam/chakra, const DefaultLocalMaxTokens
 pkg github.com/panyam/chakra, const DefaultOllamaBaseURL
 pkg github.com/panyam/chakra, const DefaultStubEmbedderDim
 pkg github.com/panyam/chakra, const DeltaFinish DeltaKind
+pkg github.com/panyam/chakra, const DeltaLogprobs DeltaKind
 pkg github.com/panyam/chakra, const DeltaReasoning DeltaKind
 pkg github.com/panyam/chakra, const DeltaText DeltaKind
 pkg github.com/panyam/chakra, const DeltaToolCallArgs DeltaKind
@@ -116,6 +117,7 @@ pkg github.com/panyam/chakra, func DropUnansweredToolCalls([]Message) []Message
 pkg github.com/panyam/chakra, func FreeResult(string) error
 pkg github.com/panyam/chakra, func GrantAllPreempts(Signal) bool
 pkg github.com/panyam/chakra, func HintFromMeta(map[string]any) (ContextHint, bool)
+pkg github.com/panyam/chakra, func LogprobsAfter([]TokenLogprob, string) ([]TokenLogprob, bool)
 pkg github.com/panyam/chakra, func MergeWith[T any](func(T, T) T) func(IncomingEvent, IncomingEvent) IncomingEvent
 pkg github.com/panyam/chakra, func NewAgentPool(func(SubAgentEvent)) *AgentPool
 pkg github.com/panyam/chakra, func NewAgentSource(AgentSourceConfig) (*AgentSource, error)
@@ -165,6 +167,7 @@ pkg github.com/panyam/chakra, func ReadOnly() FuncOption
 pkg github.com/panyam/chakra, func ScopeFrom(context.Context) RunScope
 pkg github.com/panyam/chakra, func ShallowMergeJSON(IncomingEvent, IncomingEvent) IncomingEvent
 pkg github.com/panyam/chakra, func Spotlight(SpotlightConfig) ToolMiddleware
+pkg github.com/panyam/chakra, func StatsOf([]TokenLogprob) LogprobStats
 pkg github.com/panyam/chakra, func StepBudgetStage(int) StepStage
 pkg github.com/panyam/chakra, func StuckAll(...StuckPolicy) StuckPolicy
 pkg github.com/panyam/chakra, func StuckDropTools() StuckPolicy
@@ -207,6 +210,7 @@ pkg github.com/panyam/chakra, method (*AnthropicProvider) ProviderCapabilities()
 pkg github.com/panyam/chakra, method (*AnthropicProvider) Stream(context.Context, ProviderRequest) (Stream, error)
 pkg github.com/panyam/chakra, method (*AsyncAgentSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*AsyncAgentSource) Tools(context.Context) ([]core.ToolDef, error)
+pkg github.com/panyam/chakra, method (*Cascade) Run(context.Context, TurnRequest) (*CascadeResult, error)
 pkg github.com/panyam/chakra, method (*ClientSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*ClientSource) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*Consensus) Run(context.Context, TurnRequest) (*ConsensusResult, error)
@@ -379,11 +383,30 @@ pkg github.com/panyam/chakra, type CallDisposition int
 pkg github.com/panyam/chakra, type Capabilities struct
 pkg github.com/panyam/chakra, type Capabilities struct, Effort []string
 pkg github.com/panyam/chakra, type Capabilities struct, Guided []string
+pkg github.com/panyam/chakra, type Capabilities struct, Logprobs bool
 pkg github.com/panyam/chakra, type Capabilities struct, Penalties []string
 pkg github.com/panyam/chakra, type Capabilities struct, Seed bool
 pkg github.com/panyam/chakra, type Capabilities struct, Temperature bool
 pkg github.com/panyam/chakra, type CapabilityReporter interface
 pkg github.com/panyam/chakra, type CapabilityReporter interface, ProviderCapabilities() Capabilities
+pkg github.com/panyam/chakra, type Cascade struct
+pkg github.com/panyam/chakra, type Cascade struct, Tiers []CascadeTier
+pkg github.com/panyam/chakra, type CascadeAttempt struct
+pkg github.com/panyam/chakra, type CascadeAttempt struct, Accepted bool
+pkg github.com/panyam/chakra, type CascadeAttempt struct, Err string
+pkg github.com/panyam/chakra, type CascadeAttempt struct, Result *TurnResult
+pkg github.com/panyam/chakra, type CascadeAttempt struct, Score float64
+pkg github.com/panyam/chakra, type CascadeAttempt struct, Tier string
+pkg github.com/panyam/chakra, type CascadeResult struct
+pkg github.com/panyam/chakra, type CascadeResult struct, Attempts []CascadeAttempt
+pkg github.com/panyam/chakra, type CascadeResult struct, Result *TurnResult
+pkg github.com/panyam/chakra, type CascadeResult struct, Tier int
+pkg github.com/panyam/chakra, type CascadeResult struct, Usage Usage
+pkg github.com/panyam/chakra, type CascadeResult struct, UsageByTier map[string]Usage
+pkg github.com/panyam/chakra, type CascadeTier struct
+pkg github.com/panyam/chakra, type CascadeTier struct, Accept func(*TurnResult) (bool, float64)
+pkg github.com/panyam/chakra, type CascadeTier struct, Name string
+pkg github.com/panyam/chakra, type CascadeTier struct, Run func(context.Context, TurnRequest) (*TurnResult, error)
 pkg github.com/panyam/chakra, type CharTokenEstimator struct
 pkg github.com/panyam/chakra, type CharTokenEstimator struct, CharsPerToken int
 pkg github.com/panyam/chakra, type Choice struct
@@ -445,6 +468,7 @@ pkg github.com/panyam/chakra, type Delta struct
 pkg github.com/panyam/chakra, type Delta struct, FinishReason string
 pkg github.com/panyam/chakra, type Delta struct, Index int
 pkg github.com/panyam/chakra, type Delta struct, Kind DeltaKind
+pkg github.com/panyam/chakra, type Delta struct, Logprobs []TokenLogprob
 pkg github.com/panyam/chakra, type Delta struct, Text string
 pkg github.com/panyam/chakra, type Delta struct, ToolCallID string
 pkg github.com/panyam/chakra, type Delta struct, ToolName string
@@ -526,6 +550,7 @@ pkg github.com/panyam/chakra, type FuncOption func(*core.ToolDef)
 pkg github.com/panyam/chakra, type FuncSource struct
 pkg github.com/panyam/chakra, type GenerationParams struct
 pkg github.com/panyam/chakra, type GenerationParams struct, Effort string
+pkg github.com/panyam/chakra, type GenerationParams struct, Logprobs *LogprobsRequest
 pkg github.com/panyam/chakra, type GenerationParams struct, MaxTokens int
 pkg github.com/panyam/chakra, type GenerationParams struct, Penalties *SamplingPenalties
 pkg github.com/panyam/chakra, type GenerationParams struct, Seed *int
@@ -584,6 +609,12 @@ pkg github.com/panyam/chakra, type LoadRunRequest struct, RunID string
 pkg github.com/panyam/chakra, type LoadRunResponse struct
 pkg github.com/panyam/chakra, type LoadRunResponse struct, Found bool
 pkg github.com/panyam/chakra, type LoadRunResponse struct, Run Run
+pkg github.com/panyam/chakra, type LogprobStats struct
+pkg github.com/panyam/chakra, type LogprobStats struct, Mean float64
+pkg github.com/panyam/chakra, type LogprobStats struct, Min float64
+pkg github.com/panyam/chakra, type LogprobStats struct, Tokens int
+pkg github.com/panyam/chakra, type LogprobsRequest struct
+pkg github.com/panyam/chakra, type LogprobsRequest struct, TopK int
 pkg github.com/panyam/chakra, type MarkRequest struct
 pkg github.com/panyam/chakra, type MarkRequest struct, Content string
 pkg github.com/panyam/chakra, type MarkRequest struct, Marker string
@@ -629,6 +660,7 @@ pkg github.com/panyam/chakra, type OpenAIConfig struct, HTTPClient *http.Client
 pkg github.com/panyam/chakra, type OpenAIConfig struct, LateSystemAsUser bool
 pkg github.com/panyam/chakra, type OpenAIConfig struct, MaxTokens int
 pkg github.com/panyam/chakra, type OpenAIConfig struct, Model string
+pkg github.com/panyam/chakra, type OpenAIConfig struct, NoLogprobs bool
 pkg github.com/panyam/chakra, type OpenAIConfig struct, NoResponseSchema bool
 pkg github.com/panyam/chakra, type OpenAIConfig struct, NoSeed bool
 pkg github.com/panyam/chakra, type OpenAIConfig struct, NoTemperature bool
@@ -666,6 +698,7 @@ pkg github.com/panyam/chakra, type ProviderRequest struct
 pkg github.com/panyam/chakra, type ProviderRequest struct, Effort string
 pkg github.com/panyam/chakra, type ProviderRequest struct, Guided *GuidedDecoding
 pkg github.com/panyam/chakra, type ProviderRequest struct, Instructions string
+pkg github.com/panyam/chakra, type ProviderRequest struct, Logprobs *LogprobsRequest
 pkg github.com/panyam/chakra, type ProviderRequest struct, MaxTokens int
 pkg github.com/panyam/chakra, type ProviderRequest struct, Messages []Message
 pkg github.com/panyam/chakra, type ProviderRequest struct, Penalties *SamplingPenalties
@@ -676,6 +709,7 @@ pkg github.com/panyam/chakra, type ProviderRequest struct, ToolChoice ToolChoice
 pkg github.com/panyam/chakra, type ProviderRequest struct, Tools []core.ToolDef
 pkg github.com/panyam/chakra, type ProviderResponse struct
 pkg github.com/panyam/chakra, type ProviderResponse struct, FinishReason string
+pkg github.com/panyam/chakra, type ProviderResponse struct, Logprobs []TokenLogprob
 pkg github.com/panyam/chakra, type ProviderResponse struct, Reasoning string
 pkg github.com/panyam/chakra, type ProviderResponse struct, Text string
 pkg github.com/panyam/chakra, type ProviderResponse struct, ToolCalls []ToolCall
@@ -914,6 +948,7 @@ pkg github.com/panyam/chakra, type StubTurn struct
 pkg github.com/panyam/chakra, type StubTurn struct, Deltas []Delta
 pkg github.com/panyam/chakra, type StubTurn struct, Err error
 pkg github.com/panyam/chakra, type StubTurn struct, FinishReason string
+pkg github.com/panyam/chakra, type StubTurn struct, Logprobs []TokenLogprob
 pkg github.com/panyam/chakra, type StubTurn struct, Text string
 pkg github.com/panyam/chakra, type StubTurn struct, ToolCalls []ToolCall
 pkg github.com/panyam/chakra, type StuckConfig struct
@@ -968,6 +1003,10 @@ pkg github.com/panyam/chakra, type TieredApproval struct
 pkg github.com/panyam/chakra, type TieredOption func(*TieredApproval)
 pkg github.com/panyam/chakra, type TokenEstimator interface
 pkg github.com/panyam/chakra, type TokenEstimator interface, Estimate([]Message) int
+pkg github.com/panyam/chakra, type TokenLogprob struct
+pkg github.com/panyam/chakra, type TokenLogprob struct, Logprob float64
+pkg github.com/panyam/chakra, type TokenLogprob struct, Token string
+pkg github.com/panyam/chakra, type TokenLogprob struct, Top []TopLogprob
 pkg github.com/panyam/chakra, type ToolCall struct
 pkg github.com/panyam/chakra, type ToolCall struct, Args core.RawJSON
 pkg github.com/panyam/chakra, type ToolCall struct, ID string
@@ -1003,6 +1042,9 @@ pkg github.com/panyam/chakra, type ToolSelector func(context.Context, []Message,
 pkg github.com/panyam/chakra, type ToolSource interface
 pkg github.com/panyam/chakra, type ToolSource interface, Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, type ToolSource interface, Tools(context.Context) ([]core.ToolDef, error)
+pkg github.com/panyam/chakra, type TopLogprob struct
+pkg github.com/panyam/chakra, type TopLogprob struct, Logprob float64
+pkg github.com/panyam/chakra, type TopLogprob struct, Token string
 pkg github.com/panyam/chakra, type TreeBudget struct
 pkg github.com/panyam/chakra, type TreeBudget struct, MaxSteps int
 pkg github.com/panyam/chakra, type TreeBudget struct, MaxTokens int
@@ -1052,6 +1094,7 @@ pkg github.com/panyam/chakra, type TurnRequest struct, ResponseSchema core.RawJS
 pkg github.com/panyam/chakra, type TurnResult struct
 pkg github.com/panyam/chakra, type TurnResult struct, FinishReason string
 pkg github.com/panyam/chakra, type TurnResult struct, FreeRefusals int
+pkg github.com/panyam/chakra, type TurnResult struct, Logprobs []TokenLogprob
 pkg github.com/panyam/chakra, type TurnResult struct, Messages []Message
 pkg github.com/panyam/chakra, type TurnResult struct, Steps int
 pkg github.com/panyam/chakra, type TurnResult struct, Structured core.RawJSON

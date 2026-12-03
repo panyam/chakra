@@ -165,6 +165,47 @@ type ProviderRequest struct {
 	// so. A level means what the vendor says it means. OpenAI, Gemini and
 	// Anthropic each define their own low and high.
 	Effort string `json:"effort,omitempty"`
+
+	// Logprobs asks for each generated token's log probability when non-nil
+	// (#18). The response carries them on ProviderResponse.Logprobs. Set it
+	// on a turn through RunnerConfig.Generation or TurnRequest.Generation.
+	//
+	// A provider that can't return them ignores the request and returns
+	// none, and Capabilities.Logprobs says which kind it is. That differs
+	// from Seed and Effort, which a provider refuses rather than drops. A
+	// dropped seed changes what the model samples without saying so. A
+	// dropped logprob request changes only what is reported, and the empty
+	// ProviderResponse.Logprobs says so. Many hosted APIs return none,
+	// Anthropic among them, so a caller treats them as best-effort.
+	Logprobs *LogprobsRequest `json:"logprobs,omitempty"`
+}
+
+// LogprobsRequest asks a provider for token log probabilities.
+type LogprobsRequest struct {
+	// TopK asks for this many most likely alternatives at each position,
+	// besides the token chosen. Zero asks for the chosen token's logprob
+	// alone. Servers cap it, OpenAI at 20.
+	TopK int `json:"topK,omitempty"`
+}
+
+// TokenLogprob is one generated token and its natural-log probability.
+type TokenLogprob struct {
+	// Token is the token's text as the server reports it. A token can hold
+	// part of a multi-byte character, and an end-of-turn token is often
+	// empty.
+	Token string `json:"token"`
+	// Logprob is the token's natural-log probability, at most 0.
+	Logprob float64 `json:"logprob"`
+	// Top holds the most likely alternatives at this position, when
+	// LogprobsRequest.TopK asked for them. The chosen token is usually
+	// among them.
+	Top []TopLogprob `json:"top,omitempty"`
+}
+
+// TopLogprob is one alternative a model weighed at a token position.
+type TopLogprob struct {
+	Token   string  `json:"token"`
+	Logprob float64 `json:"logprob"`
 }
 
 // The effort levels most providers share. A provider may send others, such
@@ -244,6 +285,11 @@ type GenerationParams struct {
 	// Check CapabilitiesOf(provider).Effort first. Full contract on
 	// ProviderRequest.Effort.
 	Effort string `json:"effort,omitempty"`
+
+	// Logprobs asks for token log probabilities when non-nil. A provider
+	// that can't return them returns none. TurnResult.Logprobs carries the
+	// last call's. Full contract on ProviderRequest.Logprobs.
+	Logprobs *LogprobsRequest `json:"logprobs,omitempty"`
 }
 
 // merge returns p overlaid with over: each field of over that is set wins,
@@ -266,6 +312,9 @@ func (p GenerationParams) merge(over GenerationParams) GenerationParams {
 	if over.Effort != "" {
 		out.Effort = over.Effort
 	}
+	if over.Logprobs != nil {
+		out.Logprobs = over.Logprobs
+	}
 	out.Penalties = p.Penalties.merge(over.Penalties)
 	return out
 }
@@ -279,6 +328,7 @@ func (p GenerationParams) applyTo(req *ProviderRequest) {
 	req.Seed = p.Seed
 	req.Penalties = p.Penalties
 	req.Effort = p.Effort
+	req.Logprobs = p.Logprobs
 }
 
 // SamplingPenalties discourage a model from repeating itself (#276). Picture
@@ -468,6 +518,10 @@ type Capabilities struct {
 	// such as EffortLow and EffortHigh. Empty means it sends none, and it
 	// refuses any request that sets one.
 	Effort []string
+	// Logprobs says the provider asks for ProviderRequest.Logprobs on the
+	// wire and returns what the server sends. Whether a given server or
+	// model sends any is up to it, so a true here is still best-effort.
+	Logprobs bool
 }
 
 // refuseEffort returns ErrUnsupportedParam when e is set and not in
@@ -548,6 +602,7 @@ func (c Capabilities) intersect(o Capabilities) Capabilities {
 		Temperature: c.Temperature && o.Temperature,
 		Penalties:   both(c.Penalties, o.Penalties),
 		Effort:      both(c.Effort, o.Effort),
+		Logprobs:    c.Logprobs && o.Logprobs,
 	}
 }
 
@@ -697,6 +752,7 @@ const (
 	DeltaToolCallArgs  DeltaKind = "tool-call-args"
 	DeltaFinish        DeltaKind = "finish"
 	DeltaUsage         DeltaKind = "usage"
+	DeltaLogprobs      DeltaKind = "logprobs"
 )
 
 // Delta is one streamed increment of a model response. Wire-serializable by
@@ -722,6 +778,11 @@ type Delta struct {
 
 	// Usage is set on DeltaUsage.
 	Usage *Usage `json:"usage,omitempty"`
+
+	// Logprobs is set on DeltaLogprobs. It holds the reply's next tokens, in
+	// order. A provider sends it with the DeltaText that carried them, and a
+	// wrapper that holds text back may deliver it before that text.
+	Logprobs []TokenLogprob `json:"logprobs,omitempty"`
 }
 
 // Stream delivers Deltas for one model call. Recv returns io.EOF after the
@@ -763,6 +824,11 @@ type ProviderResponse struct {
 	// Usage is what the provider reported for this call, or nil when it
 	// reported nothing. Nil is distinct from a zero Usage.
 	Usage *Usage `json:"usage,omitempty"`
+
+	// Logprobs holds a log probability for each token of Text, in order,
+	// when the request asked for them and the provider returned them. It
+	// is empty otherwise. See ProviderRequest.Logprobs.
+	Logprobs []TokenLogprob `json:"logprobs,omitempty"`
 }
 
 // Provider is the LLM seam. Implementations must be safe for concurrent use;
@@ -814,6 +880,8 @@ func (a *DeltaAccumulator) Add(d Delta) {
 		a.resp.FinishReason = d.FinishReason
 	case DeltaUsage:
 		a.resp.Usage = d.Usage
+	case DeltaLogprobs:
+		a.resp.Logprobs = append(a.resp.Logprobs, d.Logprobs...)
 	}
 }
 

@@ -61,6 +61,11 @@ type OpenAIConfig struct {
 	// a request's Seed out of the body.
 	NoSeed bool
 
+	// NoLogprobs says the endpoint refuses the logprobs fields. It sets
+	// Capabilities.Logprobs to false, and the provider leaves a request's
+	// Logprobs out of the body, so the response carries none (#18).
+	NoLogprobs bool
+
 	// NoResponseSchema says the endpoint refuses response_format json_schema
 	// but takes json_object, as DeepSeek does (#215). A ResponseSchema then
 	// goes out as json_object. json_object has no schema field, so the
@@ -195,10 +200,11 @@ func NewOpenAIProvider(cfg OpenAIConfig) (*OpenAIProvider, error) {
 // OpenAIConfig.NoTemperature says the model refuses one. It reports the
 // guided kinds that its GuidedDialect encodes. llama.cpp gets grammar and
 // JSON schema, vLLM gets all three, Ollama gets JSON schema, and no dialect
-// gets none. It reports the penalty kinds in OpenAIConfig.Penalties, and the
-// effort levels in OpenAIConfig.Efforts.
+// gets none. It reports the penalty kinds in OpenAIConfig.Penalties, the
+// effort levels in OpenAIConfig.Efforts, and logprobs unless
+// OpenAIConfig.NoLogprobs says the endpoint refuses them.
 func (p *OpenAIProvider) ProviderCapabilities() Capabilities {
-	c := Capabilities{Seed: !p.cfg.NoSeed, Temperature: !p.cfg.NoTemperature, Penalties: slices.Clone(p.cfg.Penalties), Effort: slices.Clone(p.cfg.Efforts)}
+	c := Capabilities{Seed: !p.cfg.NoSeed, Temperature: !p.cfg.NoTemperature, Penalties: slices.Clone(p.cfg.Penalties), Effort: slices.Clone(p.cfg.Efforts), Logprobs: !p.cfg.NoLogprobs}
 	switch p.cfg.GuidedDialect {
 	case GuidedDialectLlamaCpp:
 		c.Guided = []string{GuidedGrammar, GuidedJSONSchema}
@@ -327,7 +333,8 @@ func (p *OpenAIProvider) Generate(ctx context.Context, req ProviderRequest) (*Pr
 				ReasoningContent string       `json:"reasoning_content"`
 				ToolCalls        []oaToolCall `json:"tool_calls"`
 			} `json:"message"`
-			FinishReason string `json:"finish_reason"`
+			FinishReason string      `json:"finish_reason"`
+			Logprobs     *oaLogprobs `json:"logprobs"`
 		} `json:"choices"`
 		Usage   *oaUsage   `json:"usage"`
 		Timings *oaTimings `json:"timings"`
@@ -343,6 +350,7 @@ func (p *OpenAIProvider) Generate(ctx context.Context, req ProviderRequest) (*Pr
 		Text:         choice.Message.Content,
 		Reasoning:    choice.Message.ReasoningContent,
 		FinishReason: choice.FinishReason,
+		Logprobs:     choice.Logprobs.tokens(),
 	}
 	_, safeToReal := toolNameMaps(req.Tools)
 	for _, tc := range choice.Message.ToolCalls {
@@ -477,6 +485,12 @@ func (p *OpenAIProvider) buildBody(req ProviderRequest, stream bool) map[string]
 	}
 	if req.Effort != "" {
 		body["reasoning_effort"] = req.Effort
+	}
+	if req.Logprobs != nil && !p.cfg.NoLogprobs {
+		body["logprobs"] = true
+		if k := req.Logprobs.TopK; k > 0 {
+			body["top_logprobs"] = k
+		}
 	}
 	if pen := req.Penalties; pen != nil {
 		for k, v := range map[string]any{
@@ -642,6 +656,34 @@ func (u *oaUsage) toUsage(t *oaTimings) *Usage {
 	return out
 }
 
+// oaLogprobs is a choice's logprobs on the chat-completions wire. OpenAI,
+// llama.cpp and vLLM all put the text's tokens under content.
+type oaLogprobs struct {
+	Content []struct {
+		Token       string  `json:"token"`
+		Logprob     float64 `json:"logprob"`
+		TopLogprobs []struct {
+			Token   string  `json:"token"`
+			Logprob float64 `json:"logprob"`
+		} `json:"top_logprobs"`
+	} `json:"content"`
+}
+
+// tokens converts the wire form, and returns nil for a nil or empty one.
+func (l *oaLogprobs) tokens() []TokenLogprob {
+	if l == nil || len(l.Content) == 0 {
+		return nil
+	}
+	out := make([]TokenLogprob, len(l.Content))
+	for i, c := range l.Content {
+		out[i] = TokenLogprob{Token: c.Token, Logprob: c.Logprob}
+		for _, t := range c.TopLogprobs {
+			out[i].Top = append(out[i].Top, TopLogprob{Token: t.Token, Logprob: t.Logprob})
+		}
+	}
+	return out
+}
+
 type oaChunk struct {
 	Choices []struct {
 		Delta struct {
@@ -650,7 +692,8 @@ type oaChunk struct {
 			Reasoning        string       `json:"reasoning"`
 			ToolCalls        []oaToolCall `json:"tool_calls"`
 		} `json:"delta"`
-		FinishReason *string `json:"finish_reason"`
+		FinishReason *string     `json:"finish_reason"`
+		Logprobs     *oaLogprobs `json:"logprobs"`
 	} `json:"choices"`
 	Usage   *oaUsage   `json:"usage"`
 	Timings *oaTimings `json:"timings"`
@@ -713,6 +756,9 @@ func (s *openaiStream) chunkDeltas(chunk oaChunk) []Delta {
 	choice := chunk.Choices[0]
 	if choice.Delta.Content != "" {
 		out = append(out, Delta{Kind: DeltaText, Text: choice.Delta.Content})
+	}
+	if lp := choice.Logprobs.tokens(); len(lp) > 0 {
+		out = append(out, Delta{Kind: DeltaLogprobs, Logprobs: lp})
 	}
 	if r := choice.Delta.ReasoningContent + choice.Delta.Reasoning; r != "" {
 		out = append(out, Delta{Kind: DeltaReasoning, Text: r})

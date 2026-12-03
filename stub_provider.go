@@ -10,12 +10,15 @@ import (
 // StubTurn scripts one model call for StubProvider. Set Deltas to play a
 // stream verbatim. Or set Text, ToolCalls and FinishReason, and the turn is
 // composed into the canonical delta sequence. That sequence is the text,
-// then a tool-call start and args for each call, then the finish.
+// then the logprobs, then a tool-call start and args for each call, then the
+// finish.
 type StubTurn struct {
 	Deltas       []Delta
 	Text         string
 	ToolCalls    []ToolCall
 	FinishReason string
+	// Logprobs, when set, play as one DeltaLogprobs after the text.
+	Logprobs []TokenLogprob
 	// Err, when set, fails the call instead of playing anything.
 	Err error
 }
@@ -65,6 +68,9 @@ func (t StubTurn) deltas() []Delta {
 	var out []Delta
 	if t.Text != "" {
 		out = append(out, Delta{Kind: DeltaText, Text: t.Text})
+	}
+	if len(t.Logprobs) > 0 {
+		out = append(out, Delta{Kind: DeltaLogprobs, Logprobs: t.Logprobs})
 	}
 	for i, tc := range t.ToolCalls {
 		out = append(out, Delta{Kind: DeltaToolCallStart, Index: i, ToolCallID: tc.ID, ToolName: tc.Name, Text: string(tc.Args.Raw())})
