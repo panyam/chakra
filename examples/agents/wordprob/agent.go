@@ -17,6 +17,7 @@ func Agent() common.Agent {
 			"decompose":      common.Static(DecomposeLadder),
 			"math-decompose": common.Static(MathDecomposeLadder),
 			"examples":       ExamplesLadder,
+			"steer":          SteerLadder,
 		},
 		Instructions: Instructions,
 		Scripted:     Scripted,

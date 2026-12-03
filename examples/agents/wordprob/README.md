@@ -309,6 +309,60 @@ llama-server, five of them in the decompose step, which makes about four
 times as many calls. The tables above rerun those seven from the journal
 (#449 covers the retry).
 
+## A cheap lead steering a weak worker
+
+`LADDER=steer` asks whether a cheap model can lift a weak one by running the
+search parts as tools (#389). The lead gets two tools, and both call the
+worker. `propose` asks the worker for three next lines, and code marks each
+line whose arithmetic is wrong. `finish` asks the worker to complete a
+partial solution and give an answer. The lead may pass only lines the worker
+proposed, and its answer counts only when a `finish` call returned it. So
+the steer arm measures the worker's answers, picked by the lead.
+
+The steps are arms rather than a climb: the worker alone with chain of
+thought and with MCTS, the lead steering the worker, and the lead alone with
+chain of thought and at high effort. The lead arms set `eval.RunScenario` as
+their driver, since a step's driver carries on to the steps after it.
+
+Haiku leading 1.7B on the MATH problems, each case three times, on
+2026-12-02. Haiku costs $0.10 per million input tokens and $0.50 per
+million output tokens, and 1.7B runs locally for nothing:
+
+```
+$ make exercise LADDER=steer LIVE=haiku FRONTIER=qwen3-1.7b REPEATS=3 PAR=4
+step                      pass             change  usd/correct  sec/correct  tokens/correct
+worker, chain of thought  29.7/50 (27-32)          -            45.23        1997
+worker, MCTS              25.0/50 (24-26)  -4.7    -            243.05       32557
+lead steers worker        23.7/50 (22-25)  ~-1.3   -            63.23        28070
+lead, chain of thought    48.7/50 (48-49)  +25.0   $0.00053     4.58         1236
+lead, high effort         48.7/50 (48-49)  ~+0.0   $0.00059     4.89         1342
+```
+
+The steer row shows no price because 1.7B's connection has none. Its Haiku
+tokens cost $0.26 over 150 runs, or $0.0036 per correct answer. That's
+about seven times what Haiku alone spends per correct answer, for half the
+passes.
+
+Steering lifted nothing the worker couldn't already do:
+
+- **The lead acts as a judge.** 73 of the 150 steer runs ended on an answer
+  a `finish` call returned, and 71 of those were right. In the other 77,
+  Haiku wrote its own answer, which the arm doesn't count.
+- **It refuses where the worker is weak.** The 77 runs fell on problems the
+  worker solves 26% of the time on its own. The runs that passed fell on
+  problems it solves 86% of the time. Haiku alone gets those 77 right 96%
+  of the time, so it saw the worker's answers were wrong and fixed them.
+- **Nothing hard comes back.** 1.7B never solves 9 of the problems, and the
+  steer arm solved none of them.
+
+High effort adds nothing over Haiku's chain of thought on this set. MCTS
+scores below chain of thought on 1.7B here, as it did on GSM8K, at about 16
+times the tokens.
+
+So with Haiku already at 0.97 on MATH, steering 1.7B costs more and scores
+less than asking Haiku. A fair test of steering needs a set where the cheap
+lead fails on its own and still judges well.
+
 ## Worked examples
 
 A small model might do better after seeing a solved problem like the one
