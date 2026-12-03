@@ -23,14 +23,14 @@ func longPage(t *testing.T, c *corpus) *page {
 	return nil
 }
 
-// offloadedParent is the lead agent's config in the offload row.
+// offloadedParent is the lead agent's config at the sub-agents step.
 func offloadedParent(t *testing.T) (agent.RunnerConfig, *rig) {
 	t.Helper()
 	r, err := newRig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := withSubAgents(agent.RunnerConfig{Provider: Scripted()}, r.c, r.st, nil, true)
+	cfg, err := withSubAgents(agent.RunnerConfig{Provider: Scripted()}, r.c, r.st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,17 +71,25 @@ func TestAnOffloadedPageStaysCitableAndReadable(t *testing.T) {
 	if !strings.HasPrefix(stub, "[tool result ") || len(stub) > 1000 {
 		t.Fatalf("fetch %s: want a stub under 1000 characters, got %d:\n%.300s", p.url, len(stub), stub)
 	}
-	msgs := []agent.Message{
-		{Role: agent.RoleUser, Text: "q"},
-		{Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{{ID: "1", Name: "fetch"}}},
-		{Role: agent.RoleTool, ToolCallID: "1", Text: stub},
+	// The second fetch gets the repeat stub, as a sub-agent sharing the
+	// store would (#464). The citation check must still count the page.
+	again := fetchText(t, cfg.Tools, p.url)
+	if !strings.Contains(again, "identical to an earlier result") {
+		t.Fatalf("second fetch of %s isn't the repeat stub:\n%s", p.url, again)
 	}
-	v, err := citationCheck(r.c)(context.Background(), agent.TurnEndInfo{StepsLeft: 3, Text: "17\n" + p.url, Messages: msgs})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v.Continue != "" {
-		t.Errorf("the citation check refused a page read through a stub: %s", v.Continue)
+	for _, s := range []string{stub, again} {
+		msgs := []agent.Message{
+			{Role: agent.RoleUser, Text: "q"},
+			{Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{{ID: "1", Name: "fetch"}}},
+			{Role: agent.RoleTool, ToolCallID: "1", Text: s},
+		}
+		v, err := citationCheck(r.c)(context.Background(), agent.TurnEndInfo{StepsLeft: 3, Text: "17\n" + p.url, Messages: msgs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Continue != "" {
+			t.Errorf("the citation check refused a page read through a stub: %s\n%s", v.Continue, s)
+		}
 	}
 
 	ref := stub[strings.Index(stub, "stored as ")+len("stored as ") : strings.Index(stub, "]")]
@@ -95,20 +103,17 @@ func TestAnOffloadedPageStaysCitableAndReadable(t *testing.T) {
 	}
 }
 
-// A store that already holds a page gives a stub with no preview. Each
-// case's Setup clears the stores, so a page fetched in an earlier case
-// comes back with its URL in view.
+// Each case's Setup clears the stores, so a page fetched in an earlier
+// case isn't "identical to an earlier result" in the next.
 func TestEachCaseStartsWithEmptyStores(t *testing.T) {
 	cfg, r := offloadedParent(t)
 	p := longPage(t, r.c)
-	if first := fetchText(t, cfg.Tools, p.url); !strings.Contains(first, p.url) {
-		t.Fatalf("first fetch: the stub leaves out the URL:\n%s", first)
-	}
+	fetchText(t, cfg.Tools, p.url)
 	if err := r.st.reset(); err != nil {
 		t.Fatal(err)
 	}
-	if again := fetchText(t, cfg.Tools, p.url); !strings.Contains(again, p.url) {
-		t.Errorf("fetch in the next case: the stub leaves out the URL, so the store kept the page:\n%s", again)
+	if again := fetchText(t, cfg.Tools, p.url); strings.Contains(again, "identical to an earlier result") {
+		t.Errorf("fetch in the next case gave the repeat stub, so the store kept the page:\n%s", again)
 	}
 }
 
@@ -145,19 +150,15 @@ func (r *pageRecorder) Stream(ctx context.Context, req agent.ProviderRequest) (a
 	return r.Provider.Stream(ctx, req)
 }
 
-// The first row shows the sub-agents fetched pages in chunks, and the
-// second shows them stubs. The scripted model never reads a page's text,
-// so both rows pass the same cases.
-func TestOnlyTheOffloadRowShowsStubs(t *testing.T) {
-	for _, build := range []func(context.Context) (eval.Ladder, func(), error){OffloadLadder, OffloadHardLadder} {
+// Rows before the sub-agents show whole page chunks, and rows from the
+// sub-agents on show stubs, on both question sets.
+func TestRowsFromTheSubAgentsOnShowStubs(t *testing.T) {
+	for _, build := range []func(context.Context) (eval.Ladder, func(), error){Ladder, HardLadder} {
 		l, stop, err := build(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer stop()
-		if len(l.Steps) != 2 || l.Steps[0].Name != subAgentsStep || l.Steps[1].Name != offloadStep {
-			t.Fatalf("%s: steps %v, want %s then %s", l.Name, l.Steps, subAgentsStep, offloadStep)
-		}
 		rec := &pageRecorder{Provider: Scripted(), stubs: map[string]int{}, inline: map[string]int{}}
 		for i := range l.Steps {
 			name, configure := l.Steps[i].Name, l.Steps[i].Configure
@@ -169,19 +170,18 @@ func TestOnlyTheOffloadRowShowsStubs(t *testing.T) {
 			}
 		}
 		r := l.Run(context.Background(), eval.Suite{Config: agent.RunnerConfig{Provider: rec, Instructions: Instructions, MaxSteps: Agent().MaxSteps}})
+		offloaded := false
 		for _, s := range r.Steps {
 			if s.Err != "" {
 				t.Fatalf("%s, %s: %s", l.Name, s.Step, s.Err)
 			}
-			if s.Report.Passed != r.Steps[0].Report.Passed {
-				t.Errorf("%s: %s passed %d, and %s passed %d", l.Name, s.Step, s.Report.Passed, r.Steps[0].Step, r.Steps[0].Report.Passed)
+			offloaded = offloaded || s.Step == subAgentsStep
+			if offloaded && rec.stubs[s.Step] == 0 {
+				t.Errorf("%s, %s: no fetch result was a stub", l.Name, s.Step)
 			}
-		}
-		if rec.stubs[subAgentsStep] != 0 || rec.inline[subAgentsStep] == 0 {
-			t.Errorf("%s, %s: %d stubs and %d whole results, want only whole results", l.Name, subAgentsStep, rec.stubs[subAgentsStep], rec.inline[subAgentsStep])
-		}
-		if rec.stubs[offloadStep] == 0 {
-			t.Errorf("%s, %s: no fetch result was a stub", l.Name, offloadStep)
+			if !offloaded && (rec.stubs[s.Step] != 0 || rec.inline[s.Step] == 0) {
+				t.Errorf("%s, %s: %d stubs and %d whole results, want only whole results", l.Name, s.Step, rec.stubs[s.Step], rec.inline[s.Step])
+			}
 		}
 	}
 }

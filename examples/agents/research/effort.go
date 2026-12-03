@@ -85,7 +85,7 @@ func effortLadderFor(p agent.Provider) (eval.Ladder, func(), error) {
 		if err != nil {
 			return cfg, err
 		}
-		return withSubAgents(cfg, r.c, r.st, childStages, false)
+		return withSubAgents(cfg, r.c, r.st, childStages)
 	}
 	level := subAgentEffort(p)
 	name := "sub-agents at " + cmp.Or(level, lowEfforts[0])

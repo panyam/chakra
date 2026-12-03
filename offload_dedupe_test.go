@@ -46,3 +46,20 @@ func TestOffloadingDifferentContentGetsDifferentRefs(t *testing.T) {
 		t.Fatalf("different content shares ref %s", ra)
 	}
 }
+
+// Two conversations share one store. The second fetches a page the first
+// already stored, so it gets the repeat stub. That conversation never saw the
+// first preview, and research's citation check needs the URL from it (#464).
+func TestTheRepeatStubKeepsThePreview(t *testing.T) {
+	page := "Title\nhttps://example.test/page\n\n" + strings.Repeat("body text\n", 50)
+	o, _ := newOffloader(t, textResult(page), OffloadConfig{Threshold: 100})
+
+	callDump(t, o)
+	second := toolResultText(callDump(t, o))
+	if !strings.Contains(second, "identical to an earlier result") {
+		t.Fatalf("second stub does not say the content was seen before:\n%s", second)
+	}
+	if !strings.Contains(second, "https://example.test/page") {
+		t.Errorf("repeat stub dropped the preview:\n%s", second)
+	}
+}
