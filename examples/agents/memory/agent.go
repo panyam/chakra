@@ -12,6 +12,8 @@ func Agent() common.Agent {
 		Instructions: Instructions,
 		Scripted:     Scripted,
 		MaxSteps:     6,
+		// Every case shares the current case's state, and each case's Setup resets it.
+		Serial: true,
 		About: []string{
 			"memory is a personal assistant that remembers across sessions. Each question comes from LongMemEval, asked after 8 to 14 earlier conversations with the same user.",
 			"The earlier conversations hold about 24,000 tokens, and the model's window holds 16,000. So the whole history never fits, and each step adds a way to carry it.",

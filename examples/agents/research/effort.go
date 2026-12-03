@@ -78,20 +78,14 @@ func effortLadderFor(p agent.Provider) (eval.Ladder, func(), error) {
 	if err != nil {
 		return eval.Ladder{}, nil, err
 	}
-	all := r.steps()
-	i := slices.IndexFunc(all, func(s eval.Step) bool { return s.Name == subAgentsStep })
-	before := all[:i]
 	// through applies the main ladder's steps before the sub-agents to
 	// cfg, then adds sub-agents with childStages.
 	through := func(cfg agent.RunnerConfig, childStages []agent.StepStage) (agent.RunnerConfig, error) {
-		for _, s := range before {
-			next, err := s.Configure(cfg)
-			if err != nil {
-				return cfg, fmt.Errorf("%s: %w", s.Name, err)
-			}
-			cfg = next
+		cfg, err := r.beforeSubAgents(cfg)
+		if err != nil {
+			return cfg, err
 		}
-		return withSubAgents(cfg, r.c, r.st, childStages)
+		return withSubAgents(cfg, r.c, r.st, childStages, false)
 	}
 	level := subAgentEffort(p)
 	name := "sub-agents at " + cmp.Or(level, lowEfforts[0])

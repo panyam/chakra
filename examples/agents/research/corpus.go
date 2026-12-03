@@ -186,6 +186,10 @@ type fetchArgs struct {
 	Offset int    `json:"offset,omitempty" jsonschema_description:"Where to start reading, in characters. Zero is the top of the page."`
 }
 
+type wholeFetchArgs struct {
+	URL string `json:"url" jsonschema_description:"The URL of a page, as search returned it."`
+}
+
 // pageChunk is how much of a page one fetch returns, in characters.
 const pageChunk = 2000
 
@@ -213,6 +217,16 @@ func chunk(text string, offset int) (part string, next int) {
 // returns a page 2000 characters at a time, as a search engine and a long
 // web page would.
 func (c *corpus) tools(source string) (*agent.FuncSource, error) {
+	return c.toolsFor(source, false)
+}
+
+// wholePages is tools with a fetch that returns the whole page in one
+// result, for an OffloadingSource to store (#442).
+func (c *corpus) wholePages(source string) (*agent.FuncSource, error) {
+	return c.toolsFor(source, true)
+}
+
+func (c *corpus) toolsFor(source string, whole bool) (*agent.FuncSource, error) {
 	s := agent.NewFuncSource()
 	desc := "Search the pages and return up to five results, each a title, a URL and its source."
 	if source != "" {
@@ -238,6 +252,16 @@ func (c *corpus) tools(source string) (*agent.FuncSource, error) {
 	}, agent.ReadOnly())
 	if err != nil {
 		return nil, err
+	}
+	if whole {
+		err = agent.AddFunc(s, "fetch", "Return the whole text of the page at a URL.", func(_ context.Context, in wholeFetchArgs) (string, error) {
+			p := c.page(in.URL)
+			if p == nil || (source != "" && p.source != source) {
+				return "", fmt.Errorf("no page at %s: fetch only the URLs search returns", in.URL)
+			}
+			return fmt.Sprintf("%s\n%s\n\n%s\n\n[end of page, %d characters]", p.title, p.url, p.text, len(p.text)), nil
+		}, agent.ReadOnly())
+		return s, err
 	}
 	err = agent.AddFunc(s, "fetch", "Return the text of the page at a URL, 2000 characters at a time. Pass offset to read further down.", func(_ context.Context, in fetchArgs) (string, error) {
 		p := c.page(in.URL)
