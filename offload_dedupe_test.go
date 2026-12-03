@@ -46,3 +46,16 @@ func TestOffloadingDifferentContentGetsDifferentRefs(t *testing.T) {
 		t.Fatalf("different content shares ref %s", ra)
 	}
 }
+
+// A store shared across conversations shows a new conversation the repeat
+// stub. Without the preview, research's citation check couldn't find the
+// page's URL in it (#464).
+func TestOffloadingRepeatStubKeepsThePreview(t *testing.T) {
+	page := "url: https://example.com/a\ntitle: A\n" + strings.Repeat("body line\n", 50)
+	o, _ := newOffloader(t, textResult(page), OffloadConfig{Threshold: 100})
+	callDump(t, o)
+	second := toolResultText(callDump(t, o))
+	if !strings.Contains(second, "preview: url: https://example.com/a") {
+		t.Errorf("the repeat stub lost the preview:\n%s", second)
+	}
+}

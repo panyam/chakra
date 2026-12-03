@@ -71,10 +71,9 @@ func pageTools(c *corpus, st *state, source string, offload bool) (agent.ToolSou
 	return agent.NewOffloadingSource(t, st.store(), agent.OffloadConfig{}), nil
 }
 
-// caseStore is a tool result store that each case starts empty. A store
-// that already holds a page gives a stub with no preview, and so no URL,
-// which the citation check needs. One store per agent, cleared per case,
-// keeps a page's first fetch in each conversation whole.
+// caseStore is a tool result store that each case starts empty, so one
+// case's pages never show up as "seen before" in the next. Each agent gets
+// its own.
 type caseStore struct {
 	mu sync.Mutex
 	s  *agent.InMemoryToolResultStore
