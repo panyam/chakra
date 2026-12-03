@@ -404,9 +404,14 @@ pkg github.com/panyam/chakra, type CascadeResult struct, Tier int
 pkg github.com/panyam/chakra, type CascadeResult struct, Usage Usage
 pkg github.com/panyam/chakra, type CascadeResult struct, UsageByTier map[string]Usage
 pkg github.com/panyam/chakra, type CascadeTier struct
-pkg github.com/panyam/chakra, type CascadeTier struct, Accept func(*TurnResult) (bool, float64)
+pkg github.com/panyam/chakra, type CascadeTier struct, Accept func(context.Context, TurnRequest, *TurnResult) (CascadeVerdict, error)
 pkg github.com/panyam/chakra, type CascadeTier struct, Name string
 pkg github.com/panyam/chakra, type CascadeTier struct, Run func(context.Context, TurnRequest) (*TurnResult, error)
+pkg github.com/panyam/chakra, type CascadeVerdict struct
+pkg github.com/panyam/chakra, type CascadeVerdict struct, By string
+pkg github.com/panyam/chakra, type CascadeVerdict struct, OK bool
+pkg github.com/panyam/chakra, type CascadeVerdict struct, Score float64
+pkg github.com/panyam/chakra, type CascadeVerdict struct, Usage Usage
 pkg github.com/panyam/chakra, type CharTokenEstimator struct
 pkg github.com/panyam/chakra, type CharTokenEstimator struct, CharsPerToken int
 pkg github.com/panyam/chakra, type Choice struct
@@ -1207,6 +1212,7 @@ pkg github.com/panyam/chakra/eval, func NotContains(string) Scorer
 pkg github.com/panyam/chakra/eval, func NotDenied() Scorer
 pkg github.com/panyam/chakra/eval, func OpenJournal(string) (*FileJournal, error)
 pkg github.com/panyam/chakra/eval, func PassAtK(int, int, int) float64
+pkg github.com/panyam/chakra/eval, func ReadJournal(string) (map[JournalKey]CaseReport, error)
 pkg github.com/panyam/chakra/eval, func Rows([]string, []string) Scorer
 pkg github.com/panyam/chakra/eval, func Run(context.Context, agent.RunnerConfig, Case) (Result, error)
 pkg github.com/panyam/chakra/eval, func RunOf(context.Context) int
@@ -1260,6 +1266,7 @@ pkg github.com/panyam/chakra/eval, type CaseReport struct, Case string
 pkg github.com/panyam/chakra/eval, type CaseReport struct, Cost *float64
 pkg github.com/panyam/chakra/eval, type CaseReport struct, Elapsed time.Duration
 pkg github.com/panyam/chakra/eval, type CaseReport struct, FinishReason string
+pkg github.com/panyam/chakra/eval, type CaseReport struct, Logprobs agent.LogprobStats
 pkg github.com/panyam/chakra/eval, type CaseReport struct, Pass bool
 pkg github.com/panyam/chakra/eval, type CaseReport struct, Run int
 pkg github.com/panyam/chakra/eval, type CaseReport struct, RunErr string

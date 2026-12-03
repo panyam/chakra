@@ -41,6 +41,8 @@ import (
 //   - Asked to finish steps that end in an equation, it answers with the
 //     equation's result, so MCTS's rollouts from a right first line are
 //     right.
+//   - Checking another model's solution for the cascade, it notices a
+//     misread and nothing else, as it does when judging the search.
 //   - Asked for logprobs, it is sure of an answer it got right and unsure
 //     of one it got wrong, so the cascade's logprob gate escalates exactly
 //     its mistakes.
@@ -91,6 +93,9 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		return agent.StubTurn{Text: "I don't know."}
 	}
 	n, _ := strconv.ParseFloat(p.Answer, 64)
+	if req.Instructions == checkInstructions {
+		return checkReply(req.Messages, p, n)
+	}
 	if t, ok := searchReply(req, p, n); ok {
 		return t
 	}
@@ -124,6 +129,17 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		n++
 	}
 	return agent.StubTurn{Text: "Answer: " + strconv.FormatFloat(n, 'f', -1, 64)}
+}
+
+// checkReply is the cascade judge's verdict on the solution after
+// "Solution:". It says no only to a wrong answer on a problem it misreads.
+func checkReply(msgs []agent.Message, p *problem, n float64) agent.StubTurn {
+	text := msgs[len(msgs)-1].Text
+	got, _ := answerOf(text[strings.LastIndex(text, "Solution:")+1:])
+	if got != n && p.ID%10 == 1 {
+		return agent.StubTurn{Text: "It misreads the question.\nVerdict: no"}
+	}
+	return agent.StubTurn{Text: "Verdict: yes"}
 }
 
 // searchReply answers the search's step and judge prompts.

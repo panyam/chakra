@@ -15,11 +15,11 @@ func tier(name, text string, in int) CascadeTier {
 }
 
 // sure accepts an answer that says "sure".
-func sure(res *TurnResult) (bool, float64) {
+func sure(_ context.Context, _ TurnRequest, res *TurnResult) (CascadeVerdict, error) {
 	if strings.Contains(res.Text, "sure") {
-		return true, 1
+		return CascadeVerdict{OK: true, Score: 1}, nil
 	}
-	return false, 0
+	return CascadeVerdict{}, nil
 }
 
 func TestACascadeKeepsTheCheapAnswerItAccepts(t *testing.T) {
@@ -40,7 +40,9 @@ func TestACascadeKeepsTheCheapAnswerItAccepts(t *testing.T) {
 func TestACascadeEscalatesARejectedAnswer(t *testing.T) {
 	cheap, mid, strong := tier("cheap", "maybe 5", 1), tier("mid", "maybe 4", 10), tier("strong", "4", 100)
 	cheap.Accept, mid.Accept = sure, sure
-	strong.Accept = func(*TurnResult) (bool, float64) { return false, 0.2 }
+	strong.Accept = func(context.Context, TurnRequest, *TurnResult) (CascadeVerdict, error) {
+		return CascadeVerdict{Score: 0.2}, nil
+	}
 	res, err := (&Cascade{Tiers: []CascadeTier{cheap, mid, strong}}).Run(context.Background(), TurnRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -123,5 +125,41 @@ func TestACascadeRefusesAMisconfiguration(t *testing.T) {
 		if _, err := c.Run(context.Background(), TurnRequest{}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// A judge reads the question and the answer, spends its own tokens, and
+// files them under its own name.
+func TestACascadeJudgeSeesTheQuestionAndIsCounted(t *testing.T) {
+	cheap, strong := tier("cheap", "5", 1), tier("strong", "4", 100)
+	var asked string
+	cheap.Accept = func(_ context.Context, req TurnRequest, res *TurnResult) (CascadeVerdict, error) {
+		asked = req.History[0].Text
+		return CascadeVerdict{OK: res.Text == "4", Usage: Usage{InputTokens: 7}, By: "judge"}, nil
+	}
+	res, err := (&Cascade{Tiers: []CascadeTier{cheap, strong}}).Run(context.Background(),
+		TurnRequest{History: []Message{{Role: RoleUser, Text: "2+2?"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != "2+2?" || res.Tier != 1 {
+		t.Fatalf("judge saw %q, answered tier %d; want the question and an escalation", asked, res.Tier)
+	}
+	if res.Usage.InputTokens != 108 || res.UsageByTier["judge"].InputTokens != 7 || res.UsageByTier["cheap"].InputTokens != 1 {
+		t.Fatalf("usage = %+v by tier %+v, want the judge's 7 under its own name", res.Usage, res.UsageByTier)
+	}
+}
+
+func TestACascadeEscalatesWhenItsCheckFails(t *testing.T) {
+	cheap, strong := tier("cheap", "sure: 5", 1), tier("strong", "4", 100)
+	cheap.Accept = func(context.Context, TurnRequest, *TurnResult) (CascadeVerdict, error) {
+		return CascadeVerdict{OK: true}, errors.New("judge down")
+	}
+	res, err := (&Cascade{Tiers: []CascadeTier{cheap, strong}}).Run(context.Background(), TurnRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Tier != 1 || res.Attempts[0].Accepted || res.Attempts[0].Err != "judge down" {
+		t.Fatalf("result = %+v, want the failed check recorded and the strong tier answering", res)
 	}
 }
