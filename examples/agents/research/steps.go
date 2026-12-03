@@ -49,11 +49,12 @@ const subAgentRules = `The research tool sends a task to three researchers at on
 // withSubAgents replaces search with the research tool, which fans a task
 // out to one sub-agent per source. The parent keeps fetch, to check a page
 // itself, and its notes. Each sub-agent's Runner gets childStages, and the
-// parent's config doesn't.
-func withSubAgents(cfg agent.RunnerConfig, c *corpus, st *state, childStages []agent.StepStage) (agent.RunnerConfig, error) {
+// parent's config doesn't. With offload, fetch returns whole pages, and
+// each agent's fetch goes through an OffloadingSource of its own (#442).
+func withSubAgents(cfg agent.RunnerConfig, c *corpus, st *state, childStages []agent.StepStage, offload bool) (agent.RunnerConfig, error) {
 	var members []*agent.AgentSource
 	for _, src := range sources {
-		tools, err := c.tools(src)
+		tools, err := pageTools(c, st, src, offload)
 		if err != nil {
 			return cfg, err
 		}
@@ -81,15 +82,19 @@ func withSubAgents(cfg agent.RunnerConfig, c *corpus, st *state, childStages []a
 	if err != nil {
 		return cfg, err
 	}
-	all, err := c.tools("")
+	all, err := c.toolsFor("", offload)
 	if err != nil {
 		return cfg, err
+	}
+	var fetch agent.ToolSource = onlyTool{all, "fetch"}
+	if offload {
+		fetch = agent.NewOffloadingSource(fetch, st.store(), agent.OffloadConfig{})
 	}
 	m := agent.NewMultiSource()
 	if err := m.Add("research", fan); err != nil {
 		return cfg, err
 	}
-	if err := m.Add("fetch", onlyTool{all, "fetch"}); err != nil {
+	if err := m.Add("fetch", fetch); err != nil {
 		return cfg, err
 	}
 	cfg.Tools = &planTools{base: m, st: st}

@@ -12,7 +12,7 @@ func Agent() common.Agent {
 	return common.Agent{
 		Name:         "research",
 		Ladder:       Ladder,
-		Ladders:      map[string]func(context.Context) (eval.Ladder, func(), error){"effort": EffortLadder, "hard": HardLadder},
+		Ladders:      map[string]func(context.Context) (eval.Ladder, func(), error){"effort": EffortLadder, "hard": HardLadder, "offload": OffloadLadder, "offload-hard": OffloadHardLadder},
 		Instructions: Instructions,
 		Scripted:     Scripted,
 		MaxSteps:     12,
@@ -28,6 +28,7 @@ func Agent() common.Agent {
 			"+ sub-agents":     "search gives way to research, which sends a task to three sub-agents at once, one for each source. Each searches and fetches in its own source and reports facts with URLs.",
 			"+ critic":         "A second call to the model reads the cited pages and refuses an answer they don't support.",
 			"+ cost cap":       "A token budget across the question and its sub-agents ends a question that runs long.",
+			offloadStep:        "fetch returns the whole page, and a page of 4 KB or more becomes its first 400 characters and a ref. The model greps the page with read_tool_result, so later steps resend the stub, not the page.",
 			"+ step budget":    "From three steps before the cap, each model call says how many steps are left, and asks the model to answer with what it has.",
 		},
 	}

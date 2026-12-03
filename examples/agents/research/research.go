@@ -51,9 +51,10 @@ const (
 // one at a time, and each case's Setup makes fresh notes and zeroes the
 // meter.
 type state struct {
-	mu    sync.Mutex
-	slots *agent.Slots
-	m     *common.Meter
+	mu     sync.Mutex
+	slots  *agent.Slots
+	m      *common.Meter
+	stores []*caseStore
 }
 
 // meter returns the ladder's meter, wrapping p the first time.
@@ -96,8 +97,22 @@ func (s *state) reset() error {
 	if s.m != nil {
 		s.m.Take()
 	}
+	stores := s.stores
 	s.mu.Unlock()
+	for _, cs := range stores {
+		cs.clear()
+	}
 	return nil
+}
+
+// store returns an empty tool result store that each case's Setup clears.
+func (s *state) store() *caseStore {
+	cs := &caseStore{}
+	cs.clear()
+	s.mu.Lock()
+	s.stores = append(s.stores, cs)
+	s.mu.Unlock()
+	return cs
 }
 
 // Ladder returns research's steps over its questions.
@@ -170,7 +185,7 @@ func (r *rig) steps() []eval.Step {
 			return withPlan(cfg, r.st)
 		}},
 		{Name: subAgentsStep, Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-			return withSubAgents(cfg, r.c, r.st, lowEffortStages(cfg.Provider))
+			return withSubAgents(cfg, r.c, r.st, lowEffortStages(cfg.Provider), false)
 		}},
 		{Name: "+ critic", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 			cfg.TurnEnd = append(slices.Clip(cfg.TurnEnd), critic(r.st.meter(cfg.Provider), r.c))
@@ -185,6 +200,22 @@ func (r *rig) steps() []eval.Step {
 			return cfg, nil
 		}},
 	}
+}
+
+// beforeSubAgents applies the main ladder's steps before the sub-agents
+// to cfg, for a ladder whose rows each start at the sub-agents.
+func (r *rig) beforeSubAgents(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
+	for _, s := range r.steps() {
+		if s.Name == subAgentsStep {
+			break
+		}
+		next, err := s.Configure(cfg)
+		if err != nil {
+			return cfg, fmt.Errorf("%s: %w", s.Name, err)
+		}
+		cfg = next
+	}
+	return cfg, nil
 }
 
 // subAgentsStep names the step that adds the sub-agents.
