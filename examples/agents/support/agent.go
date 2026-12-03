@@ -9,6 +9,8 @@ func Agent() common.Agent {
 		Ladder:       Ladder,
 		Instructions: Instructions,
 		Scripted:     Scripted,
+		// Every case shares the shop, and each case's Setup resets it.
+		Serial: true,
 		About: []string{
 			"support answers customers of Threadline, a small online shop. It has six policy pages (returns, refunds, shipping, address, warranty, handoff) and tools over an orders database: lookup_order, refund_order, change_address, and later escalate_to_human.",
 			"A model plays each customer from a goal, as tau2-bench's simulated user does, so a conversation runs until the customer is satisfied or refused. A case is graded on the database afterwards (was the order refunded? did the address change?), or on the answer and the page it cites.",

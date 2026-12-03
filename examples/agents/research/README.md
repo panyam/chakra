@@ -84,6 +84,8 @@ This is an earlier run, from before the model rules in [../README.md](../README.
 Gemini 3.5 Flash-Lite at medium effort, each case three times, with `make
 exercise LIVE=gemini-flash-lite REPEATS=3 PAR=4`, on 2026-12-01:
 
+Four cases ran at once with `PAR=4`, against one shared state, so this table mixes cases and its numbers aren't reliable. #464 reruns it one case at a time.
+
 ```
 step              pass             change  usd/correct  sec/correct  tokens/correct  reasoning/correct
 search + fetch    14.3/20 (14-15)          $0.0070      8.09         17367           555
@@ -115,6 +117,8 @@ tells it to answer.
 
 Claude Haiku 5.5, each case once, with `make exercise LIVE=haiku PAR=4`,
 on 2026-12-01:
+
+Four cases ran at once with `PAR=4`, against one shared state, so this table mixes cases and its numbers aren't reliable. #464 reruns it one case at a time.
 
 ```
 step              pass   change  usd/correct  sec/correct  tokens/correct
@@ -184,6 +188,8 @@ The table below comes from new runs, so the selection doesn't inflate it.
 Claude Haiku 5.5, each case three times, with `make exercise LADDER=hard
 LIVE=haiku REPEATS=3 PAR=4`, on 2026-12-02:
 
+Four cases ran at once with `PAR=4`, against one shared state, so this table mixes cases and its numbers aren't reliable. #464 reruns it one case at a time.
+
 ```
 step              pass           change  usd/correct  sec/correct  tokens/correct
 search + fetch    5.7/20 (4-7)           $0.0227      41.33        202553
@@ -249,6 +255,8 @@ above come from that ladder. We kept this ladder as the record of why.
 Claude Haiku 5.5, each case once, with `make exercise LADDER=effort
 LIVE=haiku PAR=4`, on 2026-12-01:
 
+Four cases ran at once with `PAR=4`, against one shared state, so this table mixes cases and its numbers aren't reliable. #464 reruns it one case at a time.
+
 ```
 step               pass   change  usd/correct  sec/correct  tokens/correct
 + sub-agents       20/20          $0.0275      43.14        218176
@@ -262,3 +270,62 @@ tell apart from noise.
 On the stand-in model both rows pass 16, and
 `TestOnlyTheSubAgentsAskForMinimalEffort` checks which calls ask for which
 effort.
+
+## Do the agents need whole pages in view?
+
+Every step resends the turn's history, and the history holds every page
+fetched so far. So input is most of what research costs. `fetch` returns a
+page 2,000 characters at a time, so a long page arrives in several results,
+and each of them rides along on every later step.
+
+The offload ladder (#442) runs the main ladder through `+ sub-agents`
+twice. In the second row `fetch` returns the whole page, and each agent's
+`fetch` goes through an `OffloadingSource`. A page of 4 KB or more becomes
+its title, its URL and the first 400 characters, plus a ref. The model reads
+the rest with `read_tool_result`, by a regular expression or a window. 42 of
+the corpus's 82 pages are over 4 KB, and they hold 86% of its text. The row
+changes two things at once, whole pages and offloading.
+
+Each agent gets its own store, and each case starts with empty ones. A
+store that already holds a page returns a stub with no preview. That stub
+has no URL, and the citation check would refuse the page (#464).
+
+Claude Haiku 5.5, each case three times, one case at a time, with `make
+exercise LADDER=offload LIVE=haiku REPEATS=3`, and `LADDER=offload-hard` for
+the hard questions, on 2026-12-03:
+
+```
+step               pass             change  usd/correct  sec/correct  tokens/correct
++ sub-agents       19.3/20 (19-20)          $0.0117      21.65        91613
++ offloaded pages  20.0/20 (20-20)  ~+0.7   $0.0115      20.60        89242
+```
+
+```
+step               pass             change  usd/correct  sec/correct  tokens/correct
++ sub-agents       12.0/20 (11-13)          $0.0515      74.87        418832
++ offloaded pages  14.3/20 (14-15)  +2.3    $0.0258      43.02        203317
+```
+
+`ROWS=` splits the tokens. Per correct answer on the hard questions, input
+fell from 394,763 tokens to 189,620. Uncached input fell from 149,529 to
+69,057, and output from 24,068 to 13,696.
+
+On the main questions offloading changes nothing. In 3 of them the answer
+sits past the first 2,000 characters of its page, against 7 of the hard
+questions. On the hard questions it halves the cost per correct answer, and
+passes about 2 more cases. The two rows' ranges don't overlap. Each correct
+answer also takes 43 seconds rather than 75. Most of the gain came on three
+questions: the trawler rescue, the Erraid shore station and the Stevenson
+low light. `+ sub-agents` failed them 7 times in 9 runs, mostly at the
+12-step cap. The offload row failed them once.
+
+The conflict questions compare a current page with an older revision. The
+main set's two passed in every run of both rows, so a stub hid nothing
+they needed. The hard set's one failed once in each row.
+The journal keeps only the lead agent's turn, so this run can't say how
+often the sub-agents used `read_tool_result`.
+
+On the stand-in model both rows pass the same cases, since it never reads
+a page's text. `TestOnlyTheOffloadRowShowsStubs` checks which row shows
+stubs, and `TestAnOffloadedPageStaysCitableAndReadable` checks that the
+citation check accepts a page read through one.
