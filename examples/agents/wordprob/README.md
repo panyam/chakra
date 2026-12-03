@@ -363,6 +363,76 @@ So with Haiku already at 0.97 on MATH, steering 1.7B costs more and scores
 less than asking Haiku. A fair test of steering needs a set where the cheap
 lead fails on its own and still judges well.
 
+## Escalating the unsure answers
+
+`LADDER=cascade` asks whether sending only the worker's unsure answers to
+the lead keeps most of the lead's score at a fraction of its cost (#21). Each
+arm runs `agent.Cascade` with the worker first and the lead second. The
+worker answers every problem. A gate reads how sure the worker is, and the
+lead runs only when the gate rejects the answer. The gates are:
+
+- **A split vote.** The worker answers five times, and the lead runs when
+  fewer than four answers agree.
+- **The answer's logprobs** (#18). The lead runs when any token after the
+  last "Answer:" has a logprob below -0.1.
+- **The reply's mean logprob.** The lead runs when the mean over the whole
+  reply falls below -0.08, or below -0.15.
+
+Before choosing the gates, a probe sent the 50 problems to 1.7B three times
+and asked for logprobs. AUROC rates a score by how often it ranks a right
+answer above a wrong one, so 0.5 is a coin flip and 1 is perfect:
+
+| score | AUROC |
+|---|---|
+| least likely token after "Answer:" | 0.58 |
+| the reply's length (shorter is surer) | 0.76 |
+| the reply's mean logprob | 0.80 |
+| the reply's least likely token | 0.84 |
+
+1.7B is about as sure of a wrong number as a right one, and its doubt shows
+in the working. The reply's minimum ranks best, but most replies' minimums
+fall between -2 and -4, since top-p sampling clips the tail. That leaves no
+room for a threshold, so the gates use the mean.
+
+Haiku as the lead and 1.7B as the worker, each case three times, on
+2026-12-03:
+
+```
+$ make exercise LADDER=cascade LIVE=haiku FRONTIER=qwen3-1.7b REPEATS=3 PAR=4
+step                                      pass             change  usd/correct  sec/correct  tokens/correct
+worker, chain of thought                  28.3/50 (26-31)          -            25.48        2044
+escalate a split vote                     45.3/50 (44-46)  +17.0   -            133.40       7711
+escalate when answer min logprob < -0.1   39.3/50 (38-41)  -6.0    -            38.12        2348
+escalate when reply mean logprob < -0.08  43.0/50 (41-45)  ~+3.7   -            36.43        2270
+escalate when reply mean logprob < -0.15  38.0/50 (37-39)  -5.0    -            36.55        2190
+lead, chain of thought                    48.3/50 (47-49)  +10.3   $0.00051     4.30         1186
+```
+
+The cascade rows show no price because 1.7B's connection has none. The
+journal splits each run's usage by tier, and Haiku's share comes to:
+
+| arm | sent to Haiku | Haiku's cost | per correct answer |
+|---|---|---|---|
+| split vote | 68 of 150 | $0.055 | $0.00040 |
+| answer min < -0.1 | 73 of 150 | $0.044 | $0.00037 |
+| reply mean < -0.08 | 66 of 150 | $0.053 | $0.00041 |
+| reply mean < -0.15 | 35 of 150 | $0.034 | $0.00030 |
+| Haiku alone | 150 of 150 | $0.074 | $0.00051 |
+
+- **The answer's logprobs pick the wrong problems.** That gate sent more
+  problems to Haiku than the -0.08 gate did, and scored 3.7 fewer.
+- **The reply's mean picks better, and saves less than it looks.** At -0.08
+  it sent 44% of the problems and spent 71% of Haiku's cost. The problems it
+  sent are the hard ones, and Haiku writes about 1,540 tokens on each of
+  them, against 940 on an average problem.
+- **The split vote scores best and runs slowest.** It drew five answers
+  from the worker for every problem, so each correct answer took 133
+  seconds against 36.
+
+So on this set the best logprob gate saves about 30% of Haiku's cost and
+gives up 5 of its 48 passes. The gate would save more with a lead whose
+replies cost the same on easy and hard problems.
+
 ## Worked examples
 
 A small model might do better after seeing a solved problem like the one
