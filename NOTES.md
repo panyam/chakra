@@ -1857,6 +1857,16 @@ sub-agents added 5.3 of 20 and codefix's test runner 7.7 of 15. Steps that
 add context or spend steps hurt, such as analyst's schema and research's
 cost cap. The READMEs have the tables.
 
+### Code can walk the hops, and the plan has to say so (#423)
+
+codeq's split steps let a plan call split a question, and code walks each hop over every new
+row. On Flash-Lite at minimal effort, the "directly or through" questions went from failing every
+run to passing 14 of 15, with no reasoning tokens. The "only through" questions still fail, since
+the plan leaves out the minus after the walk, even at high. Make every field the code acts on
+required in the plan's schema. Flash-Lite dropped an optional `how`, and two live runs measured no
+walk at all. The eval journal keeps no plan or leaf turns, so check a few plans by hand before
+trusting a flat row.
+
 ## Tracking mcpkit main (PR 56, PR 62)
 
 Every module `replace`s each mcpkit module it uses with a relative path into
