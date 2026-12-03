@@ -16,6 +16,9 @@ func Agent() common.Agent {
 		Instructions: Instructions,
 		Scripted:     Scripted,
 		MaxSteps:     12,
+		// Every case shares one state: the plan notes, the cost meter and
+		// the offload stores. Each case's Setup clears them.
+		Serial: true,
 		About: []string{
 			"research answers questions about Shetland's islands and lighthouses, from snapshots of real pages.",
 			"Three sources: Wikipedia pages, Wikivoyage pages, and older revisions of Wikipedia pages, which the archive holds. A search tool and a fetch tool read them, with no network.",

@@ -185,3 +185,11 @@ func TestOnlyTheOffloadRowShowsStubs(t *testing.T) {
 		}
 	}
 }
+
+// Each case's Setup clears the shared state, so two cases at once would
+// wipe each other's notes, meter and stores.
+func TestResearchRefusesParallelCases(t *testing.T) {
+	if err := Agent().CheckPar(4); err == nil {
+		t.Error("CheckPar(4) passed: research's cases share one state")
+	}
+}
