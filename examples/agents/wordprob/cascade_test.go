@@ -48,21 +48,26 @@ func TestTheCascadeArmsOnTheStandIn(t *testing.T) {
 		}
 		got = append(got, s.Report.Passed)
 	}
-	if want := []int{40, 45, 45, 50, 50, 50}; !slices.Equal(got, want) {
+	if want := []int{40, 45, 45, 50, 50, 50, 50}; !slices.Equal(got, want) {
 		t.Errorf("passed per arm = %v, want %v\n%s", got, want, r.Table())
 	}
-	if n := lead.calls.Load(); n != 10+10+50 {
+	if n := lead.calls.Load(); n != 10+10+10+50 {
 		t.Errorf("the lead answered %d times, want 10 per logprob gate and 50 alone", n)
 	}
 }
 
-func TestSureAboveEscalatesWithoutLogprobs(t *testing.T) {
-	gate := sureAbove(-1)
-	if ok, _ := gate(&agent.TurnResult{Text: "Answer: 4"}); ok {
-		t.Fatal("kept an answer with no logprobs")
+func TestTheLogprobGatesEscalateWithoutLogprobs(t *testing.T) {
+	for name, gate := range map[string]func(*agent.TurnResult) (bool, float64){"reply": replyAbove(-1), "answer": answerAbove(-1)} {
+		if ok, _ := gate(&agent.TurnResult{Text: "Answer: 4"}); ok {
+			t.Errorf("%s gate kept an answer with no logprobs", name)
+		}
 	}
 	lp := []agent.TokenLogprob{{Token: "Answer:", Logprob: -3}, {Token: " 4", Logprob: -0.5}}
-	if ok, score := gate(&agent.TurnResult{Text: "Answer: 4", Logprobs: lp}); !ok || score != -0.5 {
-		t.Fatalf("ok %v score %v, want the answer kept on its own token's -0.5", ok, score)
+	res := &agent.TurnResult{Text: "Answer: 4", Logprobs: lp}
+	if ok, score := answerAbove(-1)(res); !ok || score != -0.5 {
+		t.Errorf("answer gate: ok %v score %v, want kept on its own token's -0.5", ok, score)
+	}
+	if ok, score := replyAbove(-1)(res); ok || score != -1.75 {
+		t.Errorf("reply gate: ok %v score %v, want escalated on the reply's mean -1.75", ok, score)
 	}
 }

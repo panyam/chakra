@@ -37,10 +37,15 @@ func StatsOf(tokens []TokenLogprob) LogprobStats {
 
 // LogprobsAfter returns the tokens that carry text after the last
 // occurrence of marker in the tokens' joined text. Picture a model that
-// works a problem and ends with "Answer: 391". The working is long, and
-// most of its tokens are near certain, so a confidence over the whole reply
-// says little. LogprobsAfter(tokens, "Answer:") keeps " 391" and the end of
-// the reply, and StatsOf scores just that.
+// works a problem and ends with "Answer: 391". LogprobsAfter(tokens,
+// "Answer:") keeps " 391" and the end of the reply, and StatsOf scores just
+// the answer.
+//
+// Which span to score is an empirical question. On Qwen3 1.7B's MATH
+// replies, the whole reply's mean ranks right answers above wrong ones far
+// better than the answer does, since the model is as sure of a wrong
+// number as a right one, and its doubt shows in the working
+// (examples/agents/wordprob README).
 //
 // A token that straddles the end of the marker is kept. It returns false
 // when marker isn't in the text.
