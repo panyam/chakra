@@ -88,7 +88,9 @@ func ladderLevels(p agent.Provider) []string {
 // EffortLadder runs codeq's full agent, every step of Ladder, under one
 // effort policy per step (#375). The first step keeps the connection's own
 // effort. Then comes one step per level the run's provider sends, of
-// minimal, low, high and max, and high on repair last (#403). Each later
+// minimal, low, high and max (#403). Right after the lowest level come two
+// split steps at that level, where code joins the answers of smaller
+// questions (#423). The second makes its plan calls at high. High on repair and effort by tag come last. Each later
 // step replaces the policy before it, so a row compares two policies rather
 // than adding one. Run it with make exercise LADDER=effort, on a connection
 // that sends at least low and high, such as a gemini or anthropic one.
@@ -128,9 +130,32 @@ func effortLadderFor(ctx context.Context, p agent.Provider) (eval.Ladder, func()
 		return func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) { return withEffort(cfg, p), nil }
 	}
 	l.Name = "codeq effort"
+	root, err := Fixture()
+	if err != nil {
+		stop()
+		return eval.Ladder{}, nil, err
+	}
+	ix, err := Load(root)
+	if err != nil {
+		stop()
+		return eval.Ladder{}, nil, err
+	}
 	l.Steps = []eval.Step{{Name: "connection's effort", Configure: full}}
-	for _, e := range levels {
-		l.Steps = append(l.Steps, eval.Step{Name: "effort " + e, Configure: policy(fixed(e))})
+	for i, e := range levels {
+		step := eval.Step{Name: "effort " + e, Configure: policy(fixed(e))}
+		if i == 1 {
+			// The split steps set their own driver, so the step after them
+			// goes back to one turn per case.
+			step.Driver = eval.RunScenario
+		}
+		l.Steps = append(l.Steps, step)
+		if i == 0 {
+			// The split steps run at the lowest level. The second plans at
+			// high, so its row shows whether the plan or the walk fails.
+			l.Steps = append(l.Steps,
+				eval.Step{Name: "split at " + e, Configure: policy(fixed(e)), Driver: splitStep(ix.Rows(), e)},
+				eval.Step{Name: "split, plans at high", Configure: policy(fixed(e)), Driver: splitStep(ix.Rows(), agent.EffortHigh)})
+		}
 	}
 	l.Steps = append(l.Steps, eval.Step{Name: "high on repair", Configure: policy(highOnRepair)})
 	rows, err := readEffortRows()

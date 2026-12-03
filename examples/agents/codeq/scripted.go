@@ -30,6 +30,9 @@ import (
 //   - On a multi-hop question it stops after one hop: direct callers, or
 //     direct imports, unless a note says to walk. Then it repeats the
 //     lookup on every row until nothing new comes back.
+//   - Asked for a plan, it splits each multi-hop question into an each
+//     walk over one-hop questions, with a minus for "only through", and
+//     plans every other question as one answer.
 //
 // So each step passes more in CI, with no model. Only a live run says what a
 // step does for a real one.
@@ -81,6 +84,9 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 			rowsAsked = rowsAsked || strings.Contains(m.Text, "one row per line")
 			walk = walk || strings.Contains(m.Text, "more than one lookup")
 		}
+	}
+	if req.Instructions == planRules {
+		return planReply(question)
 	}
 	scope := strings.Contains(req.Instructions, `"in <module>"`)
 	noTests := strings.Contains(req.Instructions, `"non-test"`) && strings.Contains(question, "non-test")
@@ -150,6 +156,9 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 			continue
 		}
 		rows = append(rows, row)
+	}
+	if len(rows) == 0 && strings.HasSuffix(question, leafNote) {
+		return agent.StubTurn{Text: noneAnswer}
 	}
 	if tool == "imports" && askImports.MatchString(question) && !rowsAsked {
 		var short []string
@@ -303,4 +312,46 @@ func (w walker) next(req agent.ProviderRequest, scope, noTests bool) agent.StubT
 		answer = append(answer, r)
 	}
 	return agent.StubTurn{Text: strings.Join(answer, "\n")}
+}
+
+// askDependedOn is a plan's own part: what reaches a package through
+// imports, which no eval question asks.
+var askDependedOn = regexp.MustCompile(`^Which packages depend on (\S+), directly or through other packages`)
+
+// planReply is the stand-in's plan for question. It writes each walk the
+// way the routing note describes it, as smaller questions code can join.
+func planReply(question string) agent.StubTurn {
+	nonTest := ""
+	if strings.Contains(question, "non-test") {
+		nonTest = ", counting only non-test files"
+	}
+	var p plan
+	switch {
+	case askReach.MatchString(question):
+		m := askReach.FindStringSubmatch(question)
+		p = plan{Kind: "split", How: "minus", Within: m[1], Parts: []string{
+			"Which functions call " + m[2] + ", directly or through other functions?",
+			"Which functions call " + m[2] + "?"}}
+	case askAllCalls.MatchString(question):
+		m := askAllCalls.FindStringSubmatch(question)
+		p = plan{Kind: "split", How: "each", Within: m[1], Parts: []string{
+			"Which functions call " + m[2] + "?", "Which functions call {row}?"}}
+	case askThrough.MatchString(question):
+		m := askThrough.FindStringSubmatch(question)
+		p = plan{Kind: "split", How: "minus", Within: m[1], Parts: []string{
+			"Which packages depend on " + m[2] + ", directly or through other packages" + nonTest + "?",
+			"Which packages import " + m[2] + nonTest + "?"}}
+	case askDependedOn.MatchString(question):
+		m := askDependedOn.FindStringSubmatch(question)
+		p = plan{Kind: "split", How: "each", Parts: []string{
+			"Which packages import " + m[1] + nonTest + "?", "Which packages import {row}" + nonTest + "?"}}
+	case askDependsOn.MatchString(question):
+		m := askDependsOn.FindStringSubmatch(question)
+		p = plan{Kind: "split", How: "each", Within: m[1], Parts: []string{
+			"Which packages does " + m[2] + " import?", "Which packages does {row} import?"}}
+	default:
+		p = plan{Kind: "answer"}
+	}
+	raw, _ := json.Marshal(p)
+	return agent.StubTurn{Text: string(raw)}
 }

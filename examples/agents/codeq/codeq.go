@@ -166,7 +166,7 @@ func Ladder(ctx context.Context) (l eval.Ladder, stop func(), err error) {
 				return cfg, nil
 			}},
 			{Name: "+ answer check", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.TurnEnd = append(cfg.TurnEnd, answerCheck(among))
+				cfg.TurnEnd = append(cfg.TurnEnd, answerCheck(among, false))
 				return cfg, nil
 			}},
 			{Name: "+ routing", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
@@ -183,14 +183,16 @@ const rowsOnly = "Answer with the rows alone, one row per line. Each row is an i
 
 // answerCheck refuses an answer unless every line is a row the index knows,
 // once bullets and backticks are trimmed. On the last step it accepts
-// whatever it gets, so a refusal can't fail a turn that had an answer.
-func answerCheck(among []string) agent.TurnEndHook {
+// whatever it gets, so a refusal can't fail a turn that had an answer. With
+// none set it also takes the answer "none", which a split step's leaf gives
+// when no row answers its hop (#423).
+func answerCheck(among []string, none bool) agent.TurnEndHook {
 	known := map[string]bool{}
 	for _, r := range among {
 		known[r] = true
 	}
 	return func(_ context.Context, info agent.TurnEndInfo) (agent.TurnEndVerdict, error) {
-		if info.StepsLeft <= 1 {
+		if info.StepsLeft <= 1 || none && strings.EqualFold(strings.Trim(info.Text, " \t\n.`"), noneAnswer) {
 			return agent.TurnEndVerdict{}, nil
 		}
 		rows := 0
