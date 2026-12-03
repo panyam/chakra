@@ -36,6 +36,8 @@ import (
 //     equation slips, and only the search's arithmetic check catches that.
 //     On those ending in 1 its answer line misreads, and only its judge
 //     catches that, since as a judge it notices misreads and nothing else.
+//   - Leading the steer step, it asks for three first lines, finishes the
+//     first whose arithmetic holds, and answers with what finish returned.
 //   - Asked to finish steps that end in an equation, it answers with the
 //     equation's result, so MCTS's rollouts from a right first line are
 //     right.
@@ -129,6 +131,8 @@ func searchReply(req agent.ProviderRequest, p *problem, n float64) (agent.StubTu
 			return agent.StubTurn{}, false
 		}
 		return agent.StubTurn{Text: "Answer: " + strings.Fields(prompt[i+2:])[0]}, true
+	case steerInstructions:
+		return steerReply(req.Messages), true
 	case judgeInstructions:
 		steps := req.Messages[len(req.Messages)-1].Text
 		steps = strings.TrimSuffix(strings.TrimSpace(steps), "Is the last step correct?")
@@ -138,6 +142,28 @@ func searchReply(req agent.ProviderRequest, p *problem, n float64) (agent.StubTu
 		return agent.StubTurn{Text: "yes"}, true
 	}
 	return agent.StubTurn{}, false
+}
+
+// steerReply leads the steer step: propose from nothing, finish the first
+// line whose arithmetic holds, and give the answer finish returned.
+func steerReply(msgs []agent.Message) agent.StubTurn {
+	call := func(name, steps string) agent.StubTurn {
+		args, _ := json.Marshal(map[string]string{"steps": steps})
+		return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: name, Name: name, Args: core.NewRawJSON(args)}}}
+	}
+	last := msgs[len(msgs)-1]
+	if last.Role != agent.RoleTool {
+		return call("propose", "")
+	}
+	if i := strings.LastIndex(last.Text, "\n\nAnswer: "); i >= 0 {
+		return agent.StubTurn{Text: "Answer: " + strings.TrimSuffix(strings.Fields(last.Text[i+len("\n\nAnswer: "):])[0], ".")}
+	}
+	for _, line := range strings.Split(last.Text, "\n") {
+		if line != "" && !strings.Contains(line, "[arithmetic wrong]") {
+			return call("finish", listMark.ReplaceAllString(line, ""))
+		}
+	}
+	return agent.StubTurn{Text: "The worker proposed nothing right."}
 }
 
 // shown says the worked-examples step put solved problems in front of the
