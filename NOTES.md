@@ -309,6 +309,12 @@ and both the assertion and the `--- FAIL: TestX` line were gone. The model learn
 broke and gets nothing to act on. Raise `exec.Config.MaxOutput` and the full transcript reaches the
 store. Only then does the model have anything to grep. Ordering beats tuning here.
 
+**A store that has seen a result gives a stub with no preview** (#464). The stub then has no
+title or URL in it. Research's citation check looks for a cited URL in the tool results, so it
+refused pages the agent had read. One store shared across conversations shows a new conversation
+that bare stub on its first fetch. So give each conversation its own store, and clear it between
+eval cases. research's `caseStore` does both.
+
 Deferred: binary offloading (#979), and streaming/handle-based results for hundreds of MB via
 MCP resource links plus a ranged store (#980). `Put` is not the bottleneck. Upstream
 materialization is.
@@ -1866,6 +1872,16 @@ the plan leaves out the minus after the walk, even at high. Make every field the
 required in the plan's schema. Flash-Lite dropped an optional `how`, and two live runs measured no
 walk at all. The eval journal keeps no plan or leaf turns, so check a few plans by hand before
 trusting a flat row.
+
+### Cases that share state run one at a time (#464)
+
+research, memory and support each keep one state for every case, and each case's Setup clears
+it. None of them set `Agent.Serial`, so `PAR=4` ran four cases against one state. Each Setup wiped
+the notes, meter and stores of the cases beside it. Haiku apologised for "notes you pasted" from
+other questions, and research's hard `+ sub-agents` row read 7.3/20 at $0.12 per correct answer
+against 12.0/20 at $0.05 run serially. All three set `Serial` now. A new agent whose cases share
+anything sets it too. When a live run's answers mention another case's question, suspect this
+first.
 
 ## Tracking mcpkit main (PR 56, PR 62)
 
