@@ -41,6 +41,9 @@ import (
 //   - Asked to finish steps that end in an equation, it answers with the
 //     equation's result, so MCTS's rollouts from a right first line are
 //     right.
+//   - Asked for logprobs, it is sure of an answer it got right and unsure
+//     of one it got wrong, so the cascade's logprob gate escalates exactly
+//     its mistakes.
 //
 // Only a live run says what a real model does.
 func Scripted() agent.Provider { return scripted{} }
@@ -54,11 +57,32 @@ func (scripted) ProviderCapabilities() agent.Capabilities {
 }
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
+	return agent.NewStubProvider(s.withLogprobs(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.reply(req)).Generate(ctx, req)
+	return agent.NewStubProvider(s.withLogprobs(req)).Generate(ctx, req)
+}
+
+// withLogprobs is reply, with two tokens of logprobs when the request asks:
+// the text through "Answer:", and the rest. The rest is likely when the
+// answer is right, and unlikely when it's wrong.
+func (s scripted) withLogprobs(req agent.ProviderRequest) agent.StubTurn {
+	t := s.reply(req)
+	p := theProblem(req.Messages)
+	i := strings.LastIndex(t.Text, "Answer:")
+	if req.Logprobs == nil || p == nil || i < 0 {
+		return t
+	}
+	got, _ := answerOf(t.Text)
+	want, _ := strconv.ParseFloat(p.Answer, 64)
+	sure := -0.01
+	if got != want {
+		sure = -2
+	}
+	cut := i + len("Answer:")
+	t.Logprobs = []agent.TokenLogprob{{Token: t.Text[:cut], Logprob: -0.01}, {Token: t.Text[cut:], Logprob: sure}}
+	return t
 }
 
 func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {

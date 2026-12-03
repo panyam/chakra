@@ -108,6 +108,12 @@ func (s *thinkingStream) Recv() (Delta, error) {
 			s.queue = append(s.queue, s.p.feed(d.Text)...)
 			continue
 		}
+		// llama.cpp sends logprobs with every token. Flushing on them would
+		// split a tag that spans two tokens, so they pass straight through.
+		if d.Kind == DeltaLogprobs {
+			s.queue = append(s.queue, d)
+			continue
+		}
 		// A non-text delta ends the current text run. Flush any held
 		// partial-tag bytes in the current mode before forwarding it, so
 		// ordering is preserved.

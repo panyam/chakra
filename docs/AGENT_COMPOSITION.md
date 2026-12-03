@@ -166,6 +166,14 @@ includes the deferred per-turn/per-role routing policy (issue 991). Across
 agents, each `Runner` has its own provider, as described here. Within one
 agent, the provider switches through that seam.
 
+Two primitives pick a model per task. `connection.Router` (#348) picks before
+anything runs, from rows a benchmark wrote about each connection. `Cascade`
+(#21) picks after a cheap model answers, from that answer. It keeps the
+answer when the tier's `Accept` passes it, and runs the next tier when it
+doesn't. `Accept` can read a vote's agreement or the answer's logprobs
+(`LogprobsAfter`, `StatsOf`, #18). The two need no shared scorer type. A
+router reads pass rates and prices, and a cascade reads one answer.
+
 ## Handoff, two ways
 
 Handoff moves two things. It moves **(a) context**, because the specialist

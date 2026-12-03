@@ -531,3 +531,35 @@ func TestLlamaCppEffortSwitchesTheTemplatesThinking(t *testing.T) {
 		}
 	}
 }
+
+// Gemini's OpenAI endpoint answers 400 to logprobs and top_logprobs too, so
+// a gemini connection reports no logprobs and sends none (#18).
+func TestGeminiConnectionsSendNoLogprobs(t *testing.T) {
+	var asked bool
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]json.RawMessage
+		json.NewDecoder(r.Body).Decode(&body)
+		_, asked = body["logprobs"]
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}]}`)
+	}))
+	defer ts.Close()
+	for _, tc := range []struct {
+		typ  string
+		want bool
+	}{{"gemini", false}, {"llamacpp", true}} {
+		p, err := Build(Config{Type: tc.typ, BaseURL: ts.URL, Model: "m"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := agent.CapabilitiesOf(p).Logprobs; got != tc.want {
+			t.Errorf("%s: Capabilities.Logprobs = %v, want %v", tc.typ, got, tc.want)
+		}
+		req := agent.ProviderRequest{Logprobs: &agent.LogprobsRequest{TopK: 2}, Messages: []agent.Message{{Role: agent.RoleUser, Text: "hi"}}}
+		if _, err := p.Generate(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+		if asked != tc.want {
+			t.Errorf("%s: logprobs sent = %v, want %v", tc.typ, asked, tc.want)
+		}
+	}
+}
