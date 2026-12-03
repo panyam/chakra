@@ -395,21 +395,25 @@ fall between -2 and -4, since top-p sampling clips the tail. That leaves no
 room for a threshold, so the gates use the mean.
 
 Haiku as the lead and 1.7B as the worker, each case three times, on
-2026-12-03:
+2026-12-03. The second run (#467) added the length and judge arms and ran
+1.7B alone again, so its journal holds 1.7B's logprobs. It took the other
+arms from the first run's journal:
 
 ```
-$ make exercise LADDER=cascade LIVE=haiku FRONTIER=qwen3-1.7b REPEATS=3 PAR=4
-step                                      pass             change  usd/correct  sec/correct  tokens/correct
-worker, chain of thought                  28.3/50 (26-31)          -            25.48        2044
-escalate a split vote                     45.3/50 (44-46)  +17.0   -            133.40       7711
-escalate when answer min logprob < -0.1   39.3/50 (38-41)  -6.0    -            38.12        2348
-escalate when reply mean logprob < -0.08  43.0/50 (41-45)  ~+3.7   -            36.43        2270
-escalate when reply mean logprob < -0.15  38.0/50 (37-39)  -5.0    -            36.55        2190
-lead, chain of thought                    48.3/50 (47-49)  +10.3   $0.00051     4.30         1186
+$ make exercise LADDER=cascade LIVE=haiku FRONTIER=qwen3-1.7b REPEATS=3 PAR=4 JOURNAL=…
+step                                          pass             change  usd/correct  sec/correct  tokens/correct
+worker, chain of thought                      29.0/50 (28-31)          -            39.91        1970
+escalate a split vote                         45.3/50 (44-46)  +16.3   -            133.40       7711
+escalate when answer min logprob < -0.1       39.3/50 (38-41)  -6.0    -            38.12        2348
+escalate when reply mean logprob < -0.08      43.0/50 (41-45)  ~+3.7   -            36.43        2270
+escalate when reply mean logprob < -0.15      38.0/50 (37-39)  -5.0    -            36.55        2190
+escalate when the reply runs over 800 tokens  42.0/50 (41-43)  +4.0    -            33.30        2345
+escalate when the lead judges it wrong        49.3/50 (49-50)  +7.3    -            32.97        4521
+lead, chain of thought                        48.3/50 (47-49)  ~-1.0   $0.00051     4.30         1186
 ```
 
 The cascade rows show no price because 1.7B's connection has none. The
-journal splits each run's usage by tier, and Haiku's share comes to:
+journal splits each run's usage by model, and Haiku's share comes to:
 
 | arm | sent to Haiku | Haiku's cost | per correct answer |
 |---|---|---|---|
@@ -417,7 +421,13 @@ journal splits each run's usage by tier, and Haiku's share comes to:
 | answer min < -0.1 | 73 of 150 | $0.044 | $0.00037 |
 | reply mean < -0.08 | 66 of 150 | $0.053 | $0.00041 |
 | reply mean < -0.15 | 35 of 150 | $0.034 | $0.00030 |
+| reply over 800 tokens | 68 of 150 | $0.052 | $0.00041 |
+| Haiku judges | all 150 checked, about 73 answered | $0.143 | $0.00097 |
 | Haiku alone | 150 of 150 | $0.074 | $0.00051 |
+
+The judge row counts an answer as sent when it differs from 1.7B's answer
+on the same seed in the worker arm. That assumes llama-server repeats a
+seeded reply exactly, so the count is approximate.
 
 - **The answer's logprobs pick the wrong problems.** That gate sent more
   problems to Haiku than the -0.08 gate did, and scored 3.7 fewer.
@@ -425,13 +435,54 @@ journal splits each run's usage by tier, and Haiku's share comes to:
   it sent 44% of the problems and spent 71% of Haiku's cost. The problems it
   sent are the hard ones, and Haiku writes about 1,540 tokens on each of
   them, against 940 on an average problem.
-- **The split vote scores best and runs slowest.** It drew five answers
+- **Reply length does almost as well, with no logprobs.** At 800 tokens it
+  sent as many problems as the -0.08 gate, scored one fewer, and cost the
+  same. It works on any worker, Anthropic's included.
+- **The judge scores best and costs most.** It caught all but about one of
+  1.7B's 63 wrong answers, and scored a point above Haiku alone. But Haiku
+  checks each solution at about the length of solving it, so the arm cost
+  almost twice what Haiku alone did.
+- **The split vote scores well and runs slowest.** It drew five answers
   from the worker for every problem, so each correct answer took 133
   seconds against 36.
 
-So on this set the best logprob gate saves about 30% of Haiku's cost and
+So on this set the best cheap gate saves about 30% of Haiku's cost and
 gives up 5 of its 48 passes. The gate would save more with a lead whose
-replies cost the same on easy and hard problems.
+replies cost the same on easy and hard problems. A judge that is cheaper
+than the lead, or told to check rather than re-solve, is the open question.
+
+### Sweeping a threshold
+
+`make sweep JOURNAL=<path>` replays the gates over a finished run's
+journal. A gate keeps 1.7B's answer when its score clears the threshold,
+and otherwise takes Haiku's answer from the lead's own arm, on the same
+case and repeat. So a threshold can be tried without running anything. On
+the second run's journal:
+
+```
+$ make sweep JOURNAL=…
+score               AUROC
+reply mean logprob  0.79
+reply min logprob   0.83
+reply length        0.73
+
+escalate when                sent to lead  pass     lead cost
+never                        0/150         29.0/50  -
+reply mean logprob < -0.130  45/150        40.7/50  $0.0360
+reply mean logprob < -0.089  60/150        43.0/50  $0.0431
+reply mean logprob < -0.072  75/150        43.7/50  $0.0504
+reply min logprob < -2.35    60/150        42.0/50  $0.0489
+reply min logprob < -2.18    75/150        44.0/50  $0.0552
+reply length > 839 tokens    60/150        40.3/50  $0.0485
+reply length > 710 tokens    75/150        42.0/50  $0.0552
+always                       150/150       48.3/50  $0.0737
+```
+
+(Rows trimmed to the middle shares.) The replay agrees with the live arms
+to within their spread: the -0.08 arm scored 43.0 for $0.053, and the
+replay at -0.089 scores 43.0 for $0.043. The replay sent 60 problems where
+the arm sent 66. The arm ran on the first run's 1.7B replies, and the
+replay on the second run's.
 
 ## Worked examples
 

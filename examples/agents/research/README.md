@@ -84,7 +84,7 @@ This is an earlier run, from before the model rules in [../README.md](../README.
 Gemini 3.5 Flash-Lite at medium effort, each case three times, with `make
 exercise LIVE=gemini-flash-lite REPEATS=3 PAR=4`, on 2026-12-01:
 
-Four cases ran at once with `PAR=4`, against one shared state, so this table mixes cases and its numbers aren't reliable. #464 reruns it one case at a time.
+Four cases ran at once with `PAR=4`, against one shared state, so this table mixes cases and its numbers aren't reliable. It stays as it ran, since #454's rule leaves Flash-Lite's tables alone. The Haiku table below ran again one case at a time (#464).
 
 ```
 step              pass             change  usd/correct  sec/correct  tokens/correct  reasoning/correct
