@@ -48,7 +48,6 @@ func CascadeLadder(ctx context.Context) (eval.Ladder, func(), error) {
 	}
 	steps := []eval.Step{
 		{Name: "worker, chain of thought", Configure: withCoT, Driver: cascadeStep(w, nil, false)},
-		{Name: "worker, vote of 5", Driver: onWorker(w, vote(cascadeDraws))},
 		{Name: "escalate a split vote", Driver: cascadeStep(w, nil, true)},
 		{Name: "escalate when answer min logprob < " + num(answerFloor), Driver: cascadeStep(w, answerAbove(answerFloor), false)},
 	}

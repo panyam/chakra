@@ -31,7 +31,7 @@ func (o *oracle) Generate(ctx context.Context, req agent.ProviderRequest) (*agen
 
 // The stand-in worker gets 10 of 50 wrong alone. Its vote fixes the
 // misreads, and agrees on the slips, so the split-vote gate escalates
-// nothing. The logprob gates escalate exactly the 10 it got wrong, so a
+// nothing and scores the vote's 45. The logprob gates escalate exactly the 10 it got wrong, so a
 // lead that is always right lifts them to 50 for 10 calls each.
 func TestTheCascadeArmsOnTheStandIn(t *testing.T) {
 	l, stop, err := CascadeLadder(context.Background())
@@ -48,7 +48,7 @@ func TestTheCascadeArmsOnTheStandIn(t *testing.T) {
 		}
 		got = append(got, s.Report.Passed)
 	}
-	if want := []int{40, 45, 45, 50, 50, 50, 50}; !slices.Equal(got, want) {
+	if want := []int{40, 45, 50, 50, 50, 50}; !slices.Equal(got, want) {
 		t.Errorf("passed per arm = %v, want %v\n%s", got, want, r.Table())
 	}
 	if n := lead.calls.Load(); n != 10+10+10+50 {
