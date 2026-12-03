@@ -193,3 +193,25 @@ func TestResearchRefusesParallelCases(t *testing.T) {
 		t.Error("CheckPar(4) passed: research's cases share one state")
 	}
 }
+
+// The main ladder fetches through offloaded pages from its sub-agents step
+// on (#464).
+func TestTheMainLadderOffloadsFromItsSubAgentsStep(t *testing.T) {
+	r, err := newRig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := agent.RunnerConfig{Provider: Scripted()}
+	for _, s := range r.steps() {
+		if cfg, err = s.Configure(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if s.Name == subAgentsStep {
+			break
+		}
+	}
+	p := longPage(t, r.c)
+	if stub := fetchText(t, cfg.Tools, p.url); !strings.HasPrefix(stub, "[tool result ") {
+		t.Errorf("fetch %s in the sub-agents step gave %d characters, want a stub", p.url, len(stub))
+	}
+}

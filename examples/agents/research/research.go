@@ -185,7 +185,11 @@ func (r *rig) steps() []eval.Step {
 			return withPlan(cfg, r.st)
 		}},
 		{Name: subAgentsStep, Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-			return withSubAgents(cfg, r.c, r.st, lowEffortStages(cfg.Provider), false)
+			// Offloaded pages halved the hard set's cost per correct
+			// answer and changed nothing on the main set (#442), so the
+			// sub-agents fetch whole pages through an OffloadingSource
+			// from here on (#464).
+			return withSubAgents(cfg, r.c, r.st, lowEffortStages(cfg.Provider), true)
 		}},
 		{Name: "+ critic", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 			cfg.TurnEnd = append(slices.Clip(cfg.TurnEnd), critic(r.st.meter(cfg.Provider), r.c))

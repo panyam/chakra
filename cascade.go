@@ -39,12 +39,31 @@ type CascadeTier struct {
 	// it. A tier that votes has to add up its draws itself.
 	Run func(ctx context.Context, req TurnRequest) (*TurnResult, error)
 
-	// Accept checks the tier's answer. ok=false escalates to the next tier.
-	// score is recorded on the attempt and means what the caller wants, for
-	// example a LogprobStats.Min or a vote's agreement. Nil accepts every
-	// answer. On the last tier it only scores, since the last tier always
-	// answers.
-	Accept func(res *TurnResult) (ok bool, score float64)
+	// Accept checks the tier's answer. A false OK escalates to the next
+	// tier. Nil accepts every answer. On the last tier it only scores,
+	// since the last tier always answers.
+	//
+	// It gets the request, so a check can ask a judge model whether the
+	// answer fits the question. An error escalates as a rejection does and
+	// is recorded on the attempt. On the last tier the answer stands.
+	Accept func(ctx context.Context, req TurnRequest, res *TurnResult) (CascadeVerdict, error)
+}
+
+// CascadeVerdict is what a tier's Accept decided.
+type CascadeVerdict struct {
+	// OK keeps the answer.
+	OK bool `json:"ok"`
+	// Score is recorded on the attempt and means what the caller wants,
+	// for example a LogprobStats.Mean or a vote's agreement.
+	Score float64 `json:"score,omitempty"`
+	// Usage is what the check spent, such as a judge model's tokens.
+	// CascadeResult.Usage counts it.
+	Usage Usage `json:"usage,omitzero"`
+	// By is the key Usage is filed under in CascadeResult.UsageByTier, as
+	// a tier's Name is for its turn. A judge names its own model here, so
+	// its tokens are priced as that model's. A check that the tier's own
+	// model ran sets By to the tier's Name.
+	By string `json:"by,omitempty"`
 }
 
 // CascadeAttempt is what one tier did.
@@ -57,7 +76,8 @@ type CascadeAttempt struct {
 	Accepted bool `json:"accepted"`
 	// Score is what Accept returned, zero without one.
 	Score float64 `json:"score,omitempty"`
-	// Err is why the tier failed, empty when it answered.
+	// Err is why the tier failed, or why its Accept did. It is empty when
+	// both ran cleanly.
 	Err string `json:"err,omitempty"`
 }
 
@@ -73,7 +93,8 @@ type CascadeResult struct {
 	// Usage sums every attempt's Usage, including the answers it escalated
 	// past.
 	Usage Usage `json:"usage"`
-	// UsageByTier splits Usage by tier Name.
+	// UsageByTier splits Usage by tier Name, and files what an Accept
+	// spent under its CascadeVerdict.By.
 	UsageByTier map[string]Usage `json:"usageByTier"`
 }
 
@@ -116,7 +137,15 @@ func (c *Cascade) Run(ctx context.Context, req TurnRequest) (*CascadeResult, err
 		}
 		at.Accepted = true
 		if t.Accept != nil {
-			at.Accepted, at.Score = t.Accept(res)
+			v, err := t.Accept(ctx, req, res)
+			if v.Usage != (Usage{}) {
+				out.Usage = out.Usage.Add(v.Usage)
+				out.UsageByTier[v.By] = out.UsageByTier[v.By].Add(v.Usage)
+			}
+			at.Accepted, at.Score = v.OK && err == nil, v.Score
+			if err != nil {
+				at.Err = err.Error()
+			}
 		}
 		out.Attempts = append(out.Attempts, at)
 		if at.Accepted || i == last {

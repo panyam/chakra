@@ -280,6 +280,12 @@ type CaseReport struct {
 	// missing rather than wrong.
 	FinishReason string `json:"finishReason,omitempty"`
 
+	// Logprobs scores the final turn's last reply, as agent.StatsOf scores
+	// TurnResult.Logprobs. It is zero unless the run asked for logprobs and
+	// the provider returned them. The journal keeps it, so a finished run
+	// can be swept for a confidence threshold without running again (#467).
+	Logprobs agent.LogprobStats `json:"logprobs,omitzero"`
+
 	// Usage sums the tokens of every turn in the scenario, by model name.
 	// For a one-question benchmark that is the question's turn. It leaves
 	// out sub-agents, as TurnResult.Usage does, unless the case's
@@ -510,6 +516,7 @@ func (s Suite) runFresh(ctx context.Context, run, i int) CaseReport {
 	}
 	if final.Turn != nil {
 		cr.FinishReason = final.Turn.FinishReason
+		cr.Logprobs = agent.StatsOf(final.Turn.Logprobs)
 	}
 
 	var scorers []Scorer

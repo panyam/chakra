@@ -80,15 +80,7 @@ func OpenJournal(path string) (*FileJournal, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("eval: journal: %w", err)
 	}
-	j := &FileJournal{done: map[JournalKey]CaseReport{}}
-	sc := bufio.NewScanner(bytes.NewReader(raw))
-	sc.Buffer(make([]byte, 0, 1<<16), 1<<26)
-	for sc.Scan() {
-		var l journalLine
-		if json.Unmarshal(sc.Bytes(), &l) == nil {
-			j.done[l.Key] = l.Report
-		}
-	}
+	j := &FileJournal{done: parseJournal(raw)}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("eval: journal: %w", err)
@@ -103,6 +95,31 @@ func OpenJournal(path string) (*FileJournal, error) {
 	}
 	j.f = f
 	return j, nil
+}
+
+// ReadJournal reads the runs a journal at path holds, without opening it
+// for writing. A tool that studies a finished run uses it, such as a sweep
+// that replays a confidence threshold over the cases (#467). A line that
+// doesn't parse is skipped, as OpenJournal skips it.
+func ReadJournal(path string) (map[JournalKey]CaseReport, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("eval: journal: %w", err)
+	}
+	return parseJournal(raw), nil
+}
+
+func parseJournal(raw []byte) map[JournalKey]CaseReport {
+	done := map[JournalKey]CaseReport{}
+	sc := bufio.NewScanner(bytes.NewReader(raw))
+	sc.Buffer(make([]byte, 0, 1<<16), 1<<26)
+	for sc.Scan() {
+		var l journalLine
+		if json.Unmarshal(sc.Bytes(), &l) == nil {
+			done[l.Key] = l.Report
+		}
+	}
+	return done
 }
 
 // Done returns the report recorded under k, if any.

@@ -186,21 +186,19 @@ func (o *OffloadingSource) maybeOffload(ctx context.Context, name string, res *c
 // result. It shows the size, the ref, a leading preview, and the retrieval
 // instruction. Imagine a model that re-reads a file it has already paged
 // through. Without a hint it pages through the file again (#109). So when
-// the store already held the result, the stub says so.
+// the store already held the result, the stub says so. It keeps the
+// preview, since a store shared across conversations shows the repeat
+// stub to a conversation that never saw the first (#464).
 func (o *OffloadingSource) stub(ref, text string, seen bool) string {
-	if seen {
-		return fmt.Sprintf("[tool result %dB, stored as %s]\nThis is identical to an earlier result stored under the same ref. If you already read it in this conversation, nothing has changed and you don't need to read it again. Otherwise call %s(ref=%q) — add offset+limit for a window, or pattern to grep.",
-			len(text), ref, ReadToolResultName, ref)
-	}
 	preview := text
-	truncated := false
+	ellipsis := ""
 	if len(preview) > o.cfg.PreviewLen {
 		preview = preview[:o.cfg.PreviewLen]
-		truncated = true
-	}
-	ellipsis := ""
-	if truncated {
 		ellipsis = "…"
+	}
+	if seen {
+		return fmt.Sprintf("[tool result %dB, stored as %s]\npreview: %s%s\nThis is identical to an earlier result stored under the same ref. If you already read it in this conversation, nothing has changed and you don't need to read it again. Otherwise call %s(ref=%q) — add offset+limit for a window, or pattern to grep.",
+			len(text), ref, preview, ellipsis, ReadToolResultName, ref)
 	}
 	return fmt.Sprintf("[tool result %dB, stored as %s]\npreview: %s%s\ncall %s(ref=%q) for the full output — add offset+limit for a window, or pattern to grep (with context=N for the lines around each match).",
 		len(text), ref, preview, ellipsis, ReadToolResultName, ref)

@@ -47,7 +47,8 @@ func (p *counting) turn() agent.StubTurn {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.n++
-	return agent.StubTurn{Text: "right", FinishReason: "length"}
+	return agent.StubTurn{Text: "right", FinishReason: "length",
+		Logprobs: []agent.TokenLogprob{{Token: "ri", Logprob: -0.5}, {Token: "ght", Logprob: -0.1}}}
 }
 
 func (p *counting) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
@@ -105,7 +106,18 @@ func TestAJournalResumesARun(t *testing.T) {
 			if c.FinishReason != "length" {
 				t.Errorf("%s run %d case %s: finish reason %q survived the journal as %q", s.Step, c.Run, c.Case, "length", c.FinishReason)
 			}
+			if c.Logprobs.Tokens != 2 || c.Logprobs.Min != -0.5 {
+				t.Errorf("%s run %d case %s: logprob stats survived the journal as %+v, want 2 tokens with min -0.5", s.Step, c.Run, c.Case, c.Logprobs)
+			}
 		}
+	}
+
+	read, err := ReadJournal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(read) != 12 || read[JournalKey{Model: "m", Step: "two", Run: 2, Case: 1, Name: "b"}].Logprobs.Tokens != 2 {
+		t.Errorf("ReadJournal read %d runs, want 12 with their logprob stats", len(read))
 	}
 
 	// Another model's runs don't count as done.
