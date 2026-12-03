@@ -115,30 +115,28 @@ of 10. The step budget aims at exactly these turns, and the cap still ended
 all 9 of its failed turns. So Flash-Lite keeps searching after the note
 tells it to answer.
 
-Claude Haiku 5.5, each case once, with `make exercise LIVE=haiku PAR=4`,
-on 2026-12-01:
-
-Four cases ran at once with `PAR=4`, against one shared state, so this table mixes cases and its numbers aren't reliable. #464 reruns it one case at a time.
+Claude Haiku 5.5, each case three times, one case at a time, with `make
+exercise LIVE=haiku REPEATS=3`, on 2026-12-03:
 
 ```
-step              pass   change  usd/correct  sec/correct  tokens/correct
-search + fetch    18/20          $0.0021      6.18         17181
-+ citation check  18/20  ~+0     $0.0022      6.47         18556
-+ plan slot       18/20  ~+0     $0.0034      15.85        26083
-+ sub-agents      18/20  ~+0     $0.0286      43.21        225326
-+ critic          19/20  ~+1     $0.0258      45.33        202761
-+ cost cap        18/20  ~-1     $0.0210      43.46        161279
-+ step budget     17/20  ~-1     $0.0209      40.03        163610
+step              pass             change  usd/correct  sec/correct  tokens/correct
+search + fetch    18.0/20 (18-18)          $0.0022      6.96         18532
++ citation check  18.0/20 (18-18)  ~+0.0   $0.0023      6.95         19280
++ plan slot       18.0/20 (18-18)  ~+0.0   $0.0033      12.77        26182
++ sub-agents      20.0/20 (20-20)  +2.0    $0.0107      19.32        84063
++ critic          20.0/20 (20-20)  ~+0.0   $0.0121      25.41        93348
++ cost cap        18.3/20 (18-19)  -1.7    $0.0141      30.32        108993
++ step budget     18.7/20 (18-19)  ~+0.3   $0.0136      28.57        104602
 ```
 
-Haiku answers 18 of 20 with search and fetch alone. No step moves it by
-more than one case, and one run can't tell a change that small from noise.
-The sub-agents cost about 14 times the bare step per correct answer. They
-cost twice what they did in the run before #439. The effort ladder on the
-same day cost about as much at the connection's effort (see below), so low
-effort didn't cause the rise. The bare step's two misses are turns that ran out of their 12
-steps. The cost cap ended both of its failed turns, and all three of the step
-budget's, so on Haiku the cap cuts off turns that might have answered.
+Haiku answers 18 of 20 with search and fetch alone, on every run. The bare
+step's misses are the same two questions each time, and the 12-step cap
+ended all 6 of its failed turns. The sub-agents answer both, on all three
+runs. They cost about 5 times the bare step per correct answer. Before #464
+the sub-agents fetched in 2,000-character parts, and cost 14 times the bare
+step. The critic changes nothing. The cost cap loses about 2 cases, and its
+300,000-token cap ended 3 of its 5 failed turns, and 3 of the step budget's
+4. So on Haiku the cap cuts off turns that would have answered.
 
 [WALK.md](WALK.md) is one recorded walk on Haiku, with every case's line
 and what each step adds. It runs all seven steps and passed 18, 18, 19, 19,
@@ -185,37 +183,36 @@ missed in every run. Two misses were the grader's fault, so we left them
 out. One answer was right with a wrong citation, and one needed two names.
 The table below comes from new runs, so the selection doesn't inflate it.
 
-Claude Haiku 5.5, each case three times, with `make exercise LADDER=hard
-LIVE=haiku REPEATS=3 PAR=4`, on 2026-12-02:
-
-Four cases ran at once with `PAR=4`, against one shared state, so this table mixes cases and its numbers aren't reliable. #464 reruns it one case at a time.
+Claude Haiku 5.5, each case three times, one case at a time, with `make
+exercise LADDER=hard LIVE=haiku REPEATS=3`, on 2026-12-03:
 
 ```
-step              pass           change  usd/correct  sec/correct  tokens/correct
-search + fetch    5.7/20 (4-7)           $0.0227      41.33        202553
-+ citation check  5.3/20 (2-7)   ~-0.3   $0.0250      45.26        223925
-+ plan slot       3.3/20 (1-5)   ~-2.0   $0.0504      178.51       411741
-+ sub-agents      8.7/20 (7-10)  +5.3    $0.0898      130.03       725431
-+ critic          8.3/20 (7-9)   ~-0.3   $0.1208      179.16       973095
-+ cost cap        7.7/20 (5-10)  ~-0.7   $0.0750      127.84       602047
-+ step budget     5.0/20 (4-6)   ~-2.7   $0.1257      201.42       1012483
+step              pass             change  usd/correct  sec/correct  tokens/correct
+search + fetch    7.0/20 (6-8)             $0.0179      33.43        159580
++ citation check  7.0/20 (6-8)     ~+0.0   $0.0181      34.48        161584
++ plan slot       6.3/20 (6-7)     ~-0.7   $0.0259      66.01        218241
++ sub-agents      14.7/20 (13-16)  +8.3    $0.0288      43.63        227900
++ critic          16.0/20 (15-17)  ~+1.3   $0.0318      56.43        250635
++ cost cap        14.3/20 (12-17)  ~-1.7   $0.0297      52.10        232786
++ step budget     14.0/20 (13-15)  ~-0.3   $0.0317      55.02        248776
 ```
 
-The bare step passes about 6 of 20, under the half we aimed for. The
-12-step cap ended 32 of its 43 failed turns. Haiku keeps searching for the
-buried fact and runs out of steps before it gives up.
+The bare step passes 7 of 20, under the half we aimed for. The 12-step cap
+ended 27 of its 39 failed turns. Haiku keeps searching for the buried fact
+and runs out of steps before it gives up. The plan slot takes steps to
+write, and the cap ended 37 of its 41 failed turns.
 
-The sub-agents add about 5 cases on every run, the only step that clears
-the spread. Three sub-agents search the three sources at once, so a turn
-reads more pages within its 12 steps. They cost about 4 times the bare
-step per correct answer. The cap ended only 8 of their 34 failed turns.
+The sub-agents add about 8 cases. No other step clears the
+spread. Three sub-agents search the three sources at once, and each fetches
+whole pages through offloading (#464). So a turn reads more within its 12
+steps. The cap ended only 2 of their 16 failed turns. They cost about 1.6
+times the bare step per correct answer. The critic adds about 1 case,
+within the spread.
 
-The plan slot costs about 2 cases. Writing the slot takes steps, and the
-cap ended 38 of its 50 failed turns. The cost cap's 300,000 tokens are
-too few here, since the sub-agents' row spends about 725,000 tokens per
-correct answer. It ended 34 of the cost cap's 37 failed turns, and 38 of
-the step budget's 45. So on hard questions the cap cuts off turns that
-were still finding things.
+The cost cap's 300,000 tokens sit close to what a correct answer spends
+here, about 230,000 tokens. The cap ended 12 of the cost cap's 17 failed
+turns, and 13 of the step budget's 18. So on hard questions the cap still
+cuts off turns that were finding things.
 
 On the stand-in model the hard ladder climbs 11, 14, 16, 20, 20, 20, 20.
 `TestTheHardQuestionsClimb` checks it.
@@ -252,20 +249,19 @@ So on this eval, the sub-agents' narrow tasks don't need native thinking.
 Since #439 the main ladder runs them at the lowest effort, and both tables
 above come from that ladder. We kept this ladder as the record of why.
 
-Claude Haiku 5.5, each case once, with `make exercise LADDER=effort
-LIVE=haiku PAR=4`, on 2026-12-01:
-
-Four cases ran at once with `PAR=4`, against one shared state, so this table mixes cases and its numbers aren't reliable. #464 reruns it one case at a time.
+Claude Haiku 5.5, each case three times, one case at a time, with `make
+exercise LADDER=effort LIVE=haiku REPEATS=3`, on 2026-12-03:
 
 ```
-step               pass   change  usd/correct  sec/correct  tokens/correct
-+ sub-agents       20/20          $0.0275      43.14        218176
-sub-agents at low  18/20  ~-2     $0.0238      40.68        189785
+step               pass             change  usd/correct  sec/correct  tokens/correct
++ sub-agents       19.7/20 (19-20)          $0.0144      24.19        113471
+sub-agents at low  19.7/20 (19-20)  ~+0.0   $0.0123      21.16        97296
 ```
 
-Anthropic has no minimal, so Haiku's sub-agents get low. That saves about
-14% per correct answer. The two lost cases are within what one run can
-tell apart from noise.
+Anthropic has no minimal, so Haiku's sub-agents get low. Both rows pass the
+same cases, and low saves about 15% per correct answer. This ladder's
+sub-agents fetch in 2,000-character parts, as they did for #424, so its
+rows differ from the main ladder's `+ sub-agents`.
 
 On the stand-in model both rows pass 16, and
 `TestOnlyTheSubAgentsAskForMinimalEffort` checks which calls ask for which
@@ -287,8 +283,8 @@ the corpus's 82 pages are over 4 KB, and they hold 86% of its text. The row
 changes two things at once, whole pages and offloading.
 
 Each agent gets its own store, and each case starts with empty ones. A
-store that already holds a page returns a stub with no preview. That stub
-has no URL, and the citation check would refuse the page (#464).
+store that already holds a page returns a stub with the same preview, so
+the stub still carries the page's URL (#464).
 
 Claude Haiku 5.5, each case three times, one case at a time, with `make
 exercise LADDER=offload LIVE=haiku REPEATS=3`, and `LADDER=offload-hard` for
