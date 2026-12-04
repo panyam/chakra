@@ -8,7 +8,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - main — mission #473 (`mission_docsite`) is active. Next ready ticket: #474, which adds `make docsite-exercise`, the generator and the Pages workflow.
 - #142 closed. v0.6.0 released with the package split.
 - Mission #337 is paused. #471 holds parked work (#393, #394, #438).
-- This run: #142 closed, v0.6.0 released, and a retriage closed #16, #17 and #36.
+- #438 (rented GPU through iplane): PR 480 added the `vllm` connection type, and iplane PR 477 pins its router's passthrough. A retriage closed #438 into #471's Later list. The live calibration still needs a RunPod key and a spending cap. Recipe: wordprob README, "Running on a rented GPU".
+- This run: PR 480 (#438's `vllm` type) merged. Earlier: #142 closed, v0.6.0 released, and a retriage closed #16, #17 and #36.
 
 ## Across threads
 
