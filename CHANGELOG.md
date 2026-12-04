@@ -15,7 +15,7 @@ This release adds a `vllm` connection type and publishes the docs at https://pan
 
 - `provider.NewVLLM` and a `vllm` connection type, which sends `enable_thinking` and vLLM's `structured_outputs` (PR 480, issue 438).
 - A docs site on GitHub Pages, a library quickstart, READMEs for nine packages and modules, and `docs/WORKFLOWS.md` with six runnable workflow patterns. CI compiles every Go block on the site (PR 478, PR 482).
-- `make tag` refuses a tag that `docs/QUICKSTART.md` does not pin, and a tag push runs the quickstart (PR 482).
+- `make tag` refuses a tag that `docs/QUICKSTART.md` does not pin, and publishing a release runs the quickstart (PR 482).
 
 ### Changed
 

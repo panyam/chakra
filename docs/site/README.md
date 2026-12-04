@@ -47,7 +47,7 @@ These settle the open questions from #36.
 - **Versions.** The site documents main only. The quickstart pins the latest tag, and
   `make docsite-quickstart` checks the tag still works from an empty module. `make tag V=vX`
   refuses to tag until `docs/QUICKSTART.md` pins `vX`, so bump that `go get` line in the release
-  commit. `.github/workflows/quickstart.yml` then runs the quickstart against each pushed tag.
+  commit. `.github/workflows/quickstart.yml` then runs the quickstart when the release is published.
 
 ## Publishing
 
