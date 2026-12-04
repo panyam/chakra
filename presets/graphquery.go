@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/memory"
 )
 
 // The names of the stages GraphQuery adds, for Replace and Remove.
@@ -110,7 +111,7 @@ type GraphQuery struct {
 	Tools agent.ToolSource
 	// Retrievers probe the data for the question before the first call.
 	// None leaves StageRetrieval out.
-	Retrievers []agent.Retriever
+	Retrievers []memory.Retriever
 	// Ledger is shown after the history on every call. Nil leaves
 	// StageLedger out. Declare it with NewSlotsWith and AsUser, so its
 	// message goes as RoleUser like the preset's others.
@@ -194,7 +195,7 @@ func (g GraphQuery) Config() (agent.RunnerConfig, error) {
 	}
 
 	if len(g.Retrievers) > 0 {
-		st := agent.NewRetrievalStage(agent.RetrievalConfig{Retrievers: g.Retrievers, Budget: t.RetrievalBudget, AsUser: true})
+		st := memory.NewRetrievalStage(memory.RetrievalConfig{Retrievers: g.Retrievers, Budget: t.RetrievalBudget, AsUser: true})
 		st.Name = StageRetrieval
 		cfg.StepStages = append(cfg.StepStages, st)
 	}

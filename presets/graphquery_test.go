@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/memory"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -143,8 +144,8 @@ func TestGraphQuerySendsNoTemperatureToAProviderThatTakesNone(t *testing.T) {
 // as the user's.
 func TestGraphQueryRetrievalAndLedgerGoAsTheUsers(t *testing.T) {
 	r := newRig(t, agent.StubTurn{Text: "answer"})
-	r.q.Retrievers = []agent.Retriever{agent.NewRetriever("sample", func(context.Context, agent.RetrievalQuery) ([]agent.Snippet, error) {
-		return []agent.Snippet{{Source: "roads", Text: "road(a, port)", Score: 1}}, nil
+	r.q.Retrievers = []memory.Retriever{memory.NewRetriever("sample", func(context.Context, memory.RetrievalQuery) ([]memory.Snippet, error) {
+		return []memory.Snippet{{Source: "roads", Text: "road(a, port)", Score: 1}}, nil
 	})}
 	ledger, err := agent.NewSlotsWith(agent.SlotsConfig{Specs: []agent.SlotSpec{{Name: "tried"}}, Header: "Tried so far:", AsUser: true})
 	if err != nil {
@@ -327,8 +328,8 @@ func TestGraphQueryRequiresAProvider(t *testing.T) {
 
 // A host swaps one stage and drops another by name, and appends its own.
 func TestReplaceAndRemoveWorkByName(t *testing.T) {
-	cfg, err := GraphQuery{Provider: llama{agent.NewStubProvider()}, Retrievers: []agent.Retriever{
-		agent.NewRetriever("none", func(context.Context, agent.RetrievalQuery) ([]agent.Snippet, error) { return nil, nil }),
+	cfg, err := GraphQuery{Provider: llama{agent.NewStubProvider()}, Retrievers: []memory.Retriever{
+		memory.NewRetriever("none", func(context.Context, memory.RetrievalQuery) ([]memory.Snippet, error) { return nil, nil }),
 	}}.Config()
 	if err != nil {
 		t.Fatal(err)

@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/memory"
 	"github.com/panyam/mcpkit/client"
 )
 
@@ -375,13 +377,13 @@ type MemoryConfig struct {
 }
 
 // summaryOptions maps the host config onto the agent-layer budget.
-func (c *MemoryConfig) summaryOptions() agent.SummaryOptions {
-	return agent.SummaryOptions{MaxItems: c.SummaryMaxItems, MaxChars: c.SummaryMaxChars}
+func (c *MemoryConfig) summaryOptions() memory.SummaryOptions {
+	return memory.SummaryOptions{MaxItems: c.SummaryMaxItems, MaxChars: c.SummaryMaxChars}
 }
 
 // recallOptions maps the host config onto the agent-layer recall budget.
-func (c *MemoryConfig) recallOptions() agent.RecallOptions {
-	return agent.RecallOptions{TopK: c.RecallTopK, MinScore: c.RecallMinScore}
+func (c *MemoryConfig) recallOptions() memory.RecallOptions {
+	return memory.RecallOptions{TopK: c.RecallTopK, MinScore: c.RecallMinScore}
 }
 
 // OffloadConfig is the host's view of tool-result offloading; it maps to

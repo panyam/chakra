@@ -4,8 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/store"
 )
 
 // SessionMemory reads a history one dated session at a time, and gives an
@@ -110,19 +113,19 @@ type storeMemory struct {
 // newStoreMemory wraps a store from newStore, or an in-memory substring
 // store when newStore is nil.
 func newStoreMemory(newStore func() (agent.MemoryStore, error)) (*storeMemory, error) {
-	var store agent.MemoryStore = agent.NewInMemoryMemoryStore()
+	var st agent.MemoryStore = store.NewInMemoryMemoryStore()
 	if newStore != nil {
 		s, err := newStore()
 		if err != nil {
 			return nil, err
 		}
-		store = s
+		st = s
 	}
-	tools, err := agent.NewMemorySource(store)
+	tools, err := memory.NewSource(st)
 	if err != nil {
 		return nil, err
 	}
-	return &storeMemory{store: store, tools: tools}, nil
+	return &storeMemory{store: st, tools: tools}, nil
 }
 
 // Ingest puts the session into the store under its id. It calls no model,

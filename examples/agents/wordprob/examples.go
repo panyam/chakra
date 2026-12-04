@@ -14,6 +14,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/memory"
 	"github.com/panyam/chakra/provider"
 )
 
@@ -140,15 +141,15 @@ func (x *examples) nearest(ctx context.Context, question string, k int) ([]solve
 // retriever offers the nearest solved problems as snippets, each with its
 // worked solution and answer line, so the model sees what a finished
 // solution looks like.
-func (x *examples) retriever() agent.Retriever {
-	return agent.NewRetriever("worked examples", func(ctx context.Context, q agent.RetrievalQuery) ([]agent.Snippet, error) {
+func (x *examples) retriever() memory.Retriever {
+	return memory.NewRetriever("worked examples", func(ctx context.Context, q memory.RetrievalQuery) ([]memory.Snippet, error) {
 		near, scores, err := x.nearest(ctx, q.Task, examplesShown)
 		if err != nil {
 			return nil, err
 		}
-		var out []agent.Snippet
+		var out []memory.Snippet
 		for i, s := range near {
-			out = append(out, agent.Snippet{
+			out = append(out, memory.Snippet{
 				Source: fmt.Sprintf("%s (GSM8K train #%d)", exampleSource, s.ID),
 				Text:   "Problem: " + s.Question + "\nSolution:\n" + s.Solution + "\nAnswer: " + s.Answer,
 				Score:  scores[i],
@@ -163,8 +164,8 @@ func (x *examples) retriever() agent.Retriever {
 // that isn't first.
 func (x *examples) withExamples(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 	cfg.Instructions += "\n" + exampleRules
-	cfg.StepStages = append(slices.Clone(cfg.StepStages), agent.NewRetrievalStage(agent.RetrievalConfig{
-		Retrievers: []agent.Retriever{x.retriever()},
+	cfg.StepStages = append(slices.Clone(cfg.StepStages), memory.NewRetrievalStage(memory.RetrievalConfig{
+		Retrievers: []memory.Retriever{x.retriever()},
 		AsUser:     true,
 	}))
 	return cfg, nil

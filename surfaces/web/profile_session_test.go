@@ -9,8 +9,9 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/store"
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
 )
 
@@ -21,7 +22,7 @@ type recordingProfile struct {
 	built, closed []string
 }
 
-func (r *recordingProfile) profile(store agent.RunStore) Profile {
+func (r *recordingProfile) profile(st agent.RunStore) Profile {
 	return Profile{
 		Name: "coding",
 		Path: "/code/",
@@ -30,8 +31,8 @@ func (r *recordingProfile) profile(store agent.RunStore) Profile {
 			r.built = append(r.built, id)
 			r.mu.Unlock()
 			opts := []host.AppOption{host.WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "ok", FinishReason: "stop"}))}
-			if store != nil {
-				opts = append(opts, host.WithRunStore(store))
+			if st != nil {
+				opts = append(opts, host.WithRunStore(st))
 			}
 			return host.NewApp(&host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "coding-model"}}, io.Discard, strings.NewReader(""), opts...)
 		},
@@ -47,11 +48,11 @@ func (r *recordingProfile) profile(store agent.RunStore) Profile {
 // coding session, rebuilt by its profile under the same id (#244).
 func TestProfileSessionSurvivesRestartAsItsOwnKind(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	rec := &recordingProfile{}
 
-	mgr1 := NewSessionManagerWithStore(persistedFactory(t, store), store)
-	NewHostServiceWithSessions(mgr1, WithProfile(rec.profile(store)))
+	mgr1 := NewSessionManagerWithStore(persistedFactory(t, st), st)
+	NewHostServiceWithSessions(mgr1, WithProfile(rec.profile(st)))
 	id, err := mgr1.CreateProfile(ctx, "coding")
 	if err != nil {
 		t.Fatalf("CreateProfile with a store: %v", err)
@@ -65,11 +66,11 @@ func TestProfileSessionSurvivesRestartAsItsOwnKind(t *testing.T) {
 	}
 	mgr1.CloseAll()
 	if len(rec.closed) != 0 {
-		t.Errorf("closed %v on shutdown, though the store can resume them", rec.closed)
+		t.Errorf("closed %v on shutdown, though the st can resume them", rec.closed)
 	}
 
-	mgr2 := NewSessionManagerWithStore(persistedFactory(t, store), store)
-	NewHostServiceWithSessions(mgr2, WithProfile(rec.profile(store)))
+	mgr2 := NewSessionManagerWithStore(persistedFactory(t, st), st)
+	NewHostServiceWithSessions(mgr2, WithProfile(rec.profile(st)))
 	t.Cleanup(mgr2.CloseAll)
 	again, ok := mgr2.Get(ctx, id)
 	if !ok {

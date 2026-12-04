@@ -1,24 +1,27 @@
-package agent
+package store
 
 import (
 	"context"
 	"strings"
 	"testing"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/memory"
 )
 
 func seedSemantic(t *testing.T) *InMemorySemanticStore {
 	t.Helper()
-	s, err := NewInMemorySemanticStore(StubEmbedder{})
+	s, err := NewInMemorySemanticStore(agent.StubEmbedder{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	for _, it := range []MemoryItem{
+	for _, it := range []agent.MemoryItem{
 		{Key: "lang", Value: "my favorite programming language is Go"},
 		{Key: "editor", Value: "i edit code in vim every day"},
 		{Key: "pet", Value: "my dog is a border collie named Pixel"},
 	} {
-		if _, err := s.PutMemory(ctx, PutMemoryRequest{Item: it}); err != nil {
+		if _, err := s.PutMemory(ctx, agent.PutMemoryRequest{Item: it}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -27,7 +30,7 @@ func seedSemantic(t *testing.T) *InMemorySemanticStore {
 
 func TestInMemorySemanticStore_RanksBySimilarity(t *testing.T) {
 	s := seedSemantic(t)
-	resp, err := s.ListMemories(context.Background(), ListMemoriesRequest{Query: "which programming language do i like"})
+	resp, err := s.ListMemories(context.Background(), agent.ListMemoriesRequest{Query: "which programming language do i like"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +49,7 @@ func TestInMemorySemanticStore_RanksBySimilarity(t *testing.T) {
 
 func TestInMemorySemanticStore_Limit(t *testing.T) {
 	s := seedSemantic(t)
-	resp, _ := s.ListMemories(context.Background(), ListMemoriesRequest{Query: "programming language", Limit: 2})
+	resp, _ := s.ListMemories(context.Background(), agent.ListMemoriesRequest{Query: "programming language", Limit: 2})
 	if len(resp.Items) != 2 {
 		t.Fatalf("Limit=2 returned %d items", len(resp.Items))
 	}
@@ -54,7 +57,7 @@ func TestInMemorySemanticStore_Limit(t *testing.T) {
 
 func TestInMemorySemanticStore_EmptyQueryListsAllOldestFirst(t *testing.T) {
 	s := seedSemantic(t)
-	resp, _ := s.ListMemories(context.Background(), ListMemoriesRequest{})
+	resp, _ := s.ListMemories(context.Background(), agent.ListMemoriesRequest{})
 	if len(resp.Items) != 3 {
 		t.Fatalf("empty query = %d items, want all 3", len(resp.Items))
 	}
@@ -69,15 +72,15 @@ func TestInMemorySemanticStore_EmptyQueryListsAllOldestFirst(t *testing.T) {
 func TestInMemorySemanticStore_Delete(t *testing.T) {
 	s := seedSemantic(t)
 	ctx := context.Background()
-	if r, _ := s.DeleteMemory(ctx, DeleteMemoryRequest{Key: "editor"}); !r.Deleted {
+	if r, _ := s.DeleteMemory(ctx, agent.DeleteMemoryRequest{Key: "editor"}); !r.Deleted {
 		t.Fatal("delete of stored key should report Deleted")
 	}
-	resp, _ := s.ListMemories(ctx, ListMemoriesRequest{})
+	resp, _ := s.ListMemories(ctx, agent.ListMemoriesRequest{})
 	if len(resp.Items) != 2 {
 		t.Fatalf("after delete = %d items, want 2", len(resp.Items))
 	}
 	// unknown key is app-state, not an error (same contract as substring store)
-	if r, err := s.DeleteMemory(ctx, DeleteMemoryRequest{Key: "ghost"}); err != nil || r.Deleted {
+	if r, err := s.DeleteMemory(ctx, agent.DeleteMemoryRequest{Key: "ghost"}); err != nil || r.Deleted {
 		t.Fatalf("delete unknown = (%v, %v), want (false, nil)", r.Deleted, err)
 	}
 }
@@ -89,14 +92,14 @@ func TestInMemorySemanticStore_NilEmbedder(t *testing.T) {
 }
 
 func TestRecallRelevant(t *testing.T) {
-	m, err := NewMemorySource(seedSemantic(t))
+	m, err := memory.NewSource(seedSemantic(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
 
 	// relevant query surfaces the matching note as an injectable block
-	block, err := m.RecallRelevant(ctx, "which programming language do i like", RecallOptions{})
+	block, err := m.RecallRelevant(ctx, "which programming language do i like", memory.RecallOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,19 +108,19 @@ func TestRecallRelevant(t *testing.T) {
 	}
 
 	// TopK caps the rendered notes
-	block, _ = m.RecallRelevant(ctx, "programming language", RecallOptions{TopK: 1})
+	block, _ = m.RecallRelevant(ctx, "programming language", memory.RecallOptions{TopK: 1})
 	if strings.Count(block, "\n- ") != 0 && strings.Count(block, "- ") != 1 {
 		t.Fatalf("TopK=1 should render one note; got:\n%s", block)
 	}
 
 	// a MinScore above every hit's score admits nothing -> empty block
-	block, _ = m.RecallRelevant(ctx, "which programming language do i like", RecallOptions{MinScore: 2})
+	block, _ = m.RecallRelevant(ctx, "which programming language do i like", memory.RecallOptions{MinScore: 2})
 	if block != "" {
 		t.Fatalf("MinScore above all scores should inject nothing; got:\n%s", block)
 	}
 
 	// empty query injects nothing
-	if block, _ := m.RecallRelevant(ctx, "  ", RecallOptions{}); block != "" {
+	if block, _ := m.RecallRelevant(ctx, "  ", memory.RecallOptions{}); block != "" {
 		t.Fatalf("empty query should inject nothing; got %q", block)
 	}
 }
@@ -126,11 +129,11 @@ func TestRecallRelevant(t *testing.T) {
 // MemorySource. The recall tool then ranks notes by similarity, and the
 // model-facing surface does not change.
 func TestSemanticRecallThroughMemorySource(t *testing.T) {
-	m, err := NewMemorySource(seedSemantic(t))
+	m, err := memory.NewSource(seedSemantic(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := m.Call(context.Background(), RecallToolName, map[string]any{"query": "which programming language do i like"})
+	res, err := m.Call(context.Background(), memory.RecallToolName, map[string]any{"query": "which programming language do i like"})
 	if err != nil {
 		t.Fatal(err)
 	}

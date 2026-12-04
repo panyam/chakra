@@ -1,4 +1,4 @@
-package agent
+package store
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/panyam/mcpkit/core"
+
+	agent "github.com/panyam/chakra"
 )
 
 // FileToolResultStore is a filesystem-backed ToolResultStore. It writes one
@@ -27,7 +29,7 @@ type FileToolResultStore struct {
 	dir string
 }
 
-var _ ToolResultStore = (*FileToolResultStore)(nil)
+var _ agent.ToolResultStore = (*FileToolResultStore)(nil)
 
 // NewFileToolResultStore returns a store that writes under dir. It creates
 // dir and its parents if they are absent. The store owns the directory.
@@ -67,46 +69,46 @@ func (s *FileToolResultStore) path(ref string) string {
 // PutToolResult implements ToolResultStore. The blob is written to a temp
 // file and renamed into place. Rename is atomic within one filesystem. So a
 // crash mid-write never leaves a partial blob for a later read to trip on.
-func (s *FileToolResultStore) PutToolResult(ctx context.Context, req PutToolResultRequest) (PutToolResultResponse, error) {
+func (s *FileToolResultStore) PutToolResult(ctx context.Context, req agent.PutToolResultRequest) (agent.PutToolResultResponse, error) {
 	body, err := json.Marshal(req.Result)
 	if err != nil {
-		return PutToolResultResponse{}, fmt.Errorf("agent: encoding tool result: %w", err)
+		return agent.PutToolResultResponse{}, fmt.Errorf("agent: encoding tool result: %w", err)
 	}
 	final := s.path(req.Ref)
 	tmp, err := os.CreateTemp(s.dir, "put-*.tmp")
 	if err != nil {
-		return PutToolResultResponse{}, fmt.Errorf("agent: staging tool result: %w", err)
+		return agent.PutToolResultResponse{}, fmt.Errorf("agent: staging tool result: %w", err)
 	}
 	tmpName := tmp.Name()
 	if _, err := tmp.Write(body); err != nil {
 		tmp.Close()
 		os.Remove(tmpName)
-		return PutToolResultResponse{}, fmt.Errorf("agent: writing tool result: %w", err)
+		return agent.PutToolResultResponse{}, fmt.Errorf("agent: writing tool result: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(tmpName)
-		return PutToolResultResponse{}, fmt.Errorf("agent: closing tool result: %w", err)
+		return agent.PutToolResultResponse{}, fmt.Errorf("agent: closing tool result: %w", err)
 	}
 	if err := os.Rename(tmpName, final); err != nil {
 		os.Remove(tmpName)
-		return PutToolResultResponse{}, fmt.Errorf("agent: committing tool result: %w", err)
+		return agent.PutToolResultResponse{}, fmt.Errorf("agent: committing tool result: %w", err)
 	}
-	return PutToolResultResponse{}, nil
+	return agent.PutToolResultResponse{}, nil
 }
 
 // GetToolResult implements ToolResultStore. A file may be missing because
 // it was never stored or was deleted. That gives Found=false, not an error.
-func (s *FileToolResultStore) GetToolResult(ctx context.Context, req GetToolResultRequest) (GetToolResultResponse, error) {
+func (s *FileToolResultStore) GetToolResult(ctx context.Context, req agent.GetToolResultRequest) (agent.GetToolResultResponse, error) {
 	body, err := os.ReadFile(s.path(req.Ref))
 	if os.IsNotExist(err) {
-		return GetToolResultResponse{}, nil
+		return agent.GetToolResultResponse{}, nil
 	}
 	if err != nil {
-		return GetToolResultResponse{}, err
+		return agent.GetToolResultResponse{}, err
 	}
 	var result core.ToolResult
 	if err := json.Unmarshal(body, &result); err != nil {
-		return GetToolResultResponse{}, fmt.Errorf("agent: corrupt tool result %q: %w", req.Ref, err)
+		return agent.GetToolResultResponse{}, fmt.Errorf("agent: corrupt tool result %q: %w", req.Ref, err)
 	}
-	return GetToolResultResponse{Result: result, Found: true}, nil
+	return agent.GetToolResultResponse{Result: result, Found: true}, nil
 }

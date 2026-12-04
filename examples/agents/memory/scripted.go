@@ -7,7 +7,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/memory"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -75,7 +77,7 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		seen.WriteString(m.Text)
 		seen.WriteString("\n")
 		for _, tc := range m.ToolCalls {
-			recalled = recalled || tc.Name == agent.RecallToolName
+			recalled = recalled || tc.Name == memory.RecallToolName
 		}
 		if m.Role == agent.RoleUser && it == nil {
 			for i := range theItems() {
@@ -90,9 +92,9 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	}
 	k := it.key
 	for _, t := range req.Tools {
-		if t.Name == agent.RecallToolName && !recalled {
+		if t.Name == memory.RecallToolName && !recalled {
 			b, _ := json.Marshal(map[string]string{"query": k.cue})
-			return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "recall-1", Name: agent.RecallToolName, Args: core.NewRawJSON(b)}}}
+			return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "recall-1", Name: memory.RecallToolName, Args: core.NewRawJSON(b)}}}
 		}
 	}
 	text := seen.String()

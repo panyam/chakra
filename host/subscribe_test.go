@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/store"
 	gocurrent "github.com/panyam/gocurrent"
 )
 
@@ -147,7 +148,7 @@ func TestSubscribe_NoStoreReplaysRetainedWindow(t *testing.T) {
 func TestSubscribe_DeepReplayAfterEviction(t *testing.T) {
 	ctx := context.Background()
 	ts := startTestServer(t)
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider(
 		agent.StubTurn{Text: "t1"},
 		agent.StubTurn{Text: "t2"},
@@ -155,7 +156,7 @@ func TestSubscribe_DeepReplayAfterEviction(t *testing.T) {
 	)
 	cfg := testConfig(ts.URL)
 	cfg.MaxEventLogRetention = 4 // small enough that the first turns evict
-	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(stub), WithRunStore(store))
+	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(stub), WithRunStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,10 +195,10 @@ func TestSubscribe_DeepReplayAfterEviction(t *testing.T) {
 // the RunStore, and it never exceeds the event log's length.
 func TestPersistedOffsetAdvancesAtTurnEnd(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider(agent.StubTurn{Text: "answer"})
 	ts := startTestServer(t)
-	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub), WithRunStore(store))
+	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub), WithRunStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}

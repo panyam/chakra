@@ -31,9 +31,9 @@ func (s *scriptedSource) Call(context.Context, string, map[string]any) (*core.To
 	return &r, nil
 }
 
-func newOffloader(t *testing.T, result core.ToolResult, cfg OffloadConfig) (*OffloadingSource, *InMemoryToolResultStore) {
+func newOffloader(t *testing.T, result core.ToolResult, cfg OffloadConfig) (*OffloadingSource, *memResults) {
 	t.Helper()
-	store := NewInMemoryToolResultStore()
+	store := newMemResults()
 	src := &scriptedSource{def: core.ToolDef{Name: "dump"}, result: result}
 	return NewOffloadingSource(src, store, cfg), store
 }

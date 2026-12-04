@@ -3,7 +3,11 @@ package host
 import (
 	"context"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/store"
+
+	"github.com/panyam/chakra/memory"
 )
 
 // memorySourceID is the MultiSource id for the working-memory tools. It sits
@@ -16,29 +20,29 @@ const memorySourceID = "memory"
 // restarts. Per-session isolation is a separate setting. Set
 // MemoryConfig.SessionScoped to namespace the store by run id. Ignored when
 // Config.Memory is nil.
-func WithMemoryStore(store agent.MemoryStore) AppOption {
-	return func(o *appOptions) { o.memoryStore = store }
+func WithMemoryStore(st agent.MemoryStore) AppOption {
+	return func(o *appOptions) { o.memoryStore = st }
 }
 
 // registerMemory builds the MemorySource over store (in-memory when nil)
 // and adds it to multi so its remember/recall/forget tools reach the model.
 // The source is held on the App for summary injection and the /memory
 // command.
-func (a *App) registerMemory(multi *agent.MultiSource, store agent.MemoryStore) error {
-	if store == nil {
-		store = agent.NewInMemoryMemoryStore()
+func (a *App) registerMemory(multi *agent.MultiSource, st agent.MemoryStore) error {
+	if st == nil {
+		st = store.NewInMemoryMemoryStore()
 	}
-	var opts []agent.MemorySourceOption
+	var opts []memory.SourceOption
 	if a.cfg.Memory != nil && a.cfg.Memory.SessionScoped {
 		// currentRunID is lock-free. The memory tools and the summary/recall
 		// injection both call it during a turn, while turnMu is already held,
 		// so RunID would deadlock here.
-		opts = append(opts, agent.WithMemoryNamespaceFunc(a.session.currentRunID))
+		opts = append(opts, memory.WithNamespaceFunc(a.session.currentRunID))
 		if a.session.store == nil {
-			a.log.Warn("host: memory sessionScoped is set but no RunStore is configured; every session shares the default scratchpad (add WithRunStore / --session-store to isolate)")
+			a.log.Warn("host: memory sessionScoped is set but no RunStore is configured; every session shares the default scratchpad (add WithRunStore / --session-st to isolate)")
 		}
 	}
-	src, err := agent.NewMemorySource(store, opts...)
+	src, err := memory.NewSource(st, opts...)
 	if err != nil {
 		return err
 	}

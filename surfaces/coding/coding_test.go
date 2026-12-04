@@ -10,6 +10,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/store"
 )
 
 func TestBuildNeedsDirAndRoot(t *testing.T) {
@@ -96,8 +97,8 @@ func TestBuildKeepsConnectionsUnlessTheProviderIsWrapped(t *testing.T) {
 }
 
 func TestBuildAttachesTheRunStore(t *testing.T) {
-	store := agent.NewInMemoryRunStore()
-	app, err := Profile{Dir: codingDir(t), Root: t.TempDir(), RunStore: store}.Build(context.Background())
+	st := store.NewInMemoryRunStore()
+	app, err := Profile{Dir: codingDir(t), Root: t.TempDir(), RunStore: st}.Build(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

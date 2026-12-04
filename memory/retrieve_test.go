@@ -1,4 +1,4 @@
-package agent
+package memory
 
 import (
 	"context"
@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/mcpkit/core"
 )
 
 func fixedRetriever(name string, snippets ...Snippet) Retriever {
@@ -15,33 +18,33 @@ func fixedRetriever(name string, snippets ...Snippet) Retriever {
 
 // retrieveRun runs one turn over a stub that calls one tool and then
 // answers, with the retrieval stage on.
-func retrieveRun(t *testing.T, cfg RetrievalConfig, history ...Message) (*StubProvider, *TurnResult, []Event) {
+func retrieveRun(t *testing.T, cfg RetrievalConfig, history ...agent.Message) (*agent.StubProvider, *agent.TurnResult, []agent.Event) {
 	t.Helper()
-	src := NewFuncSource()
-	AddFunc(src, "look", "looks", func(context.Context, struct{}) (string, error) { return "seen", nil })
-	stub := NewStubProvider(
-		StubTurn{ToolCalls: []ToolCall{call("c1", "look", `{}`)}},
-		StubTurn{Text: "done"},
+	src := agent.NewFuncSource()
+	agent.AddFunc(src, "look", "looks", func(context.Context, struct{}) (string, error) { return "seen", nil })
+	stub := agent.NewStubProvider(
+		agent.StubTurn{ToolCalls: []agent.ToolCall{call("c1", "look", `{}`)}},
+		agent.StubTurn{Text: "done"},
 	)
-	r, err := NewRunner(RunnerConfig{Provider: stub, Tools: src, StepStages: []StepStage{NewRetrievalStage(cfg)}})
+	r, err := agent.NewRunner(agent.RunnerConfig{Provider: stub, Tools: src, StepStages: []agent.StepStage{NewRetrievalStage(cfg)}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(history) == 0 {
-		history = []Message{{Role: RoleUser, Text: "fix the parser"}}
+		history = []agent.Message{{Role: agent.RoleUser, Text: "fix the parser"}}
 	}
-	var events []Event
-	res, err := r.Run(context.Background(), history, func(e Event) { events = append(events, e) })
+	var events []agent.Event
+	res, err := r.Run(context.Background(), history, func(e agent.Event) { events = append(events, e) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	return stub, res, events
 }
 
-func retrievals(events []Event) []RetrievalInfo {
-	var out []RetrievalInfo
+func retrievals(events []agent.Event) []agent.RetrievalInfo {
+	var out []agent.RetrievalInfo
 	for _, e := range events {
-		if e.Kind == EventRetrieved {
+		if e.Kind == agent.EventRetrieved {
 			out = append(out, *e.Retrieval)
 		}
 	}
@@ -65,7 +68,7 @@ func TestRetrievalInjectsByScoreWithSources(t *testing.T) {
 	}
 	reqs := stub.Requests()
 	msgs := reqs[0].Messages
-	if len(msgs) != 2 || msgs[0].Role != RoleSystem || msgs[1].Role != RoleUser {
+	if len(msgs) != 2 || msgs[0].Role != agent.RoleSystem || msgs[1].Role != agent.RoleUser {
 		t.Fatalf("step 1 messages = %+v, want the context block then the user message", msgs)
 	}
 	block := msgs[0].Text
@@ -151,10 +154,10 @@ func TestRetrievalRunsOncePerTurn(t *testing.T) {
 }
 
 func TestRetrievalSitsBeforeTheLastUserMessage(t *testing.T) {
-	history := []Message{
-		{Role: RoleUser, Text: "earlier"},
-		{Role: RoleAssistant, Text: "ok"},
-		{Role: RoleUser, Text: "fix the parser"},
+	history := []agent.Message{
+		{Role: agent.RoleUser, Text: "earlier"},
+		{Role: agent.RoleAssistant, Text: "ok"},
+		{Role: agent.RoleUser, Text: "fix the parser"},
 	}
 	var asked string
 	r := NewRetriever("repo", func(_ context.Context, q RetrievalQuery) ([]Snippet, error) {
@@ -166,7 +169,7 @@ func TestRetrievalSitsBeforeTheLastUserMessage(t *testing.T) {
 	if asked != "fix the parser" {
 		t.Fatalf("task = %q, want the last user message", asked)
 	}
-	if len(msgs) != 4 || msgs[2].Role != RoleUser || !strings.Contains(msgs[2].Text, "a.go") || msgs[3].Text != "fix the parser" {
+	if len(msgs) != 4 || msgs[2].Role != agent.RoleUser || !strings.Contains(msgs[2].Text, "a.go") || msgs[3].Text != "fix the parser" {
 		t.Fatalf("messages = %+v, want the block as a user message just before the last one", msgs)
 	}
 }
@@ -184,14 +187,14 @@ func TestRetrievalWithNothingFoundAddsNothing(t *testing.T) {
 func TestRetrievalInfoIsWireSafe(t *testing.T) {
 	_, _, events := retrieveRun(t, RetrievalConfig{Retrievers: []Retriever{fixedRetriever("repo", Snippet{Source: "a.go", Text: "A", Score: 0.5})}})
 	for _, e := range events {
-		if e.Kind != EventRetrieved {
+		if e.Kind != agent.EventRetrieved {
 			continue
 		}
 		raw, err := json.Marshal(e)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var back Event
+		var back agent.Event
 		if err := json.Unmarshal(raw, &back); err != nil {
 			t.Fatal(err)
 		}
@@ -220,26 +223,26 @@ func TestRetrievalKeepsOneCopyOfADuplicate(t *testing.T) {
 // drops the block. The host keeps the block from EventRetrieved and puts it
 // back, so every step still sends it (#320).
 func TestAStageThatRebuildsTheMessagesCanPutTheBlockBack(t *testing.T) {
-	src := NewFuncSource()
-	AddFunc(src, "look", "looks", func(context.Context, struct{}) (string, error) { return "seen", nil })
-	stub := NewStubProvider(StubTurn{ToolCalls: []ToolCall{call("c1", "look", `{}`)}}, StubTurn{Text: "done"})
-	question := Message{Role: RoleUser, Text: "fix the parser"}
+	src := agent.NewFuncSource()
+	agent.AddFunc(src, "look", "looks", func(context.Context, struct{}) (string, error) { return "seen", nil })
+	stub := agent.NewStubProvider(agent.StubTurn{ToolCalls: []agent.ToolCall{call("c1", "look", `{}`)}}, agent.StubTurn{Text: "done"})
+	question := agent.Message{Role: agent.RoleUser, Text: "fix the parser"}
 	var kept string
-	rebuild := StepStage{Name: "host.rebuild", Scope: ScopeTurn, Run: func(_ context.Context, _ StepInfo, v StepView) (StepView, error) {
-		msgs := []Message{question}
+	rebuild := agent.StepStage{Name: "host.rebuild", Scope: agent.ScopeTurn, Run: func(_ context.Context, _ agent.StepInfo, v agent.StepView) (agent.StepView, error) {
+		msgs := []agent.Message{question}
 		if kept != "" {
-			msgs = []Message{{Role: RoleSystem, Text: kept}, question}
+			msgs = []agent.Message{{Role: agent.RoleSystem, Text: kept}, question}
 		}
-		v.Messages = append(msgs, v.Messages[slices.IndexFunc(v.Messages, func(m Message) bool { return m.Role == RoleUser && m.Text == question.Text })+1:]...)
+		v.Messages = append(msgs, v.Messages[slices.IndexFunc(v.Messages, func(m agent.Message) bool { return m.Role == agent.RoleUser && m.Text == question.Text })+1:]...)
 		return v, nil
 	}}
 	retrieval := NewRetrievalStage(RetrievalConfig{Retrievers: []Retriever{fixedRetriever("repo", Snippet{Source: "a.go", Text: "func A()", Score: 0.5})}})
-	r, err := NewRunner(RunnerConfig{Provider: stub, Tools: src, StepStages: []StepStage{retrieval, rebuild}})
+	r, err := agent.NewRunner(agent.RunnerConfig{Provider: stub, Tools: src, StepStages: []agent.StepStage{retrieval, rebuild}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = r.Run(context.Background(), []Message{question}, func(e Event) {
-		if e.Kind == EventRetrieved {
+	_, err = r.Run(context.Background(), []agent.Message{question}, func(e agent.Event) {
+		if e.Kind == agent.EventRetrieved {
 			kept = e.Retrieval.Block
 		}
 	})
@@ -250,8 +253,12 @@ func TestAStageThatRebuildsTheMessagesCanPutTheBlockBack(t *testing.T) {
 		t.Fatalf("EventRetrieved carried block %q", kept)
 	}
 	for i, req := range stub.Requests() {
-		if !slices.ContainsFunc(req.Messages, func(m Message) bool { return m.Text == kept }) {
+		if !slices.ContainsFunc(req.Messages, func(m agent.Message) bool { return m.Text == kept }) {
 			t.Errorf("step %d sent no block: %+v", i+1, req.Messages)
 		}
 	}
+}
+
+func call(id, name, args string) agent.ToolCall {
+	return agent.ToolCall{ID: id, Name: name, Args: core.NewRawJSON(json.RawMessage(args))}
 }

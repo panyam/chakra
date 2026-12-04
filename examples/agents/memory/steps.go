@@ -9,7 +9,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/store"
+
+	"github.com/panyam/chakra/memory"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -132,16 +136,16 @@ const recallLimit = 20
 
 func (s *state) recall(ctx context.Context, byDate bool) (string, error) {
 	s.mu.Lock()
-	it, store, emb := s.cur, s.semantic, s.emb
+	it, st, emb := s.cur, s.semantic, s.emb
 	s.mu.Unlock()
 	if it == nil {
 		return "", nil
 	}
-	if store == nil {
+	if st == nil {
 		if emb == nil {
 			emb = wordEmbedder{}
 		}
-		sem, err := agent.NewInMemorySemanticStore(emb)
+		sem, err := store.NewInMemorySemanticStore(emb)
 		if err != nil {
 			return "", err
 		}
@@ -151,20 +155,20 @@ func (s *state) recall(ctx context.Context, byDate bool) (string, error) {
 			}
 		}
 		s.mu.Lock()
-		s.semantic, store = sem, sem
+		s.semantic, st = sem, sem
 		s.mu.Unlock()
 	}
-	src, err := agent.NewMemorySource(store)
+	src, err := memory.NewSource(st)
 	if err != nil {
 		return "", err
 	}
-	return src.RecallRelevant(ctx, it.inst.Question, agent.RecallOptions{TopK: recallTopK, ByDate: byDate})
+	return src.RecallRelevant(ctx, it.inst.Question, memory.RecallOptions{TopK: recallTopK, ByDate: byDate})
 }
 
 // caseTools is the current case's memory tools.
 type caseTools struct{ st *state }
 
-func (c caseTools) src() (*agent.MemorySource, error) {
+func (c caseTools) src() (*memory.Source, error) {
 	c.st.mu.Lock()
 	defer c.st.mu.Unlock()
 	if c.st.plain == nil {

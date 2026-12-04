@@ -8,8 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -41,8 +42,8 @@ func (longExt) Tools() (agent.ToolSource, error) {
 // offloaded result has to land in the store built from --session-store, which
 // all sessions share, so a rehydrated or restarted session's stubs resolve.
 func TestStoreOptsOffloadIntoTheSharedStore(t *testing.T) {
-	store := &countingStore{ToolResultStore: agent.NewInMemoryToolResultStore()}
-	o := appOptions{store: agent.NewInMemoryRunStore(), toolResults: store}
+	st := &countingStore{ToolResultStore: store.NewInMemoryToolResultStore()}
+	o := appOptions{store: store.NewInMemoryRunStore(), toolResults: st}
 	stub := agent.NewStubProvider(
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "long", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
 		agent.StubTurn{Text: "done"},
@@ -60,7 +61,7 @@ func TestStoreOptsOffloadIntoTheSharedStore(t *testing.T) {
 	if err := app.RunTurn(context.Background(), "go"); err != nil {
 		t.Fatal(err)
 	}
-	if store.puts.Load() == 0 {
-		t.Fatal("the offloaded result didn't reach the shared store")
+	if st.puts.Load() == 0 {
+		t.Fatal("the offloaded result didn't reach the shared st")
 	}
 }

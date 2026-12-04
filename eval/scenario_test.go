@@ -7,7 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -19,13 +22,13 @@ func TestRunScenarioThreadsMemoryAcrossTurns(t *testing.T) {
 	stub := agent.NewStubProvider(
 		// scenario turn 1: remember
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
 		agent.StubTurn{Text: "saved"},
 		// scenario turn 2: recall, then answer
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c2", Name: agent.RecallToolName,
+			ID: "c2", Name: memory.RecallToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"query":"lang"}`)),
 		}}},
 		agent.StubTurn{Text: "your language is Go"},
@@ -65,7 +68,7 @@ func TestRunScenarioThreadsMemoryAcrossTurns(t *testing.T) {
 func TestRunScenarioUsesInjectedStore(t *testing.T) {
 	stub := agent.NewStubProvider(
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
 		agent.StubTurn{Text: "saved"},
@@ -73,7 +76,7 @@ func TestRunScenarioUsesInjectedStore(t *testing.T) {
 
 	// keep a reference to a store and hand it to RunScenario via the factory,
 	// assert the remember call wrote to THAT store, not a hidden default.
-	injected := agent.NewInMemoryMemoryStore()
+	injected := store.NewInMemoryMemoryStore()
 	built := 0
 	_, err := RunScenario(context.Background(), agent.RunnerConfig{Provider: stub},
 		Scenario{

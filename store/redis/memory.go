@@ -19,7 +19,7 @@ import (
 const DefaultMemoryKeyPrefix = "mcpkit.agent.memory"
 
 // MemoryStore is the durable Redis backend for agent.MemoryStore. It is a
-// durable version of agent.InMemoryMemoryStore, the plain substring
+// durable version of store.InMemoryMemoryStore, the plain substring
 // working-memory store. A namespace is a session id, a user id, or the
 // default "". Each namespace is one Redis hash at "<prefix>:<namespace>",
 // with field=key and value=JSON(MemoryItem). So recall never crosses

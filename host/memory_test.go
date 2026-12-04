@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -24,21 +27,21 @@ func TestAppWorkingMemoryAcrossTurns(t *testing.T) {
 	stub := agent.NewStubProvider(
 		// turn 1: the model saves a note
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
 		agent.StubTurn{Text: "saved"},
 		// turn 2 (a later RunTurn): the model recalls it
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c2", Name: agent.RecallToolName,
+			ID: "c2", Name: memory.RecallToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"query":"lang"}`)),
 		}}},
 		agent.StubTurn{Text: "it is Go"},
 	)
-	store := agent.NewInMemoryMemoryStore()
+	st := store.NewInMemoryMemoryStore()
 	var out strings.Builder
 	app, err := NewApp(memoryConfig(ts.URL, false), &out, strings.NewReader(""),
-		WithProvider(stub), WithMemoryStore(store))
+		WithProvider(stub), WithMemoryStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,10 +62,10 @@ func TestAppWorkingMemoryAcrossTurns(t *testing.T) {
 		t.Fatalf("recall did not return the stored value; tool message = %q", fed)
 	}
 
-	// and the store actually holds it
-	got, _ := store.ListMemories(context.Background(), agent.ListMemoriesRequest{})
+	// and the st actually holds it
+	got, _ := st.ListMemories(context.Background(), agent.ListMemoriesRequest{})
 	if len(got.Items) != 1 || got.Items[0].Item.Key != "lang" || got.Items[0].Item.Value != "Go" {
-		t.Fatalf("store = %+v, want lang=Go", got.Items)
+		t.Fatalf("st = %+v, want lang=Go", got.Items)
 	}
 }
 
@@ -71,7 +74,7 @@ func TestAppMemorySummaryInjection(t *testing.T) {
 	script := func() *agent.StubProvider {
 		return agent.NewStubProvider(
 			agent.StubTurn{ToolCalls: []agent.ToolCall{{
-				ID: "c1", Name: agent.RememberToolName,
+				ID: "c1", Name: memory.RememberToolName,
 				Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 			}}},
 			agent.StubTurn{Text: "saved"},
@@ -127,12 +130,12 @@ func TestAppMemorySummaryBudget(t *testing.T) {
 	ts := startTestServer(t)
 	stub := agent.NewStubProvider(
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"old","value":"first"}`)),
 		}}},
 		agent.StubTurn{Text: "saved"},
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c2", Name: agent.RememberToolName,
+			ID: "c2", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"new","value":"second"}`)),
 		}}},
 		agent.StubTurn{Text: "saved"},
@@ -171,17 +174,17 @@ func TestAppInjectsRelevantRecall(t *testing.T) {
 	ts := startTestServer(t)
 	stub := agent.NewStubProvider(agent.StubTurn{Text: "you use Go"})
 
-	store, err := agent.NewInMemorySemanticStore(agent.StubEmbedder{})
+	st, err := store.NewInMemorySemanticStore(agent.StubEmbedder{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = store.PutMemory(context.Background(), agent.PutMemoryRequest{
+	_, _ = st.PutMemory(context.Background(), agent.PutMemoryRequest{
 		Item: agent.MemoryItem{Key: "lang", Value: "my favorite programming language is Go"}})
 
 	cfg := testConfig(ts.URL)
 	cfg.Memory = &MemoryConfig{InjectRecall: true}
 	var out strings.Builder
-	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(stub), WithMemoryStore(store))
+	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(stub), WithMemoryStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +228,7 @@ func TestMemorySummaryIsTransient(t *testing.T) {
 	stub := agent.NewStubProvider(
 		// turn 1: remember, then reply
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
 		agent.StubTurn{Text: "saved"},

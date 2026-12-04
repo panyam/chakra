@@ -4,8 +4,9 @@ import (
 	"context"
 	"sync"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/store"
 )
 
 // offloadStep names the offload ladder's second row.
@@ -76,16 +77,16 @@ func pageTools(c *corpus, st *state, source string, offload bool) (agent.ToolSou
 // its own.
 type caseStore struct {
 	mu sync.Mutex
-	s  *agent.InMemoryToolResultStore
+	s  *store.InMemoryToolResultStore
 }
 
 func (c *caseStore) clear() {
 	c.mu.Lock()
-	c.s = agent.NewInMemoryToolResultStore()
+	c.s = store.NewInMemoryToolResultStore()
 	c.mu.Unlock()
 }
 
-func (c *caseStore) cur() *agent.InMemoryToolResultStore {
+func (c *caseStore) cur() *store.InMemoryToolResultStore {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.s

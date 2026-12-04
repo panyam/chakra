@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -27,7 +30,7 @@ func TestSubAgentCannotReachParentMemory(t *testing.T) {
 			Args: core.NewRawJSON(json.RawMessage(`{"task":"clean up the imports"}`)),
 		}}},
 		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "m1", Name: agent.RememberToolName,
+			ID: "m1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"ran","value":"cleaned imports"}`)),
 		}}},
 		agent.StubTurn{Text: "could not save"}, // worker's reply after the failed remember
@@ -39,7 +42,7 @@ func TestSubAgentCannotReachParentMemory(t *testing.T) {
 	cfg.SubAgents = []SubAgentConfig{{
 		Name: "worker", Description: "does cleanup", Instructions: "You clean up.",
 	}}
-	memStore := agent.NewInMemoryMemoryStore()
+	memStore := store.NewInMemoryMemoryStore()
 	app, err := NewApp(cfg, nil, strings.NewReader(""), WithProvider(stub), WithMemoryStore(memStore))
 	if err != nil {
 		t.Fatal(err)

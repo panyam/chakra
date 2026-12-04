@@ -1,4 +1,4 @@
-package agent
+package store
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	agent "github.com/panyam/chakra"
 )
 
 func TestFileToolResultStore_PutGet(t *testing.T) {
@@ -14,10 +16,10 @@ func TestFileToolResultStore_PutGet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.PutToolResult(ctx, PutToolResultRequest{Ref: "res:a1b2", Result: textResult("payload")}); err != nil {
+	if _, err := s.PutToolResult(ctx, agent.PutToolResultRequest{Ref: "res:a1b2", Result: textResult("payload")}); err != nil {
 		t.Fatalf("PutToolResult: %v", err)
 	}
-	resp, err := s.GetToolResult(ctx, GetToolResultRequest{Ref: "res:a1b2"})
+	resp, err := s.GetToolResult(ctx, agent.GetToolResultRequest{Ref: "res:a1b2"})
 	if err != nil || !resp.Found {
 		t.Fatalf("GetToolResult = (%+v, %v)", resp, err)
 	}
@@ -31,7 +33,7 @@ func TestFileToolResultStore_UnknownRefIsAppState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := s.GetToolResult(context.Background(), GetToolResultRequest{Ref: "res:gone"})
+	resp, err := s.GetToolResult(context.Background(), agent.GetToolResultRequest{Ref: "res:gone"})
 	if err != nil || resp.Found {
 		t.Fatalf("Get(unknown) = (%+v, %v), want Found=false, nil error", resp, err)
 	}
@@ -48,7 +50,7 @@ func TestFileToolResultStore_SurvivesReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s1.PutToolResult(ctx, PutToolResultRequest{Ref: "res:keep", Result: textResult("durable")}); err != nil {
+	if _, err := s1.PutToolResult(ctx, agent.PutToolResultRequest{Ref: "res:keep", Result: textResult("durable")}); err != nil {
 		t.Fatalf("PutToolResult: %v", err)
 	}
 
@@ -56,7 +58,7 @@ func TestFileToolResultStore_SurvivesReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := s2.GetToolResult(ctx, GetToolResultRequest{Ref: "res:keep"})
+	resp, err := s2.GetToolResult(ctx, agent.GetToolResultRequest{Ref: "res:keep"})
 	if err != nil || !resp.Found {
 		t.Fatalf("blob did not survive reopen: (%+v, %v)", resp, err)
 	}
@@ -72,14 +74,14 @@ func TestFileToolResultStore_DeletedBlobIsGraceful(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.PutToolResult(ctx, PutToolResultRequest{Ref: "res:tmp", Result: textResult("x")}); err != nil {
+	if _, err := s.PutToolResult(ctx, agent.PutToolResultRequest{Ref: "res:tmp", Result: textResult("x")}); err != nil {
 		t.Fatalf("PutToolResult: %v", err)
 	}
 	// an operator (or retention sweep) deletes the file
 	if err := os.Remove(s.path("res:tmp")); err != nil {
 		t.Fatalf("removing blob: %v", err)
 	}
-	if resp, err := s.GetToolResult(ctx, GetToolResultRequest{Ref: "res:tmp"}); err != nil || resp.Found {
+	if resp, err := s.GetToolResult(ctx, agent.GetToolResultRequest{Ref: "res:tmp"}); err != nil || resp.Found {
 		t.Fatalf("Get after delete = (%+v, %v), want Found=false", resp, err)
 	}
 }

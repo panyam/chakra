@@ -97,26 +97,6 @@ func TestInvalidArgs_RunnerEventsAndRunMarshal(t *testing.T) {
 	if _, err := json.Marshal(run); err != nil {
 		t.Fatalf("persisted run did not marshal: %v", err)
 	}
-
-	// And through the real store. A durable backend encodes its records.
-	store := NewInMemoryRunStore()
-	ctx := context.Background()
-	if _, err := store.CreateRun(ctx, CreateRunRequest{RunID: "run-1"}); err != nil {
-		t.Fatalf("CreateRun: %v", err)
-	}
-	if _, err := store.AppendMessages(ctx, AppendMessagesRequest{RunID: "run-1", Messages: run.Messages}); err != nil {
-		t.Fatalf("AppendMessages: %v", err)
-	}
-	if _, err := store.AppendEvents(ctx, AppendEventsRequest{RunID: "run-1", Events: events}); err != nil {
-		t.Fatalf("AppendEvents: %v", err)
-	}
-	loaded, err := store.LoadRun(ctx, LoadRunRequest{RunID: "run-1"})
-	if err != nil {
-		t.Fatalf("LoadRun: %v", err)
-	}
-	if _, err := json.Marshal(loaded.Run); err != nil {
-		t.Fatalf("loaded run did not marshal: %v", err)
-	}
 }
 
 // TestInvalidArgs_StoredArgsAreValidJSON pins the shape of the repair. The

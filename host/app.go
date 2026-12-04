@@ -12,6 +12,10 @@ import (
 	"sync"
 
 	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/store"
+
+	"github.com/panyam/chakra/memory"
 	"github.com/panyam/chakra/provider"
 	gocurrent "github.com/panyam/gocurrent"
 	"github.com/panyam/mcpkit/client"
@@ -119,7 +123,7 @@ type App struct {
 	// memory is the working-memory source when Config.Memory is set; nil
 	// when memory is off. Held so RunTurn can inject its summary and the
 	// /memory command can list it.
-	memory *agent.MemorySource
+	memory *memory.Source
 
 	// connections and providerSwitch form the runtime provider-switch seam
 	// (Config.Connections). The Runner holds the switch, and /provider swaps
@@ -672,17 +676,17 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	}
 
 	// Offloading wraps the whole aggregate, so one read_tool_result and
-	// one store cover every server's tools. Offloading substitutes a stub,
+	// one st cover every server's tools. Offloading substitutes a stub,
 	// and the stub is a normal ToolResult. So the transcript and persisted
 	// log see exactly what the model saw.
 	var runnerTools agent.ToolSource = multi
 	if cfg.Offload != nil {
-		store := o.toolResultStore
-		if store == nil {
-			store = agent.NewInMemoryToolResultStore()
+		st := o.toolResultStore
+		if st == nil {
+			st = store.NewInMemoryToolResultStore()
 		}
-		app.toolResultStore = store
-		runnerTools = agent.NewOffloadingSource(multi, store, cfg.Offload.toAgent())
+		app.toolResultStore = st
+		runnerTools = agent.NewOffloadingSource(multi, st, cfg.Offload.toAgent())
 	}
 
 	// The default system prompt is base instructions followed by the connected

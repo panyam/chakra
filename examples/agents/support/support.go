@@ -13,8 +13,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/memory"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -146,11 +147,11 @@ func Ladder(context.Context) (eval.Ladder, func(), error) {
 				return cfg, nil
 			}},
 			{Name: "+ docs", Configure: func(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
-				cfg.StepStages = append(slices.Clip(cfg.StepStages), agent.NewRetrievalStage(agent.RetrievalConfig{
-					Retrievers: []agent.Retriever{agent.NewRetriever("policy pages", func(_ context.Context, q agent.RetrievalQuery) ([]agent.Snippet, error) {
-						var out []agent.Snippet
+				cfg.StepStages = append(slices.Clip(cfg.StepStages), memory.NewRetrievalStage(memory.RetrievalConfig{
+					Retrievers: []memory.Retriever{memory.NewRetriever("policy pages", func(_ context.Context, q memory.RetrievalQuery) ([]memory.Snippet, error) {
+						var out []memory.Snippet
 						for i, d := range search(q.Task, 2) {
-							out = append(out, agent.Snippet{Source: d.name, Text: "[" + d.name + "]\n" + d.text, Score: float64(2 - i)})
+							out = append(out, memory.Snippet{Source: d.name, Text: "[" + d.name + "]\n" + d.text, Score: float64(2 - i)})
 						}
 						return out, nil
 					})},

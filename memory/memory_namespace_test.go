@@ -1,8 +1,12 @@
-package agent
+package memory
 
 import (
 	"context"
 	"testing"
+
+	"github.com/panyam/chakra/store"
+
+	agent "github.com/panyam/chakra"
 )
 
 // TestMemoryStore_NamespaceIsolation runs the per-request Namespace contract
@@ -10,12 +14,12 @@ import (
 // namespace sees only its own notes. The default ("") namespace is separate.
 // A delete never crosses namespaces.
 func TestMemoryStore_NamespaceIsolation(t *testing.T) {
-	sem, err := NewInMemorySemanticStore(StubEmbedder{})
+	sem, err := store.NewInMemorySemanticStore(agent.StubEmbedder{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stores := map[string]MemoryStore{
-		"substring": NewInMemoryMemoryStore(),
+	stores := map[string]agent.MemoryStore{
+		"substring": store.NewInMemoryMemoryStore(),
 		"semantic":  sem,
 	}
 
@@ -23,12 +27,12 @@ func TestMemoryStore_NamespaceIsolation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			put := func(ns, key, val string) {
-				if _, err := st.PutMemory(ctx, PutMemoryRequest{Item: MemoryItem{Key: key, Value: val}, Namespace: ns}); err != nil {
+				if _, err := st.PutMemory(ctx, agent.PutMemoryRequest{Item: agent.MemoryItem{Key: key, Value: val}, Namespace: ns}); err != nil {
 					t.Fatal(err)
 				}
 			}
 			listVals := func(ns string) []string {
-				resp, err := st.ListMemories(ctx, ListMemoriesRequest{Namespace: ns})
+				resp, err := st.ListMemories(ctx, agent.ListMemoriesRequest{Namespace: ns})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -54,7 +58,7 @@ func TestMemoryStore_NamespaceIsolation(t *testing.T) {
 			}
 
 			// deleting in A leaves B and the default untouched
-			if _, err := st.DeleteMemory(ctx, DeleteMemoryRequest{Key: "k", Namespace: "A"}); err != nil {
+			if _, err := st.DeleteMemory(ctx, agent.DeleteMemoryRequest{Key: "k", Namespace: "A"}); err != nil {
 				t.Fatal(err)
 			}
 			if got := listVals("A"); len(got) != 0 {

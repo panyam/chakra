@@ -1,31 +1,35 @@
-package agent
+package memory
 
 import (
 	"context"
 	"testing"
+
+	"github.com/panyam/chakra/store"
+
+	agent "github.com/panyam/chakra"
 )
 
 // TestBuiltinToolsDeclareReadOnly pins which agent-owned tools declare
 // readOnlyHint (#99). Under read-only-auto, the tools that only read run
 // without a prompt. The tools that write or start work must still ask.
 func TestBuiltinToolsDeclareReadOnly(t *testing.T) {
-	mem, err := NewMemorySource(NewInMemoryMemoryStore())
+	mem, err := NewSource(store.NewInMemoryMemoryStore())
 	if err != nil {
 		t.Fatal(err)
 	}
-	off := NewOffloadingSource(NewFuncSource(), NewInMemoryToolResultStore(), OffloadConfig{})
+	off := agent.NewOffloadingSource(agent.NewFuncSource(), store.NewInMemoryToolResultStore(), agent.OffloadConfig{})
 	want := map[string]bool{
-		RecallToolName:      true,
-		ListAgentsToolName:  true,
-		ReadToolResultName:  true,
-		RememberToolName:    false,
-		ForgetToolName:      false,
-		SpawnAgentToolName:  false,
-		AwaitAgentToolName:  false,
-		CancelAgentToolName: false,
+		RecallToolName:            true,
+		agent.ListAgentsToolName:  true,
+		agent.ReadToolResultName:  true,
+		RememberToolName:          false,
+		ForgetToolName:            false,
+		agent.SpawnAgentToolName:  false,
+		agent.AwaitAgentToolName:  false,
+		agent.CancelAgentToolName: false,
 	}
 	got := map[string]bool{}
-	for _, src := range []ToolSource{mem, NewSpawnSource(NewAgentPool(nil)), off} {
+	for _, src := range []agent.ToolSource{mem, agent.NewSpawnSource(agent.NewAgentPool(nil)), off} {
 		defs, err := src.Tools(context.Background())
 		if err != nil {
 			t.Fatal(err)
@@ -48,13 +52,13 @@ func TestBuiltinToolsDeclareReadOnly(t *testing.T) {
 }
 
 func TestReadOnlyLeavesOtherToolsUnannotated(t *testing.T) {
-	fs := NewFuncSource()
+	fs := agent.NewFuncSource()
 	type in struct{}
 	noop := func(context.Context, in) (string, error) { return "", nil }
-	if err := AddFunc(fs, "plain", "", noop); err != nil {
+	if err := agent.AddFunc(fs, "plain", "", noop); err != nil {
 		t.Fatal(err)
 	}
-	if err := AddFunc(fs, "reader", "", noop, ReadOnly()); err != nil {
+	if err := agent.AddFunc(fs, "reader", "", noop, agent.ReadOnly()); err != nil {
 		t.Fatal(err)
 	}
 	defs, _ := fs.Tools(context.Background())

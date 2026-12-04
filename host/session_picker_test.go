@@ -6,22 +6,23 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/store"
 )
 
-func seedRuns(t *testing.T, store agent.RunStore, n int) {
+func seedRuns(t *testing.T, st agent.RunStore, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
-		if _, err := store.CreateRun(context.Background(), agent.CreateRunRequest{RunID: fmt.Sprintf("run-%03d", i)}); err != nil {
+		if _, err := st.CreateRun(context.Background(), agent.CreateRunRequest{RunID: fmt.Sprintf("run-%03d", i)}); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
 func TestSessionsPage_ThreadsCursor(t *testing.T) {
-	store := agent.NewInMemoryRunStore()
-	seedRuns(t, store, 120)
-	app := newPersistedApp(t, store, agent.NewStubProvider(), &strings.Builder{})
+	st := store.NewInMemoryRunStore()
+	seedRuns(t, st, 120)
+	app := newPersistedApp(t, st, agent.NewStubProvider(), &strings.Builder{})
 	ctx := context.Background()
 
 	p1, err := app.SessionsPage(ctx, "")
@@ -48,9 +49,9 @@ func TestSessionsPage_ThreadsCursor(t *testing.T) {
 }
 
 func TestSearchSessions_FiltersById(t *testing.T) {
-	store := agent.NewInMemoryRunStore()
-	seedRuns(t, store, 30)
-	app := newPersistedApp(t, store, agent.NewStubProvider(), &strings.Builder{})
+	st := store.NewInMemoryRunStore()
+	seedRuns(t, st, 30)
+	app := newPersistedApp(t, st, agent.NewStubProvider(), &strings.Builder{})
 	got, err := app.SearchSessions(context.Background(), "RUN-01") // case-insensitive
 	if err != nil {
 		t.Fatal(err)
@@ -61,9 +62,9 @@ func TestSearchSessions_FiltersById(t *testing.T) {
 }
 
 func TestSessionsCommand_Routing(t *testing.T) {
-	store := agent.NewInMemoryRunStore()
-	seedRuns(t, store, 60)
-	app := newPersistedApp(t, store, agent.NewStubProvider(), &strings.Builder{})
+	st := store.NewInMemoryRunStore()
+	seedRuns(t, st, 60)
+	app := newPersistedApp(t, st, agent.NewStubProvider(), &strings.Builder{})
 	ctx := context.Background()
 
 	res, err := app.Dispatch(ctx, "/sessions")

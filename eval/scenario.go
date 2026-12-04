@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/store"
 )
 
 // Scenario is a multi-turn eval input. It is a sequence of user turns. They
@@ -115,14 +118,14 @@ func RunScenario(ctx context.Context, cfg agent.RunnerConfig, s Scenario) ([]Res
 		cfg.Tools = s.Tools
 	}
 	if s.Memory || s.NewMemoryStore != nil {
-		store := agent.MemoryStore(agent.NewInMemoryMemoryStore())
+		st := agent.MemoryStore(store.NewInMemoryMemoryStore())
 		if s.NewMemoryStore != nil {
 			var err error
-			if store, err = s.NewMemoryStore(); err != nil {
+			if st, err = s.NewMemoryStore(); err != nil {
 				return nil, fmt.Errorf("eval: scenario %q memory store: %w", s.Name, err)
 			}
 		}
-		mem, err := agent.NewMemorySource(store)
+		mem, err := memory.NewSource(st)
 		if err != nil {
 			return nil, fmt.Errorf("eval: scenario %q memory: %w", s.Name, err)
 		}

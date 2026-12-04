@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
-func slotSession(t *testing.T, store agent.RunStore, stub *agent.StubProvider) (*App, *SlotsExtension) {
+func slotSession(t *testing.T, st agent.RunStore, stub *agent.StubProvider) (*App, *SlotsExtension) {
 	t.Helper()
 	slots, err := agent.NewSlots(agent.SlotSpec{Name: "plan"}, agent.SlotSpec{Name: "facts", Mode: agent.SlotAppend})
 	if err != nil {
@@ -20,7 +21,7 @@ func slotSession(t *testing.T, store agent.RunStore, stub *agent.StubProvider) (
 	ts := startTestServer(t)
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""),
-		WithProvider(stub), WithRunStore(store), WithExtension(ext, NewPlanSlotExtension(slots, "plan")))
+		WithProvider(stub), WithRunStore(st), WithExtension(ext, NewPlanSlotExtension(slots, "plan")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,16 +40,16 @@ func slotCall(id, slot, text string) agent.StubTurn {
 // session shows both.
 func TestSlotsComeBackWhenASessionResumes(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	plan := agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "p1", Name: agent.PlanToolName,
 		Args: core.NewRawJSON(json.RawMessage(`{"plan":[{"step":"fix Sum","status":"in_progress"}]}`))}}}
-	first, _ := slotSession(t, store, agent.NewStubProvider(slotCall("c1", "facts", "go test needs -race"), plan, agent.StubTurn{Text: "noted"}))
+	first, _ := slotSession(t, st, agent.NewStubProvider(slotCall("c1", "facts", "go test needs -race"), plan, agent.StubTurn{Text: "noted"}))
 	if err := first.RunTurn(ctx, "start"); err != nil {
 		t.Fatal(err)
 	}
 
 	stub := agent.NewStubProvider(agent.StubTurn{Text: "carrying on"})
-	second, ext := slotSession(t, store, stub)
+	second, ext := slotSession(t, st, stub)
 	if got := ext.Slots().Get("facts"); got != "" {
 		t.Fatalf("a new session starts with facts %q", got)
 	}
@@ -67,7 +68,7 @@ func TestSlotsComeBackWhenASessionResumes(t *testing.T) {
 
 func TestAttachRunStartsANewRunWithEmptySlots(t *testing.T) {
 	ctx := context.Background()
-	app, ext := slotSession(t, agent.NewInMemoryRunStore(), agent.NewStubProvider())
+	app, ext := slotSession(t, store.NewInMemoryRunStore(), agent.NewStubProvider())
 	if _, err := ext.Slots().Write(ctx, "facts", "from the last run"); err != nil {
 		t.Fatal(err)
 	}

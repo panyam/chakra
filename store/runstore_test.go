@@ -1,4 +1,4 @@
-package agent
+package store
 
 import (
 	"context"
@@ -8,11 +8,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	agent "github.com/panyam/chakra"
 )
 
-func mustCreate(t *testing.T, s RunStore, id string) string {
+func mustCreate(t *testing.T, s agent.RunStore, id string) string {
 	t.Helper()
-	resp, err := s.CreateRun(context.Background(), CreateRunRequest{RunID: id})
+	resp, err := s.CreateRun(context.Background(), agent.CreateRunRequest{RunID: id})
 	if err != nil {
 		t.Fatalf("CreateRun: %v", err)
 	}
@@ -22,9 +24,9 @@ func mustCreate(t *testing.T, s RunStore, id string) string {
 	return resp.RunID
 }
 
-func mustLoad(t *testing.T, s RunStore, id string) Run {
+func mustLoad(t *testing.T, s agent.RunStore, id string) agent.Run {
 	t.Helper()
-	resp, err := s.LoadRun(context.Background(), LoadRunRequest{RunID: id})
+	resp, err := s.LoadRun(context.Background(), agent.LoadRunRequest{RunID: id})
 	if err != nil {
 		t.Fatalf("LoadRun: %v", err)
 	}
@@ -43,18 +45,18 @@ func TestInMemoryRunStore_CreateAppendLoad(t *testing.T) {
 		t.Fatal("generated RunID is empty")
 	}
 
-	turn1 := []Message{
-		{Role: RoleUser, Text: "hi"},
-		{Role: RoleAssistant, Text: "hello"},
+	turn1 := []agent.Message{
+		{Role: agent.RoleUser, Text: "hi"},
+		{Role: agent.RoleAssistant, Text: "hello"},
 	}
-	turn2 := []Message{
-		{Role: RoleUser, Text: "list files"},
-		{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "c1", Name: "ls"}}},
-		{Role: RoleTool, ToolCallID: "c1", Text: "a.go"},
-		{Role: RoleAssistant, Text: "a.go"},
+	turn2 := []agent.Message{
+		{Role: agent.RoleUser, Text: "list files"},
+		{Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{{ID: "c1", Name: "ls"}}},
+		{Role: agent.RoleTool, ToolCallID: "c1", Text: "a.go"},
+		{Role: agent.RoleAssistant, Text: "a.go"},
 	}
-	for _, msgs := range [][]Message{turn1, turn2} {
-		resp, err := s.AppendMessages(ctx, AppendMessagesRequest{RunID: id, Messages: msgs})
+	for _, msgs := range [][]agent.Message{turn1, turn2} {
+		resp, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: id, Messages: msgs})
 		if err != nil {
 			t.Fatalf("AppendMessages: %v", err)
 		}
@@ -64,7 +66,7 @@ func TestInMemoryRunStore_CreateAppendLoad(t *testing.T) {
 	}
 
 	run := mustLoad(t, s, id)
-	want := append(append([]Message{}, turn1...), turn2...)
+	want := append(append([]agent.Message{}, turn1...), turn2...)
 	if !reflect.DeepEqual(stripStamps(t, run.Messages), want) {
 		t.Fatalf("loaded messages mismatch:\n got %+v\nwant %+v", run.Messages, want)
 	}
@@ -86,13 +88,13 @@ func TestInMemoryRunStore_ExplicitAndDuplicateID(t *testing.T) {
 	if got := mustCreate(t, s, "session-a"); got != "session-a" {
 		t.Fatalf("CreateRun kept explicit ID? got %q", got)
 	}
-	if _, err := s.AppendMessages(ctx, AppendMessagesRequest{
-		RunID: "session-a", Messages: []Message{{Role: RoleUser, Text: "x"}},
+	if _, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{
+		RunID: "session-a", Messages: []agent.Message{{Role: agent.RoleUser, Text: "x"}},
 	}); err != nil {
 		t.Fatalf("AppendMessages: %v", err)
 	}
 
-	dup, err := s.CreateRun(ctx, CreateRunRequest{RunID: "session-a"})
+	dup, err := s.CreateRun(ctx, agent.CreateRunRequest{RunID: "session-a"})
 	if err != nil {
 		t.Fatalf("duplicate CreateRun: %v", err)
 	}
@@ -108,16 +110,16 @@ func TestInMemoryRunStore_UnknownRun(t *testing.T) {
 	ctx := context.Background()
 	s := NewInMemoryRunStore()
 
-	if resp, err := s.LoadRun(ctx, LoadRunRequest{RunID: "nope"}); err != nil || resp.Found {
+	if resp, err := s.LoadRun(ctx, agent.LoadRunRequest{RunID: "nope"}); err != nil || resp.Found {
 		t.Fatalf("LoadRun(unknown) = (%+v, %v), want Found=false, nil error", resp, err)
 	}
-	if resp, err := s.AppendMessages(ctx, AppendMessagesRequest{RunID: "nope"}); err != nil || resp.Found {
+	if resp, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: "nope"}); err != nil || resp.Found {
 		t.Fatalf("AppendMessages(unknown) = (%+v, %v), want Found=false, nil error", resp, err)
 	}
-	if resp, err := s.AppendEvents(ctx, AppendEventsRequest{RunID: "nope"}); err != nil || resp.Found {
+	if resp, err := s.AppendEvents(ctx, agent.AppendEventsRequest{RunID: "nope"}); err != nil || resp.Found {
 		t.Fatalf("AppendEvents(unknown) = (%+v, %v), want Found=false, nil error", resp, err)
 	}
-	if resp, err := s.ForkRun(ctx, ForkRunRequest{RunID: "nope"}); err != nil || resp.Found {
+	if resp, err := s.ForkRun(ctx, agent.ForkRunRequest{RunID: "nope"}); err != nil || resp.Found {
 		t.Fatalf("ForkRun(unknown) = (%+v, %v), want Found=false, nil error", resp, err)
 	}
 }
@@ -127,12 +129,12 @@ func TestInMemoryRunStore_AppendEvents(t *testing.T) {
 	s := NewInMemoryRunStore()
 	id := mustCreate(t, s, "")
 
-	events := []Event{
-		{Kind: EventTurnBegin},
-		{Kind: EventTextDelta, Step: 1, Text: "hel"},
-		{Kind: EventTextDelta, Step: 1, Text: "lo"},
+	events := []agent.Event{
+		{Kind: agent.EventTurnBegin},
+		{Kind: agent.EventTextDelta, Step: 1, Text: "hel"},
+		{Kind: agent.EventTextDelta, Step: 1, Text: "lo"},
 	}
-	resp, err := s.AppendEvents(ctx, AppendEventsRequest{RunID: id, Events: events})
+	resp, err := s.AppendEvents(ctx, agent.AppendEventsRequest{RunID: id, Events: events})
 	if err != nil || !resp.Found {
 		t.Fatalf("AppendEvents = (%+v, %v)", resp, err)
 	}
@@ -146,12 +148,12 @@ func TestInMemoryRunStore_ForkDiverges(t *testing.T) {
 	ctx := context.Background()
 	s := NewInMemoryRunStore()
 	id := mustCreate(t, s, "parent")
-	base := []Message{{Role: RoleUser, Text: "shared"}}
-	if _, err := s.AppendMessages(ctx, AppendMessagesRequest{RunID: id, Messages: base}); err != nil {
+	base := []agent.Message{{Role: agent.RoleUser, Text: "shared"}}
+	if _, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: id, Messages: base}); err != nil {
 		t.Fatalf("AppendMessages: %v", err)
 	}
 
-	fork, err := s.ForkRun(ctx, ForkRunRequest{RunID: id})
+	fork, err := s.ForkRun(ctx, agent.ForkRunRequest{RunID: id})
 	if err != nil {
 		t.Fatalf("ForkRun: %v", err)
 	}
@@ -167,13 +169,13 @@ func TestInMemoryRunStore_ForkDiverges(t *testing.T) {
 		t.Fatalf("fork ParentID = %q, want %q", forked.ParentID, id)
 	}
 
-	if _, err := s.AppendMessages(ctx, AppendMessagesRequest{
-		RunID: fork.RunID, Messages: []Message{{Role: RoleUser, Text: "fork only"}},
+	if _, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{
+		RunID: fork.RunID, Messages: []agent.Message{{Role: agent.RoleUser, Text: "fork only"}},
 	}); err != nil {
 		t.Fatalf("AppendMessages(fork): %v", err)
 	}
-	if _, err := s.AppendMessages(ctx, AppendMessagesRequest{
-		RunID: id, Messages: []Message{{Role: RoleUser, Text: "parent only"}},
+	if _, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{
+		RunID: id, Messages: []agent.Message{{Role: agent.RoleUser, Text: "parent only"}},
 	}); err != nil {
 		t.Fatalf("AppendMessages(parent): %v", err)
 	}
@@ -194,7 +196,7 @@ func TestInMemoryRunStore_ForkExplicitIDCollision(t *testing.T) {
 	mustCreate(t, s, "src")
 	mustCreate(t, s, "taken")
 
-	fork, err := s.ForkRun(ctx, ForkRunRequest{RunID: "src", NewRunID: "taken"})
+	fork, err := s.ForkRun(ctx, agent.ForkRunRequest{RunID: "src", NewRunID: "taken"})
 	if err != nil {
 		t.Fatalf("ForkRun: %v", err)
 	}
@@ -207,15 +209,15 @@ func TestInMemoryRunStore_LoadReturnsCopies(t *testing.T) {
 	ctx := context.Background()
 	s := NewInMemoryRunStore()
 	id := mustCreate(t, s, "")
-	if _, err := s.AppendMessages(ctx, AppendMessagesRequest{
-		RunID: id, Messages: []Message{{Role: RoleUser, Text: "original"}},
+	if _, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{
+		RunID: id, Messages: []agent.Message{{Role: agent.RoleUser, Text: "original"}},
 	}); err != nil {
 		t.Fatalf("AppendMessages: %v", err)
 	}
 
 	run := mustLoad(t, s, id)
 	run.Messages[0].Text = "mutated"
-	run.Messages = append(run.Messages, Message{Role: RoleUser, Text: "extra"})
+	run.Messages = append(run.Messages, agent.Message{Role: agent.RoleUser, Text: "extra"})
 
 	again := mustLoad(t, s, id)
 	if len(again.Messages) != 1 || again.Messages[0].Text != "original" {
@@ -227,24 +229,24 @@ func TestInMemoryRunStore_LoadReturnsCopies(t *testing.T) {
 // with its messages and events, survives encoding/json unchanged, per
 // constraint A2.
 func TestRun_JSONRoundTrip(t *testing.T) {
-	run := Run{
+	run := agent.Run{
 		ID:       "r1",
 		ParentID: "r0",
-		Messages: []Message{
-			{Role: RoleUser, Text: "hi"},
-			{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "c1", Name: "ls"}}},
-			{Role: RoleTool, ToolCallID: "c1", Text: "a.go"},
+		Messages: []agent.Message{
+			{Role: agent.RoleUser, Text: "hi"},
+			{Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{{ID: "c1", Name: "ls"}}},
+			{Role: agent.RoleTool, ToolCallID: "c1", Text: "a.go"},
 		},
-		Events: []Event{
-			{Kind: EventTurnBegin},
-			{Kind: EventToolBegin, Step: 1, ToolCall: &ToolCall{ID: "c1", Name: "ls"}},
+		Events: []agent.Event{
+			{Kind: agent.EventTurnBegin},
+			{Kind: agent.EventToolBegin, Step: 1, ToolCall: &agent.ToolCall{ID: "c1", Name: "ls"}},
 		},
 	}
 	data, err := json.Marshal(run)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	var back Run
+	var back agent.Run
 	if err := json.Unmarshal(data, &back); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
@@ -263,9 +265,9 @@ func TestInMemoryRunStore_StampsTimestamps(t *testing.T) {
 	id := mustCreate(t, s, "")
 
 	pre := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
-	if _, err := s.AppendMessages(ctx, AppendMessagesRequest{RunID: id, Messages: []Message{
-		{Role: RoleUser, Text: "unstamped"},
-		{Role: RoleAssistant, Text: "pre-stamped", Timestamp: pre},
+	if _, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: id, Messages: []agent.Message{
+		{Role: agent.RoleUser, Text: "unstamped"},
+		{Role: agent.RoleAssistant, Text: "pre-stamped", Timestamp: pre},
 	}}); err != nil {
 		t.Fatalf("AppendMessages: %v", err)
 	}
@@ -282,14 +284,14 @@ func TestInMemoryRunStore_StampsTimestamps(t *testing.T) {
 // TestMessageTimestampOmittedWhenZero pins wire cleanliness. Providers see
 // unstamped messages mid-turn, and those messages have no timestamp key.
 func TestMessageTimestampOmittedWhenZero(t *testing.T) {
-	raw, err := json.Marshal(Message{Role: RoleUser, Text: "hi"})
+	raw, err := json.Marshal(agent.Message{Role: agent.RoleUser, Text: "hi"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(raw), "timestamp") {
 		t.Fatalf("zero Timestamp leaked onto the wire: %s", raw)
 	}
-	stamped, err := json.Marshal(Message{Role: RoleUser, Text: "hi", Timestamp: time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)})
+	stamped, err := json.Marshal(agent.Message{Role: agent.RoleUser, Text: "hi", Timestamp: time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +302,7 @@ func TestMessageTimestampOmittedWhenZero(t *testing.T) {
 
 // stripStamps asserts every message got stamped, then zeroes the field.
 // So structural comparisons are still exact on everything else.
-func stripStamps(t *testing.T, msgs []Message) []Message {
+func stripStamps(t *testing.T, msgs []agent.Message) []agent.Message {
 	t.Helper()
 	out := slices.Clone(msgs)
 	for i := range out {
@@ -316,20 +318,20 @@ func TestInMemoryRunStore_ForkAtPoint(t *testing.T) {
 	ctx := context.Background()
 	s := NewInMemoryRunStore()
 	id := mustCreate(t, s, "")
-	msgs := []Message{
-		{Role: RoleUser, Text: "m0"},
-		{Role: RoleAssistant, Text: "m1"},
-		{Role: RoleUser, Text: "m2"},
-		{Role: RoleAssistant, Text: "m3"},
+	msgs := []agent.Message{
+		{Role: agent.RoleUser, Text: "m0"},
+		{Role: agent.RoleAssistant, Text: "m1"},
+		{Role: agent.RoleUser, Text: "m2"},
+		{Role: agent.RoleAssistant, Text: "m3"},
 	}
-	if _, err := s.AppendMessages(ctx, AppendMessagesRequest{RunID: id, Messages: msgs}); err != nil {
+	if _, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: id, Messages: msgs}); err != nil {
 		t.Fatalf("AppendMessages: %v", err)
 	}
-	if _, err := s.AppendEvents(ctx, AppendEventsRequest{RunID: id, Events: []Event{{Kind: EventTurnBegin}}}); err != nil {
+	if _, err := s.AppendEvents(ctx, agent.AppendEventsRequest{RunID: id, Events: []agent.Event{{Kind: agent.EventTurnBegin}}}); err != nil {
 		t.Fatalf("AppendEvents: %v", err)
 	}
 
-	partial, err := s.ForkRun(ctx, ForkRunRequest{RunID: id, AtMessage: 2})
+	partial, err := s.ForkRun(ctx, agent.ForkRunRequest{RunID: id, AtMessage: 2})
 	if err != nil || !partial.Found || !partial.Created {
 		t.Fatalf("partial ForkRun = (%+v, %v)", partial, err)
 	}
@@ -347,7 +349,7 @@ func TestInMemoryRunStore_ForkAtPoint(t *testing.T) {
 		t.Fatalf("partial fork copied events: %+v", run.Events)
 	}
 
-	clamped, err := s.ForkRun(ctx, ForkRunRequest{RunID: id, AtMessage: 99})
+	clamped, err := s.ForkRun(ctx, agent.ForkRunRequest{RunID: id, AtMessage: 99})
 	if err != nil {
 		t.Fatalf("clamped ForkRun: %v", err)
 	}
@@ -359,7 +361,7 @@ func TestInMemoryRunStore_ForkAtPoint(t *testing.T) {
 		t.Fatalf("clamped fork = %d messages / %d events, want full copy", len(run.Messages), len(run.Events))
 	}
 
-	full, err := s.ForkRun(ctx, ForkRunRequest{RunID: id})
+	full, err := s.ForkRun(ctx, agent.ForkRunRequest{RunID: id})
 	if err != nil {
 		t.Fatalf("full ForkRun: %v", err)
 	}
@@ -377,15 +379,15 @@ func TestInMemoryRunStore_ListRuns(t *testing.T) {
 	// three runs; give each a distinct message count
 	for i, id := range []string{"a", "b", "c"} {
 		mustCreate(t, s, id)
-		msgs := make([]Message, i+1)
+		msgs := make([]agent.Message, i+1)
 		for j := range msgs {
-			msgs[j] = Message{Role: RoleUser, Text: "m"}
+			msgs[j] = agent.Message{Role: agent.RoleUser, Text: "m"}
 		}
-		if _, err := s.AppendMessages(ctx, AppendMessagesRequest{RunID: id, Messages: msgs}); err != nil {
+		if _, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: id, Messages: msgs}); err != nil {
 			t.Fatalf("AppendMessages: %v", err)
 		}
 	}
-	resp, err := s.ListRuns(ctx, ListRunsRequest{})
+	resp, err := s.ListRuns(ctx, agent.ListRunsRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,14 +404,14 @@ func TestInMemoryRunStore_ListRuns(t *testing.T) {
 	}
 
 	// paging
-	page, err := s.ListRuns(ctx, ListRunsRequest{Limit: 2})
+	page, err := s.ListRuns(ctx, agent.ListRunsRequest{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Runs) != 2 || page.NextCursor == "" {
 		t.Fatalf("first page = %d runs, cursor %q", len(page.Runs), page.NextCursor)
 	}
-	page2, err := s.ListRuns(ctx, ListRunsRequest{Limit: 2, Cursor: page.NextCursor})
+	page2, err := s.ListRuns(ctx, agent.ListRunsRequest{Limit: 2, Cursor: page.NextCursor})
 	if err != nil {
 		t.Fatal(err)
 	}

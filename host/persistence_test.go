@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/store"
 )
 
-func newPersistedApp(t *testing.T, store agent.RunStore, stub *agent.StubProvider, out *strings.Builder) *App {
+func newPersistedApp(t *testing.T, st agent.RunStore, stub *agent.StubProvider, out *strings.Builder) *App {
 	t.Helper()
 	ts := startTestServer(t)
-	app, err := NewApp(testConfig(ts.URL), out, strings.NewReader(""), WithProvider(stub), WithRunStore(store))
+	app, err := NewApp(testConfig(ts.URL), out, strings.NewReader(""), WithProvider(stub), WithRunStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,13 +24,13 @@ func newPersistedApp(t *testing.T, store agent.RunStore, stub *agent.StubProvide
 
 func TestAppPersistsTurns(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider(
 		agent.StubTurn{Text: "first answer"},
 		agent.StubTurn{Text: "second answer"},
 	)
 	var out strings.Builder
-	app := newPersistedApp(t, store, stub, &out)
+	app := newPersistedApp(t, st, stub, &out)
 
 	if got := app.RunID(); got != "" {
 		t.Fatalf("RunID before first turn = %q, want empty (lazy create)", got)
@@ -48,7 +49,7 @@ func TestAppPersistsTurns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := store.LoadRun(ctx, agent.LoadRunRequest{RunID: runID})
+	resp, err := st.LoadRun(ctx, agent.LoadRunRequest{RunID: runID})
 	if err != nil || !resp.Found {
 		t.Fatalf("LoadRun = (%+v, %v)", resp, err)
 	}
@@ -75,10 +76,10 @@ func TestAppPersistsTurns(t *testing.T) {
 
 func TestAppResumeThreadsPersistedHistory(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 
 	var out1 strings.Builder
-	app1 := newPersistedApp(t, store, agent.NewStubProvider(agent.StubTurn{Text: "remembered"}), &out1)
+	app1 := newPersistedApp(t, st, agent.NewStubProvider(agent.StubTurn{Text: "remembered"}), &out1)
 	if err := app1.RunTurn(ctx, "fact"); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func TestAppResumeThreadsPersistedHistory(t *testing.T) {
 
 	stub2 := agent.NewStubProvider(agent.StubTurn{Text: "recalled"})
 	var out2 strings.Builder
-	app2 := newPersistedApp(t, store, stub2, &out2)
+	app2 := newPersistedApp(t, st, stub2, &out2)
 	if err := app2.Resume(ctx, runID); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,7 @@ func TestAppResumeThreadsPersistedHistory(t *testing.T) {
 		t.Fatalf("resumed model request did not thread persisted history: %+v", msgs)
 	}
 
-	resp, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: runID})
+	resp, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: runID})
 	if len(resp.Run.Messages) != 4 {
 		t.Fatalf("resumed turn did not append to the run: %d messages, want 4", len(resp.Run.Messages))
 	}
@@ -108,10 +109,10 @@ func TestAppResumeThreadsPersistedHistory(t *testing.T) {
 
 func TestAppResumeUnknownRunLeavesSessionIntact(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider(agent.StubTurn{Text: "answer"})
 	var out strings.Builder
-	app := newPersistedApp(t, store, stub, &out)
+	app := newPersistedApp(t, st, stub, &out)
 	if err := app.RunTurn(ctx, "one"); err != nil {
 		t.Fatal(err)
 	}
@@ -130,13 +131,13 @@ func TestAppResumeUnknownRunLeavesSessionIntact(t *testing.T) {
 
 func TestAppForkDiverges(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider(
 		agent.StubTurn{Text: "shared"},
 		agent.StubTurn{Text: "fork only"},
 	)
 	var out strings.Builder
-	app := newPersistedApp(t, store, stub, &out)
+	app := newPersistedApp(t, st, stub, &out)
 	if err := app.RunTurn(ctx, "base"); err != nil {
 		t.Fatal(err)
 	}
@@ -153,8 +154,8 @@ func TestAppForkDiverges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	orig, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: original})
-	fork, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: forkID})
+	orig, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: original})
+	fork, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: forkID})
 	if len(orig.Run.Messages) != 2 {
 		t.Fatalf("original run polluted by fork turn: %+v", orig.Run.Messages)
 	}
@@ -167,10 +168,10 @@ func TestAppForkDiverges(t *testing.T) {
 }
 
 func TestAppForkWithoutRunErrors(t *testing.T) {
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider()
 	var out strings.Builder
-	app := newPersistedApp(t, store, stub, &out)
+	app := newPersistedApp(t, st, stub, &out)
 	if _, err := app.Fork(context.Background(), "", 0); err == nil {
 		t.Fatal("Fork with no active run succeeded, want error")
 	}
@@ -178,10 +179,10 @@ func TestAppForkWithoutRunErrors(t *testing.T) {
 
 func TestAppAttachRunCreateOrResume(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 
 	var out1 strings.Builder
-	app1 := newPersistedApp(t, store, agent.NewStubProvider(agent.StubTurn{Text: "day one"}), &out1)
+	app1 := newPersistedApp(t, st, agent.NewStubProvider(agent.StubTurn{Text: "day one"}), &out1)
 	if err := app1.AttachRun(ctx, "daily"); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +196,7 @@ func TestAppAttachRunCreateOrResume(t *testing.T) {
 
 	stub2 := agent.NewStubProvider(agent.StubTurn{Text: "day two"})
 	var out2 strings.Builder
-	app2 := newPersistedApp(t, store, stub2, &out2)
+	app2 := newPersistedApp(t, st, stub2, &out2)
 	if err := app2.AttachRun(ctx, "daily"); err != nil {
 		t.Fatal(err)
 	}
@@ -210,13 +211,13 @@ func TestAppAttachRunCreateOrResume(t *testing.T) {
 
 func TestAppFailedTurnPersistsNothing(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider(
 		agent.StubTurn{Text: "ok"},
 		agent.StubTurn{Err: errors.New("model down")},
 	)
 	var out strings.Builder
-	app := newPersistedApp(t, store, stub, &out)
+	app := newPersistedApp(t, st, stub, &out)
 	if err := app.RunTurn(ctx, "one"); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +225,7 @@ func TestAppFailedTurnPersistsNothing(t *testing.T) {
 		t.Fatal("second turn succeeded, want provider error")
 	}
 
-	resp, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: app.RunID()})
+	resp, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: app.RunID()})
 	if len(resp.Run.Messages) != 2 {
 		t.Fatalf("failed turn leaked into the run: %+v", resp.Run.Messages)
 	}
@@ -237,7 +238,7 @@ func TestAppFailedTurnPersistsNothing(t *testing.T) {
 // (TestAppFailedTurnPersistsNothing).
 func TestAppStepLimitedTurnPersists(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider(stepLoopTurns(2)...)
 	ts := startTestServer(t)
 	cfg := testConfig(ts.URL)
@@ -245,7 +246,7 @@ func TestAppStepLimitedTurnPersists(t *testing.T) {
 	cfg.StepBudgetWithin = -1 // these count request messages; the step note is tested on its own
 
 	var out strings.Builder
-	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(stub), WithRunStore(store))
+	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(stub), WithRunStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +259,7 @@ func TestAppStepLimitedTurnPersists(t *testing.T) {
 	if runID == "" {
 		t.Fatal("no run after a step-capped turn")
 	}
-	resp, err := store.LoadRun(ctx, agent.LoadRunRequest{RunID: runID})
+	resp, err := st.LoadRun(ctx, agent.LoadRunRequest{RunID: runID})
 	if err != nil || !resp.Found {
 		t.Fatalf("LoadRun = (%+v, %v)", resp, err)
 	}
@@ -273,7 +274,7 @@ func TestAppStepLimitedTurnPersists(t *testing.T) {
 	// A resumed session threads them back to the model.
 	stub2 := agent.NewStubProvider(agent.StubTurn{Text: "resumed"})
 	var out2 strings.Builder
-	app2, err := NewApp(cfg, &out2, strings.NewReader(""), WithProvider(stub2), WithRunStore(store))
+	app2, err := NewApp(cfg, &out2, strings.NewReader(""), WithProvider(stub2), WithRunStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,14 +317,14 @@ func TestAppWithoutStoreSessionMethodsError(t *testing.T) {
 
 func TestPersistingEmitFlush(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
-	created, err := store.CreateRun(ctx, agent.CreateRunRequest{})
+	st := store.NewInMemoryRunStore()
+	created, err := st.CreateRun(ctx, agent.CreateRunRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	var forwarded []agent.Event
-	pe := newPersistingEmit(store, created.RunID, func(e agent.Event) { forwarded = append(forwarded, e) })
+	pe := newPersistingEmit(st, created.RunID, func(e agent.Event) { forwarded = append(forwarded, e) })
 	pe.Emit(agent.Event{Kind: agent.EventTurnBegin})
 	pe.Emit(agent.Event{Kind: agent.EventTextDelta, Step: 1, Text: "hi"})
 	if len(forwarded) != 2 {
@@ -333,19 +334,19 @@ func TestPersistingEmitFlush(t *testing.T) {
 	if err := pe.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	resp, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
+	resp, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
 	if len(resp.Run.Events) != 2 {
 		t.Fatalf("flushed %d events, want 2", len(resp.Run.Events))
 	}
 	if err := pe.Flush(ctx); err != nil {
 		t.Fatalf("empty re-Flush: %v", err)
 	}
-	resp, _ = store.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
+	resp, _ = st.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
 	if len(resp.Run.Events) != 2 {
 		t.Fatalf("re-Flush duplicated events: %d", len(resp.Run.Events))
 	}
 
-	missing := newPersistingEmit(store, "gone", nil)
+	missing := newPersistingEmit(st, "gone", nil)
 	missing.Emit(agent.Event{Kind: agent.EventTurnBegin})
 	if err := missing.Flush(ctx); err == nil {
 		t.Fatal("Flush against a missing run succeeded, want error")
@@ -354,14 +355,14 @@ func TestPersistingEmitFlush(t *testing.T) {
 
 func TestAppForkAtRewindsHistory(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider(
 		agent.StubTurn{Text: "first answer"},
 		agent.StubTurn{Text: "second answer"},
 		agent.StubTurn{Text: "divergent answer"},
 	)
 	var out strings.Builder
-	app := newPersistedApp(t, store, stub, &out)
+	app := newPersistedApp(t, st, stub, &out)
 	if err := app.RunTurn(ctx, "one"); err != nil {
 		t.Fatal(err)
 	}
@@ -386,11 +387,11 @@ func TestAppForkAtRewindsHistory(t *testing.T) {
 		t.Fatalf("post-rewind model request = %+v, want first turn + diverge", req)
 	}
 
-	orig, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: original})
+	orig, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: original})
 	if len(orig.Run.Messages) != 4 {
 		t.Fatalf("original run mutated by fork-at: %d messages, want 4", len(orig.Run.Messages))
 	}
-	fork, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: forkID})
+	fork, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: forkID})
 	if len(fork.Run.Messages) != 4 || fork.Run.Messages[2].Text != "diverge" {
 		t.Fatalf("fork run = %+v, want 2 copied + 2 divergent", fork.Run.Messages)
 	}
@@ -401,14 +402,14 @@ func TestAppForkAtRewindsHistory(t *testing.T) {
 
 func TestPersistingEmitRedactsTurnEndMessages(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
-	created, err := store.CreateRun(ctx, agent.CreateRunRequest{})
+	st := store.NewInMemoryRunStore()
+	created, err := st.CreateRun(ctx, agent.CreateRunRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	var seen []agent.Event
-	pe := newPersistingEmit(store, created.RunID, func(e agent.Event) { seen = append(seen, e) })
+	pe := newPersistingEmit(st, created.RunID, func(e agent.Event) { seen = append(seen, e) })
 
 	result := &agent.TurnResult{
 		Text:         "done",
@@ -436,7 +437,7 @@ func TestPersistingEmitRedactsTurnEndMessages(t *testing.T) {
 	}
 
 	// persisted turn-end event dropped Messages but kept the rest
-	run, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
+	run, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
 	var end *agent.Event
 	for i := range run.Run.Events {
 		if run.Run.Events[i].Kind == agent.EventTurnEnd {
@@ -460,22 +461,22 @@ func TestPersistingEmitRedactsTurnEndMessages(t *testing.T) {
 // (TestAppFailedTurnPersistsNothing), since the history rolls back.
 func TestAppFailedTurnPersistsItsEvents(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	stub := agent.NewStubProvider(
 		agent.StubTurn{Text: "ok"},
 		agent.StubTurn{Err: errors.New("model down")},
 	)
 	var out strings.Builder
-	app := newPersistedApp(t, store, stub, &out)
+	app := newPersistedApp(t, st, stub, &out)
 	if err := app.RunTurn(ctx, "one"); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: app.RunID()})
+	before, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: app.RunID()})
 	if err := app.RunTurn(ctx, "two"); err == nil {
 		t.Fatal("second turn succeeded, want provider error")
 	}
 
-	after, _ := store.LoadRun(ctx, agent.LoadRunRequest{RunID: app.RunID()})
+	after, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: app.RunID()})
 	added := after.Run.Events[len(before.Run.Events):]
 	var kinds []agent.EventKind
 	for _, e := range added {

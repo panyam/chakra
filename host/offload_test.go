@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -36,10 +37,10 @@ func TestAppOffloadsLargeToolResult(t *testing.T) {
 		}}},
 		agent.StubTurn{Text: "done"},
 	)
-	store := agent.NewInMemoryToolResultStore()
+	st := store.NewInMemoryToolResultStore()
 	var out strings.Builder
 	app, err := NewApp(offloadConfig(ts.URL), &out, strings.NewReader(""),
-		WithProvider(stub), WithToolResultStore(store))
+		WithProvider(stub), WithToolResultStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func TestAppOffloadsLargeToolResult(t *testing.T) {
 	// the blob is retrievable and complete
 	ref := fed[strings.Index(fed, "res:"):]
 	ref = ref[:strings.IndexFunc(ref, func(r rune) bool { return r == ']' || r == '\n' || r == ' ' })]
-	resp, err := store.GetToolResult(context.Background(), agent.GetToolResultRequest{Ref: ref})
+	resp, err := st.GetToolResult(context.Background(), agent.GetToolResultRequest{Ref: ref})
 	if err != nil || !resp.Found {
 		t.Fatalf("offloaded blob %q not in store: %v", ref, err)
 	}

@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/store"
 )
 
 func TestCommandRegistry_RegisterLookupMatch(t *testing.T) {
@@ -43,7 +44,7 @@ func newCmdApp(t *testing.T) (*App, *strings.Builder) {
 	cfg.Connections = twoConn()
 	var out strings.Builder
 	app, err := NewApp(cfg, &out, strings.NewReader(""),
-		WithProviderBuilder(stubBuilder(t)), WithRunStore(agent.NewInMemoryRunStore()))
+		WithProviderBuilder(stubBuilder(t)), WithRunStore(store.NewInMemoryRunStore()))
 	if err != nil {
 		t.Fatal(err)
 	}
