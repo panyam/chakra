@@ -153,7 +153,7 @@ pkg github.com/panyam/chakra/host, type CmdKind string
 pkg github.com/panyam/chakra/host, type CmdResult struct
 pkg github.com/panyam/chakra/host, type CmdResult struct, ActiveProvider string
 pkg github.com/panyam/chakra/host, type CmdResult struct, Approval *agent.TieredApproval
-pkg github.com/panyam/chakra/host, type CmdResult struct, Failover *agent.FailoverProvider
+pkg github.com/panyam/chakra/host, type CmdResult struct, Failover *provider.Failover
 pkg github.com/panyam/chakra/host, type CmdResult struct, Kind CmdKind
 pkg github.com/panyam/chakra/host, type CmdResult struct, Message string
 pkg github.com/panyam/chakra/host, type CmdResult struct, Messages []agent.Message
