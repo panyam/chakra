@@ -45,7 +45,7 @@ Each of these is its own Go module, so only the modules that need a heavy depend
 
 | Module | What it is |
 |---|---|
-| `.` | Provider, Runner, ToolSource, memory, compaction, sub-agents. Two direct requires, by constraint. |
+| `.` | The Runner and its seams, plus the packages below. Two direct requires, by constraint. |
 | `host/` | Surface-agnostic host application core: config, connections, slash commands, approval. |
 | `surfaces/chat/` | Terminal CLI (`agentchat`). The reference in-process surface. |
 | `surfaces/web/` | Connect bridge plus DockView frontend (`agentweb`). |
@@ -55,6 +55,20 @@ Each of these is its own Go module, so only the modules that need a heavy depend
 | `ext/exec/` | Allowlisted project commands, sandboxed. darwin backend; elsewhere it refuses. |
 | `ext/checkpoint/` | Reversal seam (restore versus compensate) plus file checkpoints. |
 | `ext/lsp/` | Language servers in the loop: diagnostics on two paths, symbol-addressed navigation. |
+| `ext/agentsmd/` | Loads a repository's instruction files, such as `AGENTS.md`, into the agent's context. |
+| `ext/git/` | Git tools for a coding agent: read-only by default, opt-in tools that change the repo. |
+| `provider/anthropic/` | A provider over Anthropic's official SDK, with prompt caching. |
+
+The root module holds these packages. None of them adds a dependency.
+
+| Package | What it holds |
+|---|---|
+| [`chakra`](https://pkg.go.dev/github.com/panyam/chakra) (package `agent`) | The Runner, the `Provider`, `ToolSource` and store seams, hooks, events, compaction and sub-agents. |
+| [`provider`](provider/README.md) | Model providers: OpenAI-compatible, Ollama, llama.cpp, Responses, Anthropic, failover. |
+| [`store`](store/README.md) | In-process run, tool-result and memory stores. |
+| [`memory`](memory/README.md) | Remember, recall and forget tools, and context retrieval before each turn. |
+| [`think`](think/README.md) | Consensus, cascade and search over several turns. |
+| [`chakratest`](chakratest/README.md) | A scripted provider and embedder for tests and first runs. |
 
 ## Quick start
 

@@ -1,0 +1,80 @@
+# provider
+
+`provider` holds chakra's model providers. Each one implements `agent.Provider`, so the Runner
+works the same over any of them. None of them uses a vendor SDK. They speak HTTP and parse the
+stream themselves.
+
+| Constructor | Talks to |
+|---|---|
+| `NewOpenAI` | any OpenAI-compatible `/chat/completions` endpoint: OpenAI, LM Studio, vLLM, and others |
+| `NewOllama`, `NewLlamaCpp` | presets of `NewOpenAI` for those servers, with their default URLs and a `MaxTokens` cap |
+| `NewResponses` | OpenAI's Responses API, which keeps reasoning across tool steps on the server |
+| `NewAnthropic` | Anthropic's Messages API |
+| `NewFailover` | a primary and a backup provider behind one `agent.Provider` |
+| `NewThinking` | wraps a provider whose model writes its reasoning between tags such as `<think>`, and reports that text as reasoning |
+| `NewOpenAIEmbedder` | an OpenAI-compatible `/embeddings` endpoint, for semantic memory |
+
+Every provider retries a 429 or a 5xx before the error reaches the turn. It waits as long as the
+endpoint asks, or backs off when the endpoint does not say. `NewFailover` moves to the backup when
+the primary fails before sending anything, and tries the primary again after a cooldown.
+
+Set `MaxTokens` on every connection. `NewAnthropic` falls back to 4096 without it. A local server
+with no cap runs until its context is full. A reply cut off at the cap looks finished, so the turn
+carries on with a half-written file or patch.
+
+`ToolNames` is for a provider built outside this module. It maps MCP tool names, which can hold
+characters the model APIs refuse, to safe names and back.
+
+Prompt caching and Anthropic's extended thinking are not in these providers, because the loop
+cannot see them. [`provider/anthropic`](anthropic) is a separate module over Anthropic's official
+SDK, and it caches every request. It keeps the SDK out of the root module's dependencies.
+
+For tests and a first run, use `chakratest.NewStubProvider`, which plays scripted replies.
+
+## Example
+
+A hosted model as the primary, and a local Ollama model as the backup.
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
+)
+
+func main() {
+	hosted, err := provider.NewAnthropic(provider.AnthropicConfig{
+		APIKey:    os.Getenv("ANTHROPIC_API_KEY"),
+		Model:     "claude-sonnet-5-5",
+		MaxTokens: 16000,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	local, err := provider.NewOllama(provider.OllamaConfig{Model: "qwen3:14b", MaxTokens: 8192})
+	if err != nil {
+		log.Fatal(err)
+	}
+	model, err := provider.NewFailover(provider.FailoverConfig{Primary: hosted, Backup: local})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	runner, err := agent.NewRunner(agent.RunnerConfig{Provider: model})
+	if err != nil {
+		log.Fatal(err)
+	}
+	result, err := runner.Run(context.Background(),
+		[]agent.Message{{Role: agent.RoleUser, Text: "Name three prime numbers."}}, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(result.Text)
+}
+```

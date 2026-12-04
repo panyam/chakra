@@ -1,0 +1,82 @@
+# store
+
+`store` holds the in-process implementations of chakra's storage seams. None of them needs a
+driver or a server, so they suit tests, a single process, and a first build of an agent.
+
+| Type | Seam | Keeps |
+|---|---|---|
+| `InMemoryRunStore` | `agent.RunStore` | each session's messages and events, for resume and fork |
+| `InMemoryToolResultStore` | `agent.ToolResultStore` | large tool results that `OffloadingSource` moved out of the context |
+| `FileToolResultStore` | `agent.ToolResultStore` | the same, on disk under one directory, so they survive a restart |
+| `InMemoryMemoryStore` | `agent.MemoryStore` | the model's working-memory notes, matched by substring |
+| `InMemorySemanticStore` | `agent.MemoryStore` | the same notes, ranked by embedding similarity |
+
+The Runner never touches a store. It is stateless over history, so the caller decides what to
+keep. A surface appends each turn's messages to a `RunStore`, and resume is a `LoadRun` followed
+by `Run` over the loaded messages.
+
+When the data has to outlive the process or be shared between processes, use a satellite module.
+[`store/redis`](redis) and [`store/gorm`](gorm) implement the same seams over Redis and SQL. They
+live in their own modules, so their drivers stay out of the root module's dependencies.
+
+## Example
+
+Save a turn to a run, then load the run back as the history for the next turn.
+
+```go run
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+	"github.com/panyam/chakra/store"
+)
+
+func main() {
+	ctx := context.Background()
+	runs := store.NewInMemoryRunStore()
+
+	created, err := runs.CreateRun(ctx, agent.CreateRunRequest{RunID: "session-1"})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	runner, err := agent.NewRunner(agent.RunnerConfig{
+		Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "Hi! What's next?"}),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	user := agent.Message{Role: agent.RoleUser, Text: "Hello."}
+	result, err := runner.Run(ctx, []agent.Message{user}, nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// Keep exactly what the turn added: the user message, then the turn's messages.
+	_, err = runs.AppendMessages(ctx, agent.AppendMessagesRequest{
+		RunID:    created.RunID,
+		Messages: append([]agent.Message{user}, result.Messages...),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	loaded, err := runs.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, m := range loaded.Run.Messages {
+		fmt.Println(m.Role, m.Text)
+	}
+	// user Hello.
+	// assistant Hi! What's next?
+}
+```
+
+`ForkRun` copies a run up to a point under a new ID, so a session can branch and the original
+stays as it was.
