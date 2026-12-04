@@ -55,7 +55,7 @@ const (
 	// HostServerStateChanged reports an MCP server's connection state changing
 	// (ServerID, ServerState, and Err on failed/needs-login). Surfaces use it
 	// to degrade gracefully while servers connect asynchronously (see
-	// docs/AGENT_SERVER_STATE.md).
+	// docs/SERVER_STATE.md).
 	HostServerStateChanged HostEventKind = "server-state-changed"
 	// HostHandoff reports a Team transferring control from one agent to another
 	// (From, To). Only Config.Team emits it. The active agent changes, so a

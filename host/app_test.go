@@ -41,7 +41,7 @@ func testConfig(url string) *Config {
 
 // TestAppBootsWithDownOptionalServer is the graceful-degrade acceptance. A down
 // optional server must not fail boot. The reachable server is ready, the down
-// one is not, and /servers lists both (docs/AGENT_SERVER_STATE.md).
+// one is not, and /servers lists both (docs/SERVER_STATE.md).
 func TestAppBootsWithDownOptionalServer(t *testing.T) {
 	ts := startTestServer(t)
 	cfg := testConfig(ts.URL)

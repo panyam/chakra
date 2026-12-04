@@ -75,3 +75,6 @@ examples/agents/.chat-*.json
 
 # Calibration logs and journals from make calibrate JOURNAL=.cal/...
 .cal/
+
+# make docsite-build writes the site here.
+docs/site/dist/

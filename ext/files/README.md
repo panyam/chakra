@@ -23,7 +23,7 @@ Neither substitutes for the other, so both are here. Suppose a file was
 reformatted after you read it. An anchor can still match uniquely in it, and in
 exactly that case applying the edit is wrong.
 
-```go
+```go sketch
 src, _ := files.NewSource(files.Config{Roots: []string{
     "/work/mcpkit",
     "/work/mcpkit-contribs",
@@ -239,7 +239,7 @@ So a link cycle cannot hang a walk either.
 
 ## Wiring it into a host
 
-```go
+```go sketch
 ext, _ := files.New(files.Config{Roots: []string{"/work/project"}})
 app, _ := host.NewApp(cfg, out, in, host.WithExtension(ext))
 ```
@@ -312,7 +312,7 @@ question.
 An edit is checkpointable through `ext/checkpoint`, but this package
 contains no reversal code and does not import that one:
 
-```go
+```go sketch
 cp, _ := checkpoint.New(checkpoint.Config{
     Root:   ".mcpkit/checkpoints",
     Writes: []checkpoint.WriteSpec{

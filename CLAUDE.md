@@ -14,8 +14,8 @@ commit messages and docs below 1330 or so refer to `panyam/mcpkit`.
 | Enforceable invariants (A1–A12) | `CONSTRAINTS.md` |
 | Why the code is shaped this way, what bit us | `NOTES.md` |
 | Terminal surface lore (TUI, notebook, overlays) | `surfaces/chat/NOTES.md` |
-| Design frames | `docs/AGENT_DESIGN.md`, `docs/AGENT_COMPOSITION.md`, `docs/AGENT_MEMORY_FLOW.md` |
-| Roadmap and phase status | `docs/AGENT_SDK_ROADMAP.md` |
+| Design frames | `docs/DESIGN.md`, `docs/COMPOSITION.md`, `docs/MEMORY_FLOW.md` |
+| Roadmap and phase status | `docs/SDK_ROADMAP.md` |
 | How to use the host / the CLI | `host/README.md`, `surfaces/chat/README.md` |
 | Where a new behavior hooks in (turn start, each model call, each tool call, turn end, events) | `docs/HOOKS.md` |
 

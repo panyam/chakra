@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Server-advertised trigger bindings are not implemented. docs/AGENT_DESIGN.md
+// Server-advertised trigger bindings are not implemented. docs/DESIGN.md
 // plans a vendor _meta key for them, io.github.panyam.mcpkit/trigger. That key
 // used to have an exported constant here, but nothing read it. A server could
 // set the key and nothing would install a binding, so the constant promised a

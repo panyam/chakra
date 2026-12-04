@@ -7,6 +7,7 @@
 <p align="center">A Go agent SDK built on MCP.</p>
 
 <p align="center">
+  <a href="https://panyam.github.io/chakra/"><img src="https://img.shields.io/badge/docs-panyam.github.io%2Fchakra-blue" alt="Docs"></a>
   <a href="https://pkg.go.dev/github.com/panyam/chakra"><img src="https://pkg.go.dev/badge/github.com/panyam/chakra.svg" alt="Go Reference"></a>
   <a href="https://goreportcard.com/report/github.com/panyam/chakra"><img src="https://goreportcard.com/badge/github.com/panyam/chakra" alt="Go Report Card"></a>
   <a href="https://github.com/panyam/chakra/actions/workflows/test.yml"><img src="https://github.com/panyam/chakra/actions/workflows/test.yml/badge.svg?branch=main" alt="CI"></a>
@@ -45,7 +46,7 @@ Each of these is its own Go module, so only the modules that need a heavy depend
 
 | Module | What it is |
 |---|---|
-| `.` | Provider, Runner, ToolSource, memory, compaction, sub-agents. Two direct requires, by constraint. |
+| `.` | The Runner and its seams, plus the packages below. Two direct requires, by constraint. |
 | `host/` | Surface-agnostic host application core: config, connections, slash commands, approval. |
 | `surfaces/chat/` | Terminal CLI (`agentchat`). The reference in-process surface. |
 | `surfaces/web/` | Connect bridge plus DockView frontend (`agentweb`). |
@@ -55,10 +56,27 @@ Each of these is its own Go module, so only the modules that need a heavy depend
 | `ext/exec/` | Allowlisted project commands, sandboxed. darwin backend; elsewhere it refuses. |
 | `ext/checkpoint/` | Reversal seam (restore versus compensate) plus file checkpoints. |
 | `ext/lsp/` | Language servers in the loop: diagnostics on two paths, symbol-addressed navigation. |
+| `ext/agentsmd/` | Loads a repository's instruction files, such as `AGENTS.md`, into the agent's context. |
+| `ext/git/` | Git tools for a coding agent: read-only by default, opt-in tools that change the repo. |
+| `provider/anthropic/` | A provider over Anthropic's official SDK, with prompt caching. |
+
+The root module holds these packages. None of them adds a dependency.
+
+| Package | What it holds |
+|---|---|
+| [`chakra`](https://pkg.go.dev/github.com/panyam/chakra) (package `agent`) | The Runner, the `Provider`, `ToolSource` and store seams, hooks, events, compaction and sub-agents. |
+| [`provider`](provider/README.md) | Model providers: OpenAI-compatible, Ollama, llama.cpp, Responses, Anthropic, failover. |
+| [`store`](store/README.md) | In-process run, tool-result and memory stores. |
+| [`memory`](memory/README.md) | Remember, recall and forget tools, and context retrieval before each turn. |
+| [`think`](think/README.md) | Consensus, cascade and search over several turns. |
+| [`chakratest`](chakratest/README.md) | A scripted provider and embedder for tests and first runs. |
 
 ## Quick start
 
-The terminal surface against a local OpenAI-compatible model and one MCP server:
+To use chakra as a library, start with [the quickstart](docs/QUICKSTART.md). It goes from an
+empty module to one agent turn, first on a scripted model and then on a real one.
+
+To try the terminal surface against a local OpenAI-compatible model and one MCP server:
 
 ```bash
 cd surfaces/chat
@@ -121,8 +139,8 @@ purpose. Here it should never be in that state.
 - `CLAUDE.md` — the traps that cause wrong edits. Read before editing.
 - `CONSTRAINTS.md` — enforceable invariants (A1 through A10), each with a verify recipe.
 - `NOTES.md` — why the code is shaped this way and what bit us.
-- `docs/` — design frames (`AGENT_DESIGN.md`, `AGENT_COMPOSITION.md`, `AGENT_MEMORY_FLOW.md`),
-  the roadmap and phase status (`AGENT_SDK_ROADMAP.md`), and the web UI epic.
+- `docs/` — design frames (`DESIGN.md`, `COMPOSITION.md`, `MEMORY_FLOW.md`),
+  the roadmap and phase status (`SDK_ROADMAP.md`), and the web UI epic.
 
 ## License
 

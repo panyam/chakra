@@ -29,7 +29,7 @@ To chain compensations automatically, the harness would need ordering and
 partial-failure recovery. That is a saga orchestrator, and constraint A8 rules
 one out of this repo.
 
-```go
+```go sketch
 type Reversal struct {
     Restore    func(ctx context.Context) error
     Compensate *agent.ToolCall
@@ -56,7 +56,7 @@ Blobs are named by content, so the unchanged captures all share one blob and
 the file costs two blobs, not twenty. That keeps a checkpoint per turn
 affordable.
 
-```go
+```go sketch
 store, _ := checkpoint.NewStore(".mcpkit/checkpoints")
 cp, _ := store.Open("turn-42")
 cp.Add("/work/src/a.go", "/work/src/b.go")   // captures current content
@@ -140,7 +140,7 @@ the compensation for a human to approve rather than running it on its own.
 
 ## Wiring it into a host
 
-```go
+```go sketch
 cp, _ := checkpoint.New(checkpoint.Config{
     Root: ".mcpkit/checkpoints",
     Writes: []checkpoint.WriteSpec{{
@@ -163,7 +163,7 @@ it. So a tool becomes checkpointable without either package importing the
 other. `ext/files` is the worked example. It exports a plain
 `func(map[string]any) []string`, and this package keeps its own struct.
 
-```go
+```go sketch
 checkpoint.WriteSpec{Tool: "edit_file", Paths: files.EditPaths}
 ```
 
@@ -249,7 +249,7 @@ the harness.
 Build the proposer's Runner with `ProposalSchema()`, its own provider, and no
 memory:
 
-```go
+```go sketch
 r, _ := agent.NewRunner(agent.RunnerConfig{
     Provider:       provider,
     Tools:          tools,

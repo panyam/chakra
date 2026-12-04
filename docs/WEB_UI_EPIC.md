@@ -1,6 +1,6 @@
 # Epic — Web UI surface for the agent host (issue 1193)
 
-Status: proposed. Owner: agents workstream. In `AGENT_SDK_ROADMAP.md` terms this is a
+Status: proposed. Owner: agents workstream. In `SDK_ROADMAP.md` terms this is a
 surface/observability epic, not an SDK-parity phase. It runs beside Phases 4–7, not inside them.
 
 ## Motivation

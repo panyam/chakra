@@ -133,7 +133,7 @@ reactive path. A `Group` health-poll option would feed the same status + retry, 
 `client.Group` holds N clients and connects them concurrently. It exposes per-connection
 state and a change stream, and runs backoff reconnect. Here is a sketch.
 
-```go
+```go sketch
 type ConnState int // Connecting, Ready, Failed, NeedsLogin, Disabled
 
 type Group struct { ... }
@@ -152,7 +152,7 @@ the background while the agent is already usable.
 
 ## Dynamic system prompt (`RunnerConfig.InstructionsFunc`)
 
-```go
+```go sketch
 // InstructionsFunc, when set, is called at the top of each turn to compute the
 // system prompt for that turn (overriding the static Instructions). It lets the
 // system prompt track dynamic state — currently-Ready eager-skill servers, the

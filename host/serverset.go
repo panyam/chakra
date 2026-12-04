@@ -22,7 +22,7 @@ import (
 type serverSet struct {
 	// group owns the connection lifecycle, which covers async connect,
 	// per-server state, and backoff reconnect. Its observer registers a
-	// server's tools when it becomes ready. See docs/AGENT_SERVER_STATE.md.
+	// server's tools when it becomes ready. See docs/SERVER_STATE.md.
 	group   *client.Group
 	clients []*client.Client
 

@@ -1,6 +1,7 @@
-# Publishes the Terminal-Bench matrix to GitHub Pages, at /benchmarks/, on
-# each push to main that changes the results or the script that renders them.
-# The site root is docs/site, which the docs site (#36) can grow into.
+# Publishes the docs site (#473) to GitHub Pages at the root, and the
+# Terminal-Bench matrix at /benchmarks/, on each push to main that changes
+# either. The docs generator renders the repo's markdown verbatim, so any
+# markdown file can change a page.
 name: pages
 
 on:
@@ -10,6 +11,7 @@ on:
       - benchmarks/results/**
       - scripts/tbench_matrix.py
       - scripts/tbench_report.py
+      - '**/*.md'
       - docs/site/**
       - .github/workflows/pages.yml
   workflow_dispatch:
@@ -32,6 +34,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: docs/site/go.mod
+          cache-dependency-path: docs/site/go.sum
       # The matrix's rows are the dataset's tasks. Only each task.toml is
       # needed, so the clone skips the task files.
       - name: Terminal-Bench 2 task list
@@ -41,8 +47,8 @@ jobs:
           git -C tb2 checkout -q
       - name: Render
         run: |
-          mkdir -p _site
-          cp -R docs/site/. _site/
+          make docsite-build
+          cp -R docs/site/dist/docs _site
           python3 scripts/tbench_matrix.py render tb2 --out _site/benchmarks > /dev/null
           rm _site/benchmarks/matrix.md
       - uses: actions/upload-pages-artifact@v5
@@ -54,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}benchmarks/
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
         uses: actions/deploy-pages@v5

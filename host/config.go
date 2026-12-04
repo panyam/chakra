@@ -681,7 +681,7 @@ type ServerConfig struct {
 	// still connecting. Use it when the agent is useless without the server.
 	// Non-required servers (the default) connect in the background and never
 	// block boot. The agent is usable immediately, and their tools wire in as
-	// they become ready. See docs/AGENT_SERVER_STATE.md.
+	// they become ready. See docs/SERVER_STATE.md.
 	Required bool `json:"required,omitempty"`
 
 	// Skills controls SEP-2640 skill loading for this server. Nil or true

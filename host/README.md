@@ -71,7 +71,7 @@ review it and is answering a question they cannot evaluate.
 
 An extension supplies its own rendering for the tools it owns:
 
-```go
+```go sketch
 func (e *Extension) ApprovalRenderers() []host.ApprovalRenderer {
     return []host.ApprovalRenderer{func(ctx context.Context, info agent.ToolCallInfo) (string, bool) {
         if info.Call.Name != "edit_file" {
@@ -148,7 +148,7 @@ covers servers that still use it.
 An extension can rewrite what the user typed before the turn is built. For
 example, a transform could expand `@main.go` to the file's contents:
 
-```go
+```go sketch
 func (e *Extension) InputTransforms() []host.InputTransform {
     return []host.InputTransform{func(ctx context.Context, input string) (string, error) {
         return expandFileRefs(ctx, input) // an error aborts the turn

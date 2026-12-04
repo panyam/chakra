@@ -18,7 +18,7 @@ import (
 // around it, or tell the user.
 //
 // Tools() is delegated unchanged. The defs remain listed even while the
-// server is down (keep-the-defs, docs/AGENT_SERVER_STATE.md), so the tool set
+// server is down (keep-the-defs, docs/SERVER_STATE.md), so the tool set
 // does not shrink mid-turn and surprise the model. This wrapper reacts to
 // failures. A proactive health poll could mark a server down before a call
 // reaches it, and it can be added later without changing this.

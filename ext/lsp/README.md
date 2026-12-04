@@ -7,7 +7,7 @@ compiler thinks rather than against what it remembers writing.
 knows what a symbol is. An agent renaming a method greps for the name, gets the
 string matches, and cannot tell a call site from a comment that mentions it.
 
-```go
+```go sketch
 ext, _ := lsp.New(lsp.Config{
     Roots: []string{"/work/mcpkit", "/work/mcpkit-contribs"},
     Servers: []lsp.ServerSpec{
@@ -270,7 +270,7 @@ files, then this extension. The order matters in both directions. Checkpoint
 must see a file *before* it is written, and this extension must see it
 *after*.
 
-```go
+```go sketch
 exts, _ := surfaces.WorkspaceExtensions(surfaces.WorkspaceConfig{
     Root:            "/work/project",
     LanguageServers: []lsp.ServerSpec{{Command: []string{"gopls"}, Extensions: []string{".go"}, LanguageID: "go"}},
