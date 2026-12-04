@@ -46,8 +46,8 @@ them, and CI needs no model.
 | no memory | none | the question and its date. A `windowed` provider refuses any request over 16,000 tokens, as a model with that window would |
 | + transcript | each model call | a step stage puts the earlier conversations first, newest first, until the window is full. The older ones are left out |
 | + summaries | each model call | each conversation that doesn't fit goes in as a summary. A model call through a meter writes it, once per question |
-| + memory store | tools | an `InMemoryMemoryStore` holds every message the user sent, one item each, keyed by its date. `MemorySource` gives the model `recall`, `remember` and `forget`. `WithRecallLimit(20)` caps one recall at 20 messages, so an empty query can't fill the window |
-| + recall at turn start | turn start | a `RunnerConfig.TurnStart` hook runs once per turn. An `InMemorySemanticStore` finds the user's five messages most like the question, `MemorySource.RecallRelevant` renders them, and they go in front of every model call of the turn (#420) |
+| + memory store | tools | an `store.InMemoryMemoryStore` holds every message the user sent, one item each, keyed by its date. `memory.Source` gives the model `recall`, `remember` and `forget`. `WithRecallLimit(20)` caps one recall at 20 messages, so an empty query can't fill the window |
+| + recall at turn start | turn start | a `RunnerConfig.TurnStart` hook runs once per turn. An `store.InMemorySemanticStore` finds the user's five messages most like the question, `memory.Source.RecallRelevant` renders them, and they go in front of every model call of the turn (#420) |
 | + newest wins | turn start | `RecallOptions.ByDate` lists the recalled messages oldest first, and the prompt says a newer message replaces an older one |
 
 The summaries cost a model call for each conversation that doesn't fit.

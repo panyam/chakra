@@ -144,9 +144,9 @@ fact.
 implement the same `ListMemories(Query, Limit=k)` signature. There is deliberately no separate public
 `VectorStore` seam; #1021 revisits that only if doc-RAG needs one.
 
-Implementations: `InMemoryMemoryStore` (substring, Score 1), `InMemorySemanticStore` (Embedder
+Implementations: `store.InMemoryMemoryStore` (substring, Score 1), `store.InMemorySemanticStore` (Embedder
 plus brute-force cosine), `redisstore.MemoryStore` (durable substring), and
-`gormstore.SemanticMemoryStore` (durable pgvector ANN). `InMemorySemanticStore` used to be
+`gormstore.SemanticMemoryStore` (durable pgvector ANN). `store.InMemorySemanticStore` used to be
 `SemanticMemoryStore`. We renamed it because "semantic" is a property of a MemoryStore impl,
 not a separate interface.
 
@@ -161,7 +161,7 @@ namespace as one Redis hash (`<prefix>:<namespace>` → key→JSON,
 `DefaultMemoryKeyPrefix = "mcpkit.agent.memory"`). It preserves CreatedAt on update so order is
 stable, and an optional per-namespace TTL (`WithMemoryTTL`) cleans up abandoned sessions.
 
-`MemorySource` threads it via `WithMemoryNamespaceFunc(func() string)`; nil means shared.
+`memory.Source` threads it via `WithMemoryNamespaceFunc(func() string)`; nil means shared.
 
 **The deadlock trap.** `MemoryConfig.SessionScoped` makes `registerMemory` pass
 `WithMemoryNamespaceFunc(a.currentRunID)`. The memory tools and summary/recall injection both
@@ -193,9 +193,9 @@ Embedder** or pgvector rejects the write.
 The name goes into raw DDL/DML, and identifiers cannot be bound. `%q` is Go escaping, not Postgres
 identifier quoting, so validation is the right tool rather than quoting.
 
-### MemorySource and injection
+### memory.Source and injection
 
-`MemorySource` is a leaf ToolSource like `FuncSource`: `remember` / `recall` / `forget` tools,
+`memory.Source` is a leaf ToolSource like `FuncSource`: `remember` / `recall` / `forget` tools,
 plus `Summary(SummaryOptions)` (ambient, recency-budgeted) and
 `RecallRelevant(query, RecallOptions{TopK, MinScore})` (relevant to this turn). Tool names are
 exported constants and deliberately fixed.
@@ -239,7 +239,7 @@ model before moving it, or any tuned summarizer, onto the compactor.
 `agent/embedder.go` is a sibling seam to Provider: `Embed([]string) ([]Embedding, error)`.
 **`Embedding` is a defined type `[]float32` with a `Cosine` method**. A future SIMD/normalize
 kernel can go there (#1018). `OpenAIEmbedder` is no-SDK net/http against `/embeddings`;
-`StubEmbedder` is deterministic bag-of-words hashing so the semantic path is CI-testable.
+`chakratest.StubEmbedder` is deterministic bag-of-words hashing so the semantic path is CI-testable.
 
 ### Sub-agents have no working memory (A7, #1151, PR 1153)
 
@@ -279,7 +279,7 @@ an error is worse than its size. A per-tool threshold of `0` pins a tool inline.
 is deliberately not in the interface.** Imagine the model still holds a stub, and the backend evicts
 its ref. The model calls `read_tool_result` on it and gets "no longer available" with
 `IsError:false`, and the turn carries on. So any backend may evict. Redis uses native TTL, and gorm
-uses a caller-driven `PruneExpired`. The dep-free `FileToolResultStore` is in `chakra` itself. It
+uses a caller-driven `PruneExpired`. The dep-free `store.FileToolResultStore` is in `chakra` itself. It
 uses only the stdlib, writes one JSON file per ref with temp-then-rename, and escapes ref→filename
 injectively. It suits a local coding agent with no server, because the blobs are files the agent can
 read directly. The gorm backend supports bring-your-own-table via `WithToolResultTableName`,
@@ -761,7 +761,7 @@ non-referential. `transfer_to` still belongs to Team and is not duplicated here.
 
 Each `Runner` / `AgentSource` / `TeamMember` has its own Provider. A heavy supervisor can
 delegate to cheap sub-agents with no special machinery. Within one conversation:
-`connectionRegistry` plus `providerSwitch` (`/provider`), `FailoverProvider` (primary/backup),
+`connectionRegistry` plus `providerSwitch` (`/provider`), `provider.Failover` (primary/backup),
 and the deferred routing policy (#991).
 
 A parent's `StepStages` never reach a sub-agent's calls, since each child Runner runs its own
@@ -915,11 +915,11 @@ chunk decode, and the `Generate` response parse, so those three remain per-provi
 
 1. **Local reasoning models** (deepseek-r1, qwq via LM Studio/Ollama) emit reasoning inline as
    `<think>…</think>` in the text stream. `ConnectionConfig.ThinkingHint{OpenTag, CloseTag}` plus
-   `agent.NewThinkingProvider` (PR 1064) wrap the provider to re-tag that text as
+   `provider.NewThinking` (PR 1064) wrap the provider to re-tag that text as
    `DeltaReasoning`. It handles a tag split across deltas. An empty openTag means the stream
    starts in reasoning, and an empty closeTag is inert.
 2. **Cloud reasoning APIs** (DeepSeek `deepseek-reasoner`, OpenRouter) return reasoning in a
-   `reasoning_content` / `reasoning` delta field. `OpenAIProvider` **already parses** that into
+   `reasoning_content` / `reasoning` delta field. `provider.OpenAI` **already parses** that into
    `DeltaReasoning`. So `{baseUrl:"https://api.deepseek.com", model:"deepseek-reasoner"}` shows
    thinking with no hint configured.
 3. **Native Anthropic** parses `thinking_delta` into `DeltaReasoning` but does not enable it on
@@ -953,7 +953,7 @@ On a reasoning model, the Chat Completions wire drops the model's reasoning betw
 because there is nowhere to put it. The Responses API offers two ways to keep it: replay the
 encrypted reasoning items yourself (`include: ["reasoning.encrypted_content"]`), or let the server
 store each response and chain the next request with `previous_response_id`. The first would mean
-carrying an opaque blob through `agent.Message`, and A2 rules that out. `ResponsesProvider` takes the
+carrying an opaque blob through `agent.Message`, and A2 rules that out. `provider.Responses` takes the
 second, so the only state is a response id, and it never leaves the provider.
 
 The provider is stateless per request, so it can't know which conversation a request continues.
@@ -978,7 +978,7 @@ These bit us, or nearly did:
 - A stored response can expire. The server answers with a 400 or 404 naming
   `previous_response_id`. The provider drops the entry and resends with full history once.
 
-It's a no-SDK provider like `OpenAIProvider`, against the rule above. The wire is small, and
+It's a no-SDK provider like `provider.OpenAI`, against the rule above. The wire is small, and
 wrapping `openai-go` would add a third direct require to the root module (A10). This provider
 needs text, function calls and reasoning summaries from Responses. If it needs much more, the SDK
 wrapper should go in a satellite module.
@@ -1099,7 +1099,7 @@ call's text (`toolErrorPrefix` and the two beside it in `runner.go`).
 
 Imagine jaala's translator about to draft a query. It wants a look at the data first, the probe
 step in panyam/jaala#514. jaala drives the Runner directly and has no host. So the host's transient
-`ContextStage`s, which already hold memory recall, can't reach it. `NewRetrievalStage` is a
+`ContextStage`s, which already hold memory recall, can't reach it. `memory.NewRetrievalStage` is a
 `ScopeTurn` step stage instead. It runs on step 1 only, and the turn scope keeps the block in front
 of every later step without writing it into the record. So the next turn retrieves for its own task
 instead of finding this one's context in history.
@@ -1497,7 +1497,7 @@ caches providers lazily, and holds `SetActive`.
 
 `Type` maps to a base-URL preset. lmstudio / openai / ollama / gemini / openrouter / litellm are
 all OpenAI-wire. **`anthropic` is the exception.** `DefaultProviderBuilder` branches on it and
-builds the native `AnthropicProvider` (x-api-key, `/v1/messages`). So a config-selected Anthropic
+builds the native `provider.Anthropic` (x-api-key, `/v1/messages`). So a config-selected Anthropic
 uses the purpose-built provider rather than a compat shim. openrouter and litellm are
 router-gateway presets, and litellm defaults to the proxy's local `:4000/v1`.
 
@@ -1689,7 +1689,7 @@ another.
 ## Eval
 
 `eval/`: multi-turn `Scenario` plus `RunScenario`, which threads history and a shared
-`MemorySource` across turns. **One Runner is reused.** It is stateless over history, and
+`memory.Source` across turns. **One Runner is reused.** It is stateless over history, and
 only the store persists.
 
 `eval/longmemeval` `SmokeScenarios()` are **hand-authored, not the LongMemEval dataset**:
@@ -1914,7 +1914,7 @@ it.
   `GOTESTFLAGS` rather than a per-module opt-in. Those three tests are in the root module, and the
   root module was the one place CI ran without `-race`. The whole tree costs about 100s under
   `-race`.
-- **Host behavioral tests race on a shared sequential StubProvider** when the main turn and a
+- **Host behavioral tests race on a shared sequential chakratest.StubProvider** when the main turn and a
   background child both pull from it. So host tests assert *wiring*. Agent-layer tests
   check the *behavior*, with isolated per-child providers. `blockingProvider{}` in
   `runner_test.go` is the "child that blocks until cancelled".

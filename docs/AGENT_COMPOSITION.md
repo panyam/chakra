@@ -161,7 +161,7 @@ primitive.
 
 Switching models *within* a single conversation uses a different seam. That
 seam includes `connectionRegistry` + `providerSwitch` (the `/provider`
-command) and `FailoverProvider` (primary/backup with cooldown). It also
+command) and `provider.Failover` (primary/backup with cooldown). It also
 includes the deferred per-turn/per-role routing policy (issue 991). Across
 agents, each `Runner` has its own provider, as described here. Within one
 agent, the provider switches through that seam.

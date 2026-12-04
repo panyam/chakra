@@ -64,10 +64,11 @@ Full text in `CONSTRAINTS.md`. People violate these five by accident:
   optimizations, such as prompt caching and extended thinking, are left out of the seam. If one is
   ever genuinely needed, wrap the vendor SDK behind the seam.
 - **A10 — dependency weight decides module boundaries.** The root `go.mod` has exactly two direct
-  requires and must keep exactly two. An implementation belongs beside its interface here when it
-  costs no third-party dependency, and in a satellite module (`store/redis`, `store/gorm`) when it
-  needs a driver or SDK. Seam interfaces live with the Runner, which consumes them. Do not create an
-  interface-only package.
+  requires and must keep exactly two. A dependency-free implementation stays in this module, in a
+  package by function (`provider`, `store`, `memory`, `think`, `chakratest`), and one that needs a
+  driver or SDK goes in a satellite module (`store/redis`, `store/gorm`). Seam interfaces live with
+  the Runner in the root package, which consumes them. Do not create an interface-only package.
+  The root's own tests can't import a sub-package, so they use `stub_test.go`, a copy of the stub.
 
 Also: **A8 rules out building a workflow engine here.** Orchestration is model-driven or
 integrated with a dedicated engine.

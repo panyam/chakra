@@ -8,7 +8,7 @@ of the control goes through host meta-tools (`subscribe_events`,
 tool.
 
 This example shows the agent module's scriptable loop. The whole flow runs
-deterministically against a scripted `StubProvider`, with no LLM and no
+deterministically against a scripted `chakratest.StubProvider`, with no LLM and no
 network. So the example is both a runnable demo and a golden-transcript test.
 
 ## Run it
@@ -32,7 +32,7 @@ just web     # agentweb browser surface against config.json (another terminal)
 ```
 
 `config.json` holds the model connection, `metaTools`, and the server. It
-cannot hold the scripted `StubProvider`, and `just agent` needs that stub to
+cannot hold the scripted `chakratest.StubProvider`, and `just agent` needs that stub to
 be deterministic. So `runScenario` loads the same `config.json`, points the
 server URL at the in-process test server, and injects the stub. The live
 surfaces use the config verbatim.

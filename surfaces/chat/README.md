@@ -617,7 +617,7 @@ covers ephemeral MRTR and task-backed pauses alike. Try `confirm_delete` or
 ## Testing
 
 The app core is fully testable offline. Every test drives real in-process
-mcpkit servers with a scripted `StubProvider` (no network, no model), and
+mcpkit servers with a scripted `chakratest.StubProvider` (no network, no model), and
 scripted stdin exercises the terminal elicitation UI. The live-model
 session above is the manual interop check; run it against lmstudio before
 releases.

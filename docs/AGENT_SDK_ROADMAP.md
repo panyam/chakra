@@ -119,19 +119,19 @@ Legend: ✅ shipped · 🟡 partial/shipped-with-follow-ups · ⏳ tracked (open
 | **Anthropic-native provider** | ✅ #930 | `anthropic_provider.go` — no-SDK, content-block↔Delta, `thinking_delta`→reasoning; structured output via `output_config.format` (#287; it forced a synthetic tool before) | Deliberately **minimal** (constraint A9). Caching/extended-thinking **dropped (not-planned, #953)** — provider-client features below the loop; wrap the official SDK if ever needed. |
 | **Structured output in the loop** | ✅ #931 | finalizing `Generate` (`runner.go` `finalizeStructured`, retry×2); `RunnerConfig.ResponseSchema` → `TurnResult.Structured` | — |
 | **Eval / scorer harness** | 🟡 #974,#932 | `eval/` — `Case`/`Scorer`/`Suite`/`Scenario`; 8 deterministic scorers; `Judge` (build-tagged); LongMemEval *smoke* scenarios | external-benchmark adapter **⏳ #1015**; real LongMemEval loader **⏳ #1014** |
-| **Persistence (RunStore) + fork/rewind** | ✅ #960,#962,#963,#986 | `runstore.go` — full interface + `InMemoryRunStore`; redis + gorm (pg/sqlite) backends; `ForkRun{AtMessage}` checkpoint fork; `ListRuns`; `Message.Timestamp` | retention/GC **⏳ #999** |
+| **Persistence (RunStore) + fork/rewind** | ✅ #960,#962,#963,#986 | `runstore.go` — full interface + `store.InMemoryRunStore`; redis + gorm (pg/sqlite) backends; `ForkRun{AtMessage}` checkpoint fork; `ListRuns`; `Message.Timestamp` | retention/GC **⏳ #999** |
 | **Per-tool-call cancellation / interrupt** | ✅ #936,#937 | `runner.go` `TurnRequest`/`Control` channel (per-`CallID`); `EventToolCancelled` | — |
-| **Working memory** | ✅ #938,#1003,#1140 | `memory.go` — `MemorySource` remember/recall/forget; `Summary`/`RecallRelevant`; `InMemoryMemoryStore`; durable + per-request `Namespace` backends (redis/gorm, #1003); session-scoping by run id (#1140) | sub-agent memory model (injection over shared store) **#1151** |
-| **Semantic recall (vector)** | ✅ #940,#1019 | `embedder.go` (`Embedder`, `OpenAIEmbedder`), `semantic_memory.go` (`InMemorySemanticStore`), gorm **pgvector** store; pre-turn recall auto-injection | standalone doc-RAG VectorStore **⏳ #1021**; reranker **⏳ #1020**; auto-distillation **⏳ #1022** |
+| **Working memory** | ✅ #938,#1003,#1140 | `memory.go` — `memory.Source` remember/recall/forget; `Summary`/`RecallRelevant`; `store.InMemoryMemoryStore`; durable + per-request `Namespace` backends (redis/gorm, #1003); session-scoping by run id (#1140) | sub-agent memory model (injection over shared store) **#1151** |
+| **Semantic recall (vector)** | ✅ #940,#1019 | `embedder.go` (`Embedder`, `OpenAIEmbedder`), `semantic_memory.go` (`store.InMemorySemanticStore`), gorm **pgvector** store; pre-turn recall auto-injection | standalone doc-RAG VectorStore **⏳ #1021**; reranker **⏳ #1020**; auto-distillation **⏳ #1022** |
 | **Compaction / summarization** | 🟡 #939,#1011 | `compaction.go` — `SummarizingCompactor`, `TokenEstimator`/`CharTokenEstimator`, `EventCompaction`; runs before every step (step chain, chakra#7) with an `ErrContextBudget` floor; budgeted summary injection | real tokenizer **⏳ #1007** |
 | **Tool-result offloading (context mgmt)** | ✅ #966,#971,#972 | `offloading_source.go` + `ToolResultStore` (mem/redis/gorm); `read_tool_result` (offset/limit/grep + two-sided context, bounded) | streaming/handle-based very-large results **⏳ #980,#979** |
 | **Sub-agents (agent-as-tool)** | ✅ #941,#942,#943,#1031,#1032,#1033,#1035,#1036,#1042 | `agent_source.go` (`AgentSource`, depth+budget caps, structured I/O), `async_agent_source.go` (`AsyncAgentSource` Task form, #1035), `fanout_source.go` (`FanOutSource`, #1033), `team.go` (`Team` handoff + host wiring + tagging, #1042), `tree_budget.go` (`TreeBudget` aggregate cap, #1032), `signal.go` + `agent_pool.go` (upward signals + runner-control pool + interruptible turn, #1036), `SubAgentEvent` nesting, declarative host personas | dynamic catalog #1038, nested config #1043, interaction mediator #1157, map-style fan-out (unfiled) |
 | **Host surface** | ✅ #984–#992 | slash-command registry, `connectionRegistry` + runtime `/provider`, `HostEvent`/`Observer` render seam, notebook renderer (#1001), interactive `/mcp` + `/sessions` overlay (#1095, `focusLayer`/`modalHost` seam + `client.Group.Reconnect`), per-server tool view (#1117) + oauth login action / authorization-code auth type (#1116, #907), dialog stack for nested-overlay back-nav (#1124), color accessibility (#1125), bubbletea TUI, playground | context-assembly pipeline **⏳ #1024,#1026**; remaining TUI-track items (dimmed-base compositing, grapheme width, `WindowSizeMsg` fan-out) **⏳ #1063** |
 | **Observability** | ✅ | SEP-414 tracing (`agent.turn/step/tool`, `agent.memory.recall`) + OTel **metrics** (#1023 — turn/step/token/tool counters + duration histograms via `RunnerConfig.MeterProvider`, `host.WithMeterProvider`, agentchat `SetupMeter`, `mcpkit-agent` Grafana dashboard) | — |
 | **Durable workflows / graphs (Phase 4)** | ❌ **dropped (not-planned, 2026-08-04)** | — | Not building an engine (constraint A8). Workflow patterns build on shipped primitives (§7); durable orchestration → integrate a dedicated engine. #928/#944/#945/#946 closed not-planned. |
-| **Provider routing / cascades** | ⏳ #991 | only `FailoverProvider` (failure+cooldown) today | per-turn/per-role routing **#991**, router presets **#1044**, confidence-gated cascade **#1057** (Phase 6), shipped as `Cascade` (chakra #21) |
+| **Provider routing / cascades** | ⏳ #991 | only `provider.Failover` (failure+cooldown) today | per-turn/per-role routing **#991**, router presets **#1044**, confidence-gated cascade **#1057** (Phase 6), shipped as `Cascade` (chakra #21) |
 | **Provider control & decoding fidelity (Phase 5)** | ⏳ #1050 (re-scoped by A9) | structured output via finalizing `Generate`; generation parameters reachable from a turn via `RunnerConfig.Generation` / `TurnRequest.Generation` (#1239 — temperature, token cap, tool choice; before it, three of the four `ProviderRequest` parameters could not be set on a Runner at all); per-request seed and guided decoding for llama.cpp and vLLM **✅ #169 / #19**, with local-server presets and provider capabilities **✅ #180** | logprob/token-confidence **#1053**, shipped as `ProviderRequest.Logprobs` on the OpenAI wire (chakra #18), **loop-visible** (routing/abstention/cascade), kept as agent-SDK work; OpenAI-wire/local, not Anthropic. Guided decoding on SGLang: no dialect yet. Anthropic caching/thinking **dropped (#953, loop-invisible)**. |
-| **Test-time compute (Phase 6)** | ⏳ #1051 | `#1033` `FanOutSource` already gives N concurrent runs, member ordering, failure isolation, and a pluggable `Aggregate` hook | sampling/vote **#1056** — re-scoped down to two aggregators over that hook (see §5a); `FailoverProvider` quality trigger **#1057**, blocked on #1053 |
+| **Test-time compute (Phase 6)** | ⏳ #1051 | `#1033` `FanOutSource` already gives N concurrent runs, member ordering, failure isolation, and a pluggable `Aggregate` hook | sampling/vote **#1056** — re-scoped down to two aggregators over that hook (see §5a); `provider.Failover` quality trigger **#1057**, blocked on #1053 |
 | **Safety & guardrails (Phase 7)** | 🟡 #1052 | approval ladder (#929) + reversibility as an axis distinct from `readOnlyHint` **✅ #1260** (`ModeReversibleAuto`); `ToolMiddleware` is the interception seam guardrails attach to; prompt-injection spotlighting **✅ #1058**, now provenance-labelled rather than a trusted bool **✅ #1262** (only `operator` exempts — trusting a relay is not trusting what it relayed); reversal seam + file checkpoints + model-proposed undo **✅ #1267** (constraint A11: only a true inverse runs unattended); provenance derived from a tool's source rather than restated in config **✅ #1268** (`operator` is a closed allowlist — an extension is never vouched for by derivation) | efficacy against a live model is unproven by unit tests — needs the AgentDojo suite **#1060**, which is also what would show whether differentiated fences beat one fence, and what would make **#1269** (provenance as an approval key) worth building; constitutional gate **#1061**; no label for in-process-but-unvouched output **#1273** |
 | **Coding surface (sandboxing, hooks, repo map, LSP)** | 🟡 **decided** — #1059 closed | Hooks shipped in `` as `ToolMiddleware` (#1248). The rest are an **extension** over the general harness, not a separate module: epic **#1252**. First child shipped: file checkpoint / rewind **✅ #1267** in `ext/checkpoint`, the first real `host.Extension`. Building it showed that the contract had no lifecycle hook, so `TurnStart` was added. Anchored edit primitive **✅ #1275** in `ext/files`: content anchors locate a hunk, a content hash detects the file changing underneath, and neither substitutes for the other. It is named `files` rather than `coding` because nothing in it is code-aware. That name splits the epic's children along a line worth keeping. **✅ #1284** completed the toolset with `write_file`, `list_files` and `search_files`, so an agent can find the files it edits. `write_file` has no create-or-overwrite mode, and `expect_hash` alone separates create from replace | LSP-in-loop **✅ #1301** shipped as `ext/lsp`. It is named after the mechanism rather than the use case, for the same reason #1275 is `files` rather than `coding`. It is the first `ContextStages` consumer and the first extension to own a subprocess, so it added `host.Extension.Close`. Building it showed that **`ContextStage` is per-turn while an edit-check-fix loop is per-step**, so diagnostics ship on two paths. #1240 records that gap and three smaller seam gaps. Repo map **✅ #1311** could not be its own module, because C4 blocks `ext/repomap` from importing `ext/lsp`. Working out why showed that the two would run two language servers over the same tree. So the map is a second contribution from `ext/lsp`, gated by `Config.RepoMap`. Command execution and its sandbox **✅ #1312** shipped as `ext/exec`. It moved ahead of the test loop because the epic shipped the dangerous half first. It also corrected the epic twice. First, sandboxing cannot live in a `ToolSource` wrapper, because most tools are in-process functions or MCP calls with no subprocess to confine. Second, the approval gate is the primary defense, not the sandbox. Only the darwin `sandbox-exec` backend ships, with Linux carved out to #1320. The remaining #1252 child is the test/build loop (#1313), now unblocked. Diff-level review (#1288) is still **blocked**. Host decomposition **#1251** runs in parallel |
 
@@ -219,8 +219,8 @@ The table maps its surface onto our status and the A6 layering line.
 | **Critic/observer model** (second model on its own context reviews each turn, injects graded steering: aside/concern/blocker; cannot approve/deny) | **agent-layer** | **not shipped → newly filed #1148.** Composable on Observer #992 + AgentSource #941 + Control #936, but not a role yet |
 | Deterministic image-frame compaction ("snapcompact" — renders discarded history to per-model-sized PNG frames to exploit image-token billing) | agent-layer (novel) | we have `SummarizingCompactor` (#939); this is an exotic provider-billing optimization, noted under compaction depth #1006/#1007, not a parity gap |
 | Subagents: agent-as-tool with **schema-validated structured results** (3-level schema precedence), per-agent model/tool/depth, peer **hub** for inter-agent messaging | agent-layer | **at rough parity behind tracked gaps** — AgentSource #941, per-Runner provider, MaxDepth/budget; structured I/O + fan-out #1033; peer messaging ≈ upward-signals #1036 |
-| Memory: pluggable SQLite backends, first-turn recall injection, periodic retain, **offline cross-session consolidation into a "mental model" loaded on turn 1**, polyphonic (vector/graph/fact/temporal) recall | agent-layer | **at rough parity behind tracked gaps** — MemorySource #938, semantic recall #940/#1019, injection #1011; consolidation = auto-distillation #1022; multi-signal recall = reranker #1020; durable backends #1003 |
-| Provider routing: per-role models, path-scoped model sets, fallback chains, round-robin credentials | agent-layer | **they ship features that are only tracked issues for us**. We have only `FailoverProvider` today; per-role/path routing is #991, presets #1044 |
+| Memory: pluggable SQLite backends, first-turn recall injection, periodic retain, **offline cross-session consolidation into a "mental model" loaded on turn 1**, polyphonic (vector/graph/fact/temporal) recall | agent-layer | **at rough parity behind tracked gaps** — memory.Source #938, semantic recall #940/#1019, injection #1011; consolidation = auto-distillation #1022; multi-signal recall = reranker #1020; durable backends #1003 |
+| Provider routing: per-role models, path-scoped model sets, fallback chains, round-robin credentials | agent-layer | **they ship features that are only tracked issues for us**. We have only `provider.Failover` today; per-role/path routing is #991, presets #1044 |
 | ACP surface (editor-drivable), RPC (NDJSON stdio), collab live-share | surface | ACP is a notable coding-surface integration we do not have; collab is out of scope |
 
 On the *loop* primitives (memory, compaction, multi-agent, structured output), we are at parity or
@@ -258,7 +258,7 @@ The structural phases are tracked as epics.
     or vLLM 0.12+ (`structured_outputs`). `ProviderRequest.Seed` / `GenerationParams.Seed` carry a
     per-draw seed, which a vote needs. `OpenAIConfig.ExtraBody` carries server extras like
     llama.cpp's `cache_prompt`. Anthropic refuses both with `ErrUnsupportedParam`. SGLang has no
-    dialect yet. `NewLlamaCppProvider` and `NewOllamaProvider` (chakra #180) preset those for local
+    dialect yet. `provider.NewLlamaCpp` and `provider.NewOllama` (chakra #180) preset those for local
     servers. Ollama's dialect sends a JSON schema as `response_format`, its only constraint. The
     host gains a `llamacpp` connection type. A caller holding any `Provider` can ask
     `CapabilitiesOf` which of those parameters it can send. Repeat penalties and DRY followed for
@@ -272,7 +272,7 @@ The structural phases are tracked as epics.
     lasting line. New fields are capability-optional, and nil keeps today's behavior
     (A2/CONSTRAINTS).
 - **Phase 6, test-time compute & routing reliability**, is epic #1051. Its children are the
-  sampling+aggregate helper #1056 and the `FailoverProvider` quality-score trigger for
+  sampling+aggregate helper #1056 and the `provider.Failover` quality-score trigger for
   confidence-gated cascades #1057. It complements upfront routing #991. #991 selects a model up
   front, and Phase 6 escalates.
   - **A design pass re-scoped #1056 down (2026-08-07)**, and the reasoning generalizes. Most of its
@@ -295,7 +295,7 @@ The structural phases are tracked as epics.
 The refinement backlog covers shipped primitives.
 - **Provider routing / cascades** has #991 (per-turn/per-role model selection over
   `connectionRegistry`) and #1044 (openrouter/litellm presets). Today only the failure-triggered
-  `FailoverProvider` exists.
+  `provider.Failover` exists.
 - **Prompt caching + extended thinking** (~~#953~~) was **dropped (not-planned, constraint A9)**.
   Both are provider-client features below the agent loop. The native provider is still minimal. Deep
   provider features would wrap the official SDK behind the `Provider` seam, and only when a concrete
@@ -323,7 +323,7 @@ The refinement backlog covers shipped primitives.
 ### 5b. Untracked (no issue yet)
 
 Nothing. This section used to list six gaps. They were logprob exposure, grammar/guided decoding,
-the sampling/vote helper, the prompt-injection guardrail, the `FailoverProvider` quality-score
+the sampling/vote helper, the prompt-injection guardrail, the `provider.Failover` quality-score
 trigger, and the coding-surface scoping call. All six are now tracked phase children (Phases 5–7 and
 #1059; see §5a). The two Phase-7 extensions are filed too, as the AgentDojo eval suite #1060 and the
 constitutional critique gate #1061. The 2026-07 coding-agent re-survey (§4a) surfaced two further
@@ -349,7 +349,7 @@ reachable via the existing OpenAI-compatible endpoint / an HTTP shim.
 | **SWE-bench Verified** | end coding-task resolution | near-zero (predictions JSONL); adopt when a coding agent exists |
 | **AgentDojo** | prompt-injection security | optional; pairs with the §5b spotlighting gap |
 
-The internal `eval` harness (StubProvider + spans, ✅ shipped) is the CI gate. The
+The internal `eval` harness (chakratest.StubProvider + spans, ✅ shipped) is the CI gate. The
 **external-benchmark adapter (#1015)** is the missing second layer, and it starts with BFCL. Only
 Genkit matches mcpkit's own `eval` scorer harness in the Go field, so the harness is itself a
 differentiator.
@@ -364,9 +364,9 @@ primitive" to "buildable today."** The updated status follows.
 
 ### Now buildable on shipped primitives
 - **Sleep-time compute / Generative-Agents reflection / A-MEM evolution** — trigger/injection async
-  control plane + `SummarizingCompactor` + `MemorySource` (all ✅). ([2504.13171](https://arxiv.org/abs/2504.13171),
+  control plane + `SummarizingCompactor` + `memory.Source` (all ✅). ([2504.13171](https://arxiv.org/abs/2504.13171),
   [2304.03442](https://arxiv.org/abs/2304.03442), [2502.12110](https://arxiv.org/abs/2502.12110))
-- **Semantic recall / MemGPT paging** — `Embedder` + `InMemorySemanticStore`/pgvector + injection (✅).
+- **Semantic recall / MemGPT paging** — `Embedder` + `store.InMemorySemanticStore`/pgvector + injection (✅).
   ([2310.08560](https://arxiv.org/abs/2310.08560))
 - **Multi-agent debate / Mixture-of-Agents / CAMEL / supervisor** — `AgentSource` + `MultiSource` +
   `Team` (✅). ([2305.14325](https://arxiv.org/abs/2305.14325), [2406.04692](https://arxiv.org/abs/2406.04692))

@@ -421,7 +421,7 @@ The next step runs the same 20 cases, so expect about $0.02705 more.
 
 ### 5. + vote
 
-Each question runs three times, through agent.Consensus, and the answer whose rows most drafts share wins.
+Each question runs three times, through think.Consensus, and the answer whose rows most drafts share wins.
 
 **Inputs:**
 

@@ -191,7 +191,7 @@ arithmetic can't.
 
 ## Search against the vote
 
-The last three steps run `agent.Search` (#388, #392). The model writes the
+The last three steps run `think.Search` (#388, #392). The model writes the
 solution one line at a time, proposing three next lines from each partial
 solution. Code checks every equation in a line with calc's evaluator and
 throws out a line whose arithmetic is wrong. Lines that computed the same
@@ -367,7 +367,7 @@ lead fails on its own and still judges well.
 
 `LADDER=cascade` asks whether sending only the worker's unsure answers to
 the lead keeps most of the lead's score at a fraction of its cost (#21). Each
-arm runs `agent.Cascade` with the worker first and the lead second. The
+arm runs `think.Cascade` with the worker first and the lead second. The
 worker answers every problem. A gate reads how sure the worker is, and the
 lead runs only when the gate rejects the answer. The gates are:
 
@@ -490,12 +490,12 @@ A small model might do better after seeing a solved problem like the one
 asked (#391). `LADDER=examples` tests that on GSM8K. Its `+ worked examples`
 step embeds the question, finds the three nearest of 1,000 solved problems
 from GSM8K's train split, and puts them in front of the problem through
-`agent.NewRetrievalStage`. Each one comes with its worked solution and its
+`memory.NewRetrievalStage`. Each one comes with its worked solution and its
 answer line. The eval comes from the test split, so the pool can't hold an
 eval problem, and a test checks that. The ladder ends with the checked vote
 over drafts that saw the examples.
 
-`WORDPROB_EMBEDDER` picks the embedder. Unset, it is `agent.StubEmbedder`, a
+`WORDPROB_EMBEDDER` picks the embedder. Unset, it is `chakratest.StubEmbedder`, a
 bag of words, which CI uses. For a live run it is an http URL to an
 OpenAI-compatible embeddings endpoint, set up below. On the problems we
 looked at, Qwen3-Embedding found neighbours solved the same way. The sheep

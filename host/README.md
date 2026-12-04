@@ -32,13 +32,13 @@ gocurrent), and nesting keeps them out of the lean `chakra` module.
 
 ## Options
 
-- `WithProvider(p)` — supply the LLM Provider (e.g. `StubProvider` for tests,
-  `OpenAIProvider` for a real model).
+- `WithProvider(p)` — supply the LLM Provider (e.g. `chakratest.StubProvider` for tests,
+  `provider.OpenAI` for a real model).
 - `WithTracerProvider(tp)` — SEP-414 tracing.
 - `WithLogger(l)` — structured logging.
 - `WithRunStore(store)` — session persistence. When a turn completes, its
   messages and event stream are appended to a run in the store.
-  `agent.NewInMemoryRunStore` serves in-process resume/fork. For sessions that
+  `store.NewInMemoryRunStore` serves in-process resume/fork. For sessions that
   survive a restart, use `store/redis` or `store/gorm` (Postgres, or a
   serverless SQLite file). `App.AttachRun` names or resumes a session at
   startup; `App.Resume` and `App.Fork` switch runs mid-session (`/resume <id>`,
@@ -50,7 +50,7 @@ gocurrent), and nesting keeps them out of the lean `chakra` module.
   the model gets a compact stub plus a `read_tool_result` tool. If you omit the
   option, offloading uses an in-memory store. Pass a durable store if blobs
   should survive restarts. The durable options are `store/redis`,
-  `store/gorm`, and the dependency-free `agent.NewFileToolResultStore(dir)`.
+  `store/gorm`, and the dependency-free `store.NewFileToolResultStore(dir)`.
   The file store needs no server, and its blobs are files the agent can also
   read directly. `Config.Offload` sets the byte threshold, preview length, and
   per-tool overrides, and a nil `Config.Offload` turns offloading off.
@@ -281,7 +281,7 @@ skills, and a server that sends none adds nothing.
 ## Testing
 
 The tests run fully offline against real in-process mcpkit servers, a scripted
-`StubProvider`, and a canned reader. See `examples/agent-async` for a
+`chakratest.StubProvider`, and a canned reader. See `examples/agent-async` for a
 golden-transcript scenario and `surfaces/chat` for the terminal CLI built on
 this package.
 
