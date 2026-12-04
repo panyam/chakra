@@ -28,10 +28,9 @@ the PR says so as its main decision and updates the page in the same PR.
 
 ## Issues and missions
 
-Work is ranked by which mission it serves, not by how recently it was filed. The active mission is
-#473 (`mission_docsite`). A newcomer reads chakra's published docs and builds a working agent from
-them. Its exercise is `make docsite-exercise`, which #474 adds. After each merge on the mission, run
-it and log it on #473. Closed missions keep their exercises running: #142 (`make api-report`, in
+Work is ranked by which mission it serves, not by how recently it was filed. No mission is active
+since #473 closed. Pick the next with `retriage`. Closed missions keep their exercises running:
+#473 (`make docsite-exercise`, and `make docsite-quickstart` on each release), #142 (`make api-report`, in
 CI), #395 (`make exercise-agents`, and
 `make calibrate` in `examples/agents/wordprob`), #349 (`make exercise-agents`, and
 `LIVE=<connection>` for a real model, see `examples/agents/README.md`), #299 (the same Declaire
