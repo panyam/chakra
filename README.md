@@ -7,6 +7,7 @@
 <p align="center">A Go agent SDK built on MCP.</p>
 
 <p align="center">
+  <a href="https://panyam.github.io/chakra/"><img src="https://img.shields.io/badge/docs-panyam.github.io%2Fchakra-blue" alt="Docs"></a>
   <a href="https://pkg.go.dev/github.com/panyam/chakra"><img src="https://pkg.go.dev/badge/github.com/panyam/chakra.svg" alt="Go Reference"></a>
   <a href="https://goreportcard.com/report/github.com/panyam/chakra"><img src="https://goreportcard.com/badge/github.com/panyam/chakra" alt="Go Report Card"></a>
   <a href="https://github.com/panyam/chakra/actions/workflows/test.yml"><img src="https://github.com/panyam/chakra/actions/workflows/test.yml/badge.svg?branch=main" alt="CI"></a>

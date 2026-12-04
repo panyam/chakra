@@ -14,7 +14,7 @@ from content it read rather than from the user, and nobody can tell the two
 apart after the fact. `agent.Spotlight` exists for that reason. If an agent can
 name the process it starts, one injected instruction can make it start anything.
 
-```go
+```go sketch
 src, _ := exec.NewSource(exec.Config{
     Roots: []string{"/work/mcpkit"},
     Commands: []exec.CommandSpec{{
@@ -198,7 +198,7 @@ compiling. Without a check, the model learns that at the next test run, or
 never if it answers first. A check runs a command after each write and adds
 its report to that write's result.
 
-```go
+```go sketch
 src, _ := exec.NewSource(exec.Config{
     Roots:  []string{"/work/shop"},
     Checks: []exec.CheckSpec{{Name: "vet", Argv: []string{"go", "vet", "./..."}, Extensions: []string{".go"}}},
@@ -405,7 +405,7 @@ either way, since offloading leaves error results inline.
 
 ## Wiring it into a host
 
-```go
+```go sketch
 ext, err := exec.New(exec.Config{Roots: roots, Commands: commands})
 if err != nil {
     return err

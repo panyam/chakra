@@ -4,7 +4,7 @@ Loads a repository's instruction files (`AGENTS.md`, `CLAUDE.md` and the like) i
 context. A `Profile` sets the rules, and the presets copy other coding agents so a session can be
 compared against them like for like.
 
-```go
+```go sketch
 p, _ := agentsmd.Preset("codex")
 ext, _ := agentsmd.New(agentsmd.Config{Roots: []string{"/work/repo"}, Profile: p})
 app, _ := host.NewApp(cfg, out, in, host.WithExtension(ext))

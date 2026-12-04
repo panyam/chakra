@@ -35,7 +35,8 @@ EXAMPLES := examples/agent-async examples/critic examples/multi-agent examples/h
 GOTESTFLAGS ?= -race -timeout 300s
 
 .PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
-        check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck
+        check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
+        docsite-build docsite-serve docsite-exercise docsite-quickstart
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -92,7 +93,7 @@ test-web-e2e: ## Run the web frontend's browser checks (Playwright; needs Node a
 	cd surfaces/web/web && pnpm install --frozen-lockfile --silent && pnpm exec playwright install --with-deps chromium && pnpm run e2e
 
 tidy-all: ## go mod tidy every module. Required after touching a shared import.
-	@for m in $(MODULES) $(EXAMPLES); do \
+	@for m in $(MODULES) $(EXAMPLES) docs/site; do \
 		echo "==> tidy $$m"; \
 		(cd $$m && go mod tidy) || exit 1; \
 	done
@@ -120,6 +121,21 @@ api-report: ## Fail if any module's exported API differs from its api.txt
 	rm -rf $$(dirname $$bin); \
 	if [ $$fail = 1 ]; then echo "==> exported API changed; run make api-update and commit the api.txt diff"; exit 1; fi; \
 	echo "==> exported API matches api.txt in every module"
+
+# The docs site (#473) lives in docs/site, its own module, so its generator's
+# dependencies stay out of the root go.mod (A10). It is not in MODULES: it is
+# a tool with no exported API, and docsite-exercise runs its tests.
+docsite-build: ## Build the docs site into docs/site/dist/docs
+	@cd docs/site && go run . -build
+
+docsite-serve: ## Serve the docs site on :8085/chakra/ with live rebuild
+	@cd docs/site && CHAKRA_DOCS_ENV=dev go run .
+
+docsite-exercise: ## Mission #473: build the site, fail on broken links, compile every Go snippet
+	@cd docs/site && go test -race -count=1 ./... && go run . -exercise
+
+docsite-quickstart: ## Follow the quickstart in an empty temp module against the latest tag (needs the network)
+	@sh scripts/docsite-quickstart.sh
 
 api-update: ## Rewrite every module's api.txt from its exported API
 	@bin=$$(mktemp -d)/apireport; go build -o $$bin ./scripts/apireport || exit 1; \

@@ -1,0 +1,39 @@
+[
+  { "name": "Get started", "url": "get-started/" },
+  {
+    "name": "Concepts",
+    "url": "concepts/",
+    "children": [
+      { "name": "Design",       "url": "concepts/" },
+      { "name": "Hook points",  "url": "concepts/hooks/" },
+      { "name": "Composition",  "url": "concepts/composition/" },
+      { "name": "Memory flow",  "url": "concepts/memory-flow/" },
+      { "name": "Server state", "url": "concepts/server-state/" },
+      { "name": "Constraints",  "url": "concepts/constraints/" },
+      { "name": "Roadmap",      "url": "concepts/roadmap/" }
+    ]
+  },
+  {
+    "name": "Packages",
+    "url": "packages/provider/",
+    "children": [
+      { "name": "chakra (root)",  "url": "" },
+      { "name": "provider",       "url": "packages/provider/" },
+      { "name": "store",          "url": "packages/store/" },
+      { "name": "memory",         "url": "packages/memory/" },
+      { "name": "think",          "url": "packages/think/" },
+      { "name": "chakratest",     "url": "packages/chakratest/" },
+      { "name": "host",           "url": "packages/host/" },
+      { "name": "surfaces/chat",  "url": "packages/surfaces-chat/" },
+      { "name": "surfaces/web",   "url": "packages/surfaces-web/" },
+      { "name": "ext/agentsmd",   "url": "packages/ext-agentsmd/" },
+      { "name": "ext/checkpoint", "url": "packages/ext-checkpoint/" },
+      { "name": "ext/exec",       "url": "packages/ext-exec/" },
+      { "name": "ext/files",      "url": "packages/ext-files/" },
+      { "name": "ext/git",        "url": "packages/ext-git/" },
+      { "name": "ext/lsp",        "url": "packages/ext-lsp/" }
+    ]
+  },
+  { "name": "Examples", "url": "examples/" },
+  { "name": "Benchmarks", "url": "benchmarks/" }
+]

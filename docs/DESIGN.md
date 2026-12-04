@@ -26,7 +26,7 @@ What the module is not (deliberately):
 
 ### Provider
 
-```go
+```go sketch
 // As built (issue 884).
 type Provider interface {
     // Stream runs one model call. Deltas: text, reasoning, tool-call
@@ -46,7 +46,7 @@ We chose chat completions over the Responses-style API for two reasons. First, c
 
 As built (issue 885):
 
-```go
+```go sketch
 func (r *Runner) Run(ctx context.Context, history []Message, emit func(Event)) (*TurnResult, error)
 ```
 
@@ -56,7 +56,7 @@ The event kinds are turn-begin, thinking-begin/-delta/-end, text-delta, tool-beg
 
 ### ToolSource
 
-```go
+```go sketch
 // Sketch, finalized in the tool-source ticket (issue 886).
 type ToolSource interface {
     Tools(ctx context.Context) ([]ToolDef, error)
@@ -118,7 +118,7 @@ Two rules keep that projection one-to-one:
 
 A surface implements exactly one callback:
 
-```go
+```go sketch
 type ElicitationUI func(ctx context.Context, req core.ElicitationRequest) (core.ElicitationResult, error)
 ```
 

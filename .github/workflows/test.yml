@@ -100,6 +100,12 @@ jobs:
       - name: Test every module
         run: make test GOTESTFLAGS='-v -race -count=1 -timeout 300s'
 
+      # Mission #473's exercise. It builds the docs site, fails on a broken
+      # internal link, and compiles every Go block the site publishes against
+      # this checkout. The quickstart's first step also runs.
+      - name: Docs site exercise
+        run: make docsite-exercise
+
       - if: github.ref == 'refs/heads/main' && !cancelled()
         uses: actions/cache/save@v6.1.0
         with:

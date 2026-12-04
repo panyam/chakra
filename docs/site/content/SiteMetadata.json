@@ -1,0 +1,7 @@
+{
+  "siteName": "chakra",
+  "siteDescription": "An agent SDK in Go, above the MCP protocol layer: the Runner, its hook points, and the provider, store, memory and think packages.",
+  "repository": "https://github.com/panyam/chakra",
+  "issues": "https://github.com/panyam/chakra/issues",
+  "license": "Apache-2.0"
+}
