@@ -97,6 +97,27 @@ Two seams, both no-op by default:
 
 The permission gate (`TieredApproval`) is a third. It runs last among the tool middleware, so every other entry has already rewritten the arguments by the time the gate decides. Its ask is yes or no (`AskFunc`), with one way to answer more finely. A `ChooseFunc` can claim a call. It then presents its own form and may approve part of the call, and the gate runs the narrowed call. We settled on that shape for per-hunk approval of edits (chakra#39) over three others. Widening `AskFunc` to return a modified call would have changed every implementer of a signature due to freeze at 1.0. Letting an `ApprovalRenderer` decide would have mixed "describe this call" with "change this call". Asking inside the tool would have put an interactive prompt in a tool implementation. When a chooser claims a call, it replaces the yes/no ask, so the user is asked once. It can change only the arguments, never the tool or call ID. A partial approval is never remembered. A `Choice.Note` goes back with the tool result, so the model can tell the user what was left out.
 
+## Storage seams
+
+`RunStore`, `ToolResultStore` and `MemoryStore` share one API shape. mcpkit's events extension
+set it first, in
+[`STORAGE_SEAMS.md`](https://github.com/panyam/mcpkit/blob/main/experimental/ext/events/STORAGE_SEAMS.md).
+
+```go sketch
+Method(ctx context.Context, req XRequest) (XResponse, error)
+```
+
+- `ctx` comes first on every method, for cancellation, deadlines and trace context.
+- Each operation has its own request and response types. A new field goes on one of them, so the
+  method signature does not change.
+- `error` means the storage layer failed: a dropped connection, a transaction conflict, a value
+  that would not decode. Application state goes on the response. `LoadRun` on an unknown ID
+  returns `Found=false`, `CreateRun` on an ID that exists returns `Created=false`, and forgetting
+  an unknown memory key returns `Deleted=false`. None of these is an error, so a caller never
+  checks an error sentinel for ordinary flow.
+- Each concern has its own narrow interface, with no umbrella store. A backend implements the
+  ones it needs. `store/redis` and `store/gorm` each implement all three.
+
 ## Surfaces: how UIs consume the module
 
 Three interface families build on the module: CLIs, web frontends, and desktop/native apps. They reduce to two consumption modes, and the module defines one canonical contract that serves both:

@@ -10,6 +10,7 @@
       { "name": "Memory flow",  "url": "concepts/memory-flow/" },
       { "name": "Server state", "url": "concepts/server-state/" },
       { "name": "Constraints",  "url": "concepts/constraints/" },
+      { "name": "Workflow patterns", "url": "concepts/workflows/" },
       { "name": "Roadmap",      "url": "concepts/roadmap/" }
     ]
   },
@@ -19,11 +20,15 @@
     "children": [
       { "name": "chakra (root)",  "url": "" },
       { "name": "provider",       "url": "packages/provider/" },
+      { "name": "provider/anthropic", "url": "packages/provider-anthropic/" },
       { "name": "store",          "url": "packages/store/" },
+      { "name": "store/redis",    "url": "packages/store-redis/" },
+      { "name": "store/gorm",     "url": "packages/store-gorm/" },
       { "name": "memory",         "url": "packages/memory/" },
       { "name": "think",          "url": "packages/think/" },
       { "name": "chakratest",     "url": "packages/chakratest/" },
       { "name": "host",           "url": "packages/host/" },
+      { "name": "surfaces",       "url": "packages/surfaces/" },
       { "name": "surfaces/chat",  "url": "packages/surfaces-chat/" },
       { "name": "surfaces/web",   "url": "packages/surfaces-web/" },
       { "name": "ext/agentsmd",   "url": "packages/ext-agentsmd/" },

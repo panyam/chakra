@@ -16,7 +16,7 @@ import (
 // backup after a primary failure. After that it re-tries the primary.
 const defaultFailoverCooldown = 30 * time.Second
 
-// FailoverConfig assembles a FailoverProvider.
+// FailoverConfig assembles a Failover.
 type FailoverConfig struct {
 	// Primary is the preferred provider. Required.
 	Primary agent.Provider
@@ -55,7 +55,7 @@ type ProviderHealth struct {
 	LastFailureAt time.Time `json:"lastFailureAt,omitzero"`
 }
 
-// FailoverProvider fronts a primary and a backup Provider behind the plain
+// Failover fronts a primary and a backup Provider behind the plain
 // Provider interface, so the Runner never knows failover exists. It behaves
 // as follows.
 //
@@ -79,7 +79,7 @@ type Failover struct {
 	benchedUntil time.Time
 }
 
-// NewFailoverProvider validates cfg and returns the wrapper.
+// NewFailover validates cfg and returns the wrapper.
 func NewFailover(cfg FailoverConfig) (*Failover, error) {
 	if cfg.Primary == nil || cfg.Backup == nil {
 		return nil, errors.New("agent: FailoverConfig requires Primary and Backup")

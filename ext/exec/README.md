@@ -14,22 +14,29 @@ from content it read rather than from the user, and nobody can tell the two
 apart after the fact. `agent.Spotlight` exists for that reason. If an agent can
 name the process it starts, one injected instruction can make it start anything.
 
-```go sketch
-src, _ := exec.NewSource(exec.Config{
-    Roots: []string{"/work/mcpkit"},
-    Commands: []exec.CommandSpec{{
-        Name:        "test",
-        Argv:        []string{"go", "test"},
-        Description: "Run the Go tests.",
-        Args:        &exec.ArgPolicy{Max: 3, Match: `\./[\w./-]*(\.\.\.)?`, Paths: true},
-        ReadOnly:    true,
-    }, {
-        Name:        "build",
-        Argv:        []string{"go", "build", "./..."},
-        Description: "Compile every package.",
-        Reversible:  true,
-    }},
-})
+```go
+package main
+
+import "github.com/panyam/chakra/ext/exec"
+
+func main() {
+	src, _ := exec.NewSource(exec.Config{
+		Roots: []string{"/work/mcpkit"},
+		Commands: []exec.CommandSpec{{
+			Name:        "test",
+			Argv:        []string{"go", "test"},
+			Description: "Run the Go tests.",
+			Args:        &exec.ArgPolicy{Max: 3, Match: `\./[\w./-]*(\.\.\.)?`, Paths: true},
+			ReadOnly:    true,
+		}, {
+			Name:        "build",
+			Argv:        []string{"go", "build", "./..."},
+			Description: "Compile every package.",
+			Reversible:  true,
+		}},
+	})
+	_ = src
+}
 ```
 
 That registers `run_test` and `run_build`. Nothing is passed to a shell, so an
@@ -198,15 +205,27 @@ compiling. Without a check, the model learns that at the next test run, or
 never if it answers first. A check runs a command after each write and adds
 its report to that write's result.
 
-```go sketch
-src, _ := exec.NewSource(exec.Config{
-    Roots:  []string{"/work/shop"},
-    Checks: []exec.CheckSpec{{Name: "vet", Argv: []string{"go", "vet", "./..."}, Extensions: []string{".go"}}},
-    Writes: []exec.WriteSpec{
-        {Tool: "edit_file", Paths: fx.WritePaths}, // fx is the files.Extension
-        {Tool: "write_file", Paths: fx.WritePaths},
-    },
-})
+```go
+package main
+
+import (
+	"github.com/panyam/chakra/ext/exec"
+	"github.com/panyam/chakra/ext/files"
+)
+
+func main() {
+	fx, _ := files.New(files.Config{Roots: []string{"/work/shop"}})
+
+	src, _ := exec.NewSource(exec.Config{
+		Roots:  []string{"/work/shop"},
+		Checks: []exec.CheckSpec{{Name: "vet", Argv: []string{"go", "vet", "./..."}, Extensions: []string{".go"}}},
+		Writes: []exec.WriteSpec{
+			{Tool: "edit_file", Paths: fx.WritePaths}, // fx is the files.Extension
+			{Tool: "write_file", Paths: fx.WritePaths},
+		},
+	})
+	_ = src
+}
 ```
 
 The operator writes the checks, as with commands. The model can't call or
@@ -405,12 +424,40 @@ either way, since offloading leaves error results inline.
 
 ## Wiring it into a host
 
-```go sketch
-ext, err := exec.New(exec.Config{Roots: roots, Commands: commands})
-if err != nil {
-    return err
+```go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/panyam/chakra/ext/exec"
+	"github.com/panyam/chakra/host"
+)
+
+func run(cfg *host.Config, roots []string, commands []exec.CommandSpec) error {
+	ext, err := exec.New(exec.Config{Roots: roots, Commands: commands})
+	if err != nil {
+		return err
+	}
+	app, err := host.NewApp(cfg, os.Stdout, os.Stdin, host.WithExtension(ext))
+	if err != nil {
+		return err
+	}
+	defer app.Close()
+	return nil
 }
-app, err := host.NewApp(cfg, host.WithExtensions(ext))
+
+func main() {
+	cfg, err := host.LoadConfig("agent.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	commands := []exec.CommandSpec{{Name: "test", Argv: []string{"go", "test", "./..."}, ReadOnly: true}}
+	if err := run(cfg, []string{"/work/mcpkit"}, commands); err != nil {
+		log.Fatal(err)
+	}
+}
 ```
 
 The approval prompt shows the resolved command line, the directory, and what is

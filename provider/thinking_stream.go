@@ -8,7 +8,7 @@ import (
 	agent "github.com/panyam/chakra"
 )
 
-// NewThinkingProvider wraps p to re-emit inline reasoning as DeltaReasoning
+// NewThinking wraps p to re-emit inline reasoning as DeltaReasoning
 // instead of DeltaText. A model emits that reasoning in its text stream,
 // delimited by openTag/closeTag, for example "<think>…</think>". The Runner
 // needs nothing more. Its consumeStream already turns DeltaReasoning into

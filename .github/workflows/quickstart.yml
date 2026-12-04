@@ -1,0 +1,28 @@
+# Follows docs/QUICKSTART.md from an empty module against the module proxy, on
+# each release tag (#479). make tag refuses a tag the page does not pin, so a
+# failure here means the published tag no longer runs the page's code.
+name: quickstart
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  quickstart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      # The proxy learns a new tag on its first request, which can take a
+      # minute after the push, so the step retries.
+      - name: Follow the quickstart against the published tag
+        run: |
+          for i in 1 2 3 4 5; do
+            make docsite-quickstart && exit 0
+            sleep 30
+          done
+          exit 1

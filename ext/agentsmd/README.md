@@ -4,10 +4,29 @@ Loads a repository's instruction files (`AGENTS.md`, `CLAUDE.md` and the like) i
 context. A `Profile` sets the rules, and the presets copy other coding agents so a session can be
 compared against them like for like.
 
-```go sketch
-p, _ := agentsmd.Preset("codex")
-ext, _ := agentsmd.New(agentsmd.Config{Roots: []string{"/work/repo"}, Profile: p})
-app, _ := host.NewApp(cfg, out, in, host.WithExtension(ext))
+```go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/panyam/chakra/ext/agentsmd"
+	"github.com/panyam/chakra/host"
+)
+
+func main() {
+	cfg, err := host.LoadConfig("agent.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	out, in := os.Stdout, os.Stdin
+
+	p, _ := agentsmd.Preset("codex")
+	ext, _ := agentsmd.New(agentsmd.Config{Roots: []string{"/work/repo"}, Profile: p})
+	app, _ := host.NewApp(cfg, out, in, host.WithExtension(ext))
+	defer app.Close()
+}
 ```
 
 `surfaces.WorkspaceExtensions` adds it whenever there are workspace roots, with the `chakra`

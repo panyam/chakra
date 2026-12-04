@@ -29,11 +29,25 @@ To chain compensations automatically, the harness would need ordering and
 partial-failure recovery. That is a saga orchestrator, and constraint A8 rules
 one out of this repo.
 
-```go sketch
+```go
+package main
+
+import (
+	"context"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/ext/checkpoint"
+)
+
 type Reversal struct {
-    Restore    func(ctx context.Context) error
-    Compensate *agent.ToolCall
+	Restore    func(ctx context.Context) error
+	Compensate *agent.ToolCall
 }
+
+// The conversion compiles only while checkpoint.Reversal has these fields.
+var _ = checkpoint.Reversal(Reversal{})
+
+func main() {}
 ```
 
 `Reversible()` reports whether a `Restore` exists. A compensation alone
@@ -56,12 +70,18 @@ Blobs are named by content, so the unchanged captures all share one blob and
 the file costs two blobs, not twenty. That keeps a checkpoint per turn
 affordable.
 
-```go sketch
-store, _ := checkpoint.NewStore(".mcpkit/checkpoints")
-cp, _ := store.Open("turn-42")
-cp.Add("/work/src/a.go", "/work/src/b.go")   // captures current content
-// ... the agent edits both ...
-cp.Restore()                                  // back to what Add saw
+```go
+package main
+
+import "github.com/panyam/chakra/ext/checkpoint"
+
+func main() {
+	store, _ := checkpoint.NewStore(".mcpkit/checkpoints")
+	cp, _ := store.Open("turn-42")
+	cp.Add("/work/src/a.go", "/work/src/b.go") // captures current content
+	// ... the agent edits both ...
+	cp.Restore() // back to what Add saw
+}
 ```
 
 Five behaviours worth knowing:
@@ -140,18 +160,44 @@ the compensation for a human to approve rather than running it on its own.
 
 ## Wiring it into a host
 
-```go sketch
-cp, _ := checkpoint.New(checkpoint.Config{
-    Root: ".mcpkit/checkpoints",
-    Writes: []checkpoint.WriteSpec{{
-        Tool:  "write_file",
-        Paths: func(args map[string]any) []string {
-            p, _ := args["path"].(string)
-            return []string{p}
-        },
-    }},
-})
-app, _ := host.NewApp(cfg, out, in, host.WithExtension(cp))
+```go
+package main
+
+import (
+	"log"
+	"os"
+	"path/filepath"
+
+	"github.com/panyam/chakra/ext/checkpoint"
+	"github.com/panyam/chakra/host"
+)
+
+func main() {
+	cfg, err := host.LoadConfig("agent.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	out, in := os.Stdout, os.Stdin
+
+	// The tool resolves a relative path against its workspace root, so Paths
+	// does the same. The checkpoint refuses a relative path.
+	root := "/work/project"
+	cp, _ := checkpoint.New(checkpoint.Config{
+		Root: ".mcpkit/checkpoints",
+		Writes: []checkpoint.WriteSpec{{
+			Tool: "write_file",
+			Paths: func(args map[string]any) []string {
+				p, _ := args["path"].(string)
+				if !filepath.IsAbs(p) {
+					p = filepath.Join(root, p)
+				}
+				return []string{p}
+			},
+		}},
+	})
+	app, _ := host.NewApp(cfg, out, in, host.WithExtension(cp))
+	defer app.Close()
+}
 ```
 
 `WriteSpec` says which arguments name files. If a tool is not listed, it is
@@ -160,11 +206,23 @@ below shows.
 
 A `WriteSpec` is keyed by **tool name**, and whoever builds the host supplies
 it. So a tool becomes checkpointable without either package importing the
-other. `ext/files` is the worked example. It exports a plain
+other. `ext/files` is the worked example. Its extension has a `WritePaths`
+method. The method value `fx.WritePaths` is a plain
 `func(map[string]any) []string`, and this package keeps its own struct.
 
-```go sketch
-checkpoint.WriteSpec{Tool: "edit_file", Paths: files.EditPaths}
+```go
+package main
+
+import (
+	"github.com/panyam/chakra/ext/checkpoint"
+	"github.com/panyam/chakra/ext/files"
+)
+
+func main() {
+	fx, _ := files.New(files.Config{Roots: []string{"/work/project"}})
+	spec := checkpoint.WriteSpec{Tool: "edit_file", Paths: fx.WritePaths}
+	_ = spec
+}
 ```
 
 The obvious alternative is for a tool to declare its own `Reverser` here.
@@ -249,13 +307,25 @@ the harness.
 Build the proposer's Runner with `ProposalSchema()`, its own provider, and no
 memory:
 
-```go sketch
-r, _ := agent.NewRunner(agent.RunnerConfig{
-    Provider:       provider,
-    Tools:          tools,
-    ResponseSchema: checkpoint.ProposalSchema(),
-})
-mp, _ := checkpoint.NewModelProposer(r)
+```go
+package main
+
+import (
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/ext/checkpoint"
+)
+
+func newProposer(provider agent.Provider, tools agent.ToolSource) (*checkpoint.ModelProposer, error) {
+	r, _ := agent.NewRunner(agent.RunnerConfig{
+		Provider:       provider,
+		Tools:          tools,
+		ResponseSchema: checkpoint.ProposalSchema(),
+	})
+	mp, _ := checkpoint.NewModelProposer(r)
+	return mp, nil
+}
+
+func main() { _ = newProposer }
 ```
 
 ## Status

@@ -1,0 +1,61 @@
+# surfaces
+
+`surfaces` holds the wiring that chakra's two binaries share. [`agentchat`](chat/README.md), the
+terminal surface, and [`agentweb`](web/README.md), the browser surface, both build on it, so a
+flag or a config file means the same thing in each.
+
+- `RunStoreFromSpec` and `ToolResultStoreFromSpec` turn a spec string into a store: `""` for
+  none, `memory`, `sqlite://path.db`, `redis://host:port` or `postgres://...`. They pick from
+  [`store`](../store/README.md), [`store/redis`](../store/redis/README.md) and
+  [`store/gorm`](../store/gorm/README.md).
+- `WorkspaceExtensions` builds the coding extensions for a set of roots: file tools,
+  checkpoints, and exec, language servers and git when configured. It wires them together, so the
+  checkpoint and the language server see the same file paths as the file tools.
+  `LoadWorkspaceFile` reads the JSON file behind `--workspace-config`.
+- `ConnectionTypes` builds every `"type": "anthropic"` connection on
+  [`provider/anthropic`](../provider/anthropic/README.md), which caches prompts.
+- `surfaces/coding` is chakra's coding agent, a `host.App` built from a config file and a
+  workspace. `agentweb` serves it at `/code/`.
+
+Reach for it when you build your own surface on [`host`](../host/README.md) and want the same
+stores and workspace tools as `agentchat`. A library user who only runs a `Runner` does not need
+it.
+
+## Example
+
+```go run
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/panyam/chakra/surfaces"
+)
+
+func main() {
+	// The same spec strings agentchat takes in --session-store.
+	runs, err := surfaces.RunStoreFromSpec("memory")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// File tools confined to one root, with a snapshot before each write. The
+	// snapshots live outside the root, so the model cannot read or edit them.
+	snapshots, err := os.MkdirTemp("", "checkpoints-")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(snapshots)
+	exts, err := surfaces.WorkspaceExtensions(surfaces.WorkspaceConfig{
+		Roots:           []string{"."},
+		CheckpointStore: snapshots,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("%T, %d extensions\n", runs, len(exts))
+	// *store.InMemoryRunStore, 3 extensions
+}
+```

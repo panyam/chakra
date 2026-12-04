@@ -581,7 +581,7 @@ for `ext/` as well, in CI (#1277). Before that, C4's verifier was a snippet insi
 ## Persistence
 
 `RunStore` is in `agent/runstore.go`, per the A6 corollary above. It uses gRPC-style req/resp per
-`stores/STORAGE_SEAMS.md`, and an unknown RunID is app state (`Found=false`), never an error.
+the storage-seam convention in `docs/DESIGN.md`, and an unknown RunID is app state (`Found=false`), never an error.
 
 **Atomicity is a contract on the interface.** Explicit-ID `CreateRun` and `ForkRun` are
 all-or-nothing, and `NewRunID` is a retry idempotency key. Each backend uses its own native

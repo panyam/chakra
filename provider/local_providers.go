@@ -61,7 +61,7 @@ func localMaxTokens(n int) int {
 // DefaultLlamaCppBaseURL is llama-server's default address.
 const DefaultLlamaCppBaseURL = "http://localhost:8080/v1"
 
-// NewLlamaCppProvider returns an OpenAIProvider set up for llama-server
+// NewLlamaCpp returns an OpenAI set up for llama-server
 // (#180). It uses guided decoding in the llama.cpp dialect, so a grammar or a
 // JSON schema constrains the reply. It also sends "cache_prompt": true. Then
 // llama-server processes a prompt prefix shared across requests once, and the
@@ -124,14 +124,14 @@ type OllamaConfig struct {
 // DefaultOllamaBaseURL is Ollama's default address.
 const DefaultOllamaBaseURL = "http://localhost:11434/v1"
 
-// NewOllamaProvider returns an OpenAIProvider for Ollama's /v1 endpoint
+// NewOllama returns an OpenAI for Ollama's /v1 endpoint
 // (#180), in the Ollama guided dialect. A GuidedDecoding.JSONSchema holds the
 // reply to that schema. The schema is sent as response_format, and Ollama
 // decodes under it. Ollama takes no grammar or regex, so a request with either
 // is refused with ErrUnsupportedParam before anything is sent. Seeds are sent
 // as given. Of the SamplingPenalties, Ollama's /v1 reads Frequency and
 // Presence. It ignores repeat_penalty there and has no DRY sampler, so those
-// are refused. A reply is capped as NewLlamaCppProvider caps one.
+// are refused. A reply is capped as NewLlamaCpp caps one.
 func NewOllama(cfg OllamaConfig) (*OpenAI, error) {
 	if cfg.Model == "" {
 		return nil, fmt.Errorf("agent: OllamaConfig requires Model")
@@ -181,7 +181,7 @@ type VLLMConfig struct {
 // DefaultVLLMBaseURL is vllm serve's default address.
 const DefaultVLLMBaseURL = "http://localhost:8000/v1"
 
-// NewVLLM returns an OpenAIProvider for vLLM (#438). A grammar, regex or JSON
+// NewVLLM returns an OpenAI for vLLM (#438). A grammar, regex or JSON
 // schema goes out as vLLM's structured_outputs. Seeds and logprobs are sent
 // as given. Of the SamplingPenalties, it sends Frequency and Presence. vLLM
 // names its repeat penalty repetition_penalty and has no DRY sampler, so a

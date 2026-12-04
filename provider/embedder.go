@@ -36,7 +36,7 @@ type OpenAIEmbedderConfig struct {
 
 // OpenAIEmbedder is an Embedder over any OpenAI-compatible /embeddings
 // endpoint (OpenAI, LM Studio, Ollama, ...). It uses net/http directly with
-// no SDK dependency, the same approach as OpenAIProvider.
+// no SDK dependency, the same approach as OpenAI.
 type OpenAIEmbedder struct {
 	cfg  OpenAIEmbedderConfig
 	http *http.Client
