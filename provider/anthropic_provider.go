@@ -68,7 +68,7 @@ type AnthropicConfig struct {
 	HTTPClient *http.Client
 }
 
-// AnthropicProvider implements Provider over the Anthropic Messages API wire
+// Anthropic implements Provider over the Anthropic Messages API wire
 // with no SDK dependency (net/http plus servicekit's WHATWG-conformant SSE
 // reader). Safe for concurrent use.
 type Anthropic struct {
@@ -76,7 +76,7 @@ type Anthropic struct {
 	http *http.Client
 }
 
-// NewAnthropicProvider validates cfg and returns a provider. Model is required.
+// NewAnthropic validates cfg and returns a provider. Model is required.
 // BaseURL, MaxTokens, and Version fall back to defaults.
 func NewAnthropic(cfg AnthropicConfig) (*Anthropic, error) {
 	if cfg.Model == "" {
@@ -527,7 +527,7 @@ func anthropicCheck(req agent.ProviderRequest) error {
 		return fmt.Errorf("%w: Guided (the Anthropic Messages API has no decoding constraint)", agent.ErrUnsupportedParam)
 	}
 	if req.Effort != "" {
-		return fmt.Errorf("%w: Effort (AnthropicProvider sends no thinking settings; provider/anthropic sends effort)", agent.ErrUnsupportedParam)
+		return fmt.Errorf("%w: Effort (provider.Anthropic sends no thinking settings; provider/anthropic sends effort)", agent.ErrUnsupportedParam)
 	}
 	return agent.RefusePenalties(req.Penalties, nil, "the Anthropic Messages API has no sampling penalties")
 }

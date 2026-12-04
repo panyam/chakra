@@ -39,14 +39,14 @@ type OpenAIConfig struct {
 	// hold ProviderRequest.Guided. Guided decoding has no OpenAI-standard
 	// field, so the provider can't guess one. Empty means the endpoint takes
 	// no constraint, and a request with one is refused. An unknown value
-	// fails NewOpenAIProvider.
+	// fails NewOpenAI.
 	GuidedDialect GuidedDialect
 
 	// ExtraBody holds server-specific top-level request fields sent on every
 	// request, such as llama.cpp's "cache_prompt": true. The provider sets
 	// some keys itself, such as model, messages, and temperature when set.
 	// Those keys keep the provider's value. So ExtraBody fills gaps and never
-	// rewrites the conversation. NewOpenAIProvider takes a shallow copy, so
+	// rewrites the conversation. NewOpenAI takes a shallow copy, so
 	// changing the map afterwards has no effect.
 	ExtraBody map[string]any
 
@@ -78,9 +78,9 @@ type OpenAIConfig struct {
 
 	// Penalties lists the SamplingPenalties kinds the endpoint takes. Nil
 	// means OpenAI's own pair, PenaltyFrequency and PenaltyPresence, which
-	// most OpenAI-compatible servers also read. NewLlamaCppProvider sets all
+	// most OpenAI-compatible servers also read. NewLlamaCpp sets all
 	// four. A request that sets a kind outside the list is refused with
-	// ErrUnsupportedParam. An unknown kind fails NewOpenAIProvider.
+	// ErrUnsupportedParam. An unknown kind fails NewOpenAI.
 	Penalties []string
 
 	// Efforts lists the ProviderRequest.Effort levels the endpoint takes as
@@ -107,7 +107,7 @@ type OpenAIConfig struct {
 	// before the call ran. A reply with no such call stays as it was. A model
 	// served without a parser for its tool-call format needs it, as
 	// Qwen2.5-Coder on llama-server does. While streaming, text goes out as it
-	// comes up to where a call could start. NewLlamaCppProvider sets it.
+	// comes up to where a call could start. NewLlamaCpp sets it.
 	TextToolCalls bool
 
 	// ThoughtSignatures says the server signs its tool calls and wants each
@@ -133,7 +133,7 @@ type OpenAIConfig struct {
 // that the model may do worse without the real one.
 const PlaceholderThoughtSignature = "skip_thought_signature_validator"
 
-// GuidedDialect selects how OpenAIProvider encodes ProviderRequest.Guided.
+// GuidedDialect selects how OpenAI encodes ProviderRequest.Guided.
 type GuidedDialect string
 
 const (
@@ -155,7 +155,7 @@ const (
 	GuidedDialectOllama GuidedDialect = "ollama"
 )
 
-// OpenAIProvider implements Provider over the OpenAI-compatible
+// OpenAI implements Provider over the OpenAI-compatible
 // chat-completions wire with no SDK dependency (net/http plus servicekit's
 // WHATWG-conformant SSE reader). Safe for concurrent use.
 type OpenAI struct {
@@ -167,7 +167,7 @@ type OpenAI struct {
 	sigs *signatures
 }
 
-// NewOpenAIProvider validates cfg and returns a provider. BaseURL and Model
+// NewOpenAI validates cfg and returns a provider. BaseURL and Model
 // are required.
 func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
 	if cfg.BaseURL == "" || cfg.Model == "" {

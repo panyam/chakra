@@ -86,7 +86,7 @@ const (
 	FullHistoryStaleCursor = "the stored response is gone from the server"
 )
 
-// ResponsesProvider implements Provider over OpenAI's Responses API with no
+// Responses implements Provider over OpenAI's Responses API with no
 // SDK dependency. Safe for concurrent use.
 //
 // Reasoning continuity across tool steps comes from server-side storage. Each
@@ -106,7 +106,7 @@ type Responses struct {
 	cursors *cursorCache
 }
 
-// NewResponsesProvider validates cfg and returns a provider. BaseURL and
+// NewResponses validates cfg and returns a provider. BaseURL and
 // Model are required.
 func NewResponses(cfg ResponsesConfig) (*Responses, error) {
 	if cfg.BaseURL == "" || cfg.Model == "" {
@@ -133,7 +133,7 @@ func (p *Responses) ProviderCapabilities() agent.Capabilities {
 	return agent.Capabilities{Temperature: p.cfg.Temperature, Effort: slices.Clone(ResponsesEfforts)}
 }
 
-// ResponsesEfforts lists the reasoning.effort levels ResponsesProvider sends
+// ResponsesEfforts lists the reasoning.effort levels Responses sends
 // for ProviderRequest.Effort. OpenAIConfig.Efforts takes the same list for
 // OpenAI's chat completions.
 var ResponsesEfforts = []string{agent.EffortNone, "minimal", agent.EffortLow, agent.EffortMedium, agent.EffortHigh}

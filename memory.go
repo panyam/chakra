@@ -22,8 +22,8 @@ type MemoryItem struct {
 // ToolResultStore and RunStore. A model-facing type keeps the seam out of
 // mcpkit's stores/.
 //
-// API shape follows the gRPC-style convention in mcpkit's
-// experimental/ext/events/STORAGE_SEAMS.md, Method(ctx, req) (resp, error). App-state is on the response, and error
+// API shape follows the storage-seam convention in docs/DESIGN.md,
+// Method(ctx, req) (resp, error). App-state is on the response, and error
 // is reserved for storage-layer faults. In particular, forgetting an
 // unknown key is app-state (Deleted=false), never an error. The model may
 // forget a key it never stored, and that is a normal "nothing to do"

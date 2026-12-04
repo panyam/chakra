@@ -12,8 +12,7 @@ import (
 // divergence. Both are cheap because the Runner is stateless over history.
 // The Runner itself never touches a RunStore.
 //
-// API shape follows the gRPC-style convention pinned in
-// stores/STORAGE_SEAMS.md:
+// API shape follows the storage-seam convention in docs/DESIGN.md:
 //
 //	Method(ctx context.Context, req XRequest) (XResponse, error)
 //

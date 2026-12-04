@@ -14,7 +14,7 @@ import (
 // lookup. Compaction complements it, and compaction is lossy and costs
 // something every time.
 //
-// The API follows the gRPC-style convention in stores/STORAGE_SEAMS.md.
+// The API follows the storage-seam convention in docs/DESIGN.md.
 // Each method is Method(ctx, req) (resp, error). App state goes on the
 // response, and the error is reserved for storage-layer faults. So an
 // unknown ref is app state (Found=false), never an error. A backend can
