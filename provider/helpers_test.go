@@ -8,6 +8,7 @@ import (
 )
 
 func floatPtr(f float64) *float64 { return &f }
+func boolPtr(b bool) *bool        { return &b }
 
 func lookSource(t *testing.T) agent.ToolSource {
 	t.Helper()

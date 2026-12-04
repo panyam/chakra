@@ -44,6 +44,11 @@ func TestLocalPresetsCapEachReply(t *testing.T) {
 				return NewLlamaCpp(LlamaCppConfig{BaseURL: url, MaxTokens: n})
 			}
 		},
+		"vllm": func(n int) func(string) (agent.Provider, error) {
+			return func(url string) (agent.Provider, error) {
+				return NewVLLM(VLLMConfig{BaseURL: url, Model: "Qwen/Qwen3-14B", MaxTokens: n})
+			}
+		},
 		"ollama": func(n int) func(string) (agent.Provider, error) {
 			return func(url string) (agent.Provider, error) {
 				return NewOllama(OllamaConfig{BaseURL: url, Model: "qwen2.5-coder:14b", MaxTokens: n})

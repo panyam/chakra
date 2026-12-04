@@ -426,7 +426,7 @@ One connection's fields:
 
 | Field | What it does |
 |---|---|
-| `type` | A built-in endpoint: `openai`, `openai-responses`, `anthropic`, `gemini`, `openrouter`, `litellm`, `lmstudio`, `llamacpp`, `ollama`. It sets the base URL. For `anthropic`, `openai-responses`, `llamacpp` and `ollama` it also sets the provider that talks to it. Optional when `baseUrl` is set. |
+| `type` | A built-in endpoint: `openai`, `openai-responses`, `anthropic`, `gemini`, `openrouter`, `litellm`, `lmstudio`, `llamacpp`, `vllm`, `ollama`. It sets the base URL. For `anthropic`, `openai-responses`, `llamacpp`, `vllm` and `ollama` it also sets the provider that talks to it. A `vllm` connection through iplane sets `baseUrl` to iplane's address, and `model` to the deployment's model. Optional when `baseUrl` is set. |
 | `baseUrl` | The API root with its version prefix, such as `https://api.deepseek.com/v1`. Overrides `type`'s default. A connection with no `type` speaks the OpenAI chat-completions wire. |
 | `model` | The model id sent on every request. Required except for `llamacpp`. |
 | `apiKeyEnv` | The environment variable holding the key. Leave it out for local servers. |

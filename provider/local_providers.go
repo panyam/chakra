@@ -149,6 +149,69 @@ func NewOllama(cfg OllamaConfig) (*OpenAI, error) {
 	})
 }
 
+// VLLMConfig configures a provider for vLLM's OpenAI-compatible server, or
+// for anything that forwards to one, such as iplane's router (#438).
+type VLLMConfig struct {
+	// BaseURL is the server's OpenAI-compatible API root, including /v1.
+	// Empty means DefaultVLLMBaseURL. Through iplane, it is iplane's
+	// address, and the router picks the deployment by Model.
+	BaseURL string
+
+	// Model is the served model's name, such as "Qwen/Qwen3-14B". Required,
+	// since vLLM refuses a name it doesn't serve and iplane routes by it.
+	Model string
+
+	// APIKey, when set, is sent as a Bearer token, for a server started
+	// with --api-key or a proxy in front of one.
+	APIKey string
+
+	// HTTPClient overrides http.DefaultClient, as in OpenAIConfig.
+	HTTPClient *http.Client
+
+	// MaxTokens caps each reply's length when a request sets no cap, as in
+	// LlamaCppConfig: 0 means DefaultLocalMaxTokens, and a negative value
+	// sends none.
+	MaxTokens int
+
+	// Thinking, when set, switches the model's built-in thinking on or off
+	// through the chat template's enable_thinking, as in LlamaCppConfig.
+	Thinking *bool
+}
+
+// DefaultVLLMBaseURL is vllm serve's default address.
+const DefaultVLLMBaseURL = "http://localhost:8000/v1"
+
+// NewVLLM returns an OpenAIProvider for vLLM (#438). A grammar, regex or JSON
+// schema goes out as vLLM's structured_outputs. Seeds and logprobs are sent
+// as given. Of the SamplingPenalties, it sends Frequency and Presence. vLLM
+// names its repeat penalty repetition_penalty and has no DRY sampler, so a
+// request with either is refused with ErrUnsupportedParam. It sends no
+// cache_prompt, since vLLM caches shared prefixes on its own. It reads tool
+// calls a model writes as text, since vLLM parses them only when started
+// with a tool-call parser. A reply is capped as NewLlamaCpp caps one.
+func NewVLLM(cfg VLLMConfig) (*OpenAI, error) {
+	if cfg.Model == "" {
+		return nil, fmt.Errorf("agent: VLLMConfig requires Model")
+	}
+	if cfg.BaseURL == "" {
+		cfg.BaseURL = DefaultVLLMBaseURL
+	}
+	var extra map[string]any
+	if cfg.Thinking != nil {
+		extra = map[string]any{"chat_template_kwargs": map[string]any{"enable_thinking": *cfg.Thinking}}
+	}
+	return NewOpenAI(OpenAIConfig{
+		BaseURL:       cfg.BaseURL,
+		Model:         cfg.Model,
+		APIKey:        cfg.APIKey,
+		HTTPClient:    cfg.HTTPClient,
+		GuidedDialect: GuidedDialectVLLM,
+		ExtraBody:     extra,
+		TextToolCalls: true,
+		MaxTokens:     localMaxTokens(cfg.MaxTokens),
+	})
+}
+
 // llamaCppBody is the fields every llama.cpp request carries: prompt
 // caching, and the template's enable_thinking when thinking is set.
 func llamaCppBody(thinking *bool) map[string]any {
