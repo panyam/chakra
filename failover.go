@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 )
@@ -156,7 +157,7 @@ func (f *FailoverProvider) Stream(ctx context.Context, req ProviderRequest) (Str
 // may serve a call. Imagine a parameter that only one of them takes. It
 // would be refused whenever the other one serves the call.
 func (f *FailoverProvider) ProviderCapabilities() Capabilities {
-	return CapabilitiesOf(f.cfg.Primary).intersect(CapabilitiesOf(f.cfg.Backup))
+	return intersectCapabilities(CapabilitiesOf(f.cfg.Primary), CapabilitiesOf(f.cfg.Backup))
 }
 
 // Generate implements Provider with the same clean-failure retry.
@@ -241,3 +242,24 @@ func (s *failoverStream) Recv() (Delta, error) {
 
 // Close implements Stream.
 func (s *failoverStream) Close() error { return s.inner.Close() }
+
+// intersectCapabilities returns the capabilities both c and o can send.
+func intersectCapabilities(c, o Capabilities) Capabilities {
+	both := func(a, b []string) []string {
+		var out []string
+		for _, k := range a {
+			if slices.Contains(b, k) {
+				out = append(out, k)
+			}
+		}
+		return out
+	}
+	return Capabilities{
+		Guided:      both(c.Guided, o.Guided),
+		Seed:        c.Seed && o.Seed,
+		Temperature: c.Temperature && o.Temperature,
+		Penalties:   both(c.Penalties, o.Penalties),
+		Effort:      both(c.Effort, o.Effort),
+		Logprobs:    c.Logprobs && o.Logprobs,
+	}
+}

@@ -219,16 +219,16 @@ func (p *OpenAIProvider) ProviderCapabilities() Capabilities {
 // check refuses a request that this endpoint can't honor as asked. It runs
 // before anything is sent.
 func (p *OpenAIProvider) check(req ProviderRequest) error {
-	if err := refusePenalties(req.Penalties, p.cfg.Penalties, "this endpoint takes "+strings.Join(p.cfg.Penalties, ", ")); err != nil {
+	if err := RefusePenalties(req.Penalties, p.cfg.Penalties, "this endpoint takes "+strings.Join(p.cfg.Penalties, ", ")); err != nil {
 		return err
 	}
-	if err := refuseEffort(req.Effort, p.cfg.Efforts, "this endpoint"); err != nil {
+	if err := RefuseEffort(req.Effort, p.cfg.Efforts, "this endpoint"); err != nil {
 		return err
 	}
 	if req.Guided == nil {
 		return nil
 	}
-	kind, err := req.Guided.kind()
+	kind, err := req.Guided.Kind()
 	if err != nil {
 		return err
 	}
@@ -359,7 +359,7 @@ func (p *OpenAIProvider) Generate(ctx context.Context, req ProviderRequest) (*Pr
 		if args == "" {
 			args = "{}"
 		}
-		out.ToolCalls = append(out.ToolCalls, ToolCall{ID: tc.ID, Name: realToolName(safeToReal, tc.Function.Name), Args: toolCallArgsFromJSON(json.RawMessage(args))})
+		out.ToolCalls = append(out.ToolCalls, ToolCall{ID: tc.ID, Name: realToolName(safeToReal, tc.Function.Name), Args: ToolCallArgsFromJSON(json.RawMessage(args))})
 	}
 	if p.cfg.TextToolCalls && len(out.ToolCalls) == 0 {
 		if calls, text, ok := textToolCalls(out.Text, safeToReal); ok {
@@ -522,7 +522,7 @@ func (p *OpenAIProvider) buildBody(req ProviderRequest, stream bool) map[string]
 		if choice.Mode == "function" {
 			choice.Name = safeToolName(realToSafe, choice.Name) // match the sanitized tools-list name
 		}
-		if tc := choice.wire(); tc != nil {
+		if tc := toolChoiceWire(choice); tc != nil {
 			body["tool_choice"] = tc
 		}
 	}
@@ -801,4 +801,21 @@ func (s *openaiStream) chunkDeltas(chunk oaChunk) []Delta {
 		out = append(out, Delta{Kind: DeltaFinish, FinishReason: *choice.FinishReason})
 	}
 	return out
+}
+
+// toolChoiceWire renders the OpenAI-compatible tool_choice value, or nil when unset.
+func toolChoiceWire(tc ToolChoice) any {
+	switch tc.Mode {
+	case "", "auto":
+		if tc.Mode == "" {
+			return nil
+		}
+		return "auto"
+	case "required", "none":
+		return tc.Mode
+	case "function":
+		return map[string]any{"type": "function", "function": map[string]any{"name": tc.Name}}
+	default:
+		return nil
+	}
 }

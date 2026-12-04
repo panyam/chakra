@@ -191,9 +191,9 @@ func TestDeltaAccumulator_InvalidArgsNormalized(t *testing.T) {
 	}
 }
 
-// TestProviderArgsFromJSON checks that toolCallArgsFromJSON leaves valid args
+// TestProviderArgsFromJSON checks that ToolCallArgsFromJSON leaves valid args
 // alone and repairs invalid ones. Every provider path builds ToolCall.Args
-// through toolCallArgsFromJSON.
+// through ToolCallArgsFromJSON.
 // DeltaAccumulator.Result does for streaming, and so do the Generate paths in
 // openai_provider.go and anthropic_provider.go.
 func TestProviderArgsFromJSON(t *testing.T) {
@@ -211,7 +211,7 @@ func TestProviderArgsFromJSON(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := toolCallArgsFromJSON(json.RawMessage(tc.in))
+			got := ToolCallArgsFromJSON(json.RawMessage(tc.in))
 			if !json.Valid(got.Raw()) {
 				t.Fatalf("result is not valid JSON: %q", got.Raw())
 			}
@@ -234,7 +234,7 @@ func TestProviderArgsFromJSON(t *testing.T) {
 // TestDecodeToolArgs_RepairedValueIsReported makes sure dispatch can tell the
 // model what it got wrong from the repaired object alone.
 func TestDecodeToolArgs_RepairedValueIsReported(t *testing.T) {
-	_, err := decodeToolArgs(toolCallArgsFromJSON(json.RawMessage(badArgsJSON)))
+	_, err := decodeToolArgs(ToolCallArgsFromJSON(json.RawMessage(badArgsJSON)))
 	if err == nil {
 		t.Fatal("decodeToolArgs accepted repaired invalid arguments")
 	}
@@ -242,7 +242,7 @@ func TestDecodeToolArgs_RepairedValueIsReported(t *testing.T) {
 		t.Errorf("error %q does not explain the problem", err)
 	}
 
-	args, err := decodeToolArgs(toolCallArgsFromJSON(json.RawMessage(`{"a":1}`)))
+	args, err := decodeToolArgs(ToolCallArgsFromJSON(json.RawMessage(`{"a":1}`)))
 	if err != nil {
 		t.Fatalf("decodeToolArgs rejected valid arguments: %v", err)
 	}

@@ -155,7 +155,7 @@ func (p *AnthropicProvider) Generate(ctx context.Context, req ProviderRequest) (
 			if len(args) == 0 {
 				args = json.RawMessage("{}")
 			}
-			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: block.ID, Name: realToolName(safeToReal, block.Name), Args: toolCallArgsFromJSON(args)})
+			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: block.ID, Name: realToolName(safeToReal, block.Name), Args: ToolCallArgsFromJSON(args)})
 		}
 	}
 	out.Text = text.String()
@@ -527,5 +527,5 @@ func anthropicCheck(req ProviderRequest) error {
 	if req.Effort != "" {
 		return fmt.Errorf("%w: Effort (AnthropicProvider sends no thinking settings; provider/anthropic sends effort)", ErrUnsupportedParam)
 	}
-	return refusePenalties(req.Penalties, nil, "the Anthropic Messages API has no sampling penalties")
+	return RefusePenalties(req.Penalties, nil, "the Anthropic Messages API has no sampling penalties")
 }

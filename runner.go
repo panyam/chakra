@@ -507,7 +507,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 		if schema.Len() > 0 {
 			return nil, fmt.Errorf("agent: ResponseGuided and ResponseSchema both set; a turn's answer takes one constraint")
 		}
-		if _, err := guided.kind(); err != nil {
+		if _, err := guided.Kind(); err != nil {
 			return nil, fmt.Errorf("agent: ResponseGuided: %w", err)
 		}
 		if !CapabilitiesOf(r.cfg.Provider).CanGuide(guided) {
@@ -981,7 +981,7 @@ func (r *Runner) checkStepGuided(g, turn *GuidedDecoding, send bool, prov Provid
 		if hasSchema {
 			return fmt.Errorf("agent: step %d: a stage set a grammar beside ResponseSchema; a turn's answer takes one constraint", step)
 		}
-		if _, err := g.kind(); err != nil {
+		if _, err := g.Kind(); err != nil {
 			return fmt.Errorf("agent: step %d's grammar: %w", step, err)
 		}
 	}

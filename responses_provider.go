@@ -143,10 +143,10 @@ func (p *ResponsesProvider) check(req ProviderRequest) error {
 	if req.Guided != nil {
 		return fmt.Errorf("%w: Guided (the Responses API has no guided decoding)", ErrUnsupportedParam)
 	}
-	if err := refuseEffort(req.Effort, ResponsesEfforts, "the Responses API"); err != nil {
+	if err := RefuseEffort(req.Effort, ResponsesEfforts, "the Responses API"); err != nil {
 		return err
 	}
-	return refusePenalties(req.Penalties, nil, "the Responses API has no sampling penalties")
+	return RefusePenalties(req.Penalties, nil, "the Responses API has no sampling penalties")
 }
 
 // Stream implements Provider. Text, reasoning summaries and function calls
@@ -469,7 +469,7 @@ func (r *rsResponse) toProviderResponse(safeToReal map[string]string) *ProviderR
 			if args == "" {
 				args = "{}"
 			}
-			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: it.CallID, Name: realToolName(safeToReal, it.Name), Args: toolCallArgsFromJSON(json.RawMessage(args))})
+			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: it.CallID, Name: realToolName(safeToReal, it.Name), Args: ToolCallArgsFromJSON(json.RawMessage(args))})
 		}
 	}
 	out.Text, out.Reasoning = text.String(), reason.String()

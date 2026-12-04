@@ -434,9 +434,11 @@ func (s *SamplingPenalties) merge(over *SamplingPenalties) *SamplingPenalties {
 	return &out
 }
 
-// refusePenalties returns ErrUnsupportedParam naming the first kind s sets
-// that isn't in sendable, and nil when every kind is.
-func refusePenalties(s *SamplingPenalties, sendable []string, why string) error {
+// RefusePenalties returns ErrUnsupportedParam naming the first kind s sets
+// that isn't in sendable, and nil when every kind is. A nil s sets nothing.
+// A provider calls it before sending, with the kinds its wire takes and why
+// in the message, so it never drops a penalty the caller asked for.
+func RefusePenalties(s *SamplingPenalties, sendable []string, why string) error {
 	for _, k := range s.kinds() {
 		if !slices.Contains(sendable, k) {
 			return fmt.Errorf("%w: Penalties %s (%s)", ErrUnsupportedParam, k, why)
@@ -467,7 +469,11 @@ type GuidedDecoding struct {
 // with errors.Is.
 var ErrUnsupportedParam = errors.New("agent: provider does not support request parameter")
 
-func (g *GuidedDecoding) kind() (string, error) {
+// Kind returns the one constraint kind g sets, one of the Guided* names
+// Capabilities.Guided lists. It returns ErrUnsupportedParam when g sets
+// none or several, since no provider sends more than one. A provider calls
+// it to pick the wire field for g.
+func (g *GuidedDecoding) Kind() (string, error) {
 	var kinds []string
 	if g.Grammar != "" {
 		kinds = append(kinds, GuidedGrammar)
@@ -524,9 +530,10 @@ type Capabilities struct {
 	Logprobs bool
 }
 
-// refuseEffort returns ErrUnsupportedParam when e is set and not in
-// levels. who names the wire for the message.
-func refuseEffort(e string, levels []string, who string) error {
+// RefuseEffort returns ErrUnsupportedParam when e is set and not in
+// levels. who names the wire for the message. A provider calls it before
+// sending, so it never drops an effort the caller asked for.
+func RefuseEffort(e string, levels []string, who string) error {
 	if e == "" || slices.Contains(levels, e) {
 		return nil
 	}
@@ -539,7 +546,7 @@ func refuseEffort(e string, levels []string, who string) error {
 // CanPenalize reports whether every kind s sets is in c.Penalties. A nil s
 // asks for nothing and is always true.
 func (c Capabilities) CanPenalize(s *SamplingPenalties) bool {
-	return refusePenalties(s, c.Penalties, "") == nil
+	return RefusePenalties(s, c.Penalties, "") == nil
 }
 
 // Sendable returns s with only the kinds c.Penalties lists, so a provider
@@ -581,29 +588,8 @@ func (c Capabilities) CanGuide(g *GuidedDecoding) bool {
 	if g == nil {
 		return true
 	}
-	kind, err := g.kind()
+	kind, err := g.Kind()
 	return err == nil && slices.Contains(c.Guided, kind)
-}
-
-// intersect returns the capabilities both c and o can send.
-func (c Capabilities) intersect(o Capabilities) Capabilities {
-	both := func(a, b []string) []string {
-		var out []string
-		for _, k := range a {
-			if slices.Contains(b, k) {
-				out = append(out, k)
-			}
-		}
-		return out
-	}
-	return Capabilities{
-		Guided:      both(c.Guided, o.Guided),
-		Seed:        c.Seed && o.Seed,
-		Temperature: c.Temperature && o.Temperature,
-		Penalties:   both(c.Penalties, o.Penalties),
-		Effort:      both(c.Effort, o.Effort),
-		Logprobs:    c.Logprobs && o.Logprobs,
-	}
 }
 
 // CapabilityReporter is implemented by a Provider that can say what it
@@ -648,23 +634,6 @@ func ToolChoiceFunc(name string) ToolChoice { return ToolChoice{Mode: "function"
 
 // IsZero reports whether no choice was set (provider default applies).
 func (tc ToolChoice) IsZero() bool { return tc.Mode == "" }
-
-// wire renders the OpenAI-compatible tool_choice value, or nil when unset.
-func (tc ToolChoice) wire() any {
-	switch tc.Mode {
-	case "", "auto":
-		if tc.Mode == "" {
-			return nil
-		}
-		return "auto"
-	case "required", "none":
-		return tc.Mode
-	case "function":
-		return map[string]any{"type": "function", "function": map[string]any{"name": tc.Name}}
-	default:
-		return nil
-	}
-}
 
 // Usage reports token consumption for one model call. TurnResult.Usage is the
 // sum across a turn; see its doc for what that total does and does not cover.
@@ -890,7 +859,7 @@ func (a *DeltaAccumulator) Add(d Delta) {
 // sent.
 const invalidArgsKey = "__invalid_arguments"
 
-// toolCallArgsFromJSON turns provider tool-argument text into ToolCall.Args.
+// ToolCallArgsFromJSON turns provider tool-argument text into ToolCall.Args.
 // The session store, the Watch stream and the next provider request all
 // re-encode Args, and core.RawJSON refuses to encode invalid JSON, so Args has
 // to be valid whatever the model sent (issue 104).
@@ -898,7 +867,7 @@ const invalidArgsKey = "__invalid_arguments"
 // A JSON object passes through unchanged and empty text becomes {}. Anything
 // else becomes {"__invalid_arguments": "<verbatim text>"}, which callTool
 // reports back to the model as an error.
-func toolCallArgsFromJSON(raw json.RawMessage) core.RawJSON {
+func ToolCallArgsFromJSON(raw json.RawMessage) core.RawJSON {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
 		return core.NewRawJSON(json.RawMessage("{}"))
@@ -915,7 +884,7 @@ func toolCallArgsFromJSON(raw json.RawMessage) core.RawJSON {
 }
 
 // decodeToolArgs binds a call's Args into the map that ToolSource.Call
-// receives. toolCallArgsFromJSON may have repaired the object, and then it
+// receives. ToolCallArgsFromJSON may have repaired the object, and then it
 // holds the invalid original. In that case the error names what the model got
 // wrong, instead of only saying that the bytes do not parse.
 func decodeToolArgs(raw core.RawJSON) (map[string]any, error) {
@@ -933,7 +902,7 @@ func decodeToolArgs(raw core.RawJSON) (map[string]any, error) {
 }
 
 // Result returns the folded response. Tool-call argument fragments are
-// joined in stream order and passed through toolCallArgsFromJSON, so Args is
+// joined in stream order and passed through ToolCallArgsFromJSON, so Args is
 // a JSON object even when the model's arguments were malformed or empty.
 func (a *DeltaAccumulator) Result() *ProviderResponse {
 	out := a.resp
@@ -945,7 +914,7 @@ func (a *DeltaAccumulator) Result() *ProviderResponse {
 		if args == "" {
 			args = "{}"
 		}
-		call.Args = toolCallArgsFromJSON(json.RawMessage(args))
+		call.Args = ToolCallArgsFromJSON(json.RawMessage(args))
 		out.ToolCalls = append(out.ToolCalls, call)
 	}
 	return &out

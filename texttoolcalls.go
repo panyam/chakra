@@ -137,7 +137,7 @@ func callObjects(body string, names map[string]string) ([]ToolCall, bool) {
 		if t := bytes.TrimSpace(args); len(t) > 0 && t[0] != '{' {
 			return nil, false
 		}
-		calls = append(calls, ToolCall{ID: fmt.Sprintf("text-call-%d", textCallIDs.Add(1)), Name: real, Args: toolCallArgsFromJSON(args)})
+		calls = append(calls, ToolCall{ID: fmt.Sprintf("text-call-%d", textCallIDs.Add(1)), Name: real, Args: ToolCallArgsFromJSON(args)})
 	}
 	return calls, len(calls) > 0
 }
