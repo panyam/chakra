@@ -10,7 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -34,11 +35,11 @@ func Scripted() agent.Provider { return scripted{} }
 type scripted struct{}
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.reply(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Generate(ctx, req)
 }
 
 var (
@@ -67,7 +68,7 @@ func parseBoard(text string) []row {
 	return out
 }
 
-func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+func (s scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 	// The turn starts at the last user message, or at the trigger's
 	// instructions when a trigger started it.
 	start, trigger := -1, false
@@ -88,7 +89,7 @@ func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		}
 	}
 	if !slices.ContainsFunc(req.Tools, func(t core.ToolDef) bool { return t.Name == "read_board" }) {
-		return agent.StubTurn{Text: "I can't change the board from here, but you can drag the card yourself."}
+		return chakratest.StubTurn{Text: "I can't change the board from here, but you can drag the card yourself."}
 	}
 	var asked string
 	if start >= 0 {
@@ -110,9 +111,9 @@ func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	}
 	if edited {
 		if strings.Contains(lastTool, "changed since you last read") {
-			return agent.StubTurn{Text: "You changed that card just now, so I left it as you have it. Shall I make my change anyway?"}
+			return chakratest.StubTurn{Text: "You changed that card just now, so I left it as you have it. Shall I make my change anyway?"}
 		}
-		return agent.StubTurn{Text: "Done."}
+		return chakratest.StubTurn{Text: "Done."}
 	}
 	if !read {
 		return call("read_board", nil)
@@ -143,14 +144,14 @@ func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	case trigger:
 		r, ok := byID(lastMovedToDone)
 		if !ok {
-			return agent.StubTurn{Text: "I couldn't tell which card landed in Done."}
+			return chakratest.StubTurn{Text: "I couldn't tell which card landed in Done."}
 		}
 		if r.done < r.all {
 			return calls(
 				tool("move_card", map[string]string{"card": r.id, "column": "Doing"}),
 				tool("highlight", map[string]string{"card": r.id}))
 		}
-		return agent.StubTurn{Text: fmt.Sprintf("%s's checklist is complete, so it stays in Done.", r.id)}
+		return chakratest.StubTurn{Text: fmt.Sprintf("%s's checklist is complete, so it stays in Done.", r.id)}
 	case everyAsk.MatchString(asked):
 		m := everyAsk.FindStringSubmatch(asked)
 		var told []string
@@ -166,7 +167,7 @@ func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 			}
 		}
 		if len(cs) == 0 {
-			return agent.StubTurn{Text: "There's nothing in " + m[1] + "."}
+			return chakratest.StubTurn{Text: "There's nothing in " + m[1] + "."}
 		}
 		return calls(cs...)
 	case moveAsk.MatchString(asked):
@@ -176,7 +177,7 @@ func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 				return call("move_card", map[string]string{"card": r.id, "column": m[2]})
 			}
 		}
-		return agent.StubTurn{Text: "I can't find that card."}
+		return chakratest.StubTurn{Text: "I can't find that card."}
 	case addAsk.MatchString(asked):
 		m := addAsk.FindStringSubmatch(asked)
 		return call("add_card", map[string]string{"title": m[1], "column": m[2]})
@@ -196,11 +197,11 @@ func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		return call("highlight", map[string]string{"card": id})
 	case strings.Contains(asked, "just renamed"):
 		if lastRenamed == "" {
-			return agent.StubTurn{Text: "Which card do you mean?"}
+			return chakratest.StubTurn{Text: "Which card do you mean?"}
 		}
 		return call("move_card", map[string]string{"card": lastRenamed, "column": "Doing"})
 	}
-	return agent.StubTurn{Text: "OK."}
+	return chakratest.StubTurn{Text: "OK."}
 }
 
 var callID atomic.Int64
@@ -213,8 +214,8 @@ func tool(name string, args map[string]string) agent.ToolCall {
 	return agent.ToolCall{ID: fmt.Sprintf("c%d", callID.Add(1)), Name: name, Args: core.NewRawJSON(raw)}
 }
 
-func call(name string, args map[string]string) agent.StubTurn {
+func call(name string, args map[string]string) chakratest.StubTurn {
 	return calls(tool(name, args))
 }
 
-func calls(cs ...agent.ToolCall) agent.StubTurn { return agent.StubTurn{ToolCalls: cs} }
+func calls(cs ...agent.ToolCall) chakratest.StubTurn { return chakratest.StubTurn{ToolCalls: cs} }

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/server"
 	"github.com/panyam/mcpkit/testutil"
@@ -69,7 +69,7 @@ func TestBearerAuthReachesTheWire(t *testing.T) {
 	}
 
 	var out strings.Builder
-	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "hi"})))
+	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
 	if err != nil {
 		t.Fatalf("connect with bearer must succeed: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestBearerAuthReachesTheWire(t *testing.T) {
 	// needs-login). The not-ready state shows the un-bearered request was
 	// refused.
 	cfg.Servers[0].Auth = nil
-	app2, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	app2, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatalf("without bearer, boot should still succeed gracefully: %v", err)
 	}

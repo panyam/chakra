@@ -10,7 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // TestSuitePerCaseScorers runs two cases in one suite and grades each against
@@ -22,9 +23,9 @@ import (
 func TestSuitePerCaseScorers(t *testing.T) {
 	suite := Suite{
 		Config: agent.RunnerConfig{
-			Provider: agent.NewStubProvider(
-				agent.StubTurn{Text: "paris"},
-				agent.StubTurn{Text: "rome"},
+			Provider: chakratest.NewStubProvider(
+				chakratest.StubTurn{Text: "paris"},
+				chakratest.StubTurn{Text: "rome"},
 			),
 		},
 		Cases: []SuiteCase{
@@ -46,9 +47,9 @@ func TestSuitePerCaseScorers(t *testing.T) {
 func TestSuitePerCaseScorersCatchTheWrongAnswer(t *testing.T) {
 	suite := Suite{
 		Config: agent.RunnerConfig{
-			Provider: agent.NewStubProvider(
-				agent.StubTurn{Text: "rome"},
-				agent.StubTurn{Text: "paris"},
+			Provider: chakratest.NewStubProvider(
+				chakratest.StubTurn{Text: "rome"},
+				chakratest.StubTurn{Text: "paris"},
 			),
 		},
 		Cases: []SuiteCase{
@@ -76,7 +77,7 @@ func TestSuiteCaseConfigureIsPerCase(t *testing.T) {
 	var handed int
 	suite := Suite{
 		Config: agent.RunnerConfig{
-			Provider: agent.NewStubProvider(agent.StubTurn{Text: "a"}, agent.StubTurn{Text: "b"}),
+			Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "a"}, chakratest.StubTurn{Text: "b"}),
 			MaxSteps: 3,
 		},
 		Cases: []SuiteCase{
@@ -112,7 +113,7 @@ func TestSuiteCaseConfigureIsPerCase(t *testing.T) {
 // only its own case and the suite keeps going.
 func TestSuiteCaseConfigureErrorIsPerCase(t *testing.T) {
 	suite := Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: "ok"})},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})},
 		Cases: []SuiteCase{
 			{
 				Scenario:  Scenario{Name: "broken", Turns: []string{"hi"}},
@@ -138,7 +139,7 @@ func TestSuiteCaseConfigureErrorIsPerCase(t *testing.T) {
 // while populating the history is a plausible adapter bug.
 func TestSuiteCaseWithNoTurnsIsReported(t *testing.T) {
 	suite := Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: "ok"})},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})},
 		Cases: []SuiteCase{{
 			Scenario: Scenario{
 				Name:    "history-only",
@@ -161,7 +162,7 @@ func TestSuiteCaseWithNoTurnsIsReported(t *testing.T) {
 // Seeded messages reach the model as context, and the model is never called
 // to produce them.
 func TestScenarioHistoryIsSeededNotRun(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "answer"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "answer"})
 	s := Scenario{
 		Name: "seeded",
 		History: []agent.Message{
@@ -204,7 +205,7 @@ func TestScenarioHistoryIsNotAliased(t *testing.T) {
 		Turns:   []string{"go"},
 	}
 	for i := 0; i < 2; i++ {
-		stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+		stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 		if _, err := RunScenario(context.Background(), agent.RunnerConfig{Provider: stub}, s); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
@@ -264,7 +265,7 @@ func (a stubAdapter) Load() ([]SuiteCase, error) { return a.cases, a.err }
 // TestLoadSuite pins that an unconfigured adapter is a skip rather than an
 // empty pass, and that a load failure is an error.
 func TestLoadSuite(t *testing.T) {
-	cfg := agent.RunnerConfig{Provider: agent.NewStubProvider()}
+	cfg := agent.RunnerConfig{Provider: chakratest.NewStubProvider()}
 
 	if _, ok, err := LoadSuite(cfg, stubAdapter{name: "empty"}); ok || err != nil {
 		t.Fatalf("no cases should report not-configured: ok=%v err=%v", ok, err)
@@ -348,7 +349,7 @@ func TestDimensionsEmpty(t *testing.T) {
 // traced to what the model said.
 func TestSuiteCaseReportKeepsTheAnswer(t *testing.T) {
 	suite := Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: "rome"})},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "rome"})},
 		Cases:  []SuiteCase{Single(Case{Name: "france", Input: "capital of france"}, ExactMatch("paris"))},
 	}
 	if got := suite.Run(context.Background()).Cases[0].Answer; got != "rome" {
@@ -363,7 +364,7 @@ func TestSuiteCaseReportKeepsTheTurnError(t *testing.T) {
 		return []Result{{Case: Case{Name: "france#1"}, Err: errors.New("HTTP 429: quota exceeded")}}, nil
 	}
 	suite := Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider()},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider()},
 		Driver: failing,
 		Cases:  []SuiteCase{Single(Case{Name: "france", Input: "capital of france"}, ExactMatch("paris"))},
 	}
@@ -377,7 +378,7 @@ func TestSuiteCaseReportKeepsTheTurnError(t *testing.T) {
 func TestSuiteOnCaseHearsEachCase(t *testing.T) {
 	var heard []string
 	suite := Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: "paris"})},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "paris"})},
 		Cases: []SuiteCase{
 			Single(Case{Name: "france", Input: "capital of france"}, ExactMatch("paris")),
 			{Scenario: Scenario{Name: "empty"}, Scorers: func(agent.Provider) []Scorer { return nil }},

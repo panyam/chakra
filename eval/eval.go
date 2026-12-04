@@ -12,7 +12,7 @@
 //
 // The deterministic scorers (ExactMatch, Contains, ToolCalled, MaxSteps,
 // StepCount, NoError) need no network or live model. Drive a Case with
-// agent.NewStubProvider for reproducible evals in CI. The LLM-as-judge scorer
+// chakratest.NewStubProvider for reproducible evals in CI. The LLM-as-judge scorer
 // sits behind the eval_llm build tag, so the default build and CI path have
 // no model requirement.
 package eval
@@ -22,7 +22,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 )
 
 // Case is one eval input: a name, the conversation to run, and any per-case

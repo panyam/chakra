@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -18,13 +19,13 @@ func fixedRetriever(name string, snippets ...Snippet) Retriever {
 
 // retrieveRun runs one turn over a stub that calls one tool and then
 // answers, with the retrieval stage on.
-func retrieveRun(t *testing.T, cfg RetrievalConfig, history ...agent.Message) (*agent.StubProvider, *agent.TurnResult, []agent.Event) {
+func retrieveRun(t *testing.T, cfg RetrievalConfig, history ...agent.Message) (*chakratest.StubProvider, *agent.TurnResult, []agent.Event) {
 	t.Helper()
 	src := agent.NewFuncSource()
 	agent.AddFunc(src, "look", "looks", func(context.Context, struct{}) (string, error) { return "seen", nil })
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{call("c1", "look", `{}`)}},
-		agent.StubTurn{Text: "done"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{call("c1", "look", `{}`)}},
+		chakratest.StubTurn{Text: "done"},
 	)
 	r, err := agent.NewRunner(agent.RunnerConfig{Provider: stub, Tools: src, StepStages: []agent.StepStage{NewRetrievalStage(cfg)}})
 	if err != nil {
@@ -225,7 +226,7 @@ func TestRetrievalKeepsOneCopyOfADuplicate(t *testing.T) {
 func TestAStageThatRebuildsTheMessagesCanPutTheBlockBack(t *testing.T) {
 	src := agent.NewFuncSource()
 	agent.AddFunc(src, "look", "looks", func(context.Context, struct{}) (string, error) { return "seen", nil })
-	stub := agent.NewStubProvider(agent.StubTurn{ToolCalls: []agent.ToolCall{call("c1", "look", `{}`)}}, agent.StubTurn{Text: "done"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{ToolCalls: []agent.ToolCall{call("c1", "look", `{}`)}}, chakratest.StubTurn{Text: "done"})
 	question := agent.Message{Role: agent.RoleUser, Text: "fix the parser"}
 	var kept string
 	rebuild := agent.StepStage{Name: "host.rebuild", Scope: agent.ScopeTurn, Run: func(_ context.Context, _ agent.StepInfo, v agent.StepView) (agent.StepView, error) {

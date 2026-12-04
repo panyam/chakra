@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/think"
 )
@@ -16,28 +17,28 @@ import (
 // oracle answers every problem right and counts its calls.
 type oracle struct{ calls atomic.Int32 }
 
-func (o *oracle) turn(req agent.ProviderRequest) agent.StubTurn {
+func (o *oracle) turn(req agent.ProviderRequest) chakratest.StubTurn {
 	o.calls.Add(1)
 	if req.Instructions == checkInstructions {
 		text := req.Messages[len(req.Messages)-1].Text
 		got, _ := answerOf(text[strings.LastIndex(text, "Solution:"):])
 		if p := theProblem(req.Messages); p != nil && strconv.FormatFloat(got, 'f', -1, 64) == p.Answer {
-			return agent.StubTurn{Text: "Verdict: yes"}
+			return chakratest.StubTurn{Text: "Verdict: yes"}
 		}
-		return agent.StubTurn{Text: "Verdict: no"}
+		return chakratest.StubTurn{Text: "Verdict: no"}
 	}
 	if p := theProblem(req.Messages); p != nil {
-		return agent.StubTurn{Text: "Answer: " + p.Answer}
+		return chakratest.StubTurn{Text: "Answer: " + p.Answer}
 	}
-	return agent.StubTurn{Text: "I don't know."}
+	return chakratest.StubTurn{Text: "I don't know."}
 }
 
 func (o *oracle) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(o.turn(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(o.turn(req)).Stream(ctx, req)
 }
 
 func (o *oracle) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(o.turn(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(o.turn(req)).Generate(ctx, req)
 }
 
 // The stand-in worker gets 10 of 50 wrong alone. Its vote fixes the
@@ -111,7 +112,7 @@ func TestTheJudgeReadsItsLastVerdict(t *testing.T) {
 		"Verdict: yes\nOn reflection, Verdict: no": false,
 		"It looks right.":                          false,
 	} {
-		lead := agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: text})}
+		lead := agent.RunnerConfig{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: text})}
 		v, err := judged(lead)(context.Background(), agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: "q"}}}, &agent.TurnResult{Text: "Answer: 4"})
 		if err != nil {
 			t.Fatal(err)

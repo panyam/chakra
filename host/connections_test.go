@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func twoConn() *ConnectionsConfig {
@@ -22,7 +23,7 @@ func twoConn() *ConnectionsConfig {
 // namedStub is a StubProvider tagged with the connection name it was
 // built for, so a test can assert which connection is active.
 type namedStub struct {
-	*agent.StubProvider
+	*chakratest.StubProvider
 	name string
 }
 
@@ -31,11 +32,11 @@ func stubBuilder(t *testing.T) ProviderBuilder {
 	byModel := map[string]string{"qwen": "local", "gpt-5": "cloud"}
 	return func(c ConnectionConfig) (agent.Provider, error) {
 		name := byModel[c.Model]
-		turns := make([]agent.StubTurn, 8)
+		turns := make([]chakratest.StubTurn, 8)
 		for i := range turns {
-			turns[i] = agent.StubTurn{Text: "reply from " + name}
+			turns[i] = chakratest.StubTurn{Text: "reply from " + name}
 		}
-		return &namedStub{StubProvider: agent.NewStubProvider(turns...), name: name}, nil
+		return &namedStub{StubProvider: chakratest.NewStubProvider(turns...), name: name}, nil
 	}
 }
 
@@ -201,7 +202,7 @@ func TestApp_ProviderSwitchAtRuntime(t *testing.T) {
 func TestApp_NoConnectionsProvidersEmpty(t *testing.T) {
 	ts := startTestServer(t)
 	var out strings.Builder
-	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}

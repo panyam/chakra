@@ -7,7 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // judgeExt contributes turn-end hooks and records what its TurnEnder hears.
@@ -40,7 +41,7 @@ func TestExtensionTurnEndHookJudgesTheAnswer(t *testing.T) {
 		}
 		return agent.TurnEndVerdict{}, nil
 	}}}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "done"}, agent.StubTurn{Text: "fixed it"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: "fixed it"})
 	app := extApp(t, stub, ext)
 
 	if err := app.RunTurn(context.Background(), "fix the tests"); err != nil {
@@ -62,7 +63,7 @@ func TestStoppedTurnStaysInHistory(t *testing.T) {
 	ext := &judgeExt{hooks: []agent.TurnEndHook{func(context.Context, agent.TurnEndInfo) (agent.TurnEndVerdict, error) {
 		return agent.TurnEndVerdict{Stop: "same draft again"}, nil
 	}}}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "draft"}, agent.StubTurn{Text: "next"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "draft"}, chakratest.StubTurn{Text: "next"})
 	var out strings.Builder
 	ts := startTestServer(t)
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(stub), WithExtension(ext))

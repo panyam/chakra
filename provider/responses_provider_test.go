@@ -15,6 +15,7 @@ import (
 	"github.com/panyam/mcpkit/core"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func newTestResponsesProvider(t *testing.T, url string, cfg ResponsesConfig) *Responses {
@@ -455,7 +456,7 @@ func TestRoutedStepMakesTheNextResponsesCallResendInFull(t *testing.T) {
 	ts := f.serve(t)
 	var notes []string
 	rs := newTestResponsesProvider(t, ts.URL, ResponsesConfig{OnFullHistory: func(r string) { notes = append(notes, r) }})
-	other := agent.NewStubProvider(agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "b", Name: "dump", Args: core.NewRawJSON(json.RawMessage(`{}`))}}})
+	other := chakratest.NewStubProvider(chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "b", Name: "dump", Args: core.NewRawJSON(json.RawMessage(`{}`))}}})
 	only2 := agent.StepStage{Name: "test.only2", Scope: agent.ScopeRequest, Run: func(_ context.Context, info agent.StepInfo, v agent.StepView) (agent.StepView, error) {
 		if info.Step == 2 {
 			v.Provider, v.ProviderName = other, "other"

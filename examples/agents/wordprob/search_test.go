@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/think"
 )
@@ -116,25 +117,25 @@ func (m *countingModel) ProviderCapabilities() agent.Capabilities {
 	return agent.Capabilities{Seed: true}
 }
 
-func (m *countingModel) turn(req agent.ProviderRequest) agent.StubTurn {
+func (m *countingModel) turn(req agent.ProviderRequest) chakratest.StubTurn {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls[req.Instructions]++
 	switch req.Instructions {
 	case stepInstructions:
-		return agent.StubTurn{Text: "Think about line " + strings.Repeat("I", m.calls[req.Instructions])}
+		return chakratest.StubTurn{Text: "Think about line " + strings.Repeat("I", m.calls[req.Instructions])}
 	case judgeInstructions:
-		return agent.StubTurn{Text: "yes"}
+		return chakratest.StubTurn{Text: "yes"}
 	}
-	return agent.StubTurn{Text: "Answer: 7"}
+	return chakratest.StubTurn{Text: "Answer: 7"}
 }
 
 func (m *countingModel) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(m.turn(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(m.turn(req)).Stream(ctx, req)
 }
 
 func (m *countingModel) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(m.turn(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(m.turn(req)).Generate(ctx, req)
 }
 
 // A search that never reaches an answer line stops at its node cap, and

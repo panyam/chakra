@@ -1,5 +1,9 @@
 package agent
 
+// This file is a copy of chakratest's StubProvider for this package's own
+// tests. Package chakratest imports this one, so these tests can't import
+// it. Keep the two in step.
+
 import (
 	"context"
 	"fmt"

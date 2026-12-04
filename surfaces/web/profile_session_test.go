@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/store"
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
@@ -30,7 +31,7 @@ func (r *recordingProfile) profile(st agent.RunStore) Profile {
 			r.mu.Lock()
 			r.built = append(r.built, id)
 			r.mu.Unlock()
-			opts := []host.AppOption{host.WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "ok", FinishReason: "stop"}))}
+			opts := []host.AppOption{host.WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok", FinishReason: "stop"}))}
 			if st != nil {
 				opts = append(opts, host.WithRunStore(st))
 			}
@@ -66,7 +67,7 @@ func TestProfileSessionSurvivesRestartAsItsOwnKind(t *testing.T) {
 	}
 	mgr1.CloseAll()
 	if len(rec.closed) != 0 {
-		t.Errorf("closed %v on shutdown, though the st can resume them", rec.closed)
+		t.Errorf("closed %v on shutdown, though the store can resume them", rec.closed)
 	}
 
 	mgr2 := NewSessionManagerWithStore(persistedFactory(t, st), st)

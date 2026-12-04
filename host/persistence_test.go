@@ -8,10 +8,11 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/store"
 )
 
-func newPersistedApp(t *testing.T, st agent.RunStore, stub *agent.StubProvider, out *strings.Builder) *App {
+func newPersistedApp(t *testing.T, st agent.RunStore, stub *chakratest.StubProvider, out *strings.Builder) *App {
 	t.Helper()
 	ts := startTestServer(t)
 	app, err := NewApp(testConfig(ts.URL), out, strings.NewReader(""), WithProvider(stub), WithRunStore(st))
@@ -25,9 +26,9 @@ func newPersistedApp(t *testing.T, st agent.RunStore, stub *agent.StubProvider, 
 func TestAppPersistsTurns(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "first answer"},
-		agent.StubTurn{Text: "second answer"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "first answer"},
+		chakratest.StubTurn{Text: "second answer"},
 	)
 	var out strings.Builder
 	app := newPersistedApp(t, st, stub, &out)
@@ -79,14 +80,14 @@ func TestAppResumeThreadsPersistedHistory(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 
 	var out1 strings.Builder
-	app1 := newPersistedApp(t, st, agent.NewStubProvider(agent.StubTurn{Text: "remembered"}), &out1)
+	app1 := newPersistedApp(t, st, chakratest.NewStubProvider(chakratest.StubTurn{Text: "remembered"}), &out1)
 	if err := app1.RunTurn(ctx, "fact"); err != nil {
 		t.Fatal(err)
 	}
 	runID := app1.RunID()
 	app1.Close()
 
-	stub2 := agent.NewStubProvider(agent.StubTurn{Text: "recalled"})
+	stub2 := chakratest.NewStubProvider(chakratest.StubTurn{Text: "recalled"})
 	var out2 strings.Builder
 	app2 := newPersistedApp(t, st, stub2, &out2)
 	if err := app2.Resume(ctx, runID); err != nil {
@@ -110,7 +111,7 @@ func TestAppResumeThreadsPersistedHistory(t *testing.T) {
 func TestAppResumeUnknownRunLeavesSessionIntact(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "answer"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "answer"})
 	var out strings.Builder
 	app := newPersistedApp(t, st, stub, &out)
 	if err := app.RunTurn(ctx, "one"); err != nil {
@@ -132,9 +133,9 @@ func TestAppResumeUnknownRunLeavesSessionIntact(t *testing.T) {
 func TestAppForkDiverges(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "shared"},
-		agent.StubTurn{Text: "fork only"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "shared"},
+		chakratest.StubTurn{Text: "fork only"},
 	)
 	var out strings.Builder
 	app := newPersistedApp(t, st, stub, &out)
@@ -169,7 +170,7 @@ func TestAppForkDiverges(t *testing.T) {
 
 func TestAppForkWithoutRunErrors(t *testing.T) {
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider()
+	stub := chakratest.NewStubProvider()
 	var out strings.Builder
 	app := newPersistedApp(t, st, stub, &out)
 	if _, err := app.Fork(context.Background(), "", 0); err == nil {
@@ -182,7 +183,7 @@ func TestAppAttachRunCreateOrResume(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 
 	var out1 strings.Builder
-	app1 := newPersistedApp(t, st, agent.NewStubProvider(agent.StubTurn{Text: "day one"}), &out1)
+	app1 := newPersistedApp(t, st, chakratest.NewStubProvider(chakratest.StubTurn{Text: "day one"}), &out1)
 	if err := app1.AttachRun(ctx, "daily"); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +195,7 @@ func TestAppAttachRunCreateOrResume(t *testing.T) {
 	}
 	app1.Close()
 
-	stub2 := agent.NewStubProvider(agent.StubTurn{Text: "day two"})
+	stub2 := chakratest.NewStubProvider(chakratest.StubTurn{Text: "day two"})
 	var out2 strings.Builder
 	app2 := newPersistedApp(t, st, stub2, &out2)
 	if err := app2.AttachRun(ctx, "daily"); err != nil {
@@ -212,9 +213,9 @@ func TestAppAttachRunCreateOrResume(t *testing.T) {
 func TestAppFailedTurnPersistsNothing(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "ok"},
-		agent.StubTurn{Err: errors.New("model down")},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "ok"},
+		chakratest.StubTurn{Err: errors.New("model down")},
 	)
 	var out strings.Builder
 	app := newPersistedApp(t, st, stub, &out)
@@ -239,7 +240,7 @@ func TestAppFailedTurnPersistsNothing(t *testing.T) {
 func TestAppStepLimitedTurnPersists(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider(stepLoopTurns(2)...)
+	stub := chakratest.NewStubProvider(stepLoopTurns(2)...)
 	ts := startTestServer(t)
 	cfg := testConfig(ts.URL)
 	cfg.MaxSteps = 2
@@ -272,7 +273,7 @@ func TestAppStepLimitedTurnPersists(t *testing.T) {
 	}
 
 	// A resumed session threads them back to the model.
-	stub2 := agent.NewStubProvider(agent.StubTurn{Text: "resumed"})
+	stub2 := chakratest.NewStubProvider(chakratest.StubTurn{Text: "resumed"})
 	var out2 strings.Builder
 	app2, err := NewApp(cfg, &out2, strings.NewReader(""), WithProvider(stub2), WithRunStore(st))
 	if err != nil {
@@ -294,7 +295,7 @@ func TestAppStepLimitedTurnPersists(t *testing.T) {
 func TestAppWithoutStoreSessionMethodsError(t *testing.T) {
 	ts := startTestServer(t)
 	var out strings.Builder
-	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,10 +357,10 @@ func TestPersistingEmitFlush(t *testing.T) {
 func TestAppForkAtRewindsHistory(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "first answer"},
-		agent.StubTurn{Text: "second answer"},
-		agent.StubTurn{Text: "divergent answer"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "first answer"},
+		chakratest.StubTurn{Text: "second answer"},
+		chakratest.StubTurn{Text: "divergent answer"},
 	)
 	var out strings.Builder
 	app := newPersistedApp(t, st, stub, &out)
@@ -462,9 +463,9 @@ func TestPersistingEmitRedactsTurnEndMessages(t *testing.T) {
 func TestAppFailedTurnPersistsItsEvents(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "ok"},
-		agent.StubTurn{Err: errors.New("model down")},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "ok"},
+		chakratest.StubTurn{Err: errors.New("model down")},
 	)
 	var out strings.Builder
 	app := newPersistedApp(t, st, stub, &out)

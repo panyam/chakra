@@ -10,7 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -33,9 +34,9 @@ func (stepExt) StepStages() []agent.StepStage {
 // call. Scope behaviour is tested in the agent package.
 func TestExtensionStepStagesRunBeforeEveryModelCall(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}},
-		agent.StubTurn{Text: "done"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}},
+		chakratest.StubTurn{Text: "done"},
 	)
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(stub), WithExtension(stepExt{}))
@@ -96,7 +97,7 @@ func TestAnnouncerLinesReachSurfaces(t *testing.T) {
 	ts := startTestServer(t)
 	log := &messageLog{}
 	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "ok"})), WithExtension(&announceExt{}), WithObserver(log))
+		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})), WithExtension(&announceExt{}), WithObserver(log))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +127,7 @@ func TestAskerQuestionsGoThroughTheAskQueue(t *testing.T) {
 	ts := startTestServer(t)
 	ext := &askExt{}
 	var out strings.Builder
-	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader("y\n"), WithProvider(agent.NewStubProvider()), WithExtension(ext))
+	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader("y\n"), WithProvider(chakratest.NewStubProvider()), WithExtension(ext))
 	if err != nil {
 		t.Fatal(err)
 	}

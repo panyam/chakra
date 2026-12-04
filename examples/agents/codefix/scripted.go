@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -31,11 +32,11 @@ func Scripted() agent.Provider { return scripted{} }
 type scripted struct{}
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.reply(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Generate(ctx, req)
 }
 
 // action is one tool call, or the final answer when tool is empty.
@@ -53,7 +54,7 @@ func fix(path, old, new string) []action {
 	}
 }
 
-func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+func (scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 	var report, testOutput string
 	calls, repoMap, refused, vetFailed, vetOn := 0, false, false, false, false
 	for _, m := range req.Messages {
@@ -145,23 +146,23 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	case hardTask(report) != nil:
 		acts = append(acts, hardActs(*hardTask(report), map[string]bool{"": true, "tests": tests, "vet": vetOn, "map": repoMap, "plan": plan}, refused)...)
 	default:
-		return agent.StubTurn{Text: "I don't know this task."}
+		return chakratest.StubTurn{Text: "I don't know this task."}
 	}
 
 	// Answers count as actions too, so a refusal after one picks up after it.
 	done := calls + answers(req.Messages)
 	if done >= len(acts) {
-		return agent.StubTurn{Text: acts[len(acts)-1].text}
+		return chakratest.StubTurn{Text: acts[len(acts)-1].text}
 	}
 	a := acts[done]
 	if a.tool == "" {
-		return agent.StubTurn{Text: a.text}
+		return chakratest.StubTurn{Text: a.text}
 	}
 	if a.tool == "edit_file" {
 		a.args["expect_hash"] = lastHash(req.Messages)
 	}
 	raw, _ := json.Marshal(a.args)
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: fmt.Sprintf("c%d", done), Name: a.tool, Args: core.NewRawJSON(raw)}}}
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: fmt.Sprintf("c%d", done), Name: a.tool, Args: core.NewRawJSON(raw)}}}
 }
 
 // hardNeeds is the step each hard task needs before the stand-in fixes

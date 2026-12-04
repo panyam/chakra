@@ -15,6 +15,7 @@ import (
 	"github.com/panyam/mcpkit/core"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func sseServer(t *testing.T, capture *[]byte, lines ...string) *httptest.Server {
@@ -273,10 +274,10 @@ func TestOpenAIGenerateToolCalls(t *testing.T) {
 }
 
 func TestStubProviderScriptedThreeStepTurn(t *testing.T) {
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "get_cart", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c2", Name: "add_to_cart", Args: core.NewRawJSON(json.RawMessage(`{"item":"milk"}`))}}},
-		agent.StubTurn{Text: "Added milk to your cart."},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "get_cart", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c2", Name: "add_to_cart", Args: core.NewRawJSON(json.RawMessage(`{"item":"milk"}`))}}},
+		chakratest.StubTurn{Text: "Added milk to your cart."},
 	)
 
 	var responses []*agent.ProviderResponse
@@ -307,9 +308,9 @@ func TestStubProviderScriptedThreeStepTurn(t *testing.T) {
 
 func TestStubProviderGenerateAndErrTurn(t *testing.T) {
 	boom := errors.New("model down")
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "fold me"},
-		agent.StubTurn{Err: boom},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "fold me"},
+		chakratest.StubTurn{Err: boom},
 	)
 	res, err := stub.Generate(context.Background(), agent.ProviderRequest{})
 	if err != nil || res.Text != "fold me" {

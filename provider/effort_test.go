@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func effortRequest(e string) agent.ProviderRequest {
@@ -112,9 +113,9 @@ func TestResponsesSendsTheRequestsEffort(t *testing.T) {
 // A request stage picks the effort for each call. Here it asks for low on
 // the first call, and the turn's default applies where it says nothing.
 func TestAStepStageSetsEachCallsEffort(t *testing.T) {
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "no_such_tool"}}},
-		agent.StubTurn{Text: "done"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "no_such_tool"}}},
+		chakratest.StubTurn{Text: "done"},
 	)
 	stage := agent.StepStage{Name: "effort", Scope: agent.ScopeRequest, Run: func(_ context.Context, info agent.StepInfo, v agent.StepView) (agent.StepView, error) {
 		if info.Step == 1 {

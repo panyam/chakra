@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
@@ -31,11 +32,11 @@ func toolMsg(t *testing.T, msgs []agent.Message) agent.Message {
 func TestAppOffloadsLargeToolResult(t *testing.T) {
 	ts := startTestServer(t)
 	big := strings.Repeat("x", 4000)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"` + big + `"}`)),
 		}}},
-		agent.StubTurn{Text: "done"},
+		chakratest.StubTurn{Text: "done"},
 	)
 	st := store.NewInMemoryToolResultStore()
 	var out strings.Builder
@@ -85,11 +86,11 @@ func TestAppOffloadsLargeToolResult(t *testing.T) {
 func TestAppNoOffloadWhenDisabled(t *testing.T) {
 	ts := startTestServer(t)
 	big := strings.Repeat("y", 4000)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"` + big + `"}`)),
 		}}},
-		agent.StubTurn{Text: "done"},
+		chakratest.StubTurn{Text: "done"},
 	)
 	var out strings.Builder
 	// testConfig has no Offload -> results flow verbatim

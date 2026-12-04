@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func TestOpenAISendsLogprobsOnlyWhenAsked(t *testing.T) {
@@ -148,9 +149,9 @@ func TestAnthropicIgnoresALogprobsRequest(t *testing.T) {
 
 func TestATurnCarriesItsLastCallsLogprobs(t *testing.T) {
 	lp := []agent.TokenLogprob{{Token: "Answer:", Logprob: -0.1}, {Token: " 7", Logprob: -1.5}}
-	p := agent.NewStubProvider(
-		agent.StubTurn{Text: "looking", Logprobs: []agent.TokenLogprob{{Token: "looking", Logprob: -3}}, ToolCalls: []agent.ToolCall{{ID: "c1", Name: "nope"}}},
-		agent.StubTurn{Text: "Answer: 7", Logprobs: lp},
+	p := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "looking", Logprobs: []agent.TokenLogprob{{Token: "looking", Logprob: -3}}, ToolCalls: []agent.ToolCall{{ID: "c1", Name: "nope"}}},
+		chakratest.StubTurn{Text: "Answer: 7", Logprobs: lp},
 	)
 	r, err := agent.NewRunner(agent.RunnerConfig{Provider: p, Generation: agent.GenerationParams{Logprobs: &agent.LogprobsRequest{TopK: 1}}})
 	if err != nil {
@@ -174,7 +175,7 @@ func TestThinkingStreamPassesLogprobsWithoutSplittingATag(t *testing.T) {
 	lp := func(tok string) agent.Delta {
 		return agent.Delta{Kind: agent.DeltaLogprobs, Logprobs: []agent.TokenLogprob{{Token: tok}}}
 	}
-	inner := agent.NewStubProvider(agent.StubTurn{Deltas: []agent.Delta{
+	inner := chakratest.NewStubProvider(chakratest.StubTurn{Deltas: []agent.Delta{
 		{Kind: agent.DeltaText, Text: "<thi"}, lp("<thi"),
 		{Kind: agent.DeltaText, Text: "nk>hm</think>ok"}, lp("nk>hm</think>ok"),
 		{Kind: agent.DeltaFinish, FinishReason: "stop"},

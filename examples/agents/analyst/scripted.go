@@ -7,7 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -46,11 +47,11 @@ type scripted struct{ frontier bool }
 func (scripted) ProviderCapabilities() agent.Capabilities { return agent.Capabilities{Seed: true} }
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.reply(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Generate(ctx, req)
 }
 
 // habit is how the stand-in gets one question wrong.
@@ -186,17 +187,17 @@ func (sc scripted) pick(s seen, seed *int) string {
 
 // reply runs its query with run_sql, then answers with it and the first
 // value the tool returned.
-func (sc scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+func (sc scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 	s := look(req)
 	if s.question == nil {
-		return agent.StubTurn{Text: "I don't know."}
+		return chakratest.StubTurn{Text: "I don't know."}
 	}
 	q := sc.pick(s, req.Seed)
 	if s.ran != q {
 		b, _ := json.Marshal(map[string]string{"query": q})
-		return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "q", Name: "run_sql", Args: core.NewRawJSON(b)}}}
+		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "q", Name: "run_sql", Args: core.NewRawJSON(b)}}}
 	}
-	return agent.StubTurn{Text: "```sql\n" + q + "\n```\n" + reportOf(s.result)}
+	return chakratest.StubTurn{Text: "```sql\n" + q + "\n```\n" + reportOf(s.result)}
 }
 
 // reportOf states the first value of a run_sql result, or says the query

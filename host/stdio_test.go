@@ -14,7 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/client"
 )
 
@@ -56,7 +57,7 @@ func stdioConfig(t *testing.T, sc ServerConfig) *Config {
 
 func stdioApp(t *testing.T, sc ServerConfig) *App {
 	t.Helper()
-	app, err := NewApp(stdioConfig(t, sc), &strings.Builder{}, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	app, err := NewApp(stdioConfig(t, sc), &strings.Builder{}, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}

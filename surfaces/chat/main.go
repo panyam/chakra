@@ -319,7 +319,7 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 	if persistConfig {
 		appOpts = append(appOpts, host.WithConfigOverlay(configPath))
 	}
-	sessionStore := v.GetString("session-st")
+	sessionStore := v.GetString("session-store")
 	var toolResults agent.ToolResultStore
 	st, err := surfaces.RunStoreFromSpec(sessionStore)
 	if err != nil {
@@ -344,7 +344,7 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 			RecallMinScore:  v.GetFloat64("memory-recall-min-score"),
 			SessionScoped:   v.GetBool("memory-session-scoped"),
 		}
-		// A semantic st makes recall similarity-ranked instead of
+		// A semantic store makes recall similarity-ranked instead of
 		// substring. The embedder is resolved from the --memory-embed-model
 		// flag (override) or the config's `embedder` connection role. With
 		// neither, memory keeps the in-memory substring default.
@@ -354,7 +354,7 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 			return nil, err
 		}
 		if embedder != nil {
-			st, err := buildSemanticMemoryStore(v.GetString("session-st"), embedder, dim, tp)
+			st, err := buildSemanticMemoryStore(v.GetString("session-store"), embedder, dim, tp)
 			if err != nil {
 				closeAll()
 				return nil, err
@@ -398,7 +398,7 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 		}
 	}
 	// Offload can come from --offload-threshold, config.json or configure.
-	// Whichever set it, blobs go where --offload-dir or --session-st say,
+	// Whichever set it, blobs go where --offload-dir or --session-store say,
 	// so a resumed session's stubs still resolve (#93).
 	if cfg.Offload != nil {
 		if toolResults, err = surfaces.ToolResultStoreFromSpec(sessionStore, v.GetString("offload-dir")); err != nil {
@@ -454,7 +454,7 @@ func runChat(v *viper.Viper) error {
 
 	if session := v.GetString("session"); session != "" {
 		if st == nil {
-			return fmt.Errorf("agentchat: --session needs --session-st")
+			return fmt.Errorf("agentchat: --session needs --session-store")
 		}
 		if err := app.AttachRun(ctx, session); err != nil {
 			return err

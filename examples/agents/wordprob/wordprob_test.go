@@ -8,7 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 )
@@ -111,12 +112,12 @@ func TestTheCheckedStepsStepOffersOnlyCalc(t *testing.T) {
 // The vote answers with the number most draws give, and keeps that draw's
 // answer as the case's.
 func TestTheVoteKeepsTheMajorityNumber(t *testing.T) {
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "Answer: 3"},
-		agent.StubTurn{Text: "So it's 4.\nAnswer: 4"},
-		agent.StubTurn{Text: "Answer: 5"},
-		agent.StubTurn{Text: "Answer: 4"},
-		agent.StubTurn{Text: "no idea"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "Answer: 3"},
+		chakratest.StubTurn{Text: "So it's 4.\nAnswer: 4"},
+		chakratest.StubTurn{Text: "Answer: 5"},
+		chakratest.StubTurn{Text: "Answer: 4"},
+		chakratest.StubTurn{Text: "no idea"},
 	)
 	rs, err := vote(5)(context.Background(), agent.RunnerConfig{Provider: stub}, eval.Scenario{Name: "q", Turns: []string{"q"}})
 	if err != nil {
@@ -163,21 +164,21 @@ type seedLog struct {
 
 func (p *seedLog) ProviderCapabilities() agent.Capabilities { return agent.Capabilities{Seed: true} }
 
-func (p *seedLog) turn(req agent.ProviderRequest) agent.StubTurn {
+func (p *seedLog) turn(req agent.ProviderRequest) chakratest.StubTurn {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if req.Seed != nil {
 		p.seeds = append(p.seeds, *req.Seed)
 	}
-	return agent.StubTurn{Text: "Answer: 4"}
+	return chakratest.StubTurn{Text: "Answer: 4"}
 }
 
 func (p *seedLog) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(p.turn(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(p.turn(req)).Stream(ctx, req)
 }
 
 func (p *seedLog) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(p.turn(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(p.turn(req)).Generate(ctx, req)
 }
 
 // Each repeat of the vote draws with its own seeds, so REPEATS measures
@@ -242,11 +243,11 @@ func TestPartsReadsANumberedList(t *testing.T) {
 // problem itself in turn, in one conversation. The case's answer is the
 // last turn's, and its usage is every call's.
 func TestDecomposeAsksEachPartThenTheProblem(t *testing.T) {
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "1. How many are left?\n2. What is that worth?"},
-		agent.StubTurn{Text: "16 - 7 = 9\nAnswer: 9"},
-		agent.StubTurn{Text: "9 * 2 = 18\nAnswer: 18"},
-		agent.StubTurn{Text: "So she makes 18.\nAnswer: 18"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "1. How many are left?\n2. What is that worth?"},
+		chakratest.StubTurn{Text: "16 - 7 = 9\nAnswer: 9"},
+		chakratest.StubTurn{Text: "9 * 2 = 18\nAnswer: 18"},
+		chakratest.StubTurn{Text: "So she makes 18.\nAnswer: 18"},
 	)
 	cfg := agent.RunnerConfig{Provider: stub, Instructions: cotInstructions}
 	rs, err := decompose(5)(context.Background(), cfg, eval.Scenario{Name: "eggs", Turns: []string{"Janet's eggs?"}})
@@ -282,9 +283,9 @@ func TestDecomposeAsksEachPartThenTheProblem(t *testing.T) {
 // With no list to read, decompose asks the problem in one turn, as chain of
 // thought does, rather than failing the case.
 func TestDecomposeWithNoPartsAsksTheProblem(t *testing.T) {
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "It's simple enough to solve directly."},
-		agent.StubTurn{Text: "Answer: 18"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "It's simple enough to solve directly."},
+		chakratest.StubTurn{Text: "Answer: 18"},
 	)
 	rs, err := decompose(5)(context.Background(), agent.RunnerConfig{Provider: stub}, eval.Scenario{Name: "eggs", Turns: []string{"Janet's eggs?"}})
 	if err != nil {

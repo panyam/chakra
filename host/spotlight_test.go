@@ -7,19 +7,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
 var hostMarkerRe = regexp.MustCompile(`BEGIN_UNTRUSTED_[0-9a-f]{16,}`)
 
-func echoTurns() *agent.StubProvider {
-	return agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+func echoTurns() *chakratest.StubProvider {
+	return chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c1", Name: "echo",
 			Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`)),
 		}}},
-		agent.StubTurn{Text: "done"},
+		chakratest.StubTurn{Text: "done"},
 	)
 }
 

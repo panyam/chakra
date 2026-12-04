@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/memory"
 	"github.com/panyam/chakra/provider"
@@ -61,7 +62,7 @@ const exampleSource = "A solved problem like this one"
 
 // EmbedderEnv names the environment variable that picks the embedder the
 // worked-examples step finds its examples with. Unset or "words" embeds
-// with agent.StubEmbedder, a bag of words, with no model and no network.
+// with chakratest.StubEmbedder, a bag of words, with no model and no network.
 // An http URL embeds through that OpenAI-compatible endpoint, such as a
 // llama-server running Qwen3-Embedding with --embedding (see the README).
 const EmbedderEnv = "WORDPROB_EMBEDDER"
@@ -81,7 +82,7 @@ type examples struct {
 func embedderFromEnv() (agent.Embedder, func(string) string, error) {
 	switch v := os.Getenv(EmbedderEnv); {
 	case v == "" || v == "words":
-		return agent.StubEmbedder{Dim: 512}, func(q string) string { return q }, nil
+		return chakratest.StubEmbedder{Dim: 512}, func(q string) string { return q }, nil
 	case strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://"):
 		e, err := provider.NewOpenAIEmbedder(provider.OpenAIEmbedderConfig{BaseURL: v, Model: "qwen3-embedding"})
 		return e, func(q string) string { return queryInstruct + q }, err

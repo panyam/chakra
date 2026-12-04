@@ -11,7 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/experimental/ext/events"
 	"github.com/panyam/mcpkit/server"
@@ -163,7 +164,7 @@ func TestEventSubscriptionArguments(t *testing.T) {
 		{Name: "room.event"},
 	}
 	warns := &warnLog{}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app, err := NewApp(cfg, &syncWriter{}, strings.NewReader(""), WithProvider(stub), WithObserver(warns))
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +204,7 @@ func TestOnConnectRunsBeforeSubscriptionAndAfterADrop(t *testing.T) {
 	t.Cleanup(func() { reopenBackoff = old })
 
 	r := startRoomServer(t, true)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app, err := NewApp(roomAttachConfig(r.ts.URL), &syncWriter{}, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +237,7 @@ func TestOnConnectFailureKeepsStreamsClosed(t *testing.T) {
 	r := startRoomServer(t, true)
 	r.failNext = true
 	warns := &warnLog{}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app, err := NewApp(roomAttachConfig(r.ts.URL), &syncWriter{}, strings.NewReader(""), WithProvider(stub), WithObserver(warns))
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +274,7 @@ func deliverHinted(t *testing.T, app *App, name string, hint map[string]any, pay
 // supersedes it.
 func TestDeliverInjectsWithItsHint(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "1"}, agent.StubTurn{Text: "2"}, agent.StubTurn{Text: "3"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "1"}, chakratest.StubTurn{Text: "2"}, chakratest.StubTurn{Text: "3"})
 	app, err := NewApp(testConfig(ts.URL), &syncWriter{}, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
 		t.Fatal(err)
@@ -336,11 +337,11 @@ func TestDeliverFiresTriggersWithoutOverlap(t *testing.T) {
 		{Event: "page.click", Instructions: "The user clicked.", Label: "click"},
 		{Event: "cart.changed", Instructions: "The cart changed.", Label: "cart"},
 	}
-	turns := make([]agent.StubTurn, 4)
+	turns := make([]chakratest.StubTurn, 4)
 	for i := range turns {
-		turns[i] = agent.StubTurn{Text: "noted"}
+		turns[i] = chakratest.StubTurn{Text: "noted"}
 	}
-	prov := &overlapProvider{Provider: agent.NewStubProvider(turns...)}
+	prov := &overlapProvider{Provider: chakratest.NewStubProvider(turns...)}
 	out := &syncWriter{}
 	app, err := NewApp(cfg, out, strings.NewReader(""), WithProvider(prov))
 	if err != nil {
@@ -397,7 +398,7 @@ func TestSettleWaitsForDeliveredEventsAndTheirTurns(t *testing.T) {
 	cfg.Triggers = []TriggerConfig{{Event: "page.click", Instructions: "The user clicked.", Label: "click"}}
 	seen := &countDone{}
 	app, err := NewApp(cfg, &syncWriter{}, strings.NewReader(""),
-		WithProvider(slowProvider{agent.NewStubProvider(agent.StubTurn{Text: "noted"})}), WithObserver(seen))
+		WithProvider(slowProvider{chakratest.NewStubProvider(chakratest.StubTurn{Text: "noted"})}), WithObserver(seen))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +418,7 @@ func TestSettleWaitsForDeliveredEventsAndTheirTurns(t *testing.T) {
 	if n := app.streams.consumed.Load(); n != 2 {
 		t.Errorf("after Settle: %d events consumed, want 2", n)
 	}
-	closed, err := NewApp(testConfig(ts.URL), &syncWriter{}, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	closed, err := NewApp(testConfig(ts.URL), &syncWriter{}, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}

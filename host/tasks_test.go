@@ -8,7 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	tasksext "github.com/panyam/mcpkit/ext/tasks"
 	"github.com/panyam/mcpkit/server"
@@ -47,9 +48,9 @@ func TestAppTaskWithInputPauseEndToEnd(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler(server.WithStreamableHTTP(true)))
 	t.Cleanup(ts.Close)
 
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "confirm_delete", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: "The file has been deleted."},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "confirm_delete", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "The file has been deleted."},
 	)
 
 	var out strings.Builder
@@ -106,11 +107,11 @@ func TestAppBackgroundTaskLifecycle(t *testing.T) {
 		}
 	})
 
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "long_report", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: "Started your report; I'll let you know."},
-		agent.StubTurn{Text: "Doing fine, report still cooking."},
-		agent.StubTurn{Text: "Your report is done: 42 pages."},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "long_report", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "Started your report; I'll let you know."},
+		chakratest.StubTurn{Text: "Doing fine, report still cooking."},
+		chakratest.StubTurn{Text: "Your report is done: 42 pages."},
 	)
 	out := &syncWriter{}
 	cfg := testConfig(ts.URL)

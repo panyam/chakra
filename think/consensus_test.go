@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // bySeed answers each call with answers[*req.Seed], so a draw's answer
@@ -22,14 +23,14 @@ type bySeed struct {
 
 func (p *bySeed) ProviderCapabilities() agent.Capabilities { return agent.Capabilities{Seed: true} }
 
-func (p *bySeed) answer(req agent.ProviderRequest) agent.StubTurn {
+func (p *bySeed) answer(req agent.ProviderRequest) chakratest.StubTurn {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if req.Seed == nil {
-		return agent.StubTurn{Err: errors.New("no seed sent")}
+		return chakratest.StubTurn{Err: errors.New("no seed sent")}
 	}
 	p.seeds = append(p.seeds, *req.Seed)
-	return agent.StubTurn{Text: p.answers[*req.Seed], FinishReason: "stop"}
+	return chakratest.StubTurn{Text: p.answers[*req.Seed], FinishReason: "stop"}
 }
 
 func (p *bySeed) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
@@ -37,7 +38,7 @@ func (p *bySeed) Stream(ctx context.Context, req agent.ProviderRequest) (agent.S
 	if t.Err != nil {
 		return nil, t.Err
 	}
-	return agent.NewStubProvider(t).Stream(ctx, req)
+	return chakratest.NewStubProvider(t).Stream(ctx, req)
 }
 
 func (p *bySeed) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
@@ -140,7 +141,7 @@ func TestConsensusTieGoesToTheEarlierDraw(t *testing.T) {
 }
 
 func TestConsensusUnseededProviderSendsNoSeed(t *testing.T) {
-	p := agent.NewStubProvider(agent.StubTurn{Text: "same"}, agent.StubTurn{Text: "same"}, agent.StubTurn{Text: "same"})
+	p := chakratest.NewStubProvider(chakratest.StubTurn{Text: "same"}, chakratest.StubTurn{Text: "same"}, chakratest.StubTurn{Text: "same"})
 	res := vote(t, &Consensus{Runner: runnerOver(t, p, agent.RunnerConfig{}), Draws: 3, Key: keyText})
 	if res.Seeded {
 		t.Fatal("a provider that reports no seed must give Seeded=false")
@@ -238,7 +239,7 @@ func TestConsensusNeedsRunnerAndKey(t *testing.T) {
 	if _, err := (&Consensus{Key: keyText}).Run(context.Background(), agent.TurnRequest{}); err == nil {
 		t.Fatal("no Runner should be refused")
 	}
-	if _, err := (&Consensus{Runner: runnerOver(t, agent.NewStubProvider(), agent.RunnerConfig{})}).Run(context.Background(), agent.TurnRequest{}); err == nil {
+	if _, err := (&Consensus{Runner: runnerOver(t, chakratest.NewStubProvider(), agent.RunnerConfig{})}).Run(context.Background(), agent.TurnRequest{}); err == nil {
 		t.Fatal("no Key should be refused")
 	}
 }
@@ -274,7 +275,7 @@ func TestConsensusCountsPriors(t *testing.T) {
 }
 
 func TestConsensusRefusesANilPrior(t *testing.T) {
-	c := &Consensus{Runner: runnerOver(t, agent.NewStubProvider(), agent.RunnerConfig{}), Key: keyText, Prior: []*agent.TurnResult{nil}}
+	c := &Consensus{Runner: runnerOver(t, chakratest.NewStubProvider(), agent.RunnerConfig{}), Key: keyText, Prior: []*agent.TurnResult{nil}}
 	if _, err := c.Run(context.Background(), agent.TurnRequest{}); err == nil {
 		t.Fatal("a nil prior should be refused")
 	}

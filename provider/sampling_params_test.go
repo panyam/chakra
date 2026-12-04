@@ -13,6 +13,7 @@ import (
 	"github.com/panyam/mcpkit/core"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func intPtr(i int) *int { return &i }
@@ -226,7 +227,7 @@ func TestAnthropicRefusesSeedAndGuided(t *testing.T) {
 }
 
 func TestGenerationSeedReachesStepAndFinalize(t *testing.T) {
-	p := agent.NewStubProvider(agent.StubTurn{Text: "done"}, agent.StubTurn{Text: `{"ok":true}`})
+	p := chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: `{"ok":true}`})
 	r, err := agent.NewRunner(agent.RunnerConfig{
 		Provider:       p,
 		ResponseSchema: core.NewRawJSON([]byte(`{"type":"object"}`)),

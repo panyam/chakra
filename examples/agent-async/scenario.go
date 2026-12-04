@@ -21,7 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/experimental/ext/events"
@@ -84,22 +85,22 @@ func serve(addr string) error {
 
 // stubScript is the model's scripted side of the conversation. It pins the
 // moves a real model would make, so the demo is deterministic.
-func stubScript() *agent.StubProvider {
+func stubScript() *chakratest.StubProvider {
 	tc := func(id, name, args string) agent.ToolCall {
 		return agent.ToolCall{ID: id, Name: name, Args: core.NewRawJSON(json.RawMessage(args))}
 	}
-	return agent.NewStubProvider(
+	return chakratest.NewStubProvider(
 		// User: "email me when users are created". Model subscribes + installs a trigger.
-		agent.StubTurn{ToolCalls: []agent.ToolCall{tc("s1", "subscribe_events", `{"server":"app","name":"user.created"}`)}},
-		agent.StubTurn{ToolCalls: []agent.ToolCall{tc("t1", "create_trigger",
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{tc("s1", "subscribe_events", `{"server":"app","name":"user.created"}`)}},
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{tc("t1", "create_trigger",
 			`{"event":"user.created","instructions":"send a welcome email to the new user's address","label":"welcome"}`)}},
-		agent.StubTurn{Text: "Set — I'll welcome-email every new user."},
+		chakratest.StubTurn{Text: "Set — I'll welcome-email every new user."},
 		// User: "start the quarterly report". Model kicks off the task.
-		agent.StubTurn{ToolCalls: []agent.ToolCall{tc("r1", "long_report", `{}`)}},
-		agent.StubTurn{Text: "The quarterly report is ready — 42 pages."},
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{tc("r1", "long_report", `{}`)}},
+		chakratest.StubTurn{Text: "The quarterly report is ready — 42 pages."},
 		// Proactive turn: user.created fired → model sends the welcome email.
-		agent.StubTurn{ToolCalls: []agent.ToolCall{tc("e1", "send_email", `{"to":"ada@example.com"}`)}},
-		agent.StubTurn{Text: "Welcomed ada@example.com."},
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{tc("e1", "send_email", `{"to":"ada@example.com"}`)}},
+		chakratest.StubTurn{Text: "Welcomed ada@example.com."},
 	)
 }
 

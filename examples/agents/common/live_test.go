@@ -7,7 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 )
 
@@ -32,7 +33,7 @@ func TestLiveBuildsAnthropicOnTheSDK(t *testing.T) {
 // Climb puts the model it runs on in the ladder's ctx, so a ladder can shape
 // its steps to what the model's provider sends.
 func TestClimbGivesTheLadderItsModel(t *testing.T) {
-	stub := agent.NewStubProvider()
+	stub := chakratest.NewStubProvider()
 	var got Model
 	var ok bool
 	a := Agent{Name: "probe", Ladder: func(ctx context.Context) (l eval.Ladder, stop func(), err error) {

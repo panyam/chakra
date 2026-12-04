@@ -8,7 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // A driver learns which repeat it runs, so a vote can seed each repeat
@@ -43,20 +44,20 @@ type counting struct {
 	n  int
 }
 
-func (p *counting) turn() agent.StubTurn {
+func (p *counting) turn() chakratest.StubTurn {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.n++
-	return agent.StubTurn{Text: "right", FinishReason: "length",
+	return chakratest.StubTurn{Text: "right", FinishReason: "length",
 		Logprobs: []agent.TokenLogprob{{Token: "ri", Logprob: -0.5}, {Token: "ght", Logprob: -0.1}}}
 }
 
 func (p *counting) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(p.turn()).Stream(ctx, req)
+	return chakratest.NewStubProvider(p.turn()).Stream(ctx, req)
 }
 
 func (p *counting) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(p.turn()).Generate(ctx, req)
+	return chakratest.NewStubProvider(p.turn()).Generate(ctx, req)
 }
 
 // A ladder run with a journal writes each finished case. A second run over

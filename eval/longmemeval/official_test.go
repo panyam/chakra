@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 )
 
@@ -95,7 +96,7 @@ func TestOfficialScorerAsksLikeUpstream(t *testing.T) {
 	inst := Instance{QuestionID: "q1", QuestionType: "knowledge-update", Question: "Where do I live now?", Answer: "Lisbon"}
 	result := eval.Result{Turn: &agent.TurnResult{Text: "You moved to Lisbon."}}
 	for reply, pass := range map[string]bool{"Yes.": true, "no": false, " YES": true} {
-		judge := agent.NewStubProvider(agent.StubTurn{Text: reply})
+		judge := chakratest.NewStubProvider(chakratest.StubTurn{Text: reply})
 		score := officialScorer(judge, inst).Score(result)
 		if score.Name != "Official" || score.Pass != pass {
 			t.Errorf("reply %q: score = %+v, want pass %v", reply, score, pass)
@@ -114,7 +115,7 @@ func TestOfficialScorerAsksLikeUpstream(t *testing.T) {
 
 func TestOfficialScorerFailsLoudly(t *testing.T) {
 	inst := Instance{QuestionID: "q", QuestionType: "trivia", Question: "?"}
-	judge := agent.NewStubProvider()
+	judge := chakratest.NewStubProvider()
 	score := officialScorer(judge, inst).Score(eval.Result{Turn: &agent.TurnResult{Text: "x"}})
 	if score.Pass || !strings.Contains(score.Detail, "trivia") {
 		t.Errorf("score = %+v, want a failure naming the type", score)
@@ -122,7 +123,7 @@ func TestOfficialScorerFailsLoudly(t *testing.T) {
 	if len(judge.Requests()) != 0 {
 		t.Errorf("judge was called for a prompt that couldn't be built")
 	}
-	if score := officialScorer(agent.NewStubProvider(), Instance{QuestionID: "q", QuestionType: "multi-session"}).Score(eval.Result{}); score.Pass {
+	if score := officialScorer(chakratest.NewStubProvider(), Instance{QuestionID: "q", QuestionType: "multi-session"}).Score(eval.Result{}); score.Pass {
 		t.Errorf("a run with no turn passed: %+v", score)
 	}
 }
@@ -159,8 +160,8 @@ func TestArmReplacesTheHaystack(t *testing.T) {
 }
 
 func TestJudgeGradesTheOfficialPromptsInAnyBuild(t *testing.T) {
-	judge := agent.NewStubProvider(agent.StubTurn{Text: "yes"}, agent.StubTurn{Text: "yes"}, agent.StubTurn{Text: "yes"})
-	suite := agent.NewStubProvider()
+	judge := chakratest.NewStubProvider(chakratest.StubTurn{Text: "yes"}, chakratest.StubTurn{Text: "yes"}, chakratest.StubTurn{Text: "yes"})
+	suite := chakratest.NewStubProvider()
 	cases, err := DatasetAdapter{Path: samplePath, OfficialJudge: true, Judge: judge}.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +185,7 @@ func TestJudgeGradesTheOfficialPromptsInAnyBuild(t *testing.T) {
 
 func TestAJudgeErrorReadsAsUngradeable(t *testing.T) {
 	inst := Instance{QuestionID: "q1", QuestionType: "multi-session", Question: "?", Answer: "a"}
-	judge := agent.NewStubProvider(agent.StubTurn{Err: errors.New("max_output_tokens below minimum")})
+	judge := chakratest.NewStubProvider(chakratest.StubTurn{Err: errors.New("max_output_tokens below minimum")})
 	score := officialScorer(judge, inst).Score(eval.Result{Turn: &agent.TurnResult{Text: "a"}})
 	if score.Pass || !strings.HasPrefix(score.Detail, "Ungradeable: judge model error: ") {
 		t.Errorf("score = %+v, want a failure whose detail says the judge couldn't grade", score)

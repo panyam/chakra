@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 
 	"github.com/panyam/chakra/memory"
 	"github.com/panyam/chakra/store"
@@ -24,17 +25,17 @@ func TestSubAgentCannotReachParentMemory(t *testing.T) {
 
 	// One StubProvider serves both agents (shared turn counter), in order:
 	// main delegates -> worker tries to remember -> worker replies -> main answers.
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "d1", Name: "worker",
 			Args: core.NewRawJSON(json.RawMessage(`{"task":"clean up the imports"}`)),
 		}}},
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "m1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"ran","value":"cleaned imports"}`)),
 		}}},
-		agent.StubTurn{Text: "could not save"}, // worker's reply after the failed remember
-		agent.StubTurn{Text: "done"},           // main synthesizes
+		chakratest.StubTurn{Text: "could not save"}, // worker's reply after the failed remember
+		chakratest.StubTurn{Text: "done"},           // main synthesizes
 	)
 
 	cfg := testConfig(ts.URL)

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/store"
 )
@@ -19,7 +20,7 @@ import (
 func persistedFactory(t *testing.T, st agent.RunStore) func(context.Context) (*host.App, error) {
 	t.Helper()
 	return func(context.Context) (*host.App, error) {
-		stub := agent.NewStubProvider(agent.StubTurn{Text: "ok", FinishReason: "stop"})
+		stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok", FinishReason: "stop"})
 		cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub-model"}}
 		return host.NewApp(cfg, io.Discard, strings.NewReader(""),
 			host.WithProvider(stub), host.WithRunStore(st))
@@ -52,13 +53,13 @@ func TestSessionManager_SurvivesRestart(t *testing.T) {
 	}
 	mgr1.CloseAll() // the process (and its live App) goes away
 
-	// Manager #2 over the SAME st starts with an empty live map.
+	// Manager #2 over the SAME store starts with an empty live map.
 	mgr2 := NewSessionManagerWithStore(persistedFactory(t, st), st)
 	if _, held := directGet(mgr2, id); held {
 		t.Fatalf("fresh manager unexpectedly already holds %q live", id)
 	}
 
-	// Get rehydrates it from the st.
+	// Get rehydrates it from the store.
 	app2, ok := mgr2.Get(ctx, id)
 	if !ok {
 		t.Fatalf("Get(%q) after restart: not found, want rehydrated", id)
@@ -149,7 +150,7 @@ func TestSessionManager_UnknownRunWithStoreNotFound(t *testing.T) {
 
 	mgr := NewSessionManagerWithStore(persistedFactory(t, st), st)
 	if _, ok := mgr.Get(ctx, "no-such-run"); ok {
-		t.Fatal("Get(unknown) with a st should be not-found")
+		t.Fatal("Get(unknown) with a store should be not-found")
 	}
 }
 

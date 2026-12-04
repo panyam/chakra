@@ -8,7 +8,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // openPgvector connects to the test Postgres, ensures the pgvector extension
@@ -47,8 +48,8 @@ func openPgvector(t *testing.T) *gorm.DB {
 func newSemanticStore(t *testing.T, opts ...MemoryOption) *SemanticMemoryStore {
 	t.Helper()
 	db := openPgvector(t)
-	opts = append([]MemoryOption{WithVectorDimensions(agent.DefaultStubEmbedderDim)}, opts...)
-	s, err := NewSemanticMemoryStore(db, agent.StubEmbedder{}, opts...)
+	opts = append([]MemoryOption{WithVectorDimensions(chakratest.DefaultStubEmbedderDim)}, opts...)
+	s, err := NewSemanticMemoryStore(db, chakratest.StubEmbedder{}, opts...)
 	if err != nil {
 		t.Fatalf("NewSemanticMemoryStore: %v", err)
 	}
@@ -159,7 +160,7 @@ func TestSemanticMemoryStore_RejectsUnsafeTableName(t *testing.T) {
 	// validates the name before it touches the DB, so a nil handle is fine.
 	// No Postgres is needed, so this guards the injection surface in CI.
 	for _, name := range []string{`agent_memories"; DROP TABLE x; --`, "has space", "a.b", "1bad"} {
-		if _, err := NewSemanticMemoryStore(nil, agent.StubEmbedder{}, WithMemoryTableName(name)); err == nil {
+		if _, err := NewSemanticMemoryStore(nil, chakratest.StubEmbedder{}, WithMemoryTableName(name)); err == nil {
 			t.Errorf("table name %q: want rejection, got nil error", name)
 		}
 	}
@@ -169,8 +170,8 @@ func TestSemanticMemoryStore_NamespaceIsolation(t *testing.T) {
 	db := openPgvector(t)
 	ctx := context.Background()
 	mk := func(ns string) *SemanticMemoryStore {
-		s, err := NewSemanticMemoryStore(db, agent.StubEmbedder{},
-			WithVectorDimensions(agent.DefaultStubEmbedderDim), WithMemoryNamespace(ns))
+		s, err := NewSemanticMemoryStore(db, chakratest.StubEmbedder{},
+			WithVectorDimensions(chakratest.DefaultStubEmbedderDim), WithMemoryNamespace(ns))
 		if err != nil {
 			t.Fatalf("NewSemanticMemoryStore(%q): %v", ns, err)
 		}

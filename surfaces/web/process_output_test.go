@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
@@ -35,9 +36,9 @@ func TestWatchStreamsProcessOutputWithoutPolling(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := core.NewRawJSON(json.RawMessage(`{"cmd":"echo first; sleep 2; echo second; sleep 30","yield_ms":1000}`))
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: exec.ExecCommandTool, Args: args}}},
-		agent.StubTurn{Text: "started it", FinishReason: "stop"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: exec.ExecCommandTool, Args: args}}},
+		chakratest.StubTurn{Text: "started it", FinishReason: "stop"},
 	)
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub-model"}}
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithExtension(ext), host.WithObserver(&recObserver{}))
@@ -117,7 +118,7 @@ func TestProcessControlRPCsReportFailuresAsPreconditions(t *testing.T) {
 func modelAppForControl(t *testing.T) *host.App {
 	t.Helper()
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub"}}
-	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(agent.NewStubProvider()))
+	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}

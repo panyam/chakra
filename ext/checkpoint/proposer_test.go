@@ -8,7 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -220,9 +221,9 @@ func TestModelProposerSeedsAFreshConversation(t *testing.T) {
 			"args": map[string]any{"id": 41}, "rationale": "removes the issue that was filed",
 		}},
 	})
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "here are the offsets"}, // terminal text
-		agent.StubTurn{Text: string(answer)},         // finalizing coercion
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "here are the offsets"}, // terminal text
+		chakratest.StubTurn{Text: string(answer)},         // finalizing coercion
 	)
 	r, err := agent.NewRunner(agent.RunnerConfig{Provider: stub, ResponseSchema: ProposalSchema()})
 	if err != nil {
@@ -261,7 +262,7 @@ func TestModelProposerSeedsAFreshConversation(t *testing.T) {
 }
 
 func TestModelProposerNeedsAStructuredAnswer(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "sure, I'll delete it"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "sure, I'll delete it"})
 	r, err := agent.NewRunner(agent.RunnerConfig{Provider: stub})
 	if err != nil {
 		t.Fatal(err)
@@ -274,7 +275,7 @@ func TestModelProposerNeedsAStructuredAnswer(t *testing.T) {
 }
 
 func TestModelProposerNoGapsNoCall(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "{}"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "{}"})
 	r, _ := agent.NewRunner(agent.RunnerConfig{Provider: stub, ResponseSchema: ProposalSchema()})
 	mp, _ := NewModelProposer(r)
 	got, err := mp.Propose(context.Background(), nil)

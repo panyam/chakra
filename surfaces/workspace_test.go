@@ -10,7 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/ext/lsp"
 	"github.com/panyam/chakra/host"
@@ -266,9 +267,9 @@ func TestCheckpointedWritesAreReversible(t *testing.T) {
 				return false, nil
 			}
 			r, err := agent.NewRunner(agent.RunnerConfig{
-				Provider: agent.NewStubProvider(
-					agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "write_file", Args: core.NewRawJSON([]byte(`{"path":"a.txt","content":"x"}`))}}},
-					agent.StubTurn{Text: "done"},
+				Provider: chakratest.NewStubProvider(
+					chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "write_file", Args: core.NewRawJSON([]byte(`{"path":"a.txt","content":"x"}`))}}},
+					chakratest.StubTurn{Text: "done"},
 				),
 				Tools: src,
 				ToolMiddleware: []agent.ToolMiddleware{
@@ -308,9 +309,9 @@ func TestEditApprovalBroadcastsTheDiff(t *testing.T) {
 		Approval:     &host.ApprovalConfig{Mode: "read-only-auto"},
 	}
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""),
-		host.WithProvider(agent.NewStubProvider(
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "edit_file", Args: core.NewRawJSON([]byte(edit))}}},
-			agent.StubTurn{Text: "done"},
+		host.WithProvider(chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "edit_file", Args: core.NewRawJSON([]byte(edit))}}},
+			chakratest.StubTurn{Text: "done"},
 		)),
 		host.WithExtension(exts...),
 	)
@@ -365,9 +366,9 @@ func TestUndoRestoresWhenTheProcessRunsElsewhere(t *testing.T) {
 		Approval:     &host.ApprovalConfig{Mode: "allow"},
 	}
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""),
-		host.WithProvider(agent.NewStubProvider(
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "write_file", Args: core.NewRawJSON([]byte(`{"path":"new.txt","content":"created\n"}`))}}},
-			agent.StubTurn{Text: "done"},
+		host.WithProvider(chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "write_file", Args: core.NewRawJSON([]byte(`{"path":"new.txt","content":"created\n"}`))}}},
+			chakratest.StubTurn{Text: "done"},
 		)),
 		host.WithExtension(exts...),
 	)
@@ -429,7 +430,7 @@ func TestWorkspaceInstructionsReachThePrompt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+		stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 		cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://127.0.0.1:1", Model: "test"}, Instructions: "test"}
 		app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithExtension(exts...))
 		if err != nil {
@@ -464,9 +465,9 @@ func TestUndoRestoresEveryFileAPatchTouched(t *testing.T) {
 	args, _ := json.Marshal(map[string]string{"input": patch})
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://127.0.0.1:1", Model: "test"}, Instructions: "test", Approval: &host.ApprovalConfig{Mode: "allow"}}
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""),
-		host.WithProvider(agent.NewStubProvider(
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "apply_patch", Args: core.NewRawJSON(args)}}},
-			agent.StubTurn{Text: "done"},
+		host.WithProvider(chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "apply_patch", Args: core.NewRawJSON(args)}}},
+			chakratest.StubTurn{Text: "done"},
 		)),
 		host.WithExtension(exts...),
 	)

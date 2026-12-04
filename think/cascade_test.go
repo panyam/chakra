@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // tier answers with text and charges in input tokens.
@@ -108,7 +109,7 @@ func TestACascadeStopsWhenTheContextEnds(t *testing.T) {
 }
 
 func TestACascadeRunsRunnerTurns(t *testing.T) {
-	r, err := agent.NewRunner(agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: "sure"})})
+	r, err := agent.NewRunner(agent.RunnerConfig{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "sure"})})
 	if err != nil {
 		t.Fatal(err)
 	}

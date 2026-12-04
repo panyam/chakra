@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/server"
 )
@@ -86,7 +86,7 @@ func rootsApp(t *testing.T, rs *rootsServer, cfgRoots []string, opts ...AppOptio
 	t.Helper()
 	cfg := testConfig(rs.url)
 	cfg.Roots = cfgRoots
-	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), append([]AppOption{WithProvider(agent.NewStubProvider())}, opts...)...)
+	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), append([]AppOption{WithProvider(chakratest.NewStubProvider())}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/store"
 )
 
@@ -22,7 +23,7 @@ func seedRuns(t *testing.T, st agent.RunStore, n int) {
 func TestSessionsPage_ThreadsCursor(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 	seedRuns(t, st, 120)
-	app := newPersistedApp(t, st, agent.NewStubProvider(), &strings.Builder{})
+	app := newPersistedApp(t, st, chakratest.NewStubProvider(), &strings.Builder{})
 	ctx := context.Background()
 
 	p1, err := app.SessionsPage(ctx, "")
@@ -51,7 +52,7 @@ func TestSessionsPage_ThreadsCursor(t *testing.T) {
 func TestSearchSessions_FiltersById(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 	seedRuns(t, st, 30)
-	app := newPersistedApp(t, st, agent.NewStubProvider(), &strings.Builder{})
+	app := newPersistedApp(t, st, chakratest.NewStubProvider(), &strings.Builder{})
 	got, err := app.SearchSessions(context.Background(), "RUN-01") // case-insensitive
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +65,7 @@ func TestSearchSessions_FiltersById(t *testing.T) {
 func TestSessionsCommand_Routing(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 	seedRuns(t, st, 60)
-	app := newPersistedApp(t, st, agent.NewStubProvider(), &strings.Builder{})
+	app := newPersistedApp(t, st, chakratest.NewStubProvider(), &strings.Builder{})
 	ctx := context.Background()
 
 	res, err := app.Dispatch(ctx, "/sessions")

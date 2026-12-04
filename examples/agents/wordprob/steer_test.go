@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 )
@@ -46,8 +47,8 @@ func TestTheLeadArmsRunTheLeadAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Cases = l.Cases[:1]
-	answer := agent.StubTurn{Text: "Answer: " + ps[0].Answer}
-	lead := agent.NewStubProvider(answer, answer, answer)
+	answer := chakratest.StubTurn{Text: "Answer: " + ps[0].Answer}
+	lead := chakratest.NewStubProvider(answer, answer, answer)
 	r := l.Run(context.Background(), eval.Suite{Config: agent.RunnerConfig{Provider: lead, Instructions: Instructions}})
 	var got []int
 	for _, s := range r.Steps[2:] {
@@ -78,7 +79,7 @@ func TestAnAnswerNoFinishReturnedDoesNotCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := ps[0]
-	lead := agent.NewStubProvider(agent.StubTurn{Text: "Answer: " + p.Answer})
+	lead := chakratest.NewStubProvider(chakratest.StubTurn{Text: "Answer: " + p.Answer})
 	d := steerStep(common.Model{Provider: Scripted(), Name: "scripted worker"})
 	rs, err := d(context.Background(), agent.RunnerConfig{Provider: lead}, eval.Scenario{Name: "p", Turns: []string{p.Question}})
 	if err != nil {

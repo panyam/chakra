@@ -7,6 +7,7 @@ import (
 	"github.com/panyam/chakra/store"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // TestMemoryStore_NamespaceIsolation runs the per-request Namespace contract
@@ -14,7 +15,7 @@ import (
 // namespace sees only its own notes. The default ("") namespace is separate.
 // A delete never crosses namespaces.
 func TestMemoryStore_NamespaceIsolation(t *testing.T) {
-	sem, err := store.NewInMemorySemanticStore(agent.StubEmbedder{})
+	sem, err := store.NewInMemorySemanticStore(chakratest.StubEmbedder{})
 	if err != nil {
 		t.Fatal(err)
 	}

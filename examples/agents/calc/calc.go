@@ -13,7 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/mcpkit/core"
 )
@@ -100,39 +101,39 @@ func Scripted() agent.Provider { return scripted{} }
 type scripted struct{}
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.reply(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Generate(ctx, req)
 }
 
-func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+func (scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 	if len(req.Messages) == 0 {
-		return agent.StubTurn{Text: "I have no question."}
+		return chakratest.StubTurn{Text: "I have no question."}
 	}
 	last := req.Messages[len(req.Messages)-1]
 	if last.Role == agent.RoleTool {
-		return agent.StubTurn{Text: strings.TrimSpace(last.Text)}
+		return chakratest.StubTurn{Text: strings.TrimSpace(last.Text)}
 	}
 	m := operation.FindStringSubmatch(last.Text)
 	if m == nil {
-		return agent.StubTurn{Text: "I can only do arithmetic."}
+		return chakratest.StubTurn{Text: "I can only do arithmetic."}
 	}
 	expr := m[0]
 	if m[2] == "+" || m[2] == "-" {
 		v, _ := evaluate(expr)
-		return agent.StubTurn{Text: v}
+		return chakratest.StubTurn{Text: v}
 	}
 	for _, t := range req.Tools {
 		if t.Name == "calc" {
 			args, _ := json.Marshal(map[string]string{"expr": expr})
-			return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "calc", Args: core.NewRawJSON(args)}}}
+			return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "calc", Args: core.NewRawJSON(args)}}}
 		}
 	}
 	v, _ := evaluate(expr)
 	f, _ := strconv.ParseFloat(v, 64)
-	return agent.StubTurn{Text: "about " + strconv.FormatFloat(roughly(f), 'f', -1, 64)}
+	return chakratest.StubTurn{Text: "about " + strconv.FormatFloat(roughly(f), 'f', -1, 64)}
 }
 
 // roughly rounds to one significant figure.

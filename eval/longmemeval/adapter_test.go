@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 )
 
@@ -59,13 +60,13 @@ func TestSmokeAdapterRunsThroughSuite(t *testing.T) {
 	for _, c := range cases {
 		total += len(c.Scenario.Turns)
 	}
-	turns := make([]agent.StubTurn, 0, total*4+20)
+	turns := make([]chakratest.StubTurn, 0, total*4+20)
 	for i := 0; i < cap(turns); i++ {
-		turns = append(turns, agent.StubTurn{Text: "stub answer"})
+		turns = append(turns, chakratest.StubTurn{Text: "stub answer"})
 	}
 
 	suite := eval.Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(turns...)},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(turns...)},
 		Cases:  cases,
 	}
 	report := suite.Run(context.Background())

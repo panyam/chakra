@@ -5,6 +5,7 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/connection"
 )
 
@@ -44,7 +45,7 @@ func TestARowWithAnUnpricedCaseHasNoDollars(t *testing.T) {
 
 func TestASuiteCaseCarriesItsTagsToTheReport(t *testing.T) {
 	s := Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: "hi"})},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})},
 		Cases: []SuiteCase{{
 			Scenario: Scenario{Name: "t", Turns: []string{"hello"}},
 			Tags:     []string{"hop"},

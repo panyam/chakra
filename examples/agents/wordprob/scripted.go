@@ -6,7 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -59,17 +60,17 @@ func (scripted) ProviderCapabilities() agent.Capabilities {
 }
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.withLogprobs(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.withLogprobs(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.withLogprobs(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.withLogprobs(req)).Generate(ctx, req)
 }
 
 // withLogprobs is reply, with two tokens of logprobs when the request asks:
 // the text through "Answer:", and the rest. The rest is likely when the
 // answer is right, and unlikely when it's wrong.
-func (s scripted) withLogprobs(req agent.ProviderRequest) agent.StubTurn {
+func (s scripted) withLogprobs(req agent.ProviderRequest) chakratest.StubTurn {
 	t := s.reply(req)
 	p := theProblem(req.Messages)
 	i := strings.LastIndex(t.Text, "Answer:")
@@ -87,10 +88,10 @@ func (s scripted) withLogprobs(req agent.ProviderRequest) agent.StubTurn {
 	return t
 }
 
-func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+func (scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 	p := theProblem(req.Messages)
 	if p == nil {
-		return agent.StubTurn{Text: "I don't know."}
+		return chakratest.StubTurn{Text: "I don't know."}
 	}
 	n, _ := strconv.ParseFloat(p.Answer, 64)
 	if req.Instructions == checkInstructions {
@@ -101,49 +102,49 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	}
 	misreads := p.ID%10 == 1 && (req.Seed == nil || *req.Seed == 0) && !shown(req.Messages)
 	if strings.Contains(req.Instructions, planRules) {
-		return agent.StubTurn{Text: "1. What do we know?\n2. What follows from it?"}
+		return chakratest.StubTurn{Text: "1. What do we know?\n2. What follows from it?"}
 	}
 	decomposed := strings.Contains(req.Messages[0].Text, "\n\nFirst, ")
 	if decomposed && req.Messages[len(req.Messages)-1].Text != finalPart {
-		return agent.StubTurn{Text: "Answer: 1"}
+		return chakratest.StubTurn{Text: "Answer: 1"}
 	}
 	if strings.Contains(req.Instructions, calcRules) {
 		if last := req.Messages[len(req.Messages)-1]; last.Role == agent.RoleTool {
-			return agent.StubTurn{Text: "Answer: " + strings.TrimSpace(last.Text)}
+			return chakratest.StubTurn{Text: "Answer: " + strings.TrimSpace(last.Text)}
 		}
 		if misreads {
 			n++
 		}
 		args, _ := json.Marshal(map[string]string{"expr": strconv.FormatFloat(n, 'f', -1, 64) + " * 1"})
-		return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "calc", Args: core.NewRawJSON(args)}}}
+		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "calc", Args: core.NewRawJSON(args)}}}
 	}
 	wrong := p.ID%2 == 1
 	if strings.Contains(req.Instructions, "step by step") {
 		if p.ID%10 == 6 && !decomposed && (req.Seed == nil || *req.Seed%5 != 4) {
 			num := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
-			return agent.StubTurn{Text: num(n-1) + " + 1 = " + num(n+1) + "\nAnswer: " + num(n+1)}
+			return chakratest.StubTurn{Text: num(n-1) + " + 1 = " + num(n+1) + "\nAnswer: " + num(n+1)}
 		}
 		wrong = misreads
 	}
 	if wrong {
 		n++
 	}
-	return agent.StubTurn{Text: "Answer: " + strconv.FormatFloat(n, 'f', -1, 64)}
+	return chakratest.StubTurn{Text: "Answer: " + strconv.FormatFloat(n, 'f', -1, 64)}
 }
 
 // checkReply is the cascade judge's verdict on the solution after
 // "Solution:". It says no only to a wrong answer on a problem it misreads.
-func checkReply(msgs []agent.Message, p *problem, n float64) agent.StubTurn {
+func checkReply(msgs []agent.Message, p *problem, n float64) chakratest.StubTurn {
 	text := msgs[len(msgs)-1].Text
 	got, _ := answerOf(text[strings.LastIndex(text, "Solution:")+1:])
 	if got != n && p.ID%10 == 1 {
-		return agent.StubTurn{Text: "It misreads the question.\nVerdict: no"}
+		return chakratest.StubTurn{Text: "It misreads the question.\nVerdict: no"}
 	}
-	return agent.StubTurn{Text: "Verdict: yes"}
+	return chakratest.StubTurn{Text: "Verdict: yes"}
 }
 
 // searchReply answers the search's step and judge prompts.
-func searchReply(req agent.ProviderRequest, p *problem, n float64) (agent.StubTurn, bool) {
+func searchReply(req agent.ProviderRequest, p *problem, n float64) (chakratest.StubTurn, bool) {
 	num := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 	switch req.Instructions {
 	case stepInstructions:
@@ -154,7 +155,7 @@ func searchReply(req agent.ProviderRequest, p *problem, n float64) (agent.StubTu
 			if habit && p.ID%10 == 6 {
 				got++
 			}
-			return agent.StubTurn{Text: num(n-1) + " + 1 = " + num(got)}, true
+			return chakratest.StubTurn{Text: num(n-1) + " + 1 = " + num(got)}, true
 		}
 		got := n
 		if i := strings.LastIndex(prompt, "= "); i >= 0 {
@@ -163,47 +164,47 @@ func searchReply(req agent.ProviderRequest, p *problem, n float64) (agent.StubTu
 		if habit && p.ID%10 == 1 {
 			got++
 		}
-		return agent.StubTurn{Text: "Answer: " + num(got)}, true
+		return chakratest.StubTurn{Text: "Answer: " + num(got)}, true
 	case cotInstructions:
 		prompt := req.Messages[len(req.Messages)-1].Text
 		i := strings.LastIndex(prompt, "= ")
 		if !strings.Contains(prompt, "\n\nSteps so far:\n") || i < 0 {
-			return agent.StubTurn{}, false
+			return chakratest.StubTurn{}, false
 		}
-		return agent.StubTurn{Text: "Answer: " + strings.Fields(prompt[i+2:])[0]}, true
+		return chakratest.StubTurn{Text: "Answer: " + strings.Fields(prompt[i+2:])[0]}, true
 	case steerInstructions:
 		return steerReply(req.Messages), true
 	case judgeInstructions:
 		steps := req.Messages[len(req.Messages)-1].Text
 		steps = strings.TrimSuffix(strings.TrimSpace(steps), "Is the last step correct?")
 		if got, ok := finalAnswer(lastLine(steps)); ok && got != n && p.ID%10 == 1 {
-			return agent.StubTurn{Text: "no"}, true
+			return chakratest.StubTurn{Text: "no"}, true
 		}
-		return agent.StubTurn{Text: "yes"}, true
+		return chakratest.StubTurn{Text: "yes"}, true
 	}
-	return agent.StubTurn{}, false
+	return chakratest.StubTurn{}, false
 }
 
 // steerReply leads the steer step: propose from nothing, finish the first
 // line whose arithmetic holds, and give the answer finish returned.
-func steerReply(msgs []agent.Message) agent.StubTurn {
-	call := func(name, steps string) agent.StubTurn {
+func steerReply(msgs []agent.Message) chakratest.StubTurn {
+	call := func(name, steps string) chakratest.StubTurn {
 		args, _ := json.Marshal(map[string]string{"steps": steps})
-		return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: name, Name: name, Args: core.NewRawJSON(args)}}}
+		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: name, Name: name, Args: core.NewRawJSON(args)}}}
 	}
 	last := msgs[len(msgs)-1]
 	if last.Role != agent.RoleTool {
 		return call("propose", "")
 	}
 	if i := strings.LastIndex(last.Text, "\n\nAnswer: "); i >= 0 {
-		return agent.StubTurn{Text: "Answer: " + strings.TrimSuffix(strings.Fields(last.Text[i+len("\n\nAnswer: "):])[0], ".")}
+		return chakratest.StubTurn{Text: "Answer: " + strings.TrimSuffix(strings.Fields(last.Text[i+len("\n\nAnswer: "):])[0], ".")}
 	}
 	for _, line := range strings.Split(last.Text, "\n") {
 		if line != "" && !strings.Contains(line, "[arithmetic wrong]") {
 			return call("finish", listMark.ReplaceAllString(line, ""))
 		}
 	}
-	return agent.StubTurn{Text: "The worker proposed nothing right."}
+	return chakratest.StubTurn{Text: "The worker proposed nothing right."}
 }
 
 // shown says the worked-examples step put solved problems in front of the

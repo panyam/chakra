@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
-func slotSession(t *testing.T, st agent.RunStore, stub *agent.StubProvider) (*App, *SlotsExtension) {
+func slotSession(t *testing.T, st agent.RunStore, stub *chakratest.StubProvider) (*App, *SlotsExtension) {
 	t.Helper()
 	slots, err := agent.NewSlots(agent.SlotSpec{Name: "plan"}, agent.SlotSpec{Name: "facts", Mode: agent.SlotAppend})
 	if err != nil {
@@ -29,9 +30,9 @@ func slotSession(t *testing.T, st agent.RunStore, stub *agent.StubProvider) (*Ap
 	return app, ext
 }
 
-func slotCall(id, slot, text string) agent.StubTurn {
+func slotCall(id, slot, text string) chakratest.StubTurn {
 	raw, _ := json.Marshal(map[string]string{"slot": slot, "text": text})
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: id, Name: agent.SlotToolName, Args: core.NewRawJSON(raw)}}}
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: id, Name: agent.SlotToolName, Args: core.NewRawJSON(raw)}}}
 }
 
 // Imagine a session that wrote a fact and a plan yesterday, and an agentweb
@@ -41,14 +42,14 @@ func slotCall(id, slot, text string) agent.StubTurn {
 func TestSlotsComeBackWhenASessionResumes(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	plan := agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "p1", Name: agent.PlanToolName,
+	plan := chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "p1", Name: agent.PlanToolName,
 		Args: core.NewRawJSON(json.RawMessage(`{"plan":[{"step":"fix Sum","status":"in_progress"}]}`))}}}
-	first, _ := slotSession(t, st, agent.NewStubProvider(slotCall("c1", "facts", "go test needs -race"), plan, agent.StubTurn{Text: "noted"}))
+	first, _ := slotSession(t, st, chakratest.NewStubProvider(slotCall("c1", "facts", "go test needs -race"), plan, chakratest.StubTurn{Text: "noted"}))
 	if err := first.RunTurn(ctx, "start"); err != nil {
 		t.Fatal(err)
 	}
 
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "carrying on"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "carrying on"})
 	second, ext := slotSession(t, st, stub)
 	if got := ext.Slots().Get("facts"); got != "" {
 		t.Fatalf("a new session starts with facts %q", got)
@@ -68,7 +69,7 @@ func TestSlotsComeBackWhenASessionResumes(t *testing.T) {
 
 func TestAttachRunStartsANewRunWithEmptySlots(t *testing.T) {
 	ctx := context.Background()
-	app, ext := slotSession(t, store.NewInMemoryRunStore(), agent.NewStubProvider())
+	app, ext := slotSession(t, store.NewInMemoryRunStore(), chakratest.NewStubProvider())
 	if _, err := ext.Slots().Write(ctx, "facts", "from the last run"); err != nil {
 		t.Fatal(err)
 	}

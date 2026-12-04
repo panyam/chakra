@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/memory"
@@ -338,12 +339,12 @@ func TestDatasetRunsThroughSuite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turns := make([]agent.StubTurn, 0, 16)
+	turns := make([]chakratest.StubTurn, 0, 16)
 	for range cap(turns) {
-		turns = append(turns, agent.StubTurn{Text: "stub answer"})
+		turns = append(turns, chakratest.StubTurn{Text: "stub answer"})
 	}
 	report := eval.Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(turns...)},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(turns...)},
 		Cases:  cases,
 	}.Run(context.Background())
 

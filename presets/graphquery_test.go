@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/memory"
 	"github.com/panyam/mcpkit/core"
 )
@@ -16,7 +17,7 @@ import (
 const grammar = `root ::= "answer"`
 
 // llama is a StubProvider that sends what llama-server sends.
-type llama struct{ *agent.StubProvider }
+type llama struct{ *chakratest.StubProvider }
 
 func (llama) ProviderCapabilities() agent.Capabilities {
 	return agent.Capabilities{Guided: []string{agent.GuidedGrammar}, Temperature: true,
@@ -24,7 +25,7 @@ func (llama) ProviderCapabilities() agent.Capabilities {
 }
 
 // ollama sends a temperature and a frequency penalty, and no grammar.
-type ollama struct{ *agent.StubProvider }
+type ollama struct{ *chakratest.StubProvider }
 
 func (ollama) ProviderCapabilities() agent.Capabilities {
 	return agent.Capabilities{Temperature: true, Penalties: []string{agent.PenaltyFrequency, agent.PenaltyPresence}}
@@ -34,14 +35,14 @@ func (ollama) ProviderCapabilities() agent.Capabilities {
 // its runs. It sets no grammar, since an answer from a step that offered
 // tools then takes a second call, the guided finalize.
 type rig struct {
-	stub  *agent.StubProvider
+	stub  *chakratest.StubProvider
 	looks atomic.Int32
 	q     GraphQuery
 }
 
-func newRig(t *testing.T, turns ...agent.StubTurn) *rig {
+func newRig(t *testing.T, turns ...chakratest.StubTurn) *rig {
 	t.Helper()
-	r := &rig{stub: agent.NewStubProvider(turns...)}
+	r := &rig{stub: chakratest.NewStubProvider(turns...)}
 	src := agent.NewFuncSource()
 	type in struct {
 		X string `json:"x"`
@@ -69,8 +70,8 @@ func (r *rig) run(t *testing.T) (*agent.TurnResult, error) {
 	return runner.Run(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "which roads reach the port?"}}, nil)
 }
 
-func look(x string) agent.StubTurn {
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c", Name: "look", Args: core.NewRawJSON(json.RawMessage(`{"x":"` + x + `"}`))}}}
+func look(x string) chakratest.StubTurn {
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c", Name: "look", Args: core.NewRawJSON(json.RawMessage(`{"x":"` + x + `"}`))}}}
 }
 
 func lastMessage(req agent.ProviderRequest) agent.Message { return req.Messages[len(req.Messages)-1] }
@@ -78,7 +79,7 @@ func lastMessage(req agent.ProviderRequest) agent.Message { return req.Messages[
 // Each request carries the preset's generation params, and the answer is held
 // to the grammar.
 func TestGraphQuerySendsTheDefaults(t *testing.T) {
-	r := newRig(t, look("a"), agent.StubTurn{Text: "the answer is"}, agent.StubTurn{Text: "answer"})
+	r := newRig(t, look("a"), chakratest.StubTurn{Text: "the answer is"}, chakratest.StubTurn{Text: "answer"})
 	r.q.Grammar = grammar
 	res, err := r.run(t)
 	if err != nil || res.Text != "answer" {
@@ -103,7 +104,7 @@ func TestGraphQuerySendsTheDefaults(t *testing.T) {
 // The config a host would build by hand, for a llama.cpp and an Ollama
 // provider.
 func TestGraphQueryConfigFitsTheProvider(t *testing.T) {
-	q := GraphQuery{Provider: llama{agent.NewStubProvider()}, Grammar: grammar}
+	q := GraphQuery{Provider: llama{chakratest.NewStubProvider()}, Grammar: grammar}
 	cfg, err := q.Config()
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +116,7 @@ func TestGraphQueryConfigFitsTheProvider(t *testing.T) {
 		t.Errorf("stages %q", got)
 	}
 
-	q.Provider = ollama{agent.NewStubProvider()}
+	q.Provider = ollama{chakratest.NewStubProvider()}
 	q.Tuning.Penalties = &agent.SamplingPenalties{Frequency: ptr(0.3), DRYMultiplier: ptr(0.8)}
 	cfg, err = q.Config()
 	if err != nil {
@@ -131,7 +132,7 @@ func TestGraphQueryConfigFitsTheProvider(t *testing.T) {
 
 // A provider that takes no temperature is sent none, even on a nudge.
 func TestGraphQuerySendsNoTemperatureToAProviderThatTakesNone(t *testing.T) {
-	cfg, err := GraphQuery{Provider: agent.NewStubProvider()}.Config()
+	cfg, err := GraphQuery{Provider: chakratest.NewStubProvider()}.Config()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +144,7 @@ func TestGraphQuerySendsNoTemperatureToAProviderThatTakesNone(t *testing.T) {
 // The probe goes before the question and the ledger after the history, both
 // as the user's.
 func TestGraphQueryRetrievalAndLedgerGoAsTheUsers(t *testing.T) {
-	r := newRig(t, agent.StubTurn{Text: "answer"})
+	r := newRig(t, chakratest.StubTurn{Text: "answer"})
 	r.q.Retrievers = []memory.Retriever{memory.NewRetriever("sample", func(context.Context, memory.RetrievalQuery) ([]memory.Snippet, error) {
 		return []memory.Snippet{{Source: "roads", Text: "road(a, port)", Score: 1}}, nil
 	})}
@@ -178,7 +179,7 @@ func TestGraphQueryRetrievalAndLedgerGoAsTheUsers(t *testing.T) {
 
 // A repeated lookup is answered from the first result and costs no step.
 func TestGraphQueryAnswersARepeatedLookFromTheCache(t *testing.T) {
-	r := newRig(t, look("a"), look("a"), agent.StubTurn{Text: "answer"})
+	r := newRig(t, look("a"), look("a"), chakratest.StubTurn{Text: "answer"})
 	res, err := r.run(t)
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +192,7 @@ func TestGraphQueryAnswersARepeatedLookFromTheCache(t *testing.T) {
 // The first finding sends a note and the nudge temperature for one call. The
 // next takes the tools away and asks for the answer.
 func TestGraphQueryNudgesThenAsksForTheAnswer(t *testing.T) {
-	r := newRig(t, look("a"), look("a"), look("a"), agent.StubTurn{Text: "answer"})
+	r := newRig(t, look("a"), look("a"), look("a"), chakratest.StubTurn{Text: "answer"})
 	r.q.Tuning.RepeatMax = -1
 	if _, err := r.run(t); err != nil {
 		t.Fatal(err)
@@ -231,7 +232,7 @@ func countLooks(msgs []agent.Message) int {
 // FirstStuck runs before the note, so the nudged call goes out with the
 // repeat removed and the note still last.
 func TestGraphQueryFirstStuckRunsBeforeTheNote(t *testing.T) {
-	r := newRig(t, look("a"), look("a"), agent.StubTurn{Text: "answer"})
+	r := newRig(t, look("a"), look("a"), chakratest.StubTurn{Text: "answer"})
 	r.q.Tuning.RepeatMax = -1
 	r.q.FirstStuck = agent.CollapseStuckSteps(nil)
 	if _, err := r.run(t); err != nil {
@@ -247,7 +248,7 @@ func TestGraphQueryFirstStuckRunsBeforeTheNote(t *testing.T) {
 }
 
 func TestGraphQueryEmptyStuckNoteAddsNoMessage(t *testing.T) {
-	r := newRig(t, look("a"), look("a"), agent.StubTurn{Text: "answer"})
+	r := newRig(t, look("a"), look("a"), chakratest.StubTurn{Text: "answer"})
 	r.q.Tuning.RepeatMax = -1
 	r.q.StuckNote = func(agent.StuckFinding) string { return "" }
 	if _, err := r.run(t); err != nil {
@@ -260,7 +261,7 @@ func TestGraphQueryEmptyStuckNoteAddsNoMessage(t *testing.T) {
 
 // A host's StillStuck replaces the default.
 func TestGraphQueryStillStuckIsTheHosts(t *testing.T) {
-	r := newRig(t, look("a"), look("a"), look("a"), agent.StubTurn{Text: "answer"})
+	r := newRig(t, look("a"), look("a"), look("a"), chakratest.StubTurn{Text: "answer"})
 	r.q.Tuning.RepeatMax = -1
 	r.q.StillStuck = agent.StuckStop()
 	if _, err := r.run(t); !errors.Is(err, agent.ErrTurnStopped) {
@@ -271,7 +272,7 @@ func TestGraphQueryStillStuckIsTheHosts(t *testing.T) {
 // After ActionSteps steps that called tools, the model is offered none and
 // answers under the grammar.
 func TestGraphQueryTakesTheToolsAwayAfterActionSteps(t *testing.T) {
-	r := newRig(t, look("a"), look("b"), agent.StubTurn{Text: "answer"})
+	r := newRig(t, look("a"), look("b"), chakratest.StubTurn{Text: "answer"})
 	r.q.Grammar = grammar
 	r.q.Tuning.ActionSteps = 2
 	if _, err := r.run(t); err != nil {
@@ -288,7 +289,7 @@ func TestGraphQueryTakesTheToolsAwayAfterActionSteps(t *testing.T) {
 
 // Check judges each answer, and a refused one goes back to the model.
 func TestGraphQueryChecksTheAnswer(t *testing.T) {
-	r := newRig(t, agent.StubTurn{Text: "answer"}, agent.StubTurn{Text: "answer"})
+	r := newRig(t, chakratest.StubTurn{Text: "answer"}, chakratest.StubTurn{Text: "answer"})
 	checks := 0
 	r.q.Check = func(context.Context, agent.TurnEndInfo) (agent.TurnEndVerdict, error) {
 		if checks++; checks == 1 {
@@ -311,7 +312,7 @@ func TestGraphQueryTuningLoadsFromJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"maxSteps": 5, "temperature": 0.2, "penalties": {}}`), &tune); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := GraphQuery{Provider: llama{agent.NewStubProvider()}, Tuning: tune}.Config()
+	cfg, err := GraphQuery{Provider: llama{chakratest.NewStubProvider()}, Tuning: tune}.Config()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +329,7 @@ func TestGraphQueryRequiresAProvider(t *testing.T) {
 
 // A host swaps one stage and drops another by name, and appends its own.
 func TestReplaceAndRemoveWorkByName(t *testing.T) {
-	cfg, err := GraphQuery{Provider: llama{agent.NewStubProvider()}, Retrievers: []memory.Retriever{
+	cfg, err := GraphQuery{Provider: llama{chakratest.NewStubProvider()}, Retrievers: []memory.Retriever{
 		memory.NewRetriever("none", func(context.Context, memory.RetrievalQuery) ([]memory.Snippet, error) { return nil, nil }),
 	}}.Config()
 	if err != nil {

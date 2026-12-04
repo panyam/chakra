@@ -676,7 +676,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	}
 
 	// Offloading wraps the whole aggregate, so one read_tool_result and
-	// one st cover every server's tools. Offloading substitutes a stub,
+	// one store cover every server's tools. Offloading substitutes a stub,
 	// and the stub is a normal ToolResult. So the transcript and persisted
 	// log see exactly what the model saw.
 	var runnerTools agent.ToolSource = multi

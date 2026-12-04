@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // recordObserver captures the HostEvent stream so a test can assert what the
@@ -45,7 +45,7 @@ func (s *recordObserver) has(k HostEventKind) bool {
 func TestSurface_TurnEmitsStructuredEvents(t *testing.T) {
 	ts := startTestServer(t)
 	rec := &recordObserver{}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "hello"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "hello"})
 	app, err := NewApp(testConfig(ts.URL), nil, strings.NewReader(""),
 		WithProvider(stub), WithObserver(rec))
 	if err != nil {
@@ -106,7 +106,7 @@ func TestSurface_CommandEmitsUICommand(t *testing.T) {
 func TestSurface_DefaultRendererStillFormats(t *testing.T) {
 	ts := startTestServer(t)
 	var out strings.Builder
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "world"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "world"})
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +127,7 @@ func TestSurface_DefaultRendererStillFormats(t *testing.T) {
 func TestObserver_FanOutToMany(t *testing.T) {
 	ts := startTestServer(t)
 	a, b := &recordObserver{}, &recordObserver{}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "hi"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})
 	app, err := NewApp(testConfig(ts.URL), nil, strings.NewReader(""),
 		WithProvider(stub), WithObserver(a), WithObserver(b))
 	if err != nil {
@@ -147,7 +147,7 @@ func TestObserver_FanOutToMany(t *testing.T) {
 func TestSurface_TurnAnnouncesUserInput(t *testing.T) {
 	ts := startTestServer(t)
 	rec := &recordObserver{}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "hello"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "hello"})
 	app, err := NewApp(testConfig(ts.URL), nil, strings.NewReader(""), WithProvider(stub), WithObserver(rec))
 	if err != nil {
 		t.Fatal(err)

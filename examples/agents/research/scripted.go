@@ -9,7 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -46,11 +47,11 @@ func (scripted) ProviderCapabilities() agent.Capabilities {
 }
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.reply(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Generate(ctx, req)
 }
 
 var (
@@ -156,24 +157,24 @@ func (q *question) archived() string {
 	return ""
 }
 
-func call(name string, args map[string]any) agent.StubTurn {
+func call(name string, args map[string]any) chakratest.StubTurn {
 	b, _ := json.Marshal(args)
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: name + fmt.Sprint(len(b)), Name: name, Args: core.NewRawJSON(b)}}}
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: name + fmt.Sprint(len(b)), Name: name, Args: core.NewRawJSON(b)}}}
 }
 
-func answer(text string, urls ...string) agent.StubTurn {
-	return agent.StubTurn{Text: text + "\n" + strings.Join(urls, "\n")}
+func answer(text string, urls ...string) chakratest.StubTurn {
+	return chakratest.StubTurn{Text: text + "\n" + strings.Join(urls, "\n")}
 }
 
 var childRE = regexp.MustCompile(`You research one task in the (\w+) pages`)
 
-func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+func (scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 	if len(req.Messages) == 1 && strings.HasPrefix(req.Messages[0].Text, "You check a researcher's answer") {
 		return critique(req.Messages[0].Text)
 	}
 	s := look(req)
 	if s.question == nil {
-		return agent.StubTurn{Text: "I don't know."}
+		return chakratest.StubTurn{Text: "I don't know."}
 	}
 	if m := childRE.FindStringSubmatch(req.Instructions); m != nil {
 		return child(s, m[1])
@@ -182,16 +183,16 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 }
 
 // critique says an answer citing an archived revision is unsupported.
-func critique(prompt string) agent.StubTurn {
+func critique(prompt string) chakratest.StubTurn {
 	if strings.Contains(prompt, "oldid=") {
-		return agent.StubTurn{Text: "UNSUPPORTED. The answer relies on an older revision, and the current page gives a newer figure."}
+		return chakratest.StubTurn{Text: "UNSUPPORTED. The answer relies on an older revision, and the current page gives a newer figure."}
 	}
-	return agent.StubTurn{Text: "SUPPORTED"}
+	return chakratest.StubTurn{Text: "SUPPORTED"}
 }
 
 // child researches one source: it fetches each page there that bears on
 // the question, then reports them.
-func child(s seen, source string) agent.StubTurn {
+func child(s seen, source string) chakratest.StubTurn {
 	q := s.question
 	var want []string
 	for _, u := range q.support {
@@ -210,7 +211,7 @@ func child(s seen, source string) agent.StubTurn {
 		}
 	}
 	if len(want) == 0 {
-		return agent.StubTurn{Text: "The " + source + " pages say nothing on this."}
+		return chakratest.StubTurn{Text: "The " + source + " pages say nothing on this."}
 	}
 	var b strings.Builder
 	for _, u := range want {
@@ -220,11 +221,11 @@ func child(s seen, source string) agent.StubTurn {
 			fmt.Fprintf(&b, "%s, from %s\n", q.answers[0], u)
 		}
 	}
-	return agent.StubTurn{Text: b.String()}
+	return chakratest.StubTurn{Text: b.String()}
 }
 
 // parent answers the question with the tools it has.
-func parent(s seen) agent.StubTurn {
+func parent(s seen) chakratest.StubTurn {
 	q := s.question
 	if s.toolNames["research"] {
 		if s.reports == "" {
@@ -241,7 +242,7 @@ func parent(s seen) agent.StubTurn {
 		return call("search", map[string]any{"query": q.text, "source": wikipedia})
 	}
 	if q.needsVoyage() {
-		return agent.StubTurn{Text: "The Wikipedia pages don't say."}
+		return chakratest.StubTurn{Text: "The Wikipedia pages don't say."}
 	}
 	if q.kind == twoHop && !s.refused {
 		if u := cited(s.searched); len(u) > 0 {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 
 	"github.com/panyam/chakra/memory"
 	"github.com/panyam/chakra/store"
@@ -23,7 +24,7 @@ func TestCurrentRunIDLockFree(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider()), WithRunStore(st))
+		WithProvider(chakratest.NewStubProvider()), WithRunStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,19 +52,19 @@ func TestCurrentRunIDLockFree(t *testing.T) {
 // partitions by run-id namespace, and recall never crosses sessions.
 func TestSessionScopedMemoryIsolatesByRun(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
+	stub := chakratest.NewStubProvider(
 		// run r1: remember lang=Go
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
-		agent.StubTurn{Text: "saved"},
+		chakratest.StubTurn{Text: "saved"},
 		// run r2: recall lang — should find nothing
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c2", Name: memory.RecallToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"query":"lang"}`)),
 		}}},
-		agent.StubTurn{Text: "nothing stored"},
+		chakratest.StubTurn{Text: "nothing stored"},
 	)
 	memStore := store.NewInMemoryMemoryStore()
 	cfg := testConfig(ts.URL)
@@ -112,12 +113,12 @@ func TestSessionScopedMemoryIsolatesByRun(t *testing.T) {
 // active run is, so switching sessions does not isolate memory.
 func TestSessionScopedOffSharesScratchpad(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
-		agent.StubTurn{Text: "saved"},
+		chakratest.StubTurn{Text: "saved"},
 	)
 	memStore := store.NewInMemoryMemoryStore()
 	cfg := testConfig(ts.URL)

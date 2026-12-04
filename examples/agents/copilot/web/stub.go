@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/examples/agents/copilot"
 	"github.com/panyam/mcpkit/core"
 )
@@ -18,7 +19,7 @@ import (
 // items. A typed message gets a fixed reply.
 type stubModel struct{}
 
-func (stubModel) turn(req agent.ProviderRequest) agent.StubTurn {
+func (stubModel) turn(req agent.ProviderRequest) chakratest.StubTurn {
 	start := -1
 	for i, m := range req.Messages {
 		if m.Role == agent.RoleUser || m.Role == agent.RoleSystem && m.Text == copilot.DoneCheck {
@@ -26,7 +27,7 @@ func (stubModel) turn(req agent.ProviderRequest) agent.StubTurn {
 		}
 	}
 	if start < 0 || req.Messages[start].Role == agent.RoleUser {
-		return agent.StubTurn{Text: "I only check cards that land in Done."}
+		return chakratest.StubTurn{Text: "I only check cards that land in Done."}
 	}
 	var board string
 	moved := false
@@ -47,14 +48,14 @@ func (stubModel) turn(req agent.ProviderRequest) agent.StubTurn {
 	card, open := doneWithOpenItems(board)
 	switch {
 	case card == "":
-		return agent.StubTurn{Text: "Every card in Done is finished."}
+		return chakratest.StubTurn{Text: "Every card in Done is finished."}
 	case !moved:
-		return agent.StubTurn{ToolCalls: []agent.ToolCall{
+		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{
 			toolCall("m1", "move_card", fmt.Sprintf(`{"card":%q,"column":"Doing"}`, card)),
 			toolCall("h1", "highlight", fmt.Sprintf(`{"card":%q}`, card)),
 		}}
 	default:
-		return agent.StubTurn{Text: fmt.Sprintf("I moved %s back to Doing. Still open: %s.", card, open)}
+		return chakratest.StubTurn{Text: fmt.Sprintf("I moved %s back to Doing. Still open: %s.", card, open)}
 	}
 }
 
@@ -76,14 +77,14 @@ func toolCall(id, name, args string) agent.ToolCall {
 	return agent.ToolCall{ID: id, Name: name, Args: core.NewRawJSON(json.RawMessage(args))}
 }
 
-func call(id, name, args string) agent.StubTurn {
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{toolCall(id, name, args)}}
+func call(id, name, args string) chakratest.StubTurn {
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{toolCall(id, name, args)}}
 }
 
 func (s stubModel) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.turn(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.turn(req)).Stream(ctx, req)
 }
 
 func (s stubModel) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.turn(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.turn(req)).Generate(ctx, req)
 }

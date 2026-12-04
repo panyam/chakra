@@ -14,6 +14,7 @@ import (
 	"github.com/panyam/mcpkit/core"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // recordingServer answers every chat completion with "ok" and keeps the
@@ -154,14 +155,14 @@ func TestOllamaPresetDefaultsAndRequiresAModel(t *testing.T) {
 }
 
 // plainProvider implements Provider and nothing else.
-type plainProvider struct{ *agent.StubProvider }
+type plainProvider struct{ *chakratest.StubProvider }
 
 func TestCapabilitiesOfEachProvider(t *testing.T) {
 	llama, _ := NewLlamaCpp(LlamaCppConfig{})
 	ollama, _ := NewOllama(OllamaConfig{Model: "m"})
 	vllm := openaiFor(t, OpenAIConfig{GuidedDialect: GuidedDialectVLLM})
 	anth, _ := NewAnthropic(AnthropicConfig{Model: "m", APIKey: "k"})
-	plain := plainProvider{agent.NewStubProvider()}
+	plain := plainProvider{chakratest.NewStubProvider()}
 	gpt5 := openaiFor(t, OpenAIConfig{NoTemperature: true})
 	noSeed := openaiFor(t, OpenAIConfig{NoSeed: true})
 	resp, _ := NewResponses(ResponsesConfig{BaseURL: "http://unused", Model: "m"})

@@ -6,12 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
-func transferCall(id, target string) agent.StubTurn {
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{{
+func transferCall(id, target string) chakratest.StubTurn {
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 		ID: id, Name: "transfer_to_" + target, Args: core.NewRawJSON(json.RawMessage(`{}`)),
 	}}}
 }
@@ -27,11 +28,11 @@ func TestAppTeamDrivesRunTurnWithHandoff(t *testing.T) {
 	// emits its own follow-up text, because the Runner continues its turn
 	// after the tool call. Then the specialist answers. In turn 2, the
 	// specialist answers directly.
-	stub := agent.NewStubProvider(
+	stub := chakratest.NewStubProvider(
 		transferCall("t1", "specialist"),
-		agent.StubTurn{Text: "connecting you"},
-		agent.StubTurn{Text: "specialist: here is turn one"},
-		agent.StubTurn{Text: "specialist: here is turn two"},
+		chakratest.StubTurn{Text: "connecting you"},
+		chakratest.StubTurn{Text: "specialist: here is turn one"},
+		chakratest.StubTurn{Text: "specialist: here is turn two"},
 	)
 
 	cfg := testConfig(ts.URL)
@@ -110,7 +111,7 @@ func TestAppTeamRejectsSingleAgentFeatures(t *testing.T) {
 			cfg := testConfig(ts.URL)
 			cfg.Team = team
 			mut(cfg)
-			if _, err := NewApp(cfg, nil, strings.NewReader(""), WithProvider(agent.NewStubProvider())); err == nil {
+			if _, err := NewApp(cfg, nil, strings.NewReader(""), WithProvider(chakratest.NewStubProvider())); err == nil {
 				t.Fatalf("team + %s should be rejected at construction", name)
 			}
 		})

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 )
 
@@ -105,7 +105,7 @@ func TestWorkspaceSkillsReachAnApp(t *testing.T) {
 	log := &loadedLog{n: map[string]int{}}
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://127.0.0.1:1", Model: "test"}, Instructions: "test"}
 	var out bytes.Buffer
-	app, err := host.NewApp(cfg, &out, strings.NewReader(""), host.WithProvider(agent.NewStubProvider()), host.WithSkillDirs(dirs...), host.WithObserver(log))
+	app, err := host.NewApp(cfg, &out, strings.NewReader(""), host.WithProvider(chakratest.NewStubProvider()), host.WithSkillDirs(dirs...), host.WithObserver(log))
 	if err != nil {
 		t.Fatal(err)
 	}

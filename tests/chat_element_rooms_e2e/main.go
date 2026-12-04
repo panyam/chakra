@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	web "github.com/panyam/chakra/surfaces/web"
 	"github.com/panyam/mcpkit/core"
@@ -79,13 +80,13 @@ func roomsApp(appURL string) func(context.Context, string) (*host.App, error) {
 				OnConnect: []host.ToolCallConfig{{Name: "attach", Arguments: map[string]any{"resource": room}}},
 			}},
 		}
-		call := func(id, name, args string) agent.StubTurn {
-			return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: id, Name: name, Args: core.NewRawJSON([]byte(args))}}}
+		call := func(id, name, args string) chakratest.StubTurn {
+			return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: id, Name: name, Args: core.NewRawJSON([]byte(args))}}}
 		}
-		stub := agent.NewStubProvider(
+		stub := chakratest.NewStubProvider(
 			call("h1", "highlight", `{"text":"hello from the agent"}`),
 			call("a1", "ask_yes_no", `{"question":"Keep the highlight?"}`),
-			agent.StubTurn{Text: "Kept it."},
+			chakratest.StubTurn{Text: "Kept it."},
 		)
 		return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithElicitationUI(awaitSurface))
 	}

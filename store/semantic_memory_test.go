@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/memory"
 )
 
 func seedSemantic(t *testing.T) *InMemorySemanticStore {
 	t.Helper()
-	s, err := NewInMemorySemanticStore(agent.StubEmbedder{})
+	s, err := NewInMemorySemanticStore(chakratest.StubEmbedder{})
 	if err != nil {
 		t.Fatal(err)
 	}

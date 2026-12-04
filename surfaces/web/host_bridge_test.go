@@ -12,7 +12,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
@@ -130,9 +131,9 @@ func contains(kinds []string, want string) bool {
 // client replays that turn's events from offset 0, then sees a subsequent turn
 // live. The local Observer receives the same stream.
 func TestBridge_WatchReplaysAndSubmitRunsTurn(t *testing.T) {
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "first", FinishReason: "stop"},
-		agent.StubTurn{Text: "second", FinishReason: "stop"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "first", FinishReason: "stop"},
+		chakratest.StubTurn{Text: "second", FinishReason: "stop"},
 	)
 	rec := &recObserver{}
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub-model"}}
@@ -207,9 +208,9 @@ func TestBridge_WatchReplaysAndSubmitRunsTurn(t *testing.T) {
 // frame names the web surface, and the local UI is cancelled.
 func TestBridge_RespondToAskWinsOverWire(t *testing.T) {
 	// Turn 1 emits a tool call (gated by approval ask); turn 2 finishes.
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "do_it"}}, FinishReason: "tool_calls"},
-		agent.StubTurn{Text: "done", FinishReason: "stop"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "do_it"}}, FinishReason: "tool_calls"},
+		chakratest.StubTurn{Text: "done", FinishReason: "stop"},
 	)
 
 	// The local elicitation UI blocks forever, so only a remote responder can win.

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/core"
 )
@@ -261,7 +262,7 @@ func TestBuildAnthropicMaxTokens(t *testing.T) {
 func TestTypesOverrideOneType(t *testing.T) {
 	t.Setenv("CH_TEST_KEY", "sekrit")
 	var seen []Config
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "from the override"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "from the override"})
 	types := Types{"anthropic": func(c Config) (agent.Provider, error) {
 		seen = append(seen, c)
 		return stub, nil

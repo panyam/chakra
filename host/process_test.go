@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 type controlledExt struct {
@@ -33,7 +33,7 @@ func TestAppRoutesProcessControlBySource(t *testing.T) {
 	ctl := &controlledExt{name: "exec"}
 	plain := &classifierExt{name: "other"}
 	cfg := &Config{Model: ModelConfig{BaseURL: "http://stub", Model: "stub"}}
-	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(agent.NewStubProvider()), WithExtension(ctl, plain))
+	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()), WithExtension(ctl, plain))
 	if err != nil {
 		t.Fatal(err)
 	}

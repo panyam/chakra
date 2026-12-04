@@ -39,7 +39,7 @@ func (a *App) registerMemory(multi *agent.MultiSource, st agent.MemoryStore) err
 		// so RunID would deadlock here.
 		opts = append(opts, memory.WithNamespaceFunc(a.session.currentRunID))
 		if a.session.store == nil {
-			a.log.Warn("host: memory sessionScoped is set but no RunStore is configured; every session shares the default scratchpad (add WithRunStore / --session-st to isolate)")
+			a.log.Warn("host: memory sessionScoped is set but no RunStore is configured; every session shares the default scratchpad (add WithRunStore / --session-store to isolate)")
 		}
 	}
 	src, err := memory.NewSource(st, opts...)

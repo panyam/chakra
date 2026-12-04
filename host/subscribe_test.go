@@ -9,6 +9,7 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/store"
 	gocurrent "github.com/panyam/gocurrent"
 )
@@ -149,10 +150,10 @@ func TestSubscribe_DeepReplayAfterEviction(t *testing.T) {
 	ctx := context.Background()
 	ts := startTestServer(t)
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "t1"},
-		agent.StubTurn{Text: "t2"},
-		agent.StubTurn{Text: "t3"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "t1"},
+		chakratest.StubTurn{Text: "t2"},
+		chakratest.StubTurn{Text: "t3"},
 	)
 	cfg := testConfig(ts.URL)
 	cfg.MaxEventLogRetention = 4 // small enough that the first turns evict
@@ -196,7 +197,7 @@ func TestSubscribe_DeepReplayAfterEviction(t *testing.T) {
 func TestPersistedOffsetAdvancesAtTurnEnd(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "answer"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "answer"})
 	ts := startTestServer(t)
 	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub), WithRunStore(st))
 	if err != nil {

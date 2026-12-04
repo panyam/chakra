@@ -4,18 +4,19 @@ import (
 	"context"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func TestMeterCountsStreamedAndGeneratedUsage(t *testing.T) {
-	turn := func() agent.StubTurn {
-		return agent.StubTurn{Deltas: []agent.Delta{
+	turn := func() chakratest.StubTurn {
+		return chakratest.StubTurn{Deltas: []agent.Delta{
 			{Kind: agent.DeltaText, Text: "ok"},
 			{Kind: agent.DeltaUsage, Usage: &agent.Usage{InputTokens: 10, OutputTokens: 2}},
 			{Kind: agent.DeltaFinish, FinishReason: "stop"},
 		}}
 	}
-	m := &Meter{Provider: agent.NewStubProvider(turn(), turn())}
+	m := &Meter{Provider: chakratest.NewStubProvider(turn(), turn())}
 	s, err := m.Stream(context.Background(), agent.ProviderRequest{})
 	if err != nil {
 		t.Fatal(err)

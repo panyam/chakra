@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // A scenario's User picks each message after the scripted Turns, sees the
@@ -25,7 +26,7 @@ func TestScenarioUserDrivesTheConversation(t *testing.T) {
 			return "", true, nil
 		},
 	}
-	p := agent.NewStubProvider(agent.StubTurn{Text: "Order 7 qualifies. Shall I go ahead?"}, agent.StubTurn{Text: "Refunded."})
+	p := chakratest.NewStubProvider(chakratest.StubTurn{Text: "Order 7 qualifies. Shall I go ahead?"}, chakratest.StubTurn{Text: "Refunded."})
 	results, err := RunScenario(context.Background(), agent.RunnerConfig{Provider: p}, s)
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +47,7 @@ func TestScenarioUserIsCapped(t *testing.T) {
 		MaxUserTurns: 2,
 		User:         func(context.Context, []agent.Message) (string, bool, error) { return "and another thing", false, nil },
 	}
-	p := agent.NewStubProvider(agent.StubTurn{Text: "a"}, agent.StubTurn{Text: "b"}, agent.StubTurn{Text: "c"}, agent.StubTurn{Text: "d"})
+	p := chakratest.NewStubProvider(chakratest.StubTurn{Text: "a"}, chakratest.StubTurn{Text: "b"}, chakratest.StubTurn{Text: "c"}, chakratest.StubTurn{Text: "d"})
 	results, err := RunScenario(context.Background(), agent.RunnerConfig{Provider: p}, s)
 	if err != nil {
 		t.Fatal(err)
@@ -98,14 +99,14 @@ func (r *recorder) Generate(_ context.Context, req agent.ProviderRequest) (*agen
 }
 
 func (r *recorder) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(agent.StubTurn{Text: r.reply}).Stream(ctx, req)
+	return chakratest.NewStubProvider(chakratest.StubTurn{Text: r.reply}).Stream(ctx, req)
 }
 
 // A suite case's User gets the provider its turns run on, as Scorers does,
 // so a model-played customer can use the suite's model. A meter wraps it,
 // so the case can report what the customer spent.
 func TestSuiteCaseUserGetsTheProvider(t *testing.T) {
-	p := agent.NewStubProvider(agent.StubTurn{Text: "Shall I go ahead?"}, agent.StubTurn{Text: "Refunded."})
+	p := chakratest.NewStubProvider(chakratest.StubTurn{Text: "Shall I go ahead?"}, chakratest.StubTurn{Text: "Refunded."})
 	var got agent.Provider
 	suite := Suite{
 		Config: agent.RunnerConfig{Provider: p},
@@ -172,7 +173,7 @@ func TestModelUserSendsAnAlternatingConversation(t *testing.T) {
 // What a model-played customer spends is reported as the case's UserUsage,
 // apart from the turns' Usage, and the case's cost counts it.
 func TestTheCustomersSpendIsCounted(t *testing.T) {
-	p := agent.NewStubProvider(
+	p := chakratest.NewStubProvider(
 		usageTurn("Shall I go ahead?", 100, 10), // agent
 		usageTurn("Yes, please.", 40, 5),        // customer
 		usageTurn("Refunded.", 200, 20),         // agent
@@ -215,7 +216,7 @@ func TestAResultCarriesTheConversation(t *testing.T) {
 		History: []agent.Message{{Role: agent.RoleUser, Text: "earlier"}, {Role: agent.RoleAssistant, Text: "noted"}},
 		Turns:   []string{"How long is the warranty?", "Thanks!"},
 	}
-	p := agent.NewStubProvider(agent.StubTurn{Text: "One year."}, agent.StubTurn{Text: "You're welcome."})
+	p := chakratest.NewStubProvider(chakratest.StubTurn{Text: "One year."}, chakratest.StubTurn{Text: "You're welcome."})
 	results, err := RunScenario(context.Background(), agent.RunnerConfig{Provider: p}, s)
 	if err != nil {
 		t.Fatal(err)

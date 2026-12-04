@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 	"github.com/panyam/chakra/provider"
@@ -105,7 +106,7 @@ func TestAnswerScorer(t *testing.T) {
 }
 
 func TestTheWindowRefusesABiggerRequest(t *testing.T) {
-	w := windowed{Provider: agent.NewStubProvider(agent.StubTurn{Text: "ok"}), max: 10}
+	w := windowed{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"}), max: 10}
 	if _, err := w.Generate(context.Background(), agent.ProviderRequest{Messages: []agent.Message{{Role: agent.RoleUser, Text: strings.Repeat("word ", 20)}}}); err == nil || !strings.Contains(err.Error(), "10-token window") {
 		t.Errorf("err = %v, want a refusal naming the window", err)
 	}

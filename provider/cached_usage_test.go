@@ -10,6 +10,7 @@ import (
 	"github.com/panyam/mcpkit/core"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func jsonServer(t *testing.T, body string) *httptest.Server {
@@ -110,15 +111,15 @@ func TestAnthropicStreamNormalizesCachedTokens(t *testing.T) {
 }
 
 func TestRunnerSumsCachedTokensAcrossStepAndFinalize(t *testing.T) {
-	turn := func(text string) agent.StubTurn {
-		return agent.StubTurn{Deltas: []agent.Delta{
+	turn := func(text string) chakratest.StubTurn {
+		return chakratest.StubTurn{Deltas: []agent.Delta{
 			{Kind: agent.DeltaText, Text: text},
 			{Kind: agent.DeltaFinish, FinishReason: "stop"},
 			{Kind: agent.DeltaUsage, Usage: &agent.Usage{InputTokens: 100, OutputTokens: 5, CachedInputTokens: 80}},
 		}}
 	}
 	r, err := agent.NewRunner(agent.RunnerConfig{
-		Provider:       agent.NewStubProvider(turn("done"), turn(`{"ok":true}`)),
+		Provider:       chakratest.NewStubProvider(turn("done"), turn(`{"ok":true}`)),
 		ResponseSchema: core.NewRawJSON([]byte(`{"type":"object"}`)),
 	})
 	if err != nil {

@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func compactionConfig(url string, maxTokens, keepRecent int) *Config {
@@ -18,9 +19,9 @@ func TestAppCompactsWhenOverBudget(t *testing.T) {
 	ts := startTestServer(t)
 	// One StubProvider serves both roles (shared turn counter): the first
 	// call is the summarizer Generate, the second is the chat Stream.
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "user prefers Go; earlier context compacted"},
-		agent.StubTurn{Text: "final answer"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "user prefers Go; earlier context compacted"},
+		chakratest.StubTurn{Text: "final answer"},
 	)
 	var out strings.Builder
 	// tiny budget so the very first turn's history trips compaction
@@ -54,7 +55,7 @@ func TestAppCompactsWhenOverBudget(t *testing.T) {
 
 func TestAppRejectsCompactionWithoutMaxTokens(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "x"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "x"})
 	var out strings.Builder
 	// MaxTokens unset (0) is invalid — NewApp must surface the error
 	_, err := NewApp(compactionConfig(ts.URL, 0, 2), &out, strings.NewReader(""), WithProvider(stub))

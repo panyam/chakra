@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	skills "github.com/panyam/mcpkit/ext/skills"
 )
@@ -77,7 +78,7 @@ func TestDynamicOrUnknownSkillIsNeverRemembered(t *testing.T) {
 func TestLoadSkillRefusesAFrontmatterMismatch(t *testing.T) {
 	ts := startSkillsServer(t)
 	cfg := testConfig(ts.URL)
-	app, err := NewApp(cfg, &strings.Builder{}, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	app, err := NewApp(cfg, &strings.Builder{}, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}

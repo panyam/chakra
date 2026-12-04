@@ -274,7 +274,7 @@ func TestRecallRelevantByDateListsOldestFirst(t *testing.T) {
 	}
 	ranked, _ := m.RecallRelevant(ctx, "live", RecallOptions{})
 	if strings.Index(ranked, "Paris") > strings.Index(ranked, "Lyon") {
-		t.Fatalf("rank order should keep the st's order:\n%s", ranked)
+		t.Fatalf("rank order should keep the store's order:\n%s", ranked)
 	}
 	dated, _ := m.RecallRelevant(ctx, "live", RecallOptions{ByDate: true})
 	if strings.Index(dated, "Lyon") > strings.Index(dated, "Paris") {

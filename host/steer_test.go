@@ -8,7 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -54,8 +55,8 @@ func (l *inputLog) all() []string {
 	return append([]string(nil), l.inputs...)
 }
 
-func pokeCall() agent.StubTurn {
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "poke", Args: core.NewRawJSON(json.RawMessage(`{}`))}}}
+func pokeCall() chakratest.StubTurn {
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "poke", Args: core.NewRawJSON(json.RawMessage(`{}`))}}}
 }
 
 func lastUser(msgs []agent.Message) string {
@@ -69,7 +70,7 @@ func lastUser(msgs []agent.Message) string {
 
 func TestSteerDuringATurnReachesTheNextModelCall(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(pokeCall(), agent.StubTurn{Text: "done"}, agent.StubTurn{Text: "next"})
+	stub := chakratest.NewStubProvider(pokeCall(), chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: "next"})
 	log := &inputLog{}
 	var app *App
 	var steered bool
@@ -116,7 +117,7 @@ func TestSteerDuringATurnReachesTheNextModelCall(t *testing.T) {
 // lateProvider queues a steer while the turn's last model call is in
 // flight, after the steer stage has run for it.
 type lateProvider struct {
-	*agent.StubProvider
+	*chakratest.StubProvider
 	onCall func(n int)
 	n      int
 }
@@ -131,7 +132,7 @@ func TestSteerAfterTheLastModelCallRunsNext(t *testing.T) {
 	ts := startTestServer(t)
 	log := &inputLog{}
 	var app *App
-	prov := &lateProvider{StubProvider: agent.NewStubProvider(agent.StubTurn{Text: "done"}, agent.StubTurn{Text: "on it"})}
+	prov := &lateProvider{StubProvider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: "on it"})}
 	prov.onCall = func(n int) {
 		if n == 1 {
 			if s, err := app.Submit(context.Background(), "one more thing", TurnOptions{}); !s || err != nil {
@@ -158,7 +159,7 @@ func TestSteerAfterTheLastModelCallRunsNext(t *testing.T) {
 
 func TestSubmitWithNoTurnRunningRunsOne(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "hi"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})
 	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
 		t.Fatal(err)

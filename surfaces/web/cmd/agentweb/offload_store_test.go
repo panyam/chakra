@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
@@ -44,9 +45,9 @@ func (longExt) Tools() (agent.ToolSource, error) {
 func TestStoreOptsOffloadIntoTheSharedStore(t *testing.T) {
 	st := &countingStore{ToolResultStore: store.NewInMemoryToolResultStore()}
 	o := appOptions{store: store.NewInMemoryRunStore(), toolResults: st}
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "long", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: "done"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "long", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "done"},
 	)
 	cfg := &host.Config{
 		Model:   host.ModelConfig{BaseURL: "http://stub", Model: "stub"},
@@ -62,6 +63,6 @@ func TestStoreOptsOffloadIntoTheSharedStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if st.puts.Load() == 0 {
-		t.Fatal("the offloaded result didn't reach the shared st")
+		t.Fatal("the offloaded result didn't reach the shared store")
 	}
 }

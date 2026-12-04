@@ -11,7 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/mcpkit/core"
 )
@@ -132,8 +133,8 @@ func checkSkillRotation(ctx context.Context, d *demo, cfg *host.Config) (bool, s
 		}
 		return core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}}, nil
 	}
-	load := agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s", Name: "load_skill", Args: core.NewRawJSON([]byte(`{"name":"` + rotatingSkill + `"}`))}}}
-	p := &scripted{turns: []agent.StubTurn{load, {Text: "loaded"}, load, {Text: "loaded again"}}}
+	load := chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s", Name: "load_skill", Args: core.NewRawJSON([]byte(`{"name":"` + rotatingSkill + `"}`))}}}
+	p := &scripted{turns: []chakratest.StubTurn{load, {Text: "loaded"}, load, {Text: "loaded again"}}}
 	app, err := newApp(cfg, p, host.WithElicitationUI(ui))
 	if err != nil {
 		return false, "", err
@@ -206,15 +207,15 @@ func checkAgentDelegable(ctx context.Context, _ *demo, cfg *host.Config) (bool, 
 	// The delegate tool appears once the roster is pulled, which happens after
 	// the server is ready. Until then the model just answers.
 	delegated := false
-	p := &scripted{decide: func(req agent.ProviderRequest) agent.StubTurn {
+	p := &scripted{decide: func(req agent.ProviderRequest) chakratest.StubTurn {
 		switch {
 		case isChild(req):
-			return agent.StubTurn{Text: demoAgentReply}
+			return chakratest.StubTurn{Text: demoAgentReply}
 		case !delegated && offers(req, demoAgent):
 			delegated = true
-			return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d", Name: demoAgent, Args: core.NewRawJSON([]byte(`{"task":"check regressions"}`))}}}
+			return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d", Name: demoAgent, Args: core.NewRawJSON([]byte(`{"task":"check regressions"}`))}}}
 		}
-		return agent.StubTurn{Text: "ok"}
+		return chakratest.StubTurn{Text: "ok"}
 	}}
 	app, err := newApp(cfg, p)
 	if err != nil {
@@ -250,12 +251,12 @@ func checkRoots(ctx context.Context, _ *demo, cfg *host.Config) (bool, string, e
 		want = append(want, (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String())
 	}
 	asked := false
-	p := &scripted{decide: func(req agent.ProviderRequest) agent.StubTurn {
+	p := &scripted{decide: func(req agent.ProviderRequest) chakratest.StubTurn {
 		if !asked && offers(req, rootsTool) {
 			asked = true
-			return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "r", Name: rootsTool, Args: core.NewRawJSON([]byte(`{}`))}}}
+			return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "r", Name: rootsTool, Args: core.NewRawJSON([]byte(`{}`))}}}
 		}
-		return agent.StubTurn{Text: "ok"}
+		return chakratest.StubTurn{Text: "ok"}
 	}}
 	app, err := newApp(cfg, p)
 	if err != nil {
@@ -285,15 +286,15 @@ func checkRoots(ctx context.Context, _ *demo, cfg *host.Config) (bool, string, e
 func checkSampling(ctx context.Context, _ *demo, cfg *host.Config) (bool, string, error) {
 	const reply = "Three bugs fixed and apply_patch added."
 	called := false
-	p := &scripted{decide: func(req agent.ProviderRequest) agent.StubTurn {
+	p := &scripted{decide: func(req agent.ProviderRequest) chakratest.StubTurn {
 		switch {
 		case req.Instructions == samplePrompt:
-			return agent.StubTurn{Text: reply}
+			return chakratest.StubTurn{Text: reply}
 		case !called && offers(req, sampleTool):
 			called = true
-			return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s", Name: sampleTool, Args: core.NewRawJSON([]byte(`{}`))}}}
+			return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s", Name: sampleTool, Args: core.NewRawJSON([]byte(`{}`))}}}
 		}
-		return agent.StubTurn{Text: "ok"}
+		return chakratest.StubTurn{Text: "ok"}
 	}}
 	var mu sync.Mutex
 	var asked []string
@@ -397,8 +398,8 @@ func clip(s string, n int) string {
 // what the host actually sent.
 type scripted struct {
 	mu     sync.Mutex
-	turns  []agent.StubTurn
-	decide func(agent.ProviderRequest) agent.StubTurn
+	turns  []chakratest.StubTurn
+	decide func(agent.ProviderRequest) chakratest.StubTurn
 	reqs   []agent.ProviderRequest
 }
 
@@ -406,14 +407,14 @@ func (s *scripted) next(req agent.ProviderRequest) agent.Provider {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reqs = append(s.reqs, req)
-	t := agent.StubTurn{Text: "ok"}
+	t := chakratest.StubTurn{Text: "ok"}
 	switch {
 	case s.decide != nil:
 		t = s.decide(req)
 	case len(s.turns) > 0:
 		t, s.turns = s.turns[0], s.turns[1:]
 	}
-	return agent.NewStubProvider(t)
+	return chakratest.NewStubProvider(t)
 }
 
 func (s *scripted) last() agent.ProviderRequest {

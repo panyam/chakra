@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -73,9 +74,9 @@ func TestChooserAnswersTheAskThroughTheTerminal(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Approval = &ApprovalConfig{Mode: "ask"}
 
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "pick", Args: core.NewRawJSON(json.RawMessage(`{"items":["a","b"]}`))}}},
-		agent.StubTurn{Text: "done"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "pick", Args: core.NewRawJSON(json.RawMessage(`{"items":["a","b"]}`))}}},
+		chakratest.StubTurn{Text: "done"},
 	)
 	var ran []string
 	var out strings.Builder

@@ -13,7 +13,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
@@ -24,9 +25,9 @@ import (
 // discarding terminal output. Each call makes an independent session with its
 // own event log and provider. The SessionManager hands out the same shape per
 // session.
-func stubApp(t *testing.T, turns ...agent.StubTurn) *host.App {
+func stubApp(t *testing.T, turns ...chakratest.StubTurn) *host.App {
 	t.Helper()
-	stub := agent.NewStubProvider(turns...)
+	stub := chakratest.NewStubProvider(turns...)
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub-model"}}
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub))
 	if err != nil {
@@ -51,7 +52,7 @@ func startWatchSession(t *testing.T, ctx context.Context, client webv1connect.Ho
 // A's Watch but never on B's, and B runs its own turn independently.
 func TestBridge_SessionsAreIsolated(t *testing.T) {
 	mgr := NewSessionManager(func(context.Context) (*host.App, error) {
-		return stubApp(t, agent.StubTurn{Text: "reply", FinishReason: "stop"}), nil
+		return stubApp(t, chakratest.StubTurn{Text: "reply", FinishReason: "stop"}), nil
 	})
 	srv := httptest.NewServer(HandlerWithSessions(mgr))
 	defer srv.Close()
@@ -95,7 +96,7 @@ func TestBridge_SessionsAreIsolated(t *testing.T) {
 // wins the turn.
 func TestBridge_RespondToAskTargetsSession(t *testing.T) {
 	askApp := askGatedApp(t)
-	idleApp := stubApp(t, agent.StubTurn{Text: "idle", FinishReason: "stop"})
+	idleApp := stubApp(t, chakratest.StubTurn{Text: "idle", FinishReason: "stop"})
 
 	// Hand the ask-gated app out first, then the idle one, so their ids are known.
 	apps := []*host.App{askApp, idleApp}
@@ -185,9 +186,9 @@ func TestBridge_RespondToAskTargetsSession(t *testing.T) {
 // RespondToAsk can resolve the ask. The second turn finishes the turn.
 func askGatedApp(t *testing.T) *host.App {
 	t.Helper()
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "do_it"}}, FinishReason: "tool_calls"},
-		agent.StubTurn{Text: "done", FinishReason: "stop"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "do_it"}}, FinishReason: "tool_calls"},
+		chakratest.StubTurn{Text: "done", FinishReason: "stop"},
 	)
 	blockingUI := func(ctx context.Context, _ core.ElicitationRequest) (core.ElicitationResult, error) {
 		<-ctx.Done()
@@ -210,7 +211,7 @@ func askGatedApp(t *testing.T) *host.App {
 // exactly as the single-surface flow always has.
 func TestBridge_EmptySessionRoutesToDefault(t *testing.T) {
 	mgr := NewSessionManager(nil) // no factory: default-only, single-surface shape
-	mgr.SetDefault(stubApp(t, agent.StubTurn{Text: "hi", FinishReason: "stop"}))
+	mgr.SetDefault(stubApp(t, chakratest.StubTurn{Text: "hi", FinishReason: "stop"}))
 	srv := httptest.NewServer(HandlerWithSessions(mgr))
 	defer srv.Close()
 	defer mgr.CloseAll()

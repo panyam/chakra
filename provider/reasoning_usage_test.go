@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func TestOpenAIGenerateReportsReasoningTokens(t *testing.T) {
@@ -88,14 +89,14 @@ func TestResponsesStreamReportsReasoningTokens(t *testing.T) {
 }
 
 func TestRunnerSumsReasoningTokens(t *testing.T) {
-	turn := func(text string) agent.StubTurn {
-		return agent.StubTurn{Deltas: []agent.Delta{
+	turn := func(text string) chakratest.StubTurn {
+		return chakratest.StubTurn{Deltas: []agent.Delta{
 			{Kind: agent.DeltaText, Text: text},
 			{Kind: agent.DeltaFinish, FinishReason: "stop"},
 			{Kind: agent.DeltaUsage, Usage: &agent.Usage{InputTokens: 100, OutputTokens: 50, ReasoningTokens: 30}},
 		}}
 	}
-	r, err := agent.NewRunner(agent.RunnerConfig{Provider: agent.NewStubProvider(turn("done"))})
+	r, err := agent.NewRunner(agent.RunnerConfig{Provider: chakratest.NewStubProvider(turn("done"))})
 	if err != nil {
 		t.Fatal(err)
 	}

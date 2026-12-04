@@ -11,10 +11,11 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 type flakyProvider struct {
-	*agent.StubProvider
+	*chakratest.StubProvider
 	failCalls int
 	calls     int
 	failErr   error
@@ -51,8 +52,8 @@ func newFailover(t *testing.T, cfg FailoverConfig) (*Failover, *bytes.Buffer, *t
 
 func TestFailoverCleanFailureRetriesBackupOnce(t *testing.T) {
 	boom := errors.New("connection refused")
-	primary := &flakyProvider{StubProvider: agent.NewStubProvider(), failCalls: 99, failErr: boom}
-	backup := agent.NewStubProvider(agent.StubTurn{Text: "from backup"})
+	primary := &flakyProvider{StubProvider: chakratest.NewStubProvider(), failCalls: 99, failErr: boom}
+	backup := chakratest.NewStubProvider(chakratest.StubTurn{Text: "from backup"})
 
 	f, logBuf, _ := newFailover(t, FailoverConfig{Primary: primary, Backup: backup})
 	s, err := f.Stream(context.Background(), agent.ProviderRequest{})
@@ -84,8 +85,8 @@ func TestFailoverCleanFailureRetriesBackupOnce(t *testing.T) {
 
 func TestFailoverBenchesUntilCooldownThenRecovers(t *testing.T) {
 	boom := errors.New("dial fail")
-	primary := &flakyProvider{StubProvider: agent.NewStubProvider(agent.StubTurn{Text: "primary back"}), failCalls: 1, failErr: boom}
-	backup := agent.NewStubProvider(agent.StubTurn{Text: "b1"}, agent.StubTurn{Text: "b2"})
+	primary := &flakyProvider{StubProvider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "primary back"}), failCalls: 1, failErr: boom}
+	backup := chakratest.NewStubProvider(chakratest.StubTurn{Text: "b1"}, chakratest.StubTurn{Text: "b2"})
 
 	f, logBuf, now := newFailover(t, FailoverConfig{Primary: primary, Backup: backup, Cooldown: time.Minute})
 
@@ -135,7 +136,7 @@ func (s *midFailStream) Recv() (agent.Delta, error) {
 func (s *midFailStream) Close() error { return nil }
 
 func TestFailoverNeverRetriesAfterDeltas(t *testing.T) {
-	backup := agent.NewStubProvider(agent.StubTurn{Text: "must not be used for this stream"})
+	backup := chakratest.NewStubProvider(chakratest.StubTurn{Text: "must not be used for this stream"})
 	f, _, _ := newFailover(t, FailoverConfig{Primary: midStreamFailProvider{}, Backup: backup})
 
 	s, err := f.Stream(context.Background(), agent.ProviderRequest{})
@@ -158,8 +159,8 @@ func TestFailoverNeverRetriesAfterDeltas(t *testing.T) {
 
 func TestFailoverReconcilerRecoversWithoutTraffic(t *testing.T) {
 	boom := errors.New("down")
-	primary := &flakyProvider{StubProvider: agent.NewStubProvider(), failCalls: 1, failErr: boom}
-	backup := agent.NewStubProvider(agent.StubTurn{Text: "b"})
+	primary := &flakyProvider{StubProvider: chakratest.NewStubProvider(), failCalls: 1, failErr: boom}
+	backup := chakratest.NewStubProvider(chakratest.StubTurn{Text: "b"})
 	f, logBuf, _ := newFailover(t, FailoverConfig{Primary: primary, Backup: backup, Cooldown: time.Hour})
 
 	f.Generate(context.Background(), agent.ProviderRequest{})
@@ -195,7 +196,7 @@ func TestFailoverReconcilerRecoversWithoutTraffic(t *testing.T) {
 }
 
 func TestFailoverRequiresBothProviders(t *testing.T) {
-	if _, err := NewFailover(FailoverConfig{Primary: agent.NewStubProvider()}); err == nil {
+	if _, err := NewFailover(FailoverConfig{Primary: chakratest.NewStubProvider()}); err == nil {
 		t.Fatal("want error without backup")
 	}
 }

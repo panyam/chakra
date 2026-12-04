@@ -10,7 +10,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
@@ -26,7 +27,7 @@ func TestGetStatusListsProvidersAndFollowsASwitch(t *testing.T) {
 			"cloud": {Type: "openai", Model: "gpt-5"},
 		},
 	}}
-	build := func(host.ConnectionConfig) (agent.Provider, error) { return agent.NewStubProvider(), nil }
+	build := func(host.ConnectionConfig) (agent.Provider, error) { return chakratest.NewStubProvider(), nil }
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProviderBuilder(build))
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +60,7 @@ func TestGetStatusListsProvidersAndFollowsASwitch(t *testing.T) {
 
 func TestGetStatusWithoutConnectionsListsNone(t *testing.T) {
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub-model"}}
-	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(agent.NewStubProvider()))
+	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}

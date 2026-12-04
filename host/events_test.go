@@ -7,11 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	"net/http/httptest"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/experimental/ext/events"
 	"github.com/panyam/mcpkit/server"
 	"github.com/panyam/mcpkit/testutil"
-	"net/http/httptest"
 )
 
 type syncWriter struct {
@@ -84,9 +86,9 @@ func TestAppEventsInjectionAndTriggerEndToEnd(t *testing.T) {
 		CooldownSec:  3600,
 	}}
 
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "How about pasta tonight?"},
-		agent.StubTurn{Text: "Your cart has 3 items."},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "How about pasta tonight?"},
+		chakratest.StubTurn{Text: "Your cart has 3 items."},
 	)
 	out := &syncWriter{}
 	app, err := NewApp(cfg, out, strings.NewReader(""), WithProvider(stub))
@@ -146,7 +148,7 @@ func TestAppEventsWithoutHintsDegradesToRawInjection(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Servers[0].Events = []EventConfig{{Name: "cart.changed"}}
 
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	out := &syncWriter{}
 	app, err := NewApp(cfg, out, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
