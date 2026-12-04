@@ -1,11 +1,13 @@
 # Follows docs/QUICKSTART.md from an empty module against the module proxy, on
-# each release tag (#479). make tag refuses a tag the page does not pin, so a
-# failure here means the published tag no longer runs the page's code.
+# each published release (#479). make tag refuses a tag the page does not pin,
+# so a failure here means the published tag no longer runs the page's code.
+# It runs on the release, not the tag push. make tag pushes one tag per module,
+# and GitHub sends no push event when more than three tags arrive at once.
 name: quickstart
 
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 jobs:
