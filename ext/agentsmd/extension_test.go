@@ -377,7 +377,7 @@ func TestBadProfilesAreRefused(t *testing.T) {
 func TestPresetReturnsACopy(t *testing.T) {
 	p := preset(t, "codex")
 	p.Names[0] = "changed"
-	if Presets["codex"].Names[0] != "AGENTS.md" {
+	if presets["codex"].Names[0] != "AGENTS.md" {
 		t.Error("changing a preset's copy changed Presets")
 	}
 }

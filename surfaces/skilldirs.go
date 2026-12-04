@@ -9,7 +9,7 @@ import (
 	"github.com/panyam/chakra/host"
 )
 
-// SkillPresets maps a preset name to a starting list of skill folders. The
+// skillPresets maps a preset name to a starting list of skill folders. The
 // codex and claude lists match the folders those agents read. A relative
 // folder is read under each workspace root, and one starting with "~" is the
 // user's own.
@@ -19,7 +19,7 @@ import (
 //     repository root. Here the working directory is the workspace root.
 //   - claude: .claude/skills and ~/.claude/skills, per Claude Code's docs.
 //   - chakra, the default: both repository folders and ~/.agents/skills.
-var SkillPresets = map[string][]string{
+var skillPresets = map[string][]string{
 	"codex":  {".agents/skills", "~/.agents/skills"},
 	"claude": {".claude/skills", "~/.claude/skills"},
 	"chakra": {".agents/skills", ".claude/skills", "~/.agents/skills"},
@@ -40,10 +40,10 @@ func skillFolders(preset string, dirs []string) ([]string, error) {
 	if preset == "" {
 		preset = defaultSkillPreset
 	}
-	list, ok := SkillPresets[preset]
+	list, ok := skillPresets[preset]
 	if !ok {
-		names := make([]string, 0, len(SkillPresets))
-		for n := range SkillPresets {
+		names := make([]string, 0, len(skillPresets))
+		for n := range skillPresets {
 			names = append(names, n)
 		}
 		sort.Strings(names)
