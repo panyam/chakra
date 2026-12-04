@@ -5,9 +5,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #142 (chakra 1.0 API) is active again (2/3). Next ready: #315, the root package restructure. `make api-report` is its exercise and runs in CI.
-- Mission #337 is paused. #471 holds parked work, now #393, #394 and #438.
-- This run: retriage closed #395 (done-when met, search lost to the vote) and parked its three waiting tickets in #471. PR 470 duplicated PR 469's #464 work and closed unmerged.
+- main — mission #142 (chakra 1.0 API) has all 3 tickets closed, and `make api-report` passes at 8aa6ba5. Next: you decide whether #142 closes, then pick the next active mission.
+- Mission #337 is paused. #471 holds parked work (#393, #394, #438).
+- This run: PR 472 merged (#315). The root package's implementations moved to provider, store, memory, think and chakratest.
 
 ## Across threads
 
@@ -19,7 +19,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## main
 
 - **Last touched**: 2026-12-04 (local:~/newstack/chakra/codex)
-- **Ticket**: mission #142, next #315.
+- **Ticket**: mission #142. No ready ticket.
 - **Why**: chakra 1.0 ships a reviewed, settled exported API.
-- **Where it stopped**: #395 closed. Its results are in its closing log and wordprob's and research's READMEs, and its untried ideas are in its last comment.
-- **Next action**: `/start-pr 315`. Read #315 and #40's no-consumer list first.
+- **Where it stopped**: PR 472 merged. The root exports 851 names, down from 1,141, and the mission log on #142 has the counts per package.
+- **Next action**: decide whether #142 closes. Its done-when items look met: the restructure is done, #40 is closed, and `make api-report` runs in CI.
+- **Open questions**: jaala uses the old root names and breaks at the next chakra tag. The same mechanical rename and `goimports` fix it, as tried on a scratch copy. Should that land in jaala right after the tag?

@@ -1918,6 +1918,14 @@ it.
   background child both pull from it. So host tests assert *wiring*. Agent-layer tests
   check the *behavior*, with isolated per-child providers. `blockingProvider{}` in
   `runner_test.go` is the "child that blocks until cancelled".
+- **The root package's tests can't import its sub-packages** (#315). `chakratest`, `store` and the
+  rest import the root, and Go refuses that cycle even in an internal test. So the root's tests use
+  `stub_test.go`, a copy of the stub, and `fakestores_test.go`, a map-backed ToolResultStore. A
+  root test that needs a real store is an external `agent_test` file, and `export_test.go` hands
+  it the internal helpers it needs. Keep `stub_test.go` in step with `chakratest/stub_provider.go`.
+- **A regex rename also rewrites strings and comments.** #315's pass that renamed locals named
+  `store` to `st` turned agentchat's `--session-store` flag into `session-st`. Rename identifiers
+  with gopls or the AST, and scan STRING and COMMENT tokens afterwards.
 - **Don't assert what a subprocess printed inside a short yield.** The `ext/exec` helper process is
   the test binary re-executed. On a loaded CI runner it took over 100ms to print its first line.
   PR 219's first CI run failed on that, in a check the test didn't need. Give a process a second
