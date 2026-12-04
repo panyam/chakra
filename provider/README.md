@@ -7,7 +7,7 @@ stream themselves.
 | Constructor | Talks to |
 |---|---|
 | `NewOpenAI` | any OpenAI-compatible `/chat/completions` endpoint: OpenAI, LM Studio, vLLM, and others |
-| `NewOllama`, `NewLlamaCpp` | presets of `NewOpenAI` for those servers, with their default URLs and a `MaxTokens` cap |
+| `NewOllama`, `NewLlamaCpp`, `NewVLLM` | presets of `NewOpenAI` for those servers, with their default URLs and a `MaxTokens` cap |
 | `NewResponses` | OpenAI's Responses API, which keeps reasoning across tool steps on the server |
 | `NewAnthropic` | Anthropic's Messages API |
 | `NewFailover` | a primary and a backup provider behind one `agent.Provider` |
