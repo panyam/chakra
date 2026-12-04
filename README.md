@@ -72,7 +72,10 @@ The root module holds these packages. None of them adds a dependency.
 
 ## Quick start
 
-The terminal surface against a local OpenAI-compatible model and one MCP server:
+To use chakra as a library, start with [the quickstart](docs/QUICKSTART.md). It goes from an
+empty module to one agent turn, first on a scripted model and then on a real one.
+
+To try the terminal surface against a local OpenAI-compatible model and one MCP server:
 
 ```bash
 cd surfaces/chat
