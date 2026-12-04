@@ -4,9 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/think"
 )
 
 // draws is how many drafts the vote step runs per question.
@@ -46,7 +47,7 @@ func draftKey(d *database) func(*agent.TurnResult) (string, bool) {
 }
 
 // firstErr is the first failed draft's error.
-func firstErr(ds []agent.DrawResult) string {
+func firstErr(ds []think.DrawResult) string {
 	for _, d := range ds {
 		if d.Err != "" {
 			return d.Err
@@ -55,7 +56,7 @@ func firstErr(ds []agent.DrawResult) string {
 	return "no error recorded"
 }
 
-// vote runs each question's turn draws times, through agent.Consensus, and
+// vote runs each question's turn draws times, through think.Consensus, and
 // answers with the draft whose rows most drafts share. With up set, a
 // split vote goes to that model, which answers the question afresh. A
 // vote with no finished draft fails with the first draft's error.
@@ -71,11 +72,11 @@ func vote(d *database, up *escalation) eval.Driver {
 		}
 		history := []agent.Message{{Role: agent.RoleUser, Text: s.Turns[0]}}
 		events := map[int][]agent.Event{}
-		c := agent.Consensus{
+		c := think.Consensus{
 			Runner: runner,
 			Draws:  draws,
 			Key:    draftKey(d),
-			Emit:   func(e agent.DrawEvent) { events[e.Draw] = append(events[e.Draw], e.Event) },
+			Emit:   func(e think.DrawEvent) { events[e.Draw] = append(events[e.Draw], e.Event) },
 		}
 		res, err := c.Run(ctx, agent.TurnRequest{History: history})
 		if err != nil {

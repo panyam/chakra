@@ -10,8 +10,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/think"
 )
 
 // stepInstructions asks for one line of working at a time, so the search
@@ -88,7 +89,7 @@ func (k *searchKit) call(ctx context.Context, r *agent.Runner, prompt string, se
 }
 
 // expand proposes branch next lines from the partial solution n.
-func (k *searchKit) expand(ctx context.Context, n agent.SearchNode[string], seed int) ([]string, error) {
+func (k *searchKit) expand(ctx context.Context, n think.SearchNode[string], seed int) ([]string, error) {
 	var out []string
 	for i := range branch {
 		text, err := k.call(ctx, k.expander, stepsPrompt(k.problem, n.State), seed*branch+i, 200)
@@ -126,7 +127,7 @@ func (k *searchKit) result(s eval.Scenario, text string, why string, err error) 
 	return []eval.Result{result}
 }
 
-// searchStep runs each problem through agent.Search. The model proposes
+// searchStep runs each problem through think.Search. The model proposes
 // the next line of working (expand). Code checks any arithmetic in the line
 // with evaluate and throws out a line that gets it wrong. The model then
 // judges whether the line is right, and a partial solution scores the share
@@ -136,13 +137,13 @@ func (k *searchKit) result(s eval.Scenario, text string, why string, err error) 
 //
 // The answer is the goal's. With no goal, the best partial solution is
 // finished with the chain-of-thought prompt in one more call.
-func searchStep(policy agent.SearchPolicy) eval.Driver {
+func searchStep(policy think.SearchPolicy) eval.Driver {
 	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
 		k, err := newSearchKit(cfg, s)
 		if err != nil {
 			return nil, err
 		}
-		search := agent.Search[string]{
+		search := think.Search[string]{
 			Policy:   policy,
 			Width:    width,
 			MaxDepth: maxLines,
@@ -150,14 +151,14 @@ func searchStep(policy agent.SearchPolicy) eval.Driver {
 			SeedBase: eval.RunOf(ctx) * 1000,
 			Key:      workingKey,
 			Expand:   k.expand,
-			Verify: func(ctx context.Context, parent agent.SearchNode[string], child string) (agent.Verdict, error) {
+			Verify: func(ctx context.Context, parent think.SearchNode[string], child string) (think.Verdict, error) {
 				line := lastLine(child)
 				if !arithmeticHolds(line) {
-					return agent.Verdict{Prune: true}, nil
+					return think.Verdict{Prune: true}, nil
 				}
 				reply, err := k.call(ctx, k.judge, judgePrompt(k.problem, child), stateSeed(child), 4)
 				if err != nil {
-					return agent.Verdict{}, err
+					return think.Verdict{}, err
 				}
 				right := 0.0
 				if strings.HasPrefix(strings.ToLower(strings.TrimSpace(reply)), "yes") {
@@ -165,7 +166,7 @@ func searchStep(policy agent.SearchPolicy) eval.Driver {
 				}
 				score := (parent.Score*float64(parent.Depth) + right) / float64(parent.Depth+1)
 				_, done := finalAnswer(line)
-				return agent.Verdict{Score: score, Done: done}, nil
+				return think.Verdict{Score: score, Done: done}, nil
 			},
 		}
 		res, err := search.Run(ctx, "")
@@ -187,7 +188,7 @@ func searchStep(policy agent.SearchPolicy) eval.Driver {
 // search does.
 const mctsRollouts = 8
 
-// mctsStep runs each problem through agent.Search with SearchMCTS. Expand
+// mctsStep runs each problem through think.Search with SearchMCTS. Expand
 // is beam search's, and verify checks only the arithmetic, so no judge
 // call is made. A rollout finishes the partial solution with the
 // chain-of-thought prompt, and an answer line is its own rollout. A
@@ -203,19 +204,19 @@ func mctsStep() eval.Driver {
 			return nil, err
 		}
 		var tally answerTally
-		search := agent.Search[string]{
-			Policy:      agent.SearchMCTS,
+		search := think.Search[string]{
+			Policy:      think.SearchMCTS,
 			MaxDepth:    maxLines,
 			MaxRollouts: mctsRollouts,
 			SeedBase:    eval.RunOf(ctx) * 1000,
 			Key:         workingKey,
 			Expand:      k.expand,
-			Verify: func(_ context.Context, _ agent.SearchNode[string], child string) (agent.Verdict, error) {
+			Verify: func(_ context.Context, _ think.SearchNode[string], child string) (think.Verdict, error) {
 				line := lastLine(child)
 				_, done := finalAnswer(line)
-				return agent.Verdict{Prune: !arithmeticHolds(line), Done: done}, nil
+				return think.Verdict{Prune: !arithmeticHolds(line), Done: done}, nil
 			},
-			Rollout: func(ctx context.Context, n agent.SearchNode[string], seed int) (string, float64, error) {
+			Rollout: func(ctx context.Context, n think.SearchNode[string], seed int) (string, float64, error) {
 				text := n.State
 				if !n.Done {
 					more, err := k.finish(ctx, n.State, seed)
@@ -280,14 +281,14 @@ func (t *answerTally) value(text string) float64 {
 // most rollout value, the earliest-reached answer on ties. With every
 // value 0, each rollout counts 1. ok is false when no rollout has an
 // answer.
-func pickRollout(rs []agent.SearchRollout[string]) (string, bool) {
-	weight := func(r agent.SearchRollout[string]) float64 { return r.Value }
+func pickRollout(rs []think.SearchRollout[string]) (string, bool) {
+	weight := func(r think.SearchRollout[string]) float64 { return r.Value }
 	total := 0.0
 	for _, r := range rs {
 		total += r.Value
 	}
 	if total == 0 {
-		weight = func(agent.SearchRollout[string]) float64 { return 1 }
+		weight = func(think.SearchRollout[string]) float64 { return 1 }
 	}
 	var order []float64
 	sum := map[float64]float64{}

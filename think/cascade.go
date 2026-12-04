@@ -1,8 +1,10 @@
-package agent
+package think
 
 import (
 	"context"
 	"errors"
+
+	agent "github.com/panyam/chakra"
 )
 
 // Cascade answers a turn on the cheapest tier whose answer passes that
@@ -37,7 +39,7 @@ type CascadeTier struct {
 	// Run answers the turn. Runner.RunTurn fits as is. The result's Usage
 	// should count everything the tier spent, since CascadeResult.Usage sums
 	// it. A tier that votes has to add up its draws itself.
-	Run func(ctx context.Context, req TurnRequest) (*TurnResult, error)
+	Run func(ctx context.Context, req agent.TurnRequest) (*agent.TurnResult, error)
 
 	// Accept checks the tier's answer. A false OK escalates to the next
 	// tier. Nil accepts every answer. On the last tier it only scores,
@@ -46,7 +48,7 @@ type CascadeTier struct {
 	// It gets the request, so a check can ask a judge model whether the
 	// answer fits the question. An error escalates as a rejection does and
 	// is recorded on the attempt. On the last tier the answer stands.
-	Accept func(ctx context.Context, req TurnRequest, res *TurnResult) (CascadeVerdict, error)
+	Accept func(ctx context.Context, req agent.TurnRequest, res *agent.TurnResult) (CascadeVerdict, error)
 }
 
 // CascadeVerdict is what a tier's Accept decided.
@@ -58,7 +60,7 @@ type CascadeVerdict struct {
 	Score float64 `json:"score,omitempty"`
 	// Usage is what the check spent, such as a judge model's tokens.
 	// CascadeResult.Usage counts it.
-	Usage Usage `json:"usage,omitzero"`
+	Usage agent.Usage `json:"usage,omitzero"`
 	// By is the key Usage is filed under in CascadeResult.UsageByTier, as
 	// a tier's Name is for its turn. A judge names its own model here, so
 	// its tokens are priced as that model's. A check that the tier's own
@@ -71,7 +73,7 @@ type CascadeAttempt struct {
 	// Tier is the tier's Name.
 	Tier string `json:"tier"`
 	// Result is the tier's turn, nil when it failed.
-	Result *TurnResult `json:"result,omitempty"`
+	Result *agent.TurnResult `json:"result,omitempty"`
 	// Accepted says Accept took the answer, or the tier had no Accept.
 	Accepted bool `json:"accepted"`
 	// Score is what Accept returned, zero without one.
@@ -84,7 +86,7 @@ type CascadeAttempt struct {
 // CascadeResult is the cascade's answer and every tier it tried.
 type CascadeResult struct {
 	// Result is the answering tier's turn.
-	Result *TurnResult `json:"result"`
+	Result *agent.TurnResult `json:"result"`
 	// Tier is the answering tier's index in Cascade.Tiers.
 	Tier int `json:"tier"`
 	// Attempts holds one entry per tier that ran, in order. The last entry
@@ -92,10 +94,10 @@ type CascadeResult struct {
 	Attempts []CascadeAttempt `json:"attempts"`
 	// Usage sums every attempt's Usage, including the answers it escalated
 	// past.
-	Usage Usage `json:"usage"`
+	Usage agent.Usage `json:"usage"`
 	// UsageByTier splits Usage by tier Name, and files what an Accept
 	// spent under its CascadeVerdict.By.
-	UsageByTier map[string]Usage `json:"usageByTier"`
+	UsageByTier map[string]agent.Usage `json:"usageByTier"`
 }
 
 // Run tries the tiers in order and returns the first accepted answer, or
@@ -103,7 +105,7 @@ type CascadeResult struct {
 // a rejected one does, and its error is recorded on its attempt. Run
 // returns an error when the last tier fails, or when ctx ends, together
 // with the attempts so far.
-func (c *Cascade) Run(ctx context.Context, req TurnRequest) (*CascadeResult, error) {
+func (c *Cascade) Run(ctx context.Context, req agent.TurnRequest) (*CascadeResult, error) {
 	if len(c.Tiers) == 0 {
 		return nil, errors.New("agent: Cascade has no tiers")
 	}
@@ -112,7 +114,7 @@ func (c *Cascade) Run(ctx context.Context, req TurnRequest) (*CascadeResult, err
 			return nil, errors.New("agent: Cascade tier " + t.Name + " has no Run")
 		}
 	}
-	out := &CascadeResult{UsageByTier: map[string]Usage{}}
+	out := &CascadeResult{UsageByTier: map[string]agent.Usage{}}
 	last := len(c.Tiers) - 1
 	for i, t := range c.Tiers {
 		res, err := t.Run(ctx, req)
@@ -138,7 +140,7 @@ func (c *Cascade) Run(ctx context.Context, req TurnRequest) (*CascadeResult, err
 		at.Accepted = true
 		if t.Accept != nil {
 			v, err := t.Accept(ctx, req, res)
-			if v.Usage != (Usage{}) {
+			if v.Usage != (agent.Usage{}) {
 				out.Usage = out.Usage.Add(v.Usage)
 				out.UsageByTier[v.By] = out.UsageByTier[v.By].Add(v.Usage)
 			}

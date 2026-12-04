@@ -18,8 +18,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/think"
 )
 
 // Instructions is the bare step's system prompt. It asks for the answer
@@ -124,8 +125,8 @@ func ladderOver(name string, ps []problem) eval.Ladder {
 			{Name: "+ vote", Driver: vote(draws)},
 			{Name: "+ checked vote", Driver: checkedVote(draws, 0)},
 			{Name: "+ checked steps", Configure: withCalc},
-			{Name: "+ beam search", Driver: searchStep(agent.SearchBeam)},
-			{Name: "+ best-first", Driver: searchStep(agent.SearchBestFirst)},
+			{Name: "+ beam search", Driver: searchStep(think.SearchBeam)},
+			{Name: "+ best-first", Driver: searchStep(think.SearchBestFirst)},
 			{Name: "+ MCTS", Driver: mctsStep()},
 		},
 		Cases: casesOf(ps),
@@ -225,7 +226,7 @@ func withCalc(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 	return cfg, nil
 }
 
-// vote runs each problem n times through agent.Consensus, and answers with
+// vote runs each problem n times through think.Consensus, and answers with
 // the number most draws give. Draws are seeded when the provider takes a
 // seed, and sample at the connection's temperature, as #385's calibration
 // did. The case's usage is every draw's. The events and the answer are the
@@ -238,14 +239,14 @@ func vote(n int) eval.Driver { return voteWith(n, nil) }
 // whose arithmetic fails counts failWeight. When no draft counts for
 // anything, the plain vote decides.
 func checkedVote(n int, failWeight float64) eval.Driver {
-	return voteWith(n, func(ds []agent.DrawResult) int { return checkedPick(ds, failWeight) })
+	return voteWith(n, func(ds []think.DrawResult) int { return checkedPick(ds, failWeight) })
 }
 
 // checkedPick returns the index of the draw to answer with, or -1 to leave
 // it to the plain vote. The answer with the most weight wins, and the
 // earliest answer wins a tie. Within it, the earliest draft whose
 // arithmetic holds is picked, or else the earliest draft.
-func checkedPick(ds []agent.DrawResult, failWeight float64) int {
+func checkedPick(ds []think.DrawResult, failWeight float64) int {
 	var order []float64
 	weight := map[float64]float64{}
 	pick := map[float64]int{}
@@ -288,14 +289,14 @@ func checkedPick(ds []agent.DrawResult, failWeight float64) int {
 
 // voteWith is vote, with pick choosing the answering draw when it returns
 // an index. Nil, or -1, keeps the plain vote's choice.
-func voteWith(n int, pick func([]agent.DrawResult) int) eval.Driver {
+func voteWith(n int, pick func([]think.DrawResult) int) eval.Driver {
 	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
 		runner, err := agent.NewRunner(cfg)
 		if err != nil {
 			return nil, err
 		}
 		events := map[int][]agent.Event{}
-		c := agent.Consensus{
+		c := think.Consensus{
 			Runner: runner,
 			Draws:  n,
 			// Each repeat draws its own n seeds, so REPEATS shows how the
@@ -305,7 +306,7 @@ func voteWith(n int, pick func([]agent.DrawResult) int) eval.Driver {
 				v, ok := answerOf(res.Text)
 				return strconv.FormatFloat(v, 'f', -1, 64), ok
 			},
-			Emit: func(e agent.DrawEvent) { events[e.Draw] = append(events[e.Draw], e.Event) },
+			Emit: func(e think.DrawEvent) { events[e.Draw] = append(events[e.Draw], e.Event) },
 		}
 		res, err := c.Run(ctx, agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: s.Turns[0]}}})
 		if err != nil {

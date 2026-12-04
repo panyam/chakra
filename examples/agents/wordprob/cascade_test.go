@@ -8,8 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/think"
 )
 
 // oracle answers every problem right and counts its calls.
@@ -69,7 +70,7 @@ func TestTheCascadeArmsOnTheStandIn(t *testing.T) {
 }
 
 // check runs g on res, with no lead.
-func check(t *testing.T, g gate, res *agent.TurnResult) agent.CascadeVerdict {
+func check(t *testing.T, g gate, res *agent.TurnResult) think.CascadeVerdict {
 	t.Helper()
 	v, err := g(agent.RunnerConfig{})(context.Background(), agent.TurnRequest{}, res)
 	if err != nil {

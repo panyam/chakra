@@ -39,7 +39,7 @@ func TestLlamaCppConsensusRepeatsWithTheSameSeeds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &agent.Consensus{Runner: r, Draws: 4, Key: func(res *agent.TurnResult) (string, bool) { return res.Text, res.Text != "" }}
+	c := &Consensus{Runner: r, Draws: 4, Key: func(res *agent.TurnResult) (string, bool) { return res.Text, res.Text != "" }}
 	req := agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: "Once upon a time"}}}
 	first, err := c.Run(context.Background(), req)
 	if err != nil {

@@ -1,4 +1,4 @@
-package agent
+package think
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+
+	agent "github.com/panyam/chakra"
 )
 
 // Consensus runs one turn several times and votes on the answers
@@ -22,7 +24,7 @@ type Consensus struct {
 	// Runner runs every draw. Required. Its provider decides whether draws
 	// are seeded (see ConsensusResult.Seeded), and its TreeBudget, when set,
 	// caps the whole vote rather than each draw.
-	Runner *Runner
+	Runner *agent.Runner
 
 	// Draws is how many times the turn runs. Values below 1 mean 1. Prior
 	// answers don't count toward it.
@@ -35,7 +37,7 @@ type Consensus struct {
 	// win ties against fresh draws. Fresh draws keep their seeds, so
 	// adding a prior doesn't change what they sample. A nil entry is a
 	// misconfigured Consensus.
-	Prior []*TurnResult
+	Prior []*agent.TurnResult
 	// SeedBase is added to every fresh draw's index to make its seed, so
 	// draw i runs with seed SeedBase+i. Zero gives seeds 0..Draws-1. A
 	// caller that votes on the same turn more than once, such as an eval
@@ -55,7 +57,7 @@ type Consensus struct {
 	// answer, for example because it didn't parse or answered nothing. A
 	// refused draw agrees with nothing. Required. It is called once per
 	// finished draw, possibly from several goroutines when Parallel > 1.
-	Key func(res *TurnResult) (key string, ok bool)
+	Key func(res *agent.TurnResult) (key string, ok bool)
 
 	// Emit, when set, receives every draw's events wrapped with the draw's
 	// index. It is called from the draw's goroutine. With Parallel > 1, calls
@@ -70,7 +72,7 @@ type DrawEvent struct {
 	// seeded, is Consensus.SeedBase plus the index.
 	Draw int `json:"draw"`
 	// Event is the Runner event, unchanged.
-	Event Event `json:"event"`
+	Event agent.Event `json:"event"`
 }
 
 // DrawResult is what one draw produced.
@@ -78,7 +80,7 @@ type DrawResult struct {
 	// Seed is the seed the draw ran with, or nil when draws are unseeded.
 	Seed *int `json:"seed,omitempty"`
 	// Result is the draw's turn, nil when it failed or never ran.
-	Result *TurnResult `json:"result,omitempty"`
+	Result *agent.TurnResult `json:"result,omitempty"`
 	// Key is the draw's key when OK.
 	Key string `json:"key,omitempty"`
 	// OK says the draw finished and Key accepted its answer. A draw that is
@@ -96,7 +98,7 @@ type DrawResult struct {
 type ConsensusResult struct {
 	// Winner is the earliest draw with the winning key, nil when no draw was
 	// accepted.
-	Winner *TurnResult `json:"winner,omitempty"`
+	Winner *agent.TurnResult `json:"winner,omitempty"`
 	// WinnerKey is the key shared by the most accepted draws. On a tie, the
 	// key with the earliest first draw wins. So a rerun with the same seeds
 	// picks the same winner.
@@ -136,7 +138,7 @@ type ConsensusResult struct {
 // answer is not a vote. A draw that hits the tree budget or a cancelled ctx
 // stops further draws. Run then returns the draws so far, with Stopped set
 // and a nil error. Run returns an error only for a misconfigured Consensus.
-func (c *Consensus) Run(ctx context.Context, req TurnRequest) (*ConsensusResult, error) {
+func (c *Consensus) Run(ctx context.Context, req agent.TurnRequest) (*ConsensusResult, error) {
 	if c.Runner == nil || c.Key == nil {
 		return nil, fmt.Errorf("agent: Consensus requires Runner and Key")
 	}
@@ -145,14 +147,12 @@ func (c *Consensus) Run(ctx context.Context, req TurnRequest) (*ConsensusResult,
 	}
 	n := max(c.Draws, 1)
 	par := min(max(c.Parallel, 1), n)
-	seeded := CapabilitiesOf(c.Runner.cfg.Provider).Seed
+	seeded := agent.CapabilitiesOf(c.Runner.Config().Provider).Seed
 
 	// One shared budget for the whole vote. RunTurn installs the Runner's
 	// budget only when none is on ctx, so installing it here makes every
 	// draw charge the same counter.
-	if !c.Runner.cfg.TreeBudget.zero() && treeBudgetFrom(ctx) == nil {
-		ctx = WithTreeBudget(ctx, c.Runner.cfg.TreeBudget)
-	}
+	ctx = agent.ShareTreeBudget(ctx, c.Runner.Config().TreeBudget)
 
 	k := len(c.Prior)
 	out := &ConsensusResult{Draws: make([]DrawResult, k+n), Seeded: seeded}
@@ -230,7 +230,7 @@ type drawOutcome struct {
 	stop error
 }
 
-func (c *Consensus) draw(ctx context.Context, req TurnRequest, i int, seeded bool, emitMu *sync.Mutex) drawOutcome {
+func (c *Consensus) draw(ctx context.Context, req agent.TurnRequest, i int, seeded bool, emitMu *sync.Mutex) drawOutcome {
 	var d drawOutcome
 	if seeded {
 		seed := c.SeedBase + i
@@ -239,7 +239,7 @@ func (c *Consensus) draw(ctx context.Context, req TurnRequest, i int, seeded boo
 	}
 	req.Emit = nil
 	if c.Emit != nil {
-		req.Emit = func(ev Event) {
+		req.Emit = func(ev agent.Event) {
 			emitMu.Lock()
 			defer emitMu.Unlock()
 			c.Emit(DrawEvent{Draw: i, Event: ev})
@@ -248,7 +248,7 @@ func (c *Consensus) draw(ctx context.Context, req TurnRequest, i int, seeded boo
 	res, err := c.Runner.RunTurn(ctx, req)
 	if err != nil {
 		d.Err = err.Error()
-		if errors.Is(err, ErrTreeBudget) || ctx.Err() != nil {
+		if errors.Is(err, agent.ErrTreeBudget) || ctx.Err() != nil {
 			d.stop = err
 		}
 		return d

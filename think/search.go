@@ -1,4 +1,4 @@
-package agent
+package think
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math"
 	"slices"
+
+	agent "github.com/panyam/chakra"
 )
 
 // ErrSearchNodes says a Search stopped because it reached MaxNodes.
@@ -105,7 +107,7 @@ type Search[S any] struct {
 	// TreeBudget caps model calls and tokens across the whole search when
 	// set, as it caps a Consensus vote. Expand and Verify charge it through
 	// ctx. Reaching it stops the search with ErrTreeBudget.
-	TreeBudget TreeBudget
+	TreeBudget agent.TreeBudget
 }
 
 // Verdict is Verify's judgement of one state.
@@ -199,9 +201,7 @@ func (s *Search[S]) Run(ctx context.Context, root S) (*SearchResult[S], error) {
 	if s.Policy == SearchMCTS && (s.Rollout == nil || s.MaxRollouts < 1) {
 		return nil, fmt.Errorf("agent: an MCTS Search requires Rollout and MaxRollouts")
 	}
-	if !s.TreeBudget.zero() && treeBudgetFrom(ctx) == nil {
-		ctx = WithTreeBudget(ctx, s.TreeBudget)
-	}
+	ctx = agent.ShareTreeBudget(ctx, s.TreeBudget)
 	r := &searchRun[S]{s: s, out: &SearchResult[S]{}, seen: map[string]bool{}}
 	r.add(SearchNode[S]{Parent: -1, State: root})
 	if s.Key != nil {
@@ -256,8 +256,8 @@ func (r *searchRun[S]) add(n SearchNode[S]) int {
 // stop records a budget or ctx error and reports whether err was one.
 func (r *searchRun[S]) stop(ctx context.Context, err error) bool {
 	switch {
-	case errors.Is(err, ErrTreeBudget):
-		r.out.Stopped = ErrTreeBudget
+	case errors.Is(err, agent.ErrTreeBudget):
+		r.out.Stopped = agent.ErrTreeBudget
 	case ctx.Err() != nil:
 		r.out.Stopped = ctx.Err()
 	default:

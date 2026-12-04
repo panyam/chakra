@@ -470,7 +470,7 @@ func TestGeminiConnectionsSignReplayedToolCalls(t *testing.T) {
 }
 
 // Gemini's OpenAI endpoint answers 400 to a seed field, so a gemini
-// connection reports no seed and sends none. agent.Consensus then runs its
+// connection reports no seed and sends none. think.Consensus then runs its
 // draws unseeded instead of failing every one (#410).
 func TestGeminiConnectionsSendNoSeed(t *testing.T) {
 	var seeded bool

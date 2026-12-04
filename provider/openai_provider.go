@@ -59,7 +59,7 @@ type OpenAIConfig struct {
 
 	// NoSeed says the endpoint refuses a seed field, as Gemini's OpenAI
 	// endpoint does with a 400 (#410). It sets Capabilities.Seed to false,
-	// so agent.Consensus runs its draws unseeded, and the provider leaves
+	// so think.Consensus runs its draws unseeded, and the provider leaves
 	// a request's Seed out of the body.
 	NoSeed bool
 

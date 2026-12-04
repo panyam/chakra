@@ -1,4 +1,4 @@
-package agent
+package think
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	agent "github.com/panyam/chakra"
 )
 
 // Each state is a number. Expanding n proposes n*10+1, n*10+2 and n*10+3,
@@ -171,12 +173,12 @@ func TestATreeBudgetErrorStopsTheSearch(t *testing.T) {
 	expand := s.Expand
 	s.Expand = func(ctx context.Context, n SearchNode[int], seed int) ([]int, error) {
 		if n.Depth == 1 {
-			return nil, ErrTreeBudget
+			return nil, agent.ErrTreeBudget
 		}
 		return expand(ctx, n, seed)
 	}
 	r := run(t, s)
-	if !errors.Is(r.Stopped, ErrTreeBudget) || r.Expanded != 2 {
+	if !errors.Is(r.Stopped, agent.ErrTreeBudget) || r.Expanded != 2 {
 		t.Fatalf("stopped %v after %d expansions, want ErrTreeBudget after 2", r.Stopped, r.Expanded)
 	}
 }
@@ -335,12 +337,12 @@ func TestATreeBudgetErrorStopsMCTS(t *testing.T) {
 	played := 0
 	s.Rollout = func(ctx context.Context, n SearchNode[int], seed int) (int, float64, error) {
 		if played++; played == 3 {
-			return 0, 0, ErrTreeBudget
+			return 0, 0, agent.ErrTreeBudget
 		}
 		return rollout(ctx, n, seed)
 	}
 	r := run(t, s)
-	if !errors.Is(r.Stopped, ErrTreeBudget) || len(r.Rollouts) != 2 {
+	if !errors.Is(r.Stopped, agent.ErrTreeBudget) || len(r.Rollouts) != 2 {
 		t.Fatalf("stopped %v after %d rollouts, want ErrTreeBudget after 2", r.Stopped, len(r.Rollouts))
 	}
 }

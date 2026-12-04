@@ -1,21 +1,23 @@
-package agent
+package think
 
 import (
 	"context"
 	"errors"
 	"strings"
 	"testing"
+
+	agent "github.com/panyam/chakra"
 )
 
 // tier answers with text and charges in input tokens.
 func tier(name, text string, in int) CascadeTier {
-	return CascadeTier{Name: name, Run: func(context.Context, TurnRequest) (*TurnResult, error) {
-		return &TurnResult{Text: text, Usage: Usage{InputTokens: in}}, nil
+	return CascadeTier{Name: name, Run: func(context.Context, agent.TurnRequest) (*agent.TurnResult, error) {
+		return &agent.TurnResult{Text: text, Usage: agent.Usage{InputTokens: in}}, nil
 	}}
 }
 
 // sure accepts an answer that says "sure".
-func sure(_ context.Context, _ TurnRequest, res *TurnResult) (CascadeVerdict, error) {
+func sure(_ context.Context, _ agent.TurnRequest, res *agent.TurnResult) (CascadeVerdict, error) {
 	if strings.Contains(res.Text, "sure") {
 		return CascadeVerdict{OK: true, Score: 1}, nil
 	}
@@ -25,7 +27,7 @@ func sure(_ context.Context, _ TurnRequest, res *TurnResult) (CascadeVerdict, er
 func TestACascadeKeepsTheCheapAnswerItAccepts(t *testing.T) {
 	cheap, strong := tier("cheap", "sure: 4", 1), tier("strong", "4", 100)
 	cheap.Accept = sure
-	res, err := (&Cascade{Tiers: []CascadeTier{cheap, strong}}).Run(context.Background(), TurnRequest{})
+	res, err := (&Cascade{Tiers: []CascadeTier{cheap, strong}}).Run(context.Background(), agent.TurnRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,10 +42,10 @@ func TestACascadeKeepsTheCheapAnswerItAccepts(t *testing.T) {
 func TestACascadeEscalatesARejectedAnswer(t *testing.T) {
 	cheap, mid, strong := tier("cheap", "maybe 5", 1), tier("mid", "maybe 4", 10), tier("strong", "4", 100)
 	cheap.Accept, mid.Accept = sure, sure
-	strong.Accept = func(context.Context, TurnRequest, *TurnResult) (CascadeVerdict, error) {
+	strong.Accept = func(context.Context, agent.TurnRequest, *agent.TurnResult) (CascadeVerdict, error) {
 		return CascadeVerdict{Score: 0.2}, nil
 	}
-	res, err := (&Cascade{Tiers: []CascadeTier{cheap, mid, strong}}).Run(context.Background(), TurnRequest{})
+	res, err := (&Cascade{Tiers: []CascadeTier{cheap, mid, strong}}).Run(context.Background(), agent.TurnRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,10 +61,10 @@ func TestACascadeEscalatesARejectedAnswer(t *testing.T) {
 }
 
 func TestACascadeEscalatesPastATierThatFails(t *testing.T) {
-	broken := CascadeTier{Name: "cheap", Run: func(context.Context, TurnRequest) (*TurnResult, error) {
+	broken := CascadeTier{Name: "cheap", Run: func(context.Context, agent.TurnRequest) (*agent.TurnResult, error) {
 		return nil, errors.New("server down")
 	}}
-	res, err := (&Cascade{Tiers: []CascadeTier{broken, tier("strong", "4", 100)}}).Run(context.Background(), TurnRequest{})
+	res, err := (&Cascade{Tiers: []CascadeTier{broken, tier("strong", "4", 100)}}).Run(context.Background(), agent.TurnRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,12 +74,12 @@ func TestACascadeEscalatesPastATierThatFails(t *testing.T) {
 }
 
 func TestACascadeReturnsTheLastTiersError(t *testing.T) {
-	broken := CascadeTier{Name: "strong", Run: func(context.Context, TurnRequest) (*TurnResult, error) {
+	broken := CascadeTier{Name: "strong", Run: func(context.Context, agent.TurnRequest) (*agent.TurnResult, error) {
 		return nil, errors.New("quota")
 	}}
 	cheap := tier("cheap", "maybe", 1)
 	cheap.Accept = sure
-	res, err := (&Cascade{Tiers: []CascadeTier{cheap, broken}}).Run(context.Background(), TurnRequest{})
+	res, err := (&Cascade{Tiers: []CascadeTier{cheap, broken}}).Run(context.Background(), agent.TurnRequest{})
 	if err == nil || err.Error() != "quota" {
 		t.Fatalf("err = %v, want the last tier's", err)
 	}
@@ -88,16 +90,16 @@ func TestACascadeReturnsTheLastTiersError(t *testing.T) {
 
 func TestACascadeStopsWhenTheContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	cheap := CascadeTier{Name: "cheap", Run: func(context.Context, TurnRequest) (*TurnResult, error) {
+	cheap := CascadeTier{Name: "cheap", Run: func(context.Context, agent.TurnRequest) (*agent.TurnResult, error) {
 		cancel()
-		return &TurnResult{Text: "maybe"}, nil
+		return &agent.TurnResult{Text: "maybe"}, nil
 	}, Accept: sure}
 	ran := false
-	strong := CascadeTier{Name: "strong", Run: func(context.Context, TurnRequest) (*TurnResult, error) {
+	strong := CascadeTier{Name: "strong", Run: func(context.Context, agent.TurnRequest) (*agent.TurnResult, error) {
 		ran = true
-		return &TurnResult{}, nil
+		return &agent.TurnResult{}, nil
 	}}
-	if _, err := (&Cascade{Tiers: []CascadeTier{cheap, strong}}).Run(ctx, TurnRequest{}); !errors.Is(err, context.Canceled) {
+	if _, err := (&Cascade{Tiers: []CascadeTier{cheap, strong}}).Run(ctx, agent.TurnRequest{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 	if ran {
@@ -106,12 +108,12 @@ func TestACascadeStopsWhenTheContextEnds(t *testing.T) {
 }
 
 func TestACascadeRunsRunnerTurns(t *testing.T) {
-	r, err := NewRunner(RunnerConfig{Provider: NewStubProvider(StubTurn{Text: "sure"})})
+	r, err := agent.NewRunner(agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: "sure"})})
 	if err != nil {
 		t.Fatal(err)
 	}
 	res, err := (&Cascade{Tiers: []CascadeTier{{Name: "stub", Run: r.RunTurn, Accept: sure}}}).Run(context.Background(),
-		TurnRequest{History: []Message{{Role: RoleUser, Text: "q"}}})
+		agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: "q"}}})
 	if err != nil || res.Result.Text != "sure" {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
@@ -122,7 +124,7 @@ func TestACascadeRefusesAMisconfiguration(t *testing.T) {
 		"no tiers": {},
 		"no run":   {Tiers: []CascadeTier{{Name: "x"}}},
 	} {
-		if _, err := c.Run(context.Background(), TurnRequest{}); err == nil {
+		if _, err := c.Run(context.Background(), agent.TurnRequest{}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
@@ -133,12 +135,12 @@ func TestACascadeRefusesAMisconfiguration(t *testing.T) {
 func TestACascadeJudgeSeesTheQuestionAndIsCounted(t *testing.T) {
 	cheap, strong := tier("cheap", "5", 1), tier("strong", "4", 100)
 	var asked string
-	cheap.Accept = func(_ context.Context, req TurnRequest, res *TurnResult) (CascadeVerdict, error) {
+	cheap.Accept = func(_ context.Context, req agent.TurnRequest, res *agent.TurnResult) (CascadeVerdict, error) {
 		asked = req.History[0].Text
-		return CascadeVerdict{OK: res.Text == "4", Usage: Usage{InputTokens: 7}, By: "judge"}, nil
+		return CascadeVerdict{OK: res.Text == "4", Usage: agent.Usage{InputTokens: 7}, By: "judge"}, nil
 	}
 	res, err := (&Cascade{Tiers: []CascadeTier{cheap, strong}}).Run(context.Background(),
-		TurnRequest{History: []Message{{Role: RoleUser, Text: "2+2?"}}})
+		agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: "2+2?"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,10 +154,10 @@ func TestACascadeJudgeSeesTheQuestionAndIsCounted(t *testing.T) {
 
 func TestACascadeEscalatesWhenItsCheckFails(t *testing.T) {
 	cheap, strong := tier("cheap", "sure: 5", 1), tier("strong", "4", 100)
-	cheap.Accept = func(context.Context, TurnRequest, *TurnResult) (CascadeVerdict, error) {
+	cheap.Accept = func(context.Context, agent.TurnRequest, *agent.TurnResult) (CascadeVerdict, error) {
 		return CascadeVerdict{OK: true}, errors.New("judge down")
 	}
-	res, err := (&Cascade{Tiers: []CascadeTier{cheap, strong}}).Run(context.Background(), TurnRequest{})
+	res, err := (&Cascade{Tiers: []CascadeTier{cheap, strong}}).Run(context.Background(), agent.TurnRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}

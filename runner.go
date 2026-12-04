@@ -473,6 +473,11 @@ func (r *Runner) Run(ctx context.Context, history []Message, emit func(Event)) (
 	return r.RunTurn(ctx, TurnRequest{History: history, Emit: emit})
 }
 
+// Config returns the config the Runner runs with, after NewRunner filled in
+// its defaults. The slices and funcs in it are the Runner's own, so treat
+// it as read-only.
+func (r *Runner) Config() RunnerConfig { return r.cfg }
+
 // RunTurn executes one turn with the full request surface: Run's
 // contract plus mid-turn Controls (per-call cancellation). See
 // TurnRequest for the semantics of each field.
@@ -537,9 +542,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 	// Install the aggregate tree budget only if ctx doesn't already have one.
 	// The top-level Runner installs it, and every sub-agent run inherits the
 	// same shared counter, so the totals add up across the tree.
-	if !r.cfg.TreeBudget.zero() && treeBudgetFrom(ctx) == nil {
-		ctx = WithTreeBudget(ctx, r.cfg.TreeBudget)
-	}
+	ctx = ShareTreeBudget(ctx, r.cfg.TreeBudget)
 	treeBudget := treeBudgetFrom(ctx)
 
 	ctx = withTurnStore(ctx)

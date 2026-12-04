@@ -60,6 +60,17 @@ func WithTreeBudget(ctx context.Context, b TreeBudget) context.Context {
 	return context.WithValue(ctx, treeBudgetKey{}, st)
 }
 
+// ShareTreeBudget installs b on ctx unless ctx already carries a budget,
+// the rule RunTurn follows. A zero b returns ctx unchanged. Turns run under
+// the returned ctx all charge one counter. think.Consensus calls it so every
+// draw of a vote charges the same budget.
+func ShareTreeBudget(ctx context.Context, b TreeBudget) context.Context {
+	if b.zero() || treeBudgetFrom(ctx) != nil {
+		return ctx
+	}
+	return WithTreeBudget(ctx, b)
+}
+
 func treeBudgetFrom(ctx context.Context) *treeBudgetState {
 	st, _ := ctx.Value(treeBudgetKey{}).(*treeBudgetState)
 	return st
