@@ -5,6 +5,22 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.7.0] - 2026-12-04
+
+Full notes: [docs/releases/v0.7.0.md](docs/releases/v0.7.0.md).
+
+This release adds a `vllm` connection type and publishes the docs at https://panyam.github.io/chakra/. Nothing breaks.
+
+### Added
+
+- `provider.NewVLLM` and a `vllm` connection type, which sends `enable_thinking` and vLLM's `structured_outputs` (PR 480, issue 438).
+- A docs site on GitHub Pages, a library quickstart, READMEs for nine packages and modules, and `docs/WORKFLOWS.md` with six runnable workflow patterns. CI compiles every Go block on the site (PR 478, PR 482).
+- `make tag` refuses a tag that `docs/QUICKSTART.md` does not pin, and a tag push runs the quickstart (PR 482).
+
+### Changed
+
+- The design docs dropped their `AGENT_` prefix, for example `docs/DESIGN.md` (PR 478).
+
 ## [v0.6.0] - 2026-12-04
 
 Full notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md).
