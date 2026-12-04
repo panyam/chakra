@@ -309,11 +309,13 @@ and both the assertion and the `--- FAIL: TestX` line were gone. The model learn
 broke and gets nothing to act on. Raise `exec.Config.MaxOutput` and the full transcript reaches the
 store. Only then does the model have anything to grep. Ordering beats tuning here.
 
-**A store that has seen a result gives a stub with no preview** (#464). The stub then has no
-title or URL in it. Research's citation check looks for a cited URL in the tool results, so it
-refused pages the agent had read. One store shared across conversations shows a new conversation
-that bare stub on its first fetch. So give each conversation its own store, and clear it between
-eval cases. research's `caseStore` does both.
+**The repeat stub keeps the preview** (#464). A store decides "seen", and it doesn't know the
+conversation. So a store shared across conversations shows a new conversation the repeat stub on
+its first fetch. That stub used to drop the preview, and with it the page's title and URL.
+Research's citation check looks for a cited URL in the tool results, so it refused pages the agent
+had read. Now the repeat stub carries the same preview as the first one, plus the "identical"
+note. Research still clears its stores per case, so one case's pages don't come back as "seen" in
+the next.
 
 Deferred: binary offloading (#979), and streaming/handle-based results for hundreds of MB via
 MCP resource links plus a ranged store (#980). `Put` is not the bottleneck. Upstream
