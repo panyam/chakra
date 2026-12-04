@@ -5,7 +5,7 @@ import (
 )
 
 // EventKind discriminates Event payloads. The vocabulary is the surfaces
-// contract from docs/AGENT_DESIGN.md. Every kind is emitted in-process and
+// contract from docs/DESIGN.md. Every kind is emitted in-process and
 // must project 1:1 onto a wire.
 type EventKind string
 
@@ -36,7 +36,7 @@ const (
 	// render it as a transient miss, and evals keyed on Error don't count it.
 	// Reason holds the model-visible feedback text. The turn continues, so
 	// the model can retry, route around it, or tell the user. See
-	// docs/AGENT_SERVER_STATE.md.
+	// docs/SERVER_STATE.md.
 	EventToolUnavailable EventKind = "tool-unavailable"
 	// EventCompaction marks that a Compactor rewrote the turn's working
 	// messages before a model call. It summarized the head and kept a recent

@@ -4,7 +4,7 @@ agentchat is a terminal chat harness over any set of MCP servers. Point it at a
 config (or a server URL) plus an OpenAI-compatible model, and converse with
 live tool calls, streamed output, and in-terminal elicitation prompts. It is
 the reference in-process surface for the `chakra` module (see
-`docs/AGENT_DESIGN.md`, Surfaces).
+`docs/DESIGN.md`, Surfaces).
 
 ## Quick start
 

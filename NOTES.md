@@ -5,8 +5,8 @@ whoever touches this code next, not for someone learning to use it.
 
 - **How to use it:** `host/README.md`, `surfaces/chat/README.md`
 - **Invariants:** `CONSTRAINTS.md` (A1–A9)
-- **Design frames:** `docs/AGENT_DESIGN.md`, `docs/AGENT_COMPOSITION.md`, `docs/AGENT_MEMORY_FLOW.md`
-- **Roadmap:** `docs/AGENT_SDK_ROADMAP.md`
+- **Design frames:** `docs/DESIGN.md`, `docs/COMPOSITION.md`, `docs/MEMORY_FLOW.md`
+- **Roadmap:** `docs/SDK_ROADMAP.md`
 - **Terminal surface lore:** `surfaces/chat/NOTES.md`
 
 Phases 0–3 of the SDK roadmap have shipped. Phase 4 (durable workflows) was dropped as a
@@ -129,7 +129,7 @@ which `AgentSource` softens to an `IsError` result for a sub-agent.
 
 ## Memory
 
-Design map: `docs/AGENT_MEMORY_FLOW.md`. Phase 2 (epic 926) is complete.
+Design map: `docs/MEMORY_FLOW.md`. Phase 2 (epic 926) is complete.
 
 ### The MemoryStore seam
 
@@ -617,7 +617,7 @@ Retention and GC are still open (#999).
 
 ## Composition
 
-Design frame: `docs/AGENT_COMPOSITION.md`. Epic 927 is complete.
+Design frame: `docs/COMPOSITION.md`. Epic 927 is complete.
 
 **The two-axis model.** Multi-agent is not a new engine. It wraps the same stateless Runner.
 Context comes in through injection, one seam for server events, memory recall and handoff context.
@@ -676,7 +676,7 @@ proactive turn.
 
 **It is not an MCP task.** It has no wire and no model-visible poll or cancel, and the ephemeral
 goroutine dies with the process. For poll/cancel/durability use a real `ext/tasks` task. The
-Tool-vs-Task-vs-real-Task ladder is in `docs/AGENT_COMPOSITION.md`.
+Tool-vs-Task-vs-real-Task ladder is in `docs/COMPOSITION.md`.
 
 ### FanOutSource (#1033, PR 1155)
 

@@ -51,7 +51,7 @@ type App struct {
 
 	// servers holds the connected MCP servers. It has the Group that owns their
 	// connection lifecycle, the clients, the persona-visible tool mirror, and
-	// the oauth token sources. See docs/AGENT_SERVER_STATE.md and serverSet.
+	// the oauth token sources. See docs/SERVER_STATE.md and serverSet.
 	servers serverSet
 
 	// streams holds the inbound event plumbing for those servers. It has the
@@ -316,7 +316,7 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
 		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return allowed[d.Name] })
 	}
 	// Outermost: map an unreachable-server transport error on any call to a
-	// non-fatal ErrNotAvailableNow miss (docs/AGENT_SERVER_STATE.md).
+	// non-fatal ErrNotAvailableNow miss (docs/SERVER_STATE.md).
 	src = newAvailabilitySource(src, sc.ID)
 	a.recordOrigin(sc.ID, agent.ProvenanceServer)
 	if err := a.sources.Add(sc.ID, src); err != nil {

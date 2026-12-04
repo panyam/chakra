@@ -643,7 +643,7 @@ export const CloseSessionResponseSchema: GenMessage<CloseSessionResponse> = /*@_
 /**
  * HostService is the web bridge over agent/host.App: the same surface-agnostic
  * host the terminal agentchat drives, reached from a browser instead of a TTY.
- * It maps onto the three host interaction shapes (see docs/AGENT_WEB_UI_EPIC.md
+ * It maps onto the three host interaction shapes (see docs/WEB_UI_EPIC.md
  * "Three wire categories"):
  *   - Watch        — push, the retained event stream (App.Subscribe).
  *   - Submit        — a turn (App.RunTurn).

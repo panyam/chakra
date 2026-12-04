@@ -76,7 +76,7 @@ func TestBearerAuthReachesTheWire(t *testing.T) {
 	app.Close()
 
 	// Without the bearer, the guarded server rejects the connection. Under
-	// graceful degradation (docs/AGENT_SERVER_STATE.md) this no longer fails
+	// graceful degradation (docs/SERVER_STATE.md) this no longer fails
 	// boot. The agent starts and the server shows as not-ready (401 ->
 	// needs-login). The not-ready state shows the un-bearered request was
 	// refused.

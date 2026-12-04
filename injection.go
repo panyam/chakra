@@ -10,7 +10,7 @@ import (
 )
 
 // MetaKeyContextHint is the vendor _meta key that holds a ContextHint on an
-// events/list EventDef. docs/AGENT_DESIGN.md covers it in the vendor prefix
+// events/list EventDef. docs/DESIGN.md covers it in the vendor prefix
 // section. The context-hints SEP draft makes it advisory. Hosts MAY ignore
 // it, and host configuration overrides it.
 const MetaKeyContextHint = "io.github.panyam.mcpkit/context-hint"

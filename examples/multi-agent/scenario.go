@@ -1,5 +1,5 @@
 // Command multi-agent demonstrates the agent SDK's Phase 3 multi-agent
-// composition (docs/AGENT_COMPOSITION.md) in two modes.
+// composition (docs/COMPOSITION.md) in two modes.
 //
 //   - Sub-agents as tools (AgentSource): a supervisor delegates a subtask to a
 //     child agent, which runs over its own isolated conversation and returns

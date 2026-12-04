@@ -1,8 +1,8 @@
 # Agent Composition: multi-agent over one Runner
 
 This page maps mcpkit's multi-agent story (Phase 3, epic 927).
-`docs/AGENT_DESIGN.md` covers the single-agent host loop, and
-`docs/AGENT_MEMORY_FLOW.md` covers memory. Some of this design is built. The
+`docs/DESIGN.md` covers the single-agent host loop, and
+`docs/MEMORY_FLOW.md` covers memory. Some of this design is built. The
 rest frames the follow-ups, and the text calls out which is which inline.
 
 Multi-agent is not a new engine. It is **two axes** around the same stateless
@@ -246,7 +246,7 @@ provider, or model. Shared parent memory assumes co-location. A2
 wire-serializability also forbids non-serializable state, such as a pointer
 to the parent's store, from crossing the parent-to-child edge. So the
 orchestrator has to distill what the child needs to know and pass it down.
-`docs/AGENT_MEMORY_FLOW.md` frames the same problem for turn-to-turn memory,
+`docs/MEMORY_FLOW.md` frames the same problem for turn-to-turn memory,
 choosing what crosses into the next context under a budget. Here it applies
 one level up.
 

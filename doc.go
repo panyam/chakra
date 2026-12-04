@@ -2,7 +2,7 @@
 // and an LLM into a working agent. It sits above mcpkit and uses it as an
 // ordinary dependency.
 //
-// docs/AGENT_DESIGN.md has the design, and the tracking epic has the delivery
+// docs/DESIGN.md has the design, and the tracking epic has the delivery
 // order. The module provides four seams:
 //
 //   - Provider: streaming LLM access with tool-call support

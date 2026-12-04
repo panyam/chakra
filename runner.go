@@ -36,7 +36,7 @@ var ErrMaxSteps = errors.New("agent: max steps exceeded")
 // feeds the wrapped error's message back to the model, and continues the turn.
 // Wrap it with a message that names the server, as in fmt.Errorf("%w: ...",
 // ErrNotAvailableNow, ...). The model then knows which server is down and can
-// retry, route around it, or tell the user. See docs/AGENT_SERVER_STATE.md.
+// retry, route around it, or tell the user. See docs/SERVER_STATE.md.
 var ErrNotAvailableNow = errors.New("agent: tool source not available now")
 
 // RunnerConfig assembles a Runner.

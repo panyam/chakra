@@ -413,7 +413,7 @@ strategies on mcpkit" story is available *now*, not after Phase 4.
 | Eval | `eval/` (`eval.go`, `scorer.go`, `judge.go`, `suite.go`, `scenario.go`, `longmemeval/`) |
 | Tool layer / events / policies | `toolsource.go`, `multi_source.go`, `filter_source.go`, `events.go`, `injection.go`, `triggers.go`, `stages.go` |
 | Host surface | `host/` (`commands.go`, `connections.go`, `render.go`, `hostevent.go`, `memory.go`, `subagents.go`, `persistence.go`), `surfaces/chat/` |
-| Invariants | `docs/AGENT_DESIGN.md`, `CONSTRAINTS.md` |
+| Invariants | `docs/DESIGN.md`, `CONSTRAINTS.md` |
 
 ---
 
