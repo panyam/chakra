@@ -45,7 +45,9 @@ These settle the open questions from #36.
 - **API reference.** pkg.go.dev covers it. Each package page links there from its `pkg:` front
   matter, and the site generates nothing.
 - **Versions.** The site documents main only. The quickstart pins the latest tag, and
-  `make docsite-quickstart` checks the tag still works from an empty module.
+  `make docsite-quickstart` checks the tag still works from an empty module. `make tag V=vX`
+  refuses to tag until `docs/QUICKSTART.md` pins `vX`, so bump that `go get` line in the release
+  commit. `.github/workflows/quickstart.yml` then runs the quickstart against each pushed tag.
 
 ## Publishing
 
