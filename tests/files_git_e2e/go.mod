@@ -13,10 +13,10 @@ replace github.com/panyam/chakra/ext/files => ../../ext/files
 replace github.com/panyam/chakra/ext/git => ../../ext/git
 
 require (
-	github.com/panyam/chakra v0.5.0
-	github.com/panyam/chakra/ext/files v0.5.0
-	github.com/panyam/chakra/ext/git v0.5.0
-	github.com/panyam/chakra/host v0.5.0
+	github.com/panyam/chakra v0.6.0
+	github.com/panyam/chakra/ext/files v0.6.0
+	github.com/panyam/chakra/ext/git v0.6.0
+	github.com/panyam/chakra/host v0.6.0
 	github.com/panyam/mcpkit v0.8.25
 )
 

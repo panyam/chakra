@@ -5,6 +5,64 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.6.0] - 2026-12-04
+
+Full notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md).
+
+This release splits the root package. The Runner and its seams stay at the root, and the implementations move into `provider`, `store`, `memory`, `think` and `chakratest`. Code that builds a provider, a store or a stub from the root package needs new imports. The release also adds token logprobs, two thinking primitives (`Cascade` and `Search`), and eval support for long calibration runs. Mission issue 142 settled this exported API ahead of 1.0.
+
+### Breaking
+
+The root package goes from 1,141 exported names to 851 (PR 472, issue 315). Everything stays in the same module, so `go.mod` does not change. Names lose their stutter when they move.
+
+| before | after |
+|---|---|
+| `agent.NewOpenAIProvider`, `agent.OpenAIProvider` | `provider.NewOpenAI`, `provider.OpenAI` |
+| `agent.NewResponsesProvider` | `provider.NewResponses` |
+| `agent.NewAnthropicProvider` | `provider.NewAnthropic` |
+| `agent.NewLlamaCppProvider`, `agent.NewOllamaProvider` | `provider.NewLlamaCpp`, `provider.NewOllama` |
+| `agent.NewFailoverProvider` | `provider.NewFailover` |
+| `agent.NewThinkingProvider` | `provider.NewThinking` |
+| `agent.NewMemorySource`, `agent.WithMemoryNamespaceFunc` | `memory.NewSource`, `memory.WithNamespaceFunc` |
+| `agent.WithRecallLimit` | `memory.WithRecallLimit` |
+| `agent.NewInMemoryRunStore` and the other in-memory and file stores | `store.NewInMemoryRunStore`, and so on. Store names keep `InMemory`. |
+| `agent.Consensus` | `think.Consensus` |
+| `agent.NewStubProvider`, `agent.StubTurn` | `chakratest.NewStubProvider`, `chakratest.StubTurn` |
+| `host.CmdResult.Failover *agent.FailoverProvider` | `*provider.Failover` |
+
+Migration: change the import and the name as the table shows, then run `goimports`. The rename is mechanical.
+
+`agentsmd.Presets` and `surfaces.SkillPresets` are no longer exported. Any importer could change them for the whole process. Use `agentsmd.Preset`, which returns a copy.
+
+### Added
+
+- Token logprobs. `GenerationParams.Logprobs` asks for them, and `TurnResult.Logprobs` returns the last call's tokens. The OpenAI wire reads them from plain and streamed replies. `StatsOf` and `LogprobsAfter` score a run of tokens, or the tokens after a marker such as "Answer:". Providers that can't return logprobs ignore the request. A `gemini` connection sets the new `OpenAIConfig.NoLogprobs` (PR 466, issue 18).
+- `think.Cascade` runs a cheap tier first and asks its `Accept` gate whether to keep the answer. A rejected or failed answer goes to the next tier. The gate gets the request and returns a `CascadeVerdict` with its own token usage. The result lists every attempt and splits usage by tier (PR 466, PR 469, issue 21).
+- `think.Search[S]` runs a bounded search. The model proposes and checks states, and code picks what to try next. It has three policies: `SearchBeam`, `SearchBestFirst` and `SearchMCTS`. Each expansion gets its own seed from `SeedBase`, so a run repeats (PR 448, PR 451, issues 388 and 392).
+- `think.Consensus.SeedBase` shifts a vote's seeds. Repeated runs then draw different samples (PR 446).
+- `ShareTreeBudget` installs a tree budget on a context. Consensus and Search use it the way `RunTurn` does (PR 472).
+- eval: `Suite.Journal` writes each finished case to a JSONL file, and a rerun skips the cases the file holds. `eval.ReadJournal` reads a journal back. `eval.RunOf(ctx)` gives a driver its repeat number (PR 446, PR 469).
+- eval: `CaseReport.FinishReason` records why the final reply ended, and `CaseReport.Logprobs` keeps a run's logprob stats (PR 446, PR 469).
+- eval: `eval.PassAtK(n, c, k)` is the unbiased pass@k estimator. `SuiteReport.PassAtKEstimate` averages it over a report's cases. `Suite.Concurrency` runs cases in parallel and is off by default (PR 441, issue 385).
+- eval: `SuiteReport.TagRows` turns a report into `connection.Row`s, one over every case and one per tag, for a `TableRouter` (PR 437, issue 416).
+- A `llamacpp` connection with `reasoningEffort: "none"` switches Qwen3's thinking off (PR 441).
+
+### Fixed
+
+- Every provider retries `http: server closed idle connection` once. llama-server closes kept-alive connections, and Go used to fail the next request instead of resending it. `OpenAIEmbedder` now sends through the same retry, so it also gets the 429 and 5xx retries (PR 452, issue 449).
+- An offloaded tool result fetched a second time keeps its preview in the stub. The citation check used to refuse the stub because it had no URL (PR 469, issue 464).
+- `Calibrate` uses the latest Driver in a ladder's prefix. Before, it used only the named step's Driver, so a step that built on an earlier step ran without it (PR 446).
+
+### Changed
+
+- CONSTRAINTS.md: A8 says why `Search` is not a workflow engine, A9 says providers ignore unsupported logprob requests, and A10 says "beside its interface" means the same module.
+- examples/agents/wordprob is a new agent. It has GSM8K and MATH ladders with chain of thought, a vote, a calc tool, worked examples, least-to-most, checked steps, beam search, best-first, MCTS and a cascade, and calibration tables for Qwen3 1.7B to 14B (PRs 441, 443, 445, 448, 450, 451, 456, 459, 460, 463, 466, 469).
+- examples/agents: hard ladders of questions Haiku misses for research, codefix and analyst's BIRD slice. research gets effort and offload ladders, and its sub-agents run at minimal effort. codeq plans smaller questions and picks effort by tag. support has Flash-Lite and Haiku tables. research, memory and support run cases one at a time (PRs 436, 437, 440, 452, 457, 458, 461, 462, 465).
+
+### Dependencies
+
+No external pins changed. mcpkit stays at v0.8.25.
+
 ## [v0.5.0] - 2026-11-30
 
 This release adds memory recall controls, chunked compaction and a turn error on eval case reports. It also fixes two provider errors, both found in live runs of the agents mission (issue 349). It moves the mcpkit, servicekit, goutils, oneauth and demokit pins to their new releases.
