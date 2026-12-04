@@ -36,7 +36,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 
 .PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
-        docsite-build docsite-serve docsite-exercise docsite-quickstart
+        docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -369,8 +369,16 @@ bump-siblings: ## Repoint every intra-repo require at a version (usage: make bum
 	@echo "==> intra-repo requires repointed at $(V)"
 	@$(MAKE) -s tidy-all
 
+# The quickstart pins a version, and a newcomer copies that line (#479). make tag
+# runs this first, so the release commit bumps the page and the tag agrees with it.
+check-quickstart-pin: ## Fail unless docs/QUICKSTART.md pins V (usage: make check-quickstart-pin V=v0.1.0)
+	@if [ -z "$(V)" ]; then echo "Usage: make check-quickstart-pin V=v0.1.0"; exit 1; fi
+	@grep -qx 'go get github.com/panyam/chakra@$(V)' docs/QUICKSTART.md || { \
+		echo "docs/QUICKSTART.md pins $$(sed -n 's/^go get github.com\/panyam\/chakra@//p' docs/QUICKSTART.md), not $(V). Update it in the release commit."; exit 1; }
+
 tag: ## Tag every module (usage: make tag V=v0.1.0)
 	@if [ -z "$(V)" ]; then echo "Usage: make tag V=v0.1.0"; exit 1; fi
+	@$(MAKE) -s check-quickstart-pin V=$(V)
 	@echo "Tagging $(V) across all modules..."
 	git tag -a $(V) -m "$(V)"
 	@for mod in $(MODULES); do \
