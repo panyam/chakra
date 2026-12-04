@@ -26,6 +26,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/provider"
 	gormstore "github.com/panyam/chakra/store/gorm"
 	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/mcpkit/core"
@@ -53,7 +54,7 @@ func openGormDB(dial gorm.Dialector) (*gorm.DB, error) {
 // in-memory substring store.
 func resolveEmbedder(v *viper.Viper, cfg *host.Config, tp core.TracerProvider) (agent.Embedder, int, error) {
 	if em := v.GetString("memory-embed-model"); em != "" {
-		embedder, err := agent.NewOpenAIEmbedder(agent.OpenAIEmbedderConfig{
+		embedder, err := provider.NewOpenAIEmbedder(provider.OpenAIEmbedderConfig{
 			BaseURL:        v.GetString("memory-embed-url"),
 			Model:          em,
 			APIKey:         os.Getenv(v.GetString("memory-embed-api-key-env")),

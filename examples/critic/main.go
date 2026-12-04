@@ -6,7 +6,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 )
 
 func main() {
@@ -34,7 +35,7 @@ func main() {
 		if m == "" {
 			return nil
 		}
-		p, err := agent.NewOpenAIProvider(agent.OpenAIConfig{BaseURL: *baseURL, Model: m, APIKey: os.Getenv(*apiKeyEnv)})
+		p, err := provider.NewOpenAI(provider.OpenAIConfig{BaseURL: *baseURL, Model: m, APIKey: os.Getenv(*apiKeyEnv)})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

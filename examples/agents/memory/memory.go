@@ -19,10 +19,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/longmemeval"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/provider"
 )
 
 // Instructions is the agent's system prompt on every step.
@@ -244,7 +245,7 @@ func embedder() (agent.Embedder, error) {
 		if key == "" {
 			return nil, fmt.Errorf("memory: %s=gemini needs GEMINI_API_KEY", EmbedderEnv)
 		}
-		return agent.NewOpenAIEmbedder(agent.OpenAIEmbedderConfig{
+		return provider.NewOpenAIEmbedder(provider.OpenAIEmbedderConfig{
 			BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
 			APIKey:  key,
 			Model:   "gemini-embedding-001",

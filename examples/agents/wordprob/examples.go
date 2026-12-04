@@ -12,8 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/provider"
 )
 
 // poolJSONL is the first 1,000 problems of GSM8K's train split, each with
@@ -81,7 +82,7 @@ func embedderFromEnv() (agent.Embedder, func(string) string, error) {
 	case v == "" || v == "words":
 		return agent.StubEmbedder{Dim: 512}, func(q string) string { return q }, nil
 	case strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://"):
-		e, err := agent.NewOpenAIEmbedder(agent.OpenAIEmbedderConfig{BaseURL: v, Model: "qwen3-embedding"})
+		e, err := provider.NewOpenAIEmbedder(provider.OpenAIEmbedderConfig{BaseURL: v, Model: "qwen3-embedding"})
 		return e, func(q string) string { return queryInstruct + q }, err
 	default:
 		return nil, nil, fmt.Errorf("wordprob: %s=%q: want words or an http URL", EmbedderEnv, v)

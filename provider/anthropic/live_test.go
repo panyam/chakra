@@ -9,6 +9,7 @@ import (
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -151,7 +152,7 @@ func TestLiveThinkingIsResentAndAccepted(t *testing.T) {
 	// not refuse the request.
 	req := agent.ProviderRequest{Instructions: "Use the lookup tool. Call it once per name, one call per step, and think about what you have so far before each call."}
 	req.Tools, _ = lookupTools{}.Tools(ctx)
-	names := agent.NewToolNames(req.Tools)
+	names := provider.NewToolNames(req.Tools)
 	var stale storedTurn
 	var assistant agent.Message
 	for _, m := range res.Messages {

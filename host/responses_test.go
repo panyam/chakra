@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/connection"
+	"github.com/panyam/chakra/provider"
 )
 
 func TestDefaultProviderBuilder_OpenAIResponses(t *testing.T) {
@@ -21,8 +21,8 @@ func TestDefaultProviderBuilder_OpenAIResponses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := p.(*agent.ResponsesProvider); !ok {
-		t.Fatalf("openai-responses built %T, want *agent.ResponsesProvider", p)
+	if _, ok := p.(*provider.Responses); !ok {
+		t.Fatalf("openai-responses built %T, want *provider.Responses", p)
 	}
 	if u, _ := connection.ResolveBaseURL(ConnectionConfig{Type: "openai-responses"}); u != "https://api.openai.com/v1" {
 		t.Fatalf("base = %q", u)
@@ -91,7 +91,7 @@ func TestAppReportsResponsesFullHistory(t *testing.T) {
 	for {
 		select {
 		case ev := <-events:
-			if ev.Kind == HostSessionWarn && strings.Contains(ev.Err, agent.FullHistoryNoCursor) {
+			if ev.Kind == HostSessionWarn && strings.Contains(ev.Err, provider.FullHistoryNoCursor) {
 				return
 			}
 		case <-ctx.Done():

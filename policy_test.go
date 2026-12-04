@@ -285,24 +285,6 @@ func TestGenericWindowIsPromotable(t *testing.T) {
 	}
 }
 
-func TestSystemRoleReachesProviderWire(t *testing.T) {
-	p, err := NewOpenAIProvider(OpenAIConfig{BaseURL: "http://unused", Model: "m"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := p.buildBody(ProviderRequest{
-		Messages: []Message{
-			{Role: RoleSystem, Text: "event cart.changed from grocery: 3 items"},
-			{Role: RoleUser, Text: "what changed?"},
-		},
-	}, false)
-	raw, _ := json.Marshal(body["messages"])
-	want := `[{"content":"event cart.changed from grocery: 3 items","role":"system"},{"content":"what changed?","role":"user"}]`
-	if string(raw) != want {
-		t.Fatalf("system role wire shape:\n got %s\nwant %s", raw, want)
-	}
-}
-
 func TestTriggerRuntimeAddRemove(t *testing.T) {
 	clock := newClock()
 	tp := NewTriggerPolicy(TriggerPolicyConfig{now: clock.now})

@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/provider"
 )
 
 func turn(text string) eval.Result { return eval.Result{Turn: &agent.TurnResult{Text: text}} }
@@ -236,8 +237,8 @@ func TestTheEmbedderEnvPicksTheEmbedder(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "test-key")
 	if e, err := embedder(); err != nil {
 		t.Errorf("gemini: %v", err)
-	} else if _, ok := e.(*agent.OpenAIEmbedder); !ok {
-		t.Errorf("gemini: %T, want *agent.OpenAIEmbedder", e)
+	} else if _, ok := e.(*provider.OpenAIEmbedder); !ok {
+		t.Errorf("gemini: %T, want *provider.OpenAIEmbedder", e)
 	}
 	t.Setenv(EmbedderEnv, "bogus")
 	if _, err := embedder(); err == nil {

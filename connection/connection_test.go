@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -51,7 +52,7 @@ func TestThinkingHintWrapsProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := plain.(*agent.OpenAIProvider); !ok {
+	if _, ok := plain.(*provider.OpenAI); !ok {
 		t.Fatalf("no hint should be the bare provider, got %T", plain)
 	}
 	hinted, err := Build(Config{
@@ -61,8 +62,8 @@ func TestThinkingHintWrapsProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := hinted.(*agent.OpenAIProvider); ok {
-		t.Fatal("a ThinkingHint should wrap the provider, but got the bare *agent.OpenAIProvider")
+	if _, ok := hinted.(*provider.OpenAI); ok {
+		t.Fatal("a ThinkingHint should wrap the provider, but got the bare *provider.OpenAI")
 	}
 }
 
@@ -74,8 +75,8 @@ func TestRouterPresets_BuildOpenAIWire(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s build: %v", typ, err)
 		}
-		if _, ok := p.(*agent.OpenAIProvider); !ok {
-			t.Fatalf("%s built %T, want *agent.OpenAIProvider", typ, p)
+		if _, ok := p.(*provider.OpenAI); !ok {
+			t.Fatalf("%s built %T, want *provider.OpenAI", typ, p)
 		}
 	}
 }
@@ -88,15 +89,15 @@ func TestBuildProviderType(t *testing.T) {
 	if err != nil {
 		t.Fatalf("anthropic build: %v", err)
 	}
-	if _, ok := anth.(*agent.AnthropicProvider); !ok {
-		t.Fatalf("anthropic type built %T, want *agent.AnthropicProvider", anth)
+	if _, ok := anth.(*provider.Anthropic); !ok {
+		t.Fatalf("anthropic type built %T, want *provider.Anthropic", anth)
 	}
 	gem, err := Build(Config{Type: "gemini", Model: "gemini-2.5-flash"})
 	if err != nil {
 		t.Fatalf("gemini build: %v", err)
 	}
-	if _, ok := gem.(*agent.OpenAIProvider); !ok {
-		t.Fatalf("gemini type built %T, want *agent.OpenAIProvider", gem)
+	if _, ok := gem.(*provider.OpenAI); !ok {
+		t.Fatalf("gemini type built %T, want *provider.OpenAI", gem)
 	}
 }
 
@@ -108,8 +109,8 @@ func TestBuildEmbedder(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s embedder: %v", typ, err)
 		}
-		if _, ok := e.(*agent.OpenAIEmbedder); !ok {
-			t.Fatalf("%s built %T, want *agent.OpenAIEmbedder", typ, e)
+		if _, ok := e.(*provider.OpenAIEmbedder); !ok {
+			t.Fatalf("%s built %T, want *provider.OpenAIEmbedder", typ, e)
 		}
 	}
 	if _, err := BuildEmbedder(Config{Type: "anthropic", Model: "claude"}, nil); err == nil {
@@ -281,7 +282,7 @@ func TestTypesOverrideOneType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := p.(*agent.OpenAIProvider); !ok || len(seen) != 1 {
+	if _, ok := p.(*provider.OpenAI); !ok || len(seen) != 1 {
 		t.Errorf("ollama built %T, override called %d times", p, len(seen))
 	}
 
@@ -295,7 +296,7 @@ func TestTypesOverrideOneType(t *testing.T) {
 
 	if p, err := (Types{}).Build(Config{Type: "anthropic", Model: "m"}); err != nil {
 		t.Fatal(err)
-	} else if _, ok := p.(*agent.AnthropicProvider); !ok {
+	} else if _, ok := p.(*provider.Anthropic); !ok {
 		t.Errorf("control: with no override, anthropic built %T", p)
 	}
 }
@@ -322,7 +323,7 @@ func TestBuildEmbedderAPIKeyInHand(t *testing.T) {
 }
 
 // A local connection's maxTokens reaches the request, and with none set the
-// preset's default does (agent.DefaultLocalMaxTokens).
+// preset's default does (provider.DefaultLocalMaxTokens).
 func TestLocalConnectionsCapEachReply(t *testing.T) {
 	var sent []int
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -347,7 +348,7 @@ func TestLocalConnectionsCapEachReply(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if fmt.Sprint(sent) != fmt.Sprint([]int{agent.DefaultLocalMaxTokens, 777, 778}) {
+	if fmt.Sprint(sent) != fmt.Sprint([]int{provider.DefaultLocalMaxTokens, 777, 778}) {
 		t.Errorf("max_tokens sent %v", sent)
 	}
 }
@@ -401,8 +402,8 @@ func TestEachConnectionTypeReportsItsEffortLevels(t *testing.T) {
 		want []string
 	}{
 		{"gemini", GeminiEfforts},
-		{"openai", agent.ResponsesEfforts},
-		{"openai-responses", agent.ResponsesEfforts},
+		{"openai", provider.ResponsesEfforts},
+		{"openai-responses", provider.ResponsesEfforts},
 		{"deepseek", nil},
 		{"llamacpp", nil},
 		{"anthropic", nil},

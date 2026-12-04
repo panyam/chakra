@@ -15,8 +15,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/provider"
 )
 
 // liveProvider builds a provider from the LONGMEMEVAL_* env. It skips the
@@ -28,7 +29,7 @@ func liveProvider(t *testing.T) agent.Provider {
 	if baseURL == "" || model == "" {
 		t.Skip("set LONGMEMEVAL_BASE_URL and LONGMEMEVAL_MODEL to run the live memory benchmark")
 	}
-	p, err := agent.NewOpenAIProvider(agent.OpenAIConfig{
+	p, err := provider.NewOpenAI(provider.OpenAIConfig{
 		BaseURL: baseURL,
 		Model:   model,
 		APIKey:  os.Getenv(os.Getenv("LONGMEMEVAL_API_KEY_ENV")),
@@ -40,14 +41,14 @@ func liveProvider(t *testing.T) agent.Provider {
 }
 
 func TestLiveLongMemEval(t *testing.T) {
-	provider := liveProvider(t)
+	prov := liveProvider(t)
 
 	// The whole benchmark is now Suite.Run over an adapter. This test used
 	// to hold a hand-rolled copy of that loop. It ran each case, applied
 	// its scorers, and tallied. It existed because Suite could not express
 	// per-case scorers or multi-turn scenarios. That duplication showed
 	// that the adapter seam was missing (issue 1015).
-	suite, ok, err := eval.LoadSuite(agent.RunnerConfig{Provider: provider}, SmokeAdapter{})
+	suite, ok, err := eval.LoadSuite(agent.RunnerConfig{Provider: prov}, SmokeAdapter{})
 	if err != nil {
 		t.Fatalf("load suite: %v", err)
 	}

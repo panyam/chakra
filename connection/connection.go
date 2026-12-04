@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -25,10 +26,10 @@ type Config struct {
 	// Type names a built-in endpoint profile ("lmstudio", "llamacpp",
 	// "openai", "openai-responses", "ollama", "gemini", "anthropic",
 	// "openrouter", "litellm"). "openai-responses" builds through
-	// agent.NewResponsesProvider against OpenAI's /v1/responses, which keeps
+	// provider.NewResponses against OpenAI's /v1/responses, which keeps
 	// a reasoning model's reasoning across tool steps.
-	// "llamacpp" and "ollama" build through agent.NewLlamaCppProvider and
-	// agent.NewOllamaProvider, so a llama-server connection takes a grammar
+	// "llamacpp" and "ollama" build through provider.NewLlamaCpp and
+	// provider.NewOllama, so a llama-server connection takes a grammar
 	// and caches its prompt with no further settings. All but
 	// "anthropic" speak the OpenAI wire; "anthropic" uses the native
 	// Messages-API provider (x-api-key auth, /v1/messages). "openrouter" and
@@ -56,7 +57,7 @@ type Config struct {
 	// MaxTokens caps each reply's length. Read for Type "anthropic", whose
 	// API requires a cap on every request, and for "llamacpp" and "ollama",
 	// whose servers otherwise generate until the context is full. Zero keeps
-	// the provider's default of 4096 (agent.DefaultLocalMaxTokens for the
+	// the provider's default of 4096 (provider.DefaultLocalMaxTokens for the
 	// local two), which cuts off a long file write or patch partway through,
 	// and the turn then goes on as if the model had stopped there. Set it to
 	// what the model allows for agentic work (#264). For a local server, a
@@ -73,7 +74,7 @@ type Config struct {
 	// ThinkingHint describes how this model delimits inline reasoning, for
 	// models that emit it in the text stream (e.g. <think>…</think>). When
 	// set, Build wraps the provider so the delimited text is re-tagged as
-	// reasoning (agent.NewThinkingProvider). A nil hint or empty CloseTag
+	// reasoning (provider.NewThinking). A nil hint or empty CloseTag
 	// leaves the provider unwrapped.
 	ThinkingHint *ThinkingHint `json:"thinkingHint,omitempty"`
 
@@ -114,7 +115,7 @@ type Config struct {
 	// response_format json_schema. A ResponseSchema (the structured finalize)
 	// sends that format. Nil means it does. Set false for DeepSeek, which
 	// answers 400 to json_schema: the schema then goes in the system message
-	// and the request asks for json_object (agent.OpenAIConfig.NoResponseSchema).
+	// and the request asks for json_object (provider.OpenAIConfig.NoResponseSchema).
 	// Read only by the OpenAI-wire types other than "llamacpp" and "ollama".
 	ResponseSchema *bool `json:"responseSchema,omitempty"`
 
@@ -184,10 +185,10 @@ type ThinkingHint struct {
 // deployment sets BaseURL.
 var baseURLs = map[string]string{
 	"lmstudio":         "http://localhost:1234/v1",
-	"llamacpp":         agent.DefaultLlamaCppBaseURL,
+	"llamacpp":         provider.DefaultLlamaCppBaseURL,
 	"openai":           "https://api.openai.com/v1",
 	"openai-responses": "https://api.openai.com/v1",
-	"ollama":           agent.DefaultOllamaBaseURL,
+	"ollama":           provider.DefaultOllamaBaseURL,
 	"gemini":           "https://generativelanguage.googleapis.com/v1beta/openai",
 	"anthropic":        "https://api.anthropic.com",
 	"openrouter":       "https://openrouter.ai/api/v1",
@@ -251,7 +252,7 @@ type Options struct {
 	// Types overrides how some Types are built.
 	Types Types
 	// OnFullHistory receives the Responses provider's notices that it resent
-	// the full history (agent.ResponsesConfig.OnFullHistory). host turns
+	// the full history (provider.ResponsesConfig.OnFullHistory). host turns
 	// them into warnings. Nil drops them.
 	OnFullHistory func(reason string)
 }
@@ -278,7 +279,7 @@ func (o Options) Build(c Config) (agent.Provider, error) {
 	// re-tagged as reasoning. NewThinkingProvider returns p unwrapped when
 	// CloseTag is empty.
 	if h := c.ThinkingHint; h != nil {
-		p = agent.NewThinkingProvider(p, h.OpenTag, h.CloseTag)
+		p = provider.NewThinking(p, h.OpenTag, h.CloseTag)
 	}
 	return p, nil
 }
@@ -296,14 +297,14 @@ func Build(c Config) (agent.Provider, error) {
 func builtin(c Config, base, key string, onFullHistory func(reason string)) (agent.Provider, error) {
 	switch c.Type {
 	case "anthropic":
-		return agent.NewAnthropicProvider(agent.AnthropicConfig{
+		return provider.NewAnthropic(provider.AnthropicConfig{
 			BaseURL:   base,
 			Model:     c.Model,
 			APIKey:    key,
 			MaxTokens: c.MaxTokens,
 		})
 	case "openai-responses":
-		return agent.NewResponsesProvider(agent.ResponsesConfig{
+		return provider.NewResponses(provider.ResponsesConfig{
 			BaseURL:         base,
 			Model:           c.Model,
 			APIKey:          key,
@@ -317,9 +318,9 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			on := c.ReasoningEffort != agent.EffortNone
 			thinking = &on
 		}
-		return agent.NewLlamaCppProvider(agent.LlamaCppConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: thinking})
+		return provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: thinking})
 	case "ollama":
-		return agent.NewOllamaProvider(agent.OllamaConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens})
+		return provider.NewOllama(provider.OllamaConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens})
 	default:
 		var extra map[string]any
 		if c.ReasoningEffort != "" {
@@ -331,11 +332,11 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 		var efforts []string
 		switch c.Type {
 		case "openai":
-			efforts = agent.ResponsesEfforts
+			efforts = provider.ResponsesEfforts
 		case "gemini":
 			efforts = GeminiEfforts
 		}
-		return agent.NewOpenAIProvider(agent.OpenAIConfig{
+		return provider.NewOpenAI(provider.OpenAIConfig{
 			BaseURL:           base,
 			Model:             c.Model,
 			APIKey:            key,
@@ -372,7 +373,7 @@ func BuildEmbedder(c Config, tp core.TracerProvider) (agent.Embedder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return agent.NewOpenAIEmbedder(agent.OpenAIEmbedderConfig{
+	return provider.NewOpenAIEmbedder(provider.OpenAIEmbedderConfig{
 		BaseURL:        base,
 		Model:          c.Model,
 		APIKey:         apiKey(c),
