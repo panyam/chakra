@@ -7,18 +7,39 @@ compiler thinks rather than against what it remembers writing.
 knows what a symbol is. An agent renaming a method greps for the name, gets the
 string matches, and cannot tell a call site from a comment that mentions it.
 
-```go sketch
-ext, _ := lsp.New(lsp.Config{
-    Roots: []string{"/work/mcpkit", "/work/mcpkit-contribs"},
-    Servers: []lsp.ServerSpec{
-        {Command: []string{"gopls"}, Extensions: []string{".go"}, LanguageID: "go"},
-    },
-    Writes: []lsp.WriteSpec{
-        {Tool: "edit_file", Paths: fx.WritePaths}, // fx is the files.Extension
-        {Tool: "write_file", Paths: fx.WritePaths},
-    },
-})
-app, _ := host.NewApp(cfg, out, in, host.WithExtension(fx, ext))
+```go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/panyam/chakra/ext/files"
+	"github.com/panyam/chakra/ext/lsp"
+	"github.com/panyam/chakra/host"
+)
+
+func main() {
+	cfg, err := host.LoadConfig("agent.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	out, in := os.Stdout, os.Stdin
+	fx, _ := files.New(files.Config{Roots: []string{"/work/mcpkit", "/work/mcpkit-contribs"}})
+
+	ext, _ := lsp.New(lsp.Config{
+		Roots: []string{"/work/mcpkit", "/work/mcpkit-contribs"},
+		Servers: []lsp.ServerSpec{
+			{Command: []string{"gopls"}, Extensions: []string{".go"}, LanguageID: "go"},
+		},
+		Writes: []lsp.WriteSpec{
+			{Tool: "edit_file", Paths: fx.WritePaths}, // fx is the files.Extension
+			{Tool: "write_file", Paths: fx.WritePaths},
+		},
+	})
+	app, _ := host.NewApp(cfg, out, in, host.WithExtension(fx, ext))
+	defer app.Close()
+}
 ```
 
 `Command` comes from configuration and is deliberately unreachable from a tool
@@ -270,11 +291,21 @@ files, then this extension. The order matters in both directions. Checkpoint
 must see a file *before* it is written, and this extension must see it
 *after*.
 
-```go sketch
-exts, _ := surfaces.WorkspaceExtensions(surfaces.WorkspaceConfig{
-    Root:            "/work/project",
-    LanguageServers: []lsp.ServerSpec{{Command: []string{"gopls"}, Extensions: []string{".go"}, LanguageID: "go"}},
-})
+```go
+package main
+
+import (
+	"github.com/panyam/chakra/ext/lsp"
+	"github.com/panyam/chakra/surfaces"
+)
+
+func main() {
+	exts, _ := surfaces.WorkspaceExtensions(surfaces.WorkspaceConfig{
+		Roots:           []string{"/work/project"},
+		LanguageServers: []lsp.ServerSpec{{Command: []string{"gopls"}, Extensions: []string{".go"}, LanguageID: "go"}},
+	})
+	_ = exts
+}
 ```
 
 There, language servers are opt-in and checkpoint is opt-out. A checkpoint

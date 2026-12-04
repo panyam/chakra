@@ -23,11 +23,18 @@ Neither substitutes for the other, so both are here. Suppose a file was
 reformatted after you read it. An anchor can still match uniquely in it, and in
 exactly that case applying the edit is wrong.
 
-```go sketch
-src, _ := files.NewSource(files.Config{Roots: []string{
-    "/work/mcpkit",
-    "/work/mcpkit-contribs",
-}})
+```go
+package main
+
+import "github.com/panyam/chakra/ext/files"
+
+func main() {
+	src, _ := files.NewSource(files.Config{Roots: []string{
+		"/work/mcpkit",
+		"/work/mcpkit-contribs",
+	}})
+	_ = src
+}
 ```
 
 `Roots` is required and has no "unset means anywhere" mode. A model drives
@@ -239,9 +246,28 @@ So a link cycle cannot hang a walk either.
 
 ## Wiring it into a host
 
-```go sketch
-ext, _ := files.New(files.Config{Roots: []string{"/work/project"}})
-app, _ := host.NewApp(cfg, out, in, host.WithExtension(ext))
+```go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/panyam/chakra/ext/files"
+	"github.com/panyam/chakra/host"
+)
+
+func main() {
+	cfg, err := host.LoadConfig("agent.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	out, in := os.Stdout, os.Stdin
+
+	ext, _ := files.New(files.Config{Roots: []string{"/work/project"}})
+	app, _ := host.NewApp(cfg, out, in, host.WithExtension(ext))
+	defer app.Close()
+}
 ```
 
 The extension contributes the tools and a prompt section stating the rules the
@@ -312,17 +338,38 @@ question.
 An edit is checkpointable through `ext/checkpoint`, but this package
 contains no reversal code and does not import that one:
 
-```go sketch
-cp, _ := checkpoint.New(checkpoint.Config{
-    Root:   ".mcpkit/checkpoints",
-    Writes: []checkpoint.WriteSpec{
-        {Tool: "edit_file", Paths: ext.WritePaths},
-        {Tool: "write_file", Paths: ext.WritePaths},
-        {Tool: "delete_file", Paths: ext.WritePaths},
-    },
-})
-// Checkpoint first, so it snapshots before the write rather than after.
-app, _ := host.NewApp(cfg, out, in, host.WithExtension(cp, ext))
+```go
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/panyam/chakra/ext/checkpoint"
+	"github.com/panyam/chakra/ext/files"
+	"github.com/panyam/chakra/host"
+)
+
+func main() {
+	cfg, err := host.LoadConfig("agent.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	out, in := os.Stdout, os.Stdin
+	ext, _ := files.New(files.Config{Roots: []string{"/work/project"}})
+
+	cp, _ := checkpoint.New(checkpoint.Config{
+		Root: ".mcpkit/checkpoints",
+		Writes: []checkpoint.WriteSpec{
+			{Tool: "edit_file", Paths: ext.WritePaths},
+			{Tool: "write_file", Paths: ext.WritePaths},
+			{Tool: "delete_file", Paths: ext.WritePaths},
+		},
+	})
+	// Checkpoint first, so it snapshots before the write rather than after.
+	app, _ := host.NewApp(cfg, out, in, host.WithExtension(cp, ext))
+	defer app.Close()
+}
 ```
 
 `checkpoint.WriteSpec` is a declaration keyed by tool name, and the wiring

@@ -71,14 +71,34 @@ review it and is answering a question they cannot evaluate.
 
 An extension supplies its own rendering for the tools it owns:
 
-```go sketch
+```go
+package main
+
+import (
+	"context"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/host"
+)
+
+type Extension struct{ host.BaseExtension }
+
+func (e *Extension) Name() string { return "diffs" }
+
 func (e *Extension) ApprovalRenderers() []host.ApprovalRenderer {
-    return []host.ApprovalRenderer{func(ctx context.Context, info agent.ToolCallInfo) (string, bool) {
-        if info.Call.Name != "edit_file" {
-            return "", false          // not mine — next renderer, then the default
-        }
-        return renderDiff(info), true
-    }}
+	return []host.ApprovalRenderer{func(ctx context.Context, info agent.ToolCallInfo) (string, bool) {
+		if info.Call.Name != "edit_file" {
+			return "", false // not mine, so the next renderer, then the default
+		}
+		return renderDiff(info), true
+	}}
+}
+
+// renderDiff stands in for the real diff renderer.
+func renderDiff(info agent.ToolCallInfo) string { return "Apply this edit to " + info.Call.Name + "?" }
+
+func main() {
+	var _ host.Extension = &Extension{}
 }
 ```
 
@@ -148,11 +168,30 @@ covers servers that still use it.
 An extension can rewrite what the user typed before the turn is built. For
 example, a transform could expand `@main.go` to the file's contents:
 
-```go sketch
+```go
+package main
+
+import (
+	"context"
+
+	"github.com/panyam/chakra/host"
+)
+
+type Extension struct{ host.BaseExtension }
+
+func (e *Extension) Name() string { return "filerefs" }
+
 func (e *Extension) InputTransforms() []host.InputTransform {
-    return []host.InputTransform{func(ctx context.Context, input string) (string, error) {
-        return expandFileRefs(ctx, input) // an error aborts the turn
-    }}
+	return []host.InputTransform{func(ctx context.Context, input string) (string, error) {
+		return expandFileRefs(ctx, input) // an error aborts the turn
+	}}
+}
+
+// expandFileRefs stands in for the code that reads each @file.
+func expandFileRefs(ctx context.Context, input string) (string, error) { return input, nil }
+
+func main() {
+	var _ host.Extension = &Extension{}
 }
 ```
 
