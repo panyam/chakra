@@ -36,6 +36,9 @@ func TestResolveBaseURL(t *testing.T) {
 	if u, _ := ResolveBaseURL(Config{Type: "openrouter"}); u != "https://openrouter.ai/api/v1" {
 		t.Fatalf("openrouter base = %q", u)
 	}
+	if u, _ := ResolveBaseURL(Config{Type: "vllm"}); u != "http://localhost:8000/v1" {
+		t.Fatalf("vllm base = %q", u)
+	}
 	if u, _ := ResolveBaseURL(Config{Type: "litellm"}); u != "http://localhost:4000/v1" {
 		t.Fatalf("litellm base = %q", u)
 	}
@@ -340,6 +343,8 @@ func TestLocalConnectionsCapEachReply(t *testing.T) {
 		{Type: "llamacpp", BaseURL: ts.URL},
 		{Type: "llamacpp", BaseURL: ts.URL, MaxTokens: 777},
 		{Type: "ollama", BaseURL: ts.URL, Model: "qwen2.5-coder:14b", MaxTokens: 778},
+		{Type: "vllm", BaseURL: ts.URL, Model: "Qwen/Qwen3-14B"},
+		{Type: "vllm", BaseURL: ts.URL, Model: "Qwen/Qwen3-14B", MaxTokens: 779},
 	} {
 		p, err := Build(c)
 		if err != nil {
@@ -349,7 +354,7 @@ func TestLocalConnectionsCapEachReply(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if fmt.Sprint(sent) != fmt.Sprint([]int{provider.DefaultLocalMaxTokens, 777, 778}) {
+	if fmt.Sprint(sent) != fmt.Sprint([]int{provider.DefaultLocalMaxTokens, 777, 778, provider.DefaultLocalMaxTokens, 779}) {
 		t.Errorf("max_tokens sent %v", sent)
 	}
 }
@@ -407,6 +412,7 @@ func TestEachConnectionTypeReportsItsEffortLevels(t *testing.T) {
 		{"openai-responses", provider.ResponsesEfforts},
 		{"deepseek", nil},
 		{"llamacpp", nil},
+		{"vllm", nil},
 		{"anthropic", nil},
 	} {
 		p, err := Build(Config{Type: tc.typ, BaseURL: "http://127.0.0.1:1", Model: "m", APIKey: "k"})
@@ -506,7 +512,7 @@ func TestGeminiConnectionsSendNoSeed(t *testing.T) {
 // A llamacpp connection's reasoningEffort switches Qwen3's built-in thinking
 // through the chat template: none turns it off, any other level on, and no
 // level leaves the template's default (#385).
-func TestLlamaCppEffortSwitchesTheTemplatesThinking(t *testing.T) {
+func TestLocalEffortSwitchesTheTemplatesThinking(t *testing.T) {
 	var kwargs json.RawMessage
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]json.RawMessage
@@ -515,13 +521,16 @@ func TestLlamaCppEffortSwitchesTheTemplatesThinking(t *testing.T) {
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"hi"},"finish_reason":"stop"}]}`)
 	}))
 	defer ts.Close()
-	for _, tc := range []struct{ effort, want string }{
-		{"none", `{"enable_thinking":false}`},
-		{"high", `{"enable_thinking":true}`},
-		{"", ``},
+	for _, tc := range []struct{ typ, effort, want string }{
+		{"llamacpp", "none", `{"enable_thinking":false}`},
+		{"llamacpp", "high", `{"enable_thinking":true}`},
+		{"llamacpp", "", ``},
+		{"vllm", "none", `{"enable_thinking":false}`},
+		{"vllm", "high", `{"enable_thinking":true}`},
+		{"vllm", "", ``},
 	} {
 		kwargs = nil
-		p, err := Build(Config{Type: "llamacpp", BaseURL: ts.URL, ReasoningEffort: tc.effort})
+		p, err := Build(Config{Type: tc.typ, BaseURL: ts.URL, Model: "Qwen/Qwen3-14B", ReasoningEffort: tc.effort})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -529,7 +538,7 @@ func TestLlamaCppEffortSwitchesTheTemplatesThinking(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := string(kwargs); got != tc.want {
-			t.Errorf("effort %q sent chat_template_kwargs %s, want %s", tc.effort, got, tc.want)
+			t.Errorf("%s with effort %q sent chat_template_kwargs %s, want %s", tc.typ, tc.effort, got, tc.want)
 		}
 	}
 }

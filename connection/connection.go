@@ -24,13 +24,15 @@ import (
 // a known Type or a BaseURL must resolve, or Build fails.
 type Config struct {
 	// Type names a built-in endpoint profile ("lmstudio", "llamacpp",
-	// "openai", "openai-responses", "ollama", "gemini", "anthropic",
+	// "vllm", "openai", "openai-responses", "ollama", "gemini", "anthropic",
 	// "openrouter", "litellm"). "openai-responses" builds through
 	// provider.NewResponses against OpenAI's /v1/responses, which keeps
 	// a reasoning model's reasoning across tool steps.
-	// "llamacpp" and "ollama" build through provider.NewLlamaCpp and
-	// provider.NewOllama, so a llama-server connection takes a grammar
-	// and caches its prompt with no further settings. All but
+	// "llamacpp", "vllm" and "ollama" build through provider.NewLlamaCpp,
+	// provider.NewVLLM and provider.NewOllama. So a llama-server connection
+	// takes a grammar and caches its prompt with no further settings, and a
+	// vLLM connection, direct or through iplane, sends vLLM's constraint
+	// format (#438). All but
 	// "anthropic" speak the OpenAI wire; "anthropic" uses the native
 	// Messages-API provider (x-api-key auth, /v1/messages). "openrouter" and
 	// "litellm" are model-router gateways (set BaseURL to override the
@@ -55,10 +57,10 @@ type Config struct {
 	APIKey string `json:"-"`
 
 	// MaxTokens caps each reply's length. Read for Type "anthropic", whose
-	// API requires a cap on every request, and for "llamacpp" and "ollama",
-	// whose servers otherwise generate until the context is full. Zero keeps
-	// the provider's default of 4096 (provider.DefaultLocalMaxTokens for the
-	// local two), which cuts off a long file write or patch partway through,
+	// API requires a cap on every request, and for "llamacpp", "vllm" and
+	// "ollama", whose servers otherwise generate until the context is full.
+	// Zero keeps the provider's default of 4096 (provider.DefaultLocalMaxTokens
+	// for the local three), which cuts off a long file write or patch partway through,
 	// and the turn then goes on as if the model had stopped there. Set it to
 	// what the model allows for agentic work (#264). For a local server, a
 	// negative value sends no cap.
@@ -89,7 +91,7 @@ type Config struct {
 	// OpenAI wire it is sent as reasoning_effort, which OpenAI's reasoning
 	// models and Gemini's OpenAI endpoint read; Gemini thinks only when it
 	// is set. Only reasoning models accept it: leave it empty for any other
-	// model, or the request is refused. For llamacpp, "none" switches a
+	// model, or the request is refused. For llamacpp and vllm, "none" switches a
 	// model's built-in thinking off through the chat template's
 	// enable_thinking, as Qwen3 reads it, and any other level switches it
 	// on (#385). ollama and the root module's anthropic provider ignore it. A binary that
@@ -106,7 +108,7 @@ type Config struct {
 	// false for "openai-responses" and "anthropic". Set false for OpenAI's
 	// reasoning models on an OpenAI-wire connection (gpt-5 and later, the o
 	// series), and true for a non-reasoning model on "openai-responses". The
-	// "llamacpp", "ollama" and "anthropic" types ignore it, since their
+	// "llamacpp", "vllm", "ollama" and "anthropic" types ignore it, since their
 	// answer doesn't vary by model. It changes what the provider reports, not
 	// what it sends.
 	Temperature *bool `json:"temperature,omitempty"`
@@ -116,7 +118,8 @@ type Config struct {
 	// sends that format. Nil means it does. Set false for DeepSeek, which
 	// answers 400 to json_schema: the schema then goes in the system message
 	// and the request asks for json_object (provider.OpenAIConfig.NoResponseSchema).
-	// Read only by the OpenAI-wire types other than "llamacpp" and "ollama".
+	// Read only by the OpenAI-wire types other than "llamacpp", "vllm" and
+	// "ollama".
 	ResponseSchema *bool `json:"responseSchema,omitempty"`
 
 	// Price is what this connection's model costs, so a surface can report a
@@ -189,6 +192,7 @@ var baseURLs = map[string]string{
 	"openai":           "https://api.openai.com/v1",
 	"openai-responses": "https://api.openai.com/v1",
 	"ollama":           provider.DefaultOllamaBaseURL,
+	"vllm":             provider.DefaultVLLMBaseURL,
 	"gemini":           "https://generativelanguage.googleapis.com/v1beta/openai",
 	"anthropic":        "https://api.anthropic.com",
 	"openrouter":       "https://openrouter.ai/api/v1",
@@ -286,8 +290,8 @@ func (o Options) Build(c Config) (agent.Provider, error) {
 
 // Build builds the provider for a connection: the native Anthropic
 // Messages-API provider when Type is "anthropic", the Responses provider for
-// "openai-responses", the llama.cpp or Ollama preset for "llamacpp" and
-// "ollama", and otherwise a plain OpenAI-wire provider. The base URL comes
+// "openai-responses", the llama.cpp, vLLM or Ollama preset for "llamacpp",
+// "vllm" and "ollama", and otherwise a plain OpenAI-wire provider. The base URL comes
 // from BaseURL or the Type table, and the key from APIKey, else APIKeyEnv.
 // It contacts no endpoint.
 func Build(c Config) (agent.Provider, error) {
@@ -313,12 +317,9 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			OnFullHistory:   onFullHistory,
 		})
 	case "llamacpp":
-		var thinking *bool
-		if c.ReasoningEffort != "" {
-			on := c.ReasoningEffort != agent.EffortNone
-			thinking = &on
-		}
-		return provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: thinking})
+		return provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
+	case "vllm":
+		return provider.NewVLLM(provider.VLLMConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
 	case "ollama":
 		return provider.NewOllama(provider.OllamaConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens})
 	default:
@@ -379,4 +380,15 @@ func BuildEmbedder(c Config, tp core.TracerProvider) (agent.Embedder, error) {
 		APIKey:         apiKey(c),
 		TracerProvider: tp,
 	})
+}
+
+// templateThinking is the chat template's enable_thinking for a local
+// connection's reasoningEffort: nil when it is unset, off for "none", and on
+// for any other level (#385).
+func templateThinking(effort string) *bool {
+	if effort == "" {
+		return nil
+	}
+	on := effort != agent.EffortNone
+	return &on
 }

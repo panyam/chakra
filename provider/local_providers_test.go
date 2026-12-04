@@ -161,6 +161,7 @@ func TestCapabilitiesOfEachProvider(t *testing.T) {
 	llama, _ := NewLlamaCpp(LlamaCppConfig{})
 	ollama, _ := NewOllama(OllamaConfig{Model: "m"})
 	vllm := openaiFor(t, OpenAIConfig{GuidedDialect: GuidedDialectVLLM})
+	vllmPreset, _ := NewVLLM(VLLMConfig{Model: "m"})
 	anth, _ := NewAnthropic(AnthropicConfig{Model: "m", APIKey: "k"})
 	plain := plainProvider{chakratest.NewStubProvider()}
 	gpt5 := openaiFor(t, OpenAIConfig{NoTemperature: true})
@@ -183,6 +184,7 @@ func TestCapabilitiesOfEachProvider(t *testing.T) {
 	}{
 		{"llama.cpp", llama, []string{agent.GuidedGrammar, agent.GuidedJSONSchema}, true, true},
 		{"vllm", vllm, []string{agent.GuidedGrammar, agent.GuidedRegex, agent.GuidedJSONSchema}, true, true},
+		{"vllm preset", vllmPreset, []string{agent.GuidedGrammar, agent.GuidedRegex, agent.GuidedJSONSchema}, true, true},
 		{"ollama", ollama, []string{agent.GuidedJSONSchema}, true, true},
 		{"openai with NoTemperature", gpt5, nil, true, false},
 		{"openai with NoSeed", noSeed, nil, false, true},
@@ -229,5 +231,99 @@ func TestCanGuide(t *testing.T) {
 	}
 	if (agent.Capabilities{}).CanGuide(&agent.GuidedDecoding{Grammar: "g"}) {
 		t.Errorf("control: nothing reported, yet a grammar fits")
+	}
+}
+
+// Picture wordprob's 1.7B calibration on a rented GPU through iplane: Qwen3
+// with its thinking off, a seed per repeat, a regex holding the last line to
+// "Answer: <n>", and logprobs for the cascade's gate. The vLLM preset sends
+// each in the form vLLM reads (#438). It sends no cache_prompt, which is
+// llama-server's field, since vLLM caches prefixes on its own.
+func TestVLLMPresetSendsWhatVLLMReads(t *testing.T) {
+	ts, body, _ := recordingServer(t)
+	p, err := NewVLLM(VLLMConfig{BaseURL: ts.URL, Model: "Qwen/Qwen3-14B", Thinking: boolPtr(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.Generate(context.Background(), agent.ProviderRequest{
+		Messages: []agent.Message{{Role: agent.RoleUser, Text: "2+2?"}},
+		Seed:     intPtr(3),
+		Guided:   &agent.GuidedDecoding{Regex: `Answer: \d+`},
+		Logprobs: &agent.LogprobsRequest{TopK: 2},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent map[string]json.RawMessage
+	if err := json.Unmarshal(*body, &sent); err != nil {
+		t.Fatal(err)
+	}
+	for field, want := range map[string]string{
+		"model":                `"Qwen/Qwen3-14B"`,
+		"chat_template_kwargs": `{"enable_thinking":false}`,
+		"structured_outputs":   `{"regex":"Answer: \\d+"}`,
+		"seed":                 `3`,
+		"logprobs":             `true`,
+		"top_logprobs":         `2`,
+		"max_tokens":           `4096`,
+	} {
+		if got := string(sent[field]); got != want {
+			t.Errorf("%s: sent %s, want %s", field, got, want)
+		}
+	}
+	if _, ok := sent["cache_prompt"]; ok {
+		t.Errorf("sent cache_prompt, a llama-server field")
+	}
+	if _, ok := sent["grammar"]; ok {
+		t.Errorf("sent grammar, which vLLM ignores")
+	}
+}
+
+// With Thinking unset the preset leaves the template's default alone. It
+// points at vLLM's own address when BaseURL is empty, and refuses an empty
+// Model, since vLLM and iplane's router both pick by it.
+func TestVLLMPresetDefaultsAndRequiresAModel(t *testing.T) {
+	if _, err := NewVLLM(VLLMConfig{}); err == nil {
+		t.Error("NewVLLM with no Model: no error")
+	}
+	p, err := NewVLLM(VLLMConfig{Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.cfg.BaseURL != DefaultVLLMBaseURL || DefaultVLLMBaseURL != "http://localhost:8000/v1" {
+		t.Errorf("base %q, DefaultVLLMBaseURL %q", p.cfg.BaseURL, DefaultVLLMBaseURL)
+	}
+	ts, body, _ := recordingServer(t)
+	p, _ = NewVLLM(VLLMConfig{BaseURL: ts.URL, Model: "m"})
+	if _, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: []agent.Message{{Role: agent.RoleUser, Text: "q"}}}); err != nil {
+		t.Fatal(err)
+	}
+	var sent map[string]json.RawMessage
+	json.Unmarshal(*body, &sent)
+	if k, ok := sent["chat_template_kwargs"]; ok {
+		t.Errorf("Thinking unset sent chat_template_kwargs %s", k)
+	}
+}
+
+// vLLM reads frequency_penalty and presence_penalty. Its repeat penalty is
+// named repetition_penalty, and it has no DRY sampler, so the preset refuses
+// those rather than send names vLLM would drop.
+func TestVLLMPresetRefusesPenaltiesItCannotSend(t *testing.T) {
+	ts, _, hits := recordingServer(t)
+	p, _ := NewVLLM(VLLMConfig{BaseURL: ts.URL, Model: "m"})
+	q := []agent.Message{{Role: agent.RoleUser, Text: "q"}}
+	if _, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: q, Penalties: &agent.SamplingPenalties{Frequency: floatPtr(0.2), Presence: floatPtr(0.3)}}); err != nil {
+		t.Errorf("frequency and presence: %v", err)
+	}
+	for name, pen := range map[string]*agent.SamplingPenalties{
+		"repeat": {Repeat: floatPtr(1.1)},
+		"dry":    {DRYMultiplier: floatPtr(0.8)},
+	} {
+		if _, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: q, Penalties: pen}); !errors.Is(err, agent.ErrUnsupportedParam) {
+			t.Errorf("%s: err %v, want ErrUnsupportedParam", name, err)
+		}
+	}
+	if n := hits.Load(); n != 1 {
+		t.Errorf("%d requests reached the server, want 1", n)
 	}
 }

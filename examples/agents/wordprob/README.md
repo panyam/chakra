@@ -586,3 +586,41 @@ llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --port 8096 --embedding \
 
 and `WORDPROB_EMBEDDER=http://127.0.0.1:8096/v1` on the run. The 8B server
 already uses 8093.
+
+## Running on a rented GPU
+
+A Mac with 48 GB runs the 8B and 14B one at a time, and nothing bigger.
+[iplane](https://github.com/panyam/iplane) rents a GPU, runs vLLM on it, and
+puts its router in front (#438). The router reads only `model` from each
+request, and passes the rest to vLLM unchanged, so the seed, the regex and
+`enable_thinking` all arrive. vLLM batches concurrent requests, so `PAR` can
+go well past 4.
+
+Start iplane, with `RUNPOD_API_KEY` set, and deploy a size:
+
+```
+iplane serve
+iplane deployment deploy qwen3-14b --provider runpod --class medium \
+  --image vllm/vllm-openai:v0.27.1 --model Qwen/Qwen3-14B \
+  --engine-args "--max-model-len 32768"
+```
+
+Then add a `vllm` connection to the profile. `baseUrl` is iplane's address,
+and `model` is the deployment's model, which the router picks by:
+
+```json
+"qwen3-14b-gpu": {"type": "vllm", "baseUrl": "http://127.0.0.1:8080/v1",
+                  "model": "Qwen/Qwen3-14B", "reasoningEffort": "none",
+                  "maxTokens": 4096}
+```
+
+and calibrate through it:
+
+```
+make calibrate LIVE=qwen3-14b-gpu K=16 PAR=16 JOURNAL=.cal/14b-gpu.journal
+```
+
+`iplane deployment destroy qwen3-14b` stops the rental. The journal keeps
+finished runs, so a run stopped partway resumes from it. A `vllm`
+connection sends vLLM's `structured_outputs` for a grammar or regex, where a
+`llamacpp` connection would send `grammar`, which vLLM ignores.

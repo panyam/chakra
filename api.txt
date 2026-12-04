@@ -1253,6 +1253,7 @@ pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, Temperature 
 pkg github.com/panyam/chakra/provider, const DefaultLlamaCppBaseURL
 pkg github.com/panyam/chakra/provider, const DefaultLocalMaxTokens
 pkg github.com/panyam/chakra/provider, const DefaultOllamaBaseURL
+pkg github.com/panyam/chakra/provider, const DefaultVLLMBaseURL
 pkg github.com/panyam/chakra/provider, const FullHistoryNoCursor
 pkg github.com/panyam/chakra/provider, const FullHistoryStaleCursor
 pkg github.com/panyam/chakra/provider, const GuidedDialectLlamaCpp GuidedDialect
@@ -1268,6 +1269,7 @@ pkg github.com/panyam/chakra/provider, func NewOpenAIEmbedder(OpenAIEmbedderConf
 pkg github.com/panyam/chakra/provider, func NewResponses(ResponsesConfig) (*Responses, error)
 pkg github.com/panyam/chakra/provider, func NewThinking(agent.Provider, string, string) agent.Provider
 pkg github.com/panyam/chakra/provider, func NewToolNames([]core.ToolDef) ToolNames
+pkg github.com/panyam/chakra/provider, func NewVLLM(VLLMConfig) (*OpenAI, error)
 pkg github.com/panyam/chakra/provider, method (*Anthropic) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
 pkg github.com/panyam/chakra/provider, method (*Anthropic) ProviderCapabilities() agent.Capabilities
 pkg github.com/panyam/chakra/provider, method (*Anthropic) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
@@ -1360,6 +1362,13 @@ pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, ReasoningEff
 pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, ReasoningSummary string
 pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, Temperature bool
 pkg github.com/panyam/chakra/provider, type ToolNames struct
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct, MaxTokens int
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Thinking *bool
 pkg github.com/panyam/chakra/provider, var ResponsesEfforts
 pkg github.com/panyam/chakra/store, func NewFileToolResultStore(string) (*FileToolResultStore, error)
 pkg github.com/panyam/chakra/store, func NewInMemoryMemoryStore(...MemoryStoreOption) *InMemoryMemoryStore
