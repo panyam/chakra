@@ -8,7 +8,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
@@ -26,7 +27,7 @@ func (r *resultObserver) On(ev host.HostEvent) {
 // response_schema gets the structured answer on turn-done, and one that
 // isn't JSON is refused before the turn runs.
 func TestSubmitCarriesTheResponseSchema(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "done"}, agent.StubTurn{Text: `{"ok":true}`})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: `{"ok":true}`})
 	rec := &resultObserver{}
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub-model"}}
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithObserver(rec))

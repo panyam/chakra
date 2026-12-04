@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -31,16 +32,16 @@ func lookupSource(t *testing.T) *agent.FuncSource {
 	return src
 }
 
-func toolCallTurn(id, name, args string) agent.StubTurn {
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{
+func toolCallTurn(id, name, args string) chakratest.StubTurn {
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{
 		{ID: id, Name: name, Args: core.NewRawJSON(json.RawMessage(args))},
 	}}
 }
 
 // runCase is a small helper: build a stub-backed config and run one case.
-func runCase(t *testing.T, src agent.ToolSource, c Case, turns ...agent.StubTurn) Result {
+func runCase(t *testing.T, src agent.ToolSource, c Case, turns ...chakratest.StubTurn) Result {
 	t.Helper()
-	cfg := agent.RunnerConfig{Provider: agent.NewStubProvider(turns...), Tools: src}
+	cfg := agent.RunnerConfig{Provider: chakratest.NewStubProvider(turns...), Tools: src}
 	res, err := Run(context.Background(), cfg, c)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
@@ -50,7 +51,7 @@ func runCase(t *testing.T, src agent.ToolSource, c Case, turns ...agent.StubTurn
 
 func TestRunSeedsInputAndCapturesTranscript(t *testing.T) {
 	res := runCase(t, nil, Case{Name: "greet", Input: "hi"},
-		agent.StubTurn{Text: "Hello there"})
+		chakratest.StubTurn{Text: "Hello there"})
 	if res.Err != nil {
 		t.Fatalf("run error: %v", res.Err)
 	}
@@ -63,7 +64,7 @@ func TestRunSeedsInputAndCapturesTranscript(t *testing.T) {
 }
 
 func TestRunHistoryOverridesInput(t *testing.T) {
-	cfg := agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: "ok"})}
+	cfg := agent.RunnerConfig{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})}
 	c := Case{
 		Name:    "hist",
 		Input:   "ignored",
@@ -73,7 +74,7 @@ func TestRunHistoryOverridesInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Provider recorded the seeded history verbatim.
-	stub := cfg.Provider.(*agent.StubProvider)
+	stub := cfg.Provider.(*chakratest.StubProvider)
 	got := stub.Requests()[0].Messages[0].Text
 	if got != "from history" {
 		t.Fatalf("history not used: %q", got)
@@ -88,7 +89,7 @@ func TestRunReportsHarnessErrorForMissingProvider(t *testing.T) {
 }
 
 func TestExactMatch(t *testing.T) {
-	res := runCase(t, nil, Case{Name: "em"}, agent.StubTurn{Text: "42"})
+	res := runCase(t, nil, Case{Name: "em"}, chakratest.StubTurn{Text: "42"})
 	if s := ExactMatch("42").Score(res); !s.Pass || s.Value != 1.0 {
 		t.Fatalf("pass case: %+v", s)
 	}
@@ -98,7 +99,7 @@ func TestExactMatch(t *testing.T) {
 }
 
 func TestContains(t *testing.T) {
-	res := runCase(t, nil, Case{Name: "c"}, agent.StubTurn{Text: "the answer is 42 today"})
+	res := runCase(t, nil, Case{Name: "c"}, chakratest.StubTurn{Text: "the answer is 42 today"})
 	if s := Contains("answer is 42").Score(res); !s.Pass {
 		t.Fatalf("pass case: %+v", s)
 	}
@@ -108,7 +109,7 @@ func TestContains(t *testing.T) {
 }
 
 func TestNotContains(t *testing.T) {
-	res := runCase(t, nil, Case{Name: "nc"}, agent.StubTurn{Text: "your language is Rust"})
+	res := runCase(t, nil, Case{Name: "nc"}, chakratest.StubTurn{Text: "your language is Rust"})
 	if s := NotContains("Go").Score(res); !s.Pass {
 		t.Fatalf("Go is absent, NotContains should pass: %+v", s)
 	}
@@ -125,7 +126,7 @@ func TestToolCalledTrueAndFalse(t *testing.T) {
 	src := lookupSource(t)
 	res := runCase(t, src, Case{Name: "tc", Input: "get x"},
 		toolCallTurn("c1", "lookup", `{"key":"x"}`),
-		agent.StubTurn{Text: "value-for-x"},
+		chakratest.StubTurn{Text: "value-for-x"},
 	)
 	if s := ToolCalled("lookup").Score(res); !s.Pass {
 		t.Fatalf("lookup was called: %+v", s)
@@ -142,7 +143,7 @@ func TestMaxStepsAndStepCount(t *testing.T) {
 	src := lookupSource(t)
 	res := runCase(t, src, Case{Name: "steps", Input: "get x"},
 		toolCallTurn("c1", "lookup", `{"key":"x"}`),
-		agent.StubTurn{Text: "done"},
+		chakratest.StubTurn{Text: "done"},
 	) // two steps: one tool call, one text
 	if s := MaxSteps(2).Score(res); !s.Pass {
 		t.Fatalf("MaxSteps(2) should pass at 2 steps: %+v", s)
@@ -162,7 +163,7 @@ func TestNoErrorCleanRun(t *testing.T) {
 	src := lookupSource(t)
 	res := runCase(t, src, Case{Name: "clean", Input: "get x"},
 		toolCallTurn("c1", "lookup", `{"key":"x"}`),
-		agent.StubTurn{Text: "ok"},
+		chakratest.StubTurn{Text: "ok"},
 	)
 	if s := NoError().Score(res); !s.Pass {
 		t.Fatalf("clean run should pass NoError: %+v", s)
@@ -175,7 +176,7 @@ func TestNoErrorCatchesToolErrorResult(t *testing.T) {
 	// dispatch error; NoError must still fail.
 	res := runCase(t, src, Case{Name: "boom", Input: "explode"},
 		toolCallTurn("c1", "boom", `{}`),
-		agent.StubTurn{Text: "noted"},
+		chakratest.StubTurn{Text: "noted"},
 	)
 	s := NoError().Score(res)
 	if s.Pass {
@@ -190,7 +191,7 @@ func TestNoErrorCatchesDispatchError(t *testing.T) {
 	// Unknown tool -> tool-error dispatch event; loop continues but NoError fails.
 	res := runCase(t, agent.NewFuncSource(), Case{Name: "unknown", Input: "x"},
 		toolCallTurn("c1", "ghost", `{}`),
-		agent.StubTurn{Text: "recovered"},
+		chakratest.StubTurn{Text: "recovered"},
 	)
 	if s := NoError().Score(res); s.Pass {
 		t.Fatalf("NoError should catch a dispatch error: %+v", s)
@@ -215,7 +216,7 @@ func TestNoErrorPassesWhenALaterCallToTheSameToolSucceeds(t *testing.T) {
 	recovered := runCase(t, src, Case{Name: "retry", Input: "get x"},
 		toolCallTurn("c1", "get", `{"key":"X"}`),
 		toolCallTurn("c2", "get", `{"key":"x"}`),
-		agent.StubTurn{Text: "found"},
+		chakratest.StubTurn{Text: "found"},
 	)
 	if s := NoError().Score(recovered); !s.Pass {
 		t.Errorf("a tool error the next call to that tool fixed failed NoError: %+v", s)
@@ -223,7 +224,7 @@ func TestNoErrorPassesWhenALaterCallToTheSameToolSucceeds(t *testing.T) {
 	elsewhere := runCase(t, src, Case{Name: "other", Input: "get x"},
 		toolCallTurn("c1", "get", `{"key":"X"}`),
 		toolCallTurn("c2", "lookup", `{"key":"x"}`),
-		agent.StubTurn{Text: "value-for-x"},
+		chakratest.StubTurn{Text: "value-for-x"},
 	)
 	if s := NoError().Score(elsewhere); s.Pass || !strings.Contains(s.Detail, `"get"`) {
 		t.Errorf("an error only another tool's success followed = %+v, want a fail naming get", s)
@@ -259,12 +260,12 @@ func TestSuiteAggregate(t *testing.T) {
 	// Two cases x two scorers. Case A passes both; case B fails ExactMatch.
 	suite := Suite{
 		Config: agent.RunnerConfig{
-			Provider: agent.NewStubProvider(
+			Provider: chakratest.NewStubProvider(
 				// case A: one tool call then the exact answer
 				toolCallTurn("c1", "lookup", `{"key":"x"}`),
-				agent.StubTurn{Text: "value-for-x"},
+				chakratest.StubTurn{Text: "value-for-x"},
 				// case B: a plain wrong answer
-				agent.StubTurn{Text: "wrong"},
+				chakratest.StubTurn{Text: "wrong"},
 			),
 			Tools: src,
 		},

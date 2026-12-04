@@ -11,6 +11,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/chakra/provider/anthropic"
 )
 
@@ -51,7 +52,7 @@ func TestAnthropicConnectionsUseTheSDK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := p.(*agent.OpenAIProvider); !ok {
+	if _, ok := p.(*provider.OpenAI); !ok {
 		t.Errorf("ollama built %T", p)
 	}
 }

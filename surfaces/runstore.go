@@ -14,7 +14,8 @@ import (
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/store"
 	gormstore "github.com/panyam/chakra/store/gorm"
 	redisstore "github.com/panyam/chakra/store/redis"
 )
@@ -38,7 +39,7 @@ func RunStoreFromSpec(spec string) (agent.RunStore, error) {
 	case spec == "":
 		return nil, nil
 	case spec == "memory":
-		return agent.NewInMemoryRunStore(), nil
+		return store.NewInMemoryRunStore(), nil
 	case strings.HasPrefix(spec, "redis://"):
 		addr := strings.TrimPrefix(spec, "redis://")
 		if addr == "" {
@@ -62,7 +63,7 @@ func RunStoreFromSpec(spec string) (agent.RunStore, error) {
 // ToolResultStoreFromSpec maps a session-store spec to the store that holds
 // offloaded tool results, so blobs live in the same backend as the sessions
 // whose stubs point at them (#93). A non-empty dir wins over spec, and
-// results become files under it (agent.FileToolResultStore), which survive a
+// results become files under it (store.FileToolResultStore), which survive a
 // restart with no server.
 //
 //   - "" (empty)        returns (nil, nil), so the host uses its in-memory
@@ -77,13 +78,13 @@ func RunStoreFromSpec(spec string) (agent.RunStore, error) {
 // store only when its Config.Offload is set.
 func ToolResultStoreFromSpec(spec, dir string) (agent.ToolResultStore, error) {
 	if dir != "" {
-		return agent.NewFileToolResultStore(dir)
+		return store.NewFileToolResultStore(dir)
 	}
 	switch {
 	case spec == "":
 		return nil, nil
 	case spec == "memory":
-		return agent.NewInMemoryToolResultStore(), nil
+		return store.NewInMemoryToolResultStore(), nil
 	case strings.HasPrefix(spec, "redis://"):
 		addr := strings.TrimPrefix(spec, "redis://")
 		if addr == "" {

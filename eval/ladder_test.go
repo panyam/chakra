@@ -6,28 +6,29 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // replyProvider answers each call with what reply returns for the request,
 // so a test's model can react to the config a ladder step built.
 type replyProvider struct {
-	reply func(agent.ProviderRequest) agent.StubTurn
+	reply func(agent.ProviderRequest) chakratest.StubTurn
 	seen  []string
 }
 
 func (p *replyProvider) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
 	p.seen = append(p.seen, req.Instructions)
-	return agent.NewStubProvider(p.reply(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(p.reply(req)).Stream(ctx, req)
 }
 
 func (p *replyProvider) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
 	p.seen = append(p.seen, req.Instructions)
-	return agent.NewStubProvider(p.reply(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(p.reply(req)).Generate(ctx, req)
 }
 
 func echoInstructions(in, out int) *replyProvider {
-	return &replyProvider{reply: func(req agent.ProviderRequest) agent.StubTurn {
+	return &replyProvider{reply: func(req agent.ProviderRequest) chakratest.StubTurn {
 		return usageTurn("said "+req.Instructions, in, out)
 	}}
 }
@@ -235,7 +236,7 @@ func TestStepDriverRunsItsStepAndLaterOnes(t *testing.T) {
 		Steps: []Step{{Name: "base"}, {Name: "+ a", Driver: driver("a")}, {Name: "+ more"}, {Name: "+ b", Driver: driver("b")}},
 		Cases: []SuiteCase{Single(Case{Name: "c", Input: "go"}, Contains("b"))},
 	}
-	p := agent.NewStubProvider(agent.StubTurn{Text: "base"})
+	p := chakratest.NewStubProvider(chakratest.StubTurn{Text: "base"})
 	r := l.Run(context.Background(), Suite{Config: agent.RunnerConfig{Provider: p}})
 	if got := strings.Join(ran, ","); got != "a,a,b" {
 		t.Errorf("drivers ran %q, want a,a,b (base on RunScenario, + more inheriting a)", got)
@@ -252,10 +253,10 @@ func TestRepeatsRunEachCaseAndTheTableShowsTheSpread(t *testing.T) {
 	// Run by run: a and b pass, then only b, then both again.
 	answers := []string{"right", "right", "wrong", "right", "right", "right"}
 	i := 0
-	scripted := &replyProvider{reply: func(agent.ProviderRequest) agent.StubTurn {
+	scripted := &replyProvider{reply: func(agent.ProviderRequest) chakratest.StubTurn {
 		a := answers[i]
 		i++
-		return agent.StubTurn{Text: a}
+		return chakratest.StubTurn{Text: a}
 	}}
 	l := Ladder{
 		Name:  "r",
@@ -281,10 +282,10 @@ func TestRepeatsRunEachCaseAndTheTableShowsTheSpread(t *testing.T) {
 // sequence answers each call with the next of answers, in call order.
 func sequence(answers ...string) *replyProvider {
 	i := 0
-	return &replyProvider{reply: func(agent.ProviderRequest) agent.StubTurn {
+	return &replyProvider{reply: func(agent.ProviderRequest) chakratest.StubTurn {
 		a := answers[i%len(answers)]
 		i++
-		return agent.StubTurn{Text: a}
+		return chakratest.StubTurn{Text: a}
 	}}
 }
 

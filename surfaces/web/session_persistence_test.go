@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/store"
 )
 
 // persistedFactory returns a SessionManager factory. The factory builds Apps
@@ -15,13 +17,13 @@ import (
 // on that. Each App runs over a fresh StubProvider scripted with one generic
 // turn. Each Create/Get build is an independent App with its own provider,
 // exactly as agentweb's factory produces per session.
-func persistedFactory(t *testing.T, store agent.RunStore) func(context.Context) (*host.App, error) {
+func persistedFactory(t *testing.T, st agent.RunStore) func(context.Context) (*host.App, error) {
 	t.Helper()
 	return func(context.Context) (*host.App, error) {
-		stub := agent.NewStubProvider(agent.StubTurn{Text: "ok", FinishReason: "stop"})
+		stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok", FinishReason: "stop"})
 		cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub-model"}}
 		return host.NewApp(cfg, io.Discard, strings.NewReader(""),
-			host.WithProvider(stub), host.WithRunStore(store))
+			host.WithProvider(stub), host.WithRunStore(st))
 	}
 }
 
@@ -32,10 +34,10 @@ func persistedFactory(t *testing.T, store agent.RunStore) func(context.Context) 
 // so Get on it resumes the persisted run.
 func TestSessionManager_SurvivesRestart(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 
 	// Manager #1: create a session and run a turn.
-	mgr1 := NewSessionManagerWithStore(persistedFactory(t, store), store)
+	mgr1 := NewSessionManagerWithStore(persistedFactory(t, st), st)
 	id, app1, err := mgr1.Create(ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -52,7 +54,7 @@ func TestSessionManager_SurvivesRestart(t *testing.T) {
 	mgr1.CloseAll() // the process (and its live App) goes away
 
 	// Manager #2 over the SAME store starts with an empty live map.
-	mgr2 := NewSessionManagerWithStore(persistedFactory(t, store), store)
+	mgr2 := NewSessionManagerWithStore(persistedFactory(t, st), st)
 	if _, held := directGet(mgr2, id); held {
 		t.Fatalf("fresh manager unexpectedly already holds %q live", id)
 	}
@@ -76,7 +78,7 @@ func TestSessionManager_SurvivesRestart(t *testing.T) {
 	}
 
 	// The persisted event stream survived too.
-	run, err := store.LoadRun(ctx, agent.LoadRunRequest{RunID: id})
+	run, err := st.LoadRun(ctx, agent.LoadRunRequest{RunID: id})
 	if err != nil || !run.Found {
 		t.Fatalf("LoadRun(%q) = (%+v, %v)", id, run, err)
 	}
@@ -90,16 +92,16 @@ func TestSessionManager_SurvivesRestart(t *testing.T) {
 // still returns it.
 func TestSessionManager_ListReturnsPersistedRoster(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 
-	mgr1 := NewSessionManagerWithStore(persistedFactory(t, store), store)
+	mgr1 := NewSessionManagerWithStore(persistedFactory(t, st), st)
 	id, _, err := mgr1.Create(ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	mgr1.CloseAll()
 
-	mgr2 := NewSessionManagerWithStore(persistedFactory(t, store), store)
+	mgr2 := NewSessionManagerWithStore(persistedFactory(t, st), st)
 	got := mgr2.List(ctx)
 	if !contains(got, id) {
 		t.Fatalf("List = %v, want to contain persisted %q the live map never held", got, id)
@@ -110,9 +112,9 @@ func TestSessionManager_ListReturnsPersistedRoster(t *testing.T) {
 // the run in the store, so a later Get rehydrates the session.
 func TestSessionManager_CloseKeepsRun(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 
-	mgr := NewSessionManagerWithStore(persistedFactory(t, store), store)
+	mgr := NewSessionManagerWithStore(persistedFactory(t, st), st)
 	id, app, err := mgr.Create(ctx)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -144,9 +146,9 @@ func TestSessionManager_CloseKeepsRun(t *testing.T) {
 // has no such run to resume, so Get reports app state and not an error.
 func TestSessionManager_UnknownRunWithStoreNotFound(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 
-	mgr := NewSessionManagerWithStore(persistedFactory(t, store), store)
+	mgr := NewSessionManagerWithStore(persistedFactory(t, st), st)
 	if _, ok := mgr.Get(ctx, "no-such-run"); ok {
 		t.Fatal("Get(unknown) with a store should be not-found")
 	}

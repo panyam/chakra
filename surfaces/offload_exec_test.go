@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/ext/exec"
+	"github.com/panyam/chakra/store"
 )
 
 // transcript prints about 450 KB shaped like go test -v, with one failure
@@ -58,7 +59,7 @@ func offloadedExec(t *testing.T, offloading bool) agent.ToolSource {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return agent.NewOffloadingSource(src, agent.NewInMemoryToolResultStore(), agent.OffloadConfig{Threshold: 16 << 10})
+		return agent.NewOffloadingSource(src, store.NewInMemoryToolResultStore(), agent.OffloadConfig{Threshold: 16 << 10})
 	}
 	t.Fatal("no exec extension")
 	return nil

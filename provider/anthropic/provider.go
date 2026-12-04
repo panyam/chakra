@@ -2,7 +2,7 @@
 // (#274). It lives in its own module so that the SDK is a dependency only of
 // the code that imports it (CONSTRAINTS A10).
 //
-// The root module's agent.AnthropicProvider talks to the Messages API with no
+// The root module's provider.Anthropic talks to the Messages API with no
 // SDK, and so sends no prompt caching (A9). This provider asks the API to
 // cache every request. An agent resends the whole conversation on every
 // step, and a cached prefix is billed at a tenth of the input price.
@@ -26,6 +26,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/anthropics/anthropic-sdk-go/v2/packages/ssestream"
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -167,7 +168,7 @@ type built struct {
 // the top-level cache_control, which caches up to the last cacheable block.
 // The next step's request starts with the same bytes, so it reads them from
 // the cache.
-func (p *Provider) params(req agent.ProviderRequest, names agent.ToolNames) (built, error) {
+func (p *Provider) params(req agent.ProviderRequest, names provider.ToolNames) (built, error) {
 	maxTokens := p.cfg.MaxTokens
 	if req.MaxTokens > 0 {
 		maxTokens = req.MaxTokens
@@ -269,9 +270,9 @@ func (p *Provider) params(req agent.ProviderRequest, names agent.ToolNames) (bui
 	return b, nil
 }
 
-// messages maps the conversation the way agent.AnthropicProvider does, so
+// messages maps the conversation the way provider.Anthropic does, so
 // switching providers doesn't change what the model reads.
-func messages(in []agent.Message, names agent.ToolNames) []sdk.MessageParam {
+func messages(in []agent.Message, names provider.ToolNames) []sdk.MessageParam {
 	out := make([]sdk.MessageParam, 0, len(in))
 	for _, m := range in {
 		if mp := message(m, names); !emptyReply(mp) {
@@ -289,7 +290,7 @@ func emptyReply(mp sdk.MessageParam) bool {
 
 // message maps one message. A tool result is a user turn, and a RoleSystem
 // note is a user text turn, since chakra's notes go anywhere in the history.
-func message(m agent.Message, names agent.ToolNames) sdk.MessageParam {
+func message(m agent.Message, names provider.ToolNames) sdk.MessageParam {
 	switch m.Role {
 	case agent.RoleAssistant:
 		var blocks []sdk.ContentBlockParamUnion
@@ -399,7 +400,7 @@ func inputSchema(schema any) (sdk.ToolInputSchemaParam, error) {
 // toolChoice maps chakra's choice. Auto is the API's default and goes out as
 // nothing. Current models answer 400 to a forced choice ("required" or a
 // named tool), and that error comes back as the provider's.
-func toolChoice(tc agent.ToolChoice, names agent.ToolNames) sdk.ToolChoiceUnionParam {
+func toolChoice(tc agent.ToolChoice, names provider.ToolNames) sdk.ToolChoiceUnionParam {
 	switch tc.Mode {
 	case "auto":
 		return sdk.ToolChoiceUnionParam{OfAuto: &sdk.ToolChoiceAutoParam{}}
@@ -414,7 +415,7 @@ func toolChoice(tc agent.ToolChoice, names agent.ToolNames) sdk.ToolChoiceUnionP
 }
 
 // usage counts the whole prompt as InputTokens, cache reads and writes
-// included, as agent.AnthropicProvider does. CachedInputTokens is the part
+// included, as provider.Anthropic does. CachedInputTokens is the part
 // read from the cache.
 func usage(input, cacheRead, cacheWrite, output int64) *agent.Usage {
 	return &agent.Usage{
@@ -431,7 +432,7 @@ func (p *Provider) Generate(ctx context.Context, req agent.ProviderRequest) (*ag
 	if err := check(req); err != nil {
 		return nil, err
 	}
-	names := agent.NewToolNames(req.Tools)
+	names := provider.NewToolNames(req.Tools)
 	b, err := p.params(req, names)
 	if err != nil {
 		return nil, err
@@ -483,7 +484,7 @@ func (p *Provider) Stream(ctx context.Context, req agent.ProviderRequest) (agent
 	if err := check(req); err != nil {
 		return nil, err
 	}
-	names := agent.NewToolNames(req.Tools)
+	names := provider.NewToolNames(req.Tools)
 	b, err := p.params(req, names)
 	if err != nil {
 		return nil, err
@@ -493,7 +494,7 @@ func (p *Provider) Stream(ctx context.Context, req agent.ProviderRequest) (agent
 
 type stream struct {
 	events  *ssestream.Stream[sdk.MessageStreamEventUnion]
-	names   agent.ToolNames
+	names   provider.ToolNames
 	pending []agent.Delta
 	done    bool
 	// The prompt's counts arrive on message_start, and the output's on

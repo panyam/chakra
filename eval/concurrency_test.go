@@ -9,6 +9,7 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // slowProvider answers each request after a pause, and records how many
@@ -27,7 +28,7 @@ func (p *slowProvider) Generate(ctx context.Context, req agent.ProviderRequest) 
 		}
 	}
 	time.Sleep(30 * time.Millisecond)
-	return agent.NewStubProvider(agent.StubTurn{Text: "ok " + req.Messages[len(req.Messages)-1].Text}).Generate(ctx, req)
+	return chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok " + req.Messages[len(req.Messages)-1].Text}).Generate(ctx, req)
 }
 
 func (p *slowProvider) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
@@ -35,7 +36,7 @@ func (p *slowProvider) Stream(ctx context.Context, req agent.ProviderRequest) (a
 	if err != nil {
 		return nil, err
 	}
-	return agent.NewStubProvider(agent.StubTurn{Text: resp.Text}).Stream(ctx, req)
+	return chakratest.NewStubProvider(chakratest.StubTurn{Text: resp.Text}).Stream(ctx, req)
 }
 
 func TestConcurrencyRunsCasesAtOnceAndKeepsTheirOrder(t *testing.T) {

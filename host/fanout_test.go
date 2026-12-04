@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -22,14 +23,14 @@ func TestAppFanOutDelegatesToAllMembers(t *testing.T) {
 	// One StubProvider serves the main agent and both members. The two member
 	// text turns are consumed in whichever order the members reach the provider
 	// (concurrent), so the test does not bind a member to a specific text.
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "f1", Name: "review_all",
 			Args: core.NewRawJSON(json.RawMessage(`{"task":"review the plan"}`)),
 		}}},
-		agent.StubTurn{Text: "finding-A"},
-		agent.StubTurn{Text: "finding-B"},
-		agent.StubTurn{Text: "here is the combined review"},
+		chakratest.StubTurn{Text: "finding-A"},
+		chakratest.StubTurn{Text: "finding-B"},
+		chakratest.StubTurn{Text: "here is the combined review"},
 	)
 
 	cfg := testConfig(ts.URL)

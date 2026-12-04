@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -24,7 +25,7 @@ func (l *turnDoneLog) On(ev HostEvent) {
 // coercion itself is tested in the agent package.
 func TestRunTurnWithSchemaReachesTheRunner(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "done"}, agent.StubTurn{Text: `{"ok":true}`}, agent.StubTurn{Text: "plain"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: `{"ok":true}`}, chakratest.StubTurn{Text: "plain"})
 	log := &turnDoneLog{}
 	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub), WithObserver(log))
 	if err != nil {

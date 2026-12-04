@@ -23,6 +23,7 @@ import (
 	"sync"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	web "github.com/panyam/chakra/surfaces/web"
 	"github.com/panyam/mcpkit/core"
@@ -37,7 +38,7 @@ func chatApp() (*host.App, error) {
 			"deepseek": {Type: "openai", Model: "deepseek-chat"},
 		},
 	}}
-	build := func(host.ConnectionConfig) (agent.Provider, error) { return agent.NewStubProvider(), nil }
+	build := func(host.ConnectionConfig) (agent.Provider, error) { return chakratest.NewStubProvider(), nil }
 	return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProviderBuilder(build))
 }
 
@@ -98,9 +99,9 @@ func (f *fakeProcs) Tools() (agent.ToolSource, error) {
 
 func codingApp(context.Context, string) (*host.App, error) {
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "coding", Model: "stub-coder"}}
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "run_demo", Args: core.NewRawJSON([]byte(`{}`))}}},
-		agent.StubTurn{Text: "demo done"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "run_demo", Args: core.NewRawJSON([]byte(`{}`))}}},
+		chakratest.StubTurn{Text: "demo done"},
 	)
 	return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithExtension(&fakeProcs{}))
 }
@@ -121,9 +122,9 @@ func (lookupTool) Tools() (agent.ToolSource, error) {
 
 func elementApp(context.Context, string) (*host.App, error) {
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "element", Model: "stub-element"}, Approval: &host.ApprovalConfig{Mode: "ask"}}
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "l1", Name: "lookup", Args: core.NewRawJSON([]byte(`{}`))}}},
-		agent.StubTurn{Deltas: []agent.Delta{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "l1", Name: "lookup", Args: core.NewRawJSON([]byte(`{}`))}}},
+		chakratest.StubTurn{Deltas: []agent.Delta{
 			{Kind: agent.DeltaReasoning, Text: "the tool said 42"},
 			{Kind: agent.DeltaText, Text: "The answer is 42."},
 		}},

@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -30,16 +32,16 @@ func toolMsg(t *testing.T, msgs []agent.Message) agent.Message {
 func TestAppOffloadsLargeToolResult(t *testing.T) {
 	ts := startTestServer(t)
 	big := strings.Repeat("x", 4000)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"` + big + `"}`)),
 		}}},
-		agent.StubTurn{Text: "done"},
+		chakratest.StubTurn{Text: "done"},
 	)
-	store := agent.NewInMemoryToolResultStore()
+	st := store.NewInMemoryToolResultStore()
 	var out strings.Builder
 	app, err := NewApp(offloadConfig(ts.URL), &out, strings.NewReader(""),
-		WithProvider(stub), WithToolResultStore(store))
+		WithProvider(stub), WithToolResultStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +74,7 @@ func TestAppOffloadsLargeToolResult(t *testing.T) {
 	// the blob is retrievable and complete
 	ref := fed[strings.Index(fed, "res:"):]
 	ref = ref[:strings.IndexFunc(ref, func(r rune) bool { return r == ']' || r == '\n' || r == ' ' })]
-	resp, err := store.GetToolResult(context.Background(), agent.GetToolResultRequest{Ref: ref})
+	resp, err := st.GetToolResult(context.Background(), agent.GetToolResultRequest{Ref: ref})
 	if err != nil || !resp.Found {
 		t.Fatalf("offloaded blob %q not in store: %v", ref, err)
 	}
@@ -84,11 +86,11 @@ func TestAppOffloadsLargeToolResult(t *testing.T) {
 func TestAppNoOffloadWhenDisabled(t *testing.T) {
 	ts := startTestServer(t)
 	big := strings.Repeat("y", 4000)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"` + big + `"}`)),
 		}}},
-		agent.StubTurn{Text: "done"},
+		chakratest.StubTurn{Text: "done"},
 	)
 	var out strings.Builder
 	// testConfig has no Offload -> results flow verbatim

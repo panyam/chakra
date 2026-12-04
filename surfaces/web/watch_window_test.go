@@ -10,7 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
@@ -43,9 +43,9 @@ func drainWatch(t *testing.T, client webv1connect.HostServiceClient, resumeAfter
 // responses can deliver the log as a series of polls without repeating any of
 // it.
 func TestWatchWindowAndResumeAfter(t *testing.T) {
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "first", FinishReason: "stop"},
-		agent.StubTurn{Text: "second", FinishReason: "stop"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "first", FinishReason: "stop"},
+		chakratest.StubTurn{Text: "second", FinishReason: "stop"},
 	)
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub-model"}}
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub))

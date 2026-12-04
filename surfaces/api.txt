@@ -91,7 +91,6 @@ pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Plan bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, RepoMap bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Skills *SkillsFile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Slots []agent.SlotSpec
-pkg github.com/panyam/chakra/surfaces, var SkillPresets
 pkg github.com/panyam/chakra/surfaces/coding, const ConfigFile
 pkg github.com/panyam/chakra/surfaces/coding, const WorkspaceFile
 pkg github.com/panyam/chakra/surfaces/coding, func AwaitSurface(context.Context, core.ElicitationRequest) (core.ElicitationResult, error)

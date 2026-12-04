@@ -7,8 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/think"
 )
 
 func TestArithmeticHoldsChecksEachEquation(t *testing.T) {
@@ -51,8 +53,8 @@ func TestWorkingKeyMergesTheSameNumbersInOrder(t *testing.T) {
 func TestTheSearchesCatchTheSlipAndTheMisread(t *testing.T) {
 	ps, _ := problems()
 	for name, step := range map[string]eval.Driver{
-		"beam":       searchStep(agent.SearchBeam),
-		"best-first": searchStep(agent.SearchBestFirst),
+		"beam":       searchStep(think.SearchBeam),
+		"best-first": searchStep(think.SearchBestFirst),
 		"mcts":       mctsStep(),
 	} {
 		for _, p := range []problem{ps[6], ps[11]} {
@@ -86,20 +88,20 @@ func TestARolloutIsWorthMoreWhenItsArithmeticHoldsAndItAgrees(t *testing.T) {
 }
 
 func TestPickRolloutTakesTheAnswerWithTheMostValue(t *testing.T) {
-	r := func(text string, v float64) agent.SearchRollout[string] {
-		return agent.SearchRollout[string]{State: text, Value: v}
+	r := func(text string, v float64) think.SearchRollout[string] {
+		return think.SearchRollout[string]{State: text, Value: v}
 	}
 	// 6 has three rollouts, but 5's two are worth more.
-	got, ok := pickRollout([]agent.SearchRollout[string]{r("Answer: 6", 0.5), r("x\nAnswer: 5", 0.5), r("Answer: 6", 0.5), r("y\nAnswer: 5", 1), r("Answer: 6", 0)})
+	got, ok := pickRollout([]think.SearchRollout[string]{r("Answer: 6", 0.5), r("x\nAnswer: 5", 0.5), r("Answer: 6", 0.5), r("y\nAnswer: 5", 1), r("Answer: 6", 0)})
 	if !ok || got != "y\nAnswer: 5" {
 		t.Errorf("picked %q, want the best rollout for 5", got)
 	}
 	// With every value 0, each rollout counts once.
-	got, _ = pickRollout([]agent.SearchRollout[string]{r("Answer: 5", 0), r("Answer: 6", 0), r("Answer: 6", 0)})
+	got, _ = pickRollout([]think.SearchRollout[string]{r("Answer: 5", 0), r("Answer: 6", 0), r("Answer: 6", 0)})
 	if got != "Answer: 6" {
 		t.Errorf("picked %q, want 6 by count", got)
 	}
-	if _, ok := pickRollout([]agent.SearchRollout[string]{r("no answer", 0)}); ok {
+	if _, ok := pickRollout([]think.SearchRollout[string]{r("no answer", 0)}); ok {
 		t.Error("no answer should pick nothing")
 	}
 }
@@ -115,32 +117,32 @@ func (m *countingModel) ProviderCapabilities() agent.Capabilities {
 	return agent.Capabilities{Seed: true}
 }
 
-func (m *countingModel) turn(req agent.ProviderRequest) agent.StubTurn {
+func (m *countingModel) turn(req agent.ProviderRequest) chakratest.StubTurn {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls[req.Instructions]++
 	switch req.Instructions {
 	case stepInstructions:
-		return agent.StubTurn{Text: "Think about line " + strings.Repeat("I", m.calls[req.Instructions])}
+		return chakratest.StubTurn{Text: "Think about line " + strings.Repeat("I", m.calls[req.Instructions])}
 	case judgeInstructions:
-		return agent.StubTurn{Text: "yes"}
+		return chakratest.StubTurn{Text: "yes"}
 	}
-	return agent.StubTurn{Text: "Answer: 7"}
+	return chakratest.StubTurn{Text: "Answer: 7"}
 }
 
 func (m *countingModel) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(m.turn(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(m.turn(req)).Stream(ctx, req)
 }
 
 func (m *countingModel) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(m.turn(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(m.turn(req)).Generate(ctx, req)
 }
 
 // A search that never reaches an answer line stops at its node cap, and
 // one more call finishes the best partial solution.
 func TestASearchWithNoAnswerFinishesTheBestPartial(t *testing.T) {
 	m := &countingModel{calls: map[string]int{}}
-	rs, err := searchStep(agent.SearchBeam)(context.Background(), agent.RunnerConfig{Provider: m}, eval.Scenario{Name: "q", Turns: []string{"q"}})
+	rs, err := searchStep(think.SearchBeam)(context.Background(), agent.RunnerConfig{Provider: m}, eval.Scenario{Name: "q", Turns: []string{"q"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,8 +157,8 @@ func TestASearchWithNoAnswerFinishesTheBestPartial(t *testing.T) {
 func strconvF(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 func TestTheCheckedVoteDropsOrHalvesADraftWhoseArithmeticFails(t *testing.T) {
-	d := func(text string) agent.DrawResult { return agent.DrawResult{Result: &agent.TurnResult{Text: text}} }
-	draws := []agent.DrawResult{
+	d := func(text string) think.DrawResult { return think.DrawResult{Result: &agent.TurnResult{Text: text}} }
+	draws := []think.DrawResult{
 		d("2 + 3 = 6\nAnswer: 6"),
 		d("2 + 3 = 6\nAnswer: 6"),
 		d("2 + 3 = 6\nAnswer: 6"),
@@ -175,15 +177,15 @@ func TestTheCheckedVoteDropsOrHalvesADraftWhoseArithmeticFails(t *testing.T) {
 	}
 	// Within the winning answer, the checked draft wins over an earlier
 	// failed one.
-	swapped := []agent.DrawResult{draws[4], draws[3]}
+	swapped := []think.DrawResult{draws[4], draws[3]}
 	if got := checkedPick(swapped, 0.5); got != 1 {
 		t.Errorf("picked draw %d, want the checked draft after the failed one", got)
 	}
 }
 
 func TestTheCheckedVoteLeavesItToTheVoteWhenNothingChecks(t *testing.T) {
-	d := func(text string) agent.DrawResult { return agent.DrawResult{Result: &agent.TurnResult{Text: text}} }
-	if got := checkedPick([]agent.DrawResult{d("2 + 3 = 6\nAnswer: 6"), d("no answer here")}, 0); got != -1 {
+	d := func(text string) think.DrawResult { return think.DrawResult{Result: &agent.TurnResult{Text: text}} }
+	if got := checkedPick([]think.DrawResult{d("2 + 3 = 6\nAnswer: 6"), d("no answer here")}, 0); got != -1 {
 		t.Errorf("picked draw %d, want -1 so the plain vote decides", got)
 	}
 }

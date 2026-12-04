@@ -7,7 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -17,10 +21,10 @@ import (
 // because RunID would self-deadlock there.
 func TestCurrentRunIDLockFree(t *testing.T) {
 	ts := startTestServer(t)
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider()), WithRunStore(store))
+		WithProvider(chakratest.NewStubProvider()), WithRunStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,26 +52,26 @@ func TestCurrentRunIDLockFree(t *testing.T) {
 // partitions by run-id namespace, and recall never crosses sessions.
 func TestSessionScopedMemoryIsolatesByRun(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
+	stub := chakratest.NewStubProvider(
 		// run r1: remember lang=Go
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
-		agent.StubTurn{Text: "saved"},
+		chakratest.StubTurn{Text: "saved"},
 		// run r2: recall lang — should find nothing
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c2", Name: agent.RecallToolName,
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
+			ID: "c2", Name: memory.RecallToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"query":"lang"}`)),
 		}}},
-		agent.StubTurn{Text: "nothing stored"},
+		chakratest.StubTurn{Text: "nothing stored"},
 	)
-	memStore := agent.NewInMemoryMemoryStore()
+	memStore := store.NewInMemoryMemoryStore()
 	cfg := testConfig(ts.URL)
 	cfg.Memory = &MemoryConfig{SessionScoped: true}
 	var out strings.Builder
 	app, err := NewApp(cfg, &out, strings.NewReader(""),
-		WithProvider(stub), WithMemoryStore(memStore), WithRunStore(agent.NewInMemoryRunStore()))
+		WithProvider(stub), WithMemoryStore(memStore), WithRunStore(store.NewInMemoryRunStore()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,19 +113,19 @@ func TestSessionScopedMemoryIsolatesByRun(t *testing.T) {
 // active run is, so switching sessions does not isolate memory.
 func TestSessionScopedOffSharesScratchpad(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
-		agent.StubTurn{Text: "saved"},
+		chakratest.StubTurn{Text: "saved"},
 	)
-	memStore := agent.NewInMemoryMemoryStore()
+	memStore := store.NewInMemoryMemoryStore()
 	cfg := testConfig(ts.URL)
 	cfg.Memory = &MemoryConfig{} // SessionScoped defaults false
 	var out strings.Builder
 	app, err := NewApp(cfg, &out, strings.NewReader(""),
-		WithProvider(stub), WithMemoryStore(memStore), WithRunStore(agent.NewInMemoryRunStore()))
+		WithProvider(stub), WithMemoryStore(memStore), WithRunStore(store.NewInMemoryRunStore()))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,9 +8,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/think"
 )
 
 // steerInstructions asks the lead model to manage the worker rather than
@@ -171,7 +172,7 @@ func (st *steering) tools() (*agent.FuncSource, error) {
 			if err != nil {
 				return "", err
 			}
-			got, err := st.k.expand(ctx, agent.SearchNode[string]{State: steps}, st.nextSeed())
+			got, err := st.k.expand(ctx, think.SearchNode[string]{State: steps}, st.nextSeed())
 			if err != nil {
 				return "", err
 			}

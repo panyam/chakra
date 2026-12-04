@@ -9,7 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -48,11 +49,11 @@ func (scripted) ProviderCapabilities() agent.Capabilities {
 }
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.reply(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Generate(ctx, req)
 }
 
 var (
@@ -68,7 +69,7 @@ var (
 	askModule    = regexp.MustCompile(`^Which packages make up the module (\S+)\?`)
 )
 
-func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+func (scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 	var question, lastTool string
 	stuck, rowsAsked, walk := false, false, false
 	for _, m := range req.Messages {
@@ -137,12 +138,12 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	case askModule.MatchString(question):
 		tool, args = "packages", map[string]string{"module": askModule.FindStringSubmatch(question)[1]}
 	default:
-		return agent.StubTurn{Text: "I can only answer questions about packages, imports and callers."}
+		return chakratest.StubTurn{Text: "I can only answer questions about packages, imports and callers."}
 	}
 
 	if lastTool == "" || strings.Contains(lastTool, "needs a qualified name") {
 		raw, _ := json.Marshal(args)
-		return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: tool, Args: core.NewRawJSON(raw)}}}
+		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: tool, Args: core.NewRawJSON(raw)}}}
 	}
 
 	var rows []string
@@ -158,23 +159,23 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		rows = append(rows, row)
 	}
 	if len(rows) == 0 && strings.HasSuffix(question, leafNote) {
-		return agent.StubTurn{Text: noneAnswer}
+		return chakratest.StubTurn{Text: noneAnswer}
 	}
 	if tool == "imports" && askImports.MatchString(question) && !rowsAsked {
 		var short []string
 		for _, r := range rows {
 			short = append(short, path.Base(r))
 		}
-		return agent.StubTurn{Text: "It imports " + strings.Join(short, ", ") + "."}
+		return chakratest.StubTurn{Text: "It imports " + strings.Join(short, ", ") + "."}
 	}
-	return agent.StubTurn{Text: strings.Join(rows, "\n")}
+	return chakratest.StubTurn{Text: strings.Join(rows, "\n")}
 }
 
 // answerNone answers "which packages in module import nothing from other". It
 // lists module's packages, reads each one's imports in one step, and keeps
 // the packages with no import from other. Until a note asks for rows alone,
 // it answers in prose that names the other packages too.
-func answerNone(req agent.ProviderRequest, module, other string, noTests, rowsAsked bool) agent.StubTurn {
+func answerNone(req agent.ProviderRequest, module, other string, noTests, rowsAsked bool) chakratest.StubTurn {
 	// results maps each tool call's argument to what the tool returned.
 	args := map[string]string{}
 	results := map[string]string{}
@@ -191,7 +192,7 @@ func answerNone(req agent.ProviderRequest, module, other string, noTests, rowsAs
 	listed, ok := results[module]
 	if !ok {
 		raw, _ := json.Marshal(map[string]string{"module": module})
-		return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "p1", Name: "packages", Args: core.NewRawJSON(raw)}}}
+		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "p1", Name: "packages", Args: core.NewRawJSON(raw)}}}
 	}
 	pkgs := strings.Fields(listed)
 	var calls []agent.ToolCall
@@ -202,7 +203,7 @@ func answerNone(req agent.ProviderRequest, module, other string, noTests, rowsAs
 		}
 	}
 	if len(calls) > 0 {
-		return agent.StubTurn{ToolCalls: calls}
+		return chakratest.StubTurn{ToolCalls: calls}
 	}
 	var none, some []string
 	for _, p := range pkgs {
@@ -220,9 +221,9 @@ func answerNone(req agent.ProviderRequest, module, other string, noTests, rowsAs
 		}
 	}
 	if rowsAsked {
-		return agent.StubTurn{Text: strings.Join(none, "\n")}
+		return chakratest.StubTurn{Text: strings.Join(none, "\n")}
 	}
-	return agent.StubTurn{Text: "These import nothing from " + other + ":\n- " + strings.Join(none, "\n- ") +
+	return chakratest.StubTurn{Text: "These import nothing from " + other + ":\n- " + strings.Join(none, "\n- ") +
 		"\n\nThese do:\n- " + strings.Join(some, "\n- ")}
 }
 
@@ -256,7 +257,7 @@ func walkFor(q string) (walker, bool) {
 // Once every row has been looked up, it answers with the rows the question
 // keeps. It walks rows from every module, and leaves out test-only rows
 // only when its instructions and the question say non-test.
-func (w walker) next(req agent.ProviderRequest, scope, noTests bool) agent.StubTurn {
+func (w walker) next(req agent.ProviderRequest, scope, noTests bool) chakratest.StubTurn {
 	ids := map[string]string{}
 	results := map[string]string{}
 	for _, m := range req.Messages {
@@ -298,7 +299,7 @@ func (w walker) next(req agent.ProviderRequest, scope, noTests bool) agent.StubT
 		}
 	}
 	if len(calls) > 0 {
-		return agent.StubTurn{ToolCalls: calls}
+		return chakratest.StubTurn{ToolCalls: calls}
 	}
 	first := rows(results[w.start])
 	var answer []string
@@ -311,7 +312,7 @@ func (w walker) next(req agent.ProviderRequest, scope, noTests bool) agent.StubT
 		}
 		answer = append(answer, r)
 	}
-	return agent.StubTurn{Text: strings.Join(answer, "\n")}
+	return chakratest.StubTurn{Text: strings.Join(answer, "\n")}
 }
 
 // askDependedOn is a plan's own part: what reaches a package through
@@ -320,7 +321,7 @@ var askDependedOn = regexp.MustCompile(`^Which packages depend on (\S+), directl
 
 // planReply is the stand-in's plan for question. It writes each walk the
 // way the routing note describes it, as smaller questions code can join.
-func planReply(question string) agent.StubTurn {
+func planReply(question string) chakratest.StubTurn {
 	nonTest := ""
 	if strings.Contains(question, "non-test") {
 		nonTest = ", counting only non-test files"
@@ -353,5 +354,5 @@ func planReply(question string) agent.StubTurn {
 		p = plan{Kind: "answer"}
 	}
 	raw, _ := json.Marshal(p)
-	return agent.StubTurn{Text: string(raw)}
+	return chakratest.StubTurn{Text: string(raw)}
 }

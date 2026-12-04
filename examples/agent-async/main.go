@@ -8,7 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 )
 
 func main() {
@@ -30,16 +31,16 @@ func main() {
 	}
 
 	out := &syncWriter{}
-	var provider agent.Provider
+	var prov agent.Provider
 	if *model != "" {
-		p, err := agent.NewOpenAIProvider(agent.OpenAIConfig{BaseURL: *baseURL, Model: *model, APIKey: os.Getenv(*apiKeyEnv)})
+		p, err := provider.NewOpenAI(provider.OpenAIConfig{BaseURL: *baseURL, Model: *model, APIKey: os.Getenv(*apiKeyEnv)})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		provider = p
+		prov = p
 	}
-	if err := runScenario(out, provider); err != nil {
+	if err := runScenario(out, prov); err != nil {
 		fmt.Fprintln(os.Stderr, "agent-async:", err)
 		os.Exit(1)
 	}

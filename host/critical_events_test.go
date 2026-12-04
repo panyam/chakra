@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -15,7 +16,7 @@ import (
 // page does when the user acts while the agent works, and then answers from
 // the stub.
 type midTurnProvider struct {
-	*agent.StubProvider
+	*chakratest.StubProvider
 	app     *App
 	deliver func(*App)
 	calls   int
@@ -36,10 +37,10 @@ func TestACriticalEventReachesTheNextModelCallMidTurn(t *testing.T) {
 	ts := startTestServer(t)
 	// The first call asks for a tool that doesn't exist, so the turn takes
 	// a second step.
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "no_such_tool", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: "done"},
-		agent.StubTurn{Text: "next"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "no_such_tool", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "done"},
+		chakratest.StubTurn{Text: "next"},
 	)
 	prov := &midTurnProvider{StubProvider: stub, deliver: func(app *App) {
 		deliverHinted(t, app, "card.moved", map[string]any{"priority": "critical", "template": "user moved {{card}}"}, `{"card":"C2"}`)
@@ -87,9 +88,9 @@ func TestACriticalEventReachesATriggersTurn(t *testing.T) {
 	ts := startTestServer(t)
 	cfg := testConfig(ts.URL)
 	cfg.Triggers = []TriggerConfig{{Event: "card.done", Instructions: "Check the card.", Label: "done-check"}}
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "no_such_tool", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: "checked"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "no_such_tool", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "checked"},
 	)
 	prov := &midTurnProvider{StubProvider: stub, deliver: func(app *App) {
 		before := app.streams.consumed.Load()

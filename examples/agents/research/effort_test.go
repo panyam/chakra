@@ -7,7 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 )
 
@@ -133,7 +134,7 @@ func TestTheResearchEffortLadderNeedsAProviderThatSendsEffort(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
-	stub := agent.NewStubProvider()
+	stub := chakratest.NewStubProvider()
 	r := l.Run(context.Background(), eval.Suite{Config: effortConfig(stub)})
 	if e := r.Steps[0].Err; !strings.Contains(e, "asks the sub-agents for minimal or low effort") {
 		t.Errorf("first row's error = %q", e)

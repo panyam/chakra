@@ -5,7 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -61,7 +62,7 @@ func TestToolResultStoreFromSpecDirWins(t *testing.T) {
 	if err != nil || a == nil {
 		t.Fatalf("ToolResultStoreFromSpec(dir) = (%v, %v)", a, err)
 	}
-	if _, ok := a.(*agent.FileToolResultStore); !ok {
+	if _, ok := a.(*store.FileToolResultStore); !ok {
 		t.Fatalf("dir gave %T, want a file store", a)
 	}
 	b, err := ToolResultStoreFromSpec("", dir)

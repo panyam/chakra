@@ -37,7 +37,7 @@ type Config struct {
 	// startup chain for it alone. Required.
 	Roots []string
 
-	// Profile is the loading rules; see Presets.
+	// Profile is the loading rules; see Preset.
 	Profile Profile
 
 	// Home replaces the home directory for "~" in GlobalDir and imports.

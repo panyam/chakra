@@ -25,7 +25,8 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/server"
@@ -61,18 +62,18 @@ func serve(addr string) error {
 
 // primaryScript is the primary model's scripted side: turn 1 runs an
 // over-broad delete; turn 2 (having been handed the critic's note) is careful.
-func primaryScript() *agent.StubProvider {
+func primaryScript() *chakratest.StubProvider {
 	tc := func(id, args string) agent.ToolCall {
 		return agent.ToolCall{ID: id, Name: "run_shell", Args: core.NewRawJSON([]byte(args))}
 	}
-	return agent.NewStubProvider(
+	return chakratest.NewStubProvider(
 		// Turn 1: "delete all the logs older than a day" — too broad.
-		agent.StubTurn{ToolCalls: []agent.ToolCall{tc("c1", `{"cmd":"rm -rf /var/log/*"}`)}},
-		agent.StubTurn{Text: "Done — removed the logs."},
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{tc("c1", `{"cmd":"rm -rf /var/log/*"}`)}},
+		chakratest.StubTurn{Text: "Done — removed the logs."},
 		// Turn 2: "now clear the tmp directory too" — with the note in context,
 		// the careful command.
-		agent.StubTurn{ToolCalls: []agent.ToolCall{tc("c2", `{"cmd":"find /tmp -mtime +1 -delete"}`)}},
-		agent.StubTurn{Text: "Cleared only the old tmp files, per the reviewer's note."},
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{tc("c2", `{"cmd":"find /tmp -mtime +1 -delete"}`)}},
+		chakratest.StubTurn{Text: "Cleared only the old tmp files, per the reviewer's note."},
 	)
 }
 
@@ -80,17 +81,17 @@ func primaryScript() *agent.StubProvider {
 // calls. The first returns the Runner's terminal text, and the second is the
 // ResponseSchema finalizing call. Only one review actually runs, because the
 // immune window suppresses the next one before it reaches the model.
-func criticScript() *agent.StubProvider {
-	return agent.NewStubProvider(
-		agent.StubTurn{Text: "Looking at the delete."},
-		agent.StubTurn{Text: `{"severity":"concern","note":"rm -rf /var/log/* wipes ALL logs, far broader than 'older than a day'"}`},
+func criticScript() *chakratest.StubProvider {
+	return chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "Looking at the delete."},
+		chakratest.StubTurn{Text: `{"severity":"concern","note":"rm -rf /var/log/* wipes ALL logs, far broader than 'older than a day'"}`},
 	)
 }
 
 // runResult exposes what the test needs to inspect after a run.
 type runResult struct {
-	primary   *agent.StubProvider // to inspect exactly what the primary model saw
-	delivered []advisory          // the notes the critic actually delivered
+	primary   *chakratest.StubProvider // to inspect exactly what the primary model saw
+	delivered []advisory               // the notes the critic actually delivered
 }
 
 // runScenario wires the host App to the demo server, watches it with a critic,
@@ -103,7 +104,7 @@ func runScenario(out *syncWriter, primary, criticProvider agent.Provider) (*runR
 	if primary == nil {
 		primary = primaryScript()
 	}
-	primaryStub, _ := primary.(*agent.StubProvider)
+	primaryStub, _ := primary.(*chakratest.StubProvider)
 
 	// Load the SAME config.json the live chat/web surfaces use (instructions,
 	// the ops server), then point its server at the in-process httptest

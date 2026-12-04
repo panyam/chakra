@@ -7,9 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/think"
 )
 
 // cascadeDraws is the worker's vote size, and cascadeAgree how many of its
@@ -80,7 +81,7 @@ func CascadeLadder(ctx context.Context) (eval.Ladder, func(), error) {
 
 func num(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
-// cascadeStep runs each problem through agent.Cascade, with the worker
+// cascadeStep runs each problem through think.Cascade, with the worker
 // first and the run's own model as the lead. gate checks the worker's one
 // answer. vote gates on a vote of cascadeDraws instead. With neither, the
 // worker answers alone, and the lead never runs.
@@ -99,7 +100,7 @@ func cascadeStep(w common.Model, gate gate, vote bool) eval.Driver {
 			return nil, err
 		}
 		seeded := agent.CapabilitiesOf(w.Provider).Seed
-		first := agent.CascadeTier{Name: w.Name, Run: func(ctx context.Context, req agent.TurnRequest) (*agent.TurnResult, error) {
+		first := think.CascadeTier{Name: w.Name, Run: func(ctx context.Context, req agent.TurnRequest) (*agent.TurnResult, error) {
 			if seeded {
 				seed := eval.RunOf(ctx)
 				req.Generation.Seed = &seed
@@ -112,15 +113,15 @@ func cascadeStep(w common.Model, gate gate, vote bool) eval.Driver {
 		case gate != nil:
 			first.Accept = gate(cfg)
 		}
-		tiers := []agent.CascadeTier{first}
+		tiers := []think.CascadeTier{first}
 		if vote || gate != nil {
 			lead, err := agent.NewRunner(cfg)
 			if err != nil {
 				return nil, err
 			}
-			tiers = append(tiers, agent.CascadeTier{Name: "", Run: lead.RunTurn})
+			tiers = append(tiers, think.CascadeTier{Name: "", Run: lead.RunTurn})
 		}
-		c := agent.Cascade{Tiers: tiers}
+		c := think.Cascade{Tiers: tiers}
 		res, err := c.Run(ctx, agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: s.Turns[0]}}})
 		result := eval.Result{Case: eval.Case{Name: s.Name + "#1", Input: s.Turns[0]}, Err: err}
 		if res == nil || res.Result == nil {
@@ -138,14 +139,14 @@ func cascadeStep(w common.Model, gate gate, vote bool) eval.Driver {
 
 // A gate builds a tier's Accept. It gets the lead's config, which a gate
 // that asks the lead needs.
-type gate func(lead agent.RunnerConfig) func(context.Context, agent.TurnRequest, *agent.TurnResult) (agent.CascadeVerdict, error)
+type gate func(lead agent.RunnerConfig) func(context.Context, agent.TurnRequest, *agent.TurnResult) (think.CascadeVerdict, error)
 
 // on builds a gate from a check that reads the worker's answer alone.
 func on(check func(*agent.TurnResult) (bool, float64)) gate {
-	return func(agent.RunnerConfig) func(context.Context, agent.TurnRequest, *agent.TurnResult) (agent.CascadeVerdict, error) {
-		return func(_ context.Context, _ agent.TurnRequest, res *agent.TurnResult) (agent.CascadeVerdict, error) {
+	return func(agent.RunnerConfig) func(context.Context, agent.TurnRequest, *agent.TurnResult) (think.CascadeVerdict, error) {
+		return func(_ context.Context, _ agent.TurnRequest, res *agent.TurnResult) (think.CascadeVerdict, error) {
 			ok, score := check(res)
-			return agent.CascadeVerdict{OK: ok, Score: score}, nil
+			return think.CascadeVerdict{OK: ok, Score: score}, nil
 		}
 	}
 }
@@ -191,20 +192,20 @@ func replyUnder(limit int) gate {
 // the answer on "Verdict: yes". Any other reply escalates. The judge's
 // tokens go under "", the run's own model, so they are priced as the
 // lead's. The score is 1 for yes.
-func judged(lead agent.RunnerConfig) func(context.Context, agent.TurnRequest, *agent.TurnResult) (agent.CascadeVerdict, error) {
+func judged(lead agent.RunnerConfig) func(context.Context, agent.TurnRequest, *agent.TurnResult) (think.CascadeVerdict, error) {
 	lead.Instructions = checkInstructions
 	lead.Tools = nil
-	return func(ctx context.Context, req agent.TurnRequest, res *agent.TurnResult) (agent.CascadeVerdict, error) {
+	return func(ctx context.Context, req agent.TurnRequest, res *agent.TurnResult) (think.CascadeVerdict, error) {
 		judge, err := agent.NewRunner(lead)
 		if err != nil {
-			return agent.CascadeVerdict{}, err
+			return think.CascadeVerdict{}, err
 		}
 		ask := "Problem:\n" + req.History[len(req.History)-1].Text + "\n\nSolution:\n" + res.Text
 		out, err := judge.RunTurn(ctx, agent.TurnRequest{History: []agent.Message{{Role: agent.RoleUser, Text: ask}}})
 		if err != nil {
-			return agent.CascadeVerdict{}, err
+			return think.CascadeVerdict{}, err
 		}
-		v := agent.CascadeVerdict{Usage: out.Usage, By: ""}
+		v := think.CascadeVerdict{Usage: out.Usage, By: ""}
 		if m := verdictLine.FindAllStringSubmatch(out.Text, -1); len(m) > 0 && strings.EqualFold(m[len(m)-1][1], "yes") {
 			v.OK, v.Score = true, 1
 		}
@@ -215,16 +216,16 @@ func judged(lead agent.RunnerConfig) func(context.Context, agent.TurnRequest, *a
 // verdictLine finds a judge's "Verdict: yes" or "Verdict: no".
 var verdictLine = regexp.MustCompile(`(?i)verdict\W*[:=]\s*\**\s*(yes|no)\b`)
 
-// voteTier runs the worker cascadeDraws times through agent.Consensus and
+// voteTier runs the worker cascadeDraws times through think.Consensus and
 // answers with the winner. Its Accept keeps the winner when at least
 // cascadeAgree draws gave it. The score is how many did. The result's
 // usage is every draw's.
-func voteTier(name string, worker *agent.Runner) agent.CascadeTier {
+func voteTier(name string, worker *agent.Runner) think.CascadeTier {
 	agree := 0
-	return agent.CascadeTier{
+	return think.CascadeTier{
 		Name: name,
 		Run: func(ctx context.Context, req agent.TurnRequest) (*agent.TurnResult, error) {
-			c := agent.Consensus{
+			c := think.Consensus{
 				Runner:   worker,
 				Draws:    cascadeDraws,
 				SeedBase: eval.RunOf(ctx) * cascadeDraws,
@@ -256,8 +257,8 @@ func voteTier(name string, worker *agent.Runner) agent.CascadeTier {
 			t.Usage = spent
 			return &t, nil
 		},
-		Accept: func(context.Context, agent.TurnRequest, *agent.TurnResult) (agent.CascadeVerdict, error) {
-			return agent.CascadeVerdict{OK: agree >= cascadeAgree, Score: float64(agree)}, nil
+		Accept: func(context.Context, agent.TurnRequest, *agent.TurnResult) (think.CascadeVerdict, error) {
+			return think.CascadeVerdict{OK: agree >= cascadeAgree, Score: float64(agree)}, nil
 		},
 	}
 }

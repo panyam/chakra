@@ -139,7 +139,7 @@ type WorkspaceConfig struct {
 	SkillDirs []string
 
 	// SkillsPreset names the starting list when SkillDirs is nil: "chakra"
-	// (the default), "codex" or "claude". See SkillPresets.
+	// (the default), "codex" or "claude".
 	SkillsPreset string
 }
 

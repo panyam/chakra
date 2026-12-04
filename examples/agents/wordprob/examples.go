@@ -12,8 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/provider"
 )
 
 // poolJSONL is the first 1,000 problems of GSM8K's train split, each with
@@ -59,7 +62,7 @@ const exampleSource = "A solved problem like this one"
 
 // EmbedderEnv names the environment variable that picks the embedder the
 // worked-examples step finds its examples with. Unset or "words" embeds
-// with agent.StubEmbedder, a bag of words, with no model and no network.
+// with chakratest.StubEmbedder, a bag of words, with no model and no network.
 // An http URL embeds through that OpenAI-compatible endpoint, such as a
 // llama-server running Qwen3-Embedding with --embedding (see the README).
 const EmbedderEnv = "WORDPROB_EMBEDDER"
@@ -79,9 +82,9 @@ type examples struct {
 func embedderFromEnv() (agent.Embedder, func(string) string, error) {
 	switch v := os.Getenv(EmbedderEnv); {
 	case v == "" || v == "words":
-		return agent.StubEmbedder{Dim: 512}, func(q string) string { return q }, nil
+		return chakratest.StubEmbedder{Dim: 512}, func(q string) string { return q }, nil
 	case strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://"):
-		e, err := agent.NewOpenAIEmbedder(agent.OpenAIEmbedderConfig{BaseURL: v, Model: "qwen3-embedding"})
+		e, err := provider.NewOpenAIEmbedder(provider.OpenAIEmbedderConfig{BaseURL: v, Model: "qwen3-embedding"})
 		return e, func(q string) string { return queryInstruct + q }, err
 	default:
 		return nil, nil, fmt.Errorf("wordprob: %s=%q: want words or an http URL", EmbedderEnv, v)
@@ -139,15 +142,15 @@ func (x *examples) nearest(ctx context.Context, question string, k int) ([]solve
 // retriever offers the nearest solved problems as snippets, each with its
 // worked solution and answer line, so the model sees what a finished
 // solution looks like.
-func (x *examples) retriever() agent.Retriever {
-	return agent.NewRetriever("worked examples", func(ctx context.Context, q agent.RetrievalQuery) ([]agent.Snippet, error) {
+func (x *examples) retriever() memory.Retriever {
+	return memory.NewRetriever("worked examples", func(ctx context.Context, q memory.RetrievalQuery) ([]memory.Snippet, error) {
 		near, scores, err := x.nearest(ctx, q.Task, examplesShown)
 		if err != nil {
 			return nil, err
 		}
-		var out []agent.Snippet
+		var out []memory.Snippet
 		for i, s := range near {
-			out = append(out, agent.Snippet{
+			out = append(out, memory.Snippet{
 				Source: fmt.Sprintf("%s (GSM8K train #%d)", exampleSource, s.ID),
 				Text:   "Problem: " + s.Question + "\nSolution:\n" + s.Solution + "\nAnswer: " + s.Answer,
 				Score:  scores[i],
@@ -162,8 +165,8 @@ func (x *examples) retriever() agent.Retriever {
 // that isn't first.
 func (x *examples) withExamples(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 	cfg.Instructions += "\n" + exampleRules
-	cfg.StepStages = append(slices.Clone(cfg.StepStages), agent.NewRetrievalStage(agent.RetrievalConfig{
-		Retrievers: []agent.Retriever{x.retriever()},
+	cfg.StepStages = append(slices.Clone(cfg.StepStages), memory.NewRetrievalStage(memory.RetrievalConfig{
+		Retrievers: []memory.Retriever{x.retriever()},
 		AsUser:     true,
 	}))
 	return cfg, nil

@@ -8,8 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+
 	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/store"
 )
 
 const samplePath = "testdata/longmemeval_sample.json"
@@ -64,7 +68,7 @@ func TestDatasetAdapterLoadsEveryInstance(t *testing.T) {
 func TestDatasetMemoryModeSeedsTheStoreNotTheContext(t *testing.T) {
 	var stores []agent.MemoryStore
 	newStore := func() (agent.MemoryStore, error) {
-		s := agent.NewInMemoryMemoryStore()
+		s := store.NewInMemoryMemoryStore()
 		stores = append(stores, s)
 		return s, nil
 	}
@@ -117,7 +121,7 @@ func setupFor(t *testing.T, c eval.SuiteCase) eval.Setup {
 // setup handed the agent.
 func recalled(t *testing.T, st eval.Setup, query string) bool {
 	t.Helper()
-	res, err := st.Tools.Call(context.Background(), agent.RecallToolName, map[string]any{"query": query})
+	res, err := st.Tools.Call(context.Background(), memory.RecallToolName, map[string]any{"query": query})
 	if err != nil || res.IsError {
 		t.Fatalf("recall: %v %+v", err, res)
 	}
@@ -335,12 +339,12 @@ func TestDatasetRunsThroughSuite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turns := make([]agent.StubTurn, 0, 16)
+	turns := make([]chakratest.StubTurn, 0, 16)
 	for range cap(turns) {
-		turns = append(turns, agent.StubTurn{Text: "stub answer"})
+		turns = append(turns, chakratest.StubTurn{Text: "stub answer"})
 	}
 	report := eval.Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(turns...)},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(turns...)},
 		Cases:  cases,
 	}.Run(context.Background())
 

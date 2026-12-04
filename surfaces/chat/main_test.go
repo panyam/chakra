@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 )
 
@@ -28,7 +29,7 @@ func TestStartupBannerNamesActiveConnection(t *testing.T) {
 			},
 		},
 	}
-	build := func(host.ConnectionConfig) (agent.Provider, error) { return agent.NewStubProvider(), nil }
+	build := func(host.ConnectionConfig) (agent.Provider, error) { return chakratest.NewStubProvider(), nil }
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProviderBuilder(build))
 	if err != nil {
 		t.Fatalf("connections-only config should start: %v", err)
@@ -65,7 +66,7 @@ func TestStartupBannerQuickStartKeepsModelName(t *testing.T) {
 		Servers: []host.ServerConfig{{ID: "test", URL: "http://unused/mcp"}},
 	}
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""),
-		host.WithProvider(agent.NewStubProvider()))
+		host.WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatalf("quick-start config should start: %v", err)
 	}

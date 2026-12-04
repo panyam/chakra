@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+	"github.com/panyam/chakra/store"
 )
 
 func TestCommandRegistry_RegisterLookupMatch(t *testing.T) {
@@ -43,7 +44,7 @@ func newCmdApp(t *testing.T) (*App, *strings.Builder) {
 	cfg.Connections = twoConn()
 	var out strings.Builder
 	app, err := NewApp(cfg, &out, strings.NewReader(""),
-		WithProviderBuilder(stubBuilder(t)), WithRunStore(agent.NewInMemoryRunStore()))
+		WithProviderBuilder(stubBuilder(t)), WithRunStore(store.NewInMemoryRunStore()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +282,7 @@ func TestApp_LoginServer(t *testing.T) {
 func TestApp_SessionsNoStoreErrors(t *testing.T) {
 	ts := startTestServer(t)
 	var out strings.Builder
-	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}

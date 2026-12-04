@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/examples/agents/common"
 )
 
@@ -69,7 +70,7 @@ func TestNearestFindsTheProblemThatSharesTheMostWords(t *testing.T) {
 		{Question: "Janet's ducks lay 16 eggs a day and she sells the eggs at the market."},
 		{Question: "Tom buys 4 apples at 2 dollars each."},
 	}
-	x, err := newExamples(context.Background(), agent.StubEmbedder{Dim: 512}, func(q string) string { return q }, ps)
+	x, err := newExamples(context.Background(), chakratest.StubEmbedder{Dim: 512}, func(q string) string { return q }, ps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,11 +88,11 @@ func TestNearestFindsTheProblemThatSharesTheMostWords(t *testing.T) {
 // write.
 func TestTheExamplesGoInFrontOfTheProblemWithTheirWorking(t *testing.T) {
 	ps := []solved{{Question: "Janet's ducks lay 16 eggs.", Solution: "16 - 3 = 13", Answer: "13"}}
-	x, err := newExamples(context.Background(), agent.StubEmbedder{}, func(q string) string { return q }, ps)
+	x, err := newExamples(context.Background(), chakratest.StubEmbedder{}, func(q string) string { return q }, ps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "Answer: 1"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "Answer: 1"})
 	cfg, err := x.withExamples(agent.RunnerConfig{Provider: stub, Instructions: cotInstructions})
 	if err != nil {
 		t.Fatal(err)

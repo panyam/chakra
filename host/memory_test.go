@@ -6,7 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -21,24 +25,24 @@ func memoryConfig(url string, injectSummary bool) *Config {
 // proving the scratchpad survives across turns through the tools seam.
 func TestAppWorkingMemoryAcrossTurns(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
+	stub := chakratest.NewStubProvider(
 		// turn 1: the model saves a note
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
-		agent.StubTurn{Text: "saved"},
+		chakratest.StubTurn{Text: "saved"},
 		// turn 2 (a later RunTurn): the model recalls it
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c2", Name: agent.RecallToolName,
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
+			ID: "c2", Name: memory.RecallToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"query":"lang"}`)),
 		}}},
-		agent.StubTurn{Text: "it is Go"},
+		chakratest.StubTurn{Text: "it is Go"},
 	)
-	store := agent.NewInMemoryMemoryStore()
+	st := store.NewInMemoryMemoryStore()
 	var out strings.Builder
 	app, err := NewApp(memoryConfig(ts.URL, false), &out, strings.NewReader(""),
-		WithProvider(stub), WithMemoryStore(store))
+		WithProvider(stub), WithMemoryStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +64,7 @@ func TestAppWorkingMemoryAcrossTurns(t *testing.T) {
 	}
 
 	// and the store actually holds it
-	got, _ := store.ListMemories(context.Background(), agent.ListMemoriesRequest{})
+	got, _ := st.ListMemories(context.Background(), agent.ListMemoriesRequest{})
 	if len(got.Items) != 1 || got.Items[0].Item.Key != "lang" || got.Items[0].Item.Value != "Go" {
 		t.Fatalf("store = %+v, want lang=Go", got.Items)
 	}
@@ -68,14 +72,14 @@ func TestAppWorkingMemoryAcrossTurns(t *testing.T) {
 
 func TestAppMemorySummaryInjection(t *testing.T) {
 	ts := startTestServer(t)
-	script := func() *agent.StubProvider {
-		return agent.NewStubProvider(
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{
-				ID: "c1", Name: agent.RememberToolName,
+	script := func() *chakratest.StubProvider {
+		return chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
+				ID: "c1", Name: memory.RememberToolName,
 				Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 			}}},
-			agent.StubTurn{Text: "saved"},
-			agent.StubTurn{Text: "second turn reply"},
+			chakratest.StubTurn{Text: "saved"},
+			chakratest.StubTurn{Text: "second turn reply"},
 		)
 	}
 
@@ -125,18 +129,18 @@ func toolMsgByID(t *testing.T, msgs []agent.Message, id string) agent.Message {
 // notes stored and a cap of 1, the injected summary carries only the newest.
 func TestAppMemorySummaryBudget(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"old","value":"first"}`)),
 		}}},
-		agent.StubTurn{Text: "saved"},
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c2", Name: agent.RememberToolName,
+		chakratest.StubTurn{Text: "saved"},
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
+			ID: "c2", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"new","value":"second"}`)),
 		}}},
-		agent.StubTurn{Text: "saved"},
-		agent.StubTurn{Text: "reply3"},
+		chakratest.StubTurn{Text: "saved"},
+		chakratest.StubTurn{Text: "reply3"},
 	)
 	cfg := memoryConfig(ts.URL, true)
 	cfg.Memory.SummaryMaxItems = 1
@@ -169,19 +173,19 @@ func TestAppMemorySummaryBudget(t *testing.T) {
 // The injected block is transient and never written into a.history.
 func TestAppInjectsRelevantRecall(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "you use Go"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "you use Go"})
 
-	store, err := agent.NewInMemorySemanticStore(agent.StubEmbedder{})
+	st, err := store.NewInMemorySemanticStore(chakratest.StubEmbedder{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = store.PutMemory(context.Background(), agent.PutMemoryRequest{
+	_, _ = st.PutMemory(context.Background(), agent.PutMemoryRequest{
 		Item: agent.MemoryItem{Key: "lang", Value: "my favorite programming language is Go"}})
 
 	cfg := testConfig(ts.URL)
 	cfg.Memory = &MemoryConfig{InjectRecall: true}
 	var out strings.Builder
-	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(stub), WithMemoryStore(store))
+	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(stub), WithMemoryStore(st))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,16 +226,16 @@ func countSystemContaining(msgs []agent.Message, sub string) int {
 // turn's model request has exactly one, not a growing stack.
 func TestMemorySummaryIsTransient(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
+	stub := chakratest.NewStubProvider(
 		// turn 1: remember, then reply
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
-			ID: "c1", Name: agent.RememberToolName,
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
+			ID: "c1", Name: memory.RememberToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"key":"lang","value":"Go"}`)),
 		}}},
-		agent.StubTurn{Text: "saved"},
+		chakratest.StubTurn{Text: "saved"},
 		// turns 2 and 3: plain replies; each should see exactly one summary
-		agent.StubTurn{Text: "reply2"},
-		agent.StubTurn{Text: "reply3"},
+		chakratest.StubTurn{Text: "reply2"},
+		chakratest.StubTurn{Text: "reply3"},
 	)
 	var out strings.Builder
 	app, err := NewApp(memoryConfig(ts.URL, true), &out, strings.NewReader(""), WithProvider(stub))

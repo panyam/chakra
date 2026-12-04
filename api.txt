@@ -1,10 +1,6 @@
 pkg github.com/panyam/chakra, const AwaitAgentToolName
 pkg github.com/panyam/chakra, const CancelAgentToolName
 pkg github.com/panyam/chakra, const DefaultListRunsLimit
-pkg github.com/panyam/chakra, const DefaultLlamaCppBaseURL
-pkg github.com/panyam/chakra, const DefaultLocalMaxTokens
-pkg github.com/panyam/chakra, const DefaultOllamaBaseURL
-pkg github.com/panyam/chakra, const DefaultStubEmbedderDim
 pkg github.com/panyam/chakra, const DeltaFinish DeltaKind
 pkg github.com/panyam/chakra, const DeltaLogprobs DeltaKind
 pkg github.com/panyam/chakra, const DeltaReasoning DeltaKind
@@ -44,12 +40,6 @@ pkg github.com/panyam/chakra, const EventToolUnavailable EventKind
 pkg github.com/panyam/chakra, const EventTurnBegin EventKind
 pkg github.com/panyam/chakra, const EventTurnContinued EventKind
 pkg github.com/panyam/chakra, const EventTurnEnd EventKind
-pkg github.com/panyam/chakra, const ForgetToolName
-pkg github.com/panyam/chakra, const FullHistoryNoCursor
-pkg github.com/panyam/chakra, const FullHistoryStaleCursor
-pkg github.com/panyam/chakra, const GuidedDialectLlamaCpp GuidedDialect
-pkg github.com/panyam/chakra, const GuidedDialectOllama GuidedDialect
-pkg github.com/panyam/chakra, const GuidedDialectVLLM GuidedDialect
 pkg github.com/panyam/chakra, const GuidedGrammar
 pkg github.com/panyam/chakra, const GuidedJSONSchema
 pkg github.com/panyam/chakra, const GuidedRegex
@@ -63,7 +53,6 @@ pkg github.com/panyam/chakra, const PenaltyDRY
 pkg github.com/panyam/chakra, const PenaltyFrequency
 pkg github.com/panyam/chakra, const PenaltyPresence
 pkg github.com/panyam/chakra, const PenaltyRepeat
-pkg github.com/panyam/chakra, const PlaceholderThoughtSignature
 pkg github.com/panyam/chakra, const PlanCompleted
 pkg github.com/panyam/chakra, const PlanInProgress
 pkg github.com/panyam/chakra, const PlanPending
@@ -73,8 +62,6 @@ pkg github.com/panyam/chakra, const ProvenanceOperator Provenance
 pkg github.com/panyam/chakra, const ProvenanceServer Provenance
 pkg github.com/panyam/chakra, const ProvenanceWorld Provenance
 pkg github.com/panyam/chakra, const ReadToolResultName
-pkg github.com/panyam/chakra, const RecallToolName
-pkg github.com/panyam/chakra, const RememberToolName
 pkg github.com/panyam/chakra, const RoleAssistant Role
 pkg github.com/panyam/chakra, const RoleSystem Role
 pkg github.com/panyam/chakra, const RoleTool Role
@@ -85,9 +72,6 @@ pkg github.com/panyam/chakra, const RuleDeny ToolRule
 pkg github.com/panyam/chakra, const ScopeRequest StepScope
 pkg github.com/panyam/chakra, const ScopeSession StepScope
 pkg github.com/panyam/chakra, const ScopeTurn StepScope
-pkg github.com/panyam/chakra, const SearchBeam SearchPolicy
-pkg github.com/panyam/chakra, const SearchBestFirst SearchPolicy
-pkg github.com/panyam/chakra, const SearchMCTS SearchPolicy
 pkg github.com/panyam/chakra, const SignalCustom SignalKind
 pkg github.com/panyam/chakra, const SignalEscalate SignalKind
 pkg github.com/panyam/chakra, const SignalParentToolName
@@ -121,51 +105,36 @@ pkg github.com/panyam/chakra, func LogprobsAfter([]TokenLogprob, string) ([]Toke
 pkg github.com/panyam/chakra, func MergeWith[T any](func(T, T) T) func(IncomingEvent, IncomingEvent) IncomingEvent
 pkg github.com/panyam/chakra, func NewAgentPool(func(SubAgentEvent)) *AgentPool
 pkg github.com/panyam/chakra, func NewAgentSource(AgentSourceConfig) (*AgentSource, error)
-pkg github.com/panyam/chakra, func NewAnthropicProvider(AnthropicConfig) (*AnthropicProvider, error)
 pkg github.com/panyam/chakra, func NewAsyncAgentSource(AsyncAgentSourceConfig) (*AsyncAgentSource, error)
 pkg github.com/panyam/chakra, func NewClientSource(*client.Client, ...ClientSourceOption) *ClientSource
 pkg github.com/panyam/chakra, func NewCritiqueGate(CritiqueConfig) (ToolMiddleware, error)
 pkg github.com/panyam/chakra, func NewElicitationCoordinator(ElicitationUI) *ElicitationCoordinator
 pkg github.com/panyam/chakra, func NewEventInjectionPolicy(EventInjectionConfig) *EventInjectionPolicy
-pkg github.com/panyam/chakra, func NewFailoverProvider(FailoverConfig) (*FailoverProvider, error)
 pkg github.com/panyam/chakra, func NewFanOutSource(FanOutConfig) (*FanOutSource, error)
-pkg github.com/panyam/chakra, func NewFileToolResultStore(string) (*FileToolResultStore, error)
 pkg github.com/panyam/chakra, func NewFilterSource(ToolSource, func(core.ToolDef) bool) *FilterSource
 pkg github.com/panyam/chakra, func NewFuncSource() *FuncSource
-pkg github.com/panyam/chakra, func NewInMemoryMemoryStore(...MemoryStoreOption) *InMemoryMemoryStore
-pkg github.com/panyam/chakra, func NewInMemoryRunStore() *InMemoryRunStore
-pkg github.com/panyam/chakra, func NewInMemorySemanticStore(Embedder, ...InMemorySemanticStoreOption) (*InMemorySemanticStore, error)
-pkg github.com/panyam/chakra, func NewInMemoryToolResultStore(...ToolResultStoreOption) *InMemoryToolResultStore
-pkg github.com/panyam/chakra, func NewLlamaCppProvider(LlamaCppConfig) (*OpenAIProvider, error)
-pkg github.com/panyam/chakra, func NewMemorySource(MemoryStore, ...MemorySourceOption) (*MemorySource, error)
 pkg github.com/panyam/chakra, func NewMultiSource(...MultiOption) *MultiSource
 pkg github.com/panyam/chakra, func NewOffloadingSource(ToolSource, ToolResultStore, OffloadConfig) *OffloadingSource
-pkg github.com/panyam/chakra, func NewOllamaProvider(OllamaConfig) (*OpenAIProvider, error)
-pkg github.com/panyam/chakra, func NewOpenAIEmbedder(OpenAIEmbedderConfig) (*OpenAIEmbedder, error)
-pkg github.com/panyam/chakra, func NewOpenAIProvider(OpenAIConfig) (*OpenAIProvider, error)
 pkg github.com/panyam/chakra, func NewPlanTool() *PlanTool
 pkg github.com/panyam/chakra, func NewRepeatCache(RepeatCacheConfig) ToolMiddleware
-pkg github.com/panyam/chakra, func NewResponsesProvider(ResponsesConfig) (*ResponsesProvider, error)
-pkg github.com/panyam/chakra, func NewRetrievalStage(RetrievalConfig) StepStage
-pkg github.com/panyam/chakra, func NewRetriever(string, func(context.Context, RetrievalQuery) ([]Snippet, error)) Retriever
 pkg github.com/panyam/chakra, func NewRunner(RunnerConfig) (*Runner, error)
 pkg github.com/panyam/chakra, func NewServerAgentSource(ServerAgentConfig) (*AgentSource, error)
 pkg github.com/panyam/chakra, func NewSignalSource() *FuncSource
 pkg github.com/panyam/chakra, func NewSlots(...SlotSpec) (*Slots, error)
 pkg github.com/panyam/chakra, func NewSlotsWith(SlotsConfig) (*Slots, error)
 pkg github.com/panyam/chakra, func NewSpawnSource(*AgentPool) *FuncSource
-pkg github.com/panyam/chakra, func NewStubProvider(...StubTurn) *StubProvider
 pkg github.com/panyam/chakra, func NewStuckDetector(StuckConfig) StepStage
 pkg github.com/panyam/chakra, func NewSummarizingCompactor(SummarizingConfig) (*SummarizingCompactor, error)
 pkg github.com/panyam/chakra, func NewTeam(TeamConfig) (*Team, error)
-pkg github.com/panyam/chakra, func NewThinkingProvider(Provider, string, string) Provider
 pkg github.com/panyam/chakra, func NewTieredApproval(...TieredOption) *TieredApproval
-pkg github.com/panyam/chakra, func NewToolNames([]core.ToolDef) ToolNames
 pkg github.com/panyam/chakra, func NewTriggerPolicy(TriggerPolicyConfig) *TriggerPolicy
 pkg github.com/panyam/chakra, func RaiseSignal(context.Context, Signal) bool
 pkg github.com/panyam/chakra, func ReadOnly() FuncOption
+pkg github.com/panyam/chakra, func RefuseEffort(string, []string, string) error
+pkg github.com/panyam/chakra, func RefusePenalties(*SamplingPenalties, []string, string) error
 pkg github.com/panyam/chakra, func ScopeFrom(context.Context) RunScope
 pkg github.com/panyam/chakra, func ShallowMergeJSON(IncomingEvent, IncomingEvent) IncomingEvent
+pkg github.com/panyam/chakra, func ShareTreeBudget(context.Context, TreeBudget) context.Context
 pkg github.com/panyam/chakra, func Spotlight(SpotlightConfig) ToolMiddleware
 pkg github.com/panyam/chakra, func StatsOf([]TokenLogprob) LogprobStats
 pkg github.com/panyam/chakra, func StepBudgetStage(int) StepStage
@@ -175,6 +144,7 @@ pkg github.com/panyam/chakra, func StuckGeneration(GenerationParams) StuckPolicy
 pkg github.com/panyam/chakra, func StuckNote() StuckPolicy
 pkg github.com/panyam/chakra, func StuckRoute(Provider, string) StuckPolicy
 pkg github.com/panyam/chakra, func StuckStop() StuckPolicy
+pkg github.com/panyam/chakra, func ToolCallArgsFromJSON(json.RawMessage) core.RawJSON
 pkg github.com/panyam/chakra, func ToolChoiceFunc(string) ToolChoice
 pkg github.com/panyam/chakra, func TypedFilter[T any](func(T) bool) func(IncomingEvent) bool
 pkg github.com/panyam/chakra, func TypedTransform[T any](func(T) (T, bool)) func(IncomingEvent) (IncomingEvent, bool)
@@ -186,15 +156,9 @@ pkg github.com/panyam/chakra, func WithCollisionNotify(func(string, []string)) M
 pkg github.com/panyam/chakra, func WithDefaultMode(ApprovalMode) TieredOption
 pkg github.com/panyam/chakra, func WithGrants(GrantFunc) TieredOption
 pkg github.com/panyam/chakra, func WithInputHandler(client.InputHandler) ClientSourceOption
-pkg github.com/panyam/chakra, func WithMaxMemories(int) MemoryStoreOption
-pkg github.com/panyam/chakra, func WithMaxToolResults(int) ToolResultStoreOption
-pkg github.com/panyam/chakra, func WithMemoryNamespaceFunc(func() string) MemorySourceOption
-pkg github.com/panyam/chakra, func WithRecallLimit(int) MemorySourceOption
 pkg github.com/panyam/chakra, func WithRememberApprovals(bool) TieredOption
 pkg github.com/panyam/chakra, func WithRememberKey(RememberKeyFunc) TieredOption
 pkg github.com/panyam/chakra, func WithResolver(Resolver) MultiOption
-pkg github.com/panyam/chakra, func WithSemanticMaxMemories(int) InMemorySemanticStoreOption
-pkg github.com/panyam/chakra, func WithSemanticTracerProvider(core.TracerProvider) InMemorySemanticStoreOption
 pkg github.com/panyam/chakra, func WithTaskCompletionHook(func(*client.BackgroundTask)) ClientSourceOption
 pkg github.com/panyam/chakra, func WithTaskDetachHook(func(*client.BackgroundTask)) ClientSourceOption
 pkg github.com/panyam/chakra, func WithTaskGrace(time.Duration) ClientSourceOption
@@ -205,15 +169,10 @@ pkg github.com/panyam/chakra, method (*AgentPool) Register(string, string, *Runn
 pkg github.com/panyam/chakra, method (*AgentPool) Registered() []RegisteredAgent
 pkg github.com/panyam/chakra, method (*AgentSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*AgentSource) Tools(context.Context) ([]core.ToolDef, error)
-pkg github.com/panyam/chakra, method (*AnthropicProvider) Generate(context.Context, ProviderRequest) (*ProviderResponse, error)
-pkg github.com/panyam/chakra, method (*AnthropicProvider) ProviderCapabilities() Capabilities
-pkg github.com/panyam/chakra, method (*AnthropicProvider) Stream(context.Context, ProviderRequest) (Stream, error)
 pkg github.com/panyam/chakra, method (*AsyncAgentSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*AsyncAgentSource) Tools(context.Context) ([]core.ToolDef, error)
-pkg github.com/panyam/chakra, method (*Cascade) Run(context.Context, TurnRequest) (*CascadeResult, error)
 pkg github.com/panyam/chakra, method (*ClientSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*ClientSource) Tools(context.Context) ([]core.ToolDef, error)
-pkg github.com/panyam/chakra, method (*Consensus) Run(context.Context, TurnRequest) (*ConsensusResult, error)
 pkg github.com/panyam/chakra, method (*DeltaAccumulator) Add(Delta)
 pkg github.com/panyam/chakra, method (*DeltaAccumulator) Result() *ProviderResponse
 pkg github.com/panyam/chakra, method (*ElicitationCoordinator) Confirm(context.Context, string) (bool, error)
@@ -223,39 +182,15 @@ pkg github.com/panyam/chakra, method (*EventInjectionPolicy) DrainCritical() []I
 pkg github.com/panyam/chakra, method (*EventInjectionPolicy) Dropped() int
 pkg github.com/panyam/chakra, method (*EventInjectionPolicy) Ingest(IncomingEvent)
 pkg github.com/panyam/chakra, method (*EventInjectionPolicy) SetHint(string, ContextHint)
-pkg github.com/panyam/chakra, method (*FailoverProvider) Generate(context.Context, ProviderRequest) (*ProviderResponse, error)
-pkg github.com/panyam/chakra, method (*FailoverProvider) Health() ProviderHealth
-pkg github.com/panyam/chakra, method (*FailoverProvider) ProviderCapabilities() Capabilities
-pkg github.com/panyam/chakra, method (*FailoverProvider) StartReconciler(context.Context, time.Duration, func(context.Context) error) func()
-pkg github.com/panyam/chakra, method (*FailoverProvider) Stream(context.Context, ProviderRequest) (Stream, error)
 pkg github.com/panyam/chakra, method (*FanOutSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*FanOutSource) Tools(context.Context) ([]core.ToolDef, error)
-pkg github.com/panyam/chakra, method (*FileToolResultStore) GetToolResult(context.Context, GetToolResultRequest) (GetToolResultResponse, error)
-pkg github.com/panyam/chakra, method (*FileToolResultStore) PutToolResult(context.Context, PutToolResultRequest) (PutToolResultResponse, error)
 pkg github.com/panyam/chakra, method (*FilterSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*FilterSource) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*FreeResultError) Error() string
 pkg github.com/panyam/chakra, method (*FuncSource) AddToolFunc(core.ToolDef, func(context.Context, map[string]any) (*core.ToolResult, error)) error
 pkg github.com/panyam/chakra, method (*FuncSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*FuncSource) Tools(context.Context) ([]core.ToolDef, error)
-pkg github.com/panyam/chakra, method (*InMemoryMemoryStore) DeleteMemory(context.Context, DeleteMemoryRequest) (DeleteMemoryResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryMemoryStore) ListMemories(context.Context, ListMemoriesRequest) (ListMemoriesResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryMemoryStore) PutMemory(context.Context, PutMemoryRequest) (PutMemoryResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryRunStore) AppendEvents(context.Context, AppendEventsRequest) (AppendEventsResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryRunStore) AppendMessages(context.Context, AppendMessagesRequest) (AppendMessagesResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryRunStore) CreateRun(context.Context, CreateRunRequest) (CreateRunResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryRunStore) ForkRun(context.Context, ForkRunRequest) (ForkRunResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryRunStore) ListRuns(context.Context, ListRunsRequest) (ListRunsResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryRunStore) LoadRun(context.Context, LoadRunRequest) (LoadRunResponse, error)
-pkg github.com/panyam/chakra, method (*InMemorySemanticStore) DeleteMemory(context.Context, DeleteMemoryRequest) (DeleteMemoryResponse, error)
-pkg github.com/panyam/chakra, method (*InMemorySemanticStore) ListMemories(context.Context, ListMemoriesRequest) (ListMemoriesResponse, error)
-pkg github.com/panyam/chakra, method (*InMemorySemanticStore) PutMemory(context.Context, PutMemoryRequest) (PutMemoryResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryToolResultStore) GetToolResult(context.Context, GetToolResultRequest) (GetToolResultResponse, error)
-pkg github.com/panyam/chakra, method (*InMemoryToolResultStore) PutToolResult(context.Context, PutToolResultRequest) (PutToolResultResponse, error)
-pkg github.com/panyam/chakra, method (*MemorySource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
-pkg github.com/panyam/chakra, method (*MemorySource) RecallRelevant(context.Context, string, RecallOptions) (string, error)
-pkg github.com/panyam/chakra, method (*MemorySource) Summary(context.Context, SummaryOptions) (string, error)
-pkg github.com/panyam/chakra, method (*MemorySource) Tools(context.Context) ([]core.ToolDef, error)
+pkg github.com/panyam/chakra, method (*GuidedDecoding) Kind() (string, error)
 pkg github.com/panyam/chakra, method (*MultiSource) Add(string, ToolSource) error
 pkg github.com/panyam/chakra, method (*MultiSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*MultiSource) Invalidate()
@@ -265,23 +200,14 @@ pkg github.com/panyam/chakra, method (*MultiSource) SourceTools(context.Context,
 pkg github.com/panyam/chakra, method (*MultiSource) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*OffloadingSource) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*OffloadingSource) Tools(context.Context) ([]core.ToolDef, error)
-pkg github.com/panyam/chakra, method (*OpenAIEmbedder) Embed(context.Context, []string) ([]Embedding, error)
-pkg github.com/panyam/chakra, method (*OpenAIProvider) Generate(context.Context, ProviderRequest) (*ProviderResponse, error)
-pkg github.com/panyam/chakra, method (*OpenAIProvider) ProviderCapabilities() Capabilities
-pkg github.com/panyam/chakra, method (*OpenAIProvider) Stream(context.Context, ProviderRequest) (Stream, error)
 pkg github.com/panyam/chakra, method (*PlanTool) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*PlanTool) Latest() *Plan
 pkg github.com/panyam/chakra, method (*PlanTool) StepStage() StepStage
 pkg github.com/panyam/chakra, method (*PlanTool) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*PlanTool) WriteTo(*Slots, string) *PlanTool
-pkg github.com/panyam/chakra, method (*ProviderError) Error() string
-pkg github.com/panyam/chakra, method (*ResponsesProvider) Generate(context.Context, ProviderRequest) (*ProviderResponse, error)
-pkg github.com/panyam/chakra, method (*ResponsesProvider) ProviderCapabilities() Capabilities
-pkg github.com/panyam/chakra, method (*ResponsesProvider) Stream(context.Context, ProviderRequest) (Stream, error)
+pkg github.com/panyam/chakra, method (*Runner) Config() RunnerConfig
 pkg github.com/panyam/chakra, method (*Runner) Run(context.Context, []Message, func(Event)) (*TurnResult, error)
 pkg github.com/panyam/chakra, method (*Runner) RunTurn(context.Context, TurnRequest) (*TurnResult, error)
-pkg github.com/panyam/chakra, method (*SearchResult[S]) Path(*SearchNode[S]) []S
-pkg github.com/panyam/chakra, method (*Search[S]) Run(context.Context, S) (*SearchResult[S], error)
 pkg github.com/panyam/chakra, method (*Slots) Get(string) string
 pkg github.com/panyam/chakra, method (*Slots) Has(string) bool
 pkg github.com/panyam/chakra, method (*Slots) Render() string
@@ -290,9 +216,6 @@ pkg github.com/panyam/chakra, method (*Slots) Specs() []SlotSpec
 pkg github.com/panyam/chakra, method (*Slots) StepStage() StepStage
 pkg github.com/panyam/chakra, method (*Slots) Tool(...string) ToolSource
 pkg github.com/panyam/chakra, method (*Slots) Write(context.Context, string, string) (string, error)
-pkg github.com/panyam/chakra, method (*StubProvider) Generate(context.Context, ProviderRequest) (*ProviderResponse, error)
-pkg github.com/panyam/chakra, method (*StubProvider) Requests() []ProviderRequest
-pkg github.com/panyam/chakra, method (*StubProvider) Stream(context.Context, ProviderRequest) (Stream, error)
 pkg github.com/panyam/chakra, method (*SummarizingCompactor) Compact(context.Context, []Message) ([]Message, error)
 pkg github.com/panyam/chakra, method (*SummarizingCompactor) Fits([]Message) bool
 pkg github.com/panyam/chakra, method (*Team) Run(context.Context, string, func(Event)) (*TurnResult, error)
@@ -321,11 +244,8 @@ pkg github.com/panyam/chakra, method (Embedding) Cosine(Embedding) float64
 pkg github.com/panyam/chakra, method (Plan) String() string
 pkg github.com/panyam/chakra, method (Plan) Validate() error
 pkg github.com/panyam/chakra, method (RunScope) Depth() int
-pkg github.com/panyam/chakra, method (StubEmbedder) Embed(context.Context, []string) ([]Embedding, error)
 pkg github.com/panyam/chakra, method (StuckFinding) String() string
 pkg github.com/panyam/chakra, method (ToolChoice) IsZero() bool
-pkg github.com/panyam/chakra, method (ToolNames) Real(string) string
-pkg github.com/panyam/chakra, method (ToolNames) Wire(string) string
 pkg github.com/panyam/chakra, method (Usage) Add(Usage) Usage
 pkg github.com/panyam/chakra, method (Usage) Sub(Usage) Usage
 pkg github.com/panyam/chakra, type AgentHop struct
@@ -343,14 +263,6 @@ pkg github.com/panyam/chakra, type AgentSourceConfig struct, Runner *Runner
 pkg github.com/panyam/chakra, type AggregateHint struct
 pkg github.com/panyam/chakra, type AggregateHint struct, Strategy WindowStrategy
 pkg github.com/panyam/chakra, type AggregateHint struct, WindowMs int
-pkg github.com/panyam/chakra, type AnthropicConfig struct
-pkg github.com/panyam/chakra, type AnthropicConfig struct, APIKey string
-pkg github.com/panyam/chakra, type AnthropicConfig struct, BaseURL string
-pkg github.com/panyam/chakra, type AnthropicConfig struct, HTTPClient *http.Client
-pkg github.com/panyam/chakra, type AnthropicConfig struct, MaxTokens int
-pkg github.com/panyam/chakra, type AnthropicConfig struct, Model string
-pkg github.com/panyam/chakra, type AnthropicConfig struct, Version string
-pkg github.com/panyam/chakra, type AnthropicProvider struct
 pkg github.com/panyam/chakra, type AppendEventsRequest struct
 pkg github.com/panyam/chakra, type AppendEventsRequest struct, Events []Event
 pkg github.com/panyam/chakra, type AppendEventsRequest struct, RunID string
@@ -389,29 +301,6 @@ pkg github.com/panyam/chakra, type Capabilities struct, Seed bool
 pkg github.com/panyam/chakra, type Capabilities struct, Temperature bool
 pkg github.com/panyam/chakra, type CapabilityReporter interface
 pkg github.com/panyam/chakra, type CapabilityReporter interface, ProviderCapabilities() Capabilities
-pkg github.com/panyam/chakra, type Cascade struct
-pkg github.com/panyam/chakra, type Cascade struct, Tiers []CascadeTier
-pkg github.com/panyam/chakra, type CascadeAttempt struct
-pkg github.com/panyam/chakra, type CascadeAttempt struct, Accepted bool
-pkg github.com/panyam/chakra, type CascadeAttempt struct, Err string
-pkg github.com/panyam/chakra, type CascadeAttempt struct, Result *TurnResult
-pkg github.com/panyam/chakra, type CascadeAttempt struct, Score float64
-pkg github.com/panyam/chakra, type CascadeAttempt struct, Tier string
-pkg github.com/panyam/chakra, type CascadeResult struct
-pkg github.com/panyam/chakra, type CascadeResult struct, Attempts []CascadeAttempt
-pkg github.com/panyam/chakra, type CascadeResult struct, Result *TurnResult
-pkg github.com/panyam/chakra, type CascadeResult struct, Tier int
-pkg github.com/panyam/chakra, type CascadeResult struct, Usage Usage
-pkg github.com/panyam/chakra, type CascadeResult struct, UsageByTier map[string]Usage
-pkg github.com/panyam/chakra, type CascadeTier struct
-pkg github.com/panyam/chakra, type CascadeTier struct, Accept func(context.Context, TurnRequest, *TurnResult) (CascadeVerdict, error)
-pkg github.com/panyam/chakra, type CascadeTier struct, Name string
-pkg github.com/panyam/chakra, type CascadeTier struct, Run func(context.Context, TurnRequest) (*TurnResult, error)
-pkg github.com/panyam/chakra, type CascadeVerdict struct
-pkg github.com/panyam/chakra, type CascadeVerdict struct, By string
-pkg github.com/panyam/chakra, type CascadeVerdict struct, OK bool
-pkg github.com/panyam/chakra, type CascadeVerdict struct, Score float64
-pkg github.com/panyam/chakra, type CascadeVerdict struct, Usage Usage
 pkg github.com/panyam/chakra, type CharTokenEstimator struct
 pkg github.com/panyam/chakra, type CharTokenEstimator struct, CharsPerToken int
 pkg github.com/panyam/chakra, type Choice struct
@@ -428,23 +317,6 @@ pkg github.com/panyam/chakra, type CompactionInfo struct, After int
 pkg github.com/panyam/chakra, type CompactionInfo struct, Before int
 pkg github.com/panyam/chakra, type Compactor interface
 pkg github.com/panyam/chakra, type Compactor interface, Compact(context.Context, []Message) ([]Message, error)
-pkg github.com/panyam/chakra, type Consensus struct
-pkg github.com/panyam/chakra, type Consensus struct, Draws int
-pkg github.com/panyam/chakra, type Consensus struct, Emit func(DrawEvent)
-pkg github.com/panyam/chakra, type Consensus struct, Key func(*TurnResult) (string, bool)
-pkg github.com/panyam/chakra, type Consensus struct, Parallel int
-pkg github.com/panyam/chakra, type Consensus struct, Prior []*TurnResult
-pkg github.com/panyam/chakra, type Consensus struct, Runner *Runner
-pkg github.com/panyam/chakra, type Consensus struct, SeedBase int
-pkg github.com/panyam/chakra, type ConsensusResult struct
-pkg github.com/panyam/chakra, type ConsensusResult struct, Agree int
-pkg github.com/panyam/chakra, type ConsensusResult struct, Counted int
-pkg github.com/panyam/chakra, type ConsensusResult struct, Draws []DrawResult
-pkg github.com/panyam/chakra, type ConsensusResult struct, Seeded bool
-pkg github.com/panyam/chakra, type ConsensusResult struct, Split bool
-pkg github.com/panyam/chakra, type ConsensusResult struct, Stopped error
-pkg github.com/panyam/chakra, type ConsensusResult struct, Winner *TurnResult
-pkg github.com/panyam/chakra, type ConsensusResult struct, WinnerKey string
 pkg github.com/panyam/chakra, type ContextHint struct
 pkg github.com/panyam/chakra, type ContextHint struct, Aggregate *AggregateHint
 pkg github.com/panyam/chakra, type ContextHint struct, Priority string
@@ -480,16 +352,6 @@ pkg github.com/panyam/chakra, type Delta struct, ToolName string
 pkg github.com/panyam/chakra, type Delta struct, Usage *Usage
 pkg github.com/panyam/chakra, type DeltaAccumulator struct
 pkg github.com/panyam/chakra, type DeltaKind string
-pkg github.com/panyam/chakra, type DrawEvent struct
-pkg github.com/panyam/chakra, type DrawEvent struct, Draw int
-pkg github.com/panyam/chakra, type DrawEvent struct, Event Event
-pkg github.com/panyam/chakra, type DrawResult struct
-pkg github.com/panyam/chakra, type DrawResult struct, Err string
-pkg github.com/panyam/chakra, type DrawResult struct, Key string
-pkg github.com/panyam/chakra, type DrawResult struct, OK bool
-pkg github.com/panyam/chakra, type DrawResult struct, Prior bool
-pkg github.com/panyam/chakra, type DrawResult struct, Result *TurnResult
-pkg github.com/panyam/chakra, type DrawResult struct, Seed *int
 pkg github.com/panyam/chakra, type ElicitationCoordinator struct
 pkg github.com/panyam/chakra, type ElicitationUI func(context.Context, core.ElicitationRequest) (core.ElicitationResult, error)
 pkg github.com/panyam/chakra, type Embedder interface
@@ -521,12 +383,6 @@ pkg github.com/panyam/chakra, type EventInjectionConfig struct, Merge func(Incom
 pkg github.com/panyam/chakra, type EventInjectionConfig struct, Transforms []func(IncomingEvent) (IncomingEvent, bool)
 pkg github.com/panyam/chakra, type EventInjectionPolicy struct
 pkg github.com/panyam/chakra, type EventKind string
-pkg github.com/panyam/chakra, type FailoverConfig struct
-pkg github.com/panyam/chakra, type FailoverConfig struct, Backup Provider
-pkg github.com/panyam/chakra, type FailoverConfig struct, Cooldown time.Duration
-pkg github.com/panyam/chakra, type FailoverConfig struct, Logger *slog.Logger
-pkg github.com/panyam/chakra, type FailoverConfig struct, Primary Provider
-pkg github.com/panyam/chakra, type FailoverProvider struct
 pkg github.com/panyam/chakra, type FanOutConfig struct
 pkg github.com/panyam/chakra, type FanOutConfig struct, Aggregate func([]FanOutResult) string
 pkg github.com/panyam/chakra, type FanOutConfig struct, Description string
@@ -537,7 +393,6 @@ pkg github.com/panyam/chakra, type FanOutResult struct, IsError bool
 pkg github.com/panyam/chakra, type FanOutResult struct, Name string
 pkg github.com/panyam/chakra, type FanOutResult struct, Text string
 pkg github.com/panyam/chakra, type FanOutSource struct
-pkg github.com/panyam/chakra, type FileToolResultStore struct
 pkg github.com/panyam/chakra, type FilterSource struct
 pkg github.com/panyam/chakra, type ForkRunRequest struct
 pkg github.com/panyam/chakra, type ForkRunRequest struct, AtMessage int
@@ -571,12 +426,6 @@ pkg github.com/panyam/chakra, type GuidedDecoding struct
 pkg github.com/panyam/chakra, type GuidedDecoding struct, Grammar string
 pkg github.com/panyam/chakra, type GuidedDecoding struct, JSONSchema core.RawJSON
 pkg github.com/panyam/chakra, type GuidedDecoding struct, Regex string
-pkg github.com/panyam/chakra, type GuidedDialect string
-pkg github.com/panyam/chakra, type InMemoryMemoryStore struct
-pkg github.com/panyam/chakra, type InMemoryRunStore struct
-pkg github.com/panyam/chakra, type InMemorySemanticStore struct
-pkg github.com/panyam/chakra, type InMemorySemanticStoreOption func(*InMemorySemanticStore)
-pkg github.com/panyam/chakra, type InMemoryToolResultStore struct
 pkg github.com/panyam/chakra, type IncomingEvent struct
 pkg github.com/panyam/chakra, type IncomingEvent struct, Cursor string
 pkg github.com/panyam/chakra, type IncomingEvent struct, Data core.RawJSON
@@ -602,13 +451,6 @@ pkg github.com/panyam/chakra, type ListRunsRequest struct, Limit int
 pkg github.com/panyam/chakra, type ListRunsResponse struct
 pkg github.com/panyam/chakra, type ListRunsResponse struct, NextCursor string
 pkg github.com/panyam/chakra, type ListRunsResponse struct, Runs []RunInfo
-pkg github.com/panyam/chakra, type LlamaCppConfig struct
-pkg github.com/panyam/chakra, type LlamaCppConfig struct, APIKey string
-pkg github.com/panyam/chakra, type LlamaCppConfig struct, BaseURL string
-pkg github.com/panyam/chakra, type LlamaCppConfig struct, HTTPClient *http.Client
-pkg github.com/panyam/chakra, type LlamaCppConfig struct, MaxTokens int
-pkg github.com/panyam/chakra, type LlamaCppConfig struct, Model string
-pkg github.com/panyam/chakra, type LlamaCppConfig struct, Thinking *bool
 pkg github.com/panyam/chakra, type LoadRunRequest struct
 pkg github.com/panyam/chakra, type LoadRunRequest struct, RunID string
 pkg github.com/panyam/chakra, type LoadRunResponse struct
@@ -629,13 +471,10 @@ pkg github.com/panyam/chakra, type MemoryItem struct
 pkg github.com/panyam/chakra, type MemoryItem struct, CreatedAt time.Time
 pkg github.com/panyam/chakra, type MemoryItem struct, Key string
 pkg github.com/panyam/chakra, type MemoryItem struct, Value string
-pkg github.com/panyam/chakra, type MemorySource struct
-pkg github.com/panyam/chakra, type MemorySourceOption func(*MemorySource)
 pkg github.com/panyam/chakra, type MemoryStore interface
 pkg github.com/panyam/chakra, type MemoryStore interface, DeleteMemory(context.Context, DeleteMemoryRequest) (DeleteMemoryResponse, error)
 pkg github.com/panyam/chakra, type MemoryStore interface, ListMemories(context.Context, ListMemoriesRequest) (ListMemoriesResponse, error)
 pkg github.com/panyam/chakra, type MemoryStore interface, PutMemory(context.Context, PutMemoryRequest) (PutMemoryResponse, error)
-pkg github.com/panyam/chakra, type MemoryStoreOption func(*InMemoryMemoryStore)
 pkg github.com/panyam/chakra, type Message struct
 pkg github.com/panyam/chakra, type Message struct, Role Role
 pkg github.com/panyam/chakra, type Message struct, Text string
@@ -649,37 +488,6 @@ pkg github.com/panyam/chakra, type OffloadConfig struct, PerToolThreshold map[st
 pkg github.com/panyam/chakra, type OffloadConfig struct, PreviewLen int
 pkg github.com/panyam/chakra, type OffloadConfig struct, Threshold int
 pkg github.com/panyam/chakra, type OffloadingSource struct
-pkg github.com/panyam/chakra, type OllamaConfig struct
-pkg github.com/panyam/chakra, type OllamaConfig struct, APIKey string
-pkg github.com/panyam/chakra, type OllamaConfig struct, BaseURL string
-pkg github.com/panyam/chakra, type OllamaConfig struct, HTTPClient *http.Client
-pkg github.com/panyam/chakra, type OllamaConfig struct, MaxTokens int
-pkg github.com/panyam/chakra, type OllamaConfig struct, Model string
-pkg github.com/panyam/chakra, type OpenAIConfig struct
-pkg github.com/panyam/chakra, type OpenAIConfig struct, APIKey string
-pkg github.com/panyam/chakra, type OpenAIConfig struct, BaseURL string
-pkg github.com/panyam/chakra, type OpenAIConfig struct, Efforts []string
-pkg github.com/panyam/chakra, type OpenAIConfig struct, ExtraBody map[string]any
-pkg github.com/panyam/chakra, type OpenAIConfig struct, GuidedDialect GuidedDialect
-pkg github.com/panyam/chakra, type OpenAIConfig struct, HTTPClient *http.Client
-pkg github.com/panyam/chakra, type OpenAIConfig struct, LateSystemAsUser bool
-pkg github.com/panyam/chakra, type OpenAIConfig struct, MaxTokens int
-pkg github.com/panyam/chakra, type OpenAIConfig struct, Model string
-pkg github.com/panyam/chakra, type OpenAIConfig struct, NoLogprobs bool
-pkg github.com/panyam/chakra, type OpenAIConfig struct, NoResponseSchema bool
-pkg github.com/panyam/chakra, type OpenAIConfig struct, NoSeed bool
-pkg github.com/panyam/chakra, type OpenAIConfig struct, NoTemperature bool
-pkg github.com/panyam/chakra, type OpenAIConfig struct, Penalties []string
-pkg github.com/panyam/chakra, type OpenAIConfig struct, TextToolCalls bool
-pkg github.com/panyam/chakra, type OpenAIConfig struct, ThoughtSignatures bool
-pkg github.com/panyam/chakra, type OpenAIEmbedder struct
-pkg github.com/panyam/chakra, type OpenAIEmbedderConfig struct
-pkg github.com/panyam/chakra, type OpenAIEmbedderConfig struct, APIKey string
-pkg github.com/panyam/chakra, type OpenAIEmbedderConfig struct, BaseURL string
-pkg github.com/panyam/chakra, type OpenAIEmbedderConfig struct, HTTPClient *http.Client
-pkg github.com/panyam/chakra, type OpenAIEmbedderConfig struct, Model string
-pkg github.com/panyam/chakra, type OpenAIEmbedderConfig struct, TracerProvider core.TracerProvider
-pkg github.com/panyam/chakra, type OpenAIProvider struct
 pkg github.com/panyam/chakra, type Plan struct
 pkg github.com/panyam/chakra, type Plan struct, Explanation string
 pkg github.com/panyam/chakra, type Plan struct, Steps []PlanStep
@@ -691,14 +499,6 @@ pkg github.com/panyam/chakra, type Provenance string
 pkg github.com/panyam/chakra, type Provider interface
 pkg github.com/panyam/chakra, type Provider interface, Generate(context.Context, ProviderRequest) (*ProviderResponse, error)
 pkg github.com/panyam/chakra, type Provider interface, Stream(context.Context, ProviderRequest) (Stream, error)
-pkg github.com/panyam/chakra, type ProviderError struct
-pkg github.com/panyam/chakra, type ProviderError struct, Body string
-pkg github.com/panyam/chakra, type ProviderError struct, StatusCode int
-pkg github.com/panyam/chakra, type ProviderHealth struct
-pkg github.com/panyam/chakra, type ProviderHealth struct, Active string
-pkg github.com/panyam/chakra, type ProviderHealth struct, ConsecutiveFailures int
-pkg github.com/panyam/chakra, type ProviderHealth struct, LastError string
-pkg github.com/panyam/chakra, type ProviderHealth struct, LastFailureAt time.Time
 pkg github.com/panyam/chakra, type ProviderRequest struct
 pkg github.com/panyam/chakra, type ProviderRequest struct, Effort string
 pkg github.com/panyam/chakra, type ProviderRequest struct, Guided *GuidedDecoding
@@ -727,10 +527,6 @@ pkg github.com/panyam/chakra, type PutToolResultRequest struct
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Ref string
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Result core.ToolResult
 pkg github.com/panyam/chakra, type PutToolResultResponse struct
-pkg github.com/panyam/chakra, type RecallOptions struct
-pkg github.com/panyam/chakra, type RecallOptions struct, ByDate bool
-pkg github.com/panyam/chakra, type RecallOptions struct, MinScore float64
-pkg github.com/panyam/chakra, type RecallOptions struct, TopK int
 pkg github.com/panyam/chakra, type RegisteredAgent struct
 pkg github.com/panyam/chakra, type RegisteredAgent struct, Description string
 pkg github.com/panyam/chakra, type RegisteredAgent struct, Name string
@@ -740,23 +536,6 @@ pkg github.com/panyam/chakra, type RepeatCacheConfig struct, Key func(ToolCallIn
 pkg github.com/panyam/chakra, type RepeatCacheConfig struct, Max int
 pkg github.com/panyam/chakra, type RepeatCacheConfig struct, Note string
 pkg github.com/panyam/chakra, type Resolver func(string, []ToolOwner, map[string]any) (string, error)
-pkg github.com/panyam/chakra, type ResponsesConfig struct
-pkg github.com/panyam/chakra, type ResponsesConfig struct, APIKey string
-pkg github.com/panyam/chakra, type ResponsesConfig struct, BaseURL string
-pkg github.com/panyam/chakra, type ResponsesConfig struct, CursorCacheSize int
-pkg github.com/panyam/chakra, type ResponsesConfig struct, HTTPClient *http.Client
-pkg github.com/panyam/chakra, type ResponsesConfig struct, Model string
-pkg github.com/panyam/chakra, type ResponsesConfig struct, NoStore bool
-pkg github.com/panyam/chakra, type ResponsesConfig struct, OnFullHistory func(string)
-pkg github.com/panyam/chakra, type ResponsesConfig struct, ReasoningEffort string
-pkg github.com/panyam/chakra, type ResponsesConfig struct, ReasoningSummary string
-pkg github.com/panyam/chakra, type ResponsesConfig struct, Temperature bool
-pkg github.com/panyam/chakra, type ResponsesProvider struct
-pkg github.com/panyam/chakra, type RetrievalConfig struct
-pkg github.com/panyam/chakra, type RetrievalConfig struct, AsUser bool
-pkg github.com/panyam/chakra, type RetrievalConfig struct, Budget int
-pkg github.com/panyam/chakra, type RetrievalConfig struct, Estimator TokenEstimator
-pkg github.com/panyam/chakra, type RetrievalConfig struct, Retrievers []Retriever
 pkg github.com/panyam/chakra, type RetrievalFailure struct
 pkg github.com/panyam/chakra, type RetrievalFailure struct, Error string
 pkg github.com/panyam/chakra, type RetrievalFailure struct, Retriever string
@@ -767,17 +546,11 @@ pkg github.com/panyam/chakra, type RetrievalInfo struct, Dropped []RetrievedSnip
 pkg github.com/panyam/chakra, type RetrievalInfo struct, Failed []RetrievalFailure
 pkg github.com/panyam/chakra, type RetrievalInfo struct, Injected []RetrievedSnippet
 pkg github.com/panyam/chakra, type RetrievalInfo struct, Tokens int
-pkg github.com/panyam/chakra, type RetrievalQuery struct
-pkg github.com/panyam/chakra, type RetrievalQuery struct, Budget int
-pkg github.com/panyam/chakra, type RetrievalQuery struct, Task string
 pkg github.com/panyam/chakra, type RetrievedSnippet struct
 pkg github.com/panyam/chakra, type RetrievedSnippet struct, Retriever string
 pkg github.com/panyam/chakra, type RetrievedSnippet struct, Score float64
 pkg github.com/panyam/chakra, type RetrievedSnippet struct, Source string
 pkg github.com/panyam/chakra, type RetrievedSnippet struct, Tokens int
-pkg github.com/panyam/chakra, type Retriever interface
-pkg github.com/panyam/chakra, type Retriever interface, Name() string
-pkg github.com/panyam/chakra, type Retriever interface, Retrieve(context.Context, RetrievalQuery) ([]Snippet, error)
 pkg github.com/panyam/chakra, type Role string
 pkg github.com/panyam/chakra, type Run struct
 pkg github.com/panyam/chakra, type Run struct, CreatedAt time.Time
@@ -837,44 +610,6 @@ pkg github.com/panyam/chakra, type SamplingPenalties struct, RepeatLastN *int
 pkg github.com/panyam/chakra, type ScoredMemory struct
 pkg github.com/panyam/chakra, type ScoredMemory struct, Item MemoryItem
 pkg github.com/panyam/chakra, type ScoredMemory struct, Score float64
-pkg github.com/panyam/chakra, type Search struct, Expand func(context.Context, SearchNode[S], int) ([]S, error)
-pkg github.com/panyam/chakra, type Search struct, Exploration float64
-pkg github.com/panyam/chakra, type Search struct, Key func(S) (string, bool)
-pkg github.com/panyam/chakra, type Search struct, MaxDepth int
-pkg github.com/panyam/chakra, type Search struct, MaxNodes int
-pkg github.com/panyam/chakra, type Search struct, MaxRollouts int
-pkg github.com/panyam/chakra, type Search struct, Policy SearchPolicy
-pkg github.com/panyam/chakra, type Search struct, Rollout func(context.Context, SearchNode[S], int) (S, float64, error)
-pkg github.com/panyam/chakra, type Search struct, SeedBase int
-pkg github.com/panyam/chakra, type Search struct, TreeBudget TreeBudget
-pkg github.com/panyam/chakra, type Search struct, Verify func(context.Context, SearchNode[S], S) (Verdict, error)
-pkg github.com/panyam/chakra, type Search struct, Width int
-pkg github.com/panyam/chakra, type SearchNode struct, Depth int
-pkg github.com/panyam/chakra, type SearchNode struct, Done bool
-pkg github.com/panyam/chakra, type SearchNode struct, ID int
-pkg github.com/panyam/chakra, type SearchNode struct, Parent int
-pkg github.com/panyam/chakra, type SearchNode struct, Score float64
-pkg github.com/panyam/chakra, type SearchNode struct, State S
-pkg github.com/panyam/chakra, type SearchNode struct, Value float64
-pkg github.com/panyam/chakra, type SearchNode struct, Visits int
-pkg github.com/panyam/chakra, type SearchNode[S any] struct
-pkg github.com/panyam/chakra, type SearchPolicy int
-pkg github.com/panyam/chakra, type SearchResult struct, Best *SearchNode[S]
-pkg github.com/panyam/chakra, type SearchResult struct, Expanded int
-pkg github.com/panyam/chakra, type SearchResult struct, Failed int
-pkg github.com/panyam/chakra, type SearchResult struct, FirstErr string
-pkg github.com/panyam/chakra, type SearchResult struct, Goal *SearchNode[S]
-pkg github.com/panyam/chakra, type SearchResult struct, Merged int
-pkg github.com/panyam/chakra, type SearchResult struct, Nodes []SearchNode[S]
-pkg github.com/panyam/chakra, type SearchResult struct, Pruned int
-pkg github.com/panyam/chakra, type SearchResult struct, Rollouts []SearchRollout[S]
-pkg github.com/panyam/chakra, type SearchResult struct, Stopped error
-pkg github.com/panyam/chakra, type SearchResult[S any] struct
-pkg github.com/panyam/chakra, type SearchRollout struct, From int
-pkg github.com/panyam/chakra, type SearchRollout struct, State S
-pkg github.com/panyam/chakra, type SearchRollout struct, Value float64
-pkg github.com/panyam/chakra, type SearchRollout[S any] struct
-pkg github.com/panyam/chakra, type Search[S any] struct
 pkg github.com/panyam/chakra, type ServerAgentConfig struct
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, Backing ToolSource
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, Description string
@@ -913,10 +648,6 @@ pkg github.com/panyam/chakra, type SlotsConfig struct
 pkg github.com/panyam/chakra, type SlotsConfig struct, AsUser bool
 pkg github.com/panyam/chakra, type SlotsConfig struct, Header string
 pkg github.com/panyam/chakra, type SlotsConfig struct, Specs []SlotSpec
-pkg github.com/panyam/chakra, type Snippet struct
-pkg github.com/panyam/chakra, type Snippet struct, Score float64
-pkg github.com/panyam/chakra, type Snippet struct, Source string
-pkg github.com/panyam/chakra, type Snippet struct, Text string
 pkg github.com/panyam/chakra, type SpotlightConfig struct
 pkg github.com/panyam/chakra, type SpotlightConfig struct, Classify func(ToolCallInfo) Provenance
 pkg github.com/panyam/chakra, type SpotlightConfig struct, Mark func(MarkRequest) string
@@ -946,16 +677,6 @@ pkg github.com/panyam/chakra, type StepView struct, Tools []core.ToolDef
 pkg github.com/panyam/chakra, type Stream interface
 pkg github.com/panyam/chakra, type Stream interface, Close() error
 pkg github.com/panyam/chakra, type Stream interface, Recv() (Delta, error)
-pkg github.com/panyam/chakra, type StubEmbedder struct
-pkg github.com/panyam/chakra, type StubEmbedder struct, Dim int
-pkg github.com/panyam/chakra, type StubProvider struct
-pkg github.com/panyam/chakra, type StubTurn struct
-pkg github.com/panyam/chakra, type StubTurn struct, Deltas []Delta
-pkg github.com/panyam/chakra, type StubTurn struct, Err error
-pkg github.com/panyam/chakra, type StubTurn struct, FinishReason string
-pkg github.com/panyam/chakra, type StubTurn struct, Logprobs []TokenLogprob
-pkg github.com/panyam/chakra, type StubTurn struct, Text string
-pkg github.com/panyam/chakra, type StubTurn struct, ToolCalls []ToolCall
 pkg github.com/panyam/chakra, type StuckConfig struct
 pkg github.com/panyam/chakra, type StuckConfig struct, Alternations int
 pkg github.com/panyam/chakra, type StuckConfig struct, Errors int
@@ -990,9 +711,6 @@ pkg github.com/panyam/chakra, type SummarizingConfig struct, Instructions string
 pkg github.com/panyam/chakra, type SummarizingConfig struct, KeepRecent int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, MaxTokens int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, Provider Provider
-pkg github.com/panyam/chakra, type SummaryOptions struct
-pkg github.com/panyam/chakra, type SummaryOptions struct, MaxChars int
-pkg github.com/panyam/chakra, type SummaryOptions struct, MaxItems int
 pkg github.com/panyam/chakra, type Team struct
 pkg github.com/panyam/chakra, type TeamConfig struct
 pkg github.com/panyam/chakra, type TeamConfig struct, MaxHandoffs int
@@ -1034,14 +752,12 @@ pkg github.com/panyam/chakra, type ToolDeniedError struct, Free bool
 pkg github.com/panyam/chakra, type ToolDeniedError struct, ModelReason string
 pkg github.com/panyam/chakra, type ToolDeniedError struct, Reason string
 pkg github.com/panyam/chakra, type ToolMiddleware func(context.Context, ToolCallInfo, ToolCallFunc) (*core.ToolResult, error)
-pkg github.com/panyam/chakra, type ToolNames struct
 pkg github.com/panyam/chakra, type ToolOwner struct
 pkg github.com/panyam/chakra, type ToolOwner struct, Def core.ToolDef
 pkg github.com/panyam/chakra, type ToolOwner struct, SourceID string
 pkg github.com/panyam/chakra, type ToolResultStore interface
 pkg github.com/panyam/chakra, type ToolResultStore interface, GetToolResult(context.Context, GetToolResultRequest) (GetToolResultResponse, error)
 pkg github.com/panyam/chakra, type ToolResultStore interface, PutToolResult(context.Context, PutToolResultRequest) (PutToolResultResponse, error)
-pkg github.com/panyam/chakra, type ToolResultStoreOption func(*InMemoryToolResultStore)
 pkg github.com/panyam/chakra, type ToolRule int
 pkg github.com/panyam/chakra, type ToolSelector func(context.Context, []Message, []core.ToolDef) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, type ToolSource interface
@@ -1118,27 +834,37 @@ pkg github.com/panyam/chakra, type Usage struct, CachedInputTokens int
 pkg github.com/panyam/chakra, type Usage struct, InputTokens int
 pkg github.com/panyam/chakra, type Usage struct, OutputTokens int
 pkg github.com/panyam/chakra, type Usage struct, ReasoningTokens int
-pkg github.com/panyam/chakra, type Verdict struct
-pkg github.com/panyam/chakra, type Verdict struct, Done bool
-pkg github.com/panyam/chakra, type Verdict struct, Prune bool
-pkg github.com/panyam/chakra, type Verdict struct, Score float64
 pkg github.com/panyam/chakra, type WindowStrategy string
 pkg github.com/panyam/chakra, var ErrContextBudget
 pkg github.com/panyam/chakra, var ErrInputRequired
 pkg github.com/panyam/chakra, var ErrMaxHandoffs
 pkg github.com/panyam/chakra, var ErrMaxSteps
 pkg github.com/panyam/chakra, var ErrNotAvailableNow
-pkg github.com/panyam/chakra, var ErrSearchNodes
 pkg github.com/panyam/chakra, var ErrSignalAbort
 pkg github.com/panyam/chakra, var ErrTreeBudget
 pkg github.com/panyam/chakra, var ErrTurnStopped
 pkg github.com/panyam/chakra, var ErrUnknownSlot
 pkg github.com/panyam/chakra, var ErrUnknownTool
 pkg github.com/panyam/chakra, var ErrUnsupportedParam
-pkg github.com/panyam/chakra, var ResponsesEfforts
 pkg github.com/panyam/chakra, var ToolChoiceAuto
 pkg github.com/panyam/chakra, var ToolChoiceNone
 pkg github.com/panyam/chakra, var ToolChoiceRequired
+pkg github.com/panyam/chakra/chakratest, const DefaultStubEmbedderDim
+pkg github.com/panyam/chakra/chakratest, func NewStubProvider(...StubTurn) *StubProvider
+pkg github.com/panyam/chakra/chakratest, method (*StubProvider) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
+pkg github.com/panyam/chakra/chakratest, method (*StubProvider) Requests() []agent.ProviderRequest
+pkg github.com/panyam/chakra/chakratest, method (*StubProvider) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
+pkg github.com/panyam/chakra/chakratest, method (StubEmbedder) Embed(context.Context, []string) ([]agent.Embedding, error)
+pkg github.com/panyam/chakra/chakratest, type StubEmbedder struct
+pkg github.com/panyam/chakra/chakratest, type StubEmbedder struct, Dim int
+pkg github.com/panyam/chakra/chakratest, type StubProvider struct
+pkg github.com/panyam/chakra/chakratest, type StubTurn struct
+pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Deltas []agent.Delta
+pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Err error
+pkg github.com/panyam/chakra/chakratest, type StubTurn struct, FinishReason string
+pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Logprobs []agent.TokenLogprob
+pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Text string
+pkg github.com/panyam/chakra/chakratest, type StubTurn struct, ToolCalls []agent.ToolCall
 pkg github.com/panyam/chakra/connection, func Build(Config) (agent.Provider, error)
 pkg github.com/panyam/chakra/connection, func BuildEmbedder(Config, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/connection, func ResolveBaseURL(Config) (string, error)
@@ -1452,6 +1178,42 @@ pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct
 pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct, Content string
 pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct, HasAnswer bool
 pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct, Role string
+pkg github.com/panyam/chakra/memory, const ForgetToolName
+pkg github.com/panyam/chakra/memory, const RecallToolName
+pkg github.com/panyam/chakra/memory, const RememberToolName
+pkg github.com/panyam/chakra/memory, func NewRetrievalStage(RetrievalConfig) agent.StepStage
+pkg github.com/panyam/chakra/memory, func NewRetriever(string, func(context.Context, RetrievalQuery) ([]Snippet, error)) Retriever
+pkg github.com/panyam/chakra/memory, func NewSource(agent.MemoryStore, ...SourceOption) (*Source, error)
+pkg github.com/panyam/chakra/memory, func WithNamespaceFunc(func() string) SourceOption
+pkg github.com/panyam/chakra/memory, func WithRecallLimit(int) SourceOption
+pkg github.com/panyam/chakra/memory, method (*Source) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
+pkg github.com/panyam/chakra/memory, method (*Source) RecallRelevant(context.Context, string, RecallOptions) (string, error)
+pkg github.com/panyam/chakra/memory, method (*Source) Summary(context.Context, SummaryOptions) (string, error)
+pkg github.com/panyam/chakra/memory, method (*Source) Tools(context.Context) ([]core.ToolDef, error)
+pkg github.com/panyam/chakra/memory, type RecallOptions struct
+pkg github.com/panyam/chakra/memory, type RecallOptions struct, ByDate bool
+pkg github.com/panyam/chakra/memory, type RecallOptions struct, MinScore float64
+pkg github.com/panyam/chakra/memory, type RecallOptions struct, TopK int
+pkg github.com/panyam/chakra/memory, type RetrievalConfig struct
+pkg github.com/panyam/chakra/memory, type RetrievalConfig struct, AsUser bool
+pkg github.com/panyam/chakra/memory, type RetrievalConfig struct, Budget int
+pkg github.com/panyam/chakra/memory, type RetrievalConfig struct, Estimator agent.TokenEstimator
+pkg github.com/panyam/chakra/memory, type RetrievalConfig struct, Retrievers []Retriever
+pkg github.com/panyam/chakra/memory, type RetrievalQuery struct
+pkg github.com/panyam/chakra/memory, type RetrievalQuery struct, Budget int
+pkg github.com/panyam/chakra/memory, type RetrievalQuery struct, Task string
+pkg github.com/panyam/chakra/memory, type Retriever interface
+pkg github.com/panyam/chakra/memory, type Retriever interface, Name() string
+pkg github.com/panyam/chakra/memory, type Retriever interface, Retrieve(context.Context, RetrievalQuery) ([]Snippet, error)
+pkg github.com/panyam/chakra/memory, type Snippet struct
+pkg github.com/panyam/chakra/memory, type Snippet struct, Score float64
+pkg github.com/panyam/chakra/memory, type Snippet struct, Source string
+pkg github.com/panyam/chakra/memory, type Snippet struct, Text string
+pkg github.com/panyam/chakra/memory, type Source struct
+pkg github.com/panyam/chakra/memory, type SourceOption func(*Source)
+pkg github.com/panyam/chakra/memory, type SummaryOptions struct
+pkg github.com/panyam/chakra/memory, type SummaryOptions struct, MaxChars int
+pkg github.com/panyam/chakra/memory, type SummaryOptions struct, MaxItems int
 pkg github.com/panyam/chakra/presets, const StageActions
 pkg github.com/panyam/chakra/presets, const StageLedger
 pkg github.com/panyam/chakra/presets, const StageRetrieval
@@ -1467,7 +1229,7 @@ pkg github.com/panyam/chakra/presets, type GraphQuery struct, Instructions strin
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, Ledger *agent.Slots
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, LedgerSync func(context.Context, *agent.Slots) error
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, Provider agent.Provider
-pkg github.com/panyam/chakra/presets, type GraphQuery struct, Retrievers []agent.Retriever
+pkg github.com/panyam/chakra/presets, type GraphQuery struct, Retrievers []memory.Retriever
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, StillStuck agent.StuckPolicy
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, StuckKey agent.StuckKeyFunc
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, StuckNote func(agent.StuckFinding) string
@@ -1488,3 +1250,247 @@ pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckRepeats
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindow int
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindowRepeats int
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, Temperature float64
+pkg github.com/panyam/chakra/provider, const DefaultLlamaCppBaseURL
+pkg github.com/panyam/chakra/provider, const DefaultLocalMaxTokens
+pkg github.com/panyam/chakra/provider, const DefaultOllamaBaseURL
+pkg github.com/panyam/chakra/provider, const FullHistoryNoCursor
+pkg github.com/panyam/chakra/provider, const FullHistoryStaleCursor
+pkg github.com/panyam/chakra/provider, const GuidedDialectLlamaCpp GuidedDialect
+pkg github.com/panyam/chakra/provider, const GuidedDialectOllama GuidedDialect
+pkg github.com/panyam/chakra/provider, const GuidedDialectVLLM GuidedDialect
+pkg github.com/panyam/chakra/provider, const PlaceholderThoughtSignature
+pkg github.com/panyam/chakra/provider, func NewAnthropic(AnthropicConfig) (*Anthropic, error)
+pkg github.com/panyam/chakra/provider, func NewFailover(FailoverConfig) (*Failover, error)
+pkg github.com/panyam/chakra/provider, func NewLlamaCpp(LlamaCppConfig) (*OpenAI, error)
+pkg github.com/panyam/chakra/provider, func NewOllama(OllamaConfig) (*OpenAI, error)
+pkg github.com/panyam/chakra/provider, func NewOpenAI(OpenAIConfig) (*OpenAI, error)
+pkg github.com/panyam/chakra/provider, func NewOpenAIEmbedder(OpenAIEmbedderConfig) (*OpenAIEmbedder, error)
+pkg github.com/panyam/chakra/provider, func NewResponses(ResponsesConfig) (*Responses, error)
+pkg github.com/panyam/chakra/provider, func NewThinking(agent.Provider, string, string) agent.Provider
+pkg github.com/panyam/chakra/provider, func NewToolNames([]core.ToolDef) ToolNames
+pkg github.com/panyam/chakra/provider, method (*Anthropic) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
+pkg github.com/panyam/chakra/provider, method (*Anthropic) ProviderCapabilities() agent.Capabilities
+pkg github.com/panyam/chakra/provider, method (*Anthropic) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
+pkg github.com/panyam/chakra/provider, method (*Failover) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
+pkg github.com/panyam/chakra/provider, method (*Failover) Health() ProviderHealth
+pkg github.com/panyam/chakra/provider, method (*Failover) ProviderCapabilities() agent.Capabilities
+pkg github.com/panyam/chakra/provider, method (*Failover) StartReconciler(context.Context, time.Duration, func(context.Context) error) func()
+pkg github.com/panyam/chakra/provider, method (*Failover) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
+pkg github.com/panyam/chakra/provider, method (*OpenAI) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
+pkg github.com/panyam/chakra/provider, method (*OpenAI) ProviderCapabilities() agent.Capabilities
+pkg github.com/panyam/chakra/provider, method (*OpenAI) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
+pkg github.com/panyam/chakra/provider, method (*OpenAIEmbedder) Embed(context.Context, []string) ([]agent.Embedding, error)
+pkg github.com/panyam/chakra/provider, method (*ProviderError) Error() string
+pkg github.com/panyam/chakra/provider, method (*Responses) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
+pkg github.com/panyam/chakra/provider, method (*Responses) ProviderCapabilities() agent.Capabilities
+pkg github.com/panyam/chakra/provider, method (*Responses) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
+pkg github.com/panyam/chakra/provider, method (ToolNames) Real(string) string
+pkg github.com/panyam/chakra/provider, method (ToolNames) Wire(string) string
+pkg github.com/panyam/chakra/provider, type Anthropic struct
+pkg github.com/panyam/chakra/provider, type AnthropicConfig struct
+pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, MaxTokens int
+pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, Version string
+pkg github.com/panyam/chakra/provider, type Failover struct
+pkg github.com/panyam/chakra/provider, type FailoverConfig struct
+pkg github.com/panyam/chakra/provider, type FailoverConfig struct, Backup agent.Provider
+pkg github.com/panyam/chakra/provider, type FailoverConfig struct, Cooldown time.Duration
+pkg github.com/panyam/chakra/provider, type FailoverConfig struct, Logger *slog.Logger
+pkg github.com/panyam/chakra/provider, type FailoverConfig struct, Primary agent.Provider
+pkg github.com/panyam/chakra/provider, type GuidedDialect string
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, MaxTokens int
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, Thinking *bool
+pkg github.com/panyam/chakra/provider, type OllamaConfig struct
+pkg github.com/panyam/chakra/provider, type OllamaConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type OllamaConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type OllamaConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type OllamaConfig struct, MaxTokens int
+pkg github.com/panyam/chakra/provider, type OllamaConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type OpenAI struct
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, Efforts []string
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, ExtraBody map[string]any
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, GuidedDialect GuidedDialect
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, LateSystemAsUser bool
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, MaxTokens int
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, NoLogprobs bool
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, NoResponseSchema bool
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, NoSeed bool
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, NoTemperature bool
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, Penalties []string
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, TextToolCalls bool
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, ThoughtSignatures bool
+pkg github.com/panyam/chakra/provider, type OpenAIEmbedder struct
+pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct
+pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct, TracerProvider core.TracerProvider
+pkg github.com/panyam/chakra/provider, type ProviderError struct
+pkg github.com/panyam/chakra/provider, type ProviderError struct, Body string
+pkg github.com/panyam/chakra/provider, type ProviderError struct, StatusCode int
+pkg github.com/panyam/chakra/provider, type ProviderHealth struct
+pkg github.com/panyam/chakra/provider, type ProviderHealth struct, Active string
+pkg github.com/panyam/chakra/provider, type ProviderHealth struct, ConsecutiveFailures int
+pkg github.com/panyam/chakra/provider, type ProviderHealth struct, LastError string
+pkg github.com/panyam/chakra/provider, type ProviderHealth struct, LastFailureAt time.Time
+pkg github.com/panyam/chakra/provider, type Responses struct
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, CursorCacheSize int
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, NoStore bool
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, OnFullHistory func(string)
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, ReasoningEffort string
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, ReasoningSummary string
+pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, Temperature bool
+pkg github.com/panyam/chakra/provider, type ToolNames struct
+pkg github.com/panyam/chakra/provider, var ResponsesEfforts
+pkg github.com/panyam/chakra/store, func NewFileToolResultStore(string) (*FileToolResultStore, error)
+pkg github.com/panyam/chakra/store, func NewInMemoryMemoryStore(...MemoryStoreOption) *InMemoryMemoryStore
+pkg github.com/panyam/chakra/store, func NewInMemoryRunStore() *InMemoryRunStore
+pkg github.com/panyam/chakra/store, func NewInMemorySemanticStore(agent.Embedder, ...InMemorySemanticStoreOption) (*InMemorySemanticStore, error)
+pkg github.com/panyam/chakra/store, func NewInMemoryToolResultStore(...ToolResultStoreOption) *InMemoryToolResultStore
+pkg github.com/panyam/chakra/store, func WithMaxMemories(int) MemoryStoreOption
+pkg github.com/panyam/chakra/store, func WithMaxToolResults(int) ToolResultStoreOption
+pkg github.com/panyam/chakra/store, func WithSemanticMaxMemories(int) InMemorySemanticStoreOption
+pkg github.com/panyam/chakra/store, func WithSemanticTracerProvider(core.TracerProvider) InMemorySemanticStoreOption
+pkg github.com/panyam/chakra/store, method (*FileToolResultStore) GetToolResult(context.Context, agent.GetToolResultRequest) (agent.GetToolResultResponse, error)
+pkg github.com/panyam/chakra/store, method (*FileToolResultStore) PutToolResult(context.Context, agent.PutToolResultRequest) (agent.PutToolResultResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryMemoryStore) DeleteMemory(context.Context, agent.DeleteMemoryRequest) (agent.DeleteMemoryResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryMemoryStore) ListMemories(context.Context, agent.ListMemoriesRequest) (agent.ListMemoriesResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryMemoryStore) PutMemory(context.Context, agent.PutMemoryRequest) (agent.PutMemoryResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) AppendEvents(context.Context, agent.AppendEventsRequest) (agent.AppendEventsResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) AppendMessages(context.Context, agent.AppendMessagesRequest) (agent.AppendMessagesResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) CreateRun(context.Context, agent.CreateRunRequest) (agent.CreateRunResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) ForkRun(context.Context, agent.ForkRunRequest) (agent.ForkRunResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) ListRuns(context.Context, agent.ListRunsRequest) (agent.ListRunsResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) LoadRun(context.Context, agent.LoadRunRequest) (agent.LoadRunResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemorySemanticStore) DeleteMemory(context.Context, agent.DeleteMemoryRequest) (agent.DeleteMemoryResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemorySemanticStore) ListMemories(context.Context, agent.ListMemoriesRequest) (agent.ListMemoriesResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemorySemanticStore) PutMemory(context.Context, agent.PutMemoryRequest) (agent.PutMemoryResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryToolResultStore) GetToolResult(context.Context, agent.GetToolResultRequest) (agent.GetToolResultResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryToolResultStore) PutToolResult(context.Context, agent.PutToolResultRequest) (agent.PutToolResultResponse, error)
+pkg github.com/panyam/chakra/store, type FileToolResultStore struct
+pkg github.com/panyam/chakra/store, type InMemoryMemoryStore struct
+pkg github.com/panyam/chakra/store, type InMemoryRunStore struct
+pkg github.com/panyam/chakra/store, type InMemorySemanticStore struct
+pkg github.com/panyam/chakra/store, type InMemorySemanticStoreOption func(*InMemorySemanticStore)
+pkg github.com/panyam/chakra/store, type InMemoryToolResultStore struct
+pkg github.com/panyam/chakra/store, type MemoryStoreOption func(*InMemoryMemoryStore)
+pkg github.com/panyam/chakra/store, type ToolResultStoreOption func(*InMemoryToolResultStore)
+pkg github.com/panyam/chakra/think, const SearchBeam SearchPolicy
+pkg github.com/panyam/chakra/think, const SearchBestFirst SearchPolicy
+pkg github.com/panyam/chakra/think, const SearchMCTS SearchPolicy
+pkg github.com/panyam/chakra/think, method (*Cascade) Run(context.Context, agent.TurnRequest) (*CascadeResult, error)
+pkg github.com/panyam/chakra/think, method (*Consensus) Run(context.Context, agent.TurnRequest) (*ConsensusResult, error)
+pkg github.com/panyam/chakra/think, method (*SearchResult[S]) Path(*SearchNode[S]) []S
+pkg github.com/panyam/chakra/think, method (*Search[S]) Run(context.Context, S) (*SearchResult[S], error)
+pkg github.com/panyam/chakra/think, type Cascade struct
+pkg github.com/panyam/chakra/think, type Cascade struct, Tiers []CascadeTier
+pkg github.com/panyam/chakra/think, type CascadeAttempt struct
+pkg github.com/panyam/chakra/think, type CascadeAttempt struct, Accepted bool
+pkg github.com/panyam/chakra/think, type CascadeAttempt struct, Err string
+pkg github.com/panyam/chakra/think, type CascadeAttempt struct, Result *agent.TurnResult
+pkg github.com/panyam/chakra/think, type CascadeAttempt struct, Score float64
+pkg github.com/panyam/chakra/think, type CascadeAttempt struct, Tier string
+pkg github.com/panyam/chakra/think, type CascadeResult struct
+pkg github.com/panyam/chakra/think, type CascadeResult struct, Attempts []CascadeAttempt
+pkg github.com/panyam/chakra/think, type CascadeResult struct, Result *agent.TurnResult
+pkg github.com/panyam/chakra/think, type CascadeResult struct, Tier int
+pkg github.com/panyam/chakra/think, type CascadeResult struct, Usage agent.Usage
+pkg github.com/panyam/chakra/think, type CascadeResult struct, UsageByTier map[string]agent.Usage
+pkg github.com/panyam/chakra/think, type CascadeTier struct
+pkg github.com/panyam/chakra/think, type CascadeTier struct, Accept func(context.Context, agent.TurnRequest, *agent.TurnResult) (CascadeVerdict, error)
+pkg github.com/panyam/chakra/think, type CascadeTier struct, Name string
+pkg github.com/panyam/chakra/think, type CascadeTier struct, Run func(context.Context, agent.TurnRequest) (*agent.TurnResult, error)
+pkg github.com/panyam/chakra/think, type CascadeVerdict struct
+pkg github.com/panyam/chakra/think, type CascadeVerdict struct, By string
+pkg github.com/panyam/chakra/think, type CascadeVerdict struct, OK bool
+pkg github.com/panyam/chakra/think, type CascadeVerdict struct, Score float64
+pkg github.com/panyam/chakra/think, type CascadeVerdict struct, Usage agent.Usage
+pkg github.com/panyam/chakra/think, type Consensus struct
+pkg github.com/panyam/chakra/think, type Consensus struct, Draws int
+pkg github.com/panyam/chakra/think, type Consensus struct, Emit func(DrawEvent)
+pkg github.com/panyam/chakra/think, type Consensus struct, Key func(*agent.TurnResult) (string, bool)
+pkg github.com/panyam/chakra/think, type Consensus struct, Parallel int
+pkg github.com/panyam/chakra/think, type Consensus struct, Prior []*agent.TurnResult
+pkg github.com/panyam/chakra/think, type Consensus struct, Runner *agent.Runner
+pkg github.com/panyam/chakra/think, type Consensus struct, SeedBase int
+pkg github.com/panyam/chakra/think, type ConsensusResult struct
+pkg github.com/panyam/chakra/think, type ConsensusResult struct, Agree int
+pkg github.com/panyam/chakra/think, type ConsensusResult struct, Counted int
+pkg github.com/panyam/chakra/think, type ConsensusResult struct, Draws []DrawResult
+pkg github.com/panyam/chakra/think, type ConsensusResult struct, Seeded bool
+pkg github.com/panyam/chakra/think, type ConsensusResult struct, Split bool
+pkg github.com/panyam/chakra/think, type ConsensusResult struct, Stopped error
+pkg github.com/panyam/chakra/think, type ConsensusResult struct, Winner *agent.TurnResult
+pkg github.com/panyam/chakra/think, type ConsensusResult struct, WinnerKey string
+pkg github.com/panyam/chakra/think, type DrawEvent struct
+pkg github.com/panyam/chakra/think, type DrawEvent struct, Draw int
+pkg github.com/panyam/chakra/think, type DrawEvent struct, Event agent.Event
+pkg github.com/panyam/chakra/think, type DrawResult struct
+pkg github.com/panyam/chakra/think, type DrawResult struct, Err string
+pkg github.com/panyam/chakra/think, type DrawResult struct, Key string
+pkg github.com/panyam/chakra/think, type DrawResult struct, OK bool
+pkg github.com/panyam/chakra/think, type DrawResult struct, Prior bool
+pkg github.com/panyam/chakra/think, type DrawResult struct, Result *agent.TurnResult
+pkg github.com/panyam/chakra/think, type DrawResult struct, Seed *int
+pkg github.com/panyam/chakra/think, type Search struct, Expand func(context.Context, SearchNode[S], int) ([]S, error)
+pkg github.com/panyam/chakra/think, type Search struct, Exploration float64
+pkg github.com/panyam/chakra/think, type Search struct, Key func(S) (string, bool)
+pkg github.com/panyam/chakra/think, type Search struct, MaxDepth int
+pkg github.com/panyam/chakra/think, type Search struct, MaxNodes int
+pkg github.com/panyam/chakra/think, type Search struct, MaxRollouts int
+pkg github.com/panyam/chakra/think, type Search struct, Policy SearchPolicy
+pkg github.com/panyam/chakra/think, type Search struct, Rollout func(context.Context, SearchNode[S], int) (S, float64, error)
+pkg github.com/panyam/chakra/think, type Search struct, SeedBase int
+pkg github.com/panyam/chakra/think, type Search struct, TreeBudget agent.TreeBudget
+pkg github.com/panyam/chakra/think, type Search struct, Verify func(context.Context, SearchNode[S], S) (Verdict, error)
+pkg github.com/panyam/chakra/think, type Search struct, Width int
+pkg github.com/panyam/chakra/think, type SearchNode struct, Depth int
+pkg github.com/panyam/chakra/think, type SearchNode struct, Done bool
+pkg github.com/panyam/chakra/think, type SearchNode struct, ID int
+pkg github.com/panyam/chakra/think, type SearchNode struct, Parent int
+pkg github.com/panyam/chakra/think, type SearchNode struct, Score float64
+pkg github.com/panyam/chakra/think, type SearchNode struct, State S
+pkg github.com/panyam/chakra/think, type SearchNode struct, Value float64
+pkg github.com/panyam/chakra/think, type SearchNode struct, Visits int
+pkg github.com/panyam/chakra/think, type SearchNode[S any] struct
+pkg github.com/panyam/chakra/think, type SearchPolicy int
+pkg github.com/panyam/chakra/think, type SearchResult struct, Best *SearchNode[S]
+pkg github.com/panyam/chakra/think, type SearchResult struct, Expanded int
+pkg github.com/panyam/chakra/think, type SearchResult struct, Failed int
+pkg github.com/panyam/chakra/think, type SearchResult struct, FirstErr string
+pkg github.com/panyam/chakra/think, type SearchResult struct, Goal *SearchNode[S]
+pkg github.com/panyam/chakra/think, type SearchResult struct, Merged int
+pkg github.com/panyam/chakra/think, type SearchResult struct, Nodes []SearchNode[S]
+pkg github.com/panyam/chakra/think, type SearchResult struct, Pruned int
+pkg github.com/panyam/chakra/think, type SearchResult struct, Rollouts []SearchRollout[S]
+pkg github.com/panyam/chakra/think, type SearchResult struct, Stopped error
+pkg github.com/panyam/chakra/think, type SearchResult[S any] struct
+pkg github.com/panyam/chakra/think, type SearchRollout struct, From int
+pkg github.com/panyam/chakra/think, type SearchRollout struct, State S
+pkg github.com/panyam/chakra/think, type SearchRollout struct, Value float64
+pkg github.com/panyam/chakra/think, type SearchRollout[S any] struct
+pkg github.com/panyam/chakra/think, type Search[S any] struct
+pkg github.com/panyam/chakra/think, type Verdict struct
+pkg github.com/panyam/chakra/think, type Verdict struct, Done bool
+pkg github.com/panyam/chakra/think, type Verdict struct, Prune bool
+pkg github.com/panyam/chakra/think, type Verdict struct, Score float64
+pkg github.com/panyam/chakra/think, var ErrSearchNodes

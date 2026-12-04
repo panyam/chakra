@@ -6,7 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // lender is an extension that records what the host lends its sub-agents,
@@ -30,7 +31,7 @@ func TestASubAgentUserIsLentTheProviderReadOnlyToolsAndASink(t *testing.T) {
 	agent.AddFunc(tools, "peek", "read", func(context.Context, struct{}) (string, error) { return "", nil }, agent.ReadOnly())
 	agent.AddFunc(tools, "poke", "write", func(context.Context, struct{}) (string, error) { return "", nil })
 	var got SubAgentHost
-	stub := agent.NewStubProvider()
+	stub := chakratest.NewStubProvider()
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(stub), WithExtension(&lender{got: &got, tools: tools}))
 	if err != nil {

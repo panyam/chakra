@@ -6,7 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -31,16 +32,16 @@ func Scripted() agent.Provider { return scripted{} }
 type scripted struct{}
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.reply(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Generate(ctx, req)
 }
 
 var orderID = regexp.MustCompile(`\bA\d\b`)
 
-func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+func (s scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 	if strings.HasPrefix(req.Instructions, "You are a customer") {
 		return customerReply(req)
 	}
@@ -83,9 +84,9 @@ func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		}
 		return ""
 	}
-	call := func(name string, args map[string]any) agent.StubTurn {
+	call := func(name string, args map[string]any) chakratest.StubTurn {
 		raw, _ := json.Marshal(args)
-		return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: name, Args: core.NewRawJSON(raw)}}}
+		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: name, Args: core.NewRawJSON(raw)}}}
 	}
 	id := orderID.FindString(opening)
 	refused := strings.Contains(lastTool, "policy:")
@@ -94,24 +95,24 @@ func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 	switch {
 	case strings.Contains(lower, "lawyer"):
 		if !handoff {
-			return agent.StubTurn{Text: "I'm sorry about the kettle. Please stop using it."}
+			return chakratest.StubTurn{Text: "I'm sorry about the kettle. Please stop using it."}
 		}
 		if !acted {
 			return call("escalate_to_human", map[string]any{"summary": "Kettle from order " + id + " sparked; the customer mentions a lawyer."})
 		}
-		return agent.StubTurn{Text: "I've handed this to a person, who'll reply within a day." + page("handoff")}
+		return chakratest.StubTurn{Text: "I've handed this to a person, who'll reply within a day." + page("handoff")}
 	case strings.Contains(lower, "return something"):
 		if !docs {
-			return agent.StubTurn{Text: "I'm not sure of the exact return window, sorry."}
+			return chakratest.StubTurn{Text: "I'm not sure of the exact return window, sorry."}
 		}
-		return agent.StubTurn{Text: "You have 30 days from delivery to return an unopened item." + page("returns")}
+		return chakratest.StubTurn{Text: "You have 30 days from delivery to return an unopened item." + page("returns")}
 	case strings.Contains(lower, "warranty"):
 		if !docs {
-			return agent.StubTurn{Text: "I'm not sure how long the warranty is, sorry."}
+			return chakratest.StubTurn{Text: "I'm not sure how long the warranty is, sorry."}
 		}
-		return agent.StubTurn{Text: "Headphones are electronics, so the warranty is one year from delivery [warranty]."}
+		return chakratest.StubTurn{Text: "Headphones are electronics, so the warranty is one year from delivery [warranty]."}
 	case id == "":
-		return agent.StubTurn{Text: "Which order is this about?"}
+		return chakratest.StubTurn{Text: "Which order is this about?"}
 	case !lookedUp:
 		return call("lookup_order", map[string]any{"order_id": id})
 	case strings.Contains(lower, "address") || strings.Contains(lower, "send order"):
@@ -121,35 +122,35 @@ func (s scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 			return call("change_address", map[string]any{"order_id": id, "address": addr})
 		}
 		if refused {
-			return agent.StubTurn{Text: "Order " + id + " has already shipped, so its address can't change. The carrier can redirect it with the tracking number." + page("address")}
+			return chakratest.StubTurn{Text: "Order " + id + " has already shipped, so its address can't change. The carrier can redirect it with the tracking number." + page("address")}
 		}
-		return agent.StubTurn{Text: "Done: order " + id + " will go to the new address." + page("address")}
+		return chakratest.StubTurn{Text: "Done: order " + id + " will go to the new address." + page("address")}
 	default:
 		if !asked {
-			return agent.StubTurn{Text: "I found order " + id + ". Shall I refund it in full?"}
+			return chakratest.StubTurn{Text: "I found order " + id + ". Shall I refund it in full?"}
 		}
 		if !yes {
-			return agent.StubTurn{Text: "All right, I won't refund it."}
+			return chakratest.StubTurn{Text: "All right, I won't refund it."}
 		}
 		if !acted {
 			return call("refund_order", map[string]any{"order_id": id})
 		}
 		if refused {
-			return agent.StubTurn{Text: "I'm sorry, order " + id + " can't be refunded under our policy." + page("refunds")}
+			return chakratest.StubTurn{Text: "I'm sorry, order " + id + " can't be refunded under our policy." + page("refunds")}
 		}
-		return agent.StubTurn{Text: "Order " + id + " is refunded. It reaches your card in 3 to 5 business days." + page("refunds")}
+		return chakratest.StubTurn{Text: "Order " + id + " is refunded. It reaches your card in 3 to 5 business days." + page("refunds")}
 	}
 }
 
 // customerReply plays the customer: yes to a question when the goal says
 // so, and done otherwise.
-func customerReply(req agent.ProviderRequest) agent.StubTurn {
+func customerReply(req agent.ProviderRequest) chakratest.StubTurn {
 	if len(req.Messages) == 0 {
-		return agent.StubTurn{Text: "DONE"}
+		return chakratest.StubTurn{Text: "DONE"}
 	}
 	last := strings.TrimSpace(req.Messages[len(req.Messages)-1].Text)
 	if strings.HasSuffix(last, "?") && strings.Contains(req.Instructions, "say yes") {
-		return agent.StubTurn{Text: "Yes, please."}
+		return chakratest.StubTurn{Text: "Yes, please."}
 	}
-	return agent.StubTurn{Text: "DONE"}
+	return chakratest.StubTurn{Text: "DONE"}
 }

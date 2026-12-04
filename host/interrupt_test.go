@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/server"
 	"github.com/panyam/mcpkit/testutil"
@@ -83,7 +84,7 @@ func blockingToolServer(t *testing.T, release <-chan struct{}) *httptest.Server 
 func TestInterruptToolCallsNoTurnRunning(t *testing.T) {
 	ts := startTestServer(t)
 	app, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "hi"})))
+		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,11 +115,11 @@ func TestInterruptToolCallsCancelsCallAndTurnContinues(t *testing.T) {
 	defer close(release) // unblock the tool if the test fails before cancelling
 
 	ts := blockingToolServer(t, release)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c1", Name: "block", Args: core.NewRawJSON(json.RawMessage(`{}`)),
 		}}},
-		agent.StubTurn{Text: "the tool was cancelled, so here is an answer without it"},
+		chakratest.StubTurn{Text: "the tool was cancelled, so here is an answer without it"},
 	)
 
 	obs := &recordingObserver{}

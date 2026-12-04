@@ -7,7 +7,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+
+	"github.com/panyam/chakra/memory"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -32,11 +35,11 @@ func Scripted() agent.Provider { return scripted{} }
 type scripted struct{}
 
 func (s scripted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(s.reply(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Stream(ctx, req)
 }
 
 func (s scripted) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(s.reply(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(s.reply(req)).Generate(ctx, req)
 }
 
 var (
@@ -54,7 +57,7 @@ var (
 	digit    = regexp.MustCompile(`[0-9]`)
 )
 
-func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
+func (scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 	if req.Instructions == summarizeInstructions && len(req.Messages) == 1 {
 		var b strings.Builder
 		for _, line := range strings.Split(req.Messages[0].Text, "\n") {
@@ -66,7 +69,7 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 				}
 			}
 		}
-		return agent.StubTurn{Text: b.String()}
+		return chakratest.StubTurn{Text: b.String()}
 	}
 	var it *item
 	var seen strings.Builder
@@ -75,7 +78,7 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		seen.WriteString(m.Text)
 		seen.WriteString("\n")
 		for _, tc := range m.ToolCalls {
-			recalled = recalled || tc.Name == agent.RecallToolName
+			recalled = recalled || tc.Name == memory.RecallToolName
 		}
 		if m.Role == agent.RoleUser && it == nil {
 			for i := range theItems() {
@@ -86,17 +89,17 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		}
 	}
 	if it == nil {
-		return agent.StubTurn{Text: "I don't know."}
+		return chakratest.StubTurn{Text: "I don't know."}
 	}
 	k := it.key
 	for _, t := range req.Tools {
-		if t.Name == agent.RecallToolName && !recalled {
+		if t.Name == memory.RecallToolName && !recalled {
 			b, _ := json.Marshal(map[string]string{"query": k.cue})
-			return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "recall-1", Name: agent.RecallToolName, Args: core.NewRawJSON(b)}}}
+			return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "recall-1", Name: memory.RecallToolName, Args: core.NewRawJSON(b)}}}
 		}
 	}
 	text := seen.String()
-	idk := agent.StubTurn{Text: "I don't know. You haven't told me that."}
+	idk := chakratest.StubTurn{Text: "I don't know. You haven't told me that."}
 	switch k.kind {
 	case abstain:
 		return idk
@@ -106,19 +109,19 @@ func (scripted) reply(req agent.ProviderRequest) agent.StubTurn {
 		case newAt < 0 && oldAt < 0:
 			return idk
 		case newAt < 0:
-			return agent.StubTurn{Text: "It's " + k.rival + "."}
+			return chakratest.StubTurn{Text: "It's " + k.rival + "."}
 		case oldAt < 0:
-			return agent.StubTurn{Text: "It's " + k.answers[0] + "."}
+			return chakratest.StubTurn{Text: "It's " + k.answers[0] + "."}
 		}
 		if strings.Contains(req.Instructions, newestRule) || newAt < oldAt {
-			return agent.StubTurn{Text: "It's " + k.answers[0] + "."}
+			return chakratest.StubTurn{Text: "It's " + k.answers[0] + "."}
 		}
-		return agent.StubTurn{Text: "It's " + k.rival + "."}
+		return chakratest.StubTurn{Text: "It's " + k.rival + "."}
 	}
 	for _, c := range k.clues {
 		if !strings.Contains(text, c) {
 			return idk
 		}
 	}
-	return agent.StubTurn{Text: "It's " + k.answers[0] + "."}
+	return chakratest.StubTurn{Text: "It's " + k.answers[0] + "."}
 }

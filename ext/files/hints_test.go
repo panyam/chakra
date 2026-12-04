@@ -6,7 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -46,9 +47,9 @@ func TestApprovalDispositionUnderReadOnlyAuto(t *testing.T) {
 				asked = true
 				return false, nil
 			}
-			stub := agent.NewStubProvider(
-				agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: c.tool, Args: core.NewRawJSON([]byte(c.args))}}},
-				agent.StubTurn{Text: "done"},
+			stub := chakratest.NewStubProvider(
+				chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: c.tool, Args: core.NewRawJSON([]byte(c.args))}}},
+				chakratest.StubTurn{Text: "done"},
 			)
 			r, err := agent.NewRunner(agent.RunnerConfig{
 				Provider: stub,

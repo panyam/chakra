@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // A trigger in config turns on event subscription and the consumer, but not
@@ -19,7 +19,7 @@ func TestATriggerInConfigOffersNoMetaTools(t *testing.T) {
 		cfg := testConfig(ts.URL)
 		cfg.MetaTools = meta
 		cfg.Triggers = []TriggerConfig{{Server: "page", Event: "card.moved", Instructions: "check the card", Label: "check"}}
-		stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+		stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 		app, err := NewApp(cfg, &syncWriter{}, strings.NewReader(""), WithProvider(stub))
 		if err != nil {
 			t.Fatal(err)

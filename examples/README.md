@@ -28,7 +28,7 @@ their own variable-driven justfiles, and each gained the same `web` surface.
 The three code-driven examples (`agent-async`, `multi-agent`, `critic`) each
 ship a `config.json` too. Their deterministic scenario loads that same
 `config.json` and adds in code only what JSON cannot express. That means the
-scripted `StubProvider`, and for `multi-agent` and `critic` the hand-wired
+scripted `chakratest.StubProvider`, and for `multi-agent` and `critic` the hand-wired
 composition as well. Each example's README documents its own split.
 
 ## `llm.json` holds providers, not secrets

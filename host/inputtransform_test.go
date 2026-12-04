@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+	"github.com/panyam/chakra/store"
 )
 
 // The input-transform seam (#27) has exactly three rules, with one test each.
@@ -67,7 +69,7 @@ func lastUserText(t *testing.T, req agent.ProviderRequest) string {
 // TestExtensionCloseRunsInReverseRegistrationOrder and
 // surfaces.TestWorkspaceExtensionsCheckpointFirst exist for the same reason.
 func TestInputTransformsApplyInRegistrationOrder(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app := extApp(t, stub, appendTransform("first", "A"), appendTransform("second", "B"))
 
 	if err := app.RunTurn(context.Background(), "hi"); err != nil {
@@ -88,7 +90,7 @@ func TestInputTransformsApplyInRegistrationOrder(t *testing.T) {
 // caller who registers one extension with two steps never registers two
 // extensions to find out.
 func TestInputTransformOrderIncludesStepsFromOneExtension(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app := extApp(t, stub, &transformExt{name: "multi", fns: []InputTransform{
 		func(_ context.Context, in string) (string, error) { return in + "1", nil },
 		func(_ context.Context, in string) (string, error) { return in + "2", nil },
@@ -110,7 +112,7 @@ func TestInputTransformOrderIncludesStepsFromOneExtension(t *testing.T) {
 // history message is not enough on its own, since a transform could append
 // the expansion as a second message. So this counts the user messages too.
 func TestInputTransformIsWhatHistoryHolds(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "answered"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "answered"})
 	app := extApp(t, stub, appendTransform("expand", " [expanded]"))
 
 	if err := app.RunTurn(context.Background(), "hello"); err != nil {
@@ -140,13 +142,13 @@ func TestInputTransformIsWhatHistoryHolds(t *testing.T) {
 // this assertion.
 func TestInputTransformIsWhatTheRunStorePersists(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	var out strings.Builder
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "answered"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "answered"})
 
 	ts := startTestServer(t)
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""),
-		WithProvider(stub), WithRunStore(store), WithExtension(appendTransform("expand", " [expanded]")))
+		WithProvider(stub), WithRunStore(st), WithExtension(appendTransform("expand", " [expanded]")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +158,7 @@ func TestInputTransformIsWhatTheRunStorePersists(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resp, err := store.LoadRun(ctx, agent.LoadRunRequest{RunID: app.RunID()})
+	resp, err := st.LoadRun(ctx, agent.LoadRunRequest{RunID: app.RunID()})
 	if err != nil || !resp.Found {
 		t.Fatalf("LoadRun = (%+v, %v)", resp, err)
 	}
@@ -179,7 +181,7 @@ func TestInputTransformErrorAbortsBeforeTheModelCall(t *testing.T) {
 	ext := &transformExt{name: "resolver", fns: []InputTransform{
 		func(context.Context, string) (string, error) { return "", errors.New("no such template") },
 	}}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "unreachable"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "unreachable"})
 	app := extApp(t, stub, ext)
 
 	before := len(app.history)
@@ -206,13 +208,13 @@ func TestInputTransformErrorAbortsBeforeTheModelCall(t *testing.T) {
 // who asks the store would see that "nothing happened" was false.
 func TestInputTransformErrorCreatesNoRun(t *testing.T) {
 	ctx := context.Background()
-	store := agent.NewInMemoryRunStore()
+	st := store.NewInMemoryRunStore()
 	var out strings.Builder
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "unreachable"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "unreachable"})
 
 	ts := startTestServer(t)
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""),
-		WithProvider(stub), WithRunStore(store),
+		WithProvider(stub), WithRunStore(st),
 		WithExtension(&transformExt{name: "resolver", fns: []InputTransform{
 			func(context.Context, string) (string, error) { return "", errors.New("no such template") },
 		}}))
@@ -227,7 +229,7 @@ func TestInputTransformErrorCreatesNoRun(t *testing.T) {
 	if got := app.RunID(); got != "" {
 		t.Fatalf("a failed transform created run %q: the abort must precede any persistence", got)
 	}
-	runs, err := store.ListRuns(ctx, agent.ListRunsRequest{})
+	runs, err := st.ListRuns(ctx, agent.ListRunsRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +244,7 @@ func TestInputTransformErrorCreatesNoRun(t *testing.T) {
 // charging a budget, for a turn that is being abandoned.
 func TestInputTransformFailureStopsTheChain(t *testing.T) {
 	ran := false
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "unreachable"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "unreachable"})
 	app := extApp(t, stub,
 		&transformExt{name: "failing", fns: []InputTransform{
 			func(context.Context, string) (string, error) { return "", errors.New("boom") },

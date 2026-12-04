@@ -33,7 +33,7 @@ just web     # agentweb browser surface against config.json (another terminal)
 ```
 
 The golden scenario is still hand-wired. Each sub-agent gets its own scripted
-`StubProvider` and `FuncSource`, and JSON cannot express those. `config.json`
+`chakratest.StubProvider` and `FuncSource`, and JSON cannot express those. `config.json`
 is the config-driven version of the same supervisor → researcher/coder shape.
 Handoff (`Team`) has no host-config surface in this example. It runs only under
 `just agent` / `--model`.

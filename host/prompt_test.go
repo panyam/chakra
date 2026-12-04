@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func sec(s string) PromptSection { return PromptSectionFunc(func(context.Context) string { return s }) }
@@ -49,7 +49,7 @@ func TestWithSystemPromptBuilder_MutatesDefault(t *testing.T) {
 	ts := startTestServer(t)
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "hi"})),
+		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})),
 		WithSystemPromptBuilder(func(b *SystemPromptBuilder) {
 			b.Prepend(sec("DOMAIN GUIDE"))
 		}))

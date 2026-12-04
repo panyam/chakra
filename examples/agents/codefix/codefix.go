@@ -19,10 +19,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/ext/files"
+	"github.com/panyam/chakra/memory"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -238,14 +239,14 @@ func ladderOver(name string, ts []task) (eval.Ladder, func(), error) {
 				return c, nil
 			}},
 			{Name: "+ repo map", Configure: func(c agent.RunnerConfig) (agent.RunnerConfig, error) {
-				c.StepStages = append(slices.Clip(c.StepStages), agent.NewRetrievalStage(agent.RetrievalConfig{
-					Retrievers: []agent.Retriever{agent.NewRetriever("repo map", func(context.Context, agent.RetrievalQuery) ([]agent.Snippet, error) {
+				c.StepStages = append(slices.Clip(c.StepStages), memory.NewRetrievalStage(memory.RetrievalConfig{
+					Retrievers: []memory.Retriever{memory.NewRetriever("repo map", func(context.Context, memory.RetrievalQuery) ([]memory.Snippet, error) {
 						dir, _ := ws.get()
 						m, err := repoMap(dir)
 						if err != nil {
 							return nil, err
 						}
-						return []agent.Snippet{{Source: "repo map", Text: m, Score: 1}}, nil
+						return []memory.Snippet{{Source: "repo map", Text: m, Score: 1}}, nil
 					})},
 				}))
 				return c, nil

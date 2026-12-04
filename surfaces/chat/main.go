@@ -26,6 +26,8 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/provider"
+	"github.com/panyam/chakra/store"
 	gormstore "github.com/panyam/chakra/store/gorm"
 	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/mcpkit/core"
@@ -53,7 +55,7 @@ func openGormDB(dial gorm.Dialector) (*gorm.DB, error) {
 // in-memory substring store.
 func resolveEmbedder(v *viper.Viper, cfg *host.Config, tp core.TracerProvider) (agent.Embedder, int, error) {
 	if em := v.GetString("memory-embed-model"); em != "" {
-		embedder, err := agent.NewOpenAIEmbedder(agent.OpenAIEmbedderConfig{
+		embedder, err := provider.NewOpenAIEmbedder(provider.OpenAIEmbedderConfig{
 			BaseURL:        v.GetString("memory-embed-url"),
 			Model:          em,
 			APIKey:         os.Getenv(v.GetString("memory-embed-api-key-env")),
@@ -85,7 +87,7 @@ func buildSemanticMemoryStore(sessionStore string, embedder agent.Embedder, dim 
 		}
 		return gormstore.NewSemanticMemoryStore(db, embedder, gormstore.WithVectorDimensions(dim))
 	}
-	return agent.NewInMemorySemanticStore(embedder, agent.WithSemanticTracerProvider(tp))
+	return store.NewInMemorySemanticStore(embedder, store.WithSemanticTracerProvider(tp))
 }
 
 // releaseVersion is set at link time by scripts/install-agentchat.sh, which
@@ -319,13 +321,13 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 	}
 	sessionStore := v.GetString("session-store")
 	var toolResults agent.ToolResultStore
-	store, err := surfaces.RunStoreFromSpec(sessionStore)
+	st, err := surfaces.RunStoreFromSpec(sessionStore)
 	if err != nil {
 		closeAll()
 		return nil, err
 	}
-	if store != nil {
-		appOpts = append(appOpts, host.WithRunStore(store))
+	if st != nil {
+		appOpts = append(appOpts, host.WithRunStore(st))
 	}
 
 	if threshold := v.GetInt("offload-threshold"); threshold > 0 {
@@ -352,12 +354,12 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 			return nil, err
 		}
 		if embedder != nil {
-			store, err := buildSemanticMemoryStore(v.GetString("session-store"), embedder, dim, tp)
+			st, err := buildSemanticMemoryStore(v.GetString("session-store"), embedder, dim, tp)
 			if err != nil {
 				closeAll()
 				return nil, err
 			}
-			appOpts = append(appOpts, host.WithMemoryStore(store))
+			appOpts = append(appOpts, host.WithMemoryStore(st))
 		}
 	}
 
@@ -413,7 +415,7 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 		return nil, err
 	}
 	closers = append(closers, app.Close)
-	return &appSetup{app: app, cfg: cfg, store: store, toolResults: toolResults, close: closeAll}, nil
+	return &appSetup{app: app, cfg: cfg, store: st, toolResults: toolResults, close: closeAll}, nil
 }
 
 func runChat(v *viper.Viper) error {
@@ -447,11 +449,11 @@ func runChat(v *viper.Viper) error {
 		return err
 	}
 	defer setup.close()
-	app, cfg, store := setup.app, setup.cfg, setup.store
+	app, cfg, st := setup.app, setup.cfg, setup.store
 	sizer.attach(app)
 
 	if session := v.GetString("session"); session != "" {
-		if store == nil {
+		if st == nil {
 			return fmt.Errorf("agentchat: --session needs --session-store")
 		}
 		if err := app.AttachRun(ctx, session); err != nil {

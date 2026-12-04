@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/experimental/ext/agents"
@@ -100,7 +101,7 @@ func TestServerAgentSource_LazyResolution(t *testing.T) {
 	src := newServerAgentSource(serverAgentDeps{
 		catalog: fx.cache,
 		backing: &fakeBacking{},
-		models:  agentModels{main: agent.NewStubProvider(agent.StubTurn{Text: "done"}, agent.StubTurn{Text: "done"})},
+		models:  agentModels{main: chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: "done"})},
 	})
 
 	defs, _ := src.Tools(context.Background())
@@ -134,9 +135,9 @@ func TestServerAgentSource_DelegatesToServer(t *testing.T) {
 	src := newServerAgentSource(serverAgentDeps{
 		catalog: fx.cache,
 		backing: backing,
-		models: agentModels{main: agent.NewStubProvider(
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "1", Name: "search", Args: core.NewRawJSON([]byte(`{}`))}}},
-			agent.StubTurn{Text: "final"},
+		models: agentModels{main: chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "1", Name: "search", Args: core.NewRawJSON([]byte(`{}`))}}},
+			chakratest.StubTurn{Text: "final"},
 		)},
 	})
 	res, err := src.Call(context.Background(), "research", map[string]any{"task": "go"})
@@ -158,7 +159,7 @@ func TestServerAgentSource_UnknownDelegate(t *testing.T) {
 	src := newServerAgentSource(serverAgentDeps{
 		catalog: fx.cache,
 		backing: &fakeBacking{},
-		models:  agentModels{main: agent.NewStubProvider()},
+		models:  agentModels{main: chakratest.NewStubProvider()},
 	})
 	if _, err := src.Call(context.Background(), "nope", map[string]any{"task": "x"}); err == nil {
 		t.Fatal("expected ErrUnknownTool for an unknown delegate name")
@@ -173,7 +174,7 @@ func TestServerAgentSource_NoTTLRefetchesDefinition(t *testing.T) {
 	src := newServerAgentSource(serverAgentDeps{
 		catalog: fx.cache,
 		backing: &fakeBacking{},
-		models:  agentModels{main: agent.NewStubProvider(agent.StubTurn{Text: "done"}, agent.StubTurn{Text: "done"})},
+		models:  agentModels{main: chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: "done"})},
 		tp:      tp,
 	})
 	for i := 0; i < 2; i++ {
@@ -192,7 +193,7 @@ func TestServerAgentSource_NoTTLRefetchesDefinition(t *testing.T) {
 // A changed definition rebuilds the child, so the edit reaches the model.
 func TestServerAgentSource_EditedDefinitionRebuildsChild(t *testing.T) {
 	fx := newAgentsFixture(t, rosterFixture(), nil)
-	prov := agent.NewStubProvider(agent.StubTurn{Text: "done"}, agent.StubTurn{Text: "done"})
+	prov := chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: "done"})
 	src := newServerAgentSource(serverAgentDeps{catalog: fx.cache, backing: &fakeBacking{}, models: agentModels{main: prov}})
 
 	if _, err := src.Call(context.Background(), "research", map[string]any{"task": "hi"}); err != nil {
@@ -221,7 +222,7 @@ func TestServerAgentSource_AgentNotFoundDropsDelegate(t *testing.T) {
 	src := newServerAgentSource(serverAgentDeps{
 		catalog:         fx.cache,
 		backing:         &fakeBacking{},
-		models:          agentModels{main: agent.NewStubProvider()},
+		models:          agentModels{main: chakratest.NewStubProvider()},
 		onRosterChanged: func() { invalidated.Add(1) },
 	})
 	if _, err := src.Tools(context.Background()); err != nil {
@@ -252,7 +253,7 @@ func TestServerAgentSource_InvalidDefinitionNotCached(t *testing.T) {
 	src := newServerAgentSource(serverAgentDeps{
 		catalog: fx.cache,
 		backing: &fakeBacking{},
-		models:  agentModels{main: agent.NewStubProvider(agent.StubTurn{Text: "done"})},
+		models:  agentModels{main: chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"})},
 	})
 	fx.srv.Registry().RemoveTool("search")
 
@@ -277,7 +278,7 @@ func TestServerAgentSource_InvalidDefinitionNotCached(t *testing.T) {
 // A re-list drops the children of agents that left the roster.
 func TestServerAgentSource_RelistPrunesVanishedChildren(t *testing.T) {
 	fx := newAgentsFixture(t, rosterFixture(), nil)
-	src := newServerAgentSource(serverAgentDeps{catalog: fx.cache, backing: &fakeBacking{}, models: agentModels{main: agent.NewStubProvider(agent.StubTurn{Text: "done"})}})
+	src := newServerAgentSource(serverAgentDeps{catalog: fx.cache, backing: &fakeBacking{}, models: agentModels{main: chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"})}})
 	if _, err := src.Call(context.Background(), "research", map[string]any{"task": "hi"}); err != nil {
 		t.Fatalf("Call: %v", err)
 	}
@@ -292,7 +293,7 @@ func TestServerAgentSource_RelistPrunesVanishedChildren(t *testing.T) {
 // failing, since an error would take down the whole aggregate.
 func TestServerAgentSource_ListFailureServesLastRoster(t *testing.T) {
 	fx := newAgentsFixture(t, rosterFixture(), nil)
-	src := newServerAgentSource(serverAgentDeps{catalog: fx.cache, backing: &fakeBacking{}, models: agentModels{main: agent.NewStubProvider()}})
+	src := newServerAgentSource(serverAgentDeps{catalog: fx.cache, backing: &fakeBacking{}, models: agentModels{main: chakratest.NewStubProvider()}})
 	if defs, _ := src.Tools(context.Background()); len(defs) != 2 {
 		t.Fatalf("Tools = %d, want 2", len(defs))
 	}
@@ -323,7 +324,7 @@ func TestNewServerAgentCache_FallbackForListChanged(t *testing.T) {
 
 // stubsByModel hands out one StubProvider per connection model, so a test can see
 // which connection a child ran on.
-func stubsByModel(stubs map[string]*agent.StubProvider) ProviderBuilder {
+func stubsByModel(stubs map[string]*chakratest.StubProvider) ProviderBuilder {
 	return func(conn ConnectionConfig) (agent.Provider, error) {
 		p, ok := stubs[conn.Model]
 		if !ok {
@@ -357,9 +358,9 @@ func TestServerAgentSource_RoutesByHint(t *testing.T) {
 			def.ModelRoutingHint = c.hint
 			fx := newAgentsFixture(t, []agents.AgentDef{def}, nil)
 
-			stubs := map[string]*agent.StubProvider{}
+			stubs := map[string]*chakratest.StubProvider{}
 			for name := range conns {
-				stubs[name] = agent.NewStubProvider(agent.StubTurn{Text: "done"})
+				stubs[name] = chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"})
 			}
 			reg, err := newConnectionRegistry(&ConnectionsConfig{Active: "main", Connections: conns, AgentRoles: c.roles}, stubsByModel(stubs))
 			if err != nil {
@@ -449,14 +450,14 @@ func TestApp_DiscoversAndDelegatesToServerAgent(t *testing.T) {
 	// The main provider delegates to the discovered agent on turn 1, then
 	// answers on turn 2. The child provider is the SAME stub, so the script
 	// continues: child calls its scoped tool, then finalizes.
-	prov := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d1", Name: "workflow-agent", Args: core.NewRawJSON([]byte(`{"task":"list pipelines"}`))}}},
+	prov := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d1", Name: "workflow-agent", Args: core.NewRawJSON([]byte(`{"task":"list pipelines"}`))}}},
 		// child turn 1: call the scoped server tool
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "list_pipelines", Args: core.NewRawJSON([]byte(`{}`))}}},
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "list_pipelines", Args: core.NewRawJSON([]byte(`{}`))}}},
 		// child turn 2: finalize
-		agent.StubTurn{Text: "pipelines listed"},
+		chakratest.StubTurn{Text: "pipelines listed"},
 		// main turn 2: answer
-		agent.StubTurn{Text: "delegated and done"},
+		chakratest.StubTurn{Text: "delegated and done"},
 	)
 
 	var out strings.Builder
@@ -518,7 +519,7 @@ func TestServerAgentSource_ResolveSpan(t *testing.T) {
 	src := newServerAgentSource(serverAgentDeps{
 		catalog: fx.cache,
 		backing: &fakeBacking{},
-		models:  agentModels{main: agent.NewStubProvider(agent.StubTurn{Text: "done"}, agent.StubTurn{Text: "done"})},
+		models:  agentModels{main: chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: "done"})},
 		tp:      tp,
 	})
 
@@ -579,7 +580,7 @@ func TestApp_ServerAgentListChanged(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler(server.WithStreamableHTTP(true)))
 	t.Cleanup(ts.Close)
 
-	app, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	app, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatalf("NewApp: %v", err)
 	}

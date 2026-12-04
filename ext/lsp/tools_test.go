@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -256,9 +257,9 @@ func TestNavigationToolsRunUnaskedUnderReadOnlyAuto(t *testing.T) {
 				return false, nil
 			}
 			r, err := agent.NewRunner(agent.RunnerConfig{
-				Provider: agent.NewStubProvider(
-					agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: tool, Args: core.NewRawJSON([]byte(`{"path":"a.go","symbol":"F"}`))}}},
-					agent.StubTurn{Text: "done"},
+				Provider: chakratest.NewStubProvider(
+					chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: tool, Args: core.NewRawJSON([]byte(`{"path":"a.go","symbol":"F"}`))}}},
+					chakratest.StubTurn{Text: "done"},
 				),
 				Tools: src,
 				ToolMiddleware: []agent.ToolMiddleware{

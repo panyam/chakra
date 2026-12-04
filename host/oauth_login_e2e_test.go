@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	extauth "github.com/panyam/mcpkit/ext/auth"
 	"github.com/panyam/mcpkit/server"
@@ -147,7 +147,7 @@ func TestOAuthLoginFlowE2E(t *testing.T) {
 
 	var out strings.Builder
 	app, err := NewApp(cfg, &out, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider()),
+		WithProvider(chakratest.NewStubProvider()),
 		WithBrowserOpener(opener))
 	if err != nil {
 		t.Fatal(err)

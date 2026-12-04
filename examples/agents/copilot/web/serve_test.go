@@ -11,6 +11,7 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/examples/agents/copilot"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/mcpkit/core"
@@ -27,7 +28,7 @@ type reader struct {
 	reqs []agent.ProviderRequest
 }
 
-func (r *reader) turn(req agent.ProviderRequest) agent.StubTurn {
+func (r *reader) turn(req agent.ProviderRequest) chakratest.StubTurn {
 	r.mu.Lock()
 	r.reqs = append(r.reqs, req)
 	r.mu.Unlock()
@@ -39,18 +40,18 @@ func (r *reader) turn(req agent.ProviderRequest) agent.StubTurn {
 	}
 	for _, m := range req.Messages[lastUser+1:] {
 		if m.Role == agent.RoleTool {
-			return agent.StubTurn{Text: "ok"}
+			return chakratest.StubTurn{Text: "ok"}
 		}
 	}
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "r1", Name: "read_board", Args: core.NewRawJSON([]byte(`{}`))}}}
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "r1", Name: "read_board", Args: core.NewRawJSON([]byte(`{}`))}}}
 }
 
 func (r *reader) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(r.turn(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(r.turn(req)).Stream(ctx, req)
 }
 
 func (r *reader) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(r.turn(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(r.turn(req)).Generate(ctx, req)
 }
 
 // saw reports whether a request from the nth on shows text in a system note.

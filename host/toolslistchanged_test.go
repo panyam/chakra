@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/server"
 )
@@ -22,7 +22,7 @@ func TestToolAddedAfterConnectIsOffered(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler(server.WithStreamableHTTP(true)))
 	t.Cleanup(ts.Close)
 
-	app, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	app, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}

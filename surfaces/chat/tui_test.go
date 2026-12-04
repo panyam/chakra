@@ -14,7 +14,8 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/mcpkit/server"
 	"github.com/panyam/mcpkit/testutil"
@@ -222,7 +223,7 @@ func TestCompleteTab(t *testing.T) {
 		},
 	}
 	build := func(host.ConnectionConfig) (agent.Provider, error) {
-		return agent.NewStubProvider(), nil
+		return chakratest.NewStubProvider(), nil
 	}
 	app, err := host.NewApp(cfg, nil, strings.NewReader(""), host.WithProviderBuilder(build))
 	if err != nil {

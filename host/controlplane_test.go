@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/experimental/ext/events"
 	"github.com/panyam/mcpkit/server"
@@ -53,18 +54,18 @@ func TestControlPlaneSubscribeTriggerAct(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.MetaTools = true
 
-	stub := agent.NewStubProvider(
+	stub := chakratest.NewStubProvider(
 		// Turn 1: user says "email me when users are created". Model
 		// subscribes and installs the trigger, then confirms.
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s1", Name: "subscribe_events",
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s1", Name: "subscribe_events",
 			Args: core.NewRawJSON(json.RawMessage(`{"server":"test","name":"user.created"}`))}}},
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "t1", Name: "create_trigger",
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "t1", Name: "create_trigger",
 			Args: core.NewRawJSON(json.RawMessage(`{"event":"user.created","instructions":"send a welcome email to the new user","label":"welcome"}`))}}},
-		agent.StubTurn{Text: "Done — I'll email new users."},
+		chakratest.StubTurn{Text: "Done — I'll email new users."},
 		// Proactive turn when user.created fires: model calls send_email.
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "e1", Name: "send_email",
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "e1", Name: "send_email",
 			Args: core.NewRawJSON(json.RawMessage(`{"to":"ada@example.com"}`))}}},
-		agent.StubTurn{Text: "Sent a welcome email to ada@example.com."},
+		chakratest.StubTurn{Text: "Sent a welcome email to ada@example.com."},
 	)
 
 	out := &syncWriter{}
@@ -102,7 +103,7 @@ func TestMetaToolsListAndCancelSubscription(t *testing.T) {
 	ts, _, _ := controlPlaneServer(t)
 	cfg := testConfig(ts.URL)
 	cfg.MetaTools = true
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app, err := NewApp(cfg, &syncWriter{}, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
 		t.Fatal(err)

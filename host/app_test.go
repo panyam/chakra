@@ -16,7 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/core"
 	skills "github.com/panyam/mcpkit/ext/skills"
@@ -47,7 +48,7 @@ func TestAppBootsWithDownOptionalServer(t *testing.T) {
 	cfg.Servers = append(cfg.Servers, ServerConfig{ID: "down", URL: "http://127.0.0.1:1/mcp"})
 
 	var out strings.Builder
-	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "hi"})))
+	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
 	if err != nil {
 		t.Fatalf("boot must not fail on a down optional server: %v", err)
 	}
@@ -78,7 +79,7 @@ func TestAppCloseDoesNotHang(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Servers = append(cfg.Servers, ServerConfig{ID: "down", URL: "http://127.0.0.1:1/mcp"})
 
-	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "hi"})))
+	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestAppRequiredServerReadyAfterBoot(t *testing.T) {
 	cfg.Servers[0].Required = true
 
 	var out strings.Builder
-	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "hi"})))
+	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
 	if err != nil {
 		t.Fatalf("boot with a reachable required server: %v", err)
 	}
@@ -111,9 +112,9 @@ func TestAppRequiredServerReadyAfterBoot(t *testing.T) {
 
 func TestAppTranscriptEndToEnd(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}},
-		agent.StubTurn{Text: "The server said: echo: hi"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}},
+		chakratest.StubTurn{Text: "The server said: echo: hi"},
 	)
 
 	var out strings.Builder
@@ -136,9 +137,9 @@ func TestAppTranscriptEndToEnd(t *testing.T) {
 
 func TestAppHistoryThreadsAcrossTurns(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{Text: "first answer"},
-		agent.StubTurn{Text: "second answer"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "first answer"},
+		chakratest.StubTurn{Text: "second answer"},
 	)
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(stub))
@@ -158,7 +159,7 @@ func TestAppHistoryThreadsAcrossTurns(t *testing.T) {
 
 func TestAppFailedTurnRollsBackHistory(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider() // exhausted immediately
+	stub := chakratest.NewStubProvider() // exhausted immediately
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
@@ -179,13 +180,13 @@ func TestAppFailedTurnRollsBackHistory(t *testing.T) {
 
 // stepLoopTurns scripts enough always-calls-a-tool turns to blow any cap, and
 // one more so the turn after a step-capped one is observable.
-func stepLoopTurns(n int) []agent.StubTurn {
-	turns := make([]agent.StubTurn, 0, n+1)
-	call := agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"spin"}`))}}}
+func stepLoopTurns(n int) []chakratest.StubTurn {
+	turns := make([]chakratest.StubTurn, 0, n+1)
+	call := chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"spin"}`))}}}
 	for i := 0; i < n; i++ {
 		turns = append(turns, call)
 	}
-	return append(turns, agent.StubTurn{Text: "after the cap"})
+	return append(turns, chakratest.StubTurn{Text: "after the cap"})
 }
 
 // TestAppStepLimitKeepsHistory is issue 109: a turn that fails with
@@ -194,7 +195,7 @@ func stepLoopTurns(n int) []agent.StubTurn {
 // blind. It still reports the failure.
 func TestAppStepLimitKeepsHistory(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(stepLoopTurns(2)...)
+	stub := chakratest.NewStubProvider(stepLoopTurns(2)...)
 	cfg := testConfig(ts.URL)
 	cfg.MaxSteps = 2
 	cfg.StepBudgetWithin = -1 // these count request messages; the step note is tested on its own
@@ -245,7 +246,7 @@ func TestAppStepLimitKeepsHistory(t *testing.T) {
 // message whose tool calls have no results, or the next request is invalid.
 func TestAppStepLimitDropsUnansweredToolCalls(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(stepLoopTurns(2)...)
+	stub := chakratest.NewStubProvider(stepLoopTurns(2)...)
 	cfg := testConfig(ts.URL)
 	cfg.MaxSteps = 2
 
@@ -294,9 +295,9 @@ func TestAppElicitationThroughScriptedStdin(t *testing.T) {
 	hts := httptest.NewServer(srv.Handler(server.WithStreamableHTTP(true)))
 	t.Cleanup(hts.Close)
 
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "ask", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: "you picked green"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "ask", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "you picked green"},
 	)
 
 	var out strings.Builder
@@ -323,7 +324,7 @@ func TestAppAllowlistIsEnforced(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Servers[0].Allow = []string{"echo"}
 
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "done"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"})
 	var out strings.Builder
 	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
@@ -346,7 +347,7 @@ func TestAppAllowlistIsEnforced(t *testing.T) {
 
 func TestREPLCommandsAndQuit(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "hello there"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "hello there"})
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
@@ -371,9 +372,9 @@ func TestAppApprovalDenyRuleBlocksTool(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Approval = &ApprovalConfig{Rules: map[string]string{"echo": "deny"}}
 
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}},
-		agent.StubTurn{Text: "I was not allowed to echo."},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}},
+		chakratest.StubTurn{Text: "I was not allowed to echo."},
 	)
 	var out strings.Builder
 	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(stub))
@@ -407,9 +408,9 @@ func TestAppApprovalAskApproves(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Approval = &ApprovalConfig{Mode: "ask"}
 
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}},
-		agent.StubTurn{Text: "The server said: echo: hi"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}},
+		chakratest.StubTurn{Text: "The server said: echo: hi"},
 	)
 	var out strings.Builder
 	// The approval prompt is a boolean "confirm" elicitation; "y" accepts it.
@@ -437,7 +438,7 @@ func TestAppApprovalRuntimeToggle(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Approval = &ApprovalConfig{Mode: "ask"}
 	var out strings.Builder
-	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "x"})))
+	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "x"})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +458,7 @@ func TestAppApprovalRuntimeToggle(t *testing.T) {
 
 	// Without a policy, /approve is a no-op that reports the gate is off.
 	var out2 strings.Builder
-	app2, err := NewApp(testConfig(ts.URL), &out2, strings.NewReader(""), WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "x"})))
+	app2, err := NewApp(testConfig(ts.URL), &out2, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "x"})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -550,7 +551,7 @@ func startSkillsServer(t *testing.T) *httptest.Server {
 
 func TestAppInjectsVerifiedSkills(t *testing.T) {
 	ts := startSkillsServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	var out strings.Builder
 	cfg := testConfig(ts.URL)
 	cfg.Instructions = "base prompt"
@@ -577,7 +578,7 @@ func TestAppInjectsVerifiedSkills(t *testing.T) {
 
 func TestAppSkillsOptOut(t *testing.T) {
 	ts := startSkillsServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	var out strings.Builder
 	off := false
 	cfg := testConfig(ts.URL)
@@ -597,7 +598,7 @@ func TestAppSkillsOptOut(t *testing.T) {
 
 func TestAppSkillLessServerIsSilent(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	var out strings.Builder
 	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
@@ -626,7 +627,7 @@ func TestAppFailoverToBackupEndToEnd(t *testing.T) {
 	cfg.Model.Backup = &BackupModelConfig{BaseURL: backupSrv.URL, Model: "backup-model"}
 
 	var logBuf bytes.Buffer
-	exhausted := agent.NewStubProvider() // errors on first call: a clean primary failure
+	exhausted := chakratest.NewStubProvider() // errors on first call: a clean primary failure
 	var out strings.Builder
 	app, err := NewApp(cfg, &out, strings.NewReader(""),
 		WithProvider(exhausted),
@@ -656,7 +657,7 @@ func TestAppFailoverToBackupEndToEnd(t *testing.T) {
 func TestAppHealthWithoutFailover(t *testing.T) {
 	ts := startTestServer(t)
 	var out strings.Builder
-	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "x"})))
+	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "x"})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -675,9 +676,9 @@ func TestAppHealthWithoutFailover(t *testing.T) {
 func TestAppContextBudgetKeepsHistory(t *testing.T) {
 	ts := startTestServer(t)
 	big := strings.Repeat("y", 400)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"` + big + `"}`))}}},
-		agent.StubTurn{Text: "summary of the head"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"` + big + `"}`))}}},
+		chakratest.StubTurn{Text: "summary of the head"},
 	)
 	cfg := testConfig(ts.URL)
 	cfg.Compaction = &CompactionConfig{MaxTokens: 20, KeepRecent: 2}

@@ -6,9 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/provider"
 )
 
 func turn(text string) eval.Result { return eval.Result{Turn: &agent.TurnResult{Text: text}} }
@@ -104,7 +106,7 @@ func TestAnswerScorer(t *testing.T) {
 }
 
 func TestTheWindowRefusesABiggerRequest(t *testing.T) {
-	w := windowed{Provider: agent.NewStubProvider(agent.StubTurn{Text: "ok"}), max: 10}
+	w := windowed{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"}), max: 10}
 	if _, err := w.Generate(context.Background(), agent.ProviderRequest{Messages: []agent.Message{{Role: agent.RoleUser, Text: strings.Repeat("word ", 20)}}}); err == nil || !strings.Contains(err.Error(), "10-token window") {
 		t.Errorf("err = %v, want a refusal naming the window", err)
 	}
@@ -236,8 +238,8 @@ func TestTheEmbedderEnvPicksTheEmbedder(t *testing.T) {
 	t.Setenv("GEMINI_API_KEY", "test-key")
 	if e, err := embedder(); err != nil {
 		t.Errorf("gemini: %v", err)
-	} else if _, ok := e.(*agent.OpenAIEmbedder); !ok {
-		t.Errorf("gemini: %T, want *agent.OpenAIEmbedder", e)
+	} else if _, ok := e.(*provider.OpenAIEmbedder); !ok {
+		t.Errorf("gemini: %T, want *provider.OpenAIEmbedder", e)
 	}
 	t.Setenv(EmbedderEnv, "bogus")
 	if _, err := embedder(); err == nil {

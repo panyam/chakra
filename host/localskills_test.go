@@ -9,7 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	skills "github.com/panyam/mcpkit/ext/skills"
 )
@@ -60,7 +61,7 @@ func skillApp(t *testing.T, dirs ...SkillDir) (*App, *skillEvents) {
 	ts := startTestServer(t)
 	log := &skillEvents{}
 	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider()), WithObserver(log), WithSkillDirs(dirs...))
+		WithProvider(chakratest.NewStubProvider()), WithObserver(log), WithSkillDirs(dirs...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +195,7 @@ func TestProjectAndOwnFoldersAndAMissingOne(t *testing.T) {
 
 func TestSkillFolderLabelCantShadowAServer(t *testing.T) {
 	ts := startTestServer(t)
-	_, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(agent.NewStubProvider()), WithSkillDirs(SkillDir{Path: t.TempDir(), Label: "test"}))
+	_, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()), WithSkillDirs(SkillDir{Path: t.TempDir(), Label: "test"}))
 	if err == nil || !strings.Contains(err.Error(), "already uses") {
 		t.Errorf("err = %v", err)
 	}

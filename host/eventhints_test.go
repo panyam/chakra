@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/experimental/ext/events"
 	"github.com/panyam/mcpkit/server"
 	"github.com/panyam/mcpkit/testutil"
@@ -67,7 +68,7 @@ func hintApp(t *testing.T, url string, evs []EventConfig) *App {
 	t.Helper()
 	cfg := testConfig(url)
 	cfg.Servers[0].Events = evs
-	app, err := NewApp(cfg, &syncWriter{}, strings.NewReader(""), WithProvider(agent.NewStubProvider()))
+	app, err := NewApp(cfg, &syncWriter{}, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
 	if err != nil {
 		t.Fatal(err)
 	}

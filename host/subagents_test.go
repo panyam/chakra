@@ -7,7 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -45,13 +46,13 @@ func TestAppSubAgentPersonaDelegatesAndSurfaces(t *testing.T) {
 	// One StubProvider serves both the main agent and the sub-agent (shared
 	// turn counter): main delegates, then the sub-agent answers, then main
 	// synthesizes.
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "d1", Name: "researcher",
 			Args: core.NewRawJSON(json.RawMessage(`{"task":"look it up"}`)),
 		}}},
-		agent.StubTurn{Text: "the researcher found it"},    // sub-agent's answer
-		agent.StubTurn{Text: "here is what my team found"}, // main synthesizes
+		chakratest.StubTurn{Text: "the researcher found it"},    // sub-agent's answer
+		chakratest.StubTurn{Text: "here is what my team found"}, // main synthesizes
 	)
 
 	cfg := testConfig(ts.URL)
@@ -98,7 +99,7 @@ func TestAppSubAgentPersonaDelegatesAndSurfaces(t *testing.T) {
 // keeps its underscores.
 func TestAppSubAgentSnakeCaseName(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 
 	cfg := testConfig(ts.URL)
 	cfg.SubAgents = []SubAgentConfig{{
@@ -134,13 +135,13 @@ func TestPreemptGrantFor(t *testing.T) {
 // issue 1165. The persona gets the control tool, and the main Runner reacts.
 func TestAppSubAgentSignalsSurface(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d1", Name: "worker",
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d1", Name: "worker",
 			Args: core.NewRawJSON(json.RawMessage(`{"task":"go"}`))}}},
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s1", Name: agent.SignalParentToolName,
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s1", Name: agent.SignalParentToolName,
 			Args: core.NewRawJSON(json.RawMessage(`{"kind":"escalate","note":"found it"}`))}}},
-		agent.StubTurn{Text: "child done"},
-		agent.StubTurn{Text: "synthesized"},
+		chakratest.StubTurn{Text: "child done"},
+		chakratest.StubTurn{Text: "synthesized"},
 	)
 
 	cfg := testConfig(ts.URL)

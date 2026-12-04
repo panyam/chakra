@@ -7,7 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 )
@@ -153,13 +154,13 @@ type drafts struct {
 
 func (p *drafts) ProviderCapabilities() agent.Capabilities { return agent.Capabilities{Seed: true} }
 
-func (p *drafts) turn(req agent.ProviderRequest) agent.StubTurn {
+func (p *drafts) turn(req agent.ProviderRequest) chakratest.StubTurn {
 	p.calls.Add(1)
 	i := 0
 	if req.Seed != nil {
 		i = *req.Seed % len(p.queries)
 	}
-	return agent.StubTurn{Deltas: []agent.Delta{
+	return chakratest.StubTurn{Deltas: []agent.Delta{
 		{Kind: agent.DeltaText, Text: "```sql\n" + p.queries[i] + "\n```\nDone."},
 		{Kind: agent.DeltaUsage, Usage: &agent.Usage{InputTokens: 100, OutputTokens: 10}},
 		{Kind: agent.DeltaFinish, FinishReason: "stop"},
@@ -167,11 +168,11 @@ func (p *drafts) turn(req agent.ProviderRequest) agent.StubTurn {
 }
 
 func (p *drafts) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
-	return agent.NewStubProvider(p.turn(req)).Stream(ctx, req)
+	return chakratest.NewStubProvider(p.turn(req)).Stream(ctx, req)
 }
 
 func (p *drafts) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	return agent.NewStubProvider(p.turn(req)).Generate(ctx, req)
+	return chakratest.NewStubProvider(p.turn(req)).Generate(ctx, req)
 }
 
 func TestVoteAsksTheFrontierOnlyOnASplit(t *testing.T) {

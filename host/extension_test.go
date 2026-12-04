@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -66,7 +67,7 @@ type minimalExt struct{ BaseExtension }
 
 func (minimalExt) Name() string { return "minimal" }
 
-func extApp(t *testing.T, stub *agent.StubProvider, exts ...Extension) *App {
+func extApp(t *testing.T, stub *chakratest.StubProvider, exts ...Extension) *App {
 	t.Helper()
 	ts := startTestServer(t)
 	app, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""),
@@ -82,11 +83,11 @@ func extApp(t *testing.T, stub *agent.StubProvider, exts ...Extension) *App {
 // tools, middleware, a prompt section, a command, and a context stage.
 func TestExtensionContributesEverySeam(t *testing.T) {
 	ext := &fullExt{name: "full"}
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "c1", Name: "ext_ping", Args: core.NewRawJSON(json.RawMessage(`{}`)),
 		}}},
-		agent.StubTurn{Text: "done"},
+		chakratest.StubTurn{Text: "done"},
 	)
 	app := extApp(t, stub, ext)
 
@@ -152,7 +153,7 @@ func TestExtensionContributesEverySeam(t *testing.T) {
 // TestExtensionContextStageReachesTheModel pins that a context stage's block
 // appears in the per-turn view, before the user's message.
 func TestExtensionContextStageReachesTheModel(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app := extApp(t, stub, &fullExt{name: "full"})
 
 	if err := app.RunTurn(context.Background(), "hello"); err != nil {
@@ -185,7 +186,7 @@ func (stageOnlyExt) ContextStages() []ContextStage {
 // the turn unexpanded. An extension that registers a stage and no transform
 // must see exactly the text the user typed.
 func TestContextStageIsUnaffectedWhenNoTransformIsRegistered(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app := extApp(t, stub, stageOnlyExt{})
 
 	if err := app.RunTurn(context.Background(), "hello"); err != nil {
@@ -208,7 +209,7 @@ func TestContextStageIsUnaffectedWhenNoTransformIsRegistered(t *testing.T) {
 // TestExtensionContextStageIsTransient pins that a stage's block is per-turn.
 // Writing it into history would re-inject it every turn afterwards.
 func TestExtensionContextStageIsTransient(t *testing.T) {
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "one"}, agent.StubTurn{Text: "two"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "one"}, chakratest.StubTurn{Text: "two"})
 	app := extApp(t, stub, &fullExt{name: "full"})
 
 	if err := app.RunTurn(context.Background(), "first"); err != nil {
@@ -224,7 +225,7 @@ func TestExtensionContextStageIsTransient(t *testing.T) {
 // TestBaseExtensionMakesSeamsOptional pins that an extension contributing only
 // a name constructs cleanly and adds nothing.
 func TestBaseExtensionMakesSeamsOptional(t *testing.T) {
-	app := extApp(t, agent.NewStubProvider(agent.StubTurn{Text: "ok"}), minimalExt{})
+	app := extApp(t, chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"}), minimalExt{})
 	if got := app.context.stageNames(); got[len(got)-1] == "ext.note" {
 		t.Fatal("minimal extension contributed a stage")
 	}
@@ -238,7 +239,7 @@ func TestBaseExtensionMakesSeamsOptional(t *testing.T) {
 func TestExtensionDuplicateNameFails(t *testing.T) {
 	ts := startTestServer(t)
 	_, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "ok"})),
+		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})),
 		WithExtension(&fullExt{name: "dup"}, &fullExt{name: "dup"}))
 	if err == nil {
 		t.Fatal("duplicate extension names must fail construction")
@@ -255,7 +256,7 @@ func TestExtensionDuplicateNameFails(t *testing.T) {
 func TestExtensionCommandCollisionFails(t *testing.T) {
 	ts := startTestServer(t)
 	_, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "ok"})),
+		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})),
 		WithExtension(&collidingExt{}))
 	if err == nil {
 		t.Fatal("an extension shadowing a built-in command must fail construction")
@@ -291,7 +292,7 @@ func (e *turnExt) TurnStart(context.Context) error {
 // turn-scoped state had to abuse a ContextStage for its side effect.
 func TestTurnStartRunsOncePerTurn(t *testing.T) {
 	ext := &turnExt{}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "one"}, agent.StubTurn{Text: "two"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "one"}, chakratest.StubTurn{Text: "two"})
 	app := extApp(t, stub, ext)
 
 	for i := 1; i <= 2; i++ {
@@ -309,7 +310,7 @@ func TestTurnStartRunsOncePerTurn(t *testing.T) {
 // in history.
 func TestTurnStartErrorAbortsBeforeHistory(t *testing.T) {
 	ext := &turnExt{fail: errors.New("no space left")}
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "unreachable"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "unreachable"})
 	app := extApp(t, stub, ext)
 
 	before := len(app.history)
@@ -347,7 +348,7 @@ func (e *closeExt) Close() error {
 // under its dependent.
 func TestExtensionCloseRunsInReverseRegistrationOrder(t *testing.T) {
 	var order []string
-	app := extApp(t, agent.NewStubProvider(agent.StubTurn{Text: "ok"}),
+	app := extApp(t, chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"}),
 		&closeExt{name: "first", order: &order},
 		&closeExt{name: "second", order: &order},
 	)
@@ -365,7 +366,7 @@ func TestExtensionCloseRunsInReverseRegistrationOrder(t *testing.T) {
 // App.Close has nowhere to report to, so the sweep finishes and logs.
 func TestExtensionCloseContinuesPastAFailure(t *testing.T) {
 	var order []string
-	app := extApp(t, agent.NewStubProvider(agent.StubTurn{Text: "ok"}),
+	app := extApp(t, chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"}),
 		&closeExt{name: "first", order: &order},
 		&closeExt{name: "second", order: &order, fail: errors.New("no")},
 	)
@@ -382,7 +383,7 @@ func TestExtensionCloseContinuesPastAFailure(t *testing.T) {
 // routinely, and every implementation should not have to guard itself.
 func TestExtensionCloseHappensOnce(t *testing.T) {
 	var order []string
-	app := extApp(t, agent.NewStubProvider(agent.StubTurn{Text: "ok"}), &closeExt{name: "only", order: &order})
+	app := extApp(t, chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"}), &closeExt{name: "only", order: &order})
 
 	app.Close()
 	app.Close()

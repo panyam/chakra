@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func TestAppUsesConnectionTypes(t *testing.T) {
@@ -17,7 +18,7 @@ func TestAppUsesConnectionTypes(t *testing.T) {
 	calls := 0
 	types := ConnectionTypes{"anthropic": func(c ConnectionConfig) (agent.Provider, error) {
 		calls++
-		return agent.NewStubProvider(agent.StubTurn{Text: "hi"}), nil
+		return chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"}), nil
 	}}
 	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithConnectionTypes(types))
 	if err != nil {

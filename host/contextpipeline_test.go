@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func stubStage(name, text string) ContextStage {
@@ -101,7 +102,7 @@ func TestDeclaredStageOrder(t *testing.T) {
 	cfg.Memory = &MemoryConfig{InjectSummary: true, InjectRecall: true}
 
 	app, err := NewApp(cfg, &strings.Builder{}, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "hi"})))
+		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +119,7 @@ func TestDeclaredStageOrder(t *testing.T) {
 func TestMemoryStagesAbsentWhenMemoryOff(t *testing.T) {
 	ts := startTestServer(t)
 	app, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""),
-		WithProvider(agent.NewStubProvider(agent.StubTurn{Text: "hi"})))
+		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
 	if err != nil {
 		t.Fatal(err)
 	}

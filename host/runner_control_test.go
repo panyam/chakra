@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 // TestAppRunnerControlWiring: a RunnerControl config offers the four
@@ -16,7 +17,7 @@ import (
 // guards the wiring.
 func TestAppRunnerControlWiring(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 
 	cfg := testConfig(ts.URL)
 	cfg.RunnerControl = true
@@ -54,7 +55,7 @@ func TestAppRunnerControlWiring(t *testing.T) {
 // TestAppRunnerControlOffByDefault: without the flag, no spawn tool appears.
 func TestAppRunnerControlOffByDefault(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 
 	cfg := testConfig(ts.URL)
 	cfg.SubAgents = []SubAgentConfig{{Name: "worker", Description: "w", Instructions: "You work."}}

@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 )
 
@@ -15,10 +16,10 @@ const findingsJSON = `{"findings":[{"title":"Second line lost its meaning","body
 // reviewed returns a Source with review on and lends it a stub provider. The
 // child answers once and then finalizes into findingsJSON. The child's events
 // are recorded.
-func reviewed(t *testing.T, dir string) (*Source, *agent.StubProvider, *[]agent.SubAgentEvent) {
+func reviewed(t *testing.T, dir string) (*Source, *chakratest.StubProvider, *[]agent.SubAgentEvent) {
 	t.Helper()
 	s := source(t, Config{Root: dir, Review: &ReviewConfig{}})
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "one finding"}, agent.StubTurn{Text: findingsJSON})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "one finding"}, chakratest.StubTurn{Text: findingsJSON})
 	var events []agent.SubAgentEvent
 	s.rev.host = host.SubAgentHost{Provider: stub, ReadOnlyTools: s, OnEvent: func(e agent.SubAgentEvent) { events = append(events, e) }}
 	return s, stub, &events
@@ -107,7 +108,7 @@ func TestReviewWithNothingToReviewOrNoProvider(t *testing.T) {
 	if res, _ := s.Call(context.Background(), "review", nil); !res.IsError || !strings.Contains(res.Content[0].Text, "provider") {
 		t.Errorf("no provider: %+v", res)
 	}
-	s.rev.host = host.SubAgentHost{Provider: agent.NewStubProvider(agent.StubTurn{Text: "fine"}, agent.StubTurn{Text: `{"verdict":"correct"`})}
+	s.rev.host = host.SubAgentHost{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "fine"}, chakratest.StubTurn{Text: `{"verdict":"correct"`})}
 	if _, _, err := s.rev.review(context.Background(), DiffTarget{}, ""); err == nil {
 		t.Errorf("a broken answer was taken as a review")
 	}
@@ -155,7 +156,7 @@ func TestReviewCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	x.UseSubAgents(host.SubAgentHost{Provider: agent.NewStubProvider(agent.StubTurn{Text: "ok"}, agent.StubTurn{Text: findingsJSON})})
+	x.UseSubAgents(host.SubAgentHost{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"}, chakratest.StubTurn{Text: findingsJSON})})
 	res, err := x.reviewCommand(context.Background(), "")
 	if err != nil || !strings.Contains(res.Message, "review: needs changes. One behaviour change.") || !strings.Contains(res.Message, "[P1] Second line lost its meaning (a.txt:2-2, confidence 0.80)") {
 		t.Errorf("%v\n%s", err, res.Message)

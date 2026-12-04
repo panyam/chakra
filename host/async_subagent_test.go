@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -34,14 +35,14 @@ func TestAppAsyncSubAgentAcksThenInjects(t *testing.T) {
 	// tool result, so the main agent continues). The researcher (same stub)
 	// answers when it runs in the background. main turn 2: a plain reply that
 	// should now see the injected result.
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "a1", Name: "researcher",
 			Args: core.NewRawJSON(json.RawMessage(`{"task":"deep dive on caching"}`)),
 		}}},
-		agent.StubTurn{Text: "kicked off the research"},  // main finishes turn 1
-		agent.StubTurn{Text: "the deep research result"}, // the async child's answer
-		agent.StubTurn{Text: "here is what came back"},   // main turn 2
+		chakratest.StubTurn{Text: "kicked off the research"},  // main finishes turn 1
+		chakratest.StubTurn{Text: "the deep research result"}, // the async child's answer
+		chakratest.StubTurn{Text: "here is what came back"},   // main turn 2
 	)
 
 	cfg := testConfig(ts.URL)

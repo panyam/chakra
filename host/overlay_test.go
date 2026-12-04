@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func TestOverlayPathFor(t *testing.T) {
@@ -171,7 +172,7 @@ func TestDispatchPersistsPicksToOverlay(t *testing.T) {
 		},
 		Approval: &ApprovalConfig{Mode: "allow"},
 	}
-	build := func(ConnectionConfig) (agent.Provider, error) { return agent.NewStubProvider(), nil }
+	build := func(ConnectionConfig) (agent.Provider, error) { return chakratest.NewStubProvider(), nil }
 	app, err := NewApp(cfg, io.Discard, strings.NewReader(""),
 		WithProviderBuilder(build), WithConfigOverlay(basePath))
 	if err != nil {

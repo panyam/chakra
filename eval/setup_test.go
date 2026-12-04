@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
 // usageTurn scripts a text reply that reports token usage.
-func usageTurn(text string, in, out int) agent.StubTurn {
-	return agent.StubTurn{Deltas: []agent.Delta{
+func usageTurn(text string, in, out int) chakratest.StubTurn {
+	return chakratest.StubTurn{Deltas: []agent.Delta{
 		{Kind: agent.DeltaText, Text: text},
 		{Kind: agent.DeltaUsage, Usage: &agent.Usage{InputTokens: in, OutputTokens: out}},
 		{Kind: agent.DeltaFinish, FinishReason: "stop"},
@@ -23,8 +24,8 @@ func usageTurn(text string, in, out int) agent.StubTurn {
 }
 
 // usageToolTurn scripts a tool call that reports token usage.
-func usageToolTurn(id, name, args string, in, out int) agent.StubTurn {
-	return agent.StubTurn{Deltas: []agent.Delta{
+func usageToolTurn(id, name, args string, in, out int) chakratest.StubTurn {
+	return chakratest.StubTurn{Deltas: []agent.Delta{
 		{Kind: agent.DeltaToolCallStart, ToolCallID: id, ToolName: name, Text: string(core.NewRawJSON(json.RawMessage(args)).Raw())},
 		{Kind: agent.DeltaUsage, Usage: &agent.Usage{InputTokens: in, OutputTokens: out}},
 		{Kind: agent.DeltaFinish, FinishReason: "tool_calls"},
@@ -32,7 +33,7 @@ func usageToolTurn(id, name, args string, in, out int) agent.StubTurn {
 }
 
 func TestSuiteSetupSeedsToolsAndInstructions(t *testing.T) {
-	stub := agent.NewStubProvider(
+	stub := chakratest.NewStubProvider(
 		usageToolTurn("c1", "lookup", `{"key":"x"}`, 200, 0),
 		usageTurn("value-for-x", 300, 100),
 	)
@@ -82,7 +83,7 @@ func TestSuiteSetupSeedsToolsAndInstructions(t *testing.T) {
 
 func TestSuiteSetupErrorIsPerCase(t *testing.T) {
 	suite := Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(agent.StubTurn{Text: "ok"})},
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})},
 		Cases: []SuiteCase{
 			{
 				Scenario: Scenario{Name: "broken", Turns: []string{"q"}},
@@ -117,7 +118,7 @@ func costSuite(prices Prices) SuiteReport {
 	}
 	scorers := func(agent.Provider) []Scorer { return []Scorer{ExactMatch("right"), NoError()} }
 	return Suite{
-		Config: agent.RunnerConfig{Provider: agent.NewStubProvider(
+		Config: agent.RunnerConfig{Provider: chakratest.NewStubProvider(
 			usageTurn("right", 500_000, 100_000),
 			usageTurn("wrong", 1_000_000, 0),
 		)},
@@ -222,7 +223,7 @@ func TestPricesChargeCachedInputAtTheCachedRate(t *testing.T) {
 func TestSetupSpentAddsToTheCaseUsage(t *testing.T) {
 	spent := 0
 	suite := Suite{
-		Config:    agent.RunnerConfig{Provider: agent.NewStubProvider(usageTurn("done", 300, 100))},
+		Config:    agent.RunnerConfig{Provider: chakratest.NewStubProvider(usageTurn("done", 300, 100))},
 		ModelName: "answerer",
 		Prices:    Prices{"answerer": {Input: 1, Output: 2}},
 		Cases: []SuiteCase{{

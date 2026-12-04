@@ -6,7 +6,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/core"
 )
@@ -73,7 +76,7 @@ type CmdResult struct {
 	RunID          string
 	Tools          []core.ToolDef
 	Messages       []agent.Message
-	Failover       *agent.FailoverProvider
+	Failover       *provider.Failover
 	Tasks          []*client.BackgroundTask
 	Approval       *agent.TieredApproval
 	Sessions       []agent.RunInfo
@@ -214,7 +217,7 @@ func (a *App) registerBuiltinCommands() {
 			if a.memory == nil {
 				return msg("working memory is off (enable with Config.Memory)")
 			}
-			summary, err := a.memory.Summary(ctx, agent.SummaryOptions{})
+			summary, err := a.memory.Summary(ctx, memory.SummaryOptions{})
 			if err != nil {
 				return CmdResult{}, err
 			}

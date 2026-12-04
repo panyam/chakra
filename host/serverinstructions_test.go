@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/server"
 )
@@ -33,7 +33,7 @@ func TestServerInstructionsReachSystemPrompt(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Instructions = "base"
 
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app, err := NewApp(cfg, &syncWriter{}, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestServerWithoutInstructionsLeavesPromptUnchanged(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Instructions = "base"
 
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"})
 	app, err := NewApp(cfg, &syncWriter{}, strings.NewReader(""), WithProvider(stub))
 	if err != nil {
 		t.Fatal(err)

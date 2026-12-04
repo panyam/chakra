@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 type processExt struct {
@@ -40,7 +40,7 @@ func (l *processLog) On(ev HostEvent) {
 // between turns, and never in what the model is sent.
 func TestProcessOutputReachesSurfacesNotTheModel(t *testing.T) {
 	ts := startTestServer(t)
-	stub := agent.NewStubProvider(agent.StubTurn{Text: "ok"}, agent.StubTurn{Text: "ok again"})
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "ok"}, chakratest.StubTurn{Text: "ok again"})
 	ext := &processExt{}
 	log := &processLog{}
 	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub), WithExtension(ext), WithObserver(log))

@@ -36,7 +36,7 @@ const DefaultEmbeddingDimensions = 1536
 
 // SemanticMemoryStore is the durable, ANN-backed MemoryStore, built on
 // Postgres with the pgvector extension. It is the sibling of
-// agent.InMemorySemanticStore. Both have the same MemoryStore contract, and
+// store.InMemorySemanticStore. Both have the same MemoryStore contract, and
 // both embed client-side through the Embedder seam. Here the database holds
 // the vector index and ranks the top k, instead of an in-process brute-force
 // scan. So the store survives process exit and scales past a working-memory

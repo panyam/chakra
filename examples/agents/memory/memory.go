@@ -19,10 +19,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/longmemeval"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/provider"
+	"github.com/panyam/chakra/store"
 )
 
 // Instructions is the agent's system prompt on every step.
@@ -84,7 +88,7 @@ type state struct {
 	cur       *item
 	m         *common.Meter
 	summaries map[int]string
-	plain     *agent.MemorySource
+	plain     *memory.Source
 	semantic  agent.MemoryStore
 }
 
@@ -121,13 +125,13 @@ func sentAt(date string, n int) time.Time {
 // first recall, since only the last two steps read it, and an embedder
 // may call a model.
 func (s *state) start(ctx context.Context, it *item) error {
-	plain := agent.NewInMemoryMemoryStore()
+	plain := store.NewInMemoryMemoryStore()
 	for _, mi := range messages(it.inst) {
 		if _, err := plain.PutMemory(ctx, agent.PutMemoryRequest{Item: mi}); err != nil {
 			return err
 		}
 	}
-	src, err := agent.NewMemorySource(plain, agent.WithRecallLimit(recallLimit))
+	src, err := memory.NewSource(plain, memory.WithRecallLimit(recallLimit))
 	if err != nil {
 		return err
 	}
@@ -244,7 +248,7 @@ func embedder() (agent.Embedder, error) {
 		if key == "" {
 			return nil, fmt.Errorf("memory: %s=gemini needs GEMINI_API_KEY", EmbedderEnv)
 		}
-		return agent.NewOpenAIEmbedder(agent.OpenAIEmbedderConfig{
+		return provider.NewOpenAIEmbedder(provider.OpenAIEmbedderConfig{
 			BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
 			APIKey:  key,
 			Model:   "gemini-embedding-001",

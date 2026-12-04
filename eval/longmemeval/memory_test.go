@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/mcpkit/core"
 )
@@ -115,9 +116,9 @@ func TestMemoryArmReportsIngestSpendAsSetupUsage(t *testing.T) {
 		"extractor": {InputTokens: 100, OutputTokens: 10},
 		"":          {InputTokens: 5},
 	}
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "sessions", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: "three"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "sessions", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "three"},
 	)
 	adapter := DatasetAdapter{Arm: MemoryArm(func() (SessionMemory, error) { return newScriptedMemory(t, spend), nil })}
 	sc := adapter.caseFor(inst)

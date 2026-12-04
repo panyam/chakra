@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/ext/files"
 	"github.com/panyam/chakra/ext/git"
 	"github.com/panyam/chakra/host"
@@ -58,14 +59,14 @@ func TestTheTurnDiffIsWhatExtFilesWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{
 			toolCall("1", "edit_file", map[string]any{"path": "a.txt", "expect_hash": files.Hash("one\ntwo\n"), "edits": []any{map[string]any{"old": "two", "new": "TWO"}}}),
 			toolCall("2", "write_file", map[string]any{"path": "src/new.go", "content": "package src\n"}),
 			toolCall("3", "delete_file", map[string]any{"path": "gone.txt", "expect_hash": files.Hash("bye\n")}),
 		}},
-		agent.StubTurn{Text: "done"},
-		agent.StubTurn{Text: "nothing to do"},
+		chakratest.StubTurn{Text: "done"},
+		chakratest.StubTurn{Text: "nothing to do"},
 	)
 	var out strings.Builder
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://unused", Model: "stub"}}

@@ -63,7 +63,7 @@ time, and Rows failed it each time.
 | + schema | turn start | the tables' `CREATE` statements, in the instructions |
 | + sample rows | turn start | three rows of each table, every value of a text column with up to 20 of them, quoted so a trailing space shows, and the shapes the values of the others take, such as `9999-99-99 99:99:99 (2129 rows)` and `99/99/9999 99:99 (332 rows)` |
 | + run check | turn end | runs the final query, and refuses an answer with no query, a query that fails, or one that returns nothing |
-| + vote | around the turn | runs the question three times through `agent.Consensus`. A draft's vote is its final query's rows, so two drafts written differently agree when their rows do |
+| + vote | around the turn | runs the question three times through `think.Consensus`. A draft's vote is its final query's rows, so two drafts written differently agree when their rows do |
 | + frontier on split | around the turn | when no answer wins a majority, a bigger model answers the question instead |
 
 The last two steps wrap the whole turn rather than hooking into it, so each

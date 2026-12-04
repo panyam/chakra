@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
 )
 
@@ -46,17 +46,17 @@ func TestModelsListsEscalationsInOrder(t *testing.T) {
 
 func TestLiveAndFrontierMeanAModelsList(t *testing.T) {
 	path := testProfile(t)
-	m, err := ModelFor(agent.NewStubProvider(), path, "", "small", "fast")
+	m, err := ModelFor(chakratest.NewStubProvider(), path, "", "small", "fast")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if m.Name != "small" || len(m.Escalations) != 1 || m.Escalations[0].Name != "fast" {
 		t.Errorf("LIVE=small FRONTIER=fast gave %s, want MODELS=small,fast", m.Label())
 	}
-	if _, err := ModelFor(agent.NewStubProvider(), path, "small,fast", "small", ""); err == nil {
+	if _, err := ModelFor(chakratest.NewStubProvider(), path, "small,fast", "small", ""); err == nil {
 		t.Error("MODELS= with LIVE= should be an error")
 	}
-	m, err = ModelFor(agent.NewStubProvider(), path, "", "", "")
+	m, err = ModelFor(chakratest.NewStubProvider(), path, "", "", "")
 	if err != nil || m.Name != "scripted" || m.Live {
 		t.Errorf("no flags gave %+v, %v; want the scripted model", m, err)
 	}
@@ -89,7 +89,7 @@ func TestEscalationsKeepTheirOwnPrices(t *testing.T) {
 }
 
 func TestScriptedRunPrintsItsPlainName(t *testing.T) {
-	m := Model{Provider: agent.NewStubProvider(), Name: "scripted"}
+	m := Model{Provider: chakratest.NewStubProvider(), Name: "scripted"}
 	if l := m.Label(); strings.Contains(l, "(") {
 		t.Errorf("Label = %q, want the bare name", l)
 	}

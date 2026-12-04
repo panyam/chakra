@@ -10,7 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/core"
 )
@@ -252,7 +253,7 @@ func (r *renderer) skillSkipped(serverID, uri string, err error) {
 	fmt.Fprintf(r.out, "warning: skill %s from %s not injected: %v\n", uri, serverID, err)
 }
 
-func (r *renderer) health(f *agent.FailoverProvider) {
+func (r *renderer) health(f *provider.Failover) {
 	if f == nil {
 		fmt.Fprintf(r.out, "%s\n", r.dim("health: single provider, no failover configured"))
 		return

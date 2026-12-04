@@ -40,4 +40,3 @@ pkg github.com/panyam/chakra/ext/agentsmd, type Profile struct, Subdirs Subdirs
 pkg github.com/panyam/chakra/ext/agentsmd, type Profile struct, Walk Walk
 pkg github.com/panyam/chakra/ext/agentsmd, type Subdirs string
 pkg github.com/panyam/chakra/ext/agentsmd, type Walk string
-pkg github.com/panyam/chakra/ext/agentsmd, var Presets

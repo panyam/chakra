@@ -48,7 +48,7 @@ const (
 )
 
 // Profile is one tool's rules for finding and loading instruction files.
-// Presets holds the named ones. New takes each zero field in a profile as
+// Preset returns the named ones. New takes each zero field in a profile as
 // written, so start from a preset and change what differs.
 type Profile struct {
 	// Names are tried in order in each directory, and the first one present
@@ -130,8 +130,9 @@ type Profile struct {
 // DefaultPreset is the profile WorkspaceExtensions uses when none is named.
 const DefaultPreset = "chakra"
 
-// Presets are profiles that copy how other coding agents load their
-// instruction files, plus chakra's own default.
+// presets are profiles that copy how other coding agents load their
+// instruction files, plus chakra's own default. Preset hands out copies, so
+// no importer can change one for the whole process (#315).
 //
 //   - codex follows the Codex CLI: ~/.codex first, then one file per
 //     directory from the git root down to the working directory,
@@ -152,7 +153,7 @@ const DefaultPreset = "chakra"
 //     files, so they aren't read.
 //   - chakra is Codex's file rules with lazy subdirectories and change
 //     notices, over every workspace root.
-var Presets = map[string]Profile{
+var presets = map[string]Profile{
 	"codex": {
 		Names:       []string{"AGENTS.md"},
 		Override:    "AGENTS.override.md",
@@ -200,12 +201,12 @@ var Presets = map[string]Profile{
 }
 
 // Preset returns a copy of the named preset, so a caller can change its
-// fields without touching Presets.
+// fields without touching the preset itself.
 func Preset(name string) (Profile, error) {
-	p, ok := Presets[name]
+	p, ok := presets[name]
 	if !ok {
-		names := make([]string, 0, len(Presets))
-		for n := range Presets {
+		names := make([]string, 0, len(presets))
+		for n := range presets {
 			names = append(names, n)
 		}
 		sort.Strings(names)

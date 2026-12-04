@@ -8,7 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/ext/files"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/mcpkit/core"
@@ -39,9 +40,9 @@ func TestUndoBringsBackADeletedFile(t *testing.T) {
 	}
 	hash := files.Hash(original)
 	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""),
-		host.WithProvider(agent.NewStubProvider(
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "delete_file", Args: core.NewRawJSON([]byte(`{"path":"doomed.txt","expect_hash":"` + hash + `"}`))}}},
-			agent.StubTurn{Text: "done"},
+		host.WithProvider(chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "delete_file", Args: core.NewRawJSON([]byte(`{"path":"doomed.txt","expect_hash":"` + hash + `"}`))}}},
+			chakratest.StubTurn{Text: "done"},
 		)),
 		host.WithExtension(exts...),
 	)
@@ -110,9 +111,9 @@ func TestDeleteIsReversibleUnderReversibleAuto(t *testing.T) {
 			}
 			args := `{"path":"a.txt","expect_hash":"` + files.Hash("x\n") + `"}`
 			r, err := agent.NewRunner(agent.RunnerConfig{
-				Provider: agent.NewStubProvider(
-					agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "delete_file", Args: core.NewRawJSON([]byte(args))}}},
-					agent.StubTurn{Text: "done"},
+				Provider: chakratest.NewStubProvider(
+					chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "delete_file", Args: core.NewRawJSON([]byte(args))}}},
+					chakratest.StubTurn{Text: "done"},
 				),
 				Tools: src,
 				ToolMiddleware: []agent.ToolMiddleware{

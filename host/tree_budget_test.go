@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -16,13 +17,13 @@ import (
 // Here the agent spins by calling an unknown tool, which continues the turn.
 func TestAppTreeBudgetBoundsTheTurn(t *testing.T) {
 	ts := startTestServer(t)
-	turns := make([]agent.StubTurn, 10)
+	turns := make([]chakratest.StubTurn, 10)
 	for i := range turns {
-		turns[i] = agent.StubTurn{ToolCalls: []agent.ToolCall{{
+		turns[i] = chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
 			ID: "x", Name: "nope", Args: core.NewRawJSON(json.RawMessage(`{}`)),
 		}}}
 	}
-	stub := agent.NewStubProvider(turns...)
+	stub := chakratest.NewStubProvider(turns...)
 
 	cfg := testConfig(ts.URL)
 	cfg.MaxSteps = 20

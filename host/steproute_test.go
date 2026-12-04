@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -31,7 +32,7 @@ func TestStepRoutesValidated(t *testing.T) {
 }
 
 func TestStepRouteStageMatchesFirstCoveringRoute(t *testing.T) {
-	provs := map[string]agent.Provider{"a": agent.NewStubProvider(), "b": agent.NewStubProvider()}
+	provs := map[string]agent.Provider{"a": chakratest.NewStubProvider(), "b": chakratest.NewStubProvider()}
 	resolve := func(n string) (agent.Provider, error) { return provs[n], nil }
 	st := StepRouteStage([]StepRoute{{FromStep: 2, ToStep: 3, Connection: "a"}, {FromStep: 3, Connection: "b"}}, resolve, func() string { return "active" })
 	for step, want := range map[int]string{1: "active", 2: "a", 3: "a", 4: "b"} {
@@ -51,19 +52,19 @@ func TestStepRouteStageMatchesFirstCoveringRoute(t *testing.T) {
 // routingBuilder builds one script per connection and keeps each provider so
 // a test can count the calls it answered. Separate stubs per connection keep
 // the Runner from racing on one shared script.
-func routingBuilder(scripts map[string][]agent.StubTurn) (ProviderBuilder, map[string]*agent.StubProvider) {
+func routingBuilder(scripts map[string][]chakratest.StubTurn) (ProviderBuilder, map[string]*chakratest.StubProvider) {
 	byModel := map[string]string{"qwen": "local", "gpt-5": "cloud"}
-	built := map[string]*agent.StubProvider{}
+	built := map[string]*chakratest.StubProvider{}
 	return func(c ConnectionConfig) (agent.Provider, error) {
 		name := byModel[c.Model]
-		p := agent.NewStubProvider(scripts[name]...)
+		p := chakratest.NewStubProvider(scripts[name]...)
 		built[name] = p
 		return p, nil
 	}, built
 }
 
-func echoCall() agent.StubTurn {
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}}
+func echoCall() chakratest.StubTurn {
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "echo", Args: core.NewRawJSON(json.RawMessage(`{"message":"hi"}`))}}}
 }
 
 func TestApp_StepRoutesSendLaterStepsElsewhere(t *testing.T) {
@@ -71,7 +72,7 @@ func TestApp_StepRoutesSendLaterStepsElsewhere(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Connections = twoConn()
 	cfg.Connections.StepRoutes = []StepRoute{{FromStep: 2, Connection: "cloud"}}
-	build, built := routingBuilder(map[string][]agent.StubTurn{
+	build, built := routingBuilder(map[string][]chakratest.StubTurn{
 		"local": {echoCall()},
 		"cloud": {{Text: "reply from cloud"}},
 	})
@@ -97,7 +98,7 @@ func TestApp_ProviderSwitchStillSetsUnroutedSteps(t *testing.T) {
 	cfg := testConfig(ts.URL)
 	cfg.Connections = twoConn()
 	cfg.Connections.StepRoutes = []StepRoute{{FromStep: 2, Connection: "local"}}
-	build, built := routingBuilder(map[string][]agent.StubTurn{
+	build, built := routingBuilder(map[string][]chakratest.StubTurn{
 		"local": {{Text: "reply from local"}},
 		"cloud": {echoCall()},
 	})

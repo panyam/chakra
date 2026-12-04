@@ -9,7 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/server"
 )
@@ -59,12 +60,12 @@ func (l *askLog) ui(_ context.Context, req core.ElicitationRequest) (core.Elicit
 // runSampling runs one turn that calls summarize. The stub answers the
 // sampling request in between. It returns the tool's result text, and the
 // stub, so a test can read what the model was sent.
-func runSampling(t *testing.T, cfg *Config, asks *askLog, reply string) (string, *agent.StubProvider) {
+func runSampling(t *testing.T, cfg *Config, asks *askLog, reply string) (string, *chakratest.StubProvider) {
 	t.Helper()
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "summarize", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: reply, FinishReason: "stop"},
-		agent.StubTurn{Text: "done"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "summarize", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: reply, FinishReason: "stop"},
+		chakratest.StubTurn{Text: "done"},
 	)
 	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(stub), WithElicitationUI(asks.ui))
 	if err != nil {
@@ -111,9 +112,9 @@ func TestSamplingAsksThenAnswersWithTheModel(t *testing.T) {
 func TestSamplingDeclinedReachesTheServerAsAnError(t *testing.T) {
 	skipOnStateless(t, "sampling/createMessage is a server-to-client request mid-call")
 	hts := samplingServer(t, 500)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "summarize", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: "done"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "summarize", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "done"},
 	)
 	asks := &askLog{answers: []bool{false}}
 	app, err := NewApp(samplingConfig(hts.URL, &SamplingConfig{Enabled: true}), io.Discard, strings.NewReader(""), WithProvider(stub), WithElicitationUI(asks.ui))
@@ -173,9 +174,9 @@ func TestSamplingReviewCapAndAllowMode(t *testing.T) {
 func TestSamplingOffByDefault(t *testing.T) {
 	skipOnStateless(t, "sampling/createMessage is a server-to-client request mid-call")
 	hts := samplingServer(t, 500)
-	stub := agent.NewStubProvider(
-		agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "summarize", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-		agent.StubTurn{Text: "done"},
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "summarize", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "done"},
 	)
 	app, err := NewApp(samplingConfig(hts.URL, nil), io.Discard, strings.NewReader(""), WithProvider(stub))
 	if err != nil {

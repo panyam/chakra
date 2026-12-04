@@ -11,7 +11,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+
+	"github.com/panyam/chakra/store"
+
+	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/provider"
 	gocurrent "github.com/panyam/gocurrent"
 	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/core"
@@ -42,7 +47,7 @@ type App struct {
 	sources  *agent.MultiSource
 	history  []agent.Message
 	replOut  io.Writer // terminal REPL draws its own prompt here
-	failover *agent.FailoverProvider
+	failover *provider.Failover
 
 	// servers holds the connected MCP servers. It has the Group that owns their
 	// connection lifecycle, the clients, the persona-visible tool mirror, and
@@ -118,7 +123,7 @@ type App struct {
 	// memory is the working-memory source when Config.Memory is set; nil
 	// when memory is off. Held so RunTurn can inject its summary and the
 	// /memory command can list it.
-	memory *agent.MemorySource
+	memory *memory.Source
 
 	// connections and providerSwitch form the runtime provider-switch seam
 	// (Config.Connections). The Runner holds the switch, and /provider swaps
@@ -538,8 +543,8 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	_ = app.servers.group.WaitSettled(context.Background())
 	app.loadLocalSkills()
 
-	provider := o.provider
-	if provider == nil && cfg.Connections != nil {
+	prov := o.provider
+	if prov == nil && cfg.Connections != nil {
 		build := o.providerBuilder
 		if build == nil {
 			build = func(conn ConnectionConfig) (agent.Provider, error) {
@@ -560,11 +565,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		}
 		app.connections = reg
 		app.providerSwitch = newProviderSwitch(active)
-		provider = app.providerSwitch
+		prov = app.providerSwitch
 	}
-	if provider == nil {
+	if prov == nil {
 		var err error
-		provider, err = agent.NewOpenAIProvider(agent.OpenAIConfig{
+		prov, err = provider.NewOpenAI(provider.OpenAIConfig{
 			BaseURL: cfg.Model.BaseURL,
 			Model:   cfg.Model.Model,
 			APIKey:  cfg.APIKey(),
@@ -575,7 +580,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		}
 	}
 	if b := cfg.Model.Backup; b != nil {
-		backup, err := agent.NewOpenAIProvider(agent.OpenAIConfig{
+		backup, err := provider.NewOpenAI(provider.OpenAIConfig{
 			BaseURL: b.BaseURL,
 			Model:   b.Model,
 			APIKey:  os.Getenv(b.APIKeyEnv),
@@ -584,8 +589,8 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 			app.Close()
 			return nil, fmt.Errorf("agentchat: backup model: %w", err)
 		}
-		fo, err := agent.NewFailoverProvider(agent.FailoverConfig{
-			Primary: provider,
+		fo, err := provider.NewFailover(provider.FailoverConfig{
+			Primary: prov,
 			Backup:  backup,
 			Logger:  o.logger,
 		})
@@ -593,7 +598,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 			app.Close()
 			return nil, err
 		}
-		provider = fo
+		prov = fo
 		app.failover = fo
 	}
 
@@ -624,7 +629,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// a filtered view of serverTools (built above), so it never sees the
 	// meta-tools or its sibling personas.
 	if len(cfg.SubAgents) > 0 {
-		if err := app.registerSubAgents(multi, app.servers.tools, provider, o.tp, o.mp); err != nil {
+		if err := app.registerSubAgents(multi, app.servers.tools, prov, o.tp, o.mp); err != nil {
 			app.Close()
 			return nil, err
 		}
@@ -634,7 +639,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// personas concurrently (agent.FanOutSource). Members are built like
 	// sub-agents (serverTools-only), so the same memory-free rule holds.
 	if len(cfg.FanOut) > 0 {
-		if err := app.registerFanOut(multi, app.servers.tools, provider, o.tp, o.mp); err != nil {
+		if err := app.registerFanOut(multi, app.servers.tools, prov, o.tp, o.mp); err != nil {
 			app.Close()
 			return nil, err
 		}
@@ -646,13 +651,13 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// It calls agents/get for the instructions and scoped tools, so scoped
 	// schemas never bloat the supervisor's context. Degrades to a warning per
 	// server.
-	app.registerServerAgents(multi, newAgentModels(provider, app.connections), o.tp, o.mp, cfg.Servers, clientByID)
+	app.registerServerAgents(multi, newAgentModels(prov, app.connections), o.tp, o.mp, cfg.Servers, clientByID)
 
 	// Runner-control meta-tools: let the main model spawn/await/cancel the
 	// configured personas in the background with handles (issue 1166). Reuses
 	// the persona child Runners; only meaningful with SubAgents.
 	if cfg.RunnerControl && len(cfg.SubAgents) > 0 {
-		if err := app.registerRunnerControl(multi, app.servers.tools, provider, o.tp, o.mp); err != nil {
+		if err := app.registerRunnerControl(multi, app.servers.tools, prov, o.tp, o.mp); err != nil {
 			app.Close()
 			return nil, err
 		}
@@ -661,7 +666,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// Team mode: a handoff Team drives RunTurn instead of the single runner.
 	// Validated mutually exclusive with the single-agent features above.
 	if cfg.Team != nil {
-		team, err := app.buildTeam(app.servers.tools, provider, o.tp, o.mp)
+		team, err := app.buildTeam(app.servers.tools, prov, o.tp, o.mp)
 		if err != nil {
 			app.Close()
 			return nil, err
@@ -676,12 +681,12 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// log see exactly what the model saw.
 	var runnerTools agent.ToolSource = multi
 	if cfg.Offload != nil {
-		store := o.toolResultStore
-		if store == nil {
-			store = agent.NewInMemoryToolResultStore()
+		st := o.toolResultStore
+		if st == nil {
+			st = store.NewInMemoryToolResultStore()
 		}
-		app.toolResultStore = store
-		runnerTools = agent.NewOffloadingSource(multi, store, cfg.Offload.toAgent())
+		app.toolResultStore = st
+		runnerTools = agent.NewOffloadingSource(multi, st, cfg.Offload.toAgent())
 	}
 
 	// The default system prompt is base instructions followed by the connected
@@ -702,9 +707,9 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		transient: app.memoryStages(),
 	}
 
-	app.chatProvider = provider
+	app.chatProvider = prov
 	runnerCfg := agent.RunnerConfig{
-		Provider:         provider,
+		Provider:         prov,
 		Tools:            runnerTools,
 		InstructionsFunc: app.promptBuilder.Build,
 		MaxSteps:         cfg.MaxSteps,
@@ -744,7 +749,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// middleware wraps outside it. registerBuiltinCommands has already run, so a
 	// collision with a built-in /command is caught here rather than
 	// silently shadowing it.
-	extMW, err := app.applyExtensions(o.extensions, provider)
+	extMW, err := app.applyExtensions(o.extensions, prov)
 	if err != nil {
 		app.Close()
 		return nil, err
@@ -761,7 +766,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// must judge the arguments that will actually execute, so it cannot sit
 	// outside middleware that rewrites them; unlike the gate it is automated
 	// policy, so it runs first and a call it refuses never reaches the human.
-	if mw, err := cfg.Critique.build(provider); err != nil {
+	if mw, err := cfg.Critique.build(prov); err != nil {
 		app.Close()
 		return nil, err
 	} else if mw != nil {
@@ -777,7 +782,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, app.approval.WrapToolCall)
 	}
 	if cfg.Compaction != nil {
-		compactor, err := cfg.Compaction.build(provider)
+		compactor, err := cfg.Compaction.build(prov)
 		if err != nil {
 			app.Close()
 			return nil, err

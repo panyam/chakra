@@ -17,6 +17,7 @@ import (
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -100,7 +101,7 @@ func TestSameConversationAsTheNoSDKProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref, refBody, _ := capture(t, "application/json", okMessage)
-	q, _ := agent.NewAnthropicProvider(agent.AnthropicConfig{BaseURL: ref.URL, Model: "claude-sonnet-5-5"})
+	q, _ := provider.NewAnthropic(provider.AnthropicConfig{BaseURL: ref.URL, Model: "claude-sonnet-5-5"})
 	if _, err := q.Generate(context.Background(), conversation()); err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +400,7 @@ func TestAnEmptyReplyIsLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref, refBody, _ := capture(t, "application/json", okMessage)
-	q, _ := agent.NewAnthropicProvider(agent.AnthropicConfig{BaseURL: ref.URL, Model: "claude-haiku-5-5"})
+	q, _ := provider.NewAnthropic(provider.AnthropicConfig{BaseURL: ref.URL, Model: "claude-haiku-5-5"})
 	if _, err := q.Generate(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}

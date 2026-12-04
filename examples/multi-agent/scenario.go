@@ -21,7 +21,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -61,9 +62,9 @@ func buildResearcher(w io.Writer) (*agent.AgentSource, error) {
 	runner, err := agent.NewRunner(agent.RunnerConfig{
 		Instructions: "You are a researcher. Search, then answer concisely.",
 		Tools:        tools,
-		Provider: agent.NewStubProvider(
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s1", Name: "web_search", Args: core.NewRawJSON(json.RawMessage(`{"query":"Go generics"}`))}}},
-			agent.StubTurn{Text: "Go generics let you write type-parameterized functions and types (since 1.18)."},
+		Provider: chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "s1", Name: "web_search", Args: core.NewRawJSON(json.RawMessage(`{"query":"Go generics"}`))}}},
+			chakratest.StubTurn{Text: "Go generics let you write type-parameterized functions and types (since 1.18)."},
 		),
 	})
 	if err != nil {
@@ -90,9 +91,9 @@ func buildCoder(w io.Writer) (*agent.AgentSource, error) {
 	runner, err := agent.NewRunner(agent.RunnerConfig{
 		Instructions: "You are a coder. Write a snippet, verify it runs, then present it.",
 		Tools:        tools,
-		Provider: agent.NewStubProvider(
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "run_code", Args: core.NewRawJSON(json.RawMessage(`{"code":"func Max..."}`))}}},
-			agent.StubTurn{Text: "func Max[T cmp.Ordered](a, b T) T { if a > b { return a }; return b }"},
+		Provider: chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "run_code", Args: core.NewRawJSON(json.RawMessage(`{"code":"func Max..."}`))}}},
+			chakratest.StubTurn{Text: "func Max[T cmp.Ordered](a, b T) T { if a > b { return a }; return b }"},
 		),
 	})
 	if err != nil {
@@ -129,10 +130,10 @@ func runSupervisor(w io.Writer, provider agent.Provider) error {
 
 	sup := provider
 	if sup == nil {
-		sup = agent.NewStubProvider(
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d1", Name: "researcher", Args: core.NewRawJSON(json.RawMessage(`{"task":"Explain Go generics"}`))}}},
-			agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d2", Name: "coder", Args: core.NewRawJSON(json.RawMessage(`{"task":"Write a generic Max"}`))}}},
-			agent.StubTurn{Text: "Generics add type parameters (1.18); here's a generic Max function."},
+		sup = chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d1", Name: "researcher", Args: core.NewRawJSON(json.RawMessage(`{"task":"Explain Go generics"}`))}}},
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "d2", Name: "coder", Args: core.NewRawJSON(json.RawMessage(`{"task":"Write a generic Max"}`))}}},
+			chakratest.StubTurn{Text: "Generics add type parameters (1.18); here's a generic Max function."},
 		)
 	}
 	runner, err := agent.NewRunner(agent.RunnerConfig{
@@ -164,14 +165,14 @@ func runTeam(w io.Writer) error {
 		Members: []agent.TeamMember{
 			{Name: "triage", HandoffTo: []string{"billing"}, Config: agent.RunnerConfig{
 				Instructions: "You triage requests. Transfer billing questions to billing.",
-				Provider: agent.NewStubProvider(
-					agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: "t1", Name: "transfer_to_billing", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-					agent.StubTurn{Text: "Connecting you to billing."},
+				Provider: chakratest.NewStubProvider(
+					chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "t1", Name: "transfer_to_billing", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+					chakratest.StubTurn{Text: "Connecting you to billing."},
 				),
 			}},
 			{Name: "billing", Config: agent.RunnerConfig{
 				Instructions: "You are billing. Resolve refund requests.",
-				Provider:     agent.NewStubProvider(agent.StubTurn{Text: "I've refunded the duplicate charge — you'll see it in 3-5 days."}),
+				Provider:     chakratest.NewStubProvider(chakratest.StubTurn{Text: "I've refunded the duplicate charge — you'll see it in 3-5 days."}),
 			}},
 		},
 		OnHandoff: func(from, to string) { fmt.Fprintf(w, "→ handed off: %s → %s\n", from, to) },

@@ -10,7 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 	skills "github.com/panyam/mcpkit/ext/skills"
 	"github.com/panyam/mcpkit/server"
@@ -84,12 +85,12 @@ func newShellExt(t *testing.T, ran *[]string) shellExt {
 	return shellExt{src: src}
 }
 
-func callTurn(id, name string, args any) agent.StubTurn {
+func callTurn(id, name string, args any) chakratest.StubTurn {
 	raw, _ := json.Marshal(args)
-	return agent.StubTurn{ToolCalls: []agent.ToolCall{{ID: id, Name: name, Args: core.NewRawJSON(raw)}}}
+	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: id, Name: name, Args: core.NewRawJSON(raw)}}}
 }
 
-func shellTurn(id string, argv ...string) agent.StubTurn {
+func shellTurn(id string, argv ...string) chakratest.StubTurn {
 	return callTurn(id, "shell", map[string]any{"command": argv})
 }
 
@@ -108,7 +109,7 @@ func (h *grantHarness) asked() []string {
 	return append([]string(nil), h.asks...)
 }
 
-func newGrantHarness(t *testing.T, cfg *Config, turns []agent.StubTurn, opts ...AppOption) *grantHarness {
+func newGrantHarness(t *testing.T, cfg *Config, turns []chakratest.StubTurn, opts ...AppOption) *grantHarness {
 	t.Helper()
 	h := &grantHarness{}
 	if cfg.Approval == nil {
@@ -123,7 +124,7 @@ func newGrantHarness(t *testing.T, cfg *Config, turns []agent.StubTurn, opts ...
 		h.mu.Unlock()
 		return core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}}, nil
 	}
-	opts = append(opts, WithProvider(agent.NewStubProvider(turns...)), WithElicitationUI(ui), WithExtension(newShellExt(t, &h.ran)))
+	opts = append(opts, WithProvider(chakratest.NewStubProvider(turns...)), WithElicitationUI(ui), WithExtension(newShellExt(t, &h.ran)))
 	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), opts...)
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +142,7 @@ const releaseSkill = "---\nname: release\ndescription: Cut a release.\nallowed-t
 func TestApprovedSkillGrantsLastTheTurn(t *testing.T) {
 	dir := t.TempDir()
 	writeSkill(t, dir, "release", releaseSkill)
-	h := newGrantHarness(t, &Config{}, []agent.StubTurn{
+	h := newGrantHarness(t, &Config{}, []chakratest.StubTurn{
 		callTurn("l1", "load_skill", map[string]string{"name": "release"}),
 		shellTurn("s1", "git", "tag", "v1"),
 		shellTurn("s2", "git", "push"),
@@ -194,7 +195,7 @@ func TestProjectSkillWithGrantsAsksUnderReadOnlyAuto(t *testing.T) {
 func TestOwnSkillGrantsWithoutAnAsk(t *testing.T) {
 	dir := t.TempDir()
 	writeSkill(t, dir, "release", releaseSkill)
-	h := newGrantHarness(t, &Config{Approval: &ApprovalConfig{Mode: "ask", Rules: map[string]string{"load_skill": "allow"}}}, []agent.StubTurn{
+	h := newGrantHarness(t, &Config{Approval: &ApprovalConfig{Mode: "ask", Rules: map[string]string{"load_skill": "allow"}}}, []chakratest.StubTurn{
 		callTurn("l1", "load_skill", map[string]string{"name": "release"}),
 		shellTurn("s1", "git", "tag", "v1"),
 		{Text: "done"},
@@ -215,7 +216,7 @@ func TestOwnSkillGrantsWithoutAnAsk(t *testing.T) {
 func TestProjectSkillLoadedUnaskedGrantsNothing(t *testing.T) {
 	dir := t.TempDir()
 	writeSkill(t, dir, "release", releaseSkill)
-	h := newGrantHarness(t, &Config{Approval: &ApprovalConfig{Mode: "ask", Rules: map[string]string{"load_skill": "allow"}}}, []agent.StubTurn{
+	h := newGrantHarness(t, &Config{Approval: &ApprovalConfig{Mode: "ask", Rules: map[string]string{"load_skill": "allow"}}}, []chakratest.StubTurn{
 		callTurn("l1", "load_skill", map[string]string{"name": "release"}),
 		shellTurn("s1", "git", "tag", "v1"),
 		{Text: "done"},
@@ -232,7 +233,7 @@ func TestProjectSkillLoadedUnaskedGrantsNothing(t *testing.T) {
 func TestDenyRuleBeatsAGrant(t *testing.T) {
 	dir := t.TempDir()
 	writeSkill(t, dir, "release", releaseSkill)
-	h := newGrantHarness(t, &Config{Approval: &ApprovalConfig{Mode: "ask", Rules: map[string]string{"shell": "deny"}}}, []agent.StubTurn{
+	h := newGrantHarness(t, &Config{Approval: &ApprovalConfig{Mode: "ask", Rules: map[string]string{"shell": "deny"}}}, []chakratest.StubTurn{
 		callTurn("l1", "load_skill", map[string]string{"name": "release"}),
 		shellTurn("s1", "git", "tag", "v1"),
 		{Text: "done"},
@@ -249,7 +250,7 @@ func TestDenyRuleBeatsAGrant(t *testing.T) {
 func TestChangedSkillAsksForItsGrantsAgain(t *testing.T) {
 	dir := t.TempDir()
 	writeSkill(t, dir, "release", releaseSkill)
-	h := newGrantHarness(t, &Config{Approval: &ApprovalConfig{Mode: "ask", Remember: true}}, []agent.StubTurn{
+	h := newGrantHarness(t, &Config{Approval: &ApprovalConfig{Mode: "ask", Remember: true}}, []chakratest.StubTurn{
 		callTurn("l1", "load_skill", map[string]string{"name": "release"}),
 		{Text: "loaded"},
 		callTurn("l2", "load_skill", map[string]string{"name": "release"}),
@@ -283,7 +284,7 @@ func TestServerSkillGrantsLikeAProjectSkill(t *testing.T) {
 
 	cfg := testConfig(ts.URL)
 	cfg.Approval = &ApprovalConfig{Mode: "read-only-auto"}
-	h := newGrantHarness(t, cfg, []agent.StubTurn{
+	h := newGrantHarness(t, cfg, []chakratest.StubTurn{
 		callTurn("l1", "load_skill", map[string]string{"name": "release"}),
 		shellTurn("s1", "git", "tag", "v1"),
 		{Text: "done"},
