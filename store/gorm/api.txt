@@ -18,6 +18,7 @@ pkg github.com/panyam/chakra/store/gorm, method (*RunStore) CreateRun(context.Co
 pkg github.com/panyam/chakra/store/gorm, method (*RunStore) ForkRun(context.Context, agent.ForkRunRequest) (agent.ForkRunResponse, error)
 pkg github.com/panyam/chakra/store/gorm, method (*RunStore) ListRuns(context.Context, agent.ListRunsRequest) (agent.ListRunsResponse, error)
 pkg github.com/panyam/chakra/store/gorm, method (*RunStore) LoadRun(context.Context, agent.LoadRunRequest) (agent.LoadRunResponse, error)
+pkg github.com/panyam/chakra/store/gorm, method (*RunStore) SetRunLabels(context.Context, agent.SetRunLabelsRequest) (agent.SetRunLabelsResponse, error)
 pkg github.com/panyam/chakra/store/gorm, method (*SemanticMemoryStore) DeleteMemory(context.Context, agent.DeleteMemoryRequest) (agent.DeleteMemoryResponse, error)
 pkg github.com/panyam/chakra/store/gorm, method (*SemanticMemoryStore) ListMemories(context.Context, agent.ListMemoriesRequest) (agent.ListMemoriesResponse, error)
 pkg github.com/panyam/chakra/store/gorm, method (*SemanticMemoryStore) PutMemory(context.Context, agent.PutMemoryRequest) (agent.PutMemoryResponse, error)

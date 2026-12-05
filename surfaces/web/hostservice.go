@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"connectrpc.com/connect"
@@ -25,6 +26,7 @@ import (
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
 	"github.com/panyam/mcpkit/core"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // HostService is the Connect handler that bridges HostService RPCs to the App
@@ -43,6 +45,8 @@ type HostService struct {
 	// profiles are the other kinds of session this server builds. See
 	// WithProfile.
 	profiles []Profile
+	// identity names the caller of each request. See WithIdentity.
+	identity Identity
 }
 
 // Profile is a kind of session a server builds besides its default, such as
@@ -52,6 +56,12 @@ type Profile struct {
 	// Name is what CreateSessionRequest.profile asks for, such as "coding".
 	// "" and "chat" mean the default and can't be used.
 	Name string
+
+	// Title and Description are what ListProfiles returns for a "new
+	// session" picker, such as "Coding agent" and a line on what it can do.
+	// Both are optional.
+	Title       string
+	Description string
 
 	// Path is where the page for this profile is served, such as "/code/".
 	// The page is the same shell, marked with the profile, and it creates a
@@ -101,6 +111,107 @@ func WithPrivateSessions() Option {
 	return func(s *HostService) { s.private = true }
 }
 
+// Identity names the signed-in user who sent r, as a subject such as a
+// token's sub claim. An error, or an empty subject, refuses the request with
+// Unauthenticated, and the error's text goes back to the caller.
+// rooms.JoinOptions.Subject has the same shape, so one function can name the
+// user to both the agent's session and the page's room.
+type Identity func(r *http.Request) (string, error)
+
+// WithIdentity gives each session an owner. CreateSession records the
+// caller's subject. Every call on a session from another subject is
+// refused with PermissionDenied, and ListWebSessions returns only the
+// caller's sessions. A session with no owner, such as the default one or
+// one stored before the server had identities, is reachable by nobody.
+//
+// With a session store, each session's App sees only its owner's runs
+// (host.App.ScopeRuns). So a user's /sessions lists their own past runs, and
+// /resume can't load another user's. The manager applies the scope itself,
+// and factories need no change.
+//
+// id runs on every API request, so it should be cheap: verify a token or
+// read a session cookie. It only runs when the service is mounted through
+// Handler or HandlerWithSessions. Mounted any other way, every session call
+// is refused, rather than run with no owner check.
+func WithIdentity(id Identity) Option {
+	return func(s *HostService) { s.identity = id }
+}
+
+// IdentityFromValidator adapts an mcpkit core.AuthValidator to an Identity,
+// so a host that already guards its MCP endpoint with ext/auth or oneauth can
+// name web users the same way. The validator must also be a
+// core.ClaimsProvider. The subject is core.PrincipalFor(claims), which
+// includes the tenant when there is one.
+func IdentityFromValidator(v core.AuthValidator) Identity {
+	return func(r *http.Request) (string, error) {
+		if err := v.Validate(r); err != nil {
+			return "", err
+		}
+		cp, ok := v.(core.ClaimsProvider)
+		if !ok {
+			return "", errors.New("web: the auth validator provides no claims, so it can't name the user")
+		}
+		return core.PrincipalFor(cp.Claims(r)), nil
+	}
+}
+
+// identityKey is the context key handlerFor stores the caller's identity
+// under.
+type identityKey struct{}
+
+// caller is what handlerFor resolved for one request.
+type caller struct {
+	subject string
+	err     error
+}
+
+// withCaller resolves the request's subject with id and stores it in the
+// request's context for the RPC handlers.
+func withCaller(id Identity, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sub, err := id(r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, caller{subject: sub, err: err})))
+	})
+}
+
+// subject returns the caller's subject, or "" on a server without an
+// identity function. An unresolved or empty subject is Unauthenticated.
+func (s *HostService) subject(ctx context.Context) (string, error) {
+	if s.identity == nil {
+		return "", nil
+	}
+	c, ok := ctx.Value(identityKey{}).(caller)
+	switch {
+	case !ok:
+		return "", connect.NewError(connect.CodeUnauthenticated, errors.New("no identity on this request: mount HostService with Handler or HandlerWithSessions"))
+	case c.err != nil:
+		return "", connect.NewError(connect.CodeUnauthenticated, c.err)
+	case c.subject == "":
+		return "", connect.NewError(connect.CodeUnauthenticated, errors.New("not signed in"))
+	}
+	return c.subject, nil
+}
+
+// authorize refuses a call on session id from anyone but its owner. It does
+// nothing on a server without an identity function.
+func (s *HostService) authorize(ctx context.Context, id string) error {
+	if s.identity == nil {
+		return nil
+	}
+	sub, err := s.subject(ctx)
+	if err != nil {
+		return err
+	}
+	info, ok := s.sessions.Info(ctx, id)
+	if !ok {
+		return connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", id))
+	}
+	if info.Owner != sub {
+		return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("session %q belongs to another user", id))
+	}
+	return nil
+}
+
 // Option configures a HostService.
 type Option func(*HostService)
 
@@ -138,6 +249,9 @@ func NewHostServiceWithSessions(mgr *SessionManager, opts ...Option) *HostServic
 			panic(err)
 		}
 	}
+	if s.identity != nil || s.private {
+		mgr.scoped = true
+	}
 	return s
 }
 
@@ -147,8 +261,11 @@ func NewHostServiceWithSessions(mgr *SessionManager, opts ...Option) *HostServic
 // cached, for example after a restart. ctx covers the store round-trips it
 // makes. An unknown run is still CodeNotFound.
 func (s *HostService) appFor(ctx context.Context, sessionID string) (*host.App, error) {
-	if s.private && sessionID == "" {
+	if (s.private || s.identity != nil) && sessionID == "" {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no session_id: create a session first"))
+	}
+	if err := s.authorize(ctx, sessionID); err != nil {
+		return nil, err
 	}
 	app, ok := s.sessions.Get(ctx, sessionID)
 	if !ok {
@@ -209,6 +326,7 @@ func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.Sub
 		}
 		opts.ResponseSchema = core.NewRawJSON(json.RawMessage(raw))
 	}
+	s.sessions.noteTurn(ctx, req.Msg.GetSessionId(), req.Msg.GetInput())
 	steered, err := app.Submit(ctx, req.Msg.GetInput(), opts)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -314,21 +432,25 @@ func (s *HostService) GetStatus(ctx context.Context, req *connect.Request[webv1.
 // has no factory and returns CodeFailedPrecondition. A factory error is
 // CodeInternal.
 func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[webv1.CreateSessionRequest]) (*connect.Response[webv1.CreateSessionResponse], error) {
+	owner, err := s.subject(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if name := req.Msg.GetProfile(); name != "" && name != "chat" {
-		return s.createProfileSession(ctx, name)
+		return s.createProfileSession(ctx, name, owner)
 	}
 	if s.build != nil {
 		app, err := s.build(ctx, req.Msg.GetProvider())
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
-		id, err := s.sessions.Adopt(ctx, app)
+		id, err := s.sessions.adopt(ctx, app, owner)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 		return connect.NewResponse(&webv1.CreateSessionResponse{SessionId: id}), nil
 	}
-	id, _, err := s.sessions.Create(ctx)
+	id, _, err := s.sessions.create(ctx, owner)
 	if errors.Is(err, ErrNoSessionFactory) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
@@ -341,14 +463,14 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 // createProfileSession builds a session of the named profile and adds it to
 // the roster. An unknown name is InvalidArgument, and it lists the names this
 // server has.
-func (s *HostService) createProfileSession(ctx context.Context, name string) (*connect.Response[webv1.CreateSessionResponse], error) {
+func (s *HostService) createProfileSession(ctx context.Context, name, owner string) (*connect.Response[webv1.CreateSessionResponse], error) {
 	var have []string
 	for _, p := range s.profiles {
 		if p.Name != name {
 			have = append(have, p.Name)
 			continue
 		}
-		id, err := s.sessions.CreateProfile(ctx, name)
+		id, err := s.sessions.createProfile(ctx, name, owner)
 		if err != nil {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("profile %q: %w", name, err))
 		}
@@ -392,35 +514,78 @@ func (s *HostService) WriteProcess(ctx context.Context, req *connect.Request[web
 	return connect.NewResponse(&webv1.WriteProcessResponse{}), nil
 }
 
-// ListWebSessions returns the session_ids of every conversation the server
-// hosts, and each one's profile and page in sessions. With a store configured, it returns the durable roster merged with
-// any live-only ids. The durable roster holds every persisted run id, so a
+// ListWebSessions returns every conversation the server hosts, newest
+// updated_at first, with each one's profile, page, title, times and owner.
+// With a store configured, it returns the durable roster merged with any
+// live-only ids. The durable roster holds every persisted run id, so a
 // restart still lists past sessions. Without a store, it returns the live
 // in-memory roster. Both include the default. ListSessions is different,
 // since it lists the persisted runs inside one App.
+//
+// With WithIdentity it returns only the caller's sessions, even when
+// sessions are private. With WithPrivateSessions alone it is refused.
 func (s *HostService) ListWebSessions(ctx context.Context, _ *connect.Request[webv1.ListWebSessionsRequest]) (*connect.Response[webv1.ListWebSessionsResponse], error) {
-	if s.private {
+	sub, err := s.subject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if s.private && s.identity == nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("sessions are private on this server; the browser keeps its own list"))
 	}
-	ids := s.sessions.List(ctx)
 	paths := map[string]string{}
 	for _, p := range s.profiles {
 		paths[p.Name] = p.Path
 	}
-	resp := &webv1.ListWebSessionsResponse{SessionIds: ids}
-	for _, id := range ids {
-		profile, path := profileOf(id), "/"
+	resp := &webv1.ListWebSessionsResponse{}
+	for _, info := range s.sessions.Sessions(ctx) {
+		if s.identity != nil && info.Owner != sub {
+			continue
+		}
+		profile, path := profileOf(info.ID), "/"
 		if profile != "" {
 			path = paths[profile]
 		}
-		resp.Sessions = append(resp.Sessions, &webv1.WebSession{SessionId: id, Profile: profile, Path: path})
+		resp.SessionIds = append(resp.SessionIds, info.ID)
+		resp.Sessions = append(resp.Sessions, &webv1.WebSession{
+			SessionId: info.ID,
+			Profile:   profile,
+			Path:      path,
+			Title:     info.Title,
+			CreatedAt: timestampOf(info.CreatedAt),
+			UpdatedAt: timestampOf(info.UpdatedAt),
+			Owner:     info.Owner,
+		})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func timestampOf(t time.Time) *timestamppb.Timestamp {
+	if t.IsZero() {
+		return nil
+	}
+	return timestamppb.New(t)
+}
+
+// ListProfiles returns the default chat profile, then each registered
+// profile in the order WithProfile added them. It needs no session and no
+// signed-in user, so a page can show the picker before anything else.
+func (s *HostService) ListProfiles(context.Context, *connect.Request[webv1.ListProfilesRequest]) (*connect.Response[webv1.ListProfilesResponse], error) {
+	resp := &webv1.ListProfilesResponse{Profiles: []*webv1.ProfileInfo{{Name: "chat", Path: "/"}}}
+	for _, p := range s.profiles {
+		resp.Profiles = append(resp.Profiles, &webv1.ProfileInfo{Name: p.Name, Path: p.Path, Title: p.Title, Description: p.Description})
 	}
 	return connect.NewResponse(resp), nil
 }
 
 // CloseSession closes the App for session_id and drops it from the roster. An
 // unknown session_id is CodeNotFound.
-func (s *HostService) CloseSession(_ context.Context, req *connect.Request[webv1.CloseSessionRequest]) (*connect.Response[webv1.CloseSessionResponse], error) {
+func (s *HostService) CloseSession(ctx context.Context, req *connect.Request[webv1.CloseSessionRequest]) (*connect.Response[webv1.CloseSessionResponse], error) {
+	if s.identity != nil && req.Msg.GetSessionId() == "" {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no session_id"))
+	}
+	if err := s.authorize(ctx, req.Msg.GetSessionId()); err != nil {
+		return nil, err
+	}
 	if !s.sessions.Close(req.Msg.GetSessionId()) {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", req.Msg.GetSessionId()))
 	}

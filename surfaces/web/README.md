@@ -24,7 +24,8 @@ Connect under `gen/go/`.
 | `ListSessions` | `App.SessionsPage` | one page of an App's persisted RunStore runs |
 | `GetStatus` | `App.ModelLabel` / `App.RunID` | status-line read |
 | `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
-| `ListWebSessions` | `SessionManager.List` | the roster of live conversations (App ids) |
+| `ListWebSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times and owner |
+| `ListProfiles` | (the `WithProfile` list) | the kinds of session `CreateSession` can build, `chat` first, for a "new session" picker |
 | `CloseSession` | `SessionManager.Close` | close one conversation and drop it |
 | `ResizeProcess` | `App.ResizeProcess` | fit a tty process's terminal to the Tools panel's terminal view (#218) |
 | `WriteProcess` | `App.WriteProcess` | send what the user types in a terminal view to the process; not gated, not shown to the model |
@@ -53,6 +54,36 @@ App's persisted RunStore runs, which is history inside one conversation.
 
 A browser session-switcher UI (open / list / switch conversations) is a
 follow-up; this slice is the backend + wire + tests.
+
+Each `WebSession` carries a `title`, `created_at`, `updated_at` and `owner`.
+The title starts as the first line of the first user message, cut to 60
+characters. A host replaces it with `SessionManager.SetTitle`, for example
+with a title a model wrote after the first turn. With a session store, the
+title and owner are labels on the session's run (`agent.CreateRunRequest.Labels`),
+and the times come from the run, so all four survive a restart.
+
+### Signed-in users (`WithIdentity`)
+
+Picture an app where people sign in and each has their own conversations.
+`WithIdentity(func(*http.Request) (string, error))` names the caller of each
+request. `CreateSession` records that subject as the session's owner, and
+every other call on the session from another subject is `PermissionDenied`.
+`ListWebSessions` returns only the caller's sessions. A request with no
+subject is `Unauthenticated`. The default session has no owner, so nobody
+reaches it. `<chakra-chat>`'s `token` attribute arrives as
+`Authorization: Bearer <token>`, as well as in `X-Agentweb-Token`.
+`IdentityFromValidator` adapts an mcpkit `core.AuthValidator`, such as one from
+`ext/auth` or oneauth, and names the user with `core.PrincipalFor`.
+`rooms.JoinOptions.Subject` has the same function shape, so one function can
+name the user to the session and to the page's room.
+
+With a session store, slash commands such as `/sessions` and `/resume` work on
+the store, not on the roster. So the manager scopes each session's App to its
+owner's runs (`host.App.ScopeRuns`, over `store.Scoped`). A user's `/sessions`
+lists only their own runs, and `/resume` can't load anyone else's. The manager
+applies the scope to each App it builds, so a factory needs no change.
+`WithPrivateSessions` scopes each session's App to the session itself in the
+same way.
 
 ### Frame envelope (A2)
 

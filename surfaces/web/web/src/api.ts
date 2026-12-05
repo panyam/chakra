@@ -5,16 +5,21 @@ import { HostService } from "./gen/chakra/web/v1/host_pb.js";
 // TOKEN_HEADER carries the access token agentweb's --access-token asks for.
 export const TOKEN_HEADER = "X-Agentweb-Token";
 
+// AUTH_HEADER carries the same token as a bearer token, which is what a
+// server's WithIdentity function reads to name the signed-in user.
+export const AUTH_HEADER = "Authorization";
+
 // hostClient returns a Connect client for HostService. baseUrl defaults to the
 // page's own origin ("/"), where serve.go mounts the Connect handlers, so there
 // is no CORS or proxy to configure. Connect server-streaming (Watch) rides the
 // Connect protocol over HTTP/1.1, so no h2c is needed for local dev. A token,
-// when given, goes on every call.
+// when given, goes on every call, in TOKEN_HEADER and as a bearer token.
 export function hostClient(token = "", baseUrl = "/"): Client<typeof HostService> {
   const interceptors: Interceptor[] = [];
   if (token) {
     interceptors.push((next) => async (req) => {
       req.header.set(TOKEN_HEADER, token);
+      req.header.set(AUTH_HEADER, `Bearer ${token}`);
       return next(req);
     });
   }

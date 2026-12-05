@@ -33,6 +33,9 @@ func handlerFor(svc *HostService) http.Handler {
 	mux := http.NewServeMux()
 
 	path, h := webv1connect.NewHostServiceHandler(svc)
+	if svc.identity != nil {
+		h = withCaller(svc.identity, h)
+	}
 	mux.Handle(path, h)
 
 	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticAssets()))))

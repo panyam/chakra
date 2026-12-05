@@ -1,10 +1,15 @@
 pkg github.com/panyam/chakra/surfaces/web, const DefaultSessionID
+pkg github.com/panyam/chakra/surfaces/web, const LabelOwner
+pkg github.com/panyam/chakra/surfaces/web, const LabelSession
+pkg github.com/panyam/chakra/surfaces/web, const LabelTitle
 pkg github.com/panyam/chakra/surfaces/web, func Handler(*host.App) http.Handler
 pkg github.com/panyam/chakra/surfaces/web, func HandlerWithSessions(*SessionManager, ...Option) http.Handler
+pkg github.com/panyam/chakra/surfaces/web, func IdentityFromValidator(core.AuthValidator) Identity
 pkg github.com/panyam/chakra/surfaces/web, func NewHostService(*host.App) *HostService
 pkg github.com/panyam/chakra/surfaces/web, func NewHostServiceWithSessions(*SessionManager, ...Option) *HostService
 pkg github.com/panyam/chakra/surfaces/web, func NewSessionManager(func(context.Context) (*host.App, error)) *SessionManager
 pkg github.com/panyam/chakra/surfaces/web, func NewSessionManagerWithStore(func(context.Context) (*host.App, error), agent.RunStore) *SessionManager
+pkg github.com/panyam/chakra/surfaces/web, func WithIdentity(Identity) Option
 pkg github.com/panyam/chakra/surfaces/web, func WithPrivateSessions() Option
 pkg github.com/panyam/chakra/surfaces/web, func WithProfile(Profile) Option
 pkg github.com/panyam/chakra/surfaces/web, func WithSessionBuilder(SessionBuilder) Option
@@ -13,6 +18,7 @@ pkg github.com/panyam/chakra/surfaces/web, method (*HostService) CloseSession(co
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) CreateSession(context.Context, *connect.Request[webv1.CreateSessionRequest]) (*connect.Response[webv1.CreateSessionResponse], error)
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) Dispatch(context.Context, *connect.Request[webv1.DispatchRequest]) (*connect.Response[webv1.DispatchResponse], error)
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) GetStatus(context.Context, *connect.Request[webv1.GetStatusRequest]) (*connect.Response[webv1.GetStatusResponse], error)
+pkg github.com/panyam/chakra/surfaces/web, method (*HostService) ListProfiles(context.Context, *connect.Request[webv1.ListProfilesRequest]) (*connect.Response[webv1.ListProfilesResponse], error)
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) ListSessions(context.Context, *connect.Request[webv1.ListSessionsRequest]) (*connect.Response[webv1.ListSessionsResponse], error)
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) ListWebSessions(context.Context, *connect.Request[webv1.ListWebSessionsRequest]) (*connect.Response[webv1.ListWebSessionsResponse], error)
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) ResizeProcess(context.Context, *connect.Request[webv1.ResizeProcessRequest]) (*connect.Response[webv1.ResizeProcessResponse], error)
@@ -26,19 +32,32 @@ pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CloseAll()
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Create(context.Context) (string, *host.App, error)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CreateProfile(context.Context, string) (string, error)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Get(context.Context, string) (*host.App, bool)
+pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Info(context.Context, string) (SessionInfo, bool)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) List(context.Context) []string
+pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Sessions(context.Context) []SessionInfo
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) SetDefault(*host.App)
+pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) SetTitle(context.Context, string, string) error
 pkg github.com/panyam/chakra/surfaces/web, type HostService struct
 pkg github.com/panyam/chakra/surfaces/web, type HostService struct, embedded webv1connect.UnimplementedHostServiceHandler
+pkg github.com/panyam/chakra/surfaces/web, type Identity func(*http.Request) (string, error)
 pkg github.com/panyam/chakra/surfaces/web, type Option func(*HostService)
 pkg github.com/panyam/chakra/surfaces/web, type Profile struct
 pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Build func(context.Context, string) (*host.App, error)
 pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Close func(string)
+pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Description string
 pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Name string
 pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Path string
+pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Title string
 pkg github.com/panyam/chakra/surfaces/web, type SessionBuilder func(context.Context, *webv1.ProviderSpec) (*host.App, error)
+pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct
+pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, CreatedAt time.Time
+pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, ID string
+pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Owner string
+pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Title string
+pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, UpdatedAt time.Time
 pkg github.com/panyam/chakra/surfaces/web, type SessionManager struct
 pkg github.com/panyam/chakra/surfaces/web, var ErrNoSessionFactory
+pkg github.com/panyam/chakra/surfaces/web, var ErrSessionNotFound
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*CloseSessionRequest) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*CloseSessionRequest) GetSessionId() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*CloseSessionRequest) ProtoMessage()
@@ -100,6 +119,17 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*GetStat
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*GetStatusResponse) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*GetStatusResponse) Reset()
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*GetStatusResponse) String() string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesRequest) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesRequest) ProtoMessage()
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesRequest) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesRequest) Reset()
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesRequest) String() string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesResponse) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesResponse) GetProfiles() []*ProfileInfo
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesResponse) ProtoMessage()
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesResponse) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesResponse) Reset()
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListProfilesResponse) String() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListSessionsRequest) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListSessionsRequest) GetCursor() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListSessionsRequest) GetSessionId() string
@@ -127,6 +157,15 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListWeb
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListWebSessionsResponse) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListWebSessionsResponse) Reset()
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ListWebSessionsResponse) String() string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProfileInfo) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProfileInfo) GetDescription() string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProfileInfo) GetName() string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProfileInfo) GetPath() string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProfileInfo) GetTitle() string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProfileInfo) ProtoMessage()
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProfileInfo) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProfileInfo) Reset()
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProfileInfo) String() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProviderSpec) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProviderSpec) GetApiKey() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*ProviderSpec) GetBaseUrl() string
@@ -187,9 +226,13 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WatchRe
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WatchRequest) Reset()
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WatchRequest) String() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) GetCreatedAt() *timestamppb.Timestamp
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) GetOwner() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) GetPath() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) GetProfile() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) GetSessionId() string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) GetTitle() string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) GetUpdatedAt() *timestamppb.Timestamp
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) ProtoMessage()
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WebSession) Reset()
@@ -233,6 +276,9 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type GetStatusRe
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type GetStatusResponse struct, ModelLabel string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type GetStatusResponse struct, Providers []string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type GetStatusResponse struct, RunId string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListProfilesRequest struct
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListProfilesResponse struct
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListProfilesResponse struct, Profiles []*ProfileInfo
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListSessionsRequest struct
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListSessionsRequest struct, Cursor string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListSessionsRequest struct, SessionId string
@@ -244,6 +290,11 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListWebSess
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListWebSessionsResponse struct
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListWebSessionsResponse struct, SessionIds []string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ListWebSessionsResponse struct, Sessions []*WebSession
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ProfileInfo struct
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ProfileInfo struct, Description string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ProfileInfo struct, Name string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ProfileInfo struct, Path string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ProfileInfo struct, Title string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ProviderSpec struct
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ProviderSpec struct, ApiKey string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type ProviderSpec struct, BaseUrl string
@@ -272,9 +323,13 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WatchReques
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WatchRequest struct, ResumeAfter uint64
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WatchRequest struct, SessionId string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct, CreatedAt *timestamppb.Timestamp
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct, Owner string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct, Path string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct, Profile string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct, SessionId string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct, Title string
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct, UpdatedAt *timestamppb.Timestamp
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WriteProcessRequest struct
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WriteProcessRequest struct, Data string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WriteProcessRequest struct, ProcessId string
@@ -286,6 +341,7 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, con
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, const HostServiceCreateSessionProcedure
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, const HostServiceDispatchProcedure
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, const HostServiceGetStatusProcedure
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, const HostServiceListProfilesProcedure
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, const HostServiceListSessionsProcedure
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, const HostServiceListWebSessionsProcedure
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, const HostServiceName
@@ -300,6 +356,7 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, met
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) CreateSession(context.Context, *connect.Request[v1.CreateSessionRequest]) (*connect.Response[v1.CreateSessionResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) Dispatch(context.Context, *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ListWebSessions(context.Context, *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ResizeProcess(context.Context, *connect.Request[v1.ResizeProcessRequest]) (*connect.Response[v1.ResizeProcessResponse], error)
@@ -312,6 +369,7 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, typ
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, CreateSession(context.Context, *connect.Request[v1.CreateSessionRequest]) (*connect.Response[v1.CreateSessionResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, Dispatch(context.Context, *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ListWebSessions(context.Context, *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ResizeProcess(context.Context, *connect.Request[v1.ResizeProcessRequest]) (*connect.Response[v1.ResizeProcessResponse], error)
@@ -324,6 +382,7 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, typ
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, CreateSession(context.Context, *connect.Request[v1.CreateSessionRequest]) (*connect.Response[v1.CreateSessionResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, Dispatch(context.Context, *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ListWebSessions(context.Context, *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ResizeProcess(context.Context, *connect.Request[v1.ResizeProcessRequest]) (*connect.Response[v1.ResizeProcessResponse], error)

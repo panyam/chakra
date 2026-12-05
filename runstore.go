@@ -51,6 +51,12 @@ type RunStore interface {
 	// non-agent consumer (a poller, a UI) wants this too, so it returns
 	// protocol/data objects, not model-facing ones.
 	ListRuns(ctx context.Context, req ListRunsRequest) (ListRunsResponse, error)
+
+	// SetRunLabels changes a run's labels (see CreateRunRequest.Labels). It
+	// merges: each key in Labels is set, a key with an empty value is
+	// removed, and keys not named keep their values. An unknown run is
+	// Found=false and nothing is written.
+	SetRunLabels(ctx context.Context, req SetRunLabelsRequest) (SetRunLabelsResponse, error)
 }
 
 // RunInfo is the header of a run. It has identity, lineage, and counts, but
@@ -70,9 +76,18 @@ type RunInfo struct {
 
 	CreatedAt time.Time `json:"createdAt"`
 
+	// UpdatedAt is when a message was last appended, and CreatedAt for a
+	// run with none. A picker sorts by it to show recently used sessions
+	// first. A run stored before backends kept it reports CreatedAt.
+	UpdatedAt time.Time `json:"updatedAt"`
+
 	// MessageCount is the current length of this run's message log, so a
 	// listing can show size without loading bodies.
 	MessageCount int `json:"messageCount"`
+
+	// Labels are the run's labels (see CreateRunRequest.Labels), nil when
+	// it has none.
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // ListRunsRequest pages the run listing. Cursor is empty for the first
@@ -121,6 +136,10 @@ type Run struct {
 
 	CreatedAt time.Time `json:"createdAt"`
 
+	// Labels are the run's labels (see CreateRunRequest.Labels), nil when
+	// it has none.
+	Labels map[string]string `json:"labels,omitempty"`
+
 	Messages []Message `json:"messages"`
 	Events   []Event   `json:"events,omitempty"`
 }
@@ -132,6 +151,13 @@ type Run struct {
 // intact and reports Created=false.
 type CreateRunRequest struct {
 	RunID string
+
+	// Labels are short strings a surface keeps with the run, such as the
+	// user who owns it or a title. The store keeps them with the run, so
+	// they survive a restart and come back on LoadRun and ListRuns. A fork
+	// copies them. Labels never reach the model. A claim of an existing
+	// RunID leaves that run's labels untouched.
+	Labels map[string]string
 }
 
 // CreateRunResponse carries the run's identity. Created is false when
@@ -235,4 +261,38 @@ type ForkRunResponse struct {
 	Found     bool
 	Created   bool
 	ForkPoint int
+}
+
+// SetRunLabelsRequest names the run and the labels to change. See
+// RunStore.SetRunLabels for the merge rule.
+type SetRunLabelsRequest struct {
+	RunID  string
+	Labels map[string]string
+}
+
+// SetRunLabelsResponse reports whether the run existed. Found=false means
+// nothing was written.
+type SetRunLabelsResponse struct {
+	Found bool
+}
+
+// MergeLabels applies the SetRunLabels rule to dst and returns it: each key
+// of change is set, and a key with an empty value is removed. A nil dst is
+// allocated when something is set. Backends share it so the rule has one
+// home.
+func MergeLabels(dst, change map[string]string) map[string]string {
+	for k, v := range change {
+		if v == "" {
+			delete(dst, k)
+			continue
+		}
+		if dst == nil {
+			dst = map[string]string{}
+		}
+		dst[k] = v
+	}
+	if len(dst) == 0 {
+		return nil
+	}
+	return dst
 }

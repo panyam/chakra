@@ -53,6 +53,9 @@ const (
 	// HostServiceListWebSessionsProcedure is the fully-qualified name of the HostService's
 	// ListWebSessions RPC.
 	HostServiceListWebSessionsProcedure = "/chakra.web.v1.HostService/ListWebSessions"
+	// HostServiceListProfilesProcedure is the fully-qualified name of the HostService's ListProfiles
+	// RPC.
+	HostServiceListProfilesProcedure = "/chakra.web.v1.HostService/ListProfiles"
 	// HostServiceCloseSessionProcedure is the fully-qualified name of the HostService's CloseSession
 	// RPC.
 	HostServiceCloseSessionProcedure = "/chakra.web.v1.HostService/CloseSession"
@@ -90,10 +93,16 @@ type HostServiceClient interface {
 	// that session_id route to the new App.
 	CreateSession(context.Context, *connect.Request[v1.CreateSessionRequest]) (*connect.Response[v1.CreateSessionResponse], error)
 	// ListWebSessions returns the session_ids of every live web session (App)
-	// the server currently hosts, including the default one. This is the roster
-	// of concurrent conversations, distinct from ListSessions (which pages the
-	// persisted RunStore runs inside one App).
+	// the server currently hosts, including the default one, newest
+	// updated_at first. This is the roster of concurrent conversations,
+	// distinct from ListSessions (which pages the persisted RunStore runs
+	// inside one App). On a server with an identity function it returns only
+	// the caller's sessions.
 	ListWebSessions(context.Context, *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error)
+	// ListProfiles returns the kinds of session CreateSession can build, so a
+	// page can offer a "new session" picker without hardcoding names. The
+	// default chat profile comes first.
+	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
 	// CloseSession closes the App for session_id and drops it from the roster.
 	// An unknown session_id is CodeNotFound.
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
@@ -167,6 +176,12 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(hostServiceMethods.ByName("ListWebSessions")),
 			connect.WithClientOptions(opts...),
 		),
+		listProfiles: connect.NewClient[v1.ListProfilesRequest, v1.ListProfilesResponse](
+			httpClient,
+			baseURL+HostServiceListProfilesProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("ListProfiles")),
+			connect.WithClientOptions(opts...),
+		),
 		closeSession: connect.NewClient[v1.CloseSessionRequest, v1.CloseSessionResponse](
 			httpClient,
 			baseURL+HostServiceCloseSessionProcedure,
@@ -198,6 +213,7 @@ type hostServiceClient struct {
 	getStatus       *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
 	createSession   *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
 	listWebSessions *connect.Client[v1.ListWebSessionsRequest, v1.ListWebSessionsResponse]
+	listProfiles    *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
 	closeSession    *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
 	resizeProcess   *connect.Client[v1.ResizeProcessRequest, v1.ResizeProcessResponse]
 	writeProcess    *connect.Client[v1.WriteProcessRequest, v1.WriteProcessResponse]
@@ -243,6 +259,11 @@ func (c *hostServiceClient) ListWebSessions(ctx context.Context, req *connect.Re
 	return c.listWebSessions.CallUnary(ctx, req)
 }
 
+// ListProfiles calls chakra.web.v1.HostService.ListProfiles.
+func (c *hostServiceClient) ListProfiles(ctx context.Context, req *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
+	return c.listProfiles.CallUnary(ctx, req)
+}
+
 // CloseSession calls chakra.web.v1.HostService.CloseSession.
 func (c *hostServiceClient) CloseSession(ctx context.Context, req *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error) {
 	return c.closeSession.CallUnary(ctx, req)
@@ -284,10 +305,16 @@ type HostServiceHandler interface {
 	// that session_id route to the new App.
 	CreateSession(context.Context, *connect.Request[v1.CreateSessionRequest]) (*connect.Response[v1.CreateSessionResponse], error)
 	// ListWebSessions returns the session_ids of every live web session (App)
-	// the server currently hosts, including the default one. This is the roster
-	// of concurrent conversations, distinct from ListSessions (which pages the
-	// persisted RunStore runs inside one App).
+	// the server currently hosts, including the default one, newest
+	// updated_at first. This is the roster of concurrent conversations,
+	// distinct from ListSessions (which pages the persisted RunStore runs
+	// inside one App). On a server with an identity function it returns only
+	// the caller's sessions.
 	ListWebSessions(context.Context, *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error)
+	// ListProfiles returns the kinds of session CreateSession can build, so a
+	// page can offer a "new session" picker without hardcoding names. The
+	// default chat profile comes first.
+	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
 	// CloseSession closes the App for session_id and drops it from the roster.
 	// An unknown session_id is CodeNotFound.
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
@@ -357,6 +384,12 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(hostServiceMethods.ByName("ListWebSessions")),
 		connect.WithHandlerOptions(opts...),
 	)
+	hostServiceListProfilesHandler := connect.NewUnaryHandler(
+		HostServiceListProfilesProcedure,
+		svc.ListProfiles,
+		connect.WithSchema(hostServiceMethods.ByName("ListProfiles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	hostServiceCloseSessionHandler := connect.NewUnaryHandler(
 		HostServiceCloseSessionProcedure,
 		svc.CloseSession,
@@ -393,6 +426,8 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 			hostServiceCreateSessionHandler.ServeHTTP(w, r)
 		case HostServiceListWebSessionsProcedure:
 			hostServiceListWebSessionsHandler.ServeHTTP(w, r)
+		case HostServiceListProfilesProcedure:
+			hostServiceListProfilesHandler.ServeHTTP(w, r)
 		case HostServiceCloseSessionProcedure:
 			hostServiceCloseSessionHandler.ServeHTTP(w, r)
 		case HostServiceResizeProcessProcedure:
@@ -438,6 +473,10 @@ func (UnimplementedHostServiceHandler) CreateSession(context.Context, *connect.R
 
 func (UnimplementedHostServiceHandler) ListWebSessions(context.Context, *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListWebSessions is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListProfiles is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error) {

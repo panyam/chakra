@@ -6,8 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
+	"time"
+	"unicode/utf8"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
@@ -23,6 +26,41 @@ const DefaultSessionID = "default"
 // built without a factory. Such a manager can only serve its pre-built default
 // session, which is the single-App back-compat path.
 var ErrNoSessionFactory = errors.New("web: session manager has no factory; cannot create sessions")
+
+// ErrSessionNotFound is returned by SetTitle for a session the manager
+// neither holds nor finds in its store.
+var ErrSessionNotFound = errors.New("web: session not found")
+
+// Labels the manager keeps on a session's run, so they survive a restart
+// when there is a store. See agent.CreateRunRequest.Labels.
+const (
+	// LabelOwner holds the subject that created the session, on a server
+	// with an identity function (WithIdentity).
+	LabelOwner = "owner"
+	// LabelTitle holds the session's title.
+	LabelTitle = "title"
+	// LabelSession scopes a private session's runs to the session itself
+	// (WithPrivateSessions), so its /sessions sees no other session's runs.
+	LabelSession = "session"
+)
+
+// titleRunes caps the title made from the first user message.
+const titleRunes = 60
+
+// SessionInfo is what the roster shows for a session.
+type SessionInfo struct {
+	ID string
+	// Owner is the subject that created the session, or "" on a server
+	// without an identity function.
+	Owner string
+	// Title starts as the beginning of the first user message, and SetTitle
+	// replaces it. "" before the first message.
+	Title     string
+	CreatedAt time.Time
+	// UpdatedAt is when the session last had a turn, and CreatedAt before
+	// its first one.
+	UpdatedAt time.Time
+}
 
 // SessionManager owns the live host.Apps of a single agentweb server. It holds
 // one App per concurrent conversation, keyed by session id. It is safe for
@@ -52,6 +90,12 @@ type SessionManager struct {
 	// chat, by profile name. A profile session's id starts with its name and
 	// a dash, so the kind survives a restart without the store holding it.
 	profiles map[string]Profile
+	// infos caches each session's owner, title and times. With a store the
+	// run's labels and RunInfo are the durable copy, and a miss reloads them.
+	infos map[string]*SessionInfo
+	// scoped narrows each App's runs to its owner, or to itself when
+	// private (see scopeFor). HostService sets it from its options.
+	scoped bool
 }
 
 // NewSessionManager returns a manager whose Create builds fresh Apps from
@@ -61,7 +105,7 @@ type SessionManager struct {
 // memory and do not survive a process restart. Use NewSessionManagerWithStore
 // for persistence.
 func NewSessionManager(factory func(context.Context) (*host.App, error)) *SessionManager {
-	return &SessionManager{sessions: map[string]*host.App{}, factory: factory}
+	return &SessionManager{sessions: map[string]*host.App{}, factory: factory, infos: map[string]*SessionInfo{}}
 }
 
 // NewSessionManagerWithStore returns a manager that caches live Apps over the
@@ -72,7 +116,7 @@ func NewSessionManager(factory func(context.Context) (*host.App, error)) *Sessio
 // (via host.WithRunStore), or a rehydrated App will not persist. A nil store
 // is equivalent to NewSessionManager.
 func NewSessionManagerWithStore(factory func(context.Context) (*host.App, error), store agent.RunStore) *SessionManager {
-	return &SessionManager{sessions: map[string]*host.App{}, factory: factory, store: store}
+	return &SessionManager{sessions: map[string]*host.App{}, factory: factory, store: store, infos: map[string]*SessionInfo{}}
 }
 
 // resolve maps an empty id to the default session id, so an empty session_id on
@@ -88,9 +132,11 @@ func resolve(id string) string {
 // routes to it. It is called once at startup, and it does not close a prior
 // default.
 func (m *SessionManager) SetDefault(app *host.App) {
+	now := time.Now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sessions[DefaultSessionID] = app
+	m.infos[DefaultSessionID] = &SessionInfo{ID: DefaultSessionID, CreatedAt: now, UpdatedAt: now}
 }
 
 // Create builds a fresh App via the factory, stores it under a newly minted id,
@@ -102,6 +148,10 @@ func (m *SessionManager) SetDefault(app *host.App) {
 // roster and survives a restart. An AttachRun error is propagated and nothing is
 // stored. Without a store the id is just an in-memory key and no run is created.
 func (m *SessionManager) Create(ctx context.Context) (string, *host.App, error) {
+	return m.create(ctx, "")
+}
+
+func (m *SessionManager) create(ctx context.Context, owner string) (string, *host.App, error) {
 	if m.factory == nil {
 		return "", nil, ErrNoSessionFactory
 	}
@@ -109,7 +159,7 @@ func (m *SessionManager) Create(ctx context.Context) (string, *host.App, error) 
 	if err != nil {
 		return "", nil, err
 	}
-	id, err := m.Adopt(ctx, app)
+	id, err := m.adopt(ctx, app, owner)
 	if err != nil {
 		return "", nil, err
 	}
@@ -121,28 +171,61 @@ func (m *SessionManager) Create(ctx context.Context) (string, *host.App, error) 
 // store, Adopt attaches a run, exactly as Create does for a factory-built App.
 // On an AttachRun error the App is closed and nothing is stored.
 func (m *SessionManager) Adopt(ctx context.Context, app *host.App) (string, error) {
+	return m.adopt(ctx, app, "")
+}
+
+func (m *SessionManager) adopt(ctx context.Context, app *host.App, owner string) (string, error) {
 	id := m.mintID()
-	if err := m.adoptAs(ctx, id, app); err != nil {
+	if err := m.adoptAs(ctx, id, app, owner); err != nil {
 		return "", err
 	}
 	return id, nil
 }
 
 // adoptAs stores app under id, attaching a run first when there is a store.
-func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App) error {
+// owner, when set, goes on the run as LabelOwner.
+func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App, owner string) error {
 	if m.store != nil {
-		// session_id == run id. Attach (create) the run so it goes on the
-		// durable roster and a later Get can rehydrate it. AttachRun is
-		// create-or-resume, but the minted id is unique so this always creates.
-		if err := app.AttachRun(ctx, id); err != nil {
+		// session_id == run id. The manager creates the run itself, so its
+		// labels are written with it, and AttachRun then resumes it. A later
+		// Get can rehydrate it from the durable roster.
+		labels := m.scopeFor(id, owner)
+		if owner != "" {
+			labels = agent.MergeLabels(labels, map[string]string{LabelOwner: owner})
+		}
+		err := app.ScopeRuns(m.scopeFor(id, owner))
+		if err == nil {
+			_, err = m.store.CreateRun(ctx, agent.CreateRunRequest{RunID: id, Labels: labels})
+		}
+		if err == nil {
+			err = app.AttachRun(ctx, id)
+		}
+		if err != nil {
 			app.Close()
 			return err
 		}
 	}
+	now := time.Now()
 	m.mu.Lock()
 	m.sessions[id] = app
+	m.infos[id] = &SessionInfo{ID: id, Owner: owner, CreatedAt: now, UpdatedAt: now}
 	m.mu.Unlock()
 	return nil
+}
+
+// scopeFor returns the labels a session's App is scoped to (host.App.ScopeRuns),
+// or nil when the manager doesn't scope. A signed-in user's sessions share
+// one scope, so /sessions shows all of that user's runs. A private session
+// without an owner is scoped to itself.
+func (m *SessionManager) scopeFor(id, owner string) map[string]string {
+	switch {
+	case !m.scoped:
+		return nil
+	case owner != "":
+		return map[string]string{LabelOwner: owner}
+	default:
+		return map[string]string{LabelSession: id}
+	}
 }
 
 // Get returns the App for id and whether it was found. An empty id resolves to
@@ -187,6 +270,17 @@ func (m *SessionManager) Get(ctx context.Context, id string) (*host.App, bool) {
 	if err != nil {
 		return nil, false
 	}
+	if m.scoped {
+		info, ok := m.Info(ctx, rid)
+		if !ok {
+			app.Close()
+			return nil, false
+		}
+		if err := app.ScopeRuns(m.scopeFor(rid, info.Owner)); err != nil {
+			app.Close()
+			return nil, false
+		}
+	}
 	if err := app.Resume(ctx, rid); err != nil {
 		// An unknown run or a load failure counts as not found. The caller maps
 		// it to a Connect CodeNotFound, exactly as for a never-created session.
@@ -205,56 +299,14 @@ func (m *SessionManager) Get(ctx context.Context, id string) (*host.App, bool) {
 	return app, true
 }
 
-// List returns the ids of every session, unordered. With a store configured it
-// returns the durable roster from RunStore.ListRuns. That roster holds every
-// persisted run id, so a restart still shows past sessions. List merges in any
-// live-only ids that the store does not know yet. Without a store it returns
-// the in-memory keys. The default session's id is included. ctx covers the
-// store round-trips.
+// List returns the ids of every session, newest UpdatedAt first. It is
+// Sessions without the details. ctx covers the store round-trips.
 func (m *SessionManager) List(ctx context.Context) []string {
-	if m.store == nil {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		ids := make([]string, 0, len(m.sessions))
-		for id := range m.sessions {
-			ids = append(ids, id)
-		}
-		return ids
+	infos := m.Sessions(ctx)
+	ids := make([]string, len(infos))
+	for i, info := range infos {
+		ids[i] = info.ID
 	}
-	// The durable roster is the source of truth for persisted sessions. Page
-	// through every run, so List still returns them after a restart empties the
-	// live map.
-	seen := map[string]bool{}
-	var ids []string
-	cursor := ""
-	for {
-		resp, err := m.store.ListRuns(ctx, agent.ListRunsRequest{Cursor: cursor})
-		if err != nil {
-			break
-		}
-		for _, r := range resp.Runs {
-			if !seen[r.ID] {
-				seen[r.ID] = true
-				ids = append(ids, r.ID)
-			}
-		}
-		if resp.NextCursor == "" {
-			break
-		}
-		cursor = resp.NextCursor
-	}
-	// Merge any live-only ids that the store does not know. Such a session is
-	// cached, but its run is not persisted yet. The factory attaches the store
-	// today, so this set is normally empty. The merge keeps List correct if it
-	// isn't.
-	m.mu.Lock()
-	for id := range m.sessions {
-		if !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
-		}
-	}
-	m.mu.Unlock()
 	return ids
 }
 
@@ -270,6 +322,7 @@ func (m *SessionManager) Close(id string) bool {
 	app, ok := m.sessions[rid]
 	if ok {
 		delete(m.sessions, rid)
+		delete(m.infos, rid)
 	}
 	m.mu.Unlock()
 	if ok {
@@ -323,6 +376,10 @@ func (m *SessionManager) addProfile(p Profile) error {
 // session survives a restart. On a build or AttachRun error nothing is stored
 // and the profile's Close removes what the build left.
 func (m *SessionManager) CreateProfile(ctx context.Context, name string) (string, error) {
+	return m.createProfile(ctx, name, "")
+}
+
+func (m *SessionManager) createProfile(ctx context.Context, name, owner string) (string, error) {
 	m.mu.Lock()
 	p, ok := m.profiles[name]
 	m.mu.Unlock()
@@ -332,7 +389,7 @@ func (m *SessionManager) CreateProfile(ctx context.Context, name string) (string
 	id := name + "-" + m.mintID()
 	app, err := p.Build(ctx, id)
 	if err == nil {
-		err = m.adoptAs(ctx, id, app)
+		err = m.adoptAs(ctx, id, app, owner)
 	}
 	if err != nil {
 		if p.Close != nil {
@@ -351,6 +408,7 @@ func (m *SessionManager) CloseAll() {
 	for id, app := range m.sessions {
 		apps[id] = app
 		delete(m.sessions, id)
+		delete(m.infos, id)
 	}
 	m.mu.Unlock()
 	for id, app := range apps {
@@ -366,4 +424,151 @@ func (m *SessionManager) mintID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
+}
+
+// Info returns the session's owner, title and times, and whether the session
+// exists. An empty id resolves to the default session. With a store, a
+// session the manager hasn't seen since a restart is read from its run.
+func (m *SessionManager) Info(ctx context.Context, id string) (SessionInfo, bool) {
+	rid := resolve(id)
+	m.mu.Lock()
+	if i, ok := m.infos[rid]; ok {
+		c := *i
+		m.mu.Unlock()
+		return c, true
+	}
+	m.mu.Unlock()
+	if m.store == nil {
+		return SessionInfo{}, false
+	}
+	resp, err := m.store.LoadRun(ctx, agent.LoadRunRequest{RunID: rid})
+	if err != nil || !resp.Found {
+		return SessionInfo{}, false
+	}
+	info := infoFromRun(resp.Run)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if i, ok := m.infos[rid]; ok {
+		return *i, true
+	}
+	m.infos[rid] = &info
+	return info, true
+}
+
+func infoFromRun(r agent.Run) SessionInfo {
+	updated := r.CreatedAt
+	if n := len(r.Messages); n > 0 && !r.Messages[n-1].Timestamp.IsZero() {
+		updated = r.Messages[n-1].Timestamp
+	}
+	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: updated}
+}
+
+func infoFromRunInfo(r agent.RunInfo) SessionInfo {
+	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+}
+
+// SetTitle replaces the session's title, for example with one a model wrote
+// after the first turn. With a store the title is kept on the run, so it
+// survives a restart. An empty title clears it, and the next turn sets the
+// default again. An unknown session is ErrSessionNotFound.
+func (m *SessionManager) SetTitle(ctx context.Context, id, title string) error {
+	rid := resolve(id)
+	if _, ok := m.Info(ctx, rid); !ok {
+		return ErrSessionNotFound
+	}
+	if m.store != nil && rid != DefaultSessionID {
+		resp, err := m.store.SetRunLabels(ctx, agent.SetRunLabelsRequest{RunID: rid, Labels: map[string]string{LabelTitle: title}})
+		if err != nil {
+			return err
+		}
+		if !resp.Found {
+			return ErrSessionNotFound
+		}
+	}
+	m.mu.Lock()
+	if i, ok := m.infos[rid]; ok {
+		i.Title = title
+	}
+	m.mu.Unlock()
+	return nil
+}
+
+// noteTurn records a turn starting on the session: it sets the default
+// title from input when the session has none, and moves UpdatedAt.
+func (m *SessionManager) noteTurn(ctx context.Context, id, input string) {
+	rid := resolve(id)
+	info, ok := m.Info(ctx, rid)
+	if !ok {
+		return
+	}
+	if info.Title == "" {
+		if t := titleFrom(input); t != "" {
+			_ = m.SetTitle(ctx, rid, t)
+		}
+	}
+	m.mu.Lock()
+	if i, ok := m.infos[rid]; ok {
+		i.UpdatedAt = time.Now()
+	}
+	m.mu.Unlock()
+}
+
+// titleFrom returns the first line of input, cut to titleRunes runes with an
+// ellipsis when it is longer.
+func titleFrom(input string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(input), "\n")
+	line = strings.TrimSpace(line)
+	if utf8.RuneCountInString(line) <= titleRunes {
+		return line
+	}
+	r := []rune(line)
+	return strings.TrimSpace(string(r[:titleRunes])) + "…"
+}
+
+// Sessions returns every session in the roster, newest UpdatedAt first. With
+// a store it reads the durable roster, so sessions from before a restart are
+// listed with their owner, title and times, and it adds any live session the
+// store doesn't hold yet. Without a store it returns the live sessions.
+func (m *SessionManager) Sessions(ctx context.Context) []SessionInfo {
+	var out []SessionInfo
+	seen := map[string]bool{}
+	if m.store != nil {
+		cursor := ""
+		for {
+			resp, err := m.store.ListRuns(ctx, agent.ListRunsRequest{Cursor: cursor})
+			if err != nil {
+				break
+			}
+			for _, r := range resp.Runs {
+				if !seen[r.ID] {
+					seen[r.ID] = true
+					out = append(out, infoFromRunInfo(r))
+				}
+			}
+			if resp.NextCursor == "" {
+				break
+			}
+			cursor = resp.NextCursor
+		}
+	}
+	m.mu.Lock()
+	for id := range m.sessions {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if i, ok := m.infos[id]; ok {
+			out = append(out, *i)
+		} else {
+			out = append(out, SessionInfo{ID: id})
+		}
+	}
+	m.mu.Unlock()
+	slices.SortStableFunc(out, func(a, b SessionInfo) int {
+		if c := b.UpdatedAt.Compare(a.UpdatedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return out
 }

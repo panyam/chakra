@@ -18,6 +18,7 @@ pkg github.com/panyam/chakra/store/redis, method (*RunStore) CreateRun(context.C
 pkg github.com/panyam/chakra/store/redis, method (*RunStore) ForkRun(context.Context, agent.ForkRunRequest) (agent.ForkRunResponse, error)
 pkg github.com/panyam/chakra/store/redis, method (*RunStore) ListRuns(context.Context, agent.ListRunsRequest) (agent.ListRunsResponse, error)
 pkg github.com/panyam/chakra/store/redis, method (*RunStore) LoadRun(context.Context, agent.LoadRunRequest) (agent.LoadRunResponse, error)
+pkg github.com/panyam/chakra/store/redis, method (*RunStore) SetRunLabels(context.Context, agent.SetRunLabelsRequest) (agent.SetRunLabelsResponse, error)
 pkg github.com/panyam/chakra/store/redis, method (*ToolResultStore) GetToolResult(context.Context, agent.GetToolResultRequest) (agent.GetToolResultResponse, error)
 pkg github.com/panyam/chakra/store/redis, method (*ToolResultStore) PutToolResult(context.Context, agent.PutToolResultRequest) (agent.PutToolResultResponse, error)
 pkg github.com/panyam/chakra/store/redis, type MemoryOption func(*MemoryStore)

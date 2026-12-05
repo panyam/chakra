@@ -15,6 +15,15 @@ The Runner never touches a store. It is stateless over history, so the caller de
 keep. A surface appends each turn's messages to a `RunStore`, and resume is a `LoadRun` followed
 by `Run` over the loaded messages.
 
+A run can carry labels, short strings such as the user who owns it or a title
+(`CreateRunRequest.Labels`, `SetRunLabels`). They come back on `LoadRun` and
+`ListRuns`, a fork copies them, and they never reach the model. `RunInfo.UpdatedAt` is the time of
+the last append, so a picker can sort by recent use. `Scoped(inner, labels)` is a view of a store
+that holds only the runs carrying those labels, and it stamps them on every run it creates.
+Picture two users whose sessions share one store. Each user's App gets a view scoped to them, and
+neither can list or load the other's runs. Every backend runs `chakratest.CheckRunStoreLabels`,
+so they all follow one rule for labels.
+
 When the data has to outlive the process or be shared between processes, use a satellite module.
 [`store/redis`](redis) and [`store/gorm`](gorm) implement the same seams over Redis and SQL. They
 live in their own modules, so their drivers stay out of the root module's dependencies.
