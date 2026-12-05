@@ -28,8 +28,10 @@ the PR says so as its main decision and updates the page in the same PR.
 
 ## Issues and missions
 
-Work is ranked by which mission it serves, not by how recently it was filed. No mission is active
-since #473 closed. Pick the next with `retriage`. Closed missions keep their exercises running:
+Work is ranked by which mission it serves, not by how recently it was filed. The active mission is
+#487 (`mission_mcp_matrix`). One command shows which MCP features each model can use, end to end.
+Its exercise is `make mcp-matrix` in `examples/mcp-matrix`, which #488 adds. After each merge on the
+mission, run it and log it on #487. Closed missions keep their exercises running:
 #473 (`make docsite-exercise`, and `make docsite-quickstart` on each release), #142 (`make api-report`, in
 CI), #395 (`make exercise-agents`, and
 `make calibrate` in `examples/agents/wordprob`), #349 (`make exercise-agents`, and

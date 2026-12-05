@@ -5,10 +5,10 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — no active mission. #473 (docsite) closed at 6/6, and v0.7.0 is released. Next: pick a mission with `retriage`.
+- main — mission #487 (`mission_mcp_matrix`) is active at 0/7. Next ready: #488, which adds `make mcp-matrix`. The exercise has not run yet.
 - Mission #337 is paused. #471 holds parked work, and #481 is its next ready ticket.
 - #438 (rented GPU through iplane): the live calibration still needs a RunPod key and a spending cap. Recipe: wordprob README, "Running on a rented GPU".
-- This run: PR 482 and PR 483 merged, #473 closed, v0.7.0 released, and jaala moved to v0.7.0 (jaala PR 601).
+- This run: retriage started #487 with tickets #488 to #492, and moved #2 and #3 onto it. Earlier: #473 closed, v0.7.0 released, jaala moved to v0.7.0.
 
 ## Across threads
 
@@ -20,7 +20,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## main
 
 - **Last touched**: 2026-12-04 (local:~/newstack/chakra/codex)
-- **Ticket**: none. #473 closed, and no mission is active.
-- **Why**: v0.7.0 shipped the docs site and the `vllm` type. The next mission decides what comes next.
+- **Ticket**: mission #487. Next ready ticket is #488.
+- **Why**: chakra becomes the harness that shows models using what mcpkit ships, one feature per row and one model per column.
 - **Where it stopped**: v0.7.0 is tagged and released, and the quickstart passed against it. PR 483 moved the quickstart check to `release: published`, since a 15-tag push fires no push event. jaala requires v0.7.0 since jaala PR 601.
-- **Next action**: run `retriage` to choose the next mission.
+- **Next action**: start #488. Build `examples/mcp-matrix` on `eval.Suite` with one plain tool-call case, and add `make mcp-matrix`.
+- **Open questions**: #489 needs content parts on `agent.Message`. Settle the shape against A2 and A9 before coding it.
