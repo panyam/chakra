@@ -95,14 +95,41 @@ func TestRequestAsksForCaching(t *testing.T) {
 // The SDK provider sends the same conversation the no-SDK one does. A
 // mapping that drifted would change what the model reads.
 func TestSameConversationAsTheNoSDKProvider(t *testing.T) {
+	sameAsNoSDK(t, conversation())
+}
+
+// A tool result's images go as image blocks in the tool_result, the same on
+// both providers. A bmp and an audio clip go as notes (#489).
+func TestSameToolMediaAsTheNoSDKProvider(t *testing.T) {
+	req := conversation()
+	req.Messages[2].Parts = []agent.Part{
+		{Type: agent.PartImage, MimeType: "image/png", Data: "iVBO"},
+		{Type: agent.PartImage, MimeType: "image/bmp", Data: "Qk0A"},
+		{Type: agent.PartAudio, MimeType: "audio/wav", Data: "UklG"},
+	}
+	sdkBody := sameAsNoSDK(t, req)
+	msgs := sdkBody["messages"].([]any)
+	result := msgs[2].(map[string]any)["content"].([]any)[0].(map[string]any)
+	got, _ := json.Marshal(result["content"])
+	want := `[{"text":"package a\n[image/bmp, 3 B: not sent, the Messages API takes png, jpeg, gif and webp images]\n[audio/wav, 3 B: not sent, this connection takes no audio]","type":"text"},` +
+		`{"source":{"data":"iVBO","media_type":"image/png","type":"base64"},"type":"image"}]`
+	if string(got) != want {
+		t.Errorf("tool_result content =\n %s\nwant\n %s", got, want)
+	}
+}
+
+// sameAsNoSDK sends req through both providers, checks they wrote the same
+// messages, tools and model, and returns the SDK provider's body.
+func sameAsNoSDK(t *testing.T, req agent.ProviderRequest) map[string]any {
+	t.Helper()
 	ts, sdkBody, _ := capture(t, "text/event-stream", okStream)
 	p, _ := New(client(ts.URL), Config{Model: "claude-sonnet-5-5"})
-	if _, err := p.Generate(context.Background(), conversation()); err != nil {
+	if _, err := p.Generate(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
 	ref, refBody, _ := capture(t, "application/json", okMessage)
 	q, _ := provider.NewAnthropic(provider.AnthropicConfig{BaseURL: ref.URL, Model: "claude-sonnet-5-5"})
-	if _, err := q.Generate(context.Background(), conversation()); err != nil {
+	if _, err := q.Generate(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
 	for _, k := range []string{"messages", "tools", "model"} {
@@ -116,6 +143,7 @@ func TestSameConversationAsTheNoSDKProvider(t *testing.T) {
 	if len(sys) != 1 || sys[0].(map[string]any)["text"] != (*refBody)["system"] {
 		t.Errorf("system = %v, want one text block %q", (*sdkBody)["system"], (*refBody)["system"])
 	}
+	return *sdkBody
 }
 
 // normalize folds the one encoding the two providers write differently. The

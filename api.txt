@@ -49,6 +49,8 @@ pkg github.com/panyam/chakra, const ModeAlwaysAllow ApprovalMode
 pkg github.com/panyam/chakra, const ModeAlwaysAsk ApprovalMode
 pkg github.com/panyam/chakra, const ModeReadOnlyAuto ApprovalMode
 pkg github.com/panyam/chakra, const ModeReversibleAuto ApprovalMode
+pkg github.com/panyam/chakra, const PartAudio
+pkg github.com/panyam/chakra, const PartImage
 pkg github.com/panyam/chakra, const PenaltyDRY
 pkg github.com/panyam/chakra, const PenaltyFrequency
 pkg github.com/panyam/chakra, const PenaltyPresence
@@ -129,6 +131,7 @@ pkg github.com/panyam/chakra, func NewSummarizingCompactor(SummarizingConfig) (*
 pkg github.com/panyam/chakra, func NewTeam(TeamConfig) (*Team, error)
 pkg github.com/panyam/chakra, func NewTieredApproval(...TieredOption) *TieredApproval
 pkg github.com/panyam/chakra, func NewTriggerPolicy(TriggerPolicyConfig) *TriggerPolicy
+pkg github.com/panyam/chakra, func PartNote(Part, string) string
 pkg github.com/panyam/chakra, func RaiseSignal(context.Context, Signal) bool
 pkg github.com/panyam/chakra, func ReadOnly() FuncOption
 pkg github.com/panyam/chakra, func RefuseEffort(string, []string, string) error
@@ -136,6 +139,7 @@ pkg github.com/panyam/chakra, func RefusePenalties(*SamplingPenalties, []string,
 pkg github.com/panyam/chakra, func ScopeFrom(context.Context) RunScope
 pkg github.com/panyam/chakra, func ShallowMergeJSON(IncomingEvent, IncomingEvent) IncomingEvent
 pkg github.com/panyam/chakra, func ShareTreeBudget(context.Context, TreeBudget) context.Context
+pkg github.com/panyam/chakra, func SplitParts([]Part, []string) ([]Part, []Part)
 pkg github.com/panyam/chakra, func Spotlight(SpotlightConfig) ToolMiddleware
 pkg github.com/panyam/chakra, func StatsOf([]TokenLogprob) LogprobStats
 pkg github.com/panyam/chakra, func StepBudgetStage(int) StepStage
@@ -157,6 +161,7 @@ pkg github.com/panyam/chakra, func WithCollisionNotify(func(string, []string)) M
 pkg github.com/panyam/chakra, func WithDefaultMode(ApprovalMode) TieredOption
 pkg github.com/panyam/chakra, func WithGrants(GrantFunc) TieredOption
 pkg github.com/panyam/chakra, func WithInputHandler(client.InputHandler) ClientSourceOption
+pkg github.com/panyam/chakra, func WithPartNotes(string, []Part, string) string
 pkg github.com/panyam/chakra, func WithRememberApprovals(bool) TieredOption
 pkg github.com/panyam/chakra, func WithRememberKey(RememberKeyFunc) TieredOption
 pkg github.com/panyam/chakra, func WithResolver(Resolver) MultiOption
@@ -242,6 +247,7 @@ pkg github.com/panyam/chakra, method (Capabilities) CanPenalize(*SamplingPenalti
 pkg github.com/panyam/chakra, method (Capabilities) Sendable(*SamplingPenalties) *SamplingPenalties
 pkg github.com/panyam/chakra, method (CharTokenEstimator) Estimate([]Message) int
 pkg github.com/panyam/chakra, method (Embedding) Cosine(Embedding) float64
+pkg github.com/panyam/chakra, method (Part) Size() int
 pkg github.com/panyam/chakra, method (Plan) String() string
 pkg github.com/panyam/chakra, method (Plan) Validate() error
 pkg github.com/panyam/chakra, method (RunScope) Depth() int
@@ -297,6 +303,7 @@ pkg github.com/panyam/chakra, type Capabilities struct
 pkg github.com/panyam/chakra, type Capabilities struct, Effort []string
 pkg github.com/panyam/chakra, type Capabilities struct, Guided []string
 pkg github.com/panyam/chakra, type Capabilities struct, Logprobs bool
+pkg github.com/panyam/chakra, type Capabilities struct, Media []string
 pkg github.com/panyam/chakra, type Capabilities struct, Penalties []string
 pkg github.com/panyam/chakra, type Capabilities struct, Seed bool
 pkg github.com/panyam/chakra, type Capabilities struct, Temperature bool
@@ -478,6 +485,7 @@ pkg github.com/panyam/chakra, type MemoryStore interface, DeleteMemory(context.C
 pkg github.com/panyam/chakra, type MemoryStore interface, ListMemories(context.Context, ListMemoriesRequest) (ListMemoriesResponse, error)
 pkg github.com/panyam/chakra, type MemoryStore interface, PutMemory(context.Context, PutMemoryRequest) (PutMemoryResponse, error)
 pkg github.com/panyam/chakra, type Message struct
+pkg github.com/panyam/chakra, type Message struct, Parts []Part
 pkg github.com/panyam/chakra, type Message struct, Role Role
 pkg github.com/panyam/chakra, type Message struct, Text string
 pkg github.com/panyam/chakra, type Message struct, Timestamp time.Time
@@ -490,6 +498,10 @@ pkg github.com/panyam/chakra, type OffloadConfig struct, PerToolThreshold map[st
 pkg github.com/panyam/chakra, type OffloadConfig struct, PreviewLen int
 pkg github.com/panyam/chakra, type OffloadConfig struct, Threshold int
 pkg github.com/panyam/chakra, type OffloadingSource struct
+pkg github.com/panyam/chakra, type Part struct
+pkg github.com/panyam/chakra, type Part struct, Data string
+pkg github.com/panyam/chakra, type Part struct, MimeType string
+pkg github.com/panyam/chakra, type Part struct, Type string
 pkg github.com/panyam/chakra, type Plan struct
 pkg github.com/panyam/chakra, type Plan struct, Explanation string
 pkg github.com/panyam/chakra, type Plan struct, Steps []PlanStep
@@ -891,8 +903,10 @@ pkg github.com/panyam/chakra/connection, type Builder func(Config) (agent.Provid
 pkg github.com/panyam/chakra/connection, type Config struct
 pkg github.com/panyam/chakra/connection, type Config struct, APIKey string
 pkg github.com/panyam/chakra/connection, type Config struct, APIKeyEnv string
+pkg github.com/panyam/chakra/connection, type Config struct, Audio bool
 pkg github.com/panyam/chakra/connection, type Config struct, BaseURL string
 pkg github.com/panyam/chakra/connection, type Config struct, Dim int
+pkg github.com/panyam/chakra/connection, type Config struct, Images *bool
 pkg github.com/panyam/chakra/connection, type Config struct, MaxTokens int
 pkg github.com/panyam/chakra/connection, type Config struct, Model string
 pkg github.com/panyam/chakra/connection, type Config struct, Price *Price
@@ -1317,20 +1331,25 @@ pkg github.com/panyam/chakra/provider, type FailoverConfig struct, Primary agent
 pkg github.com/panyam/chakra/provider, type GuidedDialect string
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, Audio bool
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, BaseURL string
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, HTTPClient *http.Client
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, NoImages bool
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, Thinking *bool
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type OllamaConfig struct, Audio bool
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, BaseURL string
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, HTTPClient *http.Client
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type OllamaConfig struct, NoImages bool
 pkg github.com/panyam/chakra/provider, type OpenAI struct
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, Audio bool
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, BaseURL string
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, Efforts []string
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, ExtraBody map[string]any
@@ -1339,6 +1358,7 @@ pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, HTTPClient *htt
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, LateSystemAsUser bool
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, NoImages bool
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, NoLogprobs bool
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, NoResponseSchema bool
 pkg github.com/panyam/chakra/provider, type OpenAIConfig struct, NoSeed bool
@@ -1376,10 +1396,12 @@ pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, Temperature 
 pkg github.com/panyam/chakra/provider, type ToolNames struct
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Audio bool
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, BaseURL string
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, HTTPClient *http.Client
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct, NoImages bool
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Thinking *bool
 pkg github.com/panyam/chakra/provider, var ResponsesEfforts
 pkg github.com/panyam/chakra/store, func NewFileToolResultStore(string) (*FileToolResultStore, error)

@@ -1172,9 +1172,10 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools
 			toolCtx, toolSpan := r.cfg.TracerProvider.StartSpan(callCtx, "agent.tool",
 				core.Attribute{Key: "agent.tool.name", Value: call.Name})
 			locked(Event{Kind: EventToolBegin, Step: step, ToolCall: &call})
-			text := r.callTool(toolCtx, parent, step, call, calls, tools, locked, toolSpan, &freeReasons[i])
+			var parts []Part
+			text := r.callTool(toolCtx, parent, step, call, calls, tools, locked, toolSpan, &freeReasons[i], &parts)
 			toolSpan.End()
-			results[i] = Message{Role: RoleTool, ToolCallID: call.ID, Text: text}
+			results[i] = Message{Role: RoleTool, ToolCallID: call.ID, Text: text, Parts: parts}
 		}(i, call)
 	}
 
@@ -1240,7 +1241,7 @@ func toolHints(tools []core.ToolDef, name string) (readOnly, destructive, idempo
 // step's context. If ctx is cancelled while parent is live, the cancellation
 // was per call. It feeds back as "cancelled by user", so the model knows the
 // user stopped the call and the tool didn't fail.
-func (r *Runner) callTool(ctx context.Context, parent context.Context, step int, call ToolCall, stepCalls []ToolCall, tools []core.ToolDef, emit func(Event), span core.Span, freeReason *string) string {
+func (r *Runner) callTool(ctx context.Context, parent context.Context, step int, call ToolCall, stepCalls []ToolCall, tools []core.ToolDef, emit func(Event), span core.Span, freeReason *string, parts *[]Part) string {
 	// status is the terminal outcome recorded on the tool-call metric. The
 	// closures and branches below set it as they resolve. The record is
 	// deferred, so every return path counts exactly once, including the
@@ -1339,11 +1340,12 @@ func (r *Runner) callTool(ctx context.Context, parent context.Context, step int,
 
 	span.SetAttribute("agent.tool.is_error", fmt.Sprint(res.IsError))
 	emit(Event{Kind: EventToolEnd, Step: step, ToolCall: &call, ToolResult: res})
-	text := toolResultText(res)
 	if res.IsError {
 		status = "tool_error"
-		return toolErrorPrefix + text
+		return toolErrorPrefix + toolResultText(res)
 	}
+	text, media := toolResultContent(res)
+	*parts = media
 	return text
 }
 
@@ -1371,29 +1373,3 @@ const (
 	toolFailedPrefix = "tool call failed: "
 	toolDeniedPrefix = "tool call not permitted: "
 )
-
-// toolResultText flattens a tool result for the model. It joins the text
-// content items with newlines. Without text it falls back to marshaled
-// structured content, and then to a neutral placeholder. So the model always
-// receives something parseable.
-func toolResultText(res *core.ToolResult) string {
-	var parts []string
-	for _, c := range res.Content {
-		if c.Type == "text" && c.Text != "" {
-			parts = append(parts, c.Text)
-		}
-	}
-	if len(parts) > 0 {
-		out := parts[0]
-		for _, p := range parts[1:] {
-			out += "\n" + p
-		}
-		return out
-	}
-	if res.StructuredContent != nil {
-		if raw, err := json.Marshal(res.StructuredContent); err == nil {
-			return string(raw)
-		}
-	}
-	return "(empty result)"
-}

@@ -225,7 +225,7 @@ func (p *Anthropic) buildBody(req agent.ProviderRequest, stream bool) map[string
 				"content": []map[string]any{{
 					"type":        "tool_result",
 					"tool_use_id": m.ToolCallID,
-					"content":     m.Text,
+					"content":     anthropicToolContent(m),
 				}},
 			})
 		default:
@@ -511,11 +511,57 @@ func (s *anthropicStream) eventDeltas(msg anthropicSSE) ([]agent.Delta, bool, er
 	return nil, false, nil
 }
 
-// ProviderCapabilities reports nothing. The Messages API takes no seed, no
-// grammar and no sampling penalty, and a request with any of them is refused. Temperature is
-// reported false too, because current models answer 400 to one. A Temperature
-// that is set is still forwarded.
-func (p *Anthropic) ProviderCapabilities() agent.Capabilities { return agent.Capabilities{} }
+// ProviderCapabilities reports images in tool results and nothing else. The
+// Messages API takes no seed, no grammar and no sampling penalty, and a
+// request with any of them is refused. Temperature is reported false too,
+// because current models answer 400 to one. A Temperature that is set is
+// still forwarded.
+func (p *Anthropic) ProviderCapabilities() agent.Capabilities {
+	return agent.Capabilities{Media: []string{agent.PartImage}}
+}
+
+// anthropicToolContent is a tool result's content. Without images it is the
+// text, as before. With them it is a block list: the text, then an image
+// block per image (#489). The Messages API takes png, jpeg, gif and webp, so
+// other images and all audio go as PartNote lines.
+func anthropicToolContent(m agent.Message) any {
+	var images []agent.Part
+	var dropped []agent.Part
+	text := m.Text
+	for _, p := range m.Parts {
+		switch {
+		case p.Type == agent.PartImage && anthropicImageType(p.MimeType):
+			images = append(images, p)
+		case p.Type == agent.PartImage:
+			text = agent.WithPartNotes(text, []agent.Part{p}, "the Messages API takes png, jpeg, gif and webp images")
+		default:
+			dropped = append(dropped, p)
+		}
+	}
+	text = notedText(text, dropped)
+	if len(images) == 0 {
+		return text
+	}
+	var blocks []map[string]any
+	if text != "" {
+		blocks = append(blocks, map[string]any{"type": "text", "text": text})
+	}
+	for _, p := range images {
+		blocks = append(blocks, map[string]any{"type": "image",
+			"source": map[string]any{"type": "base64", "media_type": p.MimeType, "data": p.Data}})
+	}
+	return blocks
+}
+
+// anthropicImageType reports whether the Messages API takes images of this
+// MIME type: png, jpeg, gif or webp.
+func anthropicImageType(mime string) bool {
+	switch mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return true
+	}
+	return false
+}
 
 // anthropicCheck refuses each ProviderRequest field that has no Messages API
 // counterpart, so those fields fail loudly instead of being dropped.

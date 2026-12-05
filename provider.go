@@ -53,6 +53,13 @@ type Message struct {
 	// never map this field into request bodies. It is session metadata,
 	// not model input.
 	Timestamp time.Time `json:"timestamp,omitzero"`
+
+	// Parts holds the message's images and audio, in order, beside Text
+	// (#489). A RoleTool message gets them from a tool result's image and
+	// audio content. Text still holds all the text, so a reader that wants
+	// only text reads Text. A provider sends the parts its wire carries, as
+	// Capabilities.Media lists, and sends PartNote for the rest.
+	Parts []Part `json:"parts,omitempty"`
 }
 
 // ToolCall is one model-requested tool invocation.
@@ -528,6 +535,10 @@ type Capabilities struct {
 	// wire and returns what the server sends. Whether a given server or
 	// model sends any is up to it, so a true here is still best-effort.
 	Logprobs bool
+	// Media lists the Part types the provider sends in a tool result, out
+	// of PartImage and PartAudio (#489). It sends PartNote in place of any
+	// other part, so the model hears what it didn't get.
+	Media []string
 }
 
 // RefuseEffort returns ErrUnsupportedParam when e is set and not in

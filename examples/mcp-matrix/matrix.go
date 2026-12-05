@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
+	"sync"
 	"text/tabwriter"
 
 	agent "github.com/panyam/chakra"
@@ -81,17 +83,76 @@ func runOnce(ctx context.Context, c Case, m Model) (bool, string, error) {
 	defer stop()
 	p := m.Provider
 	if p == nil {
-		p = chakratest.NewStubProvider(c.Script(code)...)
+		p = scripted{chakratest.NewStubProvider(c.Script(code)...)}
 	}
+	rec := &recorder{Provider: p}
 	suite := eval.Suite{
-		Config:    agent.RunnerConfig{Provider: p},
+		Config:    agent.RunnerConfig{Provider: rec},
 		Cases:     []eval.SuiteCase{c.suiteCase(agent.NewClientSource(cl), code)},
 		ModelName: m.Name,
 		Live:      m.Provider != nil,
 	}
 	r := suite.Run(ctx).Cases[0]
-	return r.Pass, reason(r), nil
+	why := reason(r)
+	if c.Delivered != nil && calledOK(r) {
+		if missing := c.Delivered(rec.requests(), agent.CapabilitiesOf(p)); missing != "" {
+			return false, missing, nil
+		}
+	}
+	return r.Pass, why, nil
 }
+
+// calledOK reports whether r's tool-call score passed. A model that never
+// called the tool fails for that reason, before any check on delivery.
+func calledOK(r eval.CaseReport) bool {
+	for _, s := range r.Scores {
+		if s.Name == "called" {
+			return s.Pass
+		}
+	}
+	return false
+}
+
+// scripted is the stub column's model. It reports every Part type, since a
+// script reads nothing and the host should send it everything.
+type scripted struct{ *chakratest.StubProvider }
+
+// ProviderCapabilities reports images and audio in tool results.
+func (scripted) ProviderCapabilities() agent.Capabilities {
+	return agent.Capabilities{Media: []string{agent.PartImage, agent.PartAudio}}
+}
+
+// recorder keeps every request a case's model gets, for Case.Delivered.
+type recorder struct {
+	agent.Provider
+	mu   sync.Mutex
+	reqs []agent.ProviderRequest
+}
+
+func (r *recorder) note(req agent.ProviderRequest) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.reqs = append(r.reqs, req)
+}
+
+func (r *recorder) requests() []agent.ProviderRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.reqs)
+}
+
+func (r *recorder) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
+	r.note(req)
+	return r.Provider.Stream(ctx, req)
+}
+
+func (r *recorder) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
+	r.note(req)
+	return r.Provider.Generate(ctx, req)
+}
+
+// ProviderCapabilities reports the wrapped provider's.
+func (r *recorder) ProviderCapabilities() agent.Capabilities { return agent.CapabilitiesOf(r.Provider) }
 
 // reason is the first thing that went wrong in r.
 func reason(r eval.CaseReport) string {

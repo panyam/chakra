@@ -123,14 +123,34 @@ func NewResponses(cfg ResponsesConfig) (*Responses, error) {
 	return &Responses{cfg: cfg, http: hc, cursors: newCursorCache(size)}, nil
 }
 
-// ProviderCapabilities reports a temperature only when ResponsesConfig.Temperature
-// says the model takes one. The Responses API has no seed, no grammar or
+// ProviderCapabilities reports images in tool results, and a temperature
+// only when ResponsesConfig.Temperature says the model takes one. The Responses API has no seed, no grammar or
 // regex constraint and no sampling penalty, so those are never reported. It
 // reports the reasoning.effort levels the wire defines, ResponsesEfforts.
 // Which of them a model accepts depends on the model, and the vendor's error
 // is the diagnostic.
 func (p *Responses) ProviderCapabilities() agent.Capabilities {
-	return agent.Capabilities{Temperature: p.cfg.Temperature, Effort: slices.Clone(ResponsesEfforts)}
+	return agent.Capabilities{Temperature: p.cfg.Temperature, Effort: slices.Clone(ResponsesEfforts), Media: []string{agent.PartImage}}
+}
+
+// responsesToolOutput is a function_call_output's output. Without images it
+// is the text, as before. With them it is a list: input_text, then an
+// input_image per image (#489). Audio goes as PartNote lines, since the
+// output list takes no audio.
+func responsesToolOutput(m agent.Message) any {
+	sent, dropped := agent.SplitParts(m.Parts, []string{agent.PartImage})
+	text := notedText(m.Text, dropped)
+	if len(sent) == 0 {
+		return text
+	}
+	var out []map[string]any
+	if text != "" {
+		out = append(out, map[string]any{"type": "input_text", "text": text})
+	}
+	for _, p := range sent {
+		out = append(out, map[string]any{"type": "input_image", "image_url": dataURL(p)})
+	}
+	return out
 }
 
 // ResponsesEfforts lists the reasoning.effort levels Responses sends
@@ -288,7 +308,7 @@ func (p *Responses) buildBody(req agent.ProviderRequest, input []agent.Message, 
 	for _, m := range input {
 		switch m.Role {
 		case agent.RoleTool:
-			items = append(items, map[string]any{"type": "function_call_output", "call_id": m.ToolCallID, "output": m.Text})
+			items = append(items, map[string]any{"type": "function_call_output", "call_id": m.ToolCallID, "output": responsesToolOutput(m)})
 		case agent.RoleAssistant:
 			if m.Text != "" || len(m.ToolCalls) == 0 {
 				items = append(items, map[string]any{"role": "assistant", "content": m.Text})
