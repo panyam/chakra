@@ -4,13 +4,15 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file chakra/web/v1/host.proto.
  */
 export const file_chakra_web_v1_host: GenFile = /*@__PURE__*/
-  fileDesc("ChhjaGFrcmEvd2ViL3YxL2hvc3QucHJvdG8SDWNoYWtyYS53ZWIudjEiagoUUmVzaXplUHJvY2Vzc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEgoKcHJvY2Vzc19pZBgDIAEoCRIMCgRjb2xzGAQgASgFEgwKBHJvd3MYBSABKAUiFwoVUmVzaXplUHJvY2Vzc1Jlc3BvbnNlIlsKE1dyaXRlUHJvY2Vzc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEgoKcHJvY2Vzc19pZBgDIAEoCRIMCgRkYXRhGAQgASgJIhYKFFdyaXRlUHJvY2Vzc1Jlc3BvbnNlIjgKDFdhdGNoUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhQKDHJlc3VtZV9hZnRlchgCIAEoBCImCgVGcmFtZRIMCgRraW5kGAEgASgJEg8KB3BheWxvYWQYAiABKAwiSwoNU3VibWl0UmVxdWVzdBINCgVpbnB1dBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEhcKD3Jlc3BvbnNlX3NjaGVtYRgDIAEoCSIhCg5TdWJtaXRSZXNwb25zZRIPCgdzdGVlcmVkGAEgASgIIjMKD0Rpc3BhdGNoUmVxdWVzdBIMCgRsaW5lGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkiPwoQRGlzcGF0Y2hSZXNwb25zZRIMCgRraW5kGAEgASgJEg8KB3BheWxvYWQYAiABKAwSDAoEcXVpdBgDIAEoCCJVChNSZXNwb25kVG9Bc2tSZXF1ZXN0Eg4KBmFza19pZBgBIAEoAxIOCgZyZXN1bHQYAiABKAwSCgoCYnkYAyABKAkSEgoKc2Vzc2lvbl9pZBgEIAEoCSIWChRSZXNwb25kVG9Bc2tSZXNwb25zZSI5ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0Eg4KBmN1cnNvchgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJIk0KFExpc3RTZXNzaW9uc1Jlc3BvbnNlEgwKBHJ1bnMYASABKAwSEAoIaGFzX21vcmUYAiABKAgSFQoNYWN0aXZlX3J1bl9pZBgDIAEoCSImChBHZXRTdGF0dXNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiZAoRR2V0U3RhdHVzUmVzcG9uc2USEwoLbW9kZWxfbGFiZWwYASABKAkSDgoGcnVuX2lkGAIgASgJEhEKCXByb3ZpZGVycxgDIAMoCRIXCg9hY3RpdmVfcHJvdmlkZXIYBCABKAkiVgoUQ3JlYXRlU2Vzc2lvblJlcXVlc3QSLQoIcHJvdmlkZXIYASABKAsyGy5jaGFrcmEud2ViLnYxLlByb3ZpZGVyU3BlYxIPCgdwcm9maWxlGAIgASgJIisKFUNyZWF0ZVNlc3Npb25SZXNwb25zZRISCgpzZXNzaW9uX2lkGAEgASgJIk4KDFByb3ZpZGVyU3BlYxIMCgR0eXBlGAEgASgJEhAKCGJhc2VfdXJsGAIgASgJEg0KBW1vZGVsGAMgASgJEg8KB2FwaV9rZXkYBCABKAkiGAoWTGlzdFdlYlNlc3Npb25zUmVxdWVzdCJbChdMaXN0V2ViU2Vzc2lvbnNSZXNwb25zZRITCgtzZXNzaW9uX2lkcxgBIAMoCRIrCghzZXNzaW9ucxgCIAMoCzIZLmNoYWtyYS53ZWIudjEuV2ViU2Vzc2lvbiI/CgpXZWJTZXNzaW9uEhIKCnNlc3Npb25faWQYASABKAkSDwoHcHJvZmlsZRgCIAEoCRIMCgRwYXRoGAMgASgJIikKE0Nsb3NlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSIWChRDbG9zZVNlc3Npb25SZXNwb25zZTKtBwoLSG9zdFNlcnZpY2USPAoFV2F0Y2gSGy5jaGFrcmEud2ViLnYxLldhdGNoUmVxdWVzdBoULmNoYWtyYS53ZWIudjEuRnJhbWUwARJFCgZTdWJtaXQSHC5jaGFrcmEud2ViLnYxLlN1Ym1pdFJlcXVlc3QaHS5jaGFrcmEud2ViLnYxLlN1Ym1pdFJlc3BvbnNlEksKCERpc3BhdGNoEh4uY2hha3JhLndlYi52MS5EaXNwYXRjaFJlcXVlc3QaHy5jaGFrcmEud2ViLnYxLkRpc3BhdGNoUmVzcG9uc2USVwoMUmVzcG9uZFRvQXNrEiIuY2hha3JhLndlYi52MS5SZXNwb25kVG9Bc2tSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5SZXNwb25kVG9Bc2tSZXNwb25zZRJXCgxMaXN0U2Vzc2lvbnMSIi5jaGFrcmEud2ViLnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlEk4KCUdldFN0YXR1cxIfLmNoYWtyYS53ZWIudjEuR2V0U3RhdHVzUmVxdWVzdBogLmNoYWtyYS53ZWIudjEuR2V0U3RhdHVzUmVzcG9uc2USWgoNQ3JlYXRlU2Vzc2lvbhIjLmNoYWtyYS53ZWIudjEuQ3JlYXRlU2Vzc2lvblJlcXVlc3QaJC5jaGFrcmEud2ViLnYxLkNyZWF0ZVNlc3Npb25SZXNwb25zZRJgCg9MaXN0V2ViU2Vzc2lvbnMSJS5jaGFrcmEud2ViLnYxLkxpc3RXZWJTZXNzaW9uc1JlcXVlc3QaJi5jaGFrcmEud2ViLnYxLkxpc3RXZWJTZXNzaW9uc1Jlc3BvbnNlElcKDENsb3NlU2Vzc2lvbhIiLmNoYWtyYS53ZWIudjEuQ2xvc2VTZXNzaW9uUmVxdWVzdBojLmNoYWtyYS53ZWIudjEuQ2xvc2VTZXNzaW9uUmVzcG9uc2USWgoNUmVzaXplUHJvY2VzcxIjLmNoYWtyYS53ZWIudjEuUmVzaXplUHJvY2Vzc1JlcXVlc3QaJC5jaGFrcmEud2ViLnYxLlJlc2l6ZVByb2Nlc3NSZXNwb25zZRJXCgxXcml0ZVByb2Nlc3MSIi5jaGFrcmEud2ViLnYxLldyaXRlUHJvY2Vzc1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLldyaXRlUHJvY2Vzc1Jlc3BvbnNlQkJaQGdpdGh1Yi5jb20vcGFueWFtL2NoYWtyYS9zdXJmYWNlcy93ZWIvZ2VuL2dvL2NoYWtyYS93ZWIvdjE7d2VidjFiBnByb3RvMw");
+  fileDesc("ChhjaGFrcmEvd2ViL3YxL2hvc3QucHJvdG8SDWNoYWtyYS53ZWIudjEiagoUUmVzaXplUHJvY2Vzc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEgoKcHJvY2Vzc19pZBgDIAEoCRIMCgRjb2xzGAQgASgFEgwKBHJvd3MYBSABKAUiFwoVUmVzaXplUHJvY2Vzc1Jlc3BvbnNlIlsKE1dyaXRlUHJvY2Vzc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEgoKcHJvY2Vzc19pZBgDIAEoCRIMCgRkYXRhGAQgASgJIhYKFFdyaXRlUHJvY2Vzc1Jlc3BvbnNlIjgKDFdhdGNoUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhQKDHJlc3VtZV9hZnRlchgCIAEoBCImCgVGcmFtZRIMCgRraW5kGAEgASgJEg8KB3BheWxvYWQYAiABKAwiSwoNU3VibWl0UmVxdWVzdBINCgVpbnB1dBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEhcKD3Jlc3BvbnNlX3NjaGVtYRgDIAEoCSIhCg5TdWJtaXRSZXNwb25zZRIPCgdzdGVlcmVkGAEgASgIIjMKD0Rpc3BhdGNoUmVxdWVzdBIMCgRsaW5lGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkiPwoQRGlzcGF0Y2hSZXNwb25zZRIMCgRraW5kGAEgASgJEg8KB3BheWxvYWQYAiABKAwSDAoEcXVpdBgDIAEoCCJVChNSZXNwb25kVG9Bc2tSZXF1ZXN0Eg4KBmFza19pZBgBIAEoAxIOCgZyZXN1bHQYAiABKAwSCgoCYnkYAyABKAkSEgoKc2Vzc2lvbl9pZBgEIAEoCSIWChRSZXNwb25kVG9Bc2tSZXNwb25zZSI5ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0Eg4KBmN1cnNvchgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJIk0KFExpc3RTZXNzaW9uc1Jlc3BvbnNlEgwKBHJ1bnMYASABKAwSEAoIaGFzX21vcmUYAiABKAgSFQoNYWN0aXZlX3J1bl9pZBgDIAEoCSImChBHZXRTdGF0dXNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiZAoRR2V0U3RhdHVzUmVzcG9uc2USEwoLbW9kZWxfbGFiZWwYASABKAkSDgoGcnVuX2lkGAIgASgJEhEKCXByb3ZpZGVycxgDIAMoCRIXCg9hY3RpdmVfcHJvdmlkZXIYBCABKAkiVgoUQ3JlYXRlU2Vzc2lvblJlcXVlc3QSLQoIcHJvdmlkZXIYASABKAsyGy5jaGFrcmEud2ViLnYxLlByb3ZpZGVyU3BlYxIPCgdwcm9maWxlGAIgASgJIisKFUNyZWF0ZVNlc3Npb25SZXNwb25zZRISCgpzZXNzaW9uX2lkGAEgASgJIk4KDFByb3ZpZGVyU3BlYxIMCgR0eXBlGAEgASgJEhAKCGJhc2VfdXJsGAIgASgJEg0KBW1vZGVsGAMgASgJEg8KB2FwaV9rZXkYBCABKAkiGAoWTGlzdFdlYlNlc3Npb25zUmVxdWVzdCJbChdMaXN0V2ViU2Vzc2lvbnNSZXNwb25zZRITCgtzZXNzaW9uX2lkcxgBIAMoCRIrCghzZXNzaW9ucxgCIAMoCzIZLmNoYWtyYS53ZWIudjEuV2ViU2Vzc2lvbiK9AQoKV2ViU2Vzc2lvbhISCgpzZXNzaW9uX2lkGAEgASgJEg8KB3Byb2ZpbGUYAiABKAkSDAoEcGF0aBgDIAEoCRINCgV0aXRsZRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVvd25lchgHIAEoCSIVChNMaXN0UHJvZmlsZXNSZXF1ZXN0IkQKFExpc3RQcm9maWxlc1Jlc3BvbnNlEiwKCHByb2ZpbGVzGAEgAygLMhouY2hha3JhLndlYi52MS5Qcm9maWxlSW5mbyJNCgtQcm9maWxlSW5mbxIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSDQoFdGl0bGUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkiKQoTQ2xvc2VTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIhYKFENsb3NlU2Vzc2lvblJlc3BvbnNlMoYICgtIb3N0U2VydmljZRI8CgVXYXRjaBIbLmNoYWtyYS53ZWIudjEuV2F0Y2hSZXF1ZXN0GhQuY2hha3JhLndlYi52MS5GcmFtZTABEkUKBlN1Ym1pdBIcLmNoYWtyYS53ZWIudjEuU3VibWl0UmVxdWVzdBodLmNoYWtyYS53ZWIudjEuU3VibWl0UmVzcG9uc2USSwoIRGlzcGF0Y2gSHi5jaGFrcmEud2ViLnYxLkRpc3BhdGNoUmVxdWVzdBofLmNoYWtyYS53ZWIudjEuRGlzcGF0Y2hSZXNwb25zZRJXCgxSZXNwb25kVG9Bc2sSIi5jaGFrcmEud2ViLnYxLlJlc3BvbmRUb0Fza1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLlJlc3BvbmRUb0Fza1Jlc3BvbnNlElcKDExpc3RTZXNzaW9ucxIiLmNoYWtyYS53ZWIudjEuTGlzdFNlc3Npb25zUmVxdWVzdBojLmNoYWtyYS53ZWIudjEuTGlzdFNlc3Npb25zUmVzcG9uc2USTgoJR2V0U3RhdHVzEh8uY2hha3JhLndlYi52MS5HZXRTdGF0dXNSZXF1ZXN0GiAuY2hha3JhLndlYi52MS5HZXRTdGF0dXNSZXNwb25zZRJaCg1DcmVhdGVTZXNzaW9uEiMuY2hha3JhLndlYi52MS5DcmVhdGVTZXNzaW9uUmVxdWVzdBokLmNoYWtyYS53ZWIudjEuQ3JlYXRlU2Vzc2lvblJlc3BvbnNlEmAKD0xpc3RXZWJTZXNzaW9ucxIlLmNoYWtyYS53ZWIudjEuTGlzdFdlYlNlc3Npb25zUmVxdWVzdBomLmNoYWtyYS53ZWIudjEuTGlzdFdlYlNlc3Npb25zUmVzcG9uc2USVwoMTGlzdFByb2ZpbGVzEiIuY2hha3JhLndlYi52MS5MaXN0UHJvZmlsZXNSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5MaXN0UHJvZmlsZXNSZXNwb25zZRJXCgxDbG9zZVNlc3Npb24SIi5jaGFrcmEud2ViLnYxLkNsb3NlU2Vzc2lvblJlcXVlc3QaIy5jaGFrcmEud2ViLnYxLkNsb3NlU2Vzc2lvblJlc3BvbnNlEloKDVJlc2l6ZVByb2Nlc3MSIy5jaGFrcmEud2ViLnYxLlJlc2l6ZVByb2Nlc3NSZXF1ZXN0GiQuY2hha3JhLndlYi52MS5SZXNpemVQcm9jZXNzUmVzcG9uc2USVwoMV3JpdGVQcm9jZXNzEiIuY2hha3JhLndlYi52MS5Xcml0ZVByb2Nlc3NSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5Xcml0ZVByb2Nlc3NSZXNwb25zZUJCWkBnaXRodWIuY29tL3BhbnlhbS9jaGFrcmEvc3VyZmFjZXMvd2ViL2dlbi9nby9jaGFrcmEvd2ViL3YxO3dlYnYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message chakra.web.v1.ResizeProcessRequest
@@ -599,6 +601,36 @@ export type WebSession = Message<"chakra.web.v1.WebSession"> & {
    * @generated from field: string path = 3;
    */
   path: string;
+
+  /**
+   * title is what a list shows for the session. It starts as the beginning
+   * of the first user message, and the host can replace it. Empty until the
+   * first message.
+   *
+   * @generated from field: string title = 4;
+   */
+  title: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 5;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * updated_at is when the session last had a turn, and created_at before
+   * its first one.
+   *
+   * @generated from field: google.protobuf.Timestamp updated_at = 6;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * owner is the subject that created the session, on a server with an
+   * identity function, and empty otherwise.
+   *
+   * @generated from field: string owner = 7;
+   */
+  owner: string;
 };
 
 /**
@@ -607,6 +639,78 @@ export type WebSession = Message<"chakra.web.v1.WebSession"> & {
  */
 export const WebSessionSchema: GenMessage<WebSession> = /*@__PURE__*/
   messageDesc(file_chakra_web_v1_host, 21);
+
+/**
+ * @generated from message chakra.web.v1.ListProfilesRequest
+ */
+export type ListProfilesRequest = Message<"chakra.web.v1.ListProfilesRequest"> & {
+};
+
+/**
+ * Describes the message chakra.web.v1.ListProfilesRequest.
+ * Use `create(ListProfilesRequestSchema)` to create a new message.
+ */
+export const ListProfilesRequestSchema: GenMessage<ListProfilesRequest> = /*@__PURE__*/
+  messageDesc(file_chakra_web_v1_host, 22);
+
+/**
+ * @generated from message chakra.web.v1.ListProfilesResponse
+ */
+export type ListProfilesResponse = Message<"chakra.web.v1.ListProfilesResponse"> & {
+  /**
+   * @generated from field: repeated chakra.web.v1.ProfileInfo profiles = 1;
+   */
+  profiles: ProfileInfo[];
+};
+
+/**
+ * Describes the message chakra.web.v1.ListProfilesResponse.
+ * Use `create(ListProfilesResponseSchema)` to create a new message.
+ */
+export const ListProfilesResponseSchema: GenMessage<ListProfilesResponse> = /*@__PURE__*/
+  messageDesc(file_chakra_web_v1_host, 23);
+
+/**
+ * ProfileInfo describes one kind of session a server builds.
+ *
+ * @generated from message chakra.web.v1.ProfileInfo
+ */
+export type ProfileInfo = Message<"chakra.web.v1.ProfileInfo"> & {
+  /**
+   * name is what CreateSessionRequest.profile takes. "chat" is the default.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * path is the page for the profile, such as "/code/", or empty when the
+   * server serves none.
+   *
+   * @generated from field: string path = 2;
+   */
+  path: string;
+
+  /**
+   * title and description are for a picker, and empty when the server set
+   * none.
+   *
+   * @generated from field: string title = 3;
+   */
+  title: string;
+
+  /**
+   * @generated from field: string description = 4;
+   */
+  description: string;
+};
+
+/**
+ * Describes the message chakra.web.v1.ProfileInfo.
+ * Use `create(ProfileInfoSchema)` to create a new message.
+ */
+export const ProfileInfoSchema: GenMessage<ProfileInfo> = /*@__PURE__*/
+  messageDesc(file_chakra_web_v1_host, 24);
 
 /**
  * @generated from message chakra.web.v1.CloseSessionRequest
@@ -625,7 +729,7 @@ export type CloseSessionRequest = Message<"chakra.web.v1.CloseSessionRequest"> &
  * Use `create(CloseSessionRequestSchema)` to create a new message.
  */
 export const CloseSessionRequestSchema: GenMessage<CloseSessionRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 22);
+  messageDesc(file_chakra_web_v1_host, 25);
 
 /**
  * @generated from message chakra.web.v1.CloseSessionResponse
@@ -638,7 +742,7 @@ export type CloseSessionResponse = Message<"chakra.web.v1.CloseSessionResponse">
  * Use `create(CloseSessionResponseSchema)` to create a new message.
  */
 export const CloseSessionResponseSchema: GenMessage<CloseSessionResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 23);
+  messageDesc(file_chakra_web_v1_host, 26);
 
 /**
  * HostService is the web bridge over agent/host.App: the same surface-agnostic
@@ -744,9 +848,11 @@ export const HostService: GenService<{
   },
   /**
    * ListWebSessions returns the session_ids of every live web session (App)
-   * the server currently hosts, including the default one. This is the roster
-   * of concurrent conversations, distinct from ListSessions (which pages the
-   * persisted RunStore runs inside one App).
+   * the server currently hosts, including the default one, newest
+   * updated_at first. This is the roster of concurrent conversations,
+   * distinct from ListSessions (which pages the persisted RunStore runs
+   * inside one App). On a server with an identity function it returns only
+   * the caller's sessions.
    *
    * @generated from rpc chakra.web.v1.HostService.ListWebSessions
    */
@@ -754,6 +860,18 @@ export const HostService: GenService<{
     methodKind: "unary";
     input: typeof ListWebSessionsRequestSchema;
     output: typeof ListWebSessionsResponseSchema;
+  },
+  /**
+   * ListProfiles returns the kinds of session CreateSession can build, so a
+   * page can offer a "new session" picker without hardcoding names. The
+   * default chat profile comes first.
+   *
+   * @generated from rpc chakra.web.v1.HostService.ListProfiles
+   */
+  listProfiles: {
+    methodKind: "unary";
+    input: typeof ListProfilesRequestSchema;
+    output: typeof ListProfilesResponseSchema;
   },
   /**
    * CloseSession closes the App for session_id and drops it from the roster.

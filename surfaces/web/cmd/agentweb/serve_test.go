@@ -155,6 +155,9 @@ func TestCORSFollowsTheOriginGuard(t *testing.T) {
 			if tc.wantAllow != "" && !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), tokenHeader) {
 				t.Errorf("allowed headers %q must include %s", rec.Header().Get("Access-Control-Allow-Headers"), tokenHeader)
 			}
+			if tc.wantAllow != "" && !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "Authorization") {
+				t.Errorf("allowed headers %q must include Authorization", rec.Header().Get("Access-Control-Allow-Headers"))
+			}
 		})
 	}
 }
@@ -167,5 +170,28 @@ func TestIsLoopback(t *testing.T) {
 		if got := isLoopback(addr); got != want {
 			t.Errorf("isLoopback(%q) = %v, want %v", addr, got, want)
 		}
+	}
+}
+
+func TestTokenGuardTakesEitherHeader(t *testing.T) {
+	h := tokenGuard("secret", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for name, set := range map[string]func(*http.Request){
+		"token header": func(r *http.Request) { r.Header.Set(tokenHeader, "secret") },
+		"bearer":       func(r *http.Request) { r.Header.Set("Authorization", "Bearer secret") },
+	} {
+		req := httptest.NewRequest("POST", connectPrefix+"Submit", nil)
+		set(req)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: status %d, want 200", name, rec.Code)
+		}
+	}
+	req := httptest.NewRequest("POST", connectPrefix+"Submit", nil)
+	req.Header.Set("Authorization", "Bearer wrong")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("a wrong bearer: status %d, want 401", rec.Code)
 	}
 }

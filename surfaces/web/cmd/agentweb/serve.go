@@ -62,8 +62,7 @@ func tokenGuard(token string, next http.Handler) http.Handler {
 	}
 	want := []byte(token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, connectPrefix) &&
-			subtle.ConstantTimeCompare([]byte(r.Header.Get(tokenHeader)), want) != 1 {
+		if strings.HasPrefix(r.URL.Path, connectPrefix) && !hasToken(r, want) {
 			// Connect clients read the code from this JSON body.
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
@@ -72,6 +71,16 @@ func tokenGuard(token string, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// hasToken reports whether r carries want in tokenHeader or as a bearer
+// token. <chakra-chat> sends both, and a script may send either.
+func hasToken(r *http.Request, want []byte) bool {
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get(tokenHeader)), want) == 1 {
+		return true
+	}
+	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return ok && subtle.ConstantTimeCompare([]byte(bearer), want) == 1
 }
 
 // originGuard rejects HostService calls from a browser page on another site.
@@ -103,7 +112,7 @@ func originGuard(checker *middleware.OriginChecker, next http.Handler) http.Hand
 func corsFor(checker *middleware.OriginChecker, next http.Handler) http.Handler {
 	return middleware.CORS(checker,
 		middleware.CORSAllowMethods("GET", "POST", "OPTIONS"),
-		middleware.CORSAllowHeaders("Content-Type", "Connect-Protocol-Version", "Connect-Timeout-Ms", tokenHeader),
+		middleware.CORSAllowHeaders("Content-Type", "Connect-Protocol-Version", "Connect-Timeout-Ms", tokenHeader, "Authorization"),
 		middleware.CORSExposeHeaders("Grpc-Status", "Grpc-Message"),
 	)(next)
 }

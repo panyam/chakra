@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package chakra.web.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1;webv1";
 
 // HostService is the web bridge over agent/host.App: the same surface-agnostic
@@ -54,10 +56,17 @@ service HostService {
   rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
 
   // ListWebSessions returns the session_ids of every live web session (App)
-  // the server currently hosts, including the default one. This is the roster
-  // of concurrent conversations, distinct from ListSessions (which pages the
-  // persisted RunStore runs inside one App).
+  // the server currently hosts, including the default one, newest
+  // updated_at first. This is the roster of concurrent conversations,
+  // distinct from ListSessions (which pages the persisted RunStore runs
+  // inside one App). On a server with an identity function it returns only
+  // the caller's sessions.
   rpc ListWebSessions(ListWebSessionsRequest) returns (ListWebSessionsResponse);
+
+  // ListProfiles returns the kinds of session CreateSession can build, so a
+  // page can offer a "new session" picker without hardcoding names. The
+  // default chat profile comes first.
+  rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
 
   // CloseSession closes the App for session_id and drops it from the roster.
   // An unknown session_id is CodeNotFound.
@@ -234,6 +243,35 @@ message WebSession {
   // path is the page that shows the session: "/" for chat, or the
   // profile's page, such as "/code/".
   string path = 3;
+  // title is what a list shows for the session. It starts as the beginning
+  // of the first user message, and the host can replace it. Empty until the
+  // first message.
+  string title = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // updated_at is when the session last had a turn, and created_at before
+  // its first one.
+  google.protobuf.Timestamp updated_at = 6;
+  // owner is the subject that created the session, on a server with an
+  // identity function, and empty otherwise.
+  string owner = 7;
+}
+
+message ListProfilesRequest {}
+message ListProfilesResponse {
+  repeated ProfileInfo profiles = 1;
+}
+
+// ProfileInfo describes one kind of session a server builds.
+message ProfileInfo {
+  // name is what CreateSessionRequest.profile takes. "chat" is the default.
+  string name = 1;
+  // path is the page for the profile, such as "/code/", or empty when the
+  // server serves none.
+  string path = 2;
+  // title and description are for a picker, and empty when the server set
+  // none.
+  string title = 3;
+  string description = 4;
 }
 
 message CloseSessionRequest {

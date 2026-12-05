@@ -1,0 +1,28 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AUTH_HEADER, TOKEN_HEADER, hostClient } from "./api";
+
+describe("hostClient", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends the token in its own header and as a bearer token", async () => {
+    let headers: Headers | undefined;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      headers = new Headers(init.headers);
+      return new Response(JSON.stringify({ profiles: [] }), { headers: { "Content-Type": "application/json" } });
+    });
+    await hostClient("t0k", "http://agent.test").listProfiles({});
+    expect(headers?.get(TOKEN_HEADER)).toBe("t0k");
+    expect(headers?.get(AUTH_HEADER)).toBe("Bearer t0k");
+  });
+
+  it("sends neither header without a token", async () => {
+    let headers: Headers | undefined;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      headers = new Headers(init.headers);
+      return new Response("{}", { headers: { "Content-Type": "application/json" } });
+    });
+    await hostClient("", "http://agent.test").listProfiles({});
+    expect(headers?.has(TOKEN_HEADER)).toBe(false);
+    expect(headers?.has(AUTH_HEADER)).toBe(false);
+  });
+});
