@@ -8,7 +8,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - main — mission #487 (`mission_mcp_matrix`) is at 1/7. Next ready: #489. `make mcp-matrix` passed at e4f4b4e on stub, gemini-flash-lite and haiku.
 - Mission #337 is paused. #471 holds parked work, and #481 is its next ready ticket.
 - #438 (rented GPU through iplane): the live calibration still needs a RunPod key and a spending cap. Recipe: wordprob README, "Running on a rented GPU".
-- This run: PR 497 (#488) merged and added `make mcp-matrix`. Earlier: retriage started #487, #473 closed, v0.7.0 released.
+- Off-mission, picked by hand: #496 (`<chakra-chat>` renders a tool result as a card) is next, in its own worktree. Before or with it, comment on #87 to add rendering a tool's `ui://` view in that card slot to #87's scope.
+- This run: PR 499 merged (#493, #494, #495: ListProfiles, `WithIdentity`, roster titles and times, RunStore labels, `store.Scoped`). #498 filed (copilot dev login, waiting). Earlier: PR 497 (#488) added `make mcp-matrix`.
 
 ## Across threads
 
@@ -19,9 +20,10 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## main
 
-- **Last touched**: 2026-12-04 (local:~/newstack/chakra/codex)
+- **Last touched**: 2026-12-04 (local:~/newstack/chakra/main)
 - **Ticket**: mission #487. Next ready ticket is #489.
 - **Why**: chakra becomes the harness that shows models using what mcpkit ships, one feature per row and one model per column.
 - **Where it stopped**: PR 497 added `examples/mcp-matrix` with one case, `tool-call/text`. A new case is a function in `cases.go` (see its README).
 - **Next action**: start #489. Its matrix cases are a tool returning an image and a tool returning a resource link.
+- **Off-mission next**: #496. Agreed shape: `chat.renderTool(name, result => node)`; tool-end carries the result; the card is anchored in the transcript, since the activity rows clear at the next turn; lookup is page renderer, then `ui://` view (no-op until #87), then JSON.
 - **Open questions**: #489 needs content parts on `agent.Message`. Settle the shape against A2 and A9 before coding it.

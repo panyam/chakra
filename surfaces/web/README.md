@@ -359,6 +359,9 @@ The Playwright checks in `web/e2e` run against the committed bundle in
 `static/`, so rebuild it before running them after a frontend change.
 `internal/e2eserver` serves the page over two stub connections, and
 Playwright starts it with `go run`.
+Outside CI, Playwright reuses any server already on its ports (8099 and up,
+see `web/playwright.config.ts`). If another process holds one, every check
+fails against the wrong page. Check with `lsof -i :8099` first.
 
 The built bundle is committed under `static/`, so `go build` and
 `just test-agent` need no Node step. Rebuild it after a frontend change.
