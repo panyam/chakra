@@ -78,8 +78,8 @@ func New(client *redis.Client, opts ...Option) *RunStore {
 
 // runMeta is the JSON body of the meta key.
 type runMeta struct {
-	ParentID  string    `json:"parentId,omitempty"`
-	ForkPoint int       `json:"forkPoint,omitempty"`
+	ParentID  string            `json:"parentId,omitempty"`
+	ForkPoint int               `json:"forkPoint,omitempty"`
 	CreatedAt time.Time         `json:"createdAt"`
 	Labels    map[string]string `json:"labels,omitempty"`
 }
