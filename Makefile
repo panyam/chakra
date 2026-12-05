@@ -12,7 +12,7 @@ MODULES := . host surfaces surfaces/chat surfaces/web \
 
 # EXAMPLES are built, vetted and tested like MODULES but never tagged, which is
 # also what a cross-extension test module (tests/<a>_<b>_e2e) needs.
-EXAMPLES := examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/coding-harness examples/agents examples/agents/copilot/web tests/files_git_e2e tests/chat_element_rooms_e2e
+EXAMPLES := examples/mcp-matrix examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/coding-harness examples/agents examples/agents/copilot/web tests/files_git_e2e tests/chat_element_rooms_e2e
 
 # CI runs these same targets rather than restating the module list, so adding a
 # module is one edit here. It overrides GOTESTFLAGS only to add -v.
@@ -34,7 +34,7 @@ EXAMPLES := examples/agent-async examples/critic examples/multi-agent examples/h
 # explicitly and the platform's own backend refuses. See the module README.
 GOTESTFLAGS ?= -race -timeout 300s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin
 
@@ -344,6 +344,13 @@ coding-harness-parity: ## codex exec vs the coding harness, same fixture and mod
 # CASES, QUIET and REPEATS pass through.
 exercise-agents: ## Run each agent ladder and print its table (AGENT=codeq LIVE=<connection>; more in examples/agents)
 	@$(MAKE) -s -C examples/agents$(if $(AGENT),/$(AGENT)) exercise
+
+# Mission #487's exercise. With no LIVE it runs the stub column only, as CI's
+# test-examples does through the module's tests. A live failure is a finding
+# about that model and exits 0. Only a stub failure exits 1.
+MATRIX_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+mcp-matrix: ## Print which MCP features each model can use (LIVE="<connection> ..." REPEATS=3 MATRIX_PROFILE=...)
+	@cd examples/mcp-matrix && go run ./cmd/mcp-matrix $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(MATRIX_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS))
 
 # ---------------------------------------------------------------------------
 # Release
