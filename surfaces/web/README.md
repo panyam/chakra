@@ -164,6 +164,33 @@ and to localhost on any port. The element bundles its own copy of Solid's
 reactive core, to share the transcript logic with agentweb's page. It never
 touches the page's own Solid or React. The bundle is about 140 KB minified.
 
+#### Tool results as cards
+
+Say the agent calls a `search_cars` tool, and the page wants the cars as a
+list in the conversation, not as a line that reads `search_cars · done`.
+Register a renderer for the tool:
+
+```js
+chat.renderTool("search_cars", (result, call) => {
+  const ul = document.createElement("ul");
+  for (const car of result.structuredContent.cars) ul.append(Object.assign(document.createElement("li"), { textContent: car }));
+  return ul;
+});
+```
+
+The element calls the renderer once for each successful result of that tool.
+`result` has the tool's `content` and `structuredContent`, and `call` has its
+id, name and arguments. The node goes in a `.line.card` with `data-tool`
+set to the tool's name. It sits after the question and before the answer,
+and it stays there in later turns. Return null to skip a card. A renderer
+that throws shows a note in place of its card. Results that arrive before
+`renderTool` get no card, and `renderTool` returns a function that removes
+the renderer. A reload replays the session's events, so the cards come
+back when the page registers its renderers in the same task that adds the
+element. A tool's own MCP App `ui://` view will fill the same slot when
+the page has no renderer for it (#87). `web/e2e/pages/card.html` is a working
+page (#496).
+
 #### Page tools through a relay room
 
 Say the page wants the agent to act on what it shows, such as marking a line

@@ -3,6 +3,7 @@ import { hostClient, scoped } from "../api.js";
 import { createConversationStore, type ConversationStore } from "../conversation.js";
 import { WatchStream } from "../watch.js";
 import { emptyActivity, foldActivity, type Activity } from "./activity.js";
+import { foldCards, renderCard, type CardView, type ToolCard, type ToolRenderer } from "./cards.js";
 import { chatTools, type Prompt } from "./prompts.js";
 
 // ToolRoomLike is the part of @panyam/mcpkit-rooms' ToolRoom the element
@@ -40,6 +41,11 @@ interface ToolRoomLike {
 //               ask_choice, which show a question in the panel and return
 //               the user's pick to the agent.
 //
+// A page shows a tool's result as a card in the transcript with renderTool
+// (#496):
+//
+//   chat.renderTool("search_cars", (result) => carList(result.structuredContent));
+//
 // Changing any attribute reconnects, except the element setting session-id
 // on itself after it creates the session. The page needs to be on an origin
 // the server allows (agentweb --allow-origin; localhost always is).
@@ -59,6 +65,8 @@ export class ChakraChat extends HTMLElement {
   private toolRoom: ToolRoomLike | null = null;
   private roomReady: Promise<ToolRoomLike | null> = Promise.resolve(null);
   private setPrompts: ((fn: (p: Prompt[]) => Prompt[]) => void) | null = null;
+  private renderers = new Map<string, ToolRenderer>();
+  private cardViews = new WeakMap<ToolCard, HTMLElement | null>();
 
   constructor() {
     super();
@@ -117,6 +125,21 @@ export class ChakraChat extends HTMLElement {
     return this.roomReady;
   }
 
+  // renderTool shows each later successful result of the named tool as a
+  // card in the transcript. render gets the tool's result (content,
+  // structuredContent) and its call, and returns a node, or null for no card.
+  // The element calls it once per result and keeps the node, so the node can
+  // hold its own state. A card sits where its turn's tool calls are, and stays
+  // there after the turn ends. Results that arrived before renderTool get no
+  // card. Registering a name again replaces its renderer, and the returned
+  // function removes it. Renderers survive reconnects.
+  renderTool(name: string, render: ToolRenderer): () => void {
+    this.renderers.set(name, render);
+    return () => {
+      if (this.renderers.get(name) === render) this.renderers.delete(name);
+    };
+  }
+
   private stop(): void {
     this.generation++;
     this.watch?.stop();
@@ -171,14 +194,16 @@ export class ChakraChat extends HTMLElement {
       const store = createConversationStore(session);
       const [activity, setActivity] = createSignal<Activity>(emptyActivity);
       const [prompts, setPrompts] = createSignal<Prompt[]>([]);
+      const [cards, setCards] = createSignal<ToolCard[]>([]);
       this.setPrompts = setPrompts;
       this.store = store;
       this.watch = new WatchStream(session, (ev) => {
         store.ingest(ev);
-        setActivity((a) => foldActivity(a, ev, store.turns().length));
+        const a = setActivity((a) => foldActivity(a, ev, store.turns().length));
+        setCards((c) => foldCards(c, ev, a.anchor, (name) => this.renderers.has(name)));
       });
       this.watch.start();
-      createEffect(() => this.render(store, activity(), prompts()));
+      createEffect(() => this.render(store, activity(), cards(), prompts()));
     });
     const join = this.getAttribute("room-join");
     return join ? this.joinRoom(gen, join) : null;
@@ -231,15 +256,22 @@ export class ChakraChat extends HTMLElement {
     this.root.querySelector(".notice")!.textContent = text;
   }
 
-  private render(store: ConversationStore, activity: Activity, prompts: Prompt[]): void {
+  private render(store: ConversationStore, activity: Activity, cards: ToolCard[], prompts: Prompt[]): void {
     const log = this.root.querySelector(".log")!;
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
     const turns = store.turns().map((t) => line(t.role, t.text, t.steer ? "steer" : ""));
+    // Each turn's tool activity and cards go before the transcript line at
+    // their anchor, so they sit after the question and before the answer.
+    const between = (i: number): Node[] => [
+      ...(i === activity.anchor && activity.thinking ? [thinking(activity.thinking)] : []),
+      ...(i === activity.anchor ? activity.tools.map((t) => line("tool", `${t.name} · ${t.status}`, t.status)) : []),
+      ...cards.filter((c) => c.anchor === i).flatMap((c) => this.cardView(c) ?? []),
+    ];
+    const last = Math.max(turns.length, activity.anchor, ...cards.map((c) => c.anchor));
+    const transcript: Node[] = [];
+    for (let i = 0; i <= last; i++) transcript.push(...between(i), ...(i < turns.length ? [turns[i]] : []));
     log.replaceChildren(
-      ...turns.slice(0, activity.anchor),
-      ...(activity.thinking ? [thinking(activity.thinking)] : []),
-      ...activity.tools.map((t) => line("tool", `${t.name} · ${t.status}`, t.status)),
-      ...turns.slice(activity.anchor),
+      ...transcript,
       ...(store.streaming() ? [line("assistant", store.streaming(), "streaming")] : []),
       ...prompts.map(promptCard),
       ...(store.awaiting() && !store.streaming() ? [line("system", store.activity() || "thinking…", "pending")] : []),
@@ -250,6 +282,24 @@ export class ChakraChat extends HTMLElement {
     const resolved = store.resolved();
     this.root.querySelector(".notice")!.textContent = resolved ? resolved.text : "";
     this.showError(store.error());
+  }
+
+  // cardView renders a card once and keeps its node, since render rebuilds
+  // the log on every streamed delta.
+  private cardView(card: ToolCard): HTMLElement | null {
+    if (this.cardViews.has(card)) return this.cardViews.get(card)!;
+    const view: CardView | null = renderCard(card, this.renderers);
+    let el: HTMLElement | null = null;
+    if (view && "node" in view) {
+      el = document.createElement("div");
+      el.className = "line card";
+      el.dataset.tool = card.call.name;
+      el.append(view.node);
+    } else if (view) {
+      el = line("tool", `${card.call.name} · card failed: ${view.error}`, "error");
+    }
+    this.cardViews.set(card, el);
+    return el;
   }
 
   private renderAsk(store: ConversationStore): void {
@@ -358,6 +408,7 @@ const TEMPLATE = `
   .system, .tool, .pending, .thinking { color: var(--chakra-muted); font-size: 12px; }
   .tool::before { content: "⚙ "; }
   .tool.error, .tool.denied { color: var(--chakra-error); }
+  .card { white-space: normal; }
   .steer::after { content: " (steer)"; color: var(--chakra-muted); font-size: 12px; }
   .ask { margin: 0 12px 8px; padding: 8px 10px; border: 1px solid var(--chakra-accent); border-radius: 8px; }
   .ask p { margin: 0 0 6px; }

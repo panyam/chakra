@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>tool card page</title>
+<script type="module" src="http://127.0.0.1:8099/static/chakra-chat.js"></script>
+</head>
+<body>
+<h1>A page that shows a tool's result as a card</h1>
+<chakra-chat server-url="http://127.0.0.1:8099" profile="element" style="height: 420px"></chakra-chat>
+<script type="module">
+  await customElements.whenDefined("chakra-chat");
+  const chat = document.querySelector("chakra-chat");
+  chat.renderTool("lookup", (result) => {
+    const card = document.createElement("div");
+    card.className = "answer-card";
+    card.style.cssText = "border: 1px solid #0b57d0; border-radius: 8px; padding: 8px 12px; font-weight: 600; width: fit-content";
+    card.textContent = `Answer: ${result.structuredContent.answer}`;
+    return card;
+  });
+</script>
+</body>
+</html>

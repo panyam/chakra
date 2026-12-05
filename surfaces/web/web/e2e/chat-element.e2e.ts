@@ -52,3 +52,37 @@ for (const app of ["react", "solid"]) {
     await expect(page.locator("chakra-chat .line.assistant")).toHaveText("The answer is 42.");
   });
 }
+
+test("a page's renderer shows a tool result as a card that stays in the transcript", async ({ page }) => {
+  await page.goto(`${pages}/card.html`);
+  const chat = page.locator("chakra-chat");
+  await expect(chat).toHaveAttribute("session-id", /.+/);
+  const send = async (text: string) => {
+    await chat.getByRole("textbox", { name: "message" }).fill(text);
+    await chat.getByRole("button", { name: "Send" }).click();
+  };
+  await send("what is the answer?");
+  await chat.getByRole("dialog", { name: "the agent is asking" }).getByRole("button", { name: "accept" }).click();
+  await expect(chat.locator(".line.assistant")).toHaveText("The answer is 42.");
+  const card = chat.locator('.line.card[data-tool="lookup"]');
+  await expect(card).toHaveText("Answer: 42");
+
+  // The next turn clears the tool's status line and the thinking, and the
+  // card stays after the question it answered.
+  await send("are you sure?");
+  await expect(chat.locator(".line.assistant").nth(1)).toHaveText("Still 42.");
+  await expect(chat.locator(".line.tool")).toHaveCount(0);
+  await expect(chat.locator(".log > .line")).toHaveClass([/user/, /card/, /assistant/, /user/, /assistant/]);
+
+  // A reload replays the session's events, so the card comes back.
+  await page.evaluate((id) => {
+    const el = document.createElement("chakra-chat") as HTMLElement & { renderTool: (n: string, r: () => Node) => void };
+    el.setAttribute("server-url", "http://127.0.0.1:8099");
+    el.setAttribute("session-id", id);
+    el.id = "resumed";
+    document.body.append(el);
+    el.renderTool("lookup", () => Object.assign(document.createElement("div"), { textContent: "Answer again" }));
+  }, (await chat.getAttribute("session-id")) ?? "");
+  await expect(page.locator("#resumed .line.card")).toHaveText("Answer again");
+  await expect(page.locator("#resumed .log > .line")).toHaveClass([/user/, /card/, /assistant/, /user/, /assistant/]);
+});
