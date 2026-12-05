@@ -10,6 +10,7 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func mustCreate(t *testing.T, s agent.RunStore, id string) string {
@@ -418,4 +419,8 @@ func TestInMemoryRunStore_ListRuns(t *testing.T) {
 	if len(page2.Runs) != 1 || page2.NextCursor != "" {
 		t.Fatalf("second page = %d runs, cursor %q", len(page2.Runs), page2.NextCursor)
 	}
+}
+
+func TestInMemoryRunStore_Labels(t *testing.T) {
+	chakratest.CheckRunStoreLabels(t, NewInMemoryRunStore())
 }

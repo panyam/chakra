@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -29,6 +30,8 @@ type runEntry struct {
 	parentID  string
 	forkPoint int
 	createdAt time.Time
+	updatedAt time.Time
+	labels    map[string]string
 	messages  []agent.Message
 	events    []agent.Event
 }
@@ -51,7 +54,8 @@ func (s *InMemoryRunStore) CreateRun(ctx context.Context, req agent.CreateRunReq
 	} else if _, ok := s.runs[id]; ok {
 		return agent.CreateRunResponse{RunID: id, Created: false}, nil
 	}
-	s.runs[id] = &runEntry{createdAt: time.Now()}
+	now := time.Now()
+	s.runs[id] = &runEntry{createdAt: now, updatedAt: now, labels: agent.MergeLabels(nil, req.Labels)}
 	return agent.CreateRunResponse{RunID: id, Created: true}, nil
 }
 
@@ -67,6 +71,7 @@ func (s *InMemoryRunStore) AppendMessages(ctx context.Context, req agent.AppendM
 	start := len(e.messages)
 	e.messages = append(e.messages, req.Messages...)
 	now := time.Now()
+	e.updatedAt = now
 	for i := start; i < len(e.messages); i++ {
 		if e.messages[i].Timestamp.IsZero() {
 			e.messages[i].Timestamp = now
@@ -102,6 +107,7 @@ func (s *InMemoryRunStore) LoadRun(ctx context.Context, req agent.LoadRunRequest
 			ParentID:  e.parentID,
 			ForkPoint: e.forkPoint,
 			CreatedAt: e.createdAt,
+			Labels:    maps.Clone(e.labels),
 			Messages:  slices.Clone(e.messages),
 			Events:    slices.Clone(e.events),
 		},
@@ -123,7 +129,9 @@ func (s *InMemoryRunStore) ListRuns(ctx context.Context, req agent.ListRunsReque
 			ParentID:     e.parentID,
 			ForkPoint:    e.forkPoint,
 			CreatedAt:    e.createdAt,
+			UpdatedAt:    e.updatedAt,
 			MessageCount: len(e.messages),
+			Labels:       maps.Clone(e.labels),
 		})
 	}
 	sort.Slice(infos, func(i, j int) bool {
@@ -181,12 +189,27 @@ func (s *InMemoryRunStore) ForkRun(ctx context.Context, req agent.ForkRunRequest
 	if n == len(src.messages) {
 		events = slices.Clone(src.events)
 	}
+	now := time.Now()
 	s.runs[id] = &runEntry{
 		parentID:  req.RunID,
 		forkPoint: n,
-		createdAt: time.Now(),
+		createdAt: now,
+		updatedAt: now,
+		labels:    maps.Clone(src.labels),
 		messages:  slices.Clone(src.messages[:n]),
 		events:    events,
 	}
 	return agent.ForkRunResponse{RunID: id, Found: true, Created: true, ForkPoint: n}, nil
+}
+
+// SetRunLabels implements RunStore.
+func (s *InMemoryRunStore) SetRunLabels(ctx context.Context, req agent.SetRunLabelsRequest) (agent.SetRunLabelsResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.runs[req.RunID]
+	if !ok {
+		return agent.SetRunLabelsResponse{}, nil
+	}
+	e.labels = agent.MergeLabels(e.labels, req.Labels)
+	return agent.SetRunLabelsResponse{Found: true}, nil
 }

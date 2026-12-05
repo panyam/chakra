@@ -3,6 +3,7 @@ package gormstore
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,15 @@ type runRow struct {
 	ParentID  string    `gorm:"index"`
 	ForkPoint int       `gorm:"not null;default:0"`
 	CreatedAt time.Time `gorm:"not null"`
+
+	// UpdatedAt is the time of the last append. It is nullable so that
+	// AutoMigrate can add it to a table that already holds runs, and those
+	// runs report CreatedAt. GORM's own update stamping is off, so setting
+	// labels doesn't move it.
+	UpdatedAt sql.NullTime `gorm:"autoUpdateTime:false"`
+
+	// Labels is the run's labels as a JSON object, "" when it has none.
+	Labels string `gorm:"type:text;not null;default:''"`
 }
 
 // TableName pins the table independent of GORM pluralization; operators
@@ -99,8 +109,16 @@ func claimRun(tx *gorm.DB, row runRow) (bool, error) {
 // CreateRun implements agent.RunStore.
 func (s *RunStore) CreateRun(ctx context.Context, req agent.CreateRunRequest) (agent.CreateRunResponse, error) {
 	db := s.db.WithContext(ctx)
+	labels, err := encodeLabels(agent.MergeLabels(nil, req.Labels))
+	if err != nil {
+		return agent.CreateRunResponse{}, err
+	}
+	newRow := func(id string) runRow {
+		now := time.Now().UTC()
+		return runRow{ID: id, CreatedAt: now, UpdatedAt: sql.NullTime{Time: now, Valid: true}, Labels: labels}
+	}
 	if req.RunID != "" {
-		won, err := claimRun(db, runRow{ID: req.RunID, CreatedAt: time.Now().UTC()})
+		won, err := claimRun(db, newRow(req.RunID))
 		if err != nil {
 			return agent.CreateRunResponse{}, err
 		}
@@ -111,7 +129,7 @@ func (s *RunStore) CreateRun(ctx context.Context, req agent.CreateRunRequest) (a
 		if err != nil {
 			return agent.CreateRunResponse{}, err
 		}
-		won, err := claimRun(db, runRow{ID: id, CreatedAt: time.Now().UTC()})
+		won, err := claimRun(db, newRow(id))
 		if err != nil {
 			return agent.CreateRunResponse{}, err
 		}
@@ -174,7 +192,10 @@ func (s *RunStore) AppendMessages(ctx context.Context, req agent.AppendMessagesR
 			for i, b := range bodies {
 				rows[i] = runMessageRow{RunID: runID, Body: b}
 			}
-			return tx.Create(&rows).Error
+			if err := tx.Create(&rows).Error; err != nil {
+				return err
+			}
+			return tx.Model(&runRow{}).Where("id = ?", runID).UpdateColumn("updated_at", sql.NullTime{Time: now, Valid: true}).Error
 		})
 		return err
 	})
@@ -238,12 +259,17 @@ func (s *RunStore) LoadRun(ctx context.Context, req agent.LoadRunRequest) (agent
 	if err != nil {
 		return agent.LoadRunResponse{}, err
 	}
+	labels, err := decodeLabels(row.ID, row.Labels)
+	if err != nil {
+		return agent.LoadRunResponse{}, err
+	}
 	return agent.LoadRunResponse{
 		Run: agent.Run{
 			ID:        row.ID,
 			ParentID:  row.ParentID,
 			ForkPoint: row.ForkPoint,
 			CreatedAt: row.CreatedAt,
+			Labels:    labels,
 			Messages:  messages,
 			Events:    events,
 		},
@@ -272,13 +298,15 @@ func (s *RunStore) ListRuns(ctx context.Context, req agent.ListRunsRequest) (age
 		ParentID     string
 		ForkPoint    int
 		CreatedAt    time.Time
+		UpdatedAt    sql.NullTime
+		Labels       string
 		MessageCount int
 	}
 	var rows []row
 	// fetch limit+1 to know whether a next page exists
 	err := s.db.WithContext(ctx).
 		Table("agent_runs AS r").
-		Select("r.id, r.parent_id, r.fork_point, r.created_at, " +
+		Select("r.id, r.parent_id, r.fork_point, r.created_at, r.updated_at, r.labels, " +
 			"(SELECT COUNT(*) FROM agent_run_messages m WHERE m.run_id = r.id) AS message_count").
 		Order("r.created_at DESC, r.id ASC").
 		Limit(limit + 1).Offset(offset).
@@ -294,9 +322,18 @@ func (s *RunStore) ListRuns(ctx context.Context, req agent.ListRunsRequest) (age
 	}
 	infos := make([]agent.RunInfo, len(rows))
 	for i, r := range rows {
+		labels, err := decodeLabels(r.ID, r.Labels)
+		if err != nil {
+			return agent.ListRunsResponse{}, err
+		}
+		updated := r.CreatedAt
+		if r.UpdatedAt.Valid {
+			updated = r.UpdatedAt.Time
+		}
 		infos[i] = agent.RunInfo{
 			ID: r.ID, ParentID: r.ParentID, ForkPoint: r.ForkPoint,
-			CreatedAt: r.CreatedAt, MessageCount: r.MessageCount,
+			CreatedAt: r.CreatedAt, UpdatedAt: updated, MessageCount: r.MessageCount,
+			Labels: labels,
 		}
 	}
 	return agent.ListRunsResponse{Runs: infos, NextCursor: next}, nil
@@ -331,12 +368,17 @@ func (s *RunStore) ListRuns(ctx context.Context, req agent.ListRunsRequest) (age
 func (s *RunStore) ForkRun(ctx context.Context, req agent.ForkRunRequest) (agent.ForkRunResponse, error) {
 	var resp agent.ForkRunResponse
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		ok, err := runExists(tx, req.RunID)
+		var src runRow
+		err := tx.Select("id", "labels").First(&src, "id = ?", req.RunID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		if !ok {
-			return nil
+		forkRow := func(id string, n int) runRow {
+			now := time.Now().UTC()
+			return runRow{ID: id, ParentID: req.RunID, ForkPoint: n, CreatedAt: now, UpdatedAt: sql.NullTime{Time: now, Valid: true}, Labels: src.Labels}
 		}
 
 		var srcLen int64
@@ -350,7 +392,7 @@ func (s *RunStore) ForkRun(ctx context.Context, req agent.ForkRunRequest) (agent
 
 		id := req.NewRunID
 		if id != "" {
-			won, err := claimRun(tx, runRow{ID: id, ParentID: req.RunID, ForkPoint: n, CreatedAt: time.Now().UTC()})
+			won, err := claimRun(tx, forkRow(id, n))
 			if err != nil {
 				return err
 			}
@@ -363,7 +405,7 @@ func (s *RunStore) ForkRun(ctx context.Context, req agent.ForkRunRequest) (agent
 				if id, err = newRunID(); err != nil {
 					return err
 				}
-				won, err := claimRun(tx, runRow{ID: id, ParentID: req.RunID, ForkPoint: n, CreatedAt: time.Now().UTC()})
+				won, err := claimRun(tx, forkRow(id, n))
 				if err != nil {
 					return err
 				}
@@ -393,4 +435,61 @@ func (s *RunStore) ForkRun(ctx context.Context, req agent.ForkRunRequest) (agent
 		return nil
 	})
 	return resp, err
+}
+
+// SetRunLabels implements agent.RunStore. It reads, merges and writes the
+// labels in one transaction. On Postgres the read takes a row lock, so two
+// concurrent calls can't drop each other's keys. SQLite serializes writers
+// on its own.
+func (s *RunStore) SetRunLabels(ctx context.Context, req agent.SetRunLabelsRequest) (agent.SetRunLabelsResponse, error) {
+	var found bool
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		q := tx.Select("id", "labels")
+		if tx.Dialector.Name() == "postgres" {
+			q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		var row runRow
+		err := q.First(&row, "id = ?", req.RunID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		labels, err := decodeLabels(row.ID, row.Labels)
+		if err != nil {
+			return err
+		}
+		body, err := encodeLabels(agent.MergeLabels(labels, req.Labels))
+		if err != nil {
+			return err
+		}
+		return tx.Model(&runRow{}).Where("id = ?", req.RunID).UpdateColumn("labels", body).Error
+	})
+	return agent.SetRunLabelsResponse{Found: found}, err
+}
+
+// encodeLabels stores no labels as "", so an unlabelled run's column stays
+// at its default.
+func encodeLabels(labels map[string]string) (string, error) {
+	if len(labels) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(labels)
+	if err != nil {
+		return "", fmt.Errorf("gormstore: encoding labels: %w", err)
+	}
+	return string(b), nil
+}
+
+func decodeLabels(runID, body string) (map[string]string, error) {
+	if body == "" {
+		return nil, nil
+	}
+	var labels map[string]string
+	if err := json.Unmarshal([]byte(body), &labels); err != nil {
+		return nil, fmt.Errorf("gormstore: corrupt labels in run %q: %w", runID, err)
+	}
+	return labels, nil
 }

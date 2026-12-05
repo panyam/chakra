@@ -8,9 +8,12 @@
 // events wire-serializable.
 //
 // AutoMigrate manages the schema on construction. Where an out-of-band
-// migration tool owns the schema, disable it with WithoutAutoMigrate.
+// migration tool owns the schema, disable it with WithoutAutoMigrate. Such a
+// tool adds updated_at and labels to agent_runs before this version runs.
+// AutoMigrate adds both to an existing table, and its runs report
+// UpdatedAt as CreatedAt until their next append.
 //
-//	agent_runs          id (PK), parent_id, created_at
+//	agent_runs          id (PK), parent_id, fork_point, created_at, updated_at (nullable), labels (JSON text)
 //	agent_run_messages  seq (PK, autoincrement), run_id (indexed), body
 //	agent_run_events    seq (PK, autoincrement), run_id (indexed), body
 //

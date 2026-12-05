@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm/logger"
 
 	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -488,4 +489,37 @@ func TestGormRunStore_ListRuns(t *testing.T) {
 			t.Fatalf("page2 = %d runs cursor %q", len(p2.Runs), p2.NextCursor)
 		}
 	})
+}
+
+func TestGormRunStore_Labels(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, s *RunStore) {
+		chakratest.CheckRunStoreLabels(t, s)
+	})
+}
+
+// A table made before labels and updated_at existed still opens, and its
+// runs list with UpdatedAt at CreatedAt and no labels.
+func TestGormRunStore_MigratesATableWithoutLabels(t *testing.T) {
+	db := openSQLite(t)
+	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := db.Exec(`CREATE TABLE agent_runs (id text PRIMARY KEY, parent_id text, fork_point integer NOT NULL DEFAULT 0, created_at datetime NOT NULL)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO agent_runs (id, parent_id, fork_point, created_at) VALUES ('old', '', 0, ?)`, created).Error; err != nil {
+		t.Fatal(err)
+	}
+	s := newStoreFromDB(t, db)
+	resp, err := s.ListRuns(context.Background(), agent.ListRunsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Runs) != 1 || !resp.Runs[0].UpdatedAt.Equal(created) || resp.Runs[0].Labels != nil {
+		t.Fatalf("ListRuns = %+v", resp.Runs)
+	}
+	if got, err := s.SetRunLabels(context.Background(), agent.SetRunLabelsRequest{RunID: "old", Labels: map[string]string{"owner": "u1"}}); err != nil || !got.Found {
+		t.Fatalf("SetRunLabels = %+v, %v", got, err)
+	}
+	if run := mustLoad(t, s, "old"); run.Labels["owner"] != "u1" {
+		t.Fatalf("labels after set = %v", run.Labels)
+	}
 }

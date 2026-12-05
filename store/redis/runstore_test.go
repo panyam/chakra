@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -470,4 +471,8 @@ func TestRedisRunStore_ListRuns(t *testing.T) {
 	if len(seen) != 3 || seen["a"] != 1 || seen["b"] != 1 || seen["c"] != 1 {
 		t.Fatalf("ListRuns saw %+v, want a/b/c each count 1", seen)
 	}
+}
+
+func TestRedisRunStore_Labels(t *testing.T) {
+	chakratest.CheckRunStoreLabels(t, newTestStore(t))
 }

@@ -9,9 +9,10 @@
 // Key layout, all under a configurable prefix (default
 // DefaultKeyPrefix):
 //
-//	<prefix>:<runID>:meta      string — JSON {parentId, createdAt}
+//	<prefix>:<runID>:meta      string — JSON {parentId, forkPoint, createdAt, labels}
 //	<prefix>:<runID>:messages  list   — one JSON agent.Message per entry
 //	<prefix>:<runID>:events    list   — one JSON agent.Event per entry
+//	<prefix>:<runID>:updated   string — RFC 3339 time of the last append
 //
 // The meta key marks that the run exists. CreateRun claims it with SETNX,
 // which detects a collision without losing data. Every other method
@@ -79,7 +80,8 @@ func New(client *redis.Client, opts ...Option) *RunStore {
 type runMeta struct {
 	ParentID  string    `json:"parentId,omitempty"`
 	ForkPoint int       `json:"forkPoint,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
+	CreatedAt time.Time         `json:"createdAt"`
+	Labels    map[string]string `json:"labels,omitempty"`
 }
 
 func (s *RunStore) key(id, part string) string {
@@ -109,7 +111,7 @@ func (s *RunStore) claimMeta(ctx context.Context, id string, meta runMeta) (bool
 
 // CreateRun implements agent.RunStore.
 func (s *RunStore) CreateRun(ctx context.Context, req agent.CreateRunRequest) (agent.CreateRunResponse, error) {
-	meta := runMeta{CreatedAt: time.Now().UTC()}
+	meta := runMeta{CreatedAt: time.Now().UTC(), Labels: agent.MergeLabels(nil, req.Labels)}
 	if req.RunID != "" {
 		won, err := s.claimMeta(ctx, req.RunID, meta)
 		if err != nil {
@@ -175,6 +177,9 @@ func (s *RunStore) AppendMessages(ctx context.Context, req agent.AppendMessagesR
 		}
 	}
 	found, err := appendJSON(ctx, s, req.RunID, "messages", msgs)
+	if err == nil && found && len(msgs) > 0 {
+		err = s.client.Set(ctx, s.key(req.RunID, "updated"), now.Format(time.RFC3339Nano), 0).Err()
+	}
 	return agent.AppendMessagesResponse{Found: found}, err
 }
 
@@ -232,6 +237,7 @@ func (s *RunStore) LoadRun(ctx context.Context, req agent.LoadRunRequest) (agent
 			ParentID:  meta.ParentID,
 			ForkPoint: meta.ForkPoint,
 			CreatedAt: meta.CreatedAt,
+			Labels:    meta.Labels,
 			Messages:  messages,
 			Events:    events,
 		},
@@ -271,7 +277,10 @@ if ARGV[3] == '1' then
   local evts = redis.call('LRANGE', KEYS[3], 0, -1)
   for i = 1, #evts do redis.call('RPUSH', KEYS[6], evts[i]) end
 end
-redis.call('SET', KEYS[4], ARGV[1])
+local dst = cjson.decode(ARGV[1])
+local src = cjson.decode(redis.call('GET', KEYS[1]))
+if type(src.labels) == 'table' and next(src.labels) ~= nil then dst.labels = src.labels end
+redis.call('SET', KEYS[4], cjson.encode(dst))
 return 2
 `
 
@@ -321,9 +330,18 @@ func (s *RunStore) ListRuns(ctx context.Context, req agent.ListRunsRequest) (age
 		if err != nil {
 			return agent.ListRunsResponse{}, err
 		}
+		updated := meta.CreatedAt
+		stamp, err := s.client.Get(ctx, s.key(id, "updated")).Result()
+		if err != nil && !errors.Is(err, redis.Nil) {
+			return agent.ListRunsResponse{}, err
+		}
+		if t, perr := time.Parse(time.RFC3339Nano, stamp); err == nil && perr == nil {
+			updated = t
+		}
 		infos = append(infos, agent.RunInfo{
 			ID: id, ParentID: meta.ParentID, ForkPoint: meta.ForkPoint,
-			CreatedAt: meta.CreatedAt, MessageCount: int(n),
+			CreatedAt: meta.CreatedAt, UpdatedAt: updated, MessageCount: int(n),
+			Labels: meta.Labels,
 		})
 	}
 	var nextCursor string
@@ -413,5 +431,45 @@ func (s *RunStore) ForkRun(ctx context.Context, req agent.ForkRunRequest) (agent
 		case forkCommitted:
 			return agent.ForkRunResponse{RunID: id, Found: true, Created: true, ForkPoint: n}, nil
 		}
+	}
+}
+
+// SetRunLabels implements agent.RunStore. It rewrites the meta key under
+// WATCH, so a concurrent SetRunLabels or fork makes the transaction fail
+// and it retries, and neither change is lost.
+func (s *RunStore) SetRunLabels(ctx context.Context, req agent.SetRunLabelsRequest) (agent.SetRunLabelsResponse, error) {
+	key := s.key(req.RunID, "meta")
+	var found bool
+	txf := func(tx *redis.Tx) error {
+		body, err := tx.Get(ctx, key).Result()
+		if errors.Is(err, redis.Nil) {
+			found = false
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		var meta runMeta
+		if err := json.Unmarshal([]byte(body), &meta); err != nil {
+			return fmt.Errorf("redisstore: corrupt meta for run %q: %w", req.RunID, err)
+		}
+		meta.Labels = agent.MergeLabels(meta.Labels, req.Labels)
+		out, err := json.Marshal(meta)
+		if err != nil {
+			return fmt.Errorf("redisstore: encoding run meta: %w", err)
+		}
+		_, err = tx.TxPipelined(ctx, func(p redis.Pipeliner) error {
+			p.Set(ctx, key, out, 0)
+			return nil
+		})
+		return err
+	}
+	for {
+		err := s.client.Watch(ctx, txf, key)
+		if errors.Is(err, redis.TxFailedErr) {
+			continue
+		}
+		return agent.SetRunLabelsResponse{Found: found}, err
 	}
 }
