@@ -79,6 +79,7 @@ pkg github.com/panyam/chakra/host, method (*App) Roots() []core.Root
 pkg github.com/panyam/chakra/host, method (*App) RunID() string
 pkg github.com/panyam/chakra/host, method (*App) RunTurn(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) RunTurnWith(context.Context, string, TurnOptions) error
+pkg github.com/panyam/chakra/host, method (*App) ScopeRuns(map[string]string) error
 pkg github.com/panyam/chakra/host, method (*App) SearchSessions(context.Context, string) ([]agent.RunInfo, error)
 pkg github.com/panyam/chakra/host, method (*App) ServerTools(context.Context, string) ([]core.ToolDef, bool, error)
 pkg github.com/panyam/chakra/host, method (*App) Sessions(context.Context) ([]agent.RunInfo, error)

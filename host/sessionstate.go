@@ -13,7 +13,8 @@ import (
 //
 // Locking here is deliberately not uniform, because the state is not.
 //
-//   - store is set once at construction and read-only afterwards.
+//   - store is set at construction, and ScopeRuns may wrap it once before
+//     the App is shared. It is read-only afterwards.
 //   - runID is guarded by the App's turnMu, not by anything here. It changes
 //     only at points a turn already owns (attach, resume, fork, lazy create).
 //     A second lock would add a hierarchy without removing a race.

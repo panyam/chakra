@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/store"
 )
 
 // WithRunStore enables session persistence. Each completed turn appends its
@@ -15,6 +16,29 @@ import (
 // lives only in memory.
 func WithRunStore(store agent.RunStore) AppOption {
 	return func(o *appOptions) { o.store = store }
+}
+
+// ScopeRuns narrows the App's RunStore to the runs labelled with every pair
+// in labels (store.Scoped). Runs the App creates or forks get the labels, and
+// /sessions, /resume and /fork no longer see or reach any other run. A
+// multi-user surface calls it with the signed-in user, so one user's
+// commands can't load another's conversation.
+//
+// Call it before the App is shared and before it attaches a run. An App
+// that already has a run returns an error, since that run may be outside
+// the scope. With no RunStore it does nothing, and an empty labels map
+// leaves the store as it is.
+func (a *App) ScopeRuns(labels map[string]string) error {
+	a.turnMu.Lock()
+	defer a.turnMu.Unlock()
+	if a.session.store == nil {
+		return nil
+	}
+	if a.session.runID != "" {
+		return fmt.Errorf("host: ScopeRuns after run %q is attached", a.session.runID)
+	}
+	a.session.store = store.Scoped(a.session.store, labels)
+	return nil
 }
 
 // WithToolResultStore supplies the backing store for tool-result
