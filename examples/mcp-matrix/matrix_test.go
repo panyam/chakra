@@ -3,8 +3,13 @@ package matrix
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"image/png"
 	"strings"
 	"testing"
+
+	"github.com/panyam/mcpkit/core"
+	"github.com/panyam/mcpkit/server"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
@@ -93,4 +98,59 @@ func only(t *testing.T, c Case) Cell {
 		t.Fatal(err)
 	}
 	return tab.Cells[0][0]
+}
+
+// The answer can hold the code while the host dropped the image, since the
+// stub's script answers with the code regardless. The row still fails.
+func TestImageRowFailsWhenTheHostSendsNoImage(t *testing.T) {
+	c := toolResultImage()
+	c.Server = func(code string) *server.Server {
+		srv := server.NewServer(core.ServerInfo{Name: "dropped", Version: "0.1.0"})
+		srv.RegisterTool(core.ToolDef{Name: "get_badge", Description: "d", InputSchema: map[string]any{"type": "object"}},
+			func(core.ToolContext, core.ToolRequest) (core.ToolResponse, error) {
+				return core.ToolResult{Content: []core.Content{{Type: "image", MimeType: "image/png"}}}, nil
+			})
+		return srv
+	}
+	if cell := only(t, c); cell.Passes != 0 || cell.Reason != "the host sent the model no image" {
+		t.Errorf("cell = %+v, want a fail that says no image reached the model", cell)
+	}
+}
+
+// A connection set "images": false gets a note in place of the image. The
+// cell says so rather than blaming the model for the wrong code.
+func TestImageRowNamesAConnectionWithoutImages(t *testing.T) {
+	blind := Model{Name: "blind", Provider: chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "get_badge"}}},
+		chakratest.StubTurn{Text: "I can't see a code"},
+	)}
+	tab, err := Run(context.Background(), []Case{toolResultImage()}, []Model{blind}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cell := tab.Cells[0][0]; cell.Passes != 0 || cell.Reason != "the connection takes no images" {
+		t.Errorf("cell = %+v, want a fail that names the connection", cell)
+	}
+}
+
+func TestBadgeDrawsEachHexDigit(t *testing.T) {
+	raw, err := base64.StdEncoding.DecodeString(badgePNG("0123456789abcdef"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, h := img.Bounds().Dx(), img.Bounds().Dy(); w != (16*7-2+6)*10 || h != 130 {
+		t.Errorf("badge is %dx%d", w, h)
+	}
+	for r := range glyphs {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			t.Errorf("unexpected glyph %q", r)
+		}
+	}
+	if len(glyphs) != 16 {
+		t.Errorf("%d glyphs, want 16", len(glyphs))
+	}
 }

@@ -122,6 +122,17 @@ type Config struct {
 	// "ollama".
 	ResponseSchema *bool `json:"responseSchema,omitempty"`
 
+	// Images says the model reads images in tool results (#489). Nil means
+	// it does. Set false for a text-only model on a wire that carries
+	// images, such as a llama.cpp server without a vision projector, which
+	// answers an image with a 400. Each image then goes as a note line.
+	// Read by the OpenAI-wire types.
+	Images *bool `json:"images,omitempty"`
+
+	// Audio says the model reads wav and mp3 audio in tool results. Off by
+	// default, since few models take audio. Read by the OpenAI-wire types.
+	Audio bool `json:"audio,omitempty"`
+
 	// Price is what this connection's model costs, so a surface can report a
 	// run's cost (#327). Nil means the cost is unknown, as for a local model.
 	// chakra keeps no price table, because vendor prices change and a
@@ -298,6 +309,9 @@ func Build(c Config) (agent.Provider, error) {
 	return Options{}.Build(c)
 }
 
+// noImages reads Config.Images, where nil means the model reads images.
+func noImages(c Config) bool { return c.Images != nil && !*c.Images }
+
 func builtin(c Config, base, key string, onFullHistory func(reason string)) (agent.Provider, error) {
 	switch c.Type {
 	case "anthropic":
@@ -317,11 +331,11 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			OnFullHistory:   onFullHistory,
 		})
 	case "llamacpp":
-		return provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
+		return provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: base, NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
 	case "vllm":
-		return provider.NewVLLM(provider.VLLMConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
+		return provider.NewVLLM(provider.VLLMConfig{BaseURL: base, NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
 	case "ollama":
-		return provider.NewOllama(provider.OllamaConfig{BaseURL: base, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens})
+		return provider.NewOllama(provider.OllamaConfig{BaseURL: base, NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens})
 	default:
 		var extra map[string]any
 		if c.ReasoningEffort != "" {
@@ -343,6 +357,8 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			APIKey:            key,
 			NoTemperature:     c.Temperature != nil && !*c.Temperature,
 			NoResponseSchema:  c.ResponseSchema != nil && !*c.ResponseSchema,
+			NoImages:          noImages(c),
+			Audio:             c.Audio,
 			ExtraBody:         extra,
 			Efforts:           efforts,
 			ThoughtSignatures: c.Type == "gemini",

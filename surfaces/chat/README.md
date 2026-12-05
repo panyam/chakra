@@ -434,7 +434,9 @@ One connection's fields:
 | `responseSchema` | `false` for an endpoint that refuses `response_format: json_schema`, such as DeepSeek. A structured answer (`agentchat exec --output-schema`) then asks for `json_object` with the schema in the system message, and the Runner's validate-and-retry checks the reply against it. |
 | `reasoningEffort` | `openai-responses` with a reasoning model only: `low`, `medium` or `high`. |
 | `thinkingHint` | `{ "openTag": "<think>", "closeTag": "</think>" }` for a model that writes its reasoning inline, so surfaces show it as thinking. |
-| `vision` | Marks a model that takes images. Read only when `agentRoles` picks a connection. |
+| `vision` | Marks a model that takes images. Read only when `agentRoles` picks a connection. `images` sets what the wire sends. |
+| `images` | `false` for a model that can't read images on an OpenAI-wire type, such as a llama.cpp server without a vision projector, which answers an image with a 400. A tool result's image then goes as a note line, such as `[image/png, 12 KB: not sent, this connection takes no images]`. Images are sent by default (#489). |
+| `audio` | `true` for a model that reads wav or mp3 on an OpenAI-wire type. A tool result's audio then goes as `input_audio`. Off by default, so audio goes as a note line. |
 | `dim` | The embedding width, when the connection is the `embedder`. |
 | `price` | `{"input", "cachedInput", "output"}` in US dollars per million tokens, for the cost frames `agentchat exec --json` writes. See [Driving a benchmark with `exec`](#driving-a-benchmark-with-exec). |
 

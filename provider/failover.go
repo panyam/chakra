@@ -263,5 +263,6 @@ func intersectCapabilities(c, o agent.Capabilities) agent.Capabilities {
 		Penalties:   both(c.Penalties, o.Penalties),
 		Effort:      both(c.Effort, o.Effort),
 		Logprobs:    c.Logprobs && o.Logprobs,
+		Media:       both(c.Media, o.Media),
 	}
 }

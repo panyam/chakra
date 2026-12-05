@@ -76,6 +76,17 @@ type OpenAIConfig struct {
 	// and retries in the structured finalize.
 	NoResponseSchema bool
 
+	// NoImages says the model can't read images, though the wire can carry
+	// them (#489). A llama.cpp server without a vision projector answers an
+	// image with a 400. Each image in a tool result then goes as a
+	// PartNote line instead.
+	NoImages bool
+
+	// Audio says the model reads audio, so a wav or mp3 clip in a tool
+	// result goes out as input_audio. Few models take audio, so it is off
+	// by default and audio goes as a PartNote line.
+	Audio bool
+
 	// Penalties lists the SamplingPenalties kinds the endpoint takes. Nil
 	// means OpenAI's own pair, PenaltyFrequency and PenaltyPresence, which
 	// most OpenAI-compatible servers also read. NewLlamaCpp sets all
@@ -206,7 +217,7 @@ func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
 // effort levels in OpenAIConfig.Efforts, and logprobs unless
 // OpenAIConfig.NoLogprobs says the endpoint refuses them.
 func (p *OpenAI) ProviderCapabilities() agent.Capabilities {
-	c := agent.Capabilities{Seed: !p.cfg.NoSeed, Temperature: !p.cfg.NoTemperature, Penalties: slices.Clone(p.cfg.Penalties), Effort: slices.Clone(p.cfg.Efforts), Logprobs: !p.cfg.NoLogprobs}
+	c := agent.Capabilities{Seed: !p.cfg.NoSeed, Temperature: !p.cfg.NoTemperature, Penalties: slices.Clone(p.cfg.Penalties), Effort: slices.Clone(p.cfg.Efforts), Logprobs: !p.cfg.NoLogprobs, Media: p.media()}
 	switch p.cfg.GuidedDialect {
 	case GuidedDialectLlamaCpp:
 		c.Guided = []string{agent.GuidedGrammar, agent.GuidedJSONSchema}
@@ -393,6 +404,38 @@ func (p *OpenAI) post(ctx context.Context, body map[string]any) (*http.Response,
 	})
 }
 
+// media is the Part types the provider sends, for Capabilities.Media.
+func (p *OpenAI) media() []string {
+	var m []string
+	if !p.cfg.NoImages {
+		m = append(m, agent.PartImage)
+	}
+	if p.cfg.Audio {
+		m = append(m, agent.PartAudio)
+	}
+	return m
+}
+
+// toolMedia splits a tool message's parts into chat-completions content
+// parts and the parts it notes instead. Audio in a format input_audio can't
+// take is noted too.
+func (p *OpenAI) toolMedia(parts []agent.Part) (content []map[string]any, dropped []agent.Part) {
+	sent, dropped := agent.SplitParts(parts, p.media())
+	for _, part := range sent {
+		switch part.Type {
+		case agent.PartImage:
+			content = append(content, map[string]any{"type": "image_url", "image_url": map[string]any{"url": dataURL(part)}})
+		case agent.PartAudio:
+			if f := audioFormat(part.MimeType); f != "" {
+				content = append(content, map[string]any{"type": "input_audio", "input_audio": map[string]any{"data": part.Data, "format": f}})
+			} else {
+				dropped = append(dropped, part)
+			}
+		}
+	}
+	return content, dropped
+}
+
 // buildBody produces the chat-completions request. Kept as one method so the
 // wire-shape test pins the exact JSON we emit.
 func (p *OpenAI) buildBody(req agent.ProviderRequest, stream bool) map[string]any {
@@ -411,7 +454,20 @@ func (p *OpenAI) buildBody(req agent.ProviderRequest, stream bool) map[string]an
 		msgs = append(msgs, map[string]any{"role": "system", "content": instructions})
 	}
 	started := false
+	// Chat completions takes images and audio only in user messages, so a
+	// step's tool media waits in media and goes out as one user message
+	// after the step's last tool message (#489).
+	var media []map[string]any
+	flushMedia := func() {
+		if len(media) > 0 {
+			msgs = append(msgs, map[string]any{"role": string(agent.RoleUser), "content": media})
+			media = nil
+		}
+	}
 	for _, m := range req.Messages {
+		if m.Role != agent.RoleTool {
+			flushMedia()
+		}
 		entry := map[string]any{"role": string(m.Role)}
 		if m.Role != agent.RoleSystem {
 			started = true
@@ -421,7 +477,17 @@ func (p *OpenAI) buildBody(req agent.ProviderRequest, stream bool) map[string]an
 		switch m.Role {
 		case agent.RoleTool:
 			entry["tool_call_id"] = m.ToolCallID
-			entry["content"] = m.Text
+			content, dropped := p.toolMedia(m.Parts)
+			text := notedText(m.Text, dropped)
+			if len(content) > 0 {
+				if text != "" {
+					text += "\n"
+				}
+				text += fmt.Sprintf("[%d attachment(s) follow in the next user message]", len(content))
+				media = append(media, map[string]any{"type": "text", "text": "Attachments from tool call " + m.ToolCallID + ":"})
+				media = append(media, content...)
+			}
+			entry["content"] = text
 		case agent.RoleAssistant:
 			if m.Text != "" || len(m.ToolCalls) == 0 {
 				entry["content"] = m.Text
@@ -455,6 +521,7 @@ func (p *OpenAI) buildBody(req agent.ProviderRequest, stream bool) map[string]an
 		}
 		msgs = append(msgs, entry)
 	}
+	flushMedia()
 
 	body := map[string]any{
 		"model":    p.cfg.Model,

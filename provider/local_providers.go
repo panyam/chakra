@@ -37,6 +37,11 @@ type LlamaCppConfig struct {
 	// model with no thinking would (#385). Nil sends nothing, and the
 	// template's default holds. A template without the variable ignores it.
 	Thinking *bool
+
+	// NoImages and Audio are OpenAIConfig's (#489). Set NoImages for a
+	// model that can't read images, and Audio for one that reads wav or mp3.
+	NoImages bool
+	Audio    bool
 }
 
 // DefaultLocalMaxTokens is the reply cap the llama.cpp and Ollama presets
@@ -86,6 +91,8 @@ func NewLlamaCpp(cfg LlamaCppConfig) (*OpenAI, error) {
 		cfg.Model = "llama.cpp"
 	}
 	return NewOpenAI(OpenAIConfig{
+		NoImages:      cfg.NoImages,
+		Audio:         cfg.Audio,
 		BaseURL:       cfg.BaseURL,
 		Model:         cfg.Model,
 		APIKey:        cfg.APIKey,
@@ -119,6 +126,11 @@ type OllamaConfig struct {
 	// LlamaCppConfig: 0 means DefaultLocalMaxTokens, and a negative value
 	// sends none.
 	MaxTokens int
+
+	// NoImages and Audio are OpenAIConfig's (#489). Set NoImages for a
+	// model that can't read images, and Audio for one that reads wav or mp3.
+	NoImages bool
+	Audio    bool
 }
 
 // DefaultOllamaBaseURL is Ollama's default address.
@@ -140,6 +152,8 @@ func NewOllama(cfg OllamaConfig) (*OpenAI, error) {
 		cfg.BaseURL = DefaultOllamaBaseURL
 	}
 	return NewOpenAI(OpenAIConfig{
+		NoImages:      cfg.NoImages,
+		Audio:         cfg.Audio,
 		BaseURL:       cfg.BaseURL,
 		Model:         cfg.Model,
 		APIKey:        cfg.APIKey,
@@ -176,6 +190,11 @@ type VLLMConfig struct {
 	// Thinking, when set, switches the model's built-in thinking on or off
 	// through the chat template's enable_thinking, as in LlamaCppConfig.
 	Thinking *bool
+
+	// NoImages and Audio are OpenAIConfig's (#489). Set NoImages for a
+	// model that can't read images, and Audio for one that reads wav or mp3.
+	NoImages bool
+	Audio    bool
 }
 
 // DefaultVLLMBaseURL is vllm serve's default address.
@@ -201,6 +220,8 @@ func NewVLLM(cfg VLLMConfig) (*OpenAI, error) {
 		extra = map[string]any{"chat_template_kwargs": map[string]any{"enable_thinking": *cfg.Thinking}}
 	}
 	return NewOpenAI(OpenAIConfig{
+		NoImages:      cfg.NoImages,
+		Audio:         cfg.Audio,
 		BaseURL:       cfg.BaseURL,
 		Model:         cfg.Model,
 		APIKey:        cfg.APIKey,

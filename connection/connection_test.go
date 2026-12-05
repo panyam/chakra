@@ -574,3 +574,29 @@ func TestGeminiConnectionsSendNoLogprobs(t *testing.T) {
 		}
 	}
 }
+
+// A text-only model sets "images": false, and a model that hears audio sets
+// "audio": true, on every OpenAI-wire type (#489).
+func TestImagesAndAudioReachTheProvider(t *testing.T) {
+	no, yes := false, true
+	for _, typ := range []string{"openai", "gemini", "llamacpp", "vllm", "ollama"} {
+		for _, tc := range []struct {
+			images *bool
+			audio  bool
+			want   []string
+		}{
+			{nil, false, []string{agent.PartImage}},
+			{&yes, true, []string{agent.PartImage, agent.PartAudio}},
+			{&no, false, nil},
+			{&no, true, []string{agent.PartAudio}},
+		} {
+			p, err := Build(Config{Type: typ, BaseURL: "http://x", Model: "m", Images: tc.images, Audio: tc.audio})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := agent.CapabilitiesOf(p).Media; !slices.Equal(got, tc.want) {
+				t.Errorf("%s images=%v audio=%v: Media = %v, want %v", typ, tc.images != nil && *tc.images, tc.audio, got, tc.want)
+			}
+		}
+	}
+}
