@@ -9,6 +9,8 @@ require (
 	github.com/panyam/chakra/host v0.7.0
 	github.com/panyam/chakra/surfaces v0.7.0
 	github.com/panyam/mcpkit v0.8.25
+	github.com/panyam/mcpkit/ext/skills v0.8.25
+	github.com/panyam/mcpkit/ext/tasks v0.8.25
 )
 
 require (
@@ -48,7 +50,6 @@ require (
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.25 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.25 // indirect
 	github.com/panyam/mcpkit/ext/auth v0.8.25 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.25 // indirect
 	github.com/panyam/oneauth v0.3.26 // indirect
 	github.com/panyam/servicekit v0.2.8 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect

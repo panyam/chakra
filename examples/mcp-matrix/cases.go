@@ -12,7 +12,10 @@ import (
 
 // Cases is every case the matrix runs, in table order.
 func Cases() []Case {
-	return []Case{toolCallText(), toolResultImage(), toolResultLink()}
+	return []Case{
+		toolCallText(), toolResultImage(), toolResultLink(),
+		elicitationMRTR(), taskBackground(), skillsLoad(), skillsListChanged(),
+	}
 }
 
 type noArgs struct{}
@@ -62,7 +65,7 @@ func toolResultImage() Case {
 				{Text: code},
 			}
 		},
-		Delivered: func(reqs []agent.ProviderRequest, caps agent.Capabilities) string {
+		Delivered: func(_ string, reqs []agent.ProviderRequest, caps agent.Capabilities) string {
 			if !slices.Contains(caps.Media, agent.PartImage) {
 				return "the connection takes no images"
 			}
@@ -103,7 +106,7 @@ func toolResultLink() Case {
 				{Text: code},
 			}
 		},
-		Delivered: func(reqs []agent.ProviderRequest, _ agent.Capabilities) string {
+		Delivered: func(_ string, reqs []agent.ProviderRequest, _ agent.Capabilities) string {
 			for _, req := range reqs {
 				for _, m := range req.Messages {
 					if m.Role == agent.RoleTool && strings.Contains(m.Text, "codes://today/") {

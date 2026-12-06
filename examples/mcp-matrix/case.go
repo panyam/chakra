@@ -55,7 +55,7 @@ type Case struct {
 	// column's script answers with the code whatever it got. So the row
 	// fails with this reason on every column, even when the answer holds
 	// the code.
-	Delivered func(reqs []agent.ProviderRequest, caps agent.Capabilities) string
+	Delivered func(code string, reqs []agent.ProviderRequest, caps agent.Capabilities) string
 }
 
 // Fixture is one run's server, and what the run does around it.
@@ -106,7 +106,7 @@ type check func(outcome) string
 func (c Case) checks(code string, rec *recorder, p agent.Provider, fx Fixture) []check {
 	cs := []check{noTurnError, calledTool(c.Tool)}
 	if c.Delivered != nil {
-		cs = append(cs, func(outcome) string { return c.Delivered(rec.requests(), agent.CapabilitiesOf(p)) })
+		cs = append(cs, func(outcome) string { return c.Delivered(code, rec.requests(), agent.CapabilitiesOf(p)) })
 	}
 	if fx.Missing != nil {
 		cs = append(cs, func(outcome) string { return fx.Missing() })

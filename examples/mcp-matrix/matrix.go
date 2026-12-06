@@ -202,10 +202,10 @@ func (l *eventLog) events() []agent.Event {
 	return slices.Clone(l.evs)
 }
 
-// awaitEvent waits until app has emitted n events of kind, counting the
-// replayed ones, for a Fixture's Ready or Between.
-func awaitEvent(ctx context.Context, app *host.App, kind host.HostEventKind, n int) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+// awaitEvent waits up to within for app to have emitted n events of kind,
+// counting the replayed ones, for a Fixture's Ready or Between.
+func awaitEvent(ctx context.Context, app *host.App, kind host.HostEventKind, n int, within time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
 	seen := 0
 	for ev := range app.Subscribe(ctx) {
@@ -215,7 +215,7 @@ func awaitEvent(ctx context.Context, app *host.App, kind host.HostEventKind, n i
 			}
 		}
 	}
-	return fmt.Errorf("the host emitted %d %s event(s) in 10s, want %d", seen, kind, n)
+	return fmt.Errorf("the host emitted %d %s event(s) in %s, want %d", seen, kind, within, n)
 }
 
 // scripted is the stub column's model. It reports every Part type, since a
