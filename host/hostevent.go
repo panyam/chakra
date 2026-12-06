@@ -44,7 +44,9 @@ const (
 	HostTaskStatus HostEventKind = "task-status"
 	// HostTaskDetached reports a task detaching to the background (Task).
 	HostTaskDetached HostEventKind = "task-detached"
-	// HostTaskCompleted reports a background task finishing (Task).
+	// HostTaskCompleted reports a background task finishing (Task). It
+	// fires after the task.completed event is delivered, so Settle after it
+	// waits for the result to reach the next turn's context.
 	HostTaskCompleted HostEventKind = "task-completed"
 	// HostMessage is a plain informational line (Message).
 	HostMessage HostEventKind = "message"

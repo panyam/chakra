@@ -147,13 +147,13 @@ func only(t *testing.T, c Case) Cell {
 // stub's script answers with the code regardless. The row still fails.
 func TestImageRowFailsWhenTheHostSendsNoImage(t *testing.T) {
 	c := toolResultImage()
-	c.Server = func(code string) *server.Server {
+	c.Fixture = func(code string) Fixture {
 		srv := server.NewServer(core.ServerInfo{Name: "dropped", Version: "0.1.0"})
 		srv.RegisterTool(core.ToolDef{Name: "get_badge", Description: "d", InputSchema: map[string]any{"type": "object"}},
 			func(core.ToolContext, core.ToolRequest) (core.ToolResponse, error) {
 				return core.ToolResult{Content: []core.Content{{Type: "image", MimeType: "image/png"}}}, nil
 			})
-		return srv
+		return serve(srv)
 	}
 	if cell := only(t, c); cell.Passes != 0 || cell.Reason != "the host sent the model no image" {
 		t.Errorf("cell = %+v, want a fail that says no image reached the model", cell)

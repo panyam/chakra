@@ -2,17 +2,21 @@ package matrix
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"text/tabwriter"
+	"time"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
-	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/host"
+	"github.com/panyam/mcpkit/server"
 )
 
 // Model is one column of the table. A nil Provider is the stub column,
@@ -75,43 +79,144 @@ func Run(ctx context.Context, cases []Case, models []Model, repeats int) (Table,
 	return t, nil
 }
 
+// runTimeout bounds one run, so a host that never answers fails the cell
+// instead of hanging the table.
+const runTimeout = 2 * time.Minute
+
 func runOnce(ctx context.Context, c Case, m Model) (bool, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
 	code := newCode()
-	cl, stop, err := connect(ctx, c.Server(code))
-	if err != nil {
-		return false, "", err
+	fx := c.Fixture(code)
+	ts := httptest.NewServer(fx.Server.Handler(server.WithStreamableHTTP(true)))
+	defer ts.Close()
+
+	cfg := &host.Config{
+		Model:    host.ModelConfig{BaseURL: "http://unused", Model: m.Name},
+		Servers:  []host.ServerConfig{{ID: "case", URL: ts.URL + "/mcp", Required: true}},
+		Approval: &host.ApprovalConfig{Mode: "allow"},
 	}
-	defer stop()
+	if c.Config != nil {
+		c.Config(cfg)
+	}
 	p := m.Provider
 	if p == nil {
 		p = scripted{chakratest.NewStubProvider(c.Script(code)...)}
 	}
 	rec := &recorder{Provider: p}
-	suite := eval.Suite{
-		Config:    agent.RunnerConfig{Provider: rec},
-		Cases:     []eval.SuiteCase{c.suiteCase(agent.NewClientSource(cl, agent.WithResourceTools(nil)), code)},
-		ModelName: m.Name,
-		Live:      m.Provider != nil,
+	opts := []host.AppOption{host.WithProvider(rec)}
+	if c.User != nil {
+		opts = append(opts, host.WithElicitationUI(c.User))
 	}
-	r := suite.Run(ctx).Cases[0]
-	why := reason(r)
-	if c.Delivered != nil && calledOK(r) {
-		if missing := c.Delivered(code, rec.requests(), agent.CapabilitiesOf(p)); missing != "" {
-			return false, missing, nil
+	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), opts...)
+	if err != nil {
+		return false, "", fmt.Errorf("matrix: starting the host: %w", err)
+	}
+	defer app.Close()
+
+	log := watch(ctx, app)
+	if fx.Ready != nil {
+		if err := fx.Ready(ctx, app); err != nil {
+			return false, firstLine(err.Error()), nil
 		}
 	}
-	return r.Pass, why, nil
+	o := log.turn(ctx, app, c.Task)
+	if c.Then != "" && o.err == nil {
+		if fx.Between != nil {
+			if err := fx.Between(ctx, app); err != nil {
+				return false, firstLine(err.Error()), nil
+			}
+		}
+		o = log.turn(ctx, app, c.Then)
+	}
+	o.events = log.events()
+
+	for _, ch := range c.checks(code, rec, p, fx) {
+		if why := ch(o); why != "" {
+			return false, why, nil
+		}
+	}
+	return true, "", nil
 }
 
-// calledOK reports whether r's tool-call score passed. A model that never
-// called the tool fails for that reason, before any check on delivery.
-func calledOK(r eval.CaseReport) bool {
-	for _, s := range r.Scores {
-		if s.Name == "called" {
-			return s.Pass
+// eventLog keeps every runner event and turn result the host emits.
+type eventLog struct {
+	mu     sync.Mutex
+	evs    []agent.Event
+	turns  []outcome
+	notify chan struct{}
+}
+
+// watch subscribes to app's events until ctx ends.
+func watch(ctx context.Context, app *host.App) *eventLog {
+	l := &eventLog{notify: make(chan struct{}, 1)}
+	ch := app.Subscribe(ctx)
+	go func() {
+		for ev := range ch {
+			l.mu.Lock()
+			switch ev.Kind {
+			case host.HostRunnerEvent:
+				l.evs = append(l.evs, ev.RunnerEvent)
+			case host.HostTurnDone:
+				l.turns = append(l.turns, outcome{turn: ev.Result})
+			case host.HostTurnFailed:
+				l.turns = append(l.turns, outcome{err: errors.New(ev.Err)})
+			}
+			l.mu.Unlock()
+			select {
+			case l.notify <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	return l
+}
+
+// turn runs one turn and returns its outcome once the host has reported it.
+func (l *eventLog) turn(ctx context.Context, app *host.App, input string) outcome {
+	l.mu.Lock()
+	n := len(l.turns)
+	l.mu.Unlock()
+	err := app.RunTurn(ctx, input)
+	for {
+		l.mu.Lock()
+		if len(l.turns) > n {
+			o := l.turns[n]
+			l.mu.Unlock()
+			return o
+		}
+		l.mu.Unlock()
+		select {
+		case <-l.notify:
+		case <-ctx.Done():
+			if err == nil {
+				err = ctx.Err()
+			}
+			return outcome{err: err}
 		}
 	}
-	return false
+}
+
+func (l *eventLog) events() []agent.Event {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.evs)
+}
+
+// awaitEvent waits up to within for app to have emitted n events of kind,
+// counting the replayed ones, for a Fixture's Ready or Between.
+func awaitEvent(ctx context.Context, app *host.App, kind host.HostEventKind, n int, within time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
+	seen := 0
+	for ev := range app.Subscribe(ctx) {
+		if ev.Kind == kind {
+			if seen++; seen == n {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("the host emitted %d %s event(s) in %s, want %d", seen, kind, within, n)
 }
 
 // scripted is the stub column's model. It reports every Part type, since a
@@ -154,24 +259,6 @@ func (r *recorder) Generate(ctx context.Context, req agent.ProviderRequest) (*ag
 
 // ProviderCapabilities reports the wrapped provider's.
 func (r *recorder) ProviderCapabilities() agent.Capabilities { return agent.CapabilitiesOf(r.Provider) }
-
-// reason is the first thing that went wrong in r. A turn error comes
-// before the scores: a model call that failed, on a bad API key say, would
-// otherwise read as a model that never called the tool.
-func reason(r eval.CaseReport) string {
-	if r.RunErr != "" {
-		return firstLine(r.RunErr)
-	}
-	if r.TurnErr != "" {
-		return shortErr(r.TurnErr)
-	}
-	for _, s := range r.Scores {
-		if !s.Pass {
-			return s.Detail
-		}
-	}
-	return ""
-}
 
 // StubFailed reports whether any case failed on the stub column. That
 // means the harness or the host broke, so the command exits non-zero.
