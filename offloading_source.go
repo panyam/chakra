@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -28,6 +29,12 @@ const defaultOffloadThreshold = 4096
 // that preview without a read_tool_result round-trip at all.
 const defaultOffloadPreview = 400
 
+// defaultMediaThreshold is the default cutoff for one media item, in decoded
+// bytes. A provider charges an image by its pixels, not its bytes, so a
+// screenshot under 1 MB stays inline and a vision model keeps seeing it.
+// Bigger items bloat every request and the run log, so they go out of band.
+const defaultMediaThreshold = 1 << 20
+
 // defaultReadLimit bounds a read_tool_result window when the caller does
 // not set limit. It is large enough to be useful, and small enough that
 // the window doesn't re-inline the whole payload.
@@ -51,6 +58,12 @@ type OffloadConfig struct {
 	// is the escape hatch for a tool when the model must always see its
 	// full output verbatim.
 	PerToolThreshold map[string]int
+
+	// MediaThreshold is the offload cutoff for one image, audio clip or
+	// embedded blob, in decoded bytes. Zero means 1 MB, and a negative value
+	// never offloads for media. A result goes out of band when its text
+	// passes Threshold or any one media item passes MediaThreshold.
+	MediaThreshold int
 }
 
 // OffloadingSource wraps a ToolSource and moves large successful tool
@@ -83,6 +96,11 @@ type readToolResultArgs struct {
 	Offset  int    `json:"offset,omitempty"`
 	Limit   int    `json:"limit,omitempty"`
 	Pattern string `json:"pattern,omitempty"`
+
+	// Part fetches one media item of the result, counted from 1 as the
+	// stub lists them. It returns the item itself, so a vision model sees
+	// the image. Offset, Limit and Pattern are ignored when Part is set.
+	Part int `json:"part,omitempty"`
 
 	// Context keeps N lines either side of each Pattern match, like
 	// grep -C. Ignored when Pattern is empty.
@@ -117,12 +135,16 @@ func NewOffloadingSource(src ToolSource, store ToolResultStore, cfg OffloadConfi
 	if cfg.PreviewLen == 0 {
 		cfg.PreviewLen = defaultOffloadPreview
 	}
+	if cfg.MediaThreshold == 0 {
+		cfg.MediaThreshold = defaultMediaThreshold
+	}
 	o := &OffloadingSource{src: src, store: store, cfg: cfg, read: NewFuncSource()}
-	// Registration cannot fail for a fresh FuncSource with one unique
-	// name. Ignore the error to keep the constructor total.
-	_ = AddFunc(o.read, ReadToolResultName,
-		"Fetch a previously offloaded tool result by its ref. Give offset+limit for a character window, or pattern (a regular expression) to return only matching lines. With pattern, add context=N to also get N lines either side of each match, which is how you see why something failed rather than only that it did. Refs appear in tool-result stubs like [tool result 52KB, stored as res:ab12].",
-		o.readToolResult, ReadOnly())
+	// Neither step can fail for a fresh FuncSource, one unique name and a
+	// fixed struct. Ignore the errors to keep the constructor total.
+	def, _ := funcToolDef[readToolResultArgs](ReadToolResultName,
+		"Fetch a previously offloaded tool result by its ref. Give offset+limit for a character window, or pattern (a regular expression) to return only matching lines. With pattern, add context=N to also get N lines either side of each match, which is how you see why something failed rather than only that it did. Give part=N to get the Nth image, audio clip or file the stub lists. Refs appear in tool-result stubs like [tool result 52KB, stored as res:ab12].",
+		[]FuncOption{ReadOnly()})
+	_ = o.read.AddToolFunc(def, o.callRead)
 	return o
 }
 
@@ -166,10 +188,11 @@ func (o *OffloadingSource) maybeOffload(ctx context.Context, name string, res *c
 		threshold = t
 	}
 	text := toolResultText(res)
-	if len(text) < threshold {
+	media := mediaItems(res)
+	if len(text) < threshold && !o.mediaOver(media) {
 		return res, nil
 	}
-	ref := contentRef(text)
+	ref := contentRef(text, mediaData(res, media)...)
 	got, err := o.store.GetToolResult(ctx, GetToolResultRequest{Ref: ref})
 	seen := err == nil && got.Found
 	if !seen {
@@ -178,8 +201,133 @@ func (o *OffloadingSource) maybeOffload(ctx context.Context, name string, res *c
 		}
 	}
 	return &core.ToolResult{
-		Content: []core.Content{{Type: "text", Text: o.stub(ref, text, seen)}},
+		Content: []core.Content{{Type: "text", Text: o.stub(ref, text, res, media, seen)}},
 	}, nil
+}
+
+// mediaItem is one image, audio clip or embedded blob in a result. index
+// is its position in Content.
+type mediaItem struct {
+	index int
+	mime  string
+	size  int
+}
+
+// mediaItems lists a result's media items in Content order. The stub and
+// read_tool_result's part both count them from 1 in this order.
+func mediaItems(res *core.ToolResult) []mediaItem {
+	var out []mediaItem
+	for i, c := range res.Content {
+		var mime, data string
+		switch {
+		case c.Data != "":
+			mime, data = c.MimeType, c.Data
+			if mime == "" {
+				mime = c.Type
+			}
+		case c.Resource != nil && c.Resource.Blob != "":
+			mime, data = c.Resource.MimeType, c.Resource.Blob
+			if mime == "" {
+				mime = "application/octet-stream"
+			}
+		default:
+			continue
+		}
+		out = append(out, mediaItem{index: i, mime: mime, size: Part{Data: data}.Size()})
+	}
+	return out
+}
+
+// mediaData returns what identifies each media item for the ref: its type,
+// MIME type and data.
+func mediaData(res *core.ToolResult, media []mediaItem) []string {
+	out := make([]string, 0, len(media))
+	for _, m := range media {
+		c := res.Content[m.index]
+		data := c.Data
+		if c.Resource != nil && data == "" {
+			data = c.Resource.Blob
+		}
+		out = append(out, c.Type+"\x00"+m.mime+"\x00"+data)
+	}
+	return out
+}
+
+// mediaOver reports whether any one media item reaches the media cutoff.
+func (o *OffloadingSource) mediaOver(media []mediaItem) bool {
+	if o.cfg.MediaThreshold < 0 {
+		return false
+	}
+	for _, m := range media {
+		if m.size >= o.cfg.MediaThreshold {
+			return true
+		}
+	}
+	return false
+}
+
+// partLines lists an offloaded result's media items for the stub, one line
+// each, so the model can ask for one by number.
+func partLines(ref string, media []mediaItem) string {
+	if len(media) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, m := range media {
+		fmt.Fprintf(&b, "\npart %d: %s, %s", i+1, m.mime, humanSize(m.size))
+	}
+	if len(media) == 1 {
+		fmt.Fprintf(&b, "\ncall %s(ref=%q, part=1) to see it.", ReadToolResultName, ref)
+	} else {
+		fmt.Fprintf(&b, "\ncall %s(ref=%q, part=N) with N from 1 to %d to see one.", ReadToolResultName, ref, len(media))
+	}
+	return b.String()
+}
+
+// callRead decodes read_tool_result's arguments. A part read returns the
+// media item itself, and every other read returns text.
+func (o *OffloadingSource) callRead(ctx context.Context, args map[string]any) (*core.ToolResult, error) {
+	var in readToolResultArgs
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return nil, fmt.Errorf("agent: encode args for %q: %w", ReadToolResultName, err)
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return errorToolResult(fmt.Sprintf("invalid arguments: %v", err)), nil
+	}
+	if in.Part != 0 {
+		return o.readPart(ctx, in)
+	}
+	out, err := o.readToolResult(ctx, in)
+	if err != nil {
+		return errorToolResult(err.Error()), nil
+	}
+	return &core.ToolResult{Content: []core.Content{{Type: "text", Text: out}}}, nil
+}
+
+// readPart returns one media item of a stored result, after a text line
+// that names it. A part the result doesn't have gets a plain answer, as an
+// unknown ref does.
+func (o *OffloadingSource) readPart(ctx context.Context, in readToolResultArgs) (*core.ToolResult, error) {
+	text := func(s string) *core.ToolResult {
+		return &core.ToolResult{Content: []core.Content{{Type: "text", Text: s}}}
+	}
+	resp, err := o.store.GetToolResult(ctx, GetToolResultRequest{Ref: in.Ref})
+	if err != nil {
+		return errorToolResult(fmt.Sprintf("reading tool result %q: %v", in.Ref, err)), nil
+	}
+	if !resp.Found {
+		return text(fmt.Sprintf("tool result %q is no longer available (expired or evicted); re-run the tool if you still need it.", in.Ref)), nil
+	}
+	media := mediaItems(&resp.Result)
+	if in.Part < 1 || in.Part > len(media) {
+		return text(fmt.Sprintf("%s has %d part(s); part %d doesn't exist.", in.Ref, len(media), in.Part)), nil
+	}
+	m := media[in.Part-1]
+	return &core.ToolResult{Content: []core.Content{
+		{Type: "text", Text: fmt.Sprintf("part %d of %s: %s, %s", in.Part, in.Ref, m.mime, humanSize(m.size))},
+		resp.Result.Content[m.index],
+	}}, nil
 }
 
 // stub renders the model-visible placeholder that replaces an offloaded
@@ -189,7 +337,24 @@ func (o *OffloadingSource) maybeOffload(ctx context.Context, name string, res *c
 // the store already held the result, the stub says so. It keeps the
 // preview, since a store shared across conversations shows the repeat
 // stub to a conversation that never saw the first (#464).
-func (o *OffloadingSource) stub(ref, text string, seen bool) string {
+//
+// A result with media previews its text without the part notes, which say
+// "not sent" and would mislead here. Its size counts the media, and a line
+// per item says how to fetch it.
+func (o *OffloadingSource) stub(ref, text string, res *core.ToolResult, media []mediaItem, seen bool) string {
+	size := len(text)
+	if len(media) > 0 {
+		text, _ = toolResultContent(res)
+		size = len(text)
+		for _, m := range media {
+			size += m.size
+		}
+	}
+	return o.textStub(ref, text, size, seen) + partLines(ref, media)
+}
+
+// textStub renders the size, ref, preview and text-read instruction.
+func (o *OffloadingSource) textStub(ref, text string, size int, seen bool) string {
 	preview := text
 	ellipsis := ""
 	if len(preview) > o.cfg.PreviewLen {
@@ -198,10 +363,10 @@ func (o *OffloadingSource) stub(ref, text string, seen bool) string {
 	}
 	if seen {
 		return fmt.Sprintf("[tool result %dB, stored as %s]\npreview: %s%s\nThis is identical to an earlier result stored under the same ref. If you already read it in this conversation, nothing has changed and you don't need to read it again. Otherwise call %s(ref=%q) — add offset+limit for a window, or pattern to grep.",
-			len(text), ref, preview, ellipsis, ReadToolResultName, ref)
+			size, ref, preview, ellipsis, ReadToolResultName, ref)
 	}
 	return fmt.Sprintf("[tool result %dB, stored as %s]\npreview: %s%s\ncall %s(ref=%q) for the full output — add offset+limit for a window, or pattern to grep (with context=N for the lines around each match).",
-		len(text), ref, preview, ellipsis, ReadToolResultName, ref)
+		size, ref, preview, ellipsis, ReadToolResultName, ref)
 }
 
 // readToolResult serves a window or grep over an offloaded result. An
@@ -318,12 +483,19 @@ func grepLines(lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern s
 	return strings.Join(out, "\n")
 }
 
-// contentRef names a stored result by its content. Re-reading an unchanged
+// contentRef names a stored result by its content: its text, then each
+// media item's identity from mediaData. A result with no media hashes its
+// text alone, so text refs match the ones older versions minted. Re-reading an unchanged
 // file stores the same output twice, and both copies get one ref. So the
 // second stub can say the result was seen before. The ref uses 48 bits of
 // SHA-256, the same width ext/files uses for its file hashes. That is
 // enough that two different results in one store don't collide by accident.
-func contentRef(text string) string {
-	sum := sha256.Sum256([]byte(text))
-	return "res:" + hex.EncodeToString(sum[:6])
+func contentRef(text string, media ...string) string {
+	h := sha256.New()
+	h.Write([]byte(text))
+	for _, m := range media {
+		h.Write([]byte{0})
+		h.Write([]byte(m))
+	}
+	return "res:" + hex.EncodeToString(h.Sum(nil)[:6])
 }

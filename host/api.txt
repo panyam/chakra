@@ -290,6 +290,7 @@ pkg github.com/panyam/chakra/host, type ModelConfig struct, Model string
 pkg github.com/panyam/chakra/host, type Observer interface
 pkg github.com/panyam/chakra/host, type Observer interface, On(HostEvent)
 pkg github.com/panyam/chakra/host, type OffloadConfig struct
+pkg github.com/panyam/chakra/host, type OffloadConfig struct, MediaThresholdBytes int
 pkg github.com/panyam/chakra/host, type OffloadConfig struct, PerTool map[string]int
 pkg github.com/panyam/chakra/host, type OffloadConfig struct, PreviewLen int
 pkg github.com/panyam/chakra/host, type OffloadConfig struct, ThresholdBytes int

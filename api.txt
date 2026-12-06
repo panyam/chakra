@@ -500,6 +500,7 @@ pkg github.com/panyam/chakra, type Message struct, ToolCalls []ToolCall
 pkg github.com/panyam/chakra, type MultiOption func(*MultiSource)
 pkg github.com/panyam/chakra, type MultiSource struct
 pkg github.com/panyam/chakra, type OffloadConfig struct
+pkg github.com/panyam/chakra, type OffloadConfig struct, MediaThreshold int
 pkg github.com/panyam/chakra, type OffloadConfig struct, PerToolThreshold map[string]int
 pkg github.com/panyam/chakra, type OffloadConfig struct, PreviewLen int
 pkg github.com/panyam/chakra, type OffloadConfig struct, Threshold int

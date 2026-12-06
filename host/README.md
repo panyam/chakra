@@ -54,6 +54,11 @@ gocurrent), and nesting keeps them out of the lean `chakra` module.
   The file store needs no server, and its blobs are files the agent can also
   read directly. `Config.Offload` sets the byte threshold, preview length, and
   per-tool overrides, and a nil `Config.Offload` turns offloading off.
+  Images, audio and embedded blobs have their own cutoff,
+  `mediaThresholdBytes`, which defaults to 1 MB per item. A vision model keeps
+  seeing a smaller screenshot inline. A bigger one becomes a stub line such as
+  `part 1: image/png, 3.0 MB`, and `read_tool_result(ref, part=1)` returns the
+  image itself (#2).
 
 ## Approval prompts
 
