@@ -489,6 +489,9 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		if cfg.Sampling != nil && cfg.Sampling.Enabled {
 			copts = append(copts, client.WithSamplingHandler(app.samplingHandler(sc.ID)))
 		}
+		if mode, ok := client.ParseClientMode(sc.Wire); ok {
+			copts = append(copts, client.WithClientMode(mode))
+		}
 		if sc.Command != "" {
 			copts = append(copts, commandOptions(sc, o.logger)...)
 		}
