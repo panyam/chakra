@@ -176,14 +176,14 @@ importers:
         specifier: ^2.1.0
         version: 2.1.2(@bufbuild/protobuf@2.14.0)(@connectrpc/connect@2.1.2(@bufbuild/protobuf@2.14.0))
       '@panyam/mcpkit-rooms':
-        specifier: ^0.8.25
-        version: 0.8.25
+        specifier: ^0.8.26
+        version: 0.8.26
       '@panyam/tsappkit':
-        specifier: ^0.7.46
-        version: 0.7.46
+        specifier: ^0.8.1
+        version: 0.8.1
       '@panyam/tsappkit-solid':
-        specifier: ^0.7.46
-        version: 0.7.46(@panyam/tsappkit@0.7.46)(solid-js@1.9.17)
+        specifier: ^0.8.1
+        version: 0.8.1(@panyam/tsappkit@0.8.1)(solid-js@1.9.17)
       '@xterm/addon-fit':
         specifier: 0.11.0
         version: 0.11.0
@@ -559,27 +559,27 @@ packages:
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
-  '@panyam/massrelay@0.3.10':
-    resolution: {integrity: sha512-omcABmmehgnZQ5u+06VhJ668x8dA7Eox3zqVBr+Q7FVck3Exnt0Jzxk3fNFVPz09qD0ITFxXas6XyYlbQto0Mw==}
+  '@panyam/massrelay@0.3.11':
+    resolution: {integrity: sha512-AW79TIutGmj1pqQppkSIeeRLq9mjBIXeNLcPw6lPuEJbRDu+mwjTk2fu/YhKL90XVQNmdf2hkhdUlUMgG3yTNA==}
     peerDependencies:
       '@bufbuild/protobuf': ^2.0.0
       '@panyam/servicekit-client': ^0.0.7 || ^0.1.9 || ^0.2.0
 
-  '@panyam/mcpkit-rooms@0.8.25':
-    resolution: {integrity: sha512-KBU1Yq1qcFmkL+B2lHaHiWk3FUvKPRoqh/WpBTIZTgiyoB2xYZl6PPPtdyxiri0zE0ontJd6DUGQ3tfjRSRAmw==}
+  '@panyam/mcpkit-rooms@0.8.26':
+    resolution: {integrity: sha512-5A2cKnrzJ2iutGPPAfL7c9NBmySJdSf5dr7olDut/K1G9m6cmniloeKyU5kN5sMyqr4D8u2GsmN/wsc8VZUjsQ==}
 
-  '@panyam/servicekit-client@0.2.8':
-    resolution: {integrity: sha512-Q3iifB6zB4vDq4LyqFqFZ/lwdmWzyNUqYzMgxEBFYUAMxOePFIq6v7LNOjDZsCFMNqlsTpCV+UKT5nH79avKqA==}
+  '@panyam/servicekit-client@0.2.9':
+    resolution: {integrity: sha512-vH+nNzCPLPZQNfMydtbGEItyotxg+qR14FODhvpqjK+nn0GuK6RHpNfS1/KqRkIBHPSYf58aQbr6M1YFD39YsA==}
     engines: {node: '>=16.0.0'}
 
-  '@panyam/tsappkit-solid@0.7.46':
-    resolution: {integrity: sha512-VOqTgSgu+7nojp2RI8Ld0wNeHury+aZ44GyZwoPmndKBMOz5RIYkvNROTTV0vLIyYQ7ffDwENaHC8dLcPid5WA==}
+  '@panyam/tsappkit-solid@0.8.1':
+    resolution: {integrity: sha512-wJ4w+1tKJUu/nDVK5gLYYoRCQ6rFi/Fffs5l8U/AnlzSygwkLD3P8odi78NQC97774MWrBa13kevgy5q1Gq/EA==}
     peerDependencies:
       '@panyam/tsappkit': '>=0.0.5 <1.0.0'
       solid-js: ^1.9.0
 
-  '@panyam/tsappkit@0.7.46':
-    resolution: {integrity: sha512-SF3obRh6SxsMDBbcFH9PLm1OGKWqUy4w+bs9TnNQXtCi0j1LQcitpW7M8rgevAhnzJal5kM5BHNOcLM7gAAMUw==}
+  '@panyam/tsappkit@0.8.1':
+    resolution: {integrity: sha512-9j5OfjU7UJWD/+kkrVznIFsSTBU4JGHrlDOpMuqPE6q1/cop+bkqOMEiGu2ZdngpvfVaHV2sq+LmyV0qZ00vhg==}
     peerDependencies:
       ace-builds: ^1.0.0
     peerDependenciesMeta:
@@ -1566,25 +1566,25 @@ snapshots:
 
   '@oxc-project/types@0.156.0': {}
 
-  '@panyam/massrelay@0.3.10(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.8)':
+  '@panyam/massrelay@0.3.11(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.9)':
     dependencies:
       '@bufbuild/protobuf': 2.14.0
-      '@panyam/servicekit-client': 0.2.8
+      '@panyam/servicekit-client': 0.2.9
 
-  '@panyam/mcpkit-rooms@0.8.25':
+  '@panyam/mcpkit-rooms@0.8.26':
     dependencies:
       '@bufbuild/protobuf': 2.14.0
-      '@panyam/massrelay': 0.3.10(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.8)
-      '@panyam/servicekit-client': 0.2.8
+      '@panyam/massrelay': 0.3.11(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.9)
+      '@panyam/servicekit-client': 0.2.9
 
-  '@panyam/servicekit-client@0.2.8': {}
+  '@panyam/servicekit-client@0.2.9': {}
 
-  '@panyam/tsappkit-solid@0.7.46(@panyam/tsappkit@0.7.46)(solid-js@1.9.17)':
+  '@panyam/tsappkit-solid@0.8.1(@panyam/tsappkit@0.8.1)(solid-js@1.9.17)':
     dependencies:
-      '@panyam/tsappkit': 0.7.46
+      '@panyam/tsappkit': 0.8.1
       solid-js: 1.9.17
 
-  '@panyam/tsappkit@0.7.46': {}
+  '@panyam/tsappkit@0.8.1': {}
 
   '@playwright/test@1.64.1':
     dependencies:
