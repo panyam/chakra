@@ -5,10 +5,10 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #487 (`mission_mcp_matrix`) is at 2/7. Next ready: #490. `make mcp-matrix` at ccb1a89 passes all three rows on stub and gemini-flash-lite. Haiku could not run because the Anthropic key is invalid.
+- main — mission #487 (`mission_mcp_matrix`) is at 3/8. #491 is in PR #504 (feat/matrix-host-cases, another session). Then #492. `make mcp-matrix` at f6992e4 passes all five rows on stub and gemini-flash-lite. Haiku can't run until the Anthropic key is replaced (#503).
 - Mission #337 is paused. #471 holds parked work, and #481 is its next ready ticket.
 - #438 (rented GPU through iplane): the live calibration still needs a RunPod key and a spending cap. Recipe: wordprob README, "Running on a rented GPU".
-- This run: PR 501 merged (#489, tool results carry images and audio as `agent.Part`, and resource links as text). Dropped feat/tool-result-media. Earlier: PR 500 (#496) and PR 499 (#493, #494, #495).
+- This run: PR 502 merged (#490, `list_resources`, `read_resource`, `list_prompts`, `get_prompt` through `agent.WithResourceTools`). Dropped feat/resource-tools. Earlier: PR 501 (#489).
 
 ## Across threads
 
@@ -20,8 +20,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## main
 
 - **Last touched**: 2026-12-05 (local:~/newstack/chakra/main)
-- **Ticket**: mission #487. Next ready ticket is #490.
+- **Ticket**: mission #487. #491 is in PR #504. #492 is next ready after it.
 - **Why**: chakra becomes the harness that shows models using what mcpkit ships, one feature per row and one model per column.
-- **Where it stopped**: `examples/mcp-matrix` has three rows: `tool-call/text`, `tool-result/image` and `tool-result/resource-link`. `Case.Delivered` checks what the model actually received.
-- **Next action**: start #490. Fold in the matrix fix logged on #487: `reason` in `examples/mcp-matrix/matrix.go` should check `TurnErr` before the scores, so an auth error stops reading as "never called get_code".
+- **Where it stopped**: `examples/mcp-matrix` has five rows, adding `resource/read` and `prompt/get`. A cell shows a failed model call's error, shortened by `shortErr`. PR #504 reworks the runner to go through `host.App`.
+- **Next action**: after #504 merges, run `make mcp-matrix` and take #492. Don't start #491, since PR #504 covers it.
 - **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off.
