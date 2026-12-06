@@ -5,10 +5,10 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #487 (`mission_mcp_matrix`) is at 3/8. #491 is in PR #504 (feat/matrix-host-cases, another session). Then #492. `make mcp-matrix` at f6992e4 passes all five rows on stub and gemini-flash-lite. Haiku can't run until the Anthropic key is replaced (#503).
+- main — mission #487 (`mission_mcp_matrix`) is at 4/8. Next ready: #492. `make mcp-matrix` at 2c2ea1d passes all nine rows on stub and gemini-flash-lite. Haiku can't run until the Anthropic key is replaced (#503).
 - Mission #337 is paused. #471 holds parked work, and #481 is its next ready ticket.
 - #438 (rented GPU through iplane): the live calibration still needs a RunPod key and a spending cap. Recipe: wordprob README, "Running on a rented GPU".
-- This run: PR 502 merged (#490, `list_resources`, `read_resource`, `list_prompts`, `get_prompt` through `agent.WithResourceTools`). Dropped feat/resource-tools. Earlier: PR 501 (#489).
+- This run: PR 504 merged (#491, every case runs through `host.App` on the stateless wire, plus rows for elicitation, a background task and skills). Dropped feat/matrix-host-cases. #503 filed. Earlier: PR 502 (#490), PR 501 (#489).
 
 ## Across threads
 
@@ -19,9 +19,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## main
 
-- **Last touched**: 2026-12-05 (local:~/newstack/chakra/main)
-- **Ticket**: mission #487. #491 is in PR #504. #492 is next ready after it.
+- **Last touched**: 2026-12-05 (local:~/newstack/chakra/codex)
+- **Ticket**: mission #487. #492 is next ready.
 - **Why**: chakra becomes the harness that shows models using what mcpkit ships, one feature per row and one model per column.
-- **Where it stopped**: `examples/mcp-matrix` has five rows, adding `resource/read` and `prompt/get`. A cell shows a failed model call's error, shortened by `shortErr`. PR #504 reworks the runner to go through `host.App`.
-- **Next action**: after #504 merges, run `make mcp-matrix` and take #492. Don't start #491, since PR #504 covers it.
+- **Where it stopped**: `examples/mcp-matrix` has nine rows. Each run serves the case on httptest and starts a `host.App` against it. A row checks the feature ran through `Fixture.Missing` (server side) or `Delivered` (the model's requests), and `TestEachHostRowFailsWithoutItsFeature` shows each one can fail.
+- **Next action**: take #492 (file inputs and handles). #503 holds the wire setting, mcpkit's skills gap and a task input-pause row.
 - **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off.
