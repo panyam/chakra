@@ -18,16 +18,16 @@ func (a *App) onTaskDetach(bt *client.BackgroundTask) {
 	a.emit(HostEvent{Kind: HostTaskDetached, Task: bt})
 }
 
-// onTaskComplete runs on the background poll goroutine. It shows the outcome
-// as a transcript line. It delivers a task.completed event to the event
-// consumer, so the next turn includes the result as context and the trigger
-// policy gets a chance to start a proactive turn. A host that wants "tell
+// onTaskComplete runs on the background poll goroutine. It delivers a
+// task.completed event to the event consumer, so the next turn includes the
+// result as context and the trigger policy gets a chance to start a
+// proactive turn. It then shows the outcome as a transcript line. The line
+// comes second, so a caller that sees HostTaskCompleted and then calls
+// Settle knows the result has reached the next turn's context. A host that wants "tell
 // the user immediately" binds a trigger on task.completed. Nothing is
 // hardcoded, so N finishing tasks cannot nag by default.
 func (a *App) onTaskComplete(serverID string, bt *client.BackgroundTask) {
 	a.tasks.remove(bt.TaskID)
-	a.emit(HostEvent{Kind: HostTaskCompleted, Task: bt})
-
 	dt, err := bt.Result()
 	payload := map[string]any{"taskId": bt.TaskID, "tool": bt.Tool}
 	switch {
@@ -50,6 +50,7 @@ func (a *App) onTaskComplete(serverID string, bt *client.BackgroundTask) {
 	if err := a.Deliver(context.Background(), ev); err != nil {
 		a.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("task.completed for %s: %v", bt.TaskID, err)})
 	}
+	a.emit(HostEvent{Kind: HostTaskCompleted, Task: bt})
 }
 
 // snapshotTasks lists running background tasks for /tasks.
