@@ -1,6 +1,7 @@
 package matrix
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -14,7 +15,7 @@ import (
 func Cases() []Case {
 	return []Case{
 		toolCallText(), toolResultImage(), toolResultLink(), resourceRead(), promptGet(),
-		elicitationMRTR(), taskBackground(), skillsLoad(), skillsListChanged(),
+		elicitationMRTR(), taskElicit(), taskBackground(), skillsLoad(), skillsListChanged(),
 	}
 }
 
@@ -174,13 +175,34 @@ func promptGet() Case {
 }
 
 // toolMessageHas checks that a tool message carried the code to the model.
+// When none did, it quotes the last call and its result, so the cell shows
+// whether the model asked for the wrong thing or the host dropped the
+// answer.
 func toolMessageHas(code string, reqs []agent.ProviderRequest, _ agent.Capabilities) string {
+	var call, result string
 	for _, req := range reqs {
 		for _, m := range req.Messages {
-			if m.Role == agent.RoleTool && strings.Contains(m.Text, code) {
-				return ""
+			for _, tc := range m.ToolCalls {
+				call = tc.Name + " " + string(tc.Args.Raw())
+			}
+			if m.Role == agent.RoleTool {
+				if strings.Contains(m.Text, code) {
+					return ""
+				}
+				result = m.Text
 			}
 		}
 	}
-	return "the host sent the model no code"
+	if call == "" || result == "" {
+		return "the host sent the model no code"
+	}
+	return fmt.Sprintf("no code in the tool result. The model called %s and got %q", clip(call), clip(result))
+}
+
+// clip keeps a quoted value short enough for a table cell.
+func clip(s string) string {
+	if s = strings.Join(strings.Fields(s), " "); len(s) > 60 {
+		return s[:57] + "..."
+	}
+	return s
 }

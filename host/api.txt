@@ -343,6 +343,7 @@ pkg github.com/panyam/chakra/host, type ServerConfig struct, SkillsAllow []strin
 pkg github.com/panyam/chakra/host, type ServerConfig struct, SkillsMode string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, StartupTimeoutSec int
 pkg github.com/panyam/chakra/host, type ServerConfig struct, URL string
+pkg github.com/panyam/chakra/host, type ServerConfig struct, Wire string
 pkg github.com/panyam/chakra/host, type ServerStatus struct
 pkg github.com/panyam/chakra/host, type ServerStatus struct, CanLogin bool
 pkg github.com/panyam/chakra/host, type ServerStatus struct, embedded client.MemberStatus

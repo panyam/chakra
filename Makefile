@@ -349,8 +349,8 @@ exercise-agents: ## Run each agent ladder and print its table (AGENT=codeq LIVE=
 # test-examples does through the module's tests. A live failure is a finding
 # about that model and exits 0. Only a stub failure exits 1.
 MATRIX_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-mcp-matrix: ## Print which MCP features each model can use (LIVE="<connection> ..." REPEATS=3 MATRIX_PROFILE=...)
-	@cd examples/mcp-matrix && go run ./cmd/mcp-matrix $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(MATRIX_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS))
+mcp-matrix: ## Print which MCP features each model can use (LIVE="<connection> ..." REPEATS=3 WIRE="stateless legacy" MATRIX_PROFILE=...)
+	@cd examples/mcp-matrix && go run ./cmd/mcp-matrix $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(MATRIX_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(WIRE),-wire '$(WIRE)')
 
 # ---------------------------------------------------------------------------
 # Release
