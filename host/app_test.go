@@ -360,7 +360,7 @@ func TestREPLCommandsAndQuit(t *testing.T) {
 		t.Fatal(err)
 	}
 	transcript := out.String()
-	for _, want := range []string{"hello there", "echo", "— 2 tool(s)"} {
+	for _, want := range []string{"hello there", "echo", "read_resource", "— 4 tool(s)"} {
 		if !strings.Contains(transcript, want) {
 			t.Fatalf("transcript missing %q:\n%s", want, transcript)
 		}

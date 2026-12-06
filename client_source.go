@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/panyam/mcpkit/client"
@@ -30,6 +31,12 @@ type ClientSource struct {
 	taskGrace  time.Duration
 	onDetach   func(*client.BackgroundTask)
 	onComplete func(*client.BackgroundTask)
+
+	// res is set by WithResourceTools. own holds the server's tool names
+	// from the last Tools call, so a server tool wins a name clash.
+	res *resourceTools
+	mu  sync.Mutex
+	own map[string]bool
 }
 
 // ClientSourceOption configures a ClientSource.
@@ -94,7 +101,39 @@ func NewClientSource(c *client.Client, opts ...ClientSourceOption) *ClientSource
 // Tools lists the server's tools in model-facing form (server-side
 // visibility filtering applied, per ListToolsForModel).
 func (s *ClientSource) Tools(ctx context.Context) ([]core.ToolDef, error) {
-	return s.c.ListToolsForModel(ctx)
+	tools, err := s.c.ListToolsForModel(ctx)
+	if err != nil || s.res == nil {
+		return tools, err
+	}
+	own := make(map[string]bool, len(tools))
+	for _, t := range tools {
+		own[t.Name] = true
+	}
+	s.mu.Lock()
+	s.own = own
+	s.mu.Unlock()
+	for _, d := range s.resourceDefs(ctx) {
+		if !own[d.Name] {
+			tools = append(tools, d)
+		}
+	}
+	return tools, nil
+}
+
+// isResourceTool reports whether name is one of WithResourceTools' tools
+// and no server tool claims it.
+func (s *ClientSource) isResourceTool(name string) bool {
+	if s.res == nil {
+		return false
+	}
+	switch name {
+	case ToolListResources, ToolReadResource, ToolListPrompts, ToolGetPrompt:
+	default:
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.own[name]
 }
 
 // Call dispatches tools/call with automatic MRTR rounds via the configured
@@ -105,6 +144,9 @@ func (s *ClientSource) Tools(ctx context.Context) ([]core.ToolDef, error) {
 // contract. A completed task returns its ToolResult, including tool-side
 // IsError, and a failed or cancelled task is a dispatch error.
 func (s *ClientSource) Call(ctx context.Context, name string, args map[string]any) (*core.ToolResult, error) {
+	if s.isResourceTool(name) {
+		return s.callResourceTool(ctx, name, args), nil
+	}
 	res, err := client.CallToolWithInputs(ctx, s.c, name, args, s.handler)
 	if err != nil {
 		return nil, err

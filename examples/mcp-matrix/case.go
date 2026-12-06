@@ -49,9 +49,9 @@ type Case struct {
 	// server sends, the way a person would in agentchat's prompt.
 	User agent.ElicitationUI
 
-	// Delivered, when set, reads the requests the model got and what its
-	// provider says it sends, and says what didn't reach the model, or ""
-	// when everything did. The answer alone can't show it, since the stub
+	// Delivered, when set, reads the run's code, the requests the model got
+	// and what its provider says it sends. It says what didn't reach the
+	// model, or "" when everything did. The answer alone can't show it, since the stub
 	// column's script answers with the code whatever it got. So the row
 	// fails with this reason on every column, even when the answer holds
 	// the code.
@@ -116,7 +116,7 @@ func (c Case) checks(code string, rec *recorder, p agent.Provider, fx Fixture) [
 
 func noTurnError(o outcome) string {
 	if o.err != nil {
-		return firstLine(o.err.Error())
+		return shortErr(o.err.Error())
 	}
 	return ""
 }

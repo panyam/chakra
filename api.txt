@@ -86,6 +86,10 @@ pkg github.com/panyam/chakra, const StuckAlternate
 pkg github.com/panyam/chakra, const StuckRepeat
 pkg github.com/panyam/chakra, const StuckSameError
 pkg github.com/panyam/chakra, const StuckWindow
+pkg github.com/panyam/chakra, const ToolGetPrompt
+pkg github.com/panyam/chakra, const ToolListPrompts
+pkg github.com/panyam/chakra, const ToolListResources
+pkg github.com/panyam/chakra, const ToolReadResource
 pkg github.com/panyam/chakra, const WindowDebounce WindowStrategy
 pkg github.com/panyam/chakra, const WindowLastWins WindowStrategy
 pkg github.com/panyam/chakra, const WindowMerge WindowStrategy
@@ -165,6 +169,7 @@ pkg github.com/panyam/chakra, func WithPartNotes(string, []Part, string) string
 pkg github.com/panyam/chakra, func WithRememberApprovals(bool) TieredOption
 pkg github.com/panyam/chakra, func WithRememberKey(RememberKeyFunc) TieredOption
 pkg github.com/panyam/chakra, func WithResolver(Resolver) MultiOption
+pkg github.com/panyam/chakra, func WithResourceTools(func(string) bool) ClientSourceOption
 pkg github.com/panyam/chakra, func WithTaskCompletionHook(func(*client.BackgroundTask)) ClientSourceOption
 pkg github.com/panyam/chakra, func WithTaskDetachHook(func(*client.BackgroundTask)) ClientSourceOption
 pkg github.com/panyam/chakra, func WithTaskGrace(time.Duration) ClientSourceOption

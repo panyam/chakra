@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -299,4 +300,22 @@ func (c Cell) String() string {
 	default:
 		return fmt.Sprintf("%d/%d: %s", c.Passes, c.Runs, c.Reason)
 	}
+}
+
+var apiMessage = regexp.MustCompile(`"message"\s*:\s*"([^"]+)"`)
+
+// shortErr keeps a provider error to one readable cell. An API error whose
+// JSON body has a message, such as a 401, becomes the text before the body
+// plus that message.
+func shortErr(s string) string {
+	s = firstLine(s)
+	m := apiMessage.FindStringSubmatch(s)
+	if m == nil {
+		return s
+	}
+	head := s
+	if i := strings.IndexAny(head, "({"); i > 0 {
+		head = head[:i]
+	}
+	return strings.TrimRight(strings.TrimSpace(head), ":") + ": " + m[1]
 }
