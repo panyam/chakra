@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -95,6 +97,19 @@ func runOnce(ctx context.Context, c Case, m Model) (bool, string, error) {
 		Model:    host.ModelConfig{BaseURL: "http://unused", Model: m.Name},
 		Servers:  []host.ServerConfig{{ID: "case", URL: ts.URL + "/mcp", Required: true}},
 		Approval: &host.ApprovalConfig{Mode: "allow"},
+	}
+	if len(fx.Files) > 0 {
+		dir, err := os.MkdirTemp("", "mcp-matrix-")
+		if err != nil {
+			return false, "", err
+		}
+		defer os.RemoveAll(dir)
+		for name, body := range fx.Files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+				return false, "", err
+			}
+		}
+		cfg.Roots = []string{dir}
 	}
 	if c.Config != nil {
 		c.Config(cfg)

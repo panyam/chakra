@@ -296,6 +296,20 @@ repo tool. With no roots, the capability isn't advertised at all.
 - agentchat, agentweb and the coding harness confine `ext/files` and `ext/exec`
   to a set of roots, and they pass those same roots here.
 
+With roots, the host also declares SEP-2356 file inputs. A server tool can then
+take a file argument (`x-mcp-file`), and the model fills it with a workspace
+path, such as `badge.txt`. The host reads the file and sends its contents as
+the data URI the server expects.
+
+- A relative path starts from the first root. A path outside every root is
+  refused, after symlinks resolve.
+- The server's accepted types and size limit are checked before the call. A
+  file that fails, or a refused path, comes back to the model as an error, and
+  the server isn't called.
+- A root added with `SetRoots` counts from the next call. A host with no roots
+  declares no file inputs, so servers show their file arguments as plain
+  strings.
+
 ### Servers over stdio
 
 Some servers ship only as a stdio binary. Configure one with a `command`

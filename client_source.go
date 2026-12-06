@@ -37,6 +37,11 @@ type ClientSource struct {
 	res *resourceTools
 	mu  sync.Mutex
 	own map[string]bool
+
+	// files is set by WithFileInputs. fileDescs holds each tool's file
+	// arguments from the last Tools call, for Call to fill in.
+	files     *fileInputs
+	fileDescs map[string]map[string]core.FileInputDescriptor
 }
 
 // ClientSourceOption configures a ClientSource.
@@ -102,8 +107,18 @@ func NewClientSource(c *client.Client, opts ...ClientSourceOption) *ClientSource
 // visibility filtering applied, per ListToolsForModel).
 func (s *ClientSource) Tools(ctx context.Context) ([]core.ToolDef, error) {
 	tools, err := s.c.ListToolsForModel(ctx)
-	if err != nil || s.res == nil {
-		return tools, err
+	if err != nil {
+		return nil, err
+	}
+	if s.files != nil {
+		var descs map[string]map[string]core.FileInputDescriptor
+		tools, descs = rewriteFileArgs(tools)
+		s.mu.Lock()
+		s.fileDescs = descs
+		s.mu.Unlock()
+	}
+	if s.res == nil {
+		return tools, nil
 	}
 	own := make(map[string]bool, len(tools))
 	for _, t := range tools {
@@ -146,6 +161,18 @@ func (s *ClientSource) isResourceTool(name string) bool {
 func (s *ClientSource) Call(ctx context.Context, name string, args map[string]any) (*core.ToolResult, error) {
 	if s.isResourceTool(name) {
 		return s.callResourceTool(ctx, name, args), nil
+	}
+	if s.files != nil {
+		s.mu.Lock()
+		descs := s.fileDescs[name]
+		s.mu.Unlock()
+		if len(descs) > 0 {
+			filled, err := s.files.fileArgs(args, descs)
+			if err != nil {
+				return &core.ToolResult{Content: []core.Content{{Type: "text", Text: err.Error()}}, IsError: true}, nil
+			}
+			args = filled
+		}
 	}
 	res, err := client.CallToolWithInputs(ctx, s.c, name, args, s.handler)
 	if err != nil {

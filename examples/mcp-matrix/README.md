@@ -61,6 +61,9 @@ reaches those through the host's own tools, `read_resource` and `get_prompt`, so
 the tool the model has to call. Each case can also check what reached the model (`Delivered`),
 since the stub's script answers with the code whatever it got.
 
+A fixture can also set `Files`. The run writes them into a fresh directory and gives the host that
+directory as its one workspace root, as `file-input/path` does.
+
 A model call that errors, on a bad API key say, shows that error in the cell, not a missing tool
 call.
 

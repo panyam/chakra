@@ -163,6 +163,7 @@ pkg github.com/panyam/chakra, func WithChooser(ChooseFunc) TieredOption
 pkg github.com/panyam/chakra, func WithClassifier(ClassifyFunc) TieredOption
 pkg github.com/panyam/chakra, func WithCollisionNotify(func(string, []string)) MultiOption
 pkg github.com/panyam/chakra, func WithDefaultMode(ApprovalMode) TieredOption
+pkg github.com/panyam/chakra, func WithFileInputs(func(string) (string, error)) ClientSourceOption
 pkg github.com/panyam/chakra, func WithGrants(GrantFunc) TieredOption
 pkg github.com/panyam/chakra, func WithInputHandler(client.InputHandler) ClientSourceOption
 pkg github.com/panyam/chakra, func WithPartNotes(string, []Part, string) string
