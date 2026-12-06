@@ -5,7 +5,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #487 (`mission_mcp_matrix`) is at 6/9. Every listed feature has a row. Next ready: #2, then #3 and #505. `make mcp-matrix LIVE=gemini-flash-lite WIRE="stateless legacy"` at 29820d5 passes all twelve rows on all four columns.
+- main — mission #487 (`mission_mcp_matrix`) is at 6/9. Every listed feature has a row. Next ready: #2, then #3 and #505. `make mcp-matrix LIVE=gemini-flash-lite WIRE="stateless legacy"` at 29820d5 passes all twelve rows on all four columns. qwen3-4b (local llama.cpp, see the matrix README) passed 6/10 at e5f7cbc. Each failure has a recorded "this model can't" on #487.
 - Mission #337 is paused. #471 holds parked work, and #481 is its next ready ticket.
 - #438 (rented GPU through iplane): the live calibration still needs a RunPod key and a spending cap. Recipe: wordprob README, "Running on a rented GPU".
 - This run: PR 507 merged (#492, file inputs by workspace path, plus a handle row). PR 509 merged (#503, a `wire` setting and a column per wire). #506 filed (`/add-dir`, P3 on #471). Dropped feat/file-inputs and feat/matrix-wire.
@@ -23,5 +23,5 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - **Ticket**: mission #487. #2 is next ready, then #3 and #505.
 - **Why**: chakra becomes the harness that shows models using what mcpkit ships, one feature per row and one model per column.
 - **Where it stopped**: `examples/mcp-matrix` has twelve rows, one per feature #487 listed. Each run starts a `host.App`, and `WIRE=` gives a column per MCP wire. A fixture's `Files` become the host's one workspace root.
-- **Next action**: ask whether #2 and #3 (large and binary results) still belong on #487, since every row now exists. If not, move them and close the mission once its output looks right to the user.
+- **Next action**: ask whether #2 and #3 (large and binary results) still belong on #487, since every row now exists. If not, move them. The mission still needs a third live column. That means haiku, which waits on a new Anthropic key (#505).
 - **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off.
