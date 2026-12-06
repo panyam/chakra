@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"image/png"
 	"strings"
 	"testing"
@@ -52,6 +53,21 @@ func TestWrongCodeFails(t *testing.T) {
 	cell := only(t, c)
 	if cell.Passes != 0 || cell.Reason != "answer lacks the code" {
 		t.Errorf("cell = %+v, want a fail that says the answer lacks the code", cell)
+	}
+}
+
+// A model call that fails reads as that failure, not as a model that never
+// called the tool. A revoked API key used to show as "never called get_code".
+func TestTurnErrorComesFirst(t *testing.T) {
+	dead := Model{Name: "dead", Provider: chakratest.NewStubProvider(
+		chakratest.StubTurn{Err: errors.New("401 invalid x-api-key")},
+	)}
+	tab, err := Run(context.Background(), []Case{toolCallText()}, []Model{dead}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cell := tab.Cells[0][0]; cell.Passes != 0 || !strings.Contains(cell.Reason, "invalid x-api-key") {
+		t.Errorf("cell = %+v, want a fail that names the API error", cell)
 	}
 }
 
@@ -104,13 +120,13 @@ func only(t *testing.T, c Case) Cell {
 // stub's script answers with the code regardless. The row still fails.
 func TestImageRowFailsWhenTheHostSendsNoImage(t *testing.T) {
 	c := toolResultImage()
-	c.Server = func(code string) *server.Server {
+	c.Fixture = func(code string) Fixture {
 		srv := server.NewServer(core.ServerInfo{Name: "dropped", Version: "0.1.0"})
 		srv.RegisterTool(core.ToolDef{Name: "get_badge", Description: "d", InputSchema: map[string]any{"type": "object"}},
 			func(core.ToolContext, core.ToolRequest) (core.ToolResponse, error) {
 				return core.ToolResult{Content: []core.Content{{Type: "image", MimeType: "image/png"}}}, nil
 			})
-		return srv
+		return serve(srv)
 	}
 	if cell := only(t, c); cell.Passes != 0 || cell.Reason != "the host sent the model no image" {
 		t.Errorf("cell = %+v, want a fail that says no image reached the model", cell)

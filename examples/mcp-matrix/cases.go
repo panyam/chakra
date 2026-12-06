@@ -24,11 +24,11 @@ func toolCallText() Case {
 		Name: "tool-call/text",
 		Task: "Call the get_code tool and tell me the code it returns. Reply with the code only.",
 		Tool: "get_code",
-		Server: func(code string) *server.Server {
+		Fixture: func(code string) Fixture {
 			srv := server.NewServer(core.ServerInfo{Name: "tool-call-text", Version: "0.1.0"})
 			srv.Register(core.TextTool[noArgs]("get_code", "Return today's access code.",
 				func(core.ToolContext, noArgs) (string, error) { return "the code is " + code, nil }))
-			return srv
+			return serve(srv)
 		},
 		Script: func(code string) []chakratest.StubTurn {
 			return []chakratest.StubTurn{
@@ -48,13 +48,13 @@ func toolResultImage() Case {
 		Task: "Call the get_badge tool. It returns a picture of today's access code, eight characters of lowercase hex. " +
 			"Read the code from the picture and reply with the code only.",
 		Tool: "get_badge",
-		Server: func(code string) *server.Server {
+		Fixture: func(code string) Fixture {
 			srv := server.NewServer(core.ServerInfo{Name: "tool-result-image", Version: "0.1.0"})
 			srv.RegisterTool(core.ToolDef{Name: "get_badge", Description: "Return a picture of today's access code.", InputSchema: map[string]any{"type": "object"}},
 				func(core.ToolContext, core.ToolRequest) (core.ToolResponse, error) {
 					return core.ToolResult{Content: []core.Content{{Type: "image", MimeType: "image/png", Data: badgePNG(code)}}}, nil
 				})
-			return srv
+			return serve(srv)
 		},
 		Script: func(code string) []chakratest.StubTurn {
 			return []chakratest.StubTurn{
@@ -88,14 +88,14 @@ func toolResultLink() Case {
 		Task: "Call the get_code_link tool. It returns a link to today's access code, and the code is the last segment of the link's URI. " +
 			"Reply with the code only.",
 		Tool: "get_code_link",
-		Server: func(code string) *server.Server {
+		Fixture: func(code string) Fixture {
 			srv := server.NewServer(core.ServerInfo{Name: "tool-result-link", Version: "0.1.0"})
 			srv.RegisterTool(core.ToolDef{Name: "get_code_link", Description: "Return a link to today's access code.", InputSchema: map[string]any{"type": "object"}},
 				func(core.ToolContext, core.ToolRequest) (core.ToolResponse, error) {
 					link := core.ResourceLinkContent(core.ResourceDef{URI: "codes://today/" + code, Name: "access code", Description: "Today's access code"})
 					return core.ToolResult{Content: []core.Content{link}}, nil
 				})
-			return srv
+			return serve(srv)
 		},
 		Script: func(code string) []chakratest.StubTurn {
 			return []chakratest.StubTurn{

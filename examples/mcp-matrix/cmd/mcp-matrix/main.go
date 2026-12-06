@@ -24,6 +24,7 @@ func main() {
 	profile := flag.String("profile", os.ExpandEnv("$HOME/.agentchat/exercise-agents.json"), "an agentchat config whose connections -live names")
 	repeats := flag.Int("repeats", 1, "runs per cell")
 	flag.Parse()
+	matrix.Setup()
 
 	models := []matrix.Model{matrix.Stub}
 	if names := strings.FieldsFunc(*live, func(r rune) bool { return r == ' ' || r == ',' }); len(names) > 0 {

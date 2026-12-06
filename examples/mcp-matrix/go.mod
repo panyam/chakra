@@ -6,6 +6,7 @@ toolchain go1.27.4
 
 require (
 	github.com/panyam/chakra v0.7.0
+	github.com/panyam/chakra/host v0.7.0
 	github.com/panyam/chakra/surfaces v0.7.0
 	github.com/panyam/mcpkit v0.8.25
 )
@@ -37,7 +38,6 @@ require (
 	github.com/panyam/chakra/ext/files v0.6.0 // indirect
 	github.com/panyam/chakra/ext/git v0.6.0 // indirect
 	github.com/panyam/chakra/ext/lsp v0.6.0 // indirect
-	github.com/panyam/chakra/host v0.6.0 // indirect
 	github.com/panyam/chakra/provider/anthropic v0.6.0 // indirect
 	github.com/panyam/chakra/store/gorm v0.6.0 // indirect
 	github.com/panyam/chakra/store/redis v0.6.0 // indirect
