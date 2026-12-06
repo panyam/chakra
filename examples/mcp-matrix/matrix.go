@@ -24,6 +24,42 @@ import (
 type Model struct {
 	Name     string
 	Provider agent.Provider
+
+	// Wire is the MCP wire the host speaks to each case's server, as
+	// host.ServerConfig.Wire takes it. Empty means DefaultWire.
+	Wire string
+}
+
+// DefaultWire is the wire a column gets when it names none: the stateless
+// wire of the 2026-07-28 spec (SEP-2575).
+const DefaultWire = "stateless"
+
+func (m Model) wire() string {
+	if m.Wire == "" {
+		return DefaultWire
+	}
+	return m.Wire
+}
+
+// Columns gives each model a column per wire. With one wire, or none, the
+// columns keep the models' names. With more, each is named "model/wire",
+// such as "stub/legacy", in model order and then wire order.
+func Columns(models []Model, wires []string) []Model {
+	if len(wires) == 0 {
+		return models
+	}
+	var out []Model
+	for _, m := range models {
+		for _, w := range wires {
+			c := m
+			c.Wire = w
+			if len(wires) > 1 {
+				c.Name = m.Name + "/" + w
+			}
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // Stub is the scripted column CI runs.
@@ -93,7 +129,7 @@ func runOnce(ctx context.Context, c Case, m Model) (bool, string, error) {
 
 	cfg := &host.Config{
 		Model:    host.ModelConfig{BaseURL: "http://unused", Model: m.Name},
-		Servers:  []host.ServerConfig{{ID: "case", URL: ts.URL + "/mcp", Required: true}},
+		Servers:  []host.ServerConfig{{ID: "case", URL: ts.URL + "/mcp", Required: true, Wire: m.wire()}},
 		Approval: &host.ApprovalConfig{Mode: "allow"},
 	}
 	if c.Config != nil {
@@ -260,11 +296,12 @@ func (r *recorder) Generate(ctx context.Context, req agent.ProviderRequest) (*ag
 // ProviderCapabilities reports the wrapped provider's.
 func (r *recorder) ProviderCapabilities() agent.Capabilities { return agent.CapabilitiesOf(r.Provider) }
 
-// StubFailed reports whether any case failed on the stub column. That
-// means the harness or the host broke, so the command exits non-zero.
+// StubFailed reports whether any case failed on a stub column, on any
+// wire. That means the harness or the host broke, so the command exits
+// non-zero.
 func (t Table) StubFailed() bool {
 	for j, name := range t.Models {
-		if name != Stub.Name {
+		if name != Stub.Name && !strings.HasPrefix(name, Stub.Name+"/") {
 			continue
 		}
 		for i := range t.Cases {

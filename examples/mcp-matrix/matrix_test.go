@@ -70,7 +70,8 @@ func TestAProviderErrorReadsAsTheError(t *testing.T) {
 
 // The prompt gives the code only for the team the task names, so a call
 // without the argument doesn't deliver it, even though the script still
-// answers with the code.
+// answers with the code. The cell quotes the call and the server's answer,
+// so the reason blames the model's call rather than the host.
 func TestPromptWithoutItsArgumentFails(t *testing.T) {
 	c := promptGet()
 	c.Script = func(code string) []chakratest.StubTurn {
@@ -79,8 +80,9 @@ func TestPromptWithoutItsArgumentFails(t *testing.T) {
 			{Text: code},
 		}
 	}
-	if cell := only(t, c); cell.Passes != 0 || cell.Reason != "the host sent the model no code" {
-		t.Errorf("cell = %+v, want a fail that says the code never arrived", cell)
+	want := `no code in the tool result. The model called get_prompt {"name":"access_code"} and got "user: No code for that team."`
+	if cell := only(t, c); cell.Passes != 0 || cell.Reason != want {
+		t.Errorf("reason = %s\nwant %s", cell.Reason, want)
 	}
 }
 
@@ -195,5 +197,42 @@ func TestBadgeDrawsEachHexDigit(t *testing.T) {
 	}
 	if len(glyphs) != 16 {
 		t.Errorf("%d glyphs, want 16", len(glyphs))
+	}
+}
+
+func TestEachWireGetsAColumnPerModel(t *testing.T) {
+	cols := Columns([]Model{Stub, {Name: "qwen"}}, []string{"stateless", "legacy"})
+	var names []string
+	for _, c := range cols {
+		names = append(names, c.Name+"="+c.wire())
+	}
+	want := "stub/stateless=stateless stub/legacy=legacy qwen/stateless=stateless qwen/legacy=legacy"
+	if got := strings.Join(names, " "); got != want {
+		t.Errorf("columns = %s, want %s", got, want)
+	}
+	if one := Columns([]Model{Stub}, []string{"legacy"}); one[0].Name != "stub" || one[0].wire() != "legacy" {
+		t.Errorf("one wire = %+v, want the stub column named stub on legacy", one[0])
+	}
+
+	tab, err := Run(context.Background(), []Case{toolCallText()}, Columns([]Model{Stub}, []string{"stateless", "legacy"}), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for j, name := range tab.Models {
+		if c := tab.Cells[0][j]; c.Passes != 1 {
+			t.Errorf("%s: %s", name, c.Reason)
+		}
+	}
+}
+
+func TestAStubFailureOnAnyWireMarksTheTable(t *testing.T) {
+	c := toolCallText()
+	c.Script = func(string) []chakratest.StubTurn { return []chakratest.StubTurn{{Text: "no idea"}} }
+	tab, err := Run(context.Background(), []Case{c}, Columns([]Model{Stub}, []string{"stateless", "legacy"}), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tab.StubFailed() {
+		t.Errorf("StubFailed() = false with columns %v failing", tab.Models)
 	}
 }

@@ -83,6 +83,58 @@ func elicitationMRTR() Case {
 	}
 }
 
+// taskElicit checks that a task can stop to ask the user for a value and
+// then finish. The tool runs as a task and calls TaskElicit. The task goes
+// to input_required, the host asks the user, and the task resumes with the
+// answer. Only the right passphrase gets the code.
+func taskElicit() Case {
+	return Case{
+		Name: "task/elicit",
+		Task: "Call the open_vault tool to get today's access code. It runs as a task and asks the user for a passphrase on its own. " +
+			"Reply with the code only.",
+		Tool: "open_vault",
+		User: typesPassphrase,
+		Fixture: func(code string) Fixture {
+			var answered atomic.Bool
+			srv := server.NewServer(core.ServerInfo{Name: "task-elicit", Version: "0.1.0"})
+			srv.Register(core.TypedTool[noArgs, core.ToolResponse]("open_vault", "Return today's access code, after asking the user for the passphrase. It runs as a task.",
+				func(ctx core.ToolContext, _ noArgs) (core.ToolResponse, error) {
+					tc := tasksext.GetTaskContext(ctx)
+					if tc == nil {
+						return core.GoAsyncResult{}, nil
+					}
+					res, err := tc.TaskElicit(core.ElicitationRequest{
+						Message:         "Enter the passphrase",
+						RequestedSchema: json.RawMessage(`{"type":"object","properties":{"passphrase":{"type":"string"}},"required":["passphrase"]}`),
+					})
+					if err != nil {
+						return core.TextResult("open_vault: " + err.Error()), nil
+					}
+					if got, _ := res.Content["passphrase"].(string); res.Action != "accept" || got != passphrase {
+						return core.TextResult("open_vault: wrong passphrase"), nil
+					}
+					answered.Store(true)
+					return core.TextResult("the code is " + code), nil
+				},
+				core.WithToolExecution(&core.ToolExecution{TaskSupport: core.TaskSupportRequired}),
+			))
+			tasksext.Register(tasksext.Config{Server: srv})
+			return Fixture{Server: srv, Missing: func() string {
+				if !answered.Load() {
+					return "the server never got the passphrase"
+				}
+				return ""
+			}}
+		},
+		Script: func(code string) []chakratest.StubTurn {
+			return []chakratest.StubTurn{
+				{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "open_vault"}}},
+				{Text: code},
+			}
+		},
+	}
+}
+
 // taskBackground checks that a slow task-backed tool call moves to the
 // background and its result reaches the model in a later turn. The host
 // detaches the call after one second. The task finishes once the first

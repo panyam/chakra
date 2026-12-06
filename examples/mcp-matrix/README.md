@@ -7,6 +7,7 @@ and this shows models using it. It is mission #487's exercise.
 make mcp-matrix                                    # the stub column, as CI runs it
 make mcp-matrix LIVE="gemini-flash qwen-local"     # a column per connection
 make mcp-matrix LIVE=gemini-flash REPEATS=3        # three runs per cell
+make mcp-matrix WIRE="stateless legacy"            # a column per model on each MCP wire
 ```
 
 Run these from the repo root. `LIVE` names connections in an agentchat config,
@@ -14,14 +15,17 @@ Run these from the repo root. `LIVE` names connections in an agentchat config,
 `MATRIX_PROFILE` to use another.
 
 ```
-case                        stub   gemini-flash-lite
-tool-call/text              pass   pass
-tool-result/image           pass   pass
-tool-result/resource-link   pass   pass
-elicitation/mrtr            pass   pass
-task/background             pass   pass
-skills/load                 pass   pass
-skills/list-changed         pass   pass
+case                        stub   gemini-flash-lite   qwen3-4b
+tool-call/text              pass   pass                pass
+tool-result/image           pass   pass                FAIL: the connection takes no images
+tool-result/resource-link   pass   pass                pass
+resource/read               pass   pass                FAIL: never called read_resource
+prompt/get                  pass   pass                FAIL: no code in the tool result. The model called get_prompt {"name": "team_access_code", ...
+elicitation/mrtr            pass   pass                pass
+task/elicit                 pass   pass                pass
+task/background             pass   pass                pass
+skills/load                 pass   pass                pass
+skills/list-changed         pass   pass                pass
 ```
 
 | Row | What reaches the model |
@@ -29,12 +33,38 @@ skills/list-changed         pass   pass
 | `tool-call/text` | a tool's text result |
 | `tool-result/image` | an image a tool returns |
 | `tool-result/resource-link` | a resource link's URI |
+| `resource/read` | a resource's text, read through the host's `read_resource` tool |
+| `prompt/get` | a prompt's text, fetched through `get_prompt` with the argument the task names |
 | `elicitation/mrtr` | a value the user types when the tool asks for it mid-call (SEP-2322) |
+| `task/elicit` | a value the user types when a task stops in `input_required` to ask for it |
 | `task/background` | a task-backed call's result, after the call moved to the background |
 | `skills/load` | a server skill's body, read through `load_skill` |
 | `skills/list-changed` | a skill's new body, after the server sent `resources/list_changed` |
 
 Sampling has no row. SEP-2577 deprecates it in the 2026-07-28 spec.
+
+## The live columns
+
+The mission tracks three real connections: `gemini-flash-lite`, `haiku` and `qwen3-4b`. The first
+two need `GEMINI_API_KEY` and `ANTHROPIC_API_KEY`. `qwen3-4b` runs on this machine through
+llama.cpp, on the port its connection names:
+
+```
+llama-server -m ~/models/qwen3/Qwen3-4B-Q4_K_M.gguf --port 8092 --jinja -c 16384
+make mcp-matrix LIVE="gemini-flash-lite haiku qwen3-4b"
+```
+
+Qwen3-4B reads no images, so its connection sets `"images": false`. Without it llama-server
+answers an image with an HTTP 500, and the cell shows that error instead of saying the model
+can't read images.
+
+## Wires
+
+mcpkit's client speaks two MCP wires. The legacy wire runs `initialize` and keeps a session. The
+stateless wire of the 2026-07-28 spec (SEP-2575) skips it. A column runs on the stateless wire
+unless `WIRE` names others. With two wires each model gets two columns, such as `stub/stateless`
+and `stub/legacy`. The stub fails the command on any wire. The host takes the wire from
+`ServerConfig.Wire`, the same setting an agentchat config can carry.
 
 ## How a case works
 
@@ -44,8 +74,7 @@ under test. A case passes when the model called the case's tool and its answer h
 the host drops what the server sent, the code can't reach the answer, so the row fails.
 
 Each run serves the case on a local HTTP port and starts a `host.App` against it, as agentchat
-does. So a row tests what agentchat wires for that feature. Runs use the stateless wire of the
-2026-07-28 spec. `MCPKIT_CLIENT_MODE=legacy make mcp-matrix` runs them on the old wire.
+does. So a row tests what agentchat wires for that feature.
 
 A script can say the code whether or not the feature ran. So a row can also check what happened
 on the way. `Fixture.Missing` asks the server, for example whether it got the passphrase.

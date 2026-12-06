@@ -24,6 +24,7 @@ func TestEachHostRowFailsWithoutItsFeature(t *testing.T) {
 		want string
 	}{
 		{"the user declines", elicitationMRTR(), func(c *Case) { c.User = declines }, "the server never got the passphrase"},
+		{"the user declines inside a task", taskElicit(), func(c *Case) { c.User = declines }, "the server never got the passphrase"},
 		{"the host never detaches", taskBackground(), func(c *Case) {
 			c.Config = func(cfg *host.Config) { cfg.TaskGraceSec = -1 }
 		}, "the call never moved to the background"},

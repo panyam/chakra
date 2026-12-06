@@ -1,7 +1,7 @@
 // Command mcp-matrix prints which MCP features each model can use. With no
 // -live it runs the stub column only, as CI does.
 //
-//	go run ./cmd/mcp-matrix -live "gemini qwen-local" -repeats 3
+//	go run ./cmd/mcp-matrix -live "gemini qwen-local" -repeats 3 -wire "stateless legacy"
 package main
 
 import (
@@ -23,11 +23,12 @@ func main() {
 	live := flag.String("live", "", "space- or comma-separated connection names from -profile, one column each")
 	profile := flag.String("profile", os.ExpandEnv("$HOME/.agentchat/exercise-agents.json"), "an agentchat config whose connections -live names")
 	repeats := flag.Int("repeats", 1, "runs per cell")
+	wires := flag.String("wire", matrix.DefaultWire, "space- or comma-separated MCP wires (stateless, legacy, adaptive), a column each per model")
 	flag.Parse()
 	matrix.Setup()
 
 	models := []matrix.Model{matrix.Stub}
-	if names := strings.FieldsFunc(*live, func(r rune) bool { return r == ' ' || r == ',' }); len(names) > 0 {
+	if names := split(*live); len(names) > 0 {
 		ms, err := liveModels(*profile, names)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -36,7 +37,7 @@ func main() {
 		models = append(models, ms...)
 	}
 
-	t, err := matrix.Run(context.Background(), matrix.Cases(), models, *repeats)
+	t, err := matrix.Run(context.Background(), matrix.Cases(), matrix.Columns(models, split(*wires)), *repeats)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
@@ -46,6 +47,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "mcp-matrix: a case failed on the stub column, so the harness or the host is broken")
 		os.Exit(1)
 	}
+}
+
+// split reads a space- or comma-separated flag.
+func split(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == ',' })
 }
 
 // liveModels builds a column for each named connection in the agentchat

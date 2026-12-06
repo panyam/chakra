@@ -668,6 +668,14 @@ type ServerConfig struct {
 	// after that many seconds with an error. It applies to URL servers too.
 	CallTimeoutSec int `json:"callTimeoutSec,omitempty"`
 
+	// Wire picks the MCP wire the host speaks to this server. "legacy" runs
+	// the initialize handshake and a session. "stateless" skips initialize
+	// and sends SEP-2575's _meta envelope on every call. "adaptive" probes
+	// server/discover and falls back to legacy when the server lacks it.
+	// Empty leaves the choice to mcpkit, which reads MCPKIT_CLIENT_MODE and
+	// then client.DefaultClientMode (legacy). A value set here beats both.
+	Wire string `json:"wire,omitempty"`
+
 	// Auth configures how to authenticate to this server. Nil means
 	// unauthenticated.
 	Auth *AuthConfig `json:"auth,omitempty"`
@@ -938,6 +946,9 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("servers[%d] (%s): auth applies to a url server, not a command", i, s.ID)
 		case s.URL != "" && (len(s.Args) > 0 || s.Dir != "" || len(s.Env) > 0 || len(s.EnvPass) > 0 || s.StartupTimeoutSec > 0):
 			return fmt.Errorf("servers[%d] (%s): args, dir, env, envPass and startupTimeoutSec apply to a command server", i, s.ID)
+		}
+		if _, ok := client.ParseClientMode(s.Wire); s.Wire != "" && !ok {
+			return fmt.Errorf("servers[%d] (%s): wire %q: want legacy, adaptive or stateless", i, s.ID, s.Wire)
 		}
 		if seen[s.ID] {
 			return fmt.Errorf("servers[%d]: duplicate id %q", i, s.ID)

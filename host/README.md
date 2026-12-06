@@ -296,6 +296,22 @@ repo tool. With no roots, the capability isn't advertised at all.
 - agentchat, agentweb and the coding harness confine `ext/files` and `ext/exec`
   to a set of roots, and they pass those same roots here.
 
+### Which wire a server gets
+
+mcpkit's client speaks two MCP wires. The legacy wire runs `initialize` and
+keeps a session. The stateless wire (SEP-2575) skips `initialize` and sends a
+`_meta` envelope on every call. A server's `wire` setting picks one:
+
+```json
+{"id": "notes", "url": "http://localhost:8080/mcp", "wire": "stateless"}
+```
+
+- `legacy` and `stateless` speak that wire only.
+- `adaptive` sends `server/discover` first, and falls back to legacy when the
+  server doesn't answer it.
+- With no `wire`, mcpkit decides. It reads `MCPKIT_CLIENT_MODE` first, then
+  `client.DefaultClientMode`, which is legacy. A `wire` setting beats both.
+
 ### Servers over stdio
 
 Some servers ship only as a stdio binary. Configure one with a `command`
