@@ -40,13 +40,13 @@ type Case struct {
 	// column, a case that fails means the harness or the host broke.
 	Script func(code string) []chakratest.StubTurn
 
-	// Delivered, when set, reads the requests the model got and what its
-	// provider says it sends, and says what didn't reach the model, or ""
-	// when everything did. The answer alone can't show it, since the stub
+	// Delivered, when set, reads the run's code, the requests the model got
+	// and what its provider says it sends. It says what didn't reach the
+	// model, or "" when everything did. The answer alone can't show it, since the stub
 	// column's script answers with the code whatever it got. So the row
 	// fails with this reason on every column, even when the answer holds
 	// the code.
-	Delivered func(reqs []agent.ProviderRequest, caps agent.Capabilities) string
+	Delivered func(code string, reqs []agent.ProviderRequest, caps agent.Capabilities) string
 }
 
 // newCode returns a short random hex code.

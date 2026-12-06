@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"image/png"
 	"strings"
 	"testing"
@@ -38,6 +39,48 @@ func TestAnswerWithoutTheToolFails(t *testing.T) {
 	cell := only(t, c)
 	if cell.Passes != 0 || cell.Reason != "never called get_code" {
 		t.Errorf("cell = %+v, want a fail that says get_code was never called", cell)
+	}
+}
+
+// failingProvider fails every call the way the Anthropic SDK reports a bad key.
+type failingProvider struct{}
+
+const badKey = `POST "https://api.anthropic.com/v1/messages": 401 Unauthorized (Request-ID: req_1) {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_1"}`
+
+func (failingProvider) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error) {
+	return nil, errors.New(badKey)
+}
+
+func (failingProvider) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error) {
+	return nil, errors.New(badKey)
+}
+
+// A model call that fails says so, rather than blaming the model for never
+// calling the tool.
+func TestAProviderErrorReadsAsTheError(t *testing.T) {
+	tab, err := Run(context.Background(), []Case{toolCallText()}, []Model{{Name: "broken", Provider: failingProvider{}}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `POST "https://api.anthropic.com/v1/messages": 401 Unauthorized: invalid x-api-key`
+	if cell := tab.Cells[0][0]; cell.Passes != 0 || cell.Reason != want {
+		t.Errorf("reason = %q, want %q", cell.Reason, want)
+	}
+}
+
+// The prompt gives the code only for the team the task names, so a call
+// without the argument doesn't deliver it, even though the script still
+// answers with the code.
+func TestPromptWithoutItsArgumentFails(t *testing.T) {
+	c := promptGet()
+	c.Script = func(code string) []chakratest.StubTurn {
+		return []chakratest.StubTurn{
+			{ToolCalls: []agent.ToolCall{{ID: "c1", Name: agent.ToolGetPrompt, Args: core.NewRawJSON([]byte(`{"name":"access_code"}`))}}},
+			{Text: code},
+		}
+	}
+	if cell := only(t, c); cell.Passes != 0 || cell.Reason != "the host sent the model no code" {
+		t.Errorf("cell = %+v, want a fail that says the code never arrived", cell)
 	}
 }
 

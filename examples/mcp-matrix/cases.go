@@ -12,7 +12,7 @@ import (
 
 // Cases is every case the matrix runs, in table order.
 func Cases() []Case {
-	return []Case{toolCallText(), toolResultImage(), toolResultLink()}
+	return []Case{toolCallText(), toolResultImage(), toolResultLink(), resourceRead(), promptGet()}
 }
 
 type noArgs struct{}
@@ -62,7 +62,7 @@ func toolResultImage() Case {
 				{Text: code},
 			}
 		},
-		Delivered: func(reqs []agent.ProviderRequest, caps agent.Capabilities) string {
+		Delivered: func(_ string, reqs []agent.ProviderRequest, caps agent.Capabilities) string {
 			if !slices.Contains(caps.Media, agent.PartImage) {
 				return "the connection takes no images"
 			}
@@ -103,7 +103,7 @@ func toolResultLink() Case {
 				{Text: code},
 			}
 		},
-		Delivered: func(reqs []agent.ProviderRequest, _ agent.Capabilities) string {
+		Delivered: func(_ string, reqs []agent.ProviderRequest, _ agent.Capabilities) string {
 			for _, req := range reqs {
 				for _, m := range req.Messages {
 					if m.Role == agent.RoleTool && strings.Contains(m.Text, "codes://today/") {
@@ -114,4 +114,70 @@ func toolResultLink() Case {
 			return "the host sent the model no link"
 		},
 	}
+}
+
+// resourceRead serves the code as a resource and offers no tools. The model
+// has to find the resource with list_resources, or guess its URI, and read it.
+func resourceRead() Case {
+	return Case{
+		Name: "resource/read",
+		Task: "Today's access code is in one of the MCP server's resources. Find it and read it. Reply with the code only.",
+		Tool: agent.ToolReadResource,
+		Server: func(code string) *server.Server {
+			srv := server.NewServer(core.ServerInfo{Name: "resource-read", Version: "0.1.0"})
+			srv.RegisterResource(core.ResourceDef{URI: "codes://today", Name: "access code", MimeType: "text/plain", Description: "Today's access code"},
+				func(core.ResourceContext, core.ResourceRequest) (core.ResourceResult, error) {
+					return core.ResourceResult{Contents: []core.ResourceReadContent{{URI: "codes://today", MimeType: "text/plain", Text: code}}}, nil
+				})
+			return srv
+		},
+		Script: func(code string) []chakratest.StubTurn {
+			return []chakratest.StubTurn{
+				{ToolCalls: []agent.ToolCall{{ID: "c1", Name: agent.ToolReadResource, Args: core.NewRawJSON([]byte(`{"uri":"codes://today"}`))}}},
+				{Text: code},
+			}
+		},
+		Delivered: toolMessageHas,
+	}
+}
+
+// promptGet serves the code inside a prompt's message. The model has to get
+// the prompt, and the prompt takes an argument, so the call has to carry it.
+func promptGet() Case {
+	return Case{
+		Name: "prompt/get",
+		Task: "The MCP server has a prompt that gives today's access code for a team. Get it for the team \"ops\". Reply with the code only.",
+		Tool: agent.ToolGetPrompt,
+		Server: func(code string) *server.Server {
+			srv := server.NewServer(core.ServerInfo{Name: "prompt-get", Version: "0.1.0"})
+			srv.RegisterPrompt(core.PromptDef{Name: "access_code", Description: "Today's access code for a team", Arguments: []core.PromptArgument{{Name: "team", Required: true}}},
+				func(_ core.PromptContext, req core.PromptRequest) (core.PromptResponse, error) {
+					text := "No code for that team."
+					if team, _ := req.Arguments["team"].(string); team == "ops" {
+						text = "Today's access code for ops is " + code + "."
+					}
+					return core.PromptResult{Messages: []core.PromptMessage{{Role: "user", Content: core.Content{Type: "text", Text: text}}}}, nil
+				})
+			return srv
+		},
+		Script: func(code string) []chakratest.StubTurn {
+			return []chakratest.StubTurn{
+				{ToolCalls: []agent.ToolCall{{ID: "c1", Name: agent.ToolGetPrompt, Args: core.NewRawJSON([]byte(`{"name":"access_code","arguments":{"team":"ops"}}`))}}},
+				{Text: code},
+			}
+		},
+		Delivered: toolMessageHas,
+	}
+}
+
+// toolMessageHas checks that a tool message carried the code to the model.
+func toolMessageHas(code string, reqs []agent.ProviderRequest, _ agent.Capabilities) string {
+	for _, req := range reqs {
+		for _, m := range req.Messages {
+			if m.Role == agent.RoleTool && strings.Contains(m.Text, code) {
+				return ""
+			}
+		}
+	}
+	return "the host sent the model no code"
 }

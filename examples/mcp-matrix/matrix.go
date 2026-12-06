@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -88,14 +89,14 @@ func runOnce(ctx context.Context, c Case, m Model) (bool, string, error) {
 	rec := &recorder{Provider: p}
 	suite := eval.Suite{
 		Config:    agent.RunnerConfig{Provider: rec},
-		Cases:     []eval.SuiteCase{c.suiteCase(agent.NewClientSource(cl), code)},
+		Cases:     []eval.SuiteCase{c.suiteCase(agent.NewClientSource(cl, agent.WithResourceTools(nil)), code)},
 		ModelName: m.Name,
 		Live:      m.Provider != nil,
 	}
 	r := suite.Run(ctx).Cases[0]
 	why := reason(r)
 	if c.Delivered != nil && calledOK(r) {
-		if missing := c.Delivered(rec.requests(), agent.CapabilitiesOf(p)); missing != "" {
+		if missing := c.Delivered(code, rec.requests(), agent.CapabilitiesOf(p)); missing != "" {
 			return false, missing, nil
 		}
 	}
@@ -154,18 +155,20 @@ func (r *recorder) Generate(ctx context.Context, req agent.ProviderRequest) (*ag
 // ProviderCapabilities reports the wrapped provider's.
 func (r *recorder) ProviderCapabilities() agent.Capabilities { return agent.CapabilitiesOf(r.Provider) }
 
-// reason is the first thing that went wrong in r.
+// reason is the first thing that went wrong in r. A turn error comes
+// before the scores: a model call that failed, on a bad API key say, would
+// otherwise read as a model that never called the tool.
 func reason(r eval.CaseReport) string {
 	if r.RunErr != "" {
 		return firstLine(r.RunErr)
+	}
+	if r.TurnErr != "" {
+		return shortErr(r.TurnErr)
 	}
 	for _, s := range r.Scores {
 		if !s.Pass {
 			return s.Detail
 		}
-	}
-	if r.TurnErr != "" {
-		return firstLine(r.TurnErr)
 	}
 	return ""
 }
@@ -210,4 +213,22 @@ func (c Cell) String() string {
 	default:
 		return fmt.Sprintf("%d/%d: %s", c.Passes, c.Runs, c.Reason)
 	}
+}
+
+var apiMessage = regexp.MustCompile(`"message"\s*:\s*"([^"]+)"`)
+
+// shortErr keeps a provider error to one readable cell. An API error whose
+// JSON body has a message, such as a 401, becomes the text before the body
+// plus that message.
+func shortErr(s string) string {
+	s = firstLine(s)
+	m := apiMessage.FindStringSubmatch(s)
+	if m == nil {
+		return s
+	}
+	head := s
+	if i := strings.IndexAny(head, "({"); i > 0 {
+		head = head[:i]
+	}
+	return strings.TrimRight(strings.TrimSpace(head), ":") + ": " + m[1]
 }
