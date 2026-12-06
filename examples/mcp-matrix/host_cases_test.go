@@ -6,11 +6,13 @@ import (
 	"testing/fstest"
 	"time"
 
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/mcpkit/core"
 )
 
-// Each row in host_cases.go must fail on its own script when the host
+// Each row in host_cases.go and state_cases.go must fail on its own script when the host
 // side of its feature is switched off, so a row can't pass for a reason
 // other than the feature. Each case here breaks one feature.
 func TestEachHostRowFailsWithoutItsFeature(t *testing.T) {
@@ -53,6 +55,19 @@ func TestEachHostRowFailsWithoutItsFeature(t *testing.T) {
 				}}
 			}
 		}, "the code never reached the model"},
+		{"the host has no workspace roots", fileInput(), func(c *Case) {
+			c.Config = func(cfg *host.Config) { cfg.Roots = nil }
+		}, "the server never got the file"},
+		{"the model loses the handle", handleRoundTrip(), func(c *Case) {
+			c.Script = func(code string) []chakratest.StubTurn {
+				return []chakratest.StubTurn{
+					{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "open_cart"}}},
+					{ToolCalls: []agent.ToolCall{{ID: "c2", Name: "add_item", Args: core.NewRawJSON([]byte(`{"cart":"cart_00000000","item":"widget"}`))}}},
+					{ToolCalls: []agent.ToolCall{{ID: "c3", Name: "checkout", Args: core.NewRawJSON([]byte(`{"cart":"` + cartID(code) + `"}`))}}},
+					{Text: code},
+				}
+			}
+		}, "checkout never got a cart with an item"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

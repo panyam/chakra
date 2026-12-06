@@ -74,6 +74,10 @@ type Fixture struct {
 	// row on every column, since a script can say the code without the
 	// feature running.
 	Missing func() string
+
+	// Files, when set, are written into a fresh directory that the host
+	// gets as its one workspace root, by name and contents.
+	Files map[string]string
 }
 
 // serve is the Fixture for a case whose server is all it needs.

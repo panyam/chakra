@@ -299,13 +299,18 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
 	if c == nil {
 		return
 	}
-	var src agent.ToolSource = agent.NewClientSource(c,
+	opts := []agent.ClientSourceOption{
 		agent.WithInputHandler(client.DefaultInputHandler(c)),
 		agent.WithTaskStatusHook(func(dt *core.DetailedTask) { a.emit(HostEvent{Kind: HostTaskStatus, TaskStatus: dt}) }),
 		agent.WithTaskGrace(a.cfg.taskGrace()),
 		agent.WithTaskDetachHook(a.onTaskDetach),
 		agent.WithTaskCompletionHook(func(bt *client.BackgroundTask) { a.onTaskComplete(sc.ID, bt) }),
-		agent.WithResourceTools(notSkillFile))
+		agent.WithResourceTools(notSkillFile),
+	}
+	if a.roots != nil {
+		opts = append(opts, agent.WithFileInputs(a.roots.resolve))
+	}
+	var src agent.ToolSource = agent.NewClientSource(c, opts...)
 	if sc.CallTimeoutSec > 0 {
 		src = &timeoutSource{inner: src, d: callTimeout(sc), serverID: sc.ID}
 	}
@@ -479,7 +484,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 			client.WithTracerProvider(o.tp),
 		}
 		if app.roots != nil {
-			copts = append(copts, client.WithRootsHandler(app.roots.list))
+			copts = append(copts, client.WithRootsHandler(app.roots.list), client.WithFileInputs())
 		}
 		if cfg.Sampling != nil && cfg.Sampling.Enabled {
 			copts = append(copts, client.WithSamplingHandler(app.samplingHandler(sc.ID)))

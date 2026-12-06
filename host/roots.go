@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/panyam/mcpkit/client"
@@ -38,6 +39,43 @@ func (r *rootSet) set(roots []core.Root) {
 	r.mu.Lock()
 	r.roots = roots
 	r.mu.Unlock()
+}
+
+// resolve turns a path the model wrote into a file under one of the roots,
+// for a server's file argument (SEP-2356). A relative path is taken from
+// the first root. The path is checked after symlinks resolve, so a link
+// inside a root can't reach a file outside it. Reading the roots on each
+// call means a root added by SetRoots counts from the next call.
+func (r *rootSet) resolve(p string) (string, error) {
+	r.mu.RLock()
+	roots := append([]core.Root(nil), r.roots...)
+	r.mu.RUnlock()
+	var dirs []string
+	for _, root := range roots {
+		if u, err := url.Parse(root.URI); err == nil && u.Scheme == "file" {
+			dirs = append(dirs, filepath.FromSlash(u.Path))
+		}
+	}
+	if len(dirs) == 0 {
+		return "", errors.New("the host has no workspace roots")
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(dirs[0], p)
+	}
+	real, err := filepath.EvalSymlinks(filepath.Clean(p))
+	if err != nil {
+		return "", fmt.Errorf("no file %s", p)
+	}
+	for _, d := range dirs {
+		rd, err := filepath.EvalSymlinks(d)
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(rd, real); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return real, nil
+		}
+	}
+	return "", fmt.Errorf("%s is outside the workspace roots (%s)", p, strings.Join(dirs, ", "))
 }
 
 // resolveRoots turns directories into file:// roots: absolute, cleaned and

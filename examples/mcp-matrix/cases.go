@@ -16,6 +16,7 @@ func Cases() []Case {
 	return []Case{
 		toolCallText(), toolResultImage(), toolResultLink(), resourceRead(), promptGet(),
 		elicitationMRTR(), taskElicit(), taskBackground(), skillsLoad(), skillsListChanged(),
+		fileInput(), handleRoundTrip(),
 	}
 }
 
