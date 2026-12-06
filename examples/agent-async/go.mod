@@ -5,8 +5,8 @@ go 1.26.11
 toolchain go1.27.4
 
 require (
-	github.com/panyam/chakra v0.6.0
-	github.com/panyam/chakra/host v0.6.0
+	github.com/panyam/chakra v0.8.0
+	github.com/panyam/chakra/host v0.8.0
 	github.com/panyam/mcpkit v0.8.26
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.26
 	github.com/panyam/mcpkit/ext/tasks v0.8.26
