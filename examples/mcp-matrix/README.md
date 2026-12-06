@@ -29,6 +29,14 @@ The stub column runs each case on its own script. A stub failure means the harne
 broke, and the command exits 1. A live failure is a finding about that model. The cell says why it
 failed, and the command still exits 0.
 
+Some rows test a feature that isn't a tool call, such as `resource/read` and `prompt/get`. The model
+reaches those through the host's own tools, `read_resource` and `get_prompt`, so a row still names
+the tool the model has to call. Each case can also check what reached the model (`Delivered`),
+since the stub's script answers with the code whatever it got.
+
+A model call that errors, on a bad API key say, shows that error in the cell, not a missing tool
+call.
+
 A cell reads `pass`, `FAIL: <reason>`, or `2/3: <reason>` when only some runs passed. The reason
 comes from the most recent failed run.
 

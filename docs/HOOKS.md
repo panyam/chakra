@@ -22,7 +22,8 @@ as its main decision, and updates this page in the same PR.
 
 Two things are deliberately not hooks. Forking and delegation are tools (a
 sub-agent is a `ToolSource`), so the model decides when they happen, as A8
-asks. Elicitation is a request/response seam (`ElicitationUI`), not
+asks. A server's resources and prompts reach the model the same way, as
+tools its `ClientSource` adds with `WithResourceTools` (#490). Elicitation is a request/response seam (`ElicitationUI`), not
 an event, so it has its own path to the surfaces. A server's sampling request
 (`sampling/createMessage`) uses that path too. The host asks the user through
 it, then the session's provider answers (`host/sampling.go`).

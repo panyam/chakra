@@ -304,7 +304,8 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
 		agent.WithTaskStatusHook(func(dt *core.DetailedTask) { a.emit(HostEvent{Kind: HostTaskStatus, TaskStatus: dt}) }),
 		agent.WithTaskGrace(a.cfg.taskGrace()),
 		agent.WithTaskDetachHook(a.onTaskDetach),
-		agent.WithTaskCompletionHook(func(bt *client.BackgroundTask) { a.onTaskComplete(sc.ID, bt) }))
+		agent.WithTaskCompletionHook(func(bt *client.BackgroundTask) { a.onTaskComplete(sc.ID, bt) }),
+		agent.WithResourceTools(notSkillFile))
 	if sc.CallTimeoutSec > 0 {
 		src = &timeoutSource{inner: src, d: callTimeout(sc), serverID: sc.ID}
 	}
@@ -330,6 +331,11 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
 	// the next turn sees the new tools.
 	a.sources.Invalidate()
 }
+
+// notSkillFile keeps skill:// files out of read_resource and list_resources.
+// A model reaches a skill through load_skill, which asks for approval first
+// (SEP-2640), so read_resource must not offer a way around it.
+func notSkillFile(uri string) bool { return !strings.HasPrefix(uri, "skill://") }
 
 // errString renders an error for a HostEvent's Err field, empty for nil.
 func errString(err error) string {

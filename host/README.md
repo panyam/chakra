@@ -204,6 +204,22 @@ asked for that reference and didn't get it, so the turn stops.
 
 Surfaces still show what the user typed rather than the expansion (#106).
 
+## Resources and prompts
+
+The model can read a server's resources and use its prompts through four read-only tools:
+`list_resources`, `read_resource`, `list_prompts` and `get_prompt`. The host asks each server on
+every step whether it has resources or prompts, and offers a pair only when it does. A server's
+own tool with one of these names wins.
+
+- With one such server, the model sees the bare names. With two, it sees `docs/read_resource` and
+  `wiki/read_resource`, as for any tool two servers share.
+- A server's `allow` list covers these tools too, so a server with `allow` set offers them only if
+  the list names them.
+- `read_resource` returns contents the way a tool result returns an embedded resource: text as
+  text, an image as an image the model sees, other binary data as a note.
+- `skill://` files are hidden and can't be read. A model reaches a skill through `load_skill`,
+  which asks for approval first (see "Skills trust model").
+
 ## Skills trust model
 
 Skills are data, not code (`ext/skills` is enforced no-exec). So a skills
