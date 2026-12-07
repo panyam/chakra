@@ -384,6 +384,11 @@ pnpm run e2e     # Playwright: drives the served page (needs Go; make test-web-e
 
 The Playwright checks in `web/e2e` run against the committed bundle in
 `static/`, so rebuild it before running them after a frontend change.
+A rebuild names its chunks by content hash, so it deletes old chunks and
+writes new ones. Commit every file it writes with `git add static`, not
+`git add -u`, which leaves the new chunks out and breaks the page in the
+browser (#511). `TestEveryBundleChunkImportIsEmbedded` fails when one is
+missing.
 `internal/e2eserver` serves the page over two stub connections, and
 Playwright starts it with `go run`.
 Outside CI, Playwright reuses any server already on its ports (8099 and up,
