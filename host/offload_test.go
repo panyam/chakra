@@ -106,3 +106,13 @@ func TestAppNoOffloadWhenDisabled(t *testing.T) {
 		t.Fatal("result was altered though offloading is off")
 	}
 }
+
+func TestOffloadConfigCarriesMediaThreshold(t *testing.T) {
+	var c OffloadConfig
+	if err := json.Unmarshal([]byte(`{"mediaThresholdBytes": 262144}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.toAgent().MediaThreshold; got != 262144 {
+		t.Fatalf("mediaThresholdBytes should reach agent.OffloadConfig.MediaThreshold, got %d", got)
+	}
+}

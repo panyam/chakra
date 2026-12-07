@@ -401,6 +401,11 @@ type OffloadConfig struct {
 	// PerTool overrides ThresholdBytes for named tools; a value <= 0
 	// pins that tool to never offload (always inline).
 	PerTool map[string]int `json:"perTool,omitempty"`
+
+	// MediaThresholdBytes is the cutoff for one image, audio clip or
+	// embedded blob, in decoded bytes. Zero uses the agent default (1 MB),
+	// and a negative value keeps media inline.
+	MediaThresholdBytes int `json:"mediaThresholdBytes,omitempty"`
 }
 
 // toAgent maps the host config onto the agent-layer OffloadConfig.
@@ -409,6 +414,7 @@ func (c *OffloadConfig) toAgent() agent.OffloadConfig {
 		Threshold:        c.ThresholdBytes,
 		PreviewLen:       c.PreviewLen,
 		PerToolThreshold: c.PerTool,
+		MediaThreshold:   c.MediaThresholdBytes,
 	}
 }
 
