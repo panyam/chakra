@@ -9,7 +9,7 @@ replace github.com/panyam/chakra => ../..
 require (
 	github.com/alicebob/miniredis/v2 v2.38.0
 	github.com/panyam/chakra v0.8.0
-	github.com/panyam/mcpkit v0.8.26
+	github.com/panyam/mcpkit v0.8.27
 	github.com/redis/go-redis/v9 v9.21.0
 )
 

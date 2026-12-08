@@ -11,7 +11,7 @@ require (
 	github.com/panyam/chakra/provider/anthropic v0.8.0
 	github.com/panyam/chakra/surfaces v0.8.0
 	github.com/panyam/demokit v0.0.35
-	github.com/panyam/mcpkit v0.8.26
+	github.com/panyam/mcpkit v0.8.27
 )
 
 require (
@@ -36,13 +36,13 @@ require (
 	github.com/panyam/chakra/ext/lsp v0.8.0 // indirect
 	github.com/panyam/chakra/store/gorm v0.8.0 // indirect
 	github.com/panyam/chakra/store/redis v0.8.0 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.26 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.26 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.26 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.26 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.26 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.26 // indirect
-	github.com/panyam/oneauth v0.3.29 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.27 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.27 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.27 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.27 // indirect
+	github.com/panyam/mcpkit/ext/auth v0.8.27 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.27 // indirect
+	github.com/panyam/oneauth v0.3.30 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/redis/go-redis/v9 v9.21.0 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
