@@ -1,0 +1,23 @@
+# dagbump release config: `dagbump release` reads this instead of Make targets.
+# Fields: https://github.com/panyam/devloop/tree/main/cmd/dagbump#per-repo-config
+versioning: lockstep
+modules:
+    - .
+    - ext/agentsmd
+    - ext/checkpoint
+    - ext/exec
+    - ext/files
+    - ext/git
+    - ext/lsp
+    - host
+    - provider/anthropic
+    - store/gorm
+    - store/redis
+    - surfaces
+    - surfaces/chat
+    - surfaces/web
+# Examples and test modules follow every intra-repo pin, as make bump-siblings did.
+pin_followers: all
+# make check-quickstart-pin wants the quickstart to pin the tagged version (#479).
+version_files:
+    - {file: docs/QUICKSTART.md, match: 'go get github.com/panyam/chakra@(\S+)'}
