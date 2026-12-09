@@ -11,7 +11,7 @@ replace github.com/panyam/mcpkit => ../../../../mcpkit/main
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0
 	github.com/panyam/chakra v0.9.0
-	github.com/panyam/mcpkit v0.8.27
+	github.com/panyam/mcpkit v0.8.28
 )
 
 require (
@@ -22,9 +22,9 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
-	github.com/panyam/gocurrent v0.1.4 // indirect
+	github.com/panyam/gocurrent v0.1.5 // indirect
 	github.com/panyam/goutils v0.1.17 // indirect
-	github.com/panyam/servicekit v0.2.9 // indirect
+	github.com/panyam/servicekit v0.2.10 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect

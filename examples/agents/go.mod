@@ -10,8 +10,8 @@ require (
 	github.com/panyam/chakra/host v0.9.0
 	github.com/panyam/chakra/provider/anthropic v0.9.0
 	github.com/panyam/chakra/surfaces v0.9.0
-	github.com/panyam/demokit v0.0.35
-	github.com/panyam/mcpkit v0.8.27
+	github.com/panyam/demokit v0.0.36
+	github.com/panyam/mcpkit v0.8.28
 )
 
 require (
@@ -36,13 +36,13 @@ require (
 	github.com/panyam/chakra/ext/lsp v0.9.0 // indirect
 	github.com/panyam/chakra/store/gorm v0.9.0 // indirect
 	github.com/panyam/chakra/store/redis v0.9.0 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.27 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.28 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.27 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.27 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.27 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.28 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.28 // indirect
 	github.com/panyam/mcpkit/ext/auth v0.8.27 // indirect
 	github.com/panyam/mcpkit/ext/skills v0.8.27 // indirect
-	github.com/panyam/oneauth v0.3.30 // indirect
+	github.com/panyam/oneauth v0.4.0 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/redis/go-redis/v9 v9.21.0 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
@@ -95,11 +95,11 @@ require (
 	github.com/muesli/termenv v0.16.0 // indirect
 	github.com/panyam/chakra/ext/exec v0.9.0
 	github.com/panyam/chakra/ext/files v0.9.0
-	github.com/panyam/demokit/notebook v0.0.35 // indirect
-	github.com/panyam/gocurrent v0.1.4 // indirect
+	github.com/panyam/demokit/notebook v0.0.36 // indirect
+	github.com/panyam/gocurrent v0.1.5 // indirect
 	github.com/panyam/goutils v0.1.17 // indirect
-	github.com/panyam/servicekit v0.2.9 // indirect
-	github.com/panyam/templar v0.1.5 // indirect
+	github.com/panyam/servicekit v0.2.10 // indirect
+	github.com/panyam/templar v0.1.7 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
