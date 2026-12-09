@@ -1,19 +1,11 @@
 # Publishes the docs site (#473) to GitHub Pages at the root, and the
-# Terminal-Bench matrix at /benchmarks/, on each push to main that changes
-# either. The docs generator renders the repo's markdown verbatim, so any
-# markdown file can change a page.
+# Terminal-Bench matrix at /benchmarks/, on each published release. Prereleases
+# skip it.
 name: pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - benchmarks/results/**
-      - scripts/tbench_matrix.py
-      - scripts/tbench_report.py
-      - '**/*.md'
-      - docs/site/**
-      - .github/workflows/pages.yml
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +19,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
       # Full history: each chakra cell shows how many code commits came after

@@ -7,6 +7,10 @@ on:
   # tidy.yml dispatches this on its PR branch, since its pushes start no runs.
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Whole-tree scan, by magic bytes rather than filename. The local pre-commit
   # hook is opt-in and bypassable with --no-verify, so this is the actual gate.

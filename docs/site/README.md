@@ -51,6 +51,6 @@ These settle the open questions from #36.
 
 ## Publishing
 
-`.github/workflows/pages.yml` builds the site on each push to main that changes a markdown file
-or `docs/site/`. It then renders the Terminal-Bench matrix into `/benchmarks/`. The exercise skips
+`.github/workflows/pages.yml` builds the site on each published release.
+Prereleases skip it. It then renders the Terminal-Bench matrix into `/benchmarks/`. The exercise skips
 links into `/benchmarks/`, since it does not run that step.
