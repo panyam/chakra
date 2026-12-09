@@ -6,10 +6,10 @@ toolchain go1.27.4
 
 require (
 	github.com/mattn/go-sqlite3 v1.14.22
-	github.com/panyam/chakra v0.9.0
-	github.com/panyam/chakra/host v0.9.0
-	github.com/panyam/chakra/provider/anthropic v0.9.0
-	github.com/panyam/chakra/surfaces v0.9.0
+	github.com/panyam/chakra v0.9.1
+	github.com/panyam/chakra/host v0.9.1
+	github.com/panyam/chakra/provider/anthropic v0.9.1
+	github.com/panyam/chakra/surfaces v0.9.1
 	github.com/panyam/demokit v0.0.36
 	github.com/panyam/mcpkit v0.8.29
 )
@@ -30,12 +30,12 @@ require (
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
-	github.com/panyam/chakra/ext/agentsmd v0.9.0 // indirect
-	github.com/panyam/chakra/ext/checkpoint v0.9.0 // indirect
-	github.com/panyam/chakra/ext/git v0.9.0 // indirect
-	github.com/panyam/chakra/ext/lsp v0.9.0 // indirect
-	github.com/panyam/chakra/store/gorm v0.9.0 // indirect
-	github.com/panyam/chakra/store/redis v0.9.0 // indirect
+	github.com/panyam/chakra/ext/agentsmd v0.9.1 // indirect
+	github.com/panyam/chakra/ext/checkpoint v0.9.1 // indirect
+	github.com/panyam/chakra/ext/git v0.9.1 // indirect
+	github.com/panyam/chakra/ext/lsp v0.9.1 // indirect
+	github.com/panyam/chakra/store/gorm v0.9.1 // indirect
+	github.com/panyam/chakra/store/redis v0.9.1 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents v0.8.29 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.29 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.29 // indirect
@@ -93,8 +93,8 @@ require (
 	github.com/muesli/ansi v0.0.0-20230316100256-276c6243b2f6 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/muesli/termenv v0.16.0 // indirect
-	github.com/panyam/chakra/ext/exec v0.9.0
-	github.com/panyam/chakra/ext/files v0.9.0
+	github.com/panyam/chakra/ext/exec v0.9.1
+	github.com/panyam/chakra/ext/files v0.9.1
 	github.com/panyam/demokit/notebook v0.0.36 // indirect
 	github.com/panyam/gocurrent v0.1.5 // indirect
 	github.com/panyam/goutils v0.1.17 // indirect
