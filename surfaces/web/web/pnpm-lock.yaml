@@ -176,14 +176,14 @@ importers:
         specifier: ^2.1.0
         version: 2.1.2(@bufbuild/protobuf@2.14.0)(@connectrpc/connect@2.1.2(@bufbuild/protobuf@2.14.0))
       '@panyam/mcpkit-rooms':
-        specifier: ^0.8.27
-        version: 0.8.27
+        specifier: ^0.8.29
+        version: 0.8.29
       '@panyam/tsappkit':
-        specifier: ^0.8.6
-        version: 0.8.6
+        specifier: ^0.8.22
+        version: 0.8.22
       '@panyam/tsappkit-solid':
-        specifier: ^0.8.6
-        version: 0.8.6(@panyam/tsappkit@0.8.6)(solid-js@1.9.17)
+        specifier: ^0.8.22
+        version: 0.8.22(@panyam/tsappkit@0.8.22)(solid-js@1.9.17)
       '@xterm/addon-fit':
         specifier: 0.11.0
         version: 0.11.0
@@ -559,27 +559,27 @@ packages:
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
-  '@panyam/massrelay@0.3.12':
-    resolution: {integrity: sha512-sD8oy5xrrxFVrFFNot4uzwVzTi2yrsZ5gZ8vl2WJyyUQZ2pt2x3TVWXjQCbPHTadnig2D9QBU6OubEyRgRjeyA==}
+  '@panyam/massrelay@0.3.14':
+    resolution: {integrity: sha512-KHypB6LcahjglmWVFvq6mAG3jZofD4U/IWYpJq3uMsBzmQqfA0/Vsipw87zPE9Ime//YBdGDAu1AGdB2TQTXCw==}
     peerDependencies:
       '@bufbuild/protobuf': ^2.0.0
-      '@panyam/servicekit-client': ^0.2.9
+      '@panyam/servicekit-client': ^0.2.10
 
-  '@panyam/mcpkit-rooms@0.8.27':
-    resolution: {integrity: sha512-gES1EsQFgnlW+KoKNn/+NX4JW9cLw5w1P8gl/b/dgZKRq5ccEJOls2wy757PamINgF0cIfh3hW58K8Qy+Er93w==}
+  '@panyam/mcpkit-rooms@0.8.29':
+    resolution: {integrity: sha512-VFC/mSH8irNmCOZQl3Y7iR4srklHVoDWiju9J9n7RbNCrRYfscFkFRS5LtL9XPtrIEH4BfheXbWKAsnWn2stTg==}
 
-  '@panyam/servicekit-client@0.2.9':
-    resolution: {integrity: sha512-vH+nNzCPLPZQNfMydtbGEItyotxg+qR14FODhvpqjK+nn0GuK6RHpNfS1/KqRkIBHPSYf58aQbr6M1YFD39YsA==}
+  '@panyam/servicekit-client@0.2.10':
+    resolution: {integrity: sha512-UmjpCiDJim8NJXVrEl4mDR0uHCmUEX3880h7oHIih8vBdc3i9Xq9YhaUgcdkMxqG4wvRjsJ1hHP2Svw/W3S7Xg==}
     engines: {node: '>=16.0.0'}
 
-  '@panyam/tsappkit-solid@0.8.6':
-    resolution: {integrity: sha512-fqTKnYX1MD/Iszi1XewL1egVCH+nCqzw7oj22ovZOb5jXq+mZIP6C4syGlpijYYmuSC8bckSz+TPar6C+ij03g==}
+  '@panyam/tsappkit-solid@0.8.22':
+    resolution: {integrity: sha512-L+iHv++Cji2fv4Po3hl4PZTqwqNEGUIBySRA60VOnBBp9R5lhSd5maPbDLY5VifOnrlhVOjHp58pADlnJfkFjg==}
     peerDependencies:
       '@panyam/tsappkit': '>=0.0.5 <1.0.0'
       solid-js: ^1.9.0
 
-  '@panyam/tsappkit@0.8.6':
-    resolution: {integrity: sha512-xXHIdK+lJsnXtlncDJROio22N6BEdPNItArb/LJ5P9O67fmKzYuNlK0NwuRLPLW/fU0eZRot061lNbT0ujdjOw==}
+  '@panyam/tsappkit@0.8.22':
+    resolution: {integrity: sha512-b1xe09Cup9aYBJip+Fx7iZWepmsFcOMh5w4WuutAU0x9d8iQ2zR/L/8z2nCwHGb+19k2Jg43k5JJB4Z8vFSmrw==}
     peerDependencies:
       ace-builds: ^1.0.0
     peerDependenciesMeta:
@@ -1566,25 +1566,25 @@ snapshots:
 
   '@oxc-project/types@0.156.0': {}
 
-  '@panyam/massrelay@0.3.12(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.9)':
+  '@panyam/massrelay@0.3.14(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.10)':
     dependencies:
       '@bufbuild/protobuf': 2.14.0
-      '@panyam/servicekit-client': 0.2.9
+      '@panyam/servicekit-client': 0.2.10
 
-  '@panyam/mcpkit-rooms@0.8.27':
+  '@panyam/mcpkit-rooms@0.8.29':
     dependencies:
       '@bufbuild/protobuf': 2.14.0
-      '@panyam/massrelay': 0.3.12(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.9)
-      '@panyam/servicekit-client': 0.2.9
+      '@panyam/massrelay': 0.3.14(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.10)
+      '@panyam/servicekit-client': 0.2.10
 
-  '@panyam/servicekit-client@0.2.9': {}
+  '@panyam/servicekit-client@0.2.10': {}
 
-  '@panyam/tsappkit-solid@0.8.6(@panyam/tsappkit@0.8.6)(solid-js@1.9.17)':
+  '@panyam/tsappkit-solid@0.8.22(@panyam/tsappkit@0.8.22)(solid-js@1.9.17)':
     dependencies:
-      '@panyam/tsappkit': 0.8.6
+      '@panyam/tsappkit': 0.8.22
       solid-js: 1.9.17
 
-  '@panyam/tsappkit@0.8.6': {}
+  '@panyam/tsappkit@0.8.22': {}
 
   '@playwright/test@1.64.1':
     dependencies:

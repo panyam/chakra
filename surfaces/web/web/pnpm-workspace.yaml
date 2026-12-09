@@ -1,8 +1,8 @@
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
-  - '@panyam/massrelay@0.3.10 || 0.3.11 || 0.3.12'
-  - '@panyam/mcpkit-rooms@0.8.25 || 0.8.26 || 0.8.27'
-  - '@panyam/servicekit-client@0.2.8 || 0.2.9'
-  - '@panyam/tsappkit@0.7.46 || 0.8.1 || 0.8.6'
-  - '@panyam/tsappkit-solid@0.7.46 || 0.8.1 || 0.8.6'
+  - '@panyam/massrelay@0.3.10 || 0.3.11 || 0.3.12 || 0.3.14'
+  - '@panyam/mcpkit-rooms@0.8.25 || 0.8.26 || 0.8.27 || 0.8.29'
+  - '@panyam/servicekit-client@0.2.8 || 0.2.9 || 0.2.10'
+  - '@panyam/tsappkit@0.7.46 || 0.8.1 || 0.8.6 || 0.8.22'
+  - '@panyam/tsappkit-solid@0.7.46 || 0.8.1 || 0.8.6 || 0.8.22'
