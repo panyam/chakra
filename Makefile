@@ -37,7 +37,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 .PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
-        ci $(addprefix ci-,$(CI_GROUPS))
+        ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -409,9 +409,14 @@ tag-push: ## Tag and push in one step (usage: make tag-push V=v0.1.0)
 	@$(MAKE) tag V=$(V)
 	git push origin $(V) $$(echo '$(MODULES)' | tr ' ' '\n' | grep -v '^\.$$' | sed 's|$$|/$(V)|' | tr '\n' ' ')
 
-setup-hooks: ## Install the local pre-commit and pre-push hooks
-	@cp scripts/pre-commit-hook.sh .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
-	@cp scripts/pre-push-hook.sh .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+hooks: ## Install local-ci's pre-push hook, which runs make prepush, or make ci when the repo's CI_MODE is local
+	scripts/local-ci install-hook
+
+prepush: ## What the pre-push hook runs while CI runs on GitHub: the structural gates and the module and example tests
+	@sh scripts/pre-push-hook.sh
+
+setup-hooks: hooks ## Install the local pre-commit hook and local-ci's pre-push hook
+	@cp scripts/pre-commit-hook.sh "$$(git rev-parse --git-path hooks)/pre-commit" && chmod +x "$$(git rev-parse --git-path hooks)/pre-commit"
 	@echo "pre-commit + pre-push hooks installed."
 
 # App Engine project agentweb deploys to (https://vibestitch.appspot.com).
