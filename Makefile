@@ -37,7 +37,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 .PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
-        ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush
+        ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -408,6 +408,12 @@ tag: ## Tag every module (usage: make tag V=v0.1.0)
 tag-push: ## Tag and push in one step (usage: make tag-push V=v0.1.0)
 	@$(MAKE) tag V=$(V)
 	git push origin $(V) $$(echo '$(MODULES)' | tr ' ' '\n' | grep -v '^\.$$' | sed 's|$$|/$(V)|' | tr '\n' ' ')
+
+# devci runs this after a green run on main, in a worktree detached at that commit. It tags
+# the next patch version without a GitHub release; `dagbump publish` makes the release later.
+# The flags are in dagbump's README, "Staged releases".
+tag-next:
+	go run github.com/panyam/devloop/cmd/dagbump@v0.8.6 release --next-patch --no-github-release --allow-lagging --branch $(LOCAL_CI_BRANCH)
 
 hooks: ## Install local-ci's pre-push hook, which runs make prepush, or make ci when the repo's CI_MODE is local
 	scripts/local-ci install-hook
