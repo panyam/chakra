@@ -25,7 +25,7 @@ var fixture string
 const maxRows = 50
 
 // queryTimeout ends a query that runs too long, such as a join with no ON.
-const queryTimeout = 5 * time.Second
+var queryTimeout = 5 * time.Second
 
 // database is the fixture, loaded into a file in a temporary directory and
 // opened read-only.
@@ -107,9 +107,29 @@ var readRE = regexp.MustCompile(`(?is)^\s*(select|with)\b`)
 // a query that opens with "-- count them" still reads as a SELECT (#428).
 var leadingComments = regexp.MustCompile(`(?s)^(\s*(--[^\n]*(\n|$)|/\*.*?\*/))*`)
 
-// query runs one read-only statement. It refuses anything but a SELECT or
-// a WITH, and more than one statement.
+// query runs one read-only statement the model wrote, and ends it after
+// queryTimeout. It refuses anything but a SELECT or a WITH, and more than
+// one statement.
 func (d *database) query(ctx context.Context, q string) (*rows, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	return d.run(ctx, q)
+}
+
+// fixed runs a query the ladder itself wrote, such as a gold answer or a
+// column profile, with no timeout: queryTimeout guards against the model's
+// queries, and a busy machine can push a fixed one past it (chakra#518).
+// Its error names the query.
+func (d *database) fixed(ctx context.Context, q string) (*rows, error) {
+	r, err := d.run(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("analyst: %s: %w", q, err)
+	}
+	return r, nil
+}
+
+// run runs one read-only statement with ctx's deadline.
+func (d *database) run(ctx context.Context, q string) (*rows, error) {
 	q = strings.TrimSpace(q)
 	q = strings.TrimSuffix(q, ";")
 	if body := leadingComments.ReplaceAllString(q, ""); !readRE.MatchString(body) {
@@ -118,8 +138,6 @@ func (d *database) query(ctx context.Context, q string) (*rows, error) {
 	if strings.Contains(q, ";") && strings.TrimSpace(q[strings.Index(q, ";")+1:]) != "" {
 		return nil, fmt.Errorf("run one statement at a time")
 	}
-	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
-	defer cancel()
 	rs, err := d.db.QueryContext(ctx, q)
 	if err != nil {
 		return nil, err

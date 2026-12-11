@@ -34,6 +34,12 @@ EXAMPLES := examples/mcp-matrix examples/agent-async examples/critic examples/mu
 # explicitly and the platform's own backend refuses. See the module README.
 GOTESTFLAGS ?= -race -timeout 300s
 
+# examples/agents gets 600s, added after GOTESTFLAGS so it wins. Its ladders run
+# real work per case: codefix runs go test in a copy of a module, and its
+# packages run in parallel. codefix takes about 95s alone and 180-300s in CI,
+# with codeq, wordprob and the root package at 170-225s (#518).
+AGENTS_TIMEOUT := -timeout 600s
+
 .PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
@@ -61,7 +67,7 @@ test: ## Test every module (not the examples)
 test-examples: ## Test the SDK examples (and the host exercise)
 	@for m in $(EXAMPLES); do \
 		echo "==> test $$m"; \
-		(cd $$m && go test ./... $(GOTESTFLAGS)) || exit 1; \
+		(cd $$m && go test ./... $(GOTESTFLAGS) $$([ $$m = examples/agents ] && echo $(AGENTS_TIMEOUT))) || exit 1; \
 	done
 	@echo "==> test examples/terminal-bench and scripts (python)"
 	@cd examples/terminal-bench && python3 -m unittest discover -q -p 'test_*.py'

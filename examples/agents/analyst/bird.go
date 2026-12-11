@@ -188,7 +188,7 @@ func (b *birdSet) run(ctx context.Context) (eval.Ladder, func(), error) {
 		return eval.Ladder{}, nil, err
 	}
 	for i, q := range qs {
-		want, err := d.query(ctx, q.gold)
+		want, err := d.fixed(ctx, q.gold)
 		if err != nil {
 			d.close()
 			return eval.Ladder{}, nil, fmt.Errorf("analyst: BIRD gold query %d: %w", b.ids[i], err)

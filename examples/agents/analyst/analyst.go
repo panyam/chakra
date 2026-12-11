@@ -41,7 +41,7 @@ func Ladder(ctx context.Context) (eval.Ladder, func(), error) {
 func ladderOn(ctx context.Context, d *database, name, instructions string, qs []question) (eval.Ladder, func(), error) {
 	var cs []eval.SuiteCase
 	for _, q := range qs {
-		want, err := d.query(context.Background(), q.gold)
+		want, err := d.fixed(context.Background(), q.gold)
 		if err != nil {
 			d.close()
 			return eval.Ladder{}, nil, fmt.Errorf("analyst: gold query for %q: %w", q.text, err)
@@ -128,7 +128,7 @@ func (d *database) schema() (string, error) {
 // values take, when there are at most four, such as a date written two
 // ways.
 func (d *database) samples(ctx context.Context) (string, error) {
-	tables, err := d.query(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid`)
+	tables, err := d.fixed(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid`)
 	if err != nil {
 		return "", err
 	}
@@ -137,7 +137,7 @@ func (d *database) samples(ctx context.Context) (string, error) {
 	var profile []string
 	for _, t := range tables.vals {
 		name := cell(t[0])
-		r, err := d.query(ctx, "SELECT * FROM "+ident(name)+" LIMIT 3")
+		r, err := d.fixed(ctx, "SELECT * FROM "+ident(name)+" LIMIT 3")
 		if err != nil {
 			return "", err
 		}
@@ -164,7 +164,7 @@ func (d *database) samples(ctx context.Context) (string, error) {
 // profile describes a text column's values, or "" when it has none worth
 // listing.
 func (d *database) profile(ctx context.Context, table, col string) (string, error) {
-	v, err := d.query(ctx, fmt.Sprintf("SELECT %s, COUNT(*) FROM %s WHERE typeof(%s) = 'text' GROUP BY 1 ORDER BY 1", ident(col), ident(table), ident(col)))
+	v, err := d.fixed(ctx, fmt.Sprintf("SELECT %s, COUNT(*) FROM %s WHERE typeof(%s) = 'text' GROUP BY 1 ORDER BY 1", ident(col), ident(table), ident(col)))
 	if err != nil {
 		return "", err
 	}
