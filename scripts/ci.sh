@@ -13,7 +13,6 @@
 # Each step prints `ci: <step> start`, then `ci: <step> pass|FAIL, <details>`, with its output in
 # $log_dir/<step>.log. A failed step doesn't stop the others; the script exits 1 at the end. The
 # run ends with one `local-ci-summary:` line, also written to $GITHUB_STEP_SUMMARY on GitHub.
-# Every Go group needs mcpkit main beside this checkout, as the go.mod replaces expect.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # A run from a git hook inherits GIT_DIR, which would point git in the steps below at this repo.
