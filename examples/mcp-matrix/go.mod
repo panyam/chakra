@@ -5,9 +5,9 @@ go 1.26.11
 toolchain go1.27.4
 
 require (
-	github.com/panyam/chakra v0.9.2
-	github.com/panyam/chakra/host v0.9.2
-	github.com/panyam/chakra/surfaces v0.9.2
+	github.com/panyam/chakra v0.9.3
+	github.com/panyam/chakra/host v0.9.3
+	github.com/panyam/chakra/surfaces v0.9.3
 	github.com/panyam/mcpkit v0.8.29
 	github.com/panyam/mcpkit/ext/skills v0.8.29
 	github.com/panyam/mcpkit/ext/tasks v0.8.29
@@ -34,15 +34,15 @@ require (
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/mattn/go-sqlite3 v1.14.22 // indirect
-	github.com/panyam/chakra/ext/agentsmd v0.9.2 // indirect
-	github.com/panyam/chakra/ext/checkpoint v0.9.2 // indirect
-	github.com/panyam/chakra/ext/exec v0.9.2 // indirect
-	github.com/panyam/chakra/ext/files v0.9.2 // indirect
-	github.com/panyam/chakra/ext/git v0.9.2 // indirect
-	github.com/panyam/chakra/ext/lsp v0.9.2 // indirect
-	github.com/panyam/chakra/provider/anthropic v0.9.2 // indirect
-	github.com/panyam/chakra/store/gorm v0.9.2 // indirect
-	github.com/panyam/chakra/store/redis v0.9.2 // indirect
+	github.com/panyam/chakra/ext/agentsmd v0.9.3 // indirect
+	github.com/panyam/chakra/ext/checkpoint v0.9.3 // indirect
+	github.com/panyam/chakra/ext/exec v0.9.3 // indirect
+	github.com/panyam/chakra/ext/files v0.9.3 // indirect
+	github.com/panyam/chakra/ext/git v0.9.3 // indirect
+	github.com/panyam/chakra/ext/lsp v0.9.3 // indirect
+	github.com/panyam/chakra/provider/anthropic v0.9.3 // indirect
+	github.com/panyam/chakra/store/gorm v0.9.3 // indirect
+	github.com/panyam/chakra/store/redis v0.9.3 // indirect
 	github.com/panyam/gocurrent v0.1.5 // indirect
 	github.com/panyam/goutils v0.1.17 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents v0.8.29 // indirect
