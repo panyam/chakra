@@ -19,6 +19,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
+	"path"
+	"path/filepath"
 	"strings"
 
 	agent "github.com/panyam/chakra"
@@ -41,7 +44,7 @@ const room = "demo:page"
 // step between them.
 const subject = "me"
 
-func appHandler(static string) (http.Handler, func(), error) {
+func appHandler(static, agentAddr string) (http.Handler, func(), error) {
 	local, err := massrelay.NewLocal(massrelay.LocalOptions{Origins: []string{"localhost", "127.0.0.1"}})
 	if err != nil {
 		return nil, nil, err
@@ -58,8 +61,32 @@ func appHandler(static string) (http.Handler, func(), error) {
 		RoomOf:   func(*http.Request) (string, error) { return room, nil },
 		RelayURL: "/relay",
 	}))
-	mux.Handle("/", http.FileServer(http.Dir(static)))
+	mux.Handle("/", pageHandler(static, agentAddr))
 	return mux, func() { bridge.Close(); local.Close() }, nil
+}
+
+// pageHandler serves the page in dir. It names agentweb as 127.0.0.1:8096, and
+// each .html file is served with agentAddr in its place, so a run on other
+// ports (scripts/ci.sh picks free ones) still reaches agentweb.
+func pageHandler(dir, agentAddr string) http.Handler {
+	files := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := path.Clean("/" + r.URL.Path)
+		if strings.HasSuffix(name, "/") {
+			name += "index.html"
+		}
+		if !strings.HasSuffix(name, ".html") {
+			files.ServeHTTP(w, r)
+			return
+		}
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		io.WriteString(w, strings.ReplaceAll(string(b), "127.0.0.1:8096", agentAddr))
+	})
 }
 
 // awaitSurface never answers an ask, so the browser does, as in agentweb.
@@ -98,7 +125,7 @@ func main() {
 	static := flag.String("static", "static", "the app's page directory")
 	flag.Parse()
 
-	app, closeApp, err := appHandler(*static)
+	app, closeApp, err := appHandler(*static, *agentAddr)
 	if err != nil {
 		log.Fatal(err)
 	}

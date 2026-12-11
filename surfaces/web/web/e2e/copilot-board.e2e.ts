@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { copilotAppPort } from "./ports";
 
 // Copilot's board in a browser (#400). The page joins the board's room
 // through <chakra-chat>. Dragging a card with open items to Done emits
@@ -6,7 +7,7 @@ import { expect, test } from "@playwright/test";
 // moves the card back through the page's own tools. The app on 8095 runs
 // on -stub, a scripted model in examples/agents/copilot/web/stub.go.
 test("a card with open items dragged to Done comes back to Doing", async ({ page }) => {
-  await page.goto("http://127.0.0.1:8095/");
+  await page.goto(`http://127.0.0.1:${copilotAppPort}/`);
   const chat = page.locator("chakra-chat");
   const allow = chat.getByRole("checkbox", { name: "Let the agent use this page" });
   await expect(allow).toBeVisible();

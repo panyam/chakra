@@ -1,3 +1,4 @@
+# local-ci: github-only. It checks the published release through the module proxy, not the commit, and a branch that bumps the pin fails it until the tag exists.
 # Follows docs/QUICKSTART.md from an empty module against the module proxy, on
 # each published release (#479). make tag refuses a tag the page does not pin,
 # so a failure here means the published tag no longer runs the page's code.

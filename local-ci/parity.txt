@@ -1,0 +1,3 @@
+# old command -> where it went, or why it's gone
+make test GOTESTFLAGS='-v -race -count=1 -timeout 300s -> scripts/ci.sh test, step module-tests, make test GOTESTFLAGS="$gotestflags" with the same flags
+make test-examples GOTESTFLAGS='-v -race -count=1 -timeout 300s -> scripts/ci.sh test-examples, step example-tests, BIRD_REQUIRED=1 make test-examples GOTESTFLAGS="$gotestflags" with the same flags
