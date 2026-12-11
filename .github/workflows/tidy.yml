@@ -1,3 +1,4 @@
+# local-ci: github-only. A scheduled bot that pushes a branch and opens a PR with GITHUB_TOKEN.
 name: tidy
 
 # Every module replaces mcpkit with ../../mcpkit/main, so whenever mcpkit main

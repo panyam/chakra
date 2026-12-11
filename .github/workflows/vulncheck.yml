@@ -1,3 +1,4 @@
+# local-ci: github-only. A weekly and per-tag scan that files a P1 issue through GitHub's API.
 name: vulncheck
 
 # Scans each shipping module for known vulnerabilities, weekly and on each tag, and files a P1
