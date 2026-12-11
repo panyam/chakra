@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  # tidy.yml dispatches this on its PR branch, since its pushes start no runs.
   workflow_dispatch:
 
 concurrency:
@@ -38,21 +37,8 @@ jobs:
   # reasoning that used to sit in these steps moved next to those variables.
   test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: chakra/main
     steps:
-      # Every module replaces mcpkit with ../../mcpkit/main so local work
-      # tracks mcpkit's main branch. Lay the runner out the same way as a
-      # local checkout: chakra/main and mcpkit/main side by side.
       - uses: actions/checkout@v7
-        with:
-          path: chakra/main
-      - uses: actions/checkout@v7
-        with:
-          repository: panyam/mcpkit
-          ref: main
-          path: mcpkit/main
 
       # setup-go's own cache is off because it keys by Go version and go.sum
       # alone. test and test-examples then share one key, the first to finish
@@ -62,7 +48,7 @@ jobs:
       - id: go
         uses: actions/setup-go@v7
         with:
-          go-version-file: chakra/main/go.mod
+          go-version-file: go.mod
           cache: false
 
       # The module cache and the build cache. The build cache also holds go
@@ -77,9 +63,9 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('chakra/main/**/go.sum') }}-${{ github.run_id }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
           restore-keys: |
-            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('chakra/main/**/go.sum') }}-
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-
 
       # Lives here rather than in `gates` because it needs the Go toolchain
@@ -88,7 +74,7 @@ jobs:
       - name: Formatting
         run: make check-fmt
 
-      # Locally the mcpkit replace hides a pin that was never tagged, and from
+      # Locally the in-repo replaces hide a pin that was never tagged, and from
       # outside it cannot resolve. Needs Go and the network, hence not `gates`.
       - name: Every panyam pin is tagged
         run: python3 scripts/check_tagged_requires.py
@@ -116,10 +102,10 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('chakra/main/**/go.sum') }}-${{ github.run_id }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
 
   # The web frontend's unit tests (vitest). Node only: the bundle the Go binary
-  # embeds is committed, so nothing here needs Go or mcpkit.
+  # embeds is committed, so nothing here needs Go.
   test-web:
     runs-on: ubuntu-latest
     steps:
@@ -135,57 +121,34 @@ jobs:
       - run: make test-web
 
   # The web frontend's browser checks (Playwright). These drive the page the Go
-  # binary serves, so they need Go and the mcpkit checkout as well as Node.
+  # binary serves, so they need Go as well as Node.
   test-web-e2e:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: chakra/main
     steps:
       - uses: actions/checkout@v7
-        with:
-          path: chakra/main
-      - uses: actions/checkout@v7
-        with:
-          repository: panyam/mcpkit
-          ref: main
-          path: mcpkit/main
       - uses: actions/setup-go@v7
         with:
-          go-version-file: chakra/main/go.mod
-          cache-dependency-path: chakra/main/surfaces/web/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: surfaces/web/go.sum
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: chakra/main/surfaces/web/web/package.json
+          package_json_file: surfaces/web/web/package.json
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: chakra/main/surfaces/web/web/pnpm-lock.yaml
+          cache-dependency-path: surfaces/web/web/pnpm-lock.yaml
       - run: make test-web-e2e
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-traces
-          path: chakra/main/surfaces/web/web/test-results/
+          path: surfaces/web/web/test-results/
 
   test-examples:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: chakra/main
     steps:
-      # Every module replaces mcpkit with ../../mcpkit/main so local work
-      # tracks mcpkit's main branch. Lay the runner out the same way as a
-      # local checkout: chakra/main and mcpkit/main side by side.
       - uses: actions/checkout@v7
-        with:
-          path: chakra/main
-      - uses: actions/checkout@v7
-        with:
-          repository: panyam/mcpkit
-          ref: main
-          path: mcpkit/main
 
       # setup-go's own cache is off because it keys by Go version and go.sum
       # alone. test and test-examples then share one key, the first to finish
@@ -195,7 +158,7 @@ jobs:
       - id: go
         uses: actions/setup-go@v7
         with:
-          go-version-file: chakra/main/go.mod
+          go-version-file: go.mod
           cache: false
 
       # The module cache and the build cache. The build cache also holds go
@@ -210,9 +173,9 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('chakra/main/**/go.sum') }}-${{ github.run_id }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
           restore-keys: |
-            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('chakra/main/**/go.sum') }}-
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-
 
       # analyst's bird ladder reads a slice of BIRD mini-dev (#425). fetchbird
@@ -221,7 +184,7 @@ jobs:
       - uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/chakra/bird
-          key: bird-${{ hashFiles('chakra/main/examples/agents/analyst/bird.go') }}
+          key: bird-${{ hashFiles('examples/agents/analyst/bird.go') }}
       - name: Fetch BIRD mini-dev
         run: make -C examples/agents/analyst fetch-bird
 
@@ -236,4 +199,4 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('chakra/main/**/go.sum') }}-${{ github.run_id }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}

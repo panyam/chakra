@@ -17,19 +17,9 @@ jobs:
   vulncheck:
     runs-on: ubuntu-latest
     steps:
-      # Every module replaces mcpkit with ../../mcpkit/main, so the runner gets the same layout as
-      # test.yml: chakra/main and mcpkit/main side by side.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: chakra/main
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: panyam/mcpkit
-          ref: main
-          path: mcpkit/main
       - uses: panyam/ci-actions/vulncheck@v0.1.1
         with:
           command: make vulncheck
-          working-directory: chakra/main
-          go-version-file: chakra/main/go.mod
-          cache-dependency-path: chakra/main/**/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: '**/go.sum'
