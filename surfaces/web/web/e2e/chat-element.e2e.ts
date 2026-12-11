@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pagesPort, server } from "./ports";
 
 // <chakra-chat> on pages from another origin (#314). Each page loads the
 // element from the e2e server's /static/ and points it at the server's API.
 // The element profile's turn asks to run a tool, which needs approval, then
 // thinks and answers.
-const pages = "http://127.0.0.1:8098";
+const pages = `http://127.0.0.1:${pagesPort}`;
 
 async function completeTurn(page: Page): Promise<string> {
   const chat = page.locator("chakra-chat");
@@ -31,13 +32,13 @@ test("a plain page with no build step completes a streamed turn", async ({ page 
   const session = await completeTurn(page);
 
   // A reload with the same session-id resumes the transcript over Watch.
-  await page.evaluate((id) => {
+  await page.evaluate(([id, server]) => {
     const el = document.createElement("chakra-chat");
-    el.setAttribute("server-url", "http://127.0.0.1:8099");
+    el.setAttribute("server-url", server);
     el.setAttribute("session-id", id);
     el.id = "resumed";
     document.body.append(el);
-  }, session);
+  }, [session, server]);
   await expect(page.locator("#resumed .line.assistant")).toHaveText("The answer is 42.");
   await expect(page.locator("#resumed .line.user")).toHaveText("what is the answer?");
 });
@@ -75,14 +76,14 @@ test("a page's renderer shows a tool result as a card that stays in the transcri
   await expect(chat.locator(".log > .line")).toHaveClass([/user/, /card/, /assistant/, /user/, /assistant/]);
 
   // A reload replays the session's events, so the card comes back.
-  await page.evaluate((id) => {
+  await page.evaluate(([id, server]) => {
     const el = document.createElement("chakra-chat") as HTMLElement & { renderTool: (n: string, r: () => Node) => void };
-    el.setAttribute("server-url", "http://127.0.0.1:8099");
+    el.setAttribute("server-url", server);
     el.setAttribute("session-id", id);
     el.id = "resumed";
     document.body.append(el);
     el.renderTool("lookup", () => Object.assign(document.createElement("div"), { textContent: "Answer again" }));
-  }, (await chat.getAttribute("session-id")) ?? "");
+  }, [(await chat.getAttribute("session-id")) ?? "", server]);
   await expect(page.locator("#resumed .line.card")).toHaveText("Answer again");
   await expect(page.locator("#resumed .log > .line")).toHaveClass([/user/, /card/, /assistant/, /user/, /assistant/]);
 });
