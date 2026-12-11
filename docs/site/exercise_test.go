@@ -95,7 +95,7 @@ func TestExtractGoSnippetsReadsTheModeFromTheFence(t *testing.T) {
 	}
 }
 
-// compileSnippets resolves chakra and mcpkit from the checkout, so this test
+// compileSnippets resolves chakra from the checkout, so this test
 // also proves the generated go.mod wires the replaces up.
 func TestCompileSnippetsAgainstTheCheckout(t *testing.T) {
 	if testing.Short() {
@@ -153,7 +153,6 @@ func TestSnippetGoModReplacesEveryRepoModule(t *testing.T) {
 	for _, want := range []string{
 		"replace github.com/panyam/chakra => " + repoRoot + "\n",
 		"replace github.com/panyam/chakra/host => " + filepath.Join(repoRoot, "host") + "\n",
-		"replace github.com/panyam/mcpkit => ",
 	} {
 		if !strings.Contains(gomod, want) {
 			t.Errorf("go.mod lacks %q:\n%s", want, gomod)

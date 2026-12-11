@@ -298,7 +298,7 @@ const snippetRunTimeout = 2 * time.Minute
 
 // compileSnippets builds each snippet in its own package inside one temp
 // module. The module replaces every module in the repository with its
-// checkout, and carries the repository's own replaces (mcpkit) with their
+// checkout, and carries the repository's own relative replaces with their
 // paths made absolute, so a snippet compiles against this tree rather than
 // the last tag.
 func compileSnippets(root string, snips []snippet) ([]snippetResult, error) {
@@ -395,7 +395,7 @@ var (
 
 // snippetGoMod writes the go.mod for the snippet module. Every go.mod in the
 // repository contributes a replace for its own module path. Each relative
-// replace inside those files (such as mcpkit's) is carried over with its
+// replace inside those files is carried over with its
 // path made absolute. Only the main module's replaces apply in Go, which is
 // why they are copied rather than inherited.
 func snippetGoMod(root string) (string, error) {
