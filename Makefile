@@ -98,10 +98,10 @@ tidy-all: ## go mod tidy every module. Required after touching a shared import.
 		(cd $$m && go mod tidy) || exit 1; \
 	done
 
-# Bring every module up to date with ../mcpkit/main (#73). A tidy alone raises
+# Tidy every module after an mcpkit require changes (#73). A tidy alone raises
 # only the modules that import the newer code and leaves the rest split, which
 # check-dep-consistency then fails on, so the lagging pins are raised and the
-# tree tidied again. .github/workflows/tidy.yml runs this and opens the PR.
+# tree tidied again.
 sync-mcpkit: ## tidy-all, then raise lagging pins so no dependency is split
 	@$(MAKE) -s tidy-all
 	@python3 scripts/check_dep_consistency.py --fix
