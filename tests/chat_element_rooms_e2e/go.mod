@@ -11,9 +11,9 @@ replace github.com/panyam/chakra/surfaces => ../../surfaces
 replace github.com/panyam/chakra/surfaces/web => ../../surfaces/web
 
 require (
-	github.com/panyam/chakra v0.9.1
-	github.com/panyam/chakra/host v0.9.1
-	github.com/panyam/chakra/surfaces/web v0.9.1
+	github.com/panyam/chakra v0.9.2
+	github.com/panyam/chakra/host v0.9.2
+	github.com/panyam/chakra/surfaces/web v0.9.2
 	github.com/panyam/mcpkit v0.8.29
 	github.com/panyam/mcpkit/experimental/ext/rooms v0.8.29
 	github.com/panyam/mcpkit/experimental/ext/rooms/massrelay v0.8.29
