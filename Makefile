@@ -36,7 +36,8 @@ GOTESTFLAGS ?= -race -timeout 300s
 
 .PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
-        docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin
+        docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
+        ci $(addprefix ci-,$(CI_GROUPS))
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -65,6 +66,16 @@ test-examples: ## Test the SDK examples (and the host exercise)
 	@echo "==> test examples/terminal-bench and scripts (python)"
 	@cd examples/terminal-bench && python3 -m unittest discover -q -p 'test_*.py'
 	@python3 -m unittest discover -q -s scripts -p 'test_*.py'
+
+# Each job in .github/workflows/test.yml sets up tools and runs one ci-<group>, named after the
+# job. make ci runs every group (scripts/ci.sh, panyam/ci-actions local-ci).
+CI_GROUPS := gates test test-web test-web-e2e test-examples
+
+ci: ## Run every CI group, the same commands GitHub's test workflow runs
+	@bash scripts/ci.sh all
+
+$(addprefix ci-,$(CI_GROUPS)): ## Run one CI group (scripts/ci.sh)
+	@bash scripts/ci.sh $(@:ci-%=%)
 
 testall: test test-examples check-fmt api-report check-no-binaries check-ext-isolation check-dep-consistency ## Everything CI runs
 
