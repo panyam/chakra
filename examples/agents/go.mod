@@ -117,8 +117,6 @@ require (
 
 replace github.com/panyam/chakra => ../..
 
-replace github.com/panyam/mcpkit => ../../../../mcpkit/main
-
 replace github.com/panyam/chakra/ext/files => ../../ext/files
 
 replace github.com/panyam/chakra/ext/exec => ../../ext/exec

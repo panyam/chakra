@@ -114,6 +114,8 @@ github.com/panyam/gocurrent v0.1.5 h1:vTS/D8XWq3+tK8fo6ljufbXeiF+9bSMWS8VuIDUqT8
 github.com/panyam/gocurrent v0.1.5/go.mod h1:456+JKFMjKaVYkAk6zeqPE+5NYjnvgg9CwMLDcaXKS4=
 github.com/panyam/goutils v0.1.17 h1:zHyDnNJKnDNu8ph2GJkrmEwdGY7xTRSyGPJe2xD6fHA=
 github.com/panyam/goutils v0.1.17/go.mod h1:MyqYmsQontfyecNECIJzUIuI2Lpv7b/tkUvomL9XUWE=
+github.com/panyam/mcpkit v0.8.29 h1:WtQv/hpN5WlF/8K2csdkz5224Dbcupox3W+uNYpXEx0=
+github.com/panyam/mcpkit v0.8.29/go.mod h1:l2q4Tk/TNs9/uLQuBOeGlvKdW2R2AyQ7wQ74WFnCdS4=
 github.com/panyam/mcpkit/experimental/ext/agents v0.8.29 h1:DlGGnpLs89K2Lt4SwJ54dO2r//MgSx8bqaZlM64hXfY=
 github.com/panyam/mcpkit/experimental/ext/agents v0.8.29/go.mod h1:3WzJDPA9KPMg6jDijdGRWycMmnMwPhNowo0ix80lXZk=
 github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.29 h1:NHQs5grF77kTYQPHyKBlwJnZ8RH8fHcqOrpvDOQ/vGs=

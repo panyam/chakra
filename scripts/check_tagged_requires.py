@@ -4,12 +4,9 @@ tagged.
 
 Why this exists
 ---------------
-Every module replaces mcpkit with ../mcpkit/main, so a tidy records whatever
-versions mcpkit main declares, and mcpkit bumps its sub-module requires a little
-before it pushes the tag. Locally the replace hides that. From outside, the
-require cannot resolve, and the repo's rule is to depend on tagged releases
-only. The tidy workflow runs this before opening a PR, so a tidy caught
-mid-release waits for the next run instead of proposing an untagged pin (#73).
+Modules replace their chakra siblings with in-repo paths, so locally a sibling
+pin that was never tagged still builds. From outside, the require cannot
+resolve, and the repo's rule is to depend on tagged releases only (#73).
 
 Each module@version is resolved through the module proxy from a scratch
 directory, outside any module, so no replace applies. Needs the network, so it

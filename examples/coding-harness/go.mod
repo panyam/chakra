@@ -111,22 +111,6 @@ replace github.com/panyam/chakra/ext/exec => ../../ext/exec
 
 replace github.com/panyam/chakra/ext/git => ../../ext/git
 
-replace github.com/panyam/mcpkit => ../../../../mcpkit/main
-
-replace github.com/panyam/mcpkit/experimental/ext/agents => ../../../../mcpkit/main/experimental/ext/agents
-
-replace github.com/panyam/mcpkit/experimental/ext/agents/clients/go => ../../../../mcpkit/main/experimental/ext/agents/clients/go
-
-replace github.com/panyam/mcpkit/experimental/ext/events => ../../../../mcpkit/main/experimental/ext/events
-
-replace github.com/panyam/mcpkit/experimental/ext/events/clients/go => ../../../../mcpkit/main/experimental/ext/events/clients/go
-
-replace github.com/panyam/mcpkit/ext/auth => ../../../../mcpkit/main/ext/auth
-
-replace github.com/panyam/mcpkit/ext/skills => ../../../../mcpkit/main/ext/skills
-
-replace github.com/panyam/mcpkit/ext/tasks => ../../../../mcpkit/main/ext/tasks
-
 replace github.com/panyam/chakra/ext/agentsmd => ../../ext/agentsmd
 
 replace github.com/panyam/chakra/provider/anthropic => ../../provider/anthropic

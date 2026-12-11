@@ -27,5 +27,3 @@ require (
 )
 
 replace github.com/panyam/chakra => ../..
-
-replace github.com/panyam/mcpkit => ../../../../mcpkit/main

@@ -6,8 +6,6 @@ toolchain go1.27.4
 
 replace github.com/panyam/chakra => ../..
 
-replace github.com/panyam/mcpkit => ../../../../mcpkit/main
-
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0
 	github.com/panyam/chakra v0.9.1

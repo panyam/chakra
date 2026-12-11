@@ -1885,6 +1885,10 @@ first.
 
 ## Tracking mcpkit main (PR 56, PR 62)
 
+This layout is gone. chakra now requires released mcpkit versions, and no go.mod replaces mcpkit.
+mcpkit tags each green merge, and dagbump raises chakra's requires, so code that needs new mcpkit
+API waits for the tag. The notes below explain the old layout.
+
 Every module `replace`s each mcpkit module it uses with a relative path into
 `~/newstack/mcpkit/main`, so chakra builds against mcpkit's working tree rather than a tag. The
 first consumer was the agents-wg#22 wire change. It merged in mcpkit the same day chakra needed
