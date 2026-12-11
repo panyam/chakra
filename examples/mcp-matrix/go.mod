@@ -86,8 +86,6 @@ require (
 
 replace github.com/panyam/chakra => ../..
 
-replace github.com/panyam/mcpkit => ../../../../mcpkit/main
-
 replace github.com/panyam/chakra/surfaces => ../../surfaces
 
 replace github.com/panyam/chakra/host => ../../host

@@ -16,28 +16,6 @@ replace github.com/panyam/chakra/ext/files => ../../../../ext/files
 
 replace github.com/panyam/chakra/ext/exec => ../../../../ext/exec
 
-replace github.com/panyam/mcpkit => ../../../../../../mcpkit/main
-
-replace github.com/panyam/mcpkit/experimental/ext/agents => ../../../../../../mcpkit/main/experimental/ext/agents
-
-replace github.com/panyam/mcpkit/experimental/ext/agents/clients/go => ../../../../../../mcpkit/main/experimental/ext/agents/clients/go
-
-replace github.com/panyam/mcpkit/experimental/ext/events => ../../../../../../mcpkit/main/experimental/ext/events
-
-replace github.com/panyam/mcpkit/experimental/ext/events/clients/go => ../../../../../../mcpkit/main/experimental/ext/events/clients/go
-
-replace github.com/panyam/mcpkit/experimental/ext/rooms => ../../../../../../mcpkit/main/experimental/ext/rooms
-
-replace github.com/panyam/mcpkit/experimental/ext/rooms/massrelay => ../../../../../../mcpkit/main/experimental/ext/rooms/massrelay
-
-replace github.com/panyam/mcpkit/ext/auth => ../../../../../../mcpkit/main/ext/auth
-
-replace github.com/panyam/mcpkit/ext/skills => ../../../../../../mcpkit/main/ext/skills
-
-replace github.com/panyam/mcpkit/ext/tasks => ../../../../../../mcpkit/main/ext/tasks
-
-replace github.com/panyam/mcpkit/experimental/integrations/roomsevents => ../../../../../../mcpkit/main/experimental/integrations/roomsevents
-
 require (
 	github.com/panyam/chakra v0.9.1
 	github.com/panyam/chakra/examples/agents v0.0.0-00010101000000-000000000000
