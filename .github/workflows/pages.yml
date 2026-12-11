@@ -1,3 +1,4 @@
+# local-ci: github-only. Pages deploys need GitHub's OIDC token and the github-pages environment.
 # Publishes the docs site (#473) to GitHub Pages at the root, and the
 # Terminal-Bench matrix at /benchmarks/, on each published release. Prereleases
 # skip it.

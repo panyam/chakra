@@ -21,6 +21,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
+	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -143,6 +146,30 @@ func awaitSurface(ctx context.Context, _ core.ElicitationRequest) (core.Elicitat
 	return core.ElicitationResult{}, ctx.Err()
 }
 
+// pagesHandler serves the pages in dir. They name the server as 127.0.0.1:8099,
+// and each page and script is served with addr in its place, so a run on
+// other ports (scripts/ci.sh picks free ones) still reaches this server.
+func pagesHandler(dir, addr string) http.Handler {
+	files := http.FileServer(http.Dir(dir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, ".html") && !strings.HasSuffix(r.URL.Path, ".js") {
+			files.ServeHTTP(w, r)
+			return
+		}
+		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(path.Clean("/"+r.URL.Path))))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, ".html") {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		} else {
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		}
+		io.WriteString(w, strings.ReplaceAll(string(b), "127.0.0.1:8099", addr))
+	})
+}
+
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8099", "address to listen on")
 	pagesAddr := flag.String("pages-addr", "", "address to serve web/e2e/pages on, a second origin for the <chakra-chat> checks")
@@ -164,7 +191,7 @@ func main() {
 	if *pagesAddr != "" {
 		go func() {
 			log.Printf("e2eserver: pages on http://%s/", *pagesAddr)
-			log.Fatal(http.ListenAndServe(*pagesAddr, http.FileServer(http.Dir("web/e2e/pages"))))
+			log.Fatal(http.ListenAndServe(*pagesAddr, pagesHandler("web/e2e/pages", *addr)))
 		}()
 	}
 	log.Printf("e2eserver: listening on http://%s/", *addr)

@@ -96,10 +96,18 @@ examples live in `examples/`, and `examples/README.md` explains what each one de
 make test              # every module
 make test-examples     # the SDK examples
 make testall           # both, plus every gate below
+make ci                # everything CI runs, group by group (scripts/ci.sh)
 make tidy-all          # required after touching a shared import
-make setup-hooks       # install the pre-commit and pre-push hooks
+make setup-hooks       # install the pre-commit hook and local-ci's pre-push hook
 make pg                # playground: demo server + agentchat TUI
 ```
+
+CI lives in `scripts/ci.sh`, on panyam/ci-actions' local-ci. Each job in
+`.github/workflows/test.yml` sets up tools and runs one `make ci-<group>`: `ci-gates`, `ci-test`,
+`ci-test-web`, `ci-test-web-e2e` and `ci-test-examples`. `make ci` runs every group, and
+`scripts/local-ci check-workflows` fails if a workflow step runs anything else. The Go groups need
+mcpkit main beside this checkout, at the path the go.mod replaces name. `make hooks` installs
+local-ci's pre-push hook, which runs `make prepush` while CI runs on GitHub.
 
 Three gates run in CI and in the pre-push hook:
 
@@ -128,6 +136,10 @@ make bump-siblings V=v0.1.0   # repoint intra-repo requires, then tidy
 git commit -am "release: v0.1.0"
 make tag-push V=v0.1.0        # tag root + every module, push
 ```
+
+With the repo's CI on this machine (local-ci's local mode), devci runs `make tag-next` after each
+green run on main. It tags the next patch version with dagbump, and `dagbump publish` makes the
+GitHub release later.
 
 `bump-siblings` is easy to skip, and skipping it is expensive. Go ignores `replace` outside the main
 module. So if a sibling requirement names a version that was never tagged, the tree still builds

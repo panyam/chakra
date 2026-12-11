@@ -6,8 +6,9 @@
 # failure (a stray binary, a dependency split, a cross-extension require) is
 # reported before you wait on tests.
 #
-# Installed by `make setup-hooks`. Edit this file in the repo, then re-run
-# `make setup-hooks` to reinstall.
+# `make prepush` runs it. local-ci's pre-push hook (`make hooks`) runs
+# `make prepush` while the repo's CI_MODE is github, and `make ci` when it is
+# local.
 
 set -e
 cd "$(git rev-parse --show-toplevel)"

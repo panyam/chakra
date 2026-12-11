@@ -10,32 +10,30 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Each job sets up tools and runs one `make ci-<group>` from scripts/ci.sh,
+# named after the job. `make ci` runs every group on a laptop (panyam/ci-actions
+# local-ci), and `scripts/local-ci check-workflows`, run by the test-web group,
+# fails if a step here runs anything else. Jobs skip when the repo's CI_MODE
+# variable is local, except for a PR from a fork.
 jobs:
   # Whole-tree scan, by magic bytes rather than filename. The local pre-commit
   # hook is opt-in and bypassable with --no-verify, so this is the actual gate.
   gates:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      # Whole-tree scan by magic bytes rather than filename. The local
-      # pre-commit hook is opt-in and bypassable with --no-verify, so this is
-      # the actual gate.
-      - run: sh scripts/check-no-binaries.sh
-
-      - run: sh scripts/check-ext-isolation.sh
-
-      # MVS resolves to the maximum required version, so a split pin means the
-      # lower modules silently build against the higher version. Catching it on
-      # the PR that introduces it beats an unexplained failure weeks later in a
-      # module nobody edited. Stdlib-only Python, so no install step.
-      - run: python3 scripts/check_dep_consistency.py
+      # The binaries scan, the extension isolation check and the split-pin
+      # check. Stdlib-only Python, so no install step.
+      - run: make ci-gates
 
   # Both jobs below walk the Makefile's MODULES and EXAMPLES rather than listing
   # modules again here. A restated list is a list that goes stale: a new module
   # builds fine locally, is absent from CI, and nothing says so. The per-module
   # reasoning that used to sit in these steps moved next to those variables.
   test:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -68,33 +66,10 @@ jobs:
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-
 
-      # Lives here rather than in `gates` because it needs the Go toolchain
-      # that job deliberately does without. First step, so a formatting failure
-      # reports before the suite spends five minutes getting to the same place.
-      - name: Formatting
-        run: make check-fmt
-
-      # Locally the in-repo replaces hide a pin that was never tagged, and from
-      # outside it cannot resolve. Needs Go and the network, hence not `gates`.
-      - name: Every panyam pin is tagged
-        run: python3 scripts/check_tagged_requires.py
-
-      - name: Vet
-        run: make vet
-
-      # The exercise for mission #142. A changed exported name fails here
-      # until the PR commits the api.txt diff that make api-update writes.
-      - name: Exported API matches api.txt
-        run: make api-report
-
-      - name: Test every module
-        run: make test GOTESTFLAGS='-v -race -count=1 -timeout 300s'
-
-      # Mission #473's exercise. It builds the docs site, fails on a broken
-      # internal link, and compiles every Go block the site publishes against
-      # this checkout. The quickstart's first step also runs.
-      - name: Docs site exercise
-        run: make docsite-exercise
+      # Formatting, tagged pins (needs the network), vet, the api.txt check
+      # (mission #142), every module under -race, and the docs site exercise
+      # (mission #473).
+      - run: make ci-test
 
       - if: github.ref == 'refs/heads/main' && !cancelled()
         uses: actions/cache/save@v6.1.0
@@ -107,6 +82,7 @@ jobs:
   # The web frontend's unit tests (vitest). Node only: the bundle the Go binary
   # embeds is committed, so nothing here needs Go.
   test-web:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -118,11 +94,12 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: surfaces/web/web/pnpm-lock.yaml
-      - run: make test-web
+      - run: make ci-test-web
 
   # The web frontend's browser checks (Playwright). These drive the page the Go
   # binary serves, so they need Go as well as Node.
   test-web-e2e:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -138,7 +115,7 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: surfaces/web/web/pnpm-lock.yaml
-      - run: make test-web-e2e
+      - run: make ci-test-web-e2e
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -146,6 +123,7 @@ jobs:
           path: surfaces/web/web/test-results/
 
   test-examples:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -180,18 +158,13 @@ jobs:
 
       # analyst's bird ladder reads a slice of BIRD mini-dev (#425). fetchbird
       # checks each file against a pinned hash, so the key follows bird.go,
-      # where the hashes live.
+      # where the hashes live. The group fetches it, then tests every example.
       - uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/chakra/bird
           key: bird-${{ hashFiles('examples/agents/analyst/bird.go') }}
-      - name: Fetch BIRD mini-dev
-        run: make -C examples/agents/analyst fetch-bird
 
-      - name: Test every example
-        env:
-          BIRD_REQUIRED: "1"
-        run: make test-examples GOTESTFLAGS='-v -race -count=1 -timeout 300s'
+      - run: make ci-test-examples
 
       - if: github.ref == 'refs/heads/main' && !cancelled()
         uses: actions/cache/save@v6.1.0

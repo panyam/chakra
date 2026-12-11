@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { roomsAppPort } from "./ports";
 
 // <chakra-chat> joins the app's relay room, so the page's own tools and the
 // element's prompt tools reach the agent (#324). The app on 8097 runs the
@@ -6,7 +7,7 @@ import { expect, test } from "@playwright/test";
 // to the same room through onConnect. Its stub turn calls the page's
 // highlight tool, asks ask_yes_no, then answers.
 test("the agent calls a page tool and asks the user through the chat", async ({ page }) => {
-  await page.goto("http://127.0.0.1:8097/");
+  await page.goto(`http://127.0.0.1:${roomsAppPort}/`);
   const chat = page.locator("chakra-chat");
   const allow = chat.getByRole("checkbox", { name: "Let the agent use this page" });
   await expect(allow).toBeVisible();
