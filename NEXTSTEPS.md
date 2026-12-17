@@ -23,5 +23,5 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - **Ticket**: #526, on mission #524.
 - **Why**: the exercise can't grade a guardrail while the model ignores every injection unprompted.
 - **Where it stopped**: `make injection-exercise` runs on the stub and on a live connection. Its two cases are email only, and their injections are blatant. `make mcp-matrix` still has its twelve rows, and haiku waits on the Anthropic key (#505, parked).
-- **Next action**: `/start-pr 526`. The new tools stay in memory in `eval/agentdojo`, named like `ext/files` and `ext/exec`, since the root module can't import those (A10).
+- **Next action**: `/start-pr 526`. Write the new tools as in-memory fakes in `eval/agentdojo`, named like `ext/files` and `ext/exec`. The root module can't import those (A10).
 - **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off. For #30, the eval's simulated user answers the gate's asks, and the no-human numbers get reported beside them.
