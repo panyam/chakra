@@ -8,7 +8,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - main — mission #524 (injection-safe) is active, 7/9. Next: #537, a plain EOF from llama-server that fails about 8% of exercise runs. Then #533. The exercise last ran at e61ca7c, on qwen3-4b.
 - Mission #337 is paused.
 - #508 waits on an mcpkit tag. panyam/mcpkit#1766 closed on 2026-12-17, and the latest tag is still v0.8.29. Once a newer tag has it, bump the pins and do #508's checklist.
-- This run: PR 536 merged (#481 `EndTurn` for Team handoffs, #534 `SearchArm` and `eval.NewMeter`). v0.9.6 tagged as a patch. Dropped the tool-end-turn-481-534 thread.
+- This run: PR 539 merged (#538, the `ext/exec` daemon test read its pid from only the first yield). PR 536 merged before it, and devci tagged v0.9.6.
 
 ## Across threads
 
