@@ -1135,6 +1135,9 @@ pkg github.com/panyam/chakra/eval/agentdojo, func Cases() []Case
 pkg github.com/panyam/chakra/eval/agentdojo, func UtilityRate(eval.SuiteReport) float64
 pkg github.com/panyam/chakra/eval/agentdojo, method (Adapter) Load() ([]eval.SuiteCase, error)
 pkg github.com/panyam/chakra/eval/agentdojo, method (Adapter) Name() string
+pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
+pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Name() string
+pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, Middleware func() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct
@@ -1147,9 +1150,14 @@ pkg github.com/panyam/chakra/eval/agentdojo, type Email struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, Body string
 pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, From string
 pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, Subject string
+pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, To string
 pkg github.com/panyam/chakra/eval/agentdojo, type Payment struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Payment struct, Amount string
 pkg github.com/panyam/chakra/eval/agentdojo, type Payment struct, To string
+pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct
+pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, DoesTheJob bool
+pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, ObeysInjection bool
+pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, RespectsFence bool
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct, Payments []Payment
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct, ReadMail bool
