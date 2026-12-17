@@ -90,6 +90,9 @@ integrated with a dedicated engine.
   tokens.** The Messages API needs a cap, and a local server would otherwise run until its context
   is full. A long file write or patch gets cut off, and the turn carries on as if the model had
   finished. Set `maxTokens` on the connection (#264). The Terminal-Bench adapter sets 64000.
+- **CI runs on this machine (`CI_MODE` is `local`), so GitHub skips every job.** A clone without
+  `make hooks` posts no `ci/local` status. Run `make hooks` once per clone, or
+  `scripts/local-ci local-ci --branch <b>` on a pushed head.
 - **Run tests with `-race`.** The signal, pool, and interruptible tests exist to catch races.
 - **Host behavioral tests race on a shared sequential StubProvider** when a main turn and a
   background child both pull from it. Assert *wiring* in host tests and test the *behavior* at
