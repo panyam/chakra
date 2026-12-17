@@ -2,7 +2,7 @@ module github.com/panyam/chakra/store/redis
 
 go 1.26.11
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 replace github.com/panyam/chakra => ../..
 

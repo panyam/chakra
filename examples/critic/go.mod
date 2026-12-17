@@ -2,7 +2,7 @@ module github.com/panyam/chakra/examples/critic
 
 go 1.26.11
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/panyam/chakra v0.9.3

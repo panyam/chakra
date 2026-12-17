@@ -2,7 +2,7 @@ module github.com/panyam/chakra/surfaces/web
 
 go 1.26.11
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	connectrpc.com/connect v1.19.2

@@ -2,7 +2,7 @@ module github.com/panyam/chakra/surfaces
 
 go 1.26.11
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0
