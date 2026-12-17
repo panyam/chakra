@@ -29,6 +29,21 @@ type SessionMemory interface {
 	Tools() agent.ToolSource
 }
 
+// UsageReporter is a SessionMemory whose tools ask a model. Picture an
+// extract tool that the agent calls on one session, which asks a model to
+// pull the facts out. Those tokens are spent inside a tool call, so the
+// agent's own Usage leaves them out. A memory that implements UsageReporter
+// reports them, and MemoryArm hands Spent to the suite as eval.Setup.Spent.
+// The case's Usage and its cost then count them.
+//
+// Spent is called once, after the question's turns, and reports what the
+// tools spent, keyed by model name as Ingest's spend is. It leaves out
+// Ingest's own spend, which Ingest already reported. A memory that meters its
+// tools with eval.NewMeter returns that meter's Spent.
+type UsageReporter interface {
+	Spent() map[string]agent.Usage
+}
+
 // Session is one haystack session.
 type Session struct {
 	// ID is the dataset's session id. When the dataset has none for this
@@ -50,8 +65,10 @@ type Session struct {
 //
 // The spend of every Ingest call is summed into eval.Setup.Usage, which the
 // report shows as the case's SetupUsage, apart from the question's own
-// usage. When an Ingest fails, the arm returns the error along with the
-// spend so far, and the suite fails the case and still reports that spend.
+// usage. When the memory is also a UsageReporter, the arm sets Setup.Spent
+// to its Spent, so what its tools spend joins the case's Usage. When an Ingest
+// fails, the arm returns the error along with the spend so far, and the suite
+// fails the case and still reports that spend.
 func MemoryArm(newMemory func() (SessionMemory, error)) func(context.Context, Instance) (eval.Setup, error) {
 	return func(ctx context.Context, inst Instance) (eval.Setup, error) {
 		mem, err := newMemory()
@@ -66,7 +83,11 @@ func MemoryArm(newMemory func() (SessionMemory, error)) func(context.Context, In
 				return eval.Setup{Usage: spent}, fmt.Errorf("longmemeval: ingesting %s for %s: %w", s.ID, inst.QuestionID, err)
 			}
 		}
-		return eval.Setup{Tools: mem.Tools(), Usage: spent}, nil
+		st := eval.Setup{Tools: mem.Tools(), Usage: spent}
+		if r, ok := mem.(UsageReporter); ok {
+			st.Spent = r.Spent
+		}
+		return st, nil
 	}
 }
 

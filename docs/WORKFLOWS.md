@@ -105,8 +105,6 @@ func main() {
 					Instructions: "Hand billing questions to billing and everything else to tech.",
 					Provider: chakratest.NewStubProvider(
 						chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "t1", Name: "transfer_to_billing"}}},
-						// The triage turn ends after the transfer's result comes back.
-						chakratest.StubTurn{},
 					),
 				},
 			},

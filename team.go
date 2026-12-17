@@ -24,7 +24,8 @@ var ErrMaxHandoffs = errors.New("agent: max handoffs exceeded")
 // not come back. The active agent runs. If it calls a transfer_to_<name> tool,
 // the Team swaps the active agent and continues over the SAME carried-forward
 // history. The Runner is unaware of the swap. To the Runner, the transfer is a
-// tool it happened to call, and the Team intercepts that call above it.
+// tool that ended its turn with EndTurn, and the Team acts on that call above
+// it.
 //
 // A Team holds agents and transfer tools, so it is model-facing. Under A6 it
 // lives here rather than in mcpkit's client/.
@@ -149,8 +150,10 @@ func NewTeam(cfg TeamConfig) (*Team, error) {
 }
 
 // buildTransferSource makes the transfer_to_<target> tools for one agent. Each
-// records the requested target on the ctx handoff signal and acks; the Team
-// reads the signal after the agent's turn.
+// records the requested target on the ctx handoff signal and ends the agent's
+// turn with EndTurn, so the outgoing agent makes no further model call and
+// adds no text to the history the next agent receives (#481). The Team reads
+// the signal once the turn returns.
 func buildTransferSource(from string, targets []string, members map[string]bool) (*FuncSource, error) {
 	fs := NewFuncSource()
 	for _, target := range targets {
@@ -164,7 +167,7 @@ func buildTransferSource(from string, targets []string, members map[string]bool)
 				if sig := handoffSignalFrom(ctx); sig != nil {
 					sig.set(target)
 				}
-				return "Transferring to " + target + ".", nil
+				return "", EndTurn("Transferring to " + target + ".")
 			}); err != nil {
 			return nil, err
 		}

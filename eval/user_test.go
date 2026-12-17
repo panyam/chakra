@@ -127,7 +127,7 @@ func TestSuiteCaseUserGetsTheProvider(t *testing.T) {
 		}},
 	}
 	r := suite.Run(context.Background())
-	if m, ok := got.(*userMeter); !ok || m.Provider != agent.Provider(p) {
+	if m, ok := got.(*Meter); !ok || m.Provider != agent.Provider(p) {
 		t.Errorf("User got %v, want a meter around the suite's provider", got)
 	}
 	if r.Passed != 1 {

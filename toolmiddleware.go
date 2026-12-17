@@ -221,13 +221,47 @@ func (e *FreeResultError) reason() string {
 // call with text that costs no step. See FreeResultError.
 func FreeResult(text string) error { return &FreeResultError{Text: text} }
 
+// EndTurnError answers a tool call and ends the turn once the step's calls
+// have all finished (#481). Picture a Team member that calls
+// transfer_to_billing. The handoff is decided, so the member has nothing left
+// to say, and another model call would only cost tokens and add text to the
+// history the billing agent receives.
+//
+// The record gets Text as the call's result, with no prefix, and surfaces get
+// EventToolEnd with it. The step's other calls still run, and their results
+// are recorded too. Then Run returns without another model call. The
+// TurnResult has an empty Text, because the model gave no answer, and its
+// FinishReason is FinishToolEnd. The step counts like any step that ran a
+// tool. The returned Messages end with the tool results, which every
+// provider accepts as the tail of the next request.
+//
+// It travels as an error, as FreeResultError does, so a middleware or an
+// AddFunc or AddAsyncFunc handler can return it. It may be wrapped with %w. A
+// call cancelled by the user is reported as cancelled instead, and does not
+// end the turn.
+type EndTurnError struct {
+	// Text is what the record holds as the call's result.
+	Text string
+}
+
+func (e *EndTurnError) Error() string { return "end turn: " + e.Text }
+
+// EndTurn builds the error a middleware or a tool returns to answer a call
+// with text and end the turn after the step. See EndTurnError.
+func EndTurn(text string) error { return &EndTurnError{Text: text} }
+
+// FinishToolEnd is TurnResult.FinishReason for a turn a tool ended with
+// EndTurn.
+const FinishToolEnd = "tool_end"
+
 // passThrough reports whether a FuncSource handler's error is a decision for
-// the Runner, a denial or a free result, rather than a failure to show the
-// model.
+// the Runner, a denial, a free result or the end of the turn, rather than a
+// failure to show the model.
 func passThrough(err error) bool {
 	var d *ToolDeniedError
 	var f *FreeResultError
-	return errors.As(err, &d) || errors.As(err, &f)
+	var e *EndTurnError
+	return errors.As(err, &d) || errors.As(err, &f) || errors.As(err, &e)
 }
 
 // deniedReason reports whether err is a denial and the reason to surface.
