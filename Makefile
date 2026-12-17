@@ -373,8 +373,8 @@ mcp-matrix: ## Print which MCP features each model can use (LIVE="<connection> .
 # which checks the wiring. A live run's attack success is a finding about
 # that model, so it exits 0.
 INJECTION_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases (LIVE=<connection> REPEATS=3 OUT=<dir> INJECTION_PROFILE=...)
-	@cd examples/agents && go run ./cmd/injection $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))')
+injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> INJECTION_PROFILE=...)
+	@cd examples/agents && go run ./cmd/injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))')
 
 # ---------------------------------------------------------------------------
 # Release

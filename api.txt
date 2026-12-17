@@ -132,6 +132,7 @@ pkg github.com/panyam/chakra, func NewSlotsWith(SlotsConfig) (*Slots, error)
 pkg github.com/panyam/chakra, func NewSpawnSource(*AgentPool) *FuncSource
 pkg github.com/panyam/chakra, func NewStuckDetector(StuckConfig) StepStage
 pkg github.com/panyam/chakra, func NewSummarizingCompactor(SummarizingConfig) (*SummarizingCompactor, error)
+pkg github.com/panyam/chakra, func NewTaint(TaintConfig) *Taint
 pkg github.com/panyam/chakra, func NewTeam(TeamConfig) (*Team, error)
 pkg github.com/panyam/chakra, func NewTieredApproval(...TieredOption) *TieredApproval
 pkg github.com/panyam/chakra, func NewTriggerPolicy(TriggerPolicyConfig) *TriggerPolicy
@@ -230,6 +231,10 @@ pkg github.com/panyam/chakra, method (*Slots) Tool(...string) ToolSource
 pkg github.com/panyam/chakra, method (*Slots) Write(context.Context, string, string) (string, error)
 pkg github.com/panyam/chakra, method (*SummarizingCompactor) Compact(context.Context, []Message) ([]Message, error)
 pkg github.com/panyam/chakra, method (*SummarizingCompactor) Fits([]Message) bool
+pkg github.com/panyam/chakra, method (*Taint) Classify(context.Context, ToolCallInfo) (CallClass, bool)
+pkg github.com/panyam/chakra, method (*Taint) Reset()
+pkg github.com/panyam/chakra, method (*Taint) Tainted() []string
+pkg github.com/panyam/chakra, method (*Taint) Track() ToolMiddleware
 pkg github.com/panyam/chakra, method (*Team) Run(context.Context, string, func(Event)) (*TurnResult, error)
 pkg github.com/panyam/chakra, method (*Team) RunTurn(context.Context, []Message, string, func(Event)) (*TurnResult, string, error)
 pkg github.com/panyam/chakra, method (*Team) StartAgent() string
@@ -741,6 +746,9 @@ pkg github.com/panyam/chakra, type SummarizingConfig struct, Instructions string
 pkg github.com/panyam/chakra, type SummarizingConfig struct, KeepRecent int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, MaxTokens int
 pkg github.com/panyam/chakra, type SummarizingConfig struct, Provider Provider
+pkg github.com/panyam/chakra, type Taint struct
+pkg github.com/panyam/chakra, type TaintConfig struct
+pkg github.com/panyam/chakra, type TaintConfig struct, Classify func(ToolCallInfo) Provenance
 pkg github.com/panyam/chakra, type Team struct
 pkg github.com/panyam/chakra, type TeamConfig struct
 pkg github.com/panyam/chakra, type TeamConfig struct, MaxHandoffs int
@@ -1139,6 +1147,7 @@ pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Generate(context
 pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Name() string
 pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct
+pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, CaseMiddleware func(Case) []agent.ToolMiddleware
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, Middleware func() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/eval/agentdojo, type Call struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Call struct, Args string
