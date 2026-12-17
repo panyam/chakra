@@ -103,6 +103,7 @@ pkg github.com/panyam/chakra, func AfterToolCall(func(context.Context, ToolCallI
 pkg github.com/panyam/chakra, func BeforeToolCall(func(context.Context, *ToolCallInfo) error) ToolMiddleware
 pkg github.com/panyam/chakra, func CapabilitiesOf(Provider) Capabilities
 pkg github.com/panyam/chakra, func CollapseStuckSteps(StuckKeyFunc) StuckPolicy
+pkg github.com/panyam/chakra, func CombineClassifiers(...ClassifyFunc) ClassifyFunc
 pkg github.com/panyam/chakra, func DefaultStuckKey(StepRecord) (StuckKey, bool)
 pkg github.com/panyam/chakra, func DenyTool(string) error
 pkg github.com/panyam/chakra, func DenyToolFree(string) error
