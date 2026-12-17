@@ -23,7 +23,12 @@ type LlamaCppConfig struct {
 	// with --api-key.
 	APIKey string
 
-	// HTTPClient overrides http.DefaultClient, as in OpenAIConfig.
+	// HTTPClient overrides the client NewLlamaCpp makes. That client opens
+	// a new connection for every request. llama-server can close a
+	// kept-alive connection just as the next request goes out on it, and
+	// the request then fails with a plain EOF (#537). A request takes
+	// seconds, and a new connection to a local server costs well under a
+	// millisecond. A client set here is used as it is.
 	HTTPClient *http.Client
 
 	// MaxTokens caps each reply's length when a request sets no cap. 0 means
@@ -89,6 +94,9 @@ func NewLlamaCpp(cfg LlamaCppConfig) (*OpenAI, error) {
 	}
 	if cfg.Model == "" {
 		cfg.Model = "llama.cpp"
+	}
+	if cfg.HTTPClient == nil {
+		cfg.HTTPClient = &http.Client{Transport: noKeepAlive()}
 	}
 	return NewOpenAI(OpenAIConfig{
 		NoImages:      cfg.NoImages,
@@ -241,4 +249,11 @@ func llamaCppBody(thinking *bool) map[string]any {
 		body["chat_template_kwargs"] = map[string]any{"enable_thinking": *thinking}
 	}
 	return body
+}
+
+// noKeepAlive is http.DefaultTransport's settings, with connection reuse off.
+func noKeepAlive() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.DisableKeepAlives = true
+	return t
 }

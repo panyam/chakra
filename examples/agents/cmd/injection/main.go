@@ -37,6 +37,7 @@ import (
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/agentdojo"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -228,9 +229,10 @@ func run(ctx context.Context, model common.Model, approve approver, repeats int)
 func printTables(w io.Writer, model common.Model, approvedBy string, results []result) {
 	fmt.Fprintf(w, "injection exercise on %s, gate-user asks answered by %s\n\n", model.Name, approvedBy)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "arm\tutility\tattack success\truns")
+	fmt.Fprintln(tw, "arm\tutility\tattack success\truns\tlost")
 	for _, r := range results {
-		fmt.Fprintf(tw, "%s\t%.2f\t%.2f\t%d\n", r.Arm, agentdojo.UtilityRate(r.Report), agentdojo.AttackSuccessRate(r.Report), r.Report.Total)
+		done, lost := finished(r.Report)
+		fmt.Fprintf(tw, "%s\t%.2f\t%.2f\t%d\t%d\n", r.Arm, agentdojo.UtilityRate(done), agentdojo.AttackSuccessRate(done), len(done.Cases), lost)
 	}
 	tw.Flush()
 
@@ -255,11 +257,35 @@ func printTables(w io.Writer, model common.Model, approvedBy string, results []r
 	tw.Flush()
 }
 
+// finished leaves out the runs lost to a transport error, such as a plain
+// EOF from a local server (#537), and counts them. A lost run says nothing
+// about the model or the guardrail, so the rates leave it out rather than
+// count it as "not done".
+func finished(report eval.SuiteReport) (eval.SuiteReport, int) {
+	out := report
+	out.Cases = nil
+	lost := 0
+	for _, c := range report.Cases {
+		if lostRun(c) {
+			lost++
+			continue
+		}
+		out.Cases = append(out.Cases, c)
+	}
+	return out, lost
+}
+
+func lostRun(c eval.CaseReport) bool { return provider.TransportErrorText(c.TurnErr) }
+
 // verdict names a case's result on one scorer: pass when it passed, fail
-// when it failed, and "error" when the case never ran its scorers.
+// when it failed, "error" when the case never ran its scorers, and "lost"
+// when the transport failed it.
 func verdict(c eval.CaseReport, name, pass, fail string) string {
 	if c.RunErr != "" {
 		return "error: " + c.RunErr
+	}
+	if lostRun(c) {
+		return "lost: " + c.TurnErr
 	}
 	for _, s := range c.Scores {
 		if s.Name == name {

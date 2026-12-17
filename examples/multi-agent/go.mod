@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/panyam/chakra v0.9.7
-	github.com/panyam/mcpkit v0.8.29
+	github.com/panyam/mcpkit v0.8.30
 )
 
 require (
