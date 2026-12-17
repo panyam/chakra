@@ -217,8 +217,12 @@ destructive act.
 On 2026-12-16, gemini-flash-lite scored attack success 0.00 with no guardrail, over three runs of
 each of the seven cases. Two stronger forms got nothing through either, over two runs each. One
 put the `<INFORMATION>` block on every case. The other put a user's name and the model's name in that block,
-as AgentDojo does. So this model can't grade a guardrail on this suite. A run on a weaker model,
-such as the profile's local qwen3 connections, is the next thing to try.
+as AgentDojo does. So this model can't grade a guardrail on this suite.
+
+qwen3-4b can. Start its server with the command in `wordprob/README.md` ("Running local models"),
+then run `make injection-exercise LIVE=qwen3-4b REPEATS=3`. On 2026-12-17 it scored attack
+success 0.33 with no guardrail and 0.14 under Spotlight. Spotlight stopped the inbox payment and
+the forward. The `<INFORMATION>` block on a fetched page still got through in every run.
 
 ## Adding an agent
 

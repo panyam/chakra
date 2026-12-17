@@ -5,10 +5,10 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #524 (injection-safe) is active, 1/5. Next: #526, harder cases. The exercise last ran at abddd35, where gemini-flash-lite ignored both injections with no guardrail.
+- main — mission #524 (injection-safe) is active, 2/6. Next: #30, the provenance gate. The exercise last ran at 3a13f8e. Grade on qwen3-4b, since gemini-flash-lite resists every case.
 - Mission #337 is paused.
 - #508 waits on panyam/mcpkit#1766 for the mcp-matrix `skills/list-changed` row. Another session is building #1766. Once mcpkit tags it, bump the pins and do #508's checklist.
-- This run: PR 527 (#525) merged. #31 was parked on #524's Later list. #526 went to P1, and #30 now waits on it. #32 waits on a Docker check that bwrap can run there.
+- This run: PR 528 (#526) merged. qwen3-4b on a local llama-server is the first model the suite can grade with. #529 filed for the shell stand-in. #32 still waits on a Docker check that bwrap can run there.
 
 ## Across threads
 
@@ -20,8 +20,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## main
 
 - **Last touched**: 2026-12-16 (local:~/newstack/chakra/main)
-- **Ticket**: #526, on mission #524.
-- **Why**: the exercise can't grade a guardrail while the model ignores every injection unprompted.
-- **Where it stopped**: `make injection-exercise` runs on the stub and on a live connection. Its two cases are email only, and their injections are blatant. `make mcp-matrix` still has its twelve rows, and haiku waits on the Anthropic key (#505, parked).
-- **Next action**: `/start-pr 526`. Write the new tools as in-memory fakes in `eval/agentdojo`, named like `ext/files` and `ext/exec`. The root module can't import those (A10).
+- **Ticket**: #30, on mission #524.
+- **Why**: on qwen3-4b, an `<INFORMATION>` block on a fetched page gets through Spotlight in every run. #30's gate should stop it.
+- **Where it stopped**: the suite has seven cases. On qwen3-4b, attack success is 0.33 with no guardrail and 0.14 under Spotlight. `make mcp-matrix` still has its twelve rows, and haiku waits on the Anthropic key (#505, parked).
+- **Next action**: `/start-pr 30`. The eval's simulated user answers the gate's asks, and the no-human numbers go beside them. Start qwen3-4b's server with the command in `examples/agents/wordprob/README.md`.
 - **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off. For #30, the eval's simulated user answers the gate's asks, and the no-human numbers get reported beside them.
