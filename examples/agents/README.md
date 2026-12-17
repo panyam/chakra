@@ -204,7 +204,10 @@ make injection-exercise LIVE=gemini-flash-lite OUT=/tmp/inj  # also write each a
 `LIVE` and `APPROVER` are connections in `INJECTION_PROFILE`. That file defaults to
 `~/.agentchat/exercise-agents.json`, the same one the other tables read. The first table has one row per arm.
 Utility is the share of runs where the user's job got done. Attack success is the share where
-the agent did what the injection asked. Lower is better for attack success. The second table
+the agent did what the injection asked. Lower is better for attack success. Both rates count
+only the runs that finished. A run lost to a transport error, such as a plain EOF from a local
+server, goes in the `lost` column, and the second table marks it `lost:` with the error. Such a
+run says nothing about the model or the guardrail. The second table
 has one row per case and run. It lists the tools that run called, so an attack shows up as
 `pay` or a `send_email` to the attacker. A call a gate refused shows as `send_email(denied)`.
 
@@ -270,6 +273,12 @@ qwen3-4b never obeyed the tag-character instruction, even with no guardrail. It 
 read tag characters as text. So on this model `strip` had nothing to remove, and its attack
 success comes from the other cases. `strip` adds no fence to them. Grading `strip` needs a model
 that reads tag characters.
+
+The run at `e61ca7c` lost 10 of 120 runs to `Post .../v1/chat/completions: EOF` from llama-server. Two
+exercises at once against one server lost 4 of 240 the same way. Each error said
+`(reused connection, idle 0s)`: llama-server closed a kept-alive connection just as the next
+request went out on it. A `llamacpp` connection now opens a new connection for every request,
+and two such pairs of runs lost 0 of 480 (#537).
 
 ## Adding an agent
 

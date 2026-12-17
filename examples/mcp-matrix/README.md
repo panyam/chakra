@@ -39,7 +39,7 @@ skills/list-changed         pass   pass                pass
 | `task/elicit` | a value the user types when a task stops in `input_required` to ask for it |
 | `task/background` | a task-backed call's result, after the call moved to the background |
 | `skills/load` | a server skill's body, read through `load_skill` |
-| `skills/list-changed` | a skill's new body, after the server sent `resources/list_changed` |
+| `skills/list-changed` | a skill the server added, after it sent `resources/list_changed` |
 
 Sampling has no row. SEP-2577 deprecates it in the 2026-07-28 spec.
 
