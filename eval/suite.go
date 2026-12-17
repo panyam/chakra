@@ -101,9 +101,9 @@ func (sc SuiteCase) Prepare(ctx context.Context, cfg agent.RunnerConfig) (agent.
 		}
 	}
 	if sc.User != nil {
-		m := &userMeter{Provider: cfg.Provider}
+		m := NewMeter(cfg.Provider, "")
 		scenario.User = sc.User(m)
-		st.user = m.spent
+		st.user = m.Spent
 	}
 	return cfg, scenario, st, nil
 }
@@ -130,8 +130,9 @@ type Setup struct {
 	// Spent, when set, is called once the case's turns have run, whether
 	// they failed or not. It returns what the run spent on model calls the
 	// turns' own Usage leaves out, keyed as Usage is. A sub-agent's calls
-	// are such calls, and so is a turn-end hook that asks a model. The
-	// suite adds it to CaseReport.Usage, so the case's cost counts it.
+	// are such calls, and so are a turn-end hook and a tool that ask a
+	// model. A Meter counts such calls. The suite adds it to
+	// CaseReport.Usage, so the case's cost counts it.
 	Spent func() map[string]agent.Usage
 
 	// user reports what the case's User spent through the provider Prepare

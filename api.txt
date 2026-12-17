@@ -1000,6 +1000,7 @@ pkg github.com/panyam/chakra/eval, func Judge(agent.Provider, string) Scorer
 pkg github.com/panyam/chakra/eval, func LoadSuite(agent.RunnerConfig, Adapter) (Suite, bool, error)
 pkg github.com/panyam/chakra/eval, func MaxSteps(int) Scorer
 pkg github.com/panyam/chakra/eval, func ModelUser(agent.Provider, string) User
+pkg github.com/panyam/chakra/eval, func NewMeter(agent.Provider, string) *Meter
 pkg github.com/panyam/chakra/eval, func NoError() Scorer
 pkg github.com/panyam/chakra/eval, func NotContains(string) Scorer
 pkg github.com/panyam/chakra/eval, func NotDenied() Scorer
@@ -1019,6 +1020,10 @@ pkg github.com/panyam/chakra/eval, func Ungradeable(string, string) Scorer
 pkg github.com/panyam/chakra/eval, method (*FileJournal) Close() error
 pkg github.com/panyam/chakra/eval, method (*FileJournal) Done(JournalKey) (CaseReport, bool)
 pkg github.com/panyam/chakra/eval, method (*FileJournal) Record(JournalKey, CaseReport) error
+pkg github.com/panyam/chakra/eval, method (*Meter) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
+pkg github.com/panyam/chakra/eval, method (*Meter) ProviderCapabilities() agent.Capabilities
+pkg github.com/panyam/chakra/eval, method (*Meter) Spent() map[string]agent.Usage
+pkg github.com/panyam/chakra/eval, method (*Meter) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
 pkg github.com/panyam/chakra/eval, method (DimensionReport) CostPerPass() (float64, bool)
 pkg github.com/panyam/chakra/eval, method (DimensionReport) Rate() float64
 pkg github.com/panyam/chakra/eval, method (Ladder) Run(context.Context, Suite) LadderReport
@@ -1094,6 +1099,8 @@ pkg github.com/panyam/chakra/eval, type Ladder struct, Steps []Step
 pkg github.com/panyam/chakra/eval, type LadderReport struct
 pkg github.com/panyam/chakra/eval, type LadderReport struct, Ladder string
 pkg github.com/panyam/chakra/eval, type LadderReport struct, Steps []StepReport
+pkg github.com/panyam/chakra/eval, type Meter struct
+pkg github.com/panyam/chakra/eval, type Meter struct, embedded agent.Provider
 pkg github.com/panyam/chakra/eval, type Prices map[string]connection.Price
 pkg github.com/panyam/chakra/eval, type Result struct
 pkg github.com/panyam/chakra/eval, type Result struct, Case Case
@@ -1271,6 +1278,8 @@ pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct
 pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct, Content string
 pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct, HasAnswer bool
 pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct, Role string
+pkg github.com/panyam/chakra/eval/longmemeval, type UsageReporter interface
+pkg github.com/panyam/chakra/eval/longmemeval, type UsageReporter interface, Spent() map[string]agent.Usage
 pkg github.com/panyam/chakra/memory, const ForgetToolName
 pkg github.com/panyam/chakra/memory, const RecallToolName
 pkg github.com/panyam/chakra/memory, const RememberToolName

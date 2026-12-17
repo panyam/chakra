@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -142,6 +143,70 @@ func TestMemoryArmReportsIngestSpendAsSetupUsage(t *testing.T) {
 	}
 	if !strings.Contains(stub.Requests()[0].Instructions, inst.QuestionDate) {
 		t.Errorf("instructions lost the question date: %q", stub.Requests()[0].Instructions)
+	}
+}
+
+// meteredMemory adds an extract tool that asks a model through a Meter, the
+// way jaala's extract tool does (panyam/jaala#613).
+type meteredMemory struct {
+	*scriptedMemory
+	meter *eval.Meter
+}
+
+func (m *meteredMemory) Spent() map[string]agent.Usage { return m.meter.Spent() }
+
+func newMeteredMemory(t *testing.T, extractor agent.Provider) *meteredMemory {
+	t.Helper()
+	m := &meteredMemory{scriptedMemory: newScriptedMemory(t, nil), meter: eval.NewMeter(extractor, "extractor")}
+	if err := agent.AddFunc(m.tools, "extract", "extracts facts from a session", func(ctx context.Context, _ struct{}) (string, error) {
+		resp, err := m.meter.Generate(ctx, agent.ProviderRequest{Messages: []agent.Message{{Role: agent.RoleUser, Text: "extract"}}})
+		if err != nil {
+			return "", err
+		}
+		return resp.Text, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// A tool that asks a model counts in the case's Usage and its cost (#534).
+func TestMemoryArmCountsWhatItsToolsSpend(t *testing.T) {
+	extractor := chakratest.NewStubProvider(chakratest.StubTurn{Deltas: []agent.Delta{
+		{Kind: agent.DeltaText, Text: "facts"},
+		{Kind: agent.DeltaUsage, Usage: &agent.Usage{InputTokens: 3000, OutputTokens: 200}},
+		{Kind: agent.DeltaFinish, FinishReason: "stop"},
+	}})
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "extract", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+		chakratest.StubTurn{Text: "three"},
+	)
+	adapter := DatasetAdapter{Arm: MemoryArm(func() (SessionMemory, error) { return newMeteredMemory(t, extractor), nil })}
+	sc := adapter.caseFor(threeSessions())
+	sc.Scorers = func(agent.Provider) []eval.Scorer { return []eval.Scorer{eval.ToolCalled("extract")} }
+
+	report := eval.Suite{
+		Config:    agent.RunnerConfig{Provider: stub},
+		ModelName: "answerer",
+		Prices: eval.Prices{
+			"answerer":  {Input: 0, Output: 0},
+			"extractor": {Input: 1, Output: 10},
+		},
+		Cases: []eval.SuiteCase{sc},
+	}.Run(context.Background())
+
+	c := report.Cases[0]
+	if !c.Pass {
+		t.Fatalf("the agent should call extract: %+v", c)
+	}
+	if got := c.Usage["extractor"]; got.InputTokens != 3000 || got.OutputTokens != 200 {
+		t.Errorf("extractor usage = %+v, want the extract tool's call", got)
+	}
+	if len(c.SetupUsage) != 0 {
+		t.Errorf("setup usage = %+v, want none, since ingest asked no model", c.SetupUsage)
+	}
+	if want := (3000*1.0 + 200*10.0) / 1e6; c.Cost == nil || math.Abs(*c.Cost-want) > 1e-12 {
+		t.Errorf("cost = %v, want %v", c.Cost, want)
 	}
 }
 
