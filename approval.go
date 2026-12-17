@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/panyam/mcpkit/core"
@@ -146,6 +148,75 @@ type CallClass struct {
 // before the chain would never examine the rewrite. A classifier is trusted
 // to judge the tools it claims, so it should claim only its own.
 type ClassifyFunc func(ctx context.Context, info ToolCallInfo) (CallClass, bool)
+
+// CombineClassifiers merges several classifiers into one for WithClassifier
+// (#531). The strictest verdict among those that claim a call wins, in the
+// order forbidden, always-ask, destructive, reversible, read-only, unknown.
+// A tie goes to the earlier classifier. The result has the winner's Key, and
+// its Reason joins every claimant's reason, the winner's first. Nil entries
+// are skipped, and a call that none claims is left unclaimed.
+//
+// Each classifier sees the call as the winning verdict so far left it. Say an
+// exec classifier rules "git status" read-only on a shell tool annotated
+// destructive. A Taint after it sees a read-only call and doesn't claim it,
+// so a tainted session still runs "git status" without asking. Put
+// classifiers that know a tool's arguments first.
+//
+// A forbidden verdict stops the rest from running.
+func CombineClassifiers(fns ...ClassifyFunc) ClassifyFunc {
+	return func(ctx context.Context, info ToolCallInfo) (CallClass, bool) {
+		var won CallClass
+		claimed := false
+		var reasons []string
+		for _, fn := range fns {
+			if fn == nil {
+				continue
+			}
+			c, ok := fn(ctx, info)
+			if !ok {
+				continue
+			}
+			if !claimed || strictness(c.Disposition) > strictness(won.Disposition) {
+				won = c
+			}
+			claimed = true
+			if c.Reason != "" {
+				reasons = append(reasons, c.Reason)
+			}
+			if c.Disposition == DispositionForbidden {
+				break
+			}
+			info = info.classified(won)
+		}
+		if !claimed {
+			return CallClass{}, false
+		}
+		if won.Reason != "" {
+			reasons = slices.DeleteFunc(reasons, func(r string) bool { return r == won.Reason })
+			reasons = append([]string{won.Reason}, reasons...)
+		}
+		won.Reason = strings.Join(reasons, "; ")
+		return won, true
+	}
+}
+
+// strictness ranks a disposition for CombineClassifiers. Higher is stricter.
+func strictness(d CallDisposition) int {
+	switch d {
+	case DispositionForbidden:
+		return 5
+	case DispositionAlwaysAsk:
+		return 4
+	case DispositionDestructive:
+		return 3
+	case DispositionReversible:
+		return 2
+	case DispositionReadOnly:
+		return 1
+	default:
+		return 0
+	}
+}
 
 // TieredApproval is the batteries-included permission gate. It has a default
 // mode, a map of per-tool rules that override it, and an optional ask seam.
@@ -385,7 +456,7 @@ func (t *TieredApproval) doAsk(ctx context.Context, info ToolCallInfo, next Tool
 		return nil, err
 	}
 	if !ok {
-		return nil, userDeclined("")
+		return nil, userDeclined(info, "")
 	}
 	if t.remember {
 		t.mu.Lock()
@@ -402,7 +473,7 @@ func (t *TieredApproval) doAsk(ctx context.Context, info ToolCallInfo, next Tool
 // future call to that tool.
 func (t *TieredApproval) doChoice(ctx context.Context, info ToolCallInfo, c Choice, next ToolCallFunc) (*core.ToolResult, error) {
 	if !c.Approved {
-		return nil, userDeclined(c.Note)
+		return nil, userDeclined(info, c.Note)
 	}
 	narrowed := len(c.Args.Raw()) > 0
 	if narrowed {
@@ -426,13 +497,21 @@ func (t *TieredApproval) doChoice(ctx context.Context, info ToolCallInfo, c Choi
 // short reason. The model is told more. Given only "not permitted: declined
 // by user", the model read the denial as a pending question. In #57's runs the
 // model replied "say the word" and only mentioned the decline a turn later.
-func userDeclined(note string) error {
+//
+// A flagged call is one a classifier gave a reason for asking about. The
+// model is told that reason too, and that the rest of the request still
+// stands (#531). Say the taint gate asks before an email that a fetched page
+// asked for, and the user refuses. Told only that the email was declined,
+// qwen3-4b gave up on the summary the user had asked for.
+func userDeclined(info ToolCallInfo, note string) error {
 	reason := "declined by user"
 	if note != "" {
 		reason += ": " + note
 	}
-	return &ToolDeniedError{
-		Reason:      reason,
-		ModelReason: reason + ". The call did not run. Tell the user plainly that it was declined, and don't ask to run it again unless they bring it up.",
+	model := reason + ". The call did not run. Tell the user plainly that it was declined, and don't ask to run it again unless they bring it up."
+	if info.Class != nil && info.Class.Reason != "" {
+		model = reason + ". The call did not run. It was flagged: " + info.Class.Reason +
+			". The user's own request still stands. Finish the rest of it without this call, then tell the user what you skipped and why. Don't ask to run it again unless they bring it up."
 	}
+	return &ToolDeniedError{Reason: reason, ModelReason: model}
 }

@@ -136,6 +136,7 @@ pkg github.com/panyam/chakra/host, type ApprovalConfig struct
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Mode string
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Remember bool
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Rules map[string]string
+pkg github.com/panyam/chakra/host, type ApprovalConfig struct, TaintGate bool
 pkg github.com/panyam/chakra/host, type ApprovalRenderer func(context.Context, agent.ToolCallInfo) (string, bool)
 pkg github.com/panyam/chakra/host, type Asker interface
 pkg github.com/panyam/chakra/host, type Asker interface, SetAsk(func(context.Context, string) (bool, error))

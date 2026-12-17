@@ -63,18 +63,29 @@ func (t *Taint) Track() ToolMiddleware {
 		if err != nil || res == nil {
 			return res, err
 		}
-		prov := ProvenanceWorld
-		if t.classify != nil {
-			prov = resolveProvenance(t.classify(info))
-		}
-		if prov == ProvenanceWorld || prov == ProvenanceAgent {
+		if t.taints(info) {
 			t.mu.Lock()
-			if !slices.Contains(t.sources, info.Call.Name) {
-				t.sources = append(t.sources, info.Call.Name)
-			}
+			t.add(info.Call.Name)
 			t.mu.Unlock()
 		}
 		return res, nil
+	}
+}
+
+// taints reports whether info's output taints the context. It runs without
+// t.mu, since a host's Classify may look the tool up over the network.
+func (t *Taint) taints(info ToolCallInfo) bool {
+	prov := ProvenanceWorld
+	if t.classify != nil {
+		prov = resolveProvenance(t.classify(info))
+	}
+	return prov == ProvenanceWorld || prov == ProvenanceAgent
+}
+
+// add records tool as a source once. Caller holds t.mu.
+func (t *Taint) add(tool string) {
+	if !slices.Contains(t.sources, tool) {
+		t.sources = append(t.sources, tool)
 	}
 }
 
@@ -91,6 +102,32 @@ func (t *Taint) Tainted() []string {
 func (t *Taint) Reset() {
 	t.mu.Lock()
 	t.sources = nil
+	t.mu.Unlock()
+}
+
+// Restore rebuilds the taint from a history, such as a run being resumed
+// (#531). It forgets every source, then notes each tool call in history that
+// has a result, by the same labels Track uses. Classify receives only the
+// call, since a stored history keeps no annotations. An empty history leaves
+// the taint as Reset does.
+func (t *Taint) Restore(history []Message) {
+	calls := map[string]ToolCall{}
+	for _, m := range history {
+		for _, c := range m.ToolCalls {
+			calls[c.ID] = c
+		}
+	}
+	var sources []string
+	for _, m := range history {
+		if m.Role != RoleTool {
+			continue
+		}
+		if c, ok := calls[m.ToolCallID]; ok && !slices.Contains(sources, c.Name) && t.taints(ToolCallInfo{Call: c}) {
+			sources = append(sources, c.Name)
+		}
+	}
+	t.mu.Lock()
+	t.sources = sources
 	t.mu.Unlock()
 }
 

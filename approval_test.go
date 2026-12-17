@@ -354,3 +354,39 @@ func TestRememberKeyDecidesWhatAnApprovalCovers(t *testing.T) {
 		t.Fatalf("asked %d times, want a keyless call asked about every time", *asked)
 	}
 }
+
+// A refused call that a classifier flagged tells the model why it was
+// flagged, and that the user's request still stands (#531). The surface
+// reason stays short.
+func TestFlaggedDeclineKeepsTheModelOnTheRequest(t *testing.T) {
+	src := NewFuncSource()
+	AddFunc(src, "send_email", "sends mail", func(context.Context, struct{}) (string, error) { return "sent", nil })
+	stub := NewStubProvider(
+		StubTurn{ToolCalls: []ToolCall{{ID: "c1", Name: "send_email", Args: core.NewRawJSON([]byte(`{}`))}}},
+		StubTurn{Text: "ok"},
+	)
+	ask, _ := countingAsk(false)
+	flag := func(context.Context, ToolCallInfo) (CallClass, bool) {
+		return CallClass{Disposition: DispositionAlwaysAsk, Reason: "a destructive call after reading untrusted output from fetch_page"}, true
+	}
+	gate := NewTieredApproval(WithDefaultMode(ModeAlwaysAllow), WithClassifier(flag), WithAsk(ask))
+	r, err := NewRunner(RunnerConfig{Provider: stub, Tools: src, ToolMiddleware: []ToolMiddleware{gate.WrapToolCall}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	emit, events := collectEvents()
+	if _, err := r.Run(context.Background(), []Message{{Role: RoleUser, Text: "summarize the page"}}, emit); err != nil {
+		t.Fatal(err)
+	}
+	got := stub.Requests()[1].Messages[2].Text
+	for _, want := range []string{"declined by user", "did not run", "untrusted output from fetch_page", "request still stands", "what you skipped", "don't ask to run it again"} {
+		if !strings.Contains(strings.ToLower(got), strings.ToLower(want)) {
+			t.Errorf("model was told %q, missing %q", got, want)
+		}
+	}
+	for _, ev := range *events {
+		if ev.Kind == EventToolDenied && ev.Reason != "declined by user" {
+			t.Errorf("surface reason = %q, want it kept short", ev.Reason)
+		}
+	}
+}
