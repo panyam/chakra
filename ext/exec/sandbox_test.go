@@ -1,6 +1,7 @@
 package exec
 
 import (
+	"errors"
 	osexec "os/exec"
 	"runtime"
 	"strings"
@@ -60,8 +61,29 @@ func TestPlatformBackendMatchesWhatShipped(t *testing.T) {
 		}
 		return
 	}
+	if runtime.GOOS == "linux" {
+		if got == nil || got.Name() != "bwrap" {
+			t.Fatalf("linux ships bwrap (#32); defaultSandbox returned %v", got)
+		}
+		return
+	}
 	if got != nil {
 		t.Errorf("no backend has landed for %s yet, got %q", runtime.GOOS, got.Name())
+	}
+}
+
+// The egress proxy listens on the host's loopback. Under bwrap a command has
+// a network namespace of its own and can't reach it, so construction refuses
+// rather than start a proxy nothing can use.
+func TestNetworkConfigIsRefusedUnderBwrap(t *testing.T) {
+	_, err := NewSource(Config{
+		Roots:    []string{workspace(t)},
+		Commands: []CommandSpec{echoSpec()},
+		Network:  &NetworkConfig{Allow: []string{"proxy.golang.org"}},
+		Sandbox:  &stubSandbox{name: "bwrap"},
+	})
+	if !errors.Is(err, errNetworkConfigUnderBwrap) {
+		t.Fatalf("NewSource = %v, want errNetworkConfigUnderBwrap", err)
 	}
 }
 
