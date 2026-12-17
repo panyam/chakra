@@ -1307,6 +1307,15 @@ the assumption was mine. Worth the ten minutes every time.
 cannot tell you that a TypeScript file calls the endpoint you renamed. That boundary belongs to the
 language server, so a cross-language rename is `search_files` and judgement.
 
+### A wrapper hides an extension's optional interfaces (#506)
+
+`surfaces/workspace.go` wraps the files extension in `restorable` when checkpoint is on. Checkpoint
+is on by default. `restorable` embeds `host.Extension`, an interface. So the wrapper keeps only that
+interface's methods, and the host's type assertion for `RootAdder` failed. `/add-dir` then widened
+exec and left `read_file` refusing the new root. Such a wrapper needs a forwarding method for every
+optional interface, such as `RootAdder`, `Announcer` and `TurnEnder`.
+`TestAddDirReachesTheFileTools` runs `/add-dir` through a real App with and without checkpoint.
+
 ### The repo map could not be its own module (#1311)
 
 #1311 specified a new `ext/repomap` drawing symbols from `ext/lsp`. Constraint C4 forbids that
@@ -1935,6 +1944,14 @@ it.
   PR 219's first CI run failed on that, in a check the test didn't need. Give a process a second
   to start. Put the line that must arrive later a couple of seconds after that. Assert ordering,
   not what arrived inside the yield.
+  Six process tests still read inside one yield, and local CI failed them under load (PR 521). They
+  now poll with `collect` (`procs_test.go`) until the text arrives, up to 10s. The output-cap test
+  waits on the buffer's byte count instead, since a read empties the buffer. Put `sleep 1;` before
+  the helper command in `helperCmd` to see the old tests fail.
+- **Wait for a subscribed event even after the turn's `done` fires.**
+  `App.Subscribe` pumps events from the log, so an event can arrive after the turn ends. In
+  `TestEditApprovalBroadcastsTheDiff` the local responder declined at once. The turn finished, and
+  `select` sometimes picked `done` before the ask arrived (PR 523).
 - **A pty test can pass on macOS and fail on Linux.** A BSD tty drains pending output when the
   last slave fd closes, so a process can't finish exiting until its output is read. Linux keeps
   the output in the terminal after exit. #218's drain test passed on macOS with the bug present,
