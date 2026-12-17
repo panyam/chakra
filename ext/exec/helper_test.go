@@ -94,7 +94,12 @@ func TestHelperProcess(t *testing.T) {
 
 	case "daemon":
 		// A command that starts a daemon and exits, as `nginx` does (#345). The
-		// daemon leaves the process group and keeps this process's stdout.
+		// daemon leaves the process group and keeps this process's stdout. An
+		// optional delay before the daemon starts stands in for a loaded runner.
+		if len(args) > 2 {
+			d, _ := time.ParseDuration(args[2])
+			time.Sleep(d)
+		}
 		fmt.Println(startDaemon(args[1]))
 
 	case "dial":
