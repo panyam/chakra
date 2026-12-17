@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/mcpkit/core"
@@ -59,7 +60,14 @@ type Config struct {
 // one would make the precondition unusable, and the whole mechanism would be
 // decoration.
 type Source struct {
-	roots   []*workspaceRoot
+	// mu guards roots. AddRoot and RemoveRoot replace the slice rather than
+	// change it in place, so a reader keeps a consistent list after rootList
+	// returns.
+	mu    sync.RWMutex
+	roots []*workspaceRoot
+	// base counts the roots the source was built with. RemoveRoot never
+	// removes those.
+	base    int
 	exclude []string
 	defs    []core.ToolDef
 }
@@ -112,14 +120,14 @@ func NewSource(cfg Config) (*Source, error) {
 		}
 		return nil, err
 	}
-	return &Source{roots: roots, exclude: exclude, defs: defs}, nil
+	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs}, nil
 }
 
 // Close releases every root directory handle. A long-lived host need not call
 // it; it exists so a test or a short-lived process does not leak a descriptor.
 func (s *Source) Close() error {
 	var firstErr error
-	for _, r := range s.roots {
+	for _, r := range s.rootList() {
 		if err := r.h.Close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
@@ -684,9 +692,10 @@ func (s *Source) resolve(path string) (*workspaceRoot, string, error) {
 	if path == "" {
 		return nil, "", fmt.Errorf("empty path")
 	}
+	roots := s.rootList()
 	if filepath.IsAbs(path) {
 		clean := filepath.Clean(path)
-		for _, r := range s.roots {
+		for _, r := range roots {
 			rel, err := filepath.Rel(r.path, clean)
 			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				continue
@@ -699,7 +708,7 @@ func (s *Source) resolve(path string) (*workspaceRoot, string, error) {
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, "", fmt.Errorf("refusing %s: outside every workspace root", path)
 	}
-	return s.roots[0], rel, nil
+	return roots[0], rel, nil
 }
 
 // abs renders a resolved path back to the model. Results are absolute because
