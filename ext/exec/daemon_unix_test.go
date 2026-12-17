@@ -82,10 +82,13 @@ func TestShellThatLeavesADaemonReturns(t *testing.T) {
 	}
 }
 
+// The helper starts its daemon after the first yield has ended, as it can on
+// a loaded runner (#538), so the daemon's pid arrives in a later read.
 func TestAProcessThatLeavesADaemonExits(t *testing.T) {
 	src := procSource(t, ProcessConfig{})
-	out, sc := callProc(t, src, ExecCommandTool, map[string]any{"cmd": helperCmd(t, "daemon", daemonSleep), "yield_ms": 300})
-	killDaemon(t, out)
+	out, sc := callProc(t, src, ExecCommandTool, map[string]any{"cmd": helperCmd(t, "daemon", daemonSleep, "600ms"), "yield_ms": 300})
+	// The cleanup reads out once the test ends, so it sees every read below.
+	t.Cleanup(func() { _ = syscall.Kill(grandchildPID(t, out), syscall.SIGKILL) })
 	if sc["running"] == false {
 		return
 	}
@@ -93,7 +96,9 @@ func TestAProcessThatLeavesADaemonExits(t *testing.T) {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		_, sc = callProc(t, src, WriteStdinTool, map[string]any{"session_id": id, "yield_ms": 500})
+		var more string
+		more, sc = callProc(t, src, WriteStdinTool, map[string]any{"session_id": id, "yield_ms": 500})
+		out += "\n" + more
 		if sc["running"] == false {
 			return
 		}
