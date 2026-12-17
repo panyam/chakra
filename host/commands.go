@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -367,6 +368,17 @@ func (a *App) registerBuiltinCommands() {
 				}
 			}
 			return out
+		}})
+
+	r.Register(&Command{Name: "add-dir", Help: "add a workspace root for this session, for files, exec and file inputs: /add-dir <path>",
+		Run: func(ctx context.Context, args string) (CmdResult, error) {
+			if strings.TrimSpace(args) == "" {
+				return CmdResult{}, errors.New("usage: /add-dir <path>")
+			}
+			if err := a.AddRoot(ctx, args); err != nil {
+				return CmdResult{}, err
+			}
+			return CmdResult{Kind: CmdMessage, Message: "workspace roots: " + strings.Join(a.roots.dirs(), ", ")}, nil
 		}})
 
 	r.Register(&Command{Name: "resume", Help: "switch to an existing session: /resume <id>",

@@ -326,6 +326,24 @@ func (r restorable) Tools() (agent.ToolSource, error) {
 	return restorableSource{src}, nil
 }
 
+// AddRoot passes /add-dir through to the files extension. The embedded
+// interface hides the method, so without this /add-dir would widen exec and
+// skip files.
+func (r restorable) AddRoot(dir string) error {
+	if ra, ok := r.Extension.(host.RootAdder); ok {
+		return ra.AddRoot(dir)
+	}
+	return nil
+}
+
+// RemoveRoot passes the undo through, as AddRoot does.
+func (r restorable) RemoveRoot(dir string) error {
+	if ra, ok := r.Extension.(host.RootAdder); ok {
+		return ra.RemoveRoot(dir)
+	}
+	return nil
+}
+
 type restorableSource struct{ agent.ToolSource }
 
 func (s restorableSource) Tools(ctx context.Context) ([]core.ToolDef, error) {

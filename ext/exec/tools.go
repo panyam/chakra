@@ -8,6 +8,7 @@ import (
 	osexec "os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	agent "github.com/panyam/chakra"
@@ -23,7 +24,13 @@ import (
 // containment is the same either way. The model picks from a fixed set and
 // never composes a command line.
 type Source struct {
-	roots       []string
+	// mu guards roots and write. AddRoot and RemoveRoot replace both slices
+	// rather than change them in place.
+	mu    sync.RWMutex
+	roots []string
+	// base counts the roots the source was built with. RemoveRoot never
+	// removes those, so roots[0] never changes.
+	base        int
 	cmds        map[string]*command
 	defs        []core.ToolDef
 	sandbox     Sandbox
@@ -116,6 +123,7 @@ func NewSource(cfg Config) (*Source, error) {
 
 	s := &Source{
 		roots:     roots,
+		base:      len(roots),
 		cmds:      make(map[string]*command, len(cfg.Commands)),
 		sandbox:   sandbox,
 		maxOutput: maxOutput,
@@ -193,9 +201,9 @@ func (s *Source) resolveCommand(spec CommandSpec, defaultTimeout time.Duration) 
 	}
 	dir := spec.Dir
 	if dir == "" {
-		dir = s.roots[0]
+		dir = s.rootList()[0]
 	} else if !filepath.IsAbs(dir) {
-		dir = filepath.Join(s.roots[0], dir)
+		dir = filepath.Join(s.rootList()[0], dir)
 	}
 	dir, err = s.confine(dir)
 	if err != nil {
@@ -226,7 +234,7 @@ func (s *Source) resolveCommand(spec CommandSpec, defaultTimeout time.Duration) 
 func (s *Source) confine(p string) (string, error) {
 	p = filepath.Clean(p)
 	if !filepath.IsAbs(p) {
-		p = filepath.Join(s.roots[0], p)
+		p = filepath.Join(s.rootList()[0], p)
 	}
 
 	rest := ""
@@ -244,7 +252,7 @@ func (s *Source) confine(p string) (string, error) {
 		probe = parent
 	}
 
-	for _, root := range s.roots {
+	for _, root := range s.rootList() {
 		rel, err := filepath.Rel(root, p)
 		if err != nil {
 			continue
@@ -443,7 +451,7 @@ func (s *Source) spawn(ctx context.Context, sp spawnSpec) spawned {
 	cmd.WaitDelay = drainWait
 
 	if !sp.unconfined {
-		policy := Policy{Write: s.write, DenyRead: s.denyRead, Dir: sp.dir, AllowNetwork: sp.allowNetwork}
+		policy := Policy{Write: s.writeList(), DenyRead: s.denyRead, Dir: sp.dir, AllowNetwork: sp.allowNetwork}
 		if err := s.sandbox.Confine(cmd, policy); err != nil {
 			return spawned{result: toolError(fmt.Sprintf("%s: sandbox: %v", sp.tool, err)), exit: -1}
 		}

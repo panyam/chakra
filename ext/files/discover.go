@@ -221,8 +221,9 @@ func targetLabel(targets []walkTarget) string {
 func (s *Source) walkTargets(args map[string]any) ([]walkTarget, error) {
 	d, _ := args["dir"].(string)
 	if d == "" || d == "." || d == "/" {
-		out := make([]walkTarget, 0, len(s.roots))
-		for _, r := range s.roots {
+		roots := s.rootList()
+		out := make([]walkTarget, 0, len(roots))
+		for _, r := range roots {
 			out = append(out, walkTarget{root: r, dir: "."})
 		}
 		return out, nil

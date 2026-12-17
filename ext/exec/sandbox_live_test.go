@@ -353,3 +353,31 @@ func TestLiveDetachedExitCodeReachesALaterSession(t *testing.T) {
 		t.Errorf("later session: %q, want the output and exit 7", out)
 	}
 }
+
+// TestLiveAddRootWidensTheProfile checks that /add-dir reaches the real
+// profile. A unit test sees only the Policy, so this test needs sandbox-exec
+// to show the profile is built from the widened list.
+func TestLiveAddRootWidensTheProfile(t *testing.T) {
+	sib := workspace(t)
+	target := filepath.Join(sib, "added.txt")
+	src, err := NewSource(Config{
+		Roots:      []string{workspace(t)},
+		WritePaths: []string{},
+		Commands:   []CommandSpec{{Name: "touch", Argv: helperArgv(t, "touch", target), Description: "Write into the sibling."}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := call(t, src, "run_touch", nil); strings.Contains(got, "exited 0") {
+		t.Fatalf("a write into the sibling ran before AddRoot: %q", got)
+	}
+	if err := src.AddRoot(sib); err != nil {
+		t.Fatal(err)
+	}
+	if got := call(t, src, "run_touch", nil); !strings.Contains(got, "exited 0") {
+		t.Fatalf("a write into the added root was denied: %q", got)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("the file was not written: %v", err)
+	}
+}

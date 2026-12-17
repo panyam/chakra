@@ -3,14 +3,18 @@ pkg github.com/panyam/chakra/ext/files, func Hash(string) string
 pkg github.com/panyam/chakra/ext/files, func New(Config) (*Extension, error)
 pkg github.com/panyam/chakra/ext/files, func NewSource(Config) (*Source, error)
 pkg github.com/panyam/chakra/ext/files, func PathArg(map[string]any) []string
+pkg github.com/panyam/chakra/ext/files, method (*Extension) AddRoot(string) error
 pkg github.com/panyam/chakra/ext/files, method (*Extension) ApprovalChoosers() []host.ApprovalChooser
 pkg github.com/panyam/chakra/ext/files, method (*Extension) ApprovalRenderers() []host.ApprovalRenderer
 pkg github.com/panyam/chakra/ext/files, method (*Extension) Name() string
 pkg github.com/panyam/chakra/ext/files, method (*Extension) PromptSections() []host.PromptSection
+pkg github.com/panyam/chakra/ext/files, method (*Extension) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/files, method (*Extension) Tools() (agent.ToolSource, error)
 pkg github.com/panyam/chakra/ext/files, method (*Extension) WritePaths(map[string]any) []string
+pkg github.com/panyam/chakra/ext/files, method (*Source) AddRoot(string) error
 pkg github.com/panyam/chakra/ext/files, method (*Source) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra/ext/files, method (*Source) Close() error
+pkg github.com/panyam/chakra/ext/files, method (*Source) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/files, method (*Source) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra/ext/files, type Config struct
 pkg github.com/panyam/chakra/ext/files, type Config struct, EditTools []string

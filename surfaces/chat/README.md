@@ -74,6 +74,14 @@ turning these tools on means naming a directory.
 `list_files` and `search_files` skip some directories, and `--workspace-exclude`
 overrides that list. `--no-checkpoint` drops the snapshot, and with it `/undo`.
 
+`/add-dir <path>` adds another root mid-session, such as a sibling repo the
+task turns out to need. From the next call, the file tools accept paths
+under it, and a shell command may run and write there. MCP servers get it
+in `roots/list`. A
+relative path starts from the first root. agentchat keeps the new root until
+it exits. `/add-dir` fails unless `--workspace` gave at least one root at
+startup.
+
 ### `--workspace-config`: commands, language servers, repo map
 
 `--workspace-config <file.json>` adds an allowlist of commands for the model to

@@ -491,7 +491,7 @@ func (s *Source) execCommand(args map[string]any) *core.ToolResult {
 	if running >= m.cfg.Max {
 		return toolError(fmt.Sprintf("exec_command: %d commands are already running, the most allowed; stop one with kill_process", running))
 	}
-	dir := s.roots[0]
+	dir := s.rootList()[0]
 	if a.Workdir != "" {
 		var err error
 		if dir, err = s.confine(a.Workdir); err != nil {
@@ -520,7 +520,7 @@ func (s *Source) execCommand(args map[string]any) *core.ToolResult {
 		p.out.tee = stream.add
 	}
 
-	policy := Policy{Write: s.write, DenyRead: s.denyRead, Dir: dir, AllowNetwork: s.shell.allowNetwork}
+	policy := Policy{Write: s.writeList(), DenyRead: s.denyRead, Dir: dir, AllowNetwork: s.shell.allowNetwork}
 	if a.Detach {
 		if err := m.startDetached(p, s.sandbox, policy); err != nil {
 			return toolError("exec_command: " + err.Error())

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -27,6 +29,9 @@ func WithRoots(dirs ...string) AppOption {
 type rootSet struct {
 	mu    sync.RWMutex
 	roots []core.Root
+	// change serializes AddRoot, so two /add-dir commands can't interleave
+	// their extension calls.
+	change sync.Mutex
 }
 
 func (r *rootSet) list(context.Context) ([]core.Root, error) {
@@ -47,15 +52,7 @@ func (r *rootSet) set(roots []core.Root) {
 // inside a root can't reach a file outside it. Reading the roots on each
 // call means a root added by SetRoots counts from the next call.
 func (r *rootSet) resolve(p string) (string, error) {
-	r.mu.RLock()
-	roots := append([]core.Root(nil), r.roots...)
-	r.mu.RUnlock()
-	var dirs []string
-	for _, root := range roots {
-		if u, err := url.Parse(root.URI); err == nil && u.Scheme == "file" {
-			dirs = append(dirs, filepath.FromSlash(u.Path))
-		}
-	}
+	dirs := r.dirs()
 	if len(dirs) == 0 {
 		return "", errors.New("the host has no workspace roots")
 	}
@@ -76,6 +73,19 @@ func (r *rootSet) resolve(p string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("%s is outside the workspace roots (%s)", p, strings.Join(dirs, ", "))
+}
+
+// dirs returns the file:// roots as local directories, in order.
+func (r *rootSet) dirs() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var dirs []string
+	for _, root := range r.roots {
+		if u, err := url.Parse(root.URI); err == nil && u.Scheme == "file" {
+			dirs = append(dirs, filepath.FromSlash(u.Path))
+		}
+	}
+	return dirs
 }
 
 // resolveRoots turns directories into file:// roots: absolute, cleaned and
@@ -140,4 +150,87 @@ func (a *App) SetRoots(ctx context.Context, dirs ...string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// AddRoot adds dir to the workspace for the rest of the session, as /add-dir
+// does. Every extension that implements RootAdder widens its tools to dir,
+// in registration order. Then the host declares the new root to MCP servers,
+// as SetRoots does, and file inputs accept paths under it.
+//
+// A relative dir resolves against the first root rather than the process's
+// working directory, so it means the same thing in agentchat and agentweb. A
+// leading ~/ expands to the home directory. Adding a directory that is
+// already a root does nothing and succeeds.
+//
+// The change is all or nothing. If an extension refuses dir, the extensions
+// before it get RemoveRoot, and the error names the one that refused. A
+// server that misses the list_changed notification is logged rather than
+// returned, since it reads the new list when it next asks. Like SetRoots,
+// AddRoot needs the host to have started with at least one root.
+func (a *App) AddRoot(ctx context.Context, dir string) error {
+	if a.roots == nil {
+		return errors.New("host: AddRoot needs the host to start with roots (Config.Roots or WithRoots)")
+	}
+	a.roots.change.Lock()
+	defer a.roots.change.Unlock()
+
+	current := a.roots.dirs()
+	abs, err := expandRoot(dir, current)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Stat(abs); err != nil {
+		return fmt.Errorf("host: add root %s: %w", dir, err)
+	} else if !info.IsDir() {
+		return fmt.Errorf("host: add root %s: not a directory", dir)
+	}
+	if slices.Contains(current, abs) {
+		return nil
+	}
+	next := append(current, abs)
+	if _, err := resolveRoots(next); err != nil {
+		return err
+	}
+
+	var done []Extension
+	for _, ext := range a.extensions {
+		ra, ok := ext.(RootAdder)
+		if !ok {
+			continue
+		}
+		if err := ra.AddRoot(abs); err != nil {
+			errs := []error{fmt.Errorf("host: extension %s refused %s: %w", ext.Name(), abs, err)}
+			for i := len(done) - 1; i >= 0; i-- {
+				if rerr := done[i].(RootAdder).RemoveRoot(abs); rerr != nil {
+					errs = append(errs, fmt.Errorf("host: extension %s could not undo %s: %w", done[i].Name(), abs, rerr))
+				}
+			}
+			return errors.Join(errs...)
+		}
+		done = append(done, ext)
+	}
+
+	if err := a.SetRoots(ctx, next...); err != nil && a.log != nil {
+		a.log.Warn("host: some servers missed the roots change", "root", abs, "err", err)
+	}
+	return nil
+}
+
+// expandRoot makes dir absolute: ~/ against the home directory, and a
+// relative path against the first root.
+func expandRoot(dir string, roots []string) (string, error) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return "", errors.New("host: add root: empty path")
+	}
+	if rest, ok := strings.CutPrefix(dir, "~/"); ok || dir == "~" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("host: add root %s: %w", dir, err)
+		}
+		dir = filepath.Join(home, rest)
+	} else if !filepath.IsAbs(dir) && len(roots) > 0 {
+		dir = filepath.Join(roots[0], dir)
+	}
+	return filepath.Abs(dir)
 }

@@ -135,7 +135,7 @@ func (s *Source) callShell(ctx context.Context, args map[string]any) *core.ToolR
 	if err != nil {
 		return toolError(err.Error())
 	}
-	dir := s.roots[0]
+	dir := s.rootList()[0]
 	if a.Workdir != "" {
 		if dir, err = s.confine(a.Workdir); err != nil {
 			return toolError("shell: workdir: " + err.Error())
@@ -299,9 +299,9 @@ func (s *Source) renderShellApproval(info agent.ToolCallInfo) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	dir := s.roots[0]
+	dir := s.rootList()[0]
 	if a.Workdir != "" {
-		dir = filepath.Join(s.roots[0], a.Workdir)
+		dir = filepath.Join(s.rootList()[0], a.Workdir)
 	}
 	line := strings.Join(a.Command, " ")
 	if a.Escalate {

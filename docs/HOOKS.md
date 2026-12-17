@@ -55,6 +55,15 @@ approval gate, and what is typed doesn't enter the model's context. It's the
 reverse of `ProcessReporter`, which sends output from the extension to the
 surfaces (`host/process.go`).
 
+A user command can also widen what an extension's tools may touch. Say the
+user types `/add-dir ../sibling` mid-session. `App.AddRoot` calls `AddRoot`
+on every extension that implements `RootAdder`, in registration order. Then
+it declares the new root to MCP servers through `SetRoots` (#506). `ext/files`
+and `ext/exec` implement it. If one refuses, the extensions before it get
+`RemoveRoot`, and the host declares nothing. No turn point fits, since the
+change belongs to the session and the model doesn't start it. A tool call
+already running may still see the old roots (`host/roots.go`).
+
 ## A turn, end to end
 
 ```mermaid

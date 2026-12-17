@@ -251,6 +251,25 @@ type TurnEnder interface {
 	TurnEnd(ctx context.Context, result *agent.TurnResult, err error)
 }
 
+// RootAdder is an optional interface an Extension implements when it confines
+// its tools to the workspace roots, as ext/files and ext/exec do. Say the user
+// types /add-dir ../sibling mid-session. The host calls AddRoot on every
+// RootAdder, in registration order, with the directory as an absolute path.
+// Then it declares the new root to MCP servers through SetRoots.
+//
+// The change is all or nothing. If one extension's AddRoot fails, the host
+// calls RemoveRoot on each extension that already took the directory, in
+// reverse order, and declares nothing. So RemoveRoot must undo a successful
+// AddRoot of the same directory. It never removes a root the extension was
+// built with. A tool call already in flight may still see the old set.
+//
+// The host calls them from the goroutine running the command, possibly while
+// a turn runs, so both must be safe alongside the extension's tool calls.
+type RootAdder interface {
+	AddRoot(dir string) error
+	RemoveRoot(dir string) error
+}
+
 // SubAgentUser is an optional interface for an Extension whose tools run a
 // sub-agent of their own, such as a review over a diff. The host calls
 // UseSubAgents once, while applying extensions and before asking for the
