@@ -16,8 +16,9 @@ func transferCall(id, target string) StubTurn {
 
 func TestTeam_Handoff(t *testing.T) {
 	var handoffs [][2]string
-	// triage transfers to specialist, then the specialist answers.
-	triage := NewStubProvider(transferCall("c1", "specialist"), StubTurn{Text: "let me connect you"})
+	// triage transfers to specialist, then the specialist answers. triage has
+	// one scripted turn, so a second call on it fails the run.
+	triage := NewStubProvider(transferCall("c1", "specialist"))
 	specialist := NewStubProvider(StubTurn{Text: "the specialist answer"})
 
 	team, err := NewTeam(TeamConfig{
@@ -53,6 +54,16 @@ func TestTeam_Handoff(t *testing.T) {
 	}
 	if !sawUser {
 		t.Fatal("handoff did not carry the conversation to the specialist")
+	}
+	// the transfer ended triage's turn: one model call, and no assistant text
+	// of its own in what the specialist received (#481)
+	if n := len(triage.Requests()); n != 1 {
+		t.Fatalf("triage made %d model calls, want 1", n)
+	}
+	for _, m := range specialist.Requests()[0].Messages {
+		if m.Role == RoleAssistant && m.Text != "" {
+			t.Fatalf("specialist received assistant text %q from triage", m.Text)
+		}
 	}
 }
 
@@ -105,8 +116,8 @@ func hasToolNamed(defs []core.ToolDef, name string) bool {
 
 func TestTeam_MaxHandoffsBoundsPingPong(t *testing.T) {
 	// a and b hand off to each other forever; the cap stops it.
-	a := NewStubProvider(transferCall("1", "b"), StubTurn{Text: "x"}, transferCall("2", "b"), StubTurn{Text: "x"})
-	b := NewStubProvider(transferCall("1", "a"), StubTurn{Text: "x"}, transferCall("2", "a"), StubTurn{Text: "x"})
+	a := NewStubProvider(transferCall("1", "b"), transferCall("2", "b"))
+	b := NewStubProvider(transferCall("1", "a"), transferCall("2", "a"))
 	team, _ := NewTeam(TeamConfig{
 		Start:       "a",
 		MaxHandoffs: 2,
@@ -147,7 +158,7 @@ func TestTeam_Validation(t *testing.T) {
 // hop of the turn.
 func TestTeam_RunTurnPersistsActiveAgent(t *testing.T) {
 	// triage: turn 1 transfers; it must NOT be asked again on turn 2.
-	triage := NewStubProvider(transferCall("c1", "specialist"), StubTurn{Text: "connecting"})
+	triage := NewStubProvider(transferCall("c1", "specialist"))
 	// specialist: answers turn 1, then answers turn 2 directly.
 	specialist := NewStubProvider(StubTurn{Text: "answer one"}, StubTurn{Text: "answer two"})
 
@@ -199,7 +210,7 @@ func TestTeam_RunTurnPersistsActiveAgent(t *testing.T) {
 // member's events are forwarded tagged with the active agent's name, so a
 // surface can attribute them without inferring from OnHandoff.
 func TestTeam_OnEventTagsByActiveAgent(t *testing.T) {
-	triage := NewStubProvider(transferCall("c1", "specialist"), StubTurn{Text: "connecting"})
+	triage := NewStubProvider(transferCall("c1", "specialist"))
 	specialist := NewStubProvider(StubTurn{Text: "the answer"})
 
 	var mu sync.Mutex

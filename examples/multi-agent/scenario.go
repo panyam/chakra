@@ -167,7 +167,6 @@ func runTeam(w io.Writer) error {
 				Instructions: "You triage requests. Transfer billing questions to billing.",
 				Provider: chakratest.NewStubProvider(
 					chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "t1", Name: "transfer_to_billing", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
-					chakratest.StubTurn{Text: "Connecting you to billing."},
 				),
 			}},
 			{Name: "billing", Config: agent.RunnerConfig{

@@ -149,8 +149,10 @@ func NewTeam(cfg TeamConfig) (*Team, error) {
 }
 
 // buildTransferSource makes the transfer_to_<target> tools for one agent. Each
-// records the requested target on the ctx handoff signal and acks; the Team
-// reads the signal after the agent's turn.
+// records the requested target on the ctx handoff signal and ends the agent's
+// turn with EndTurn, so the outgoing agent makes no further model call and
+// adds no text to the history the next agent receives (#481). The Team reads
+// the signal once the turn returns.
 func buildTransferSource(from string, targets []string, members map[string]bool) (*FuncSource, error) {
 	fs := NewFuncSource()
 	for _, target := range targets {
@@ -164,7 +166,7 @@ func buildTransferSource(from string, targets []string, members map[string]bool)
 				if sig := handoffSignalFrom(ctx); sig != nil {
 					sig.set(target)
 				}
-				return "Transferring to " + target + ".", nil
+				return "", EndTurn("Transferring to " + target + ".")
 			}); err != nil {
 			return nil, err
 		}

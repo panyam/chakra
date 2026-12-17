@@ -24,13 +24,11 @@ func transferCall(id, target string) chakratest.StubTurn {
 func TestAppTeamDrivesRunTurnWithHandoff(t *testing.T) {
 	ts := startTestServer(t)
 
-	// One StubProvider serves both members. In turn 1, triage transfers, then
-	// emits its own follow-up text, because the Runner continues its turn
-	// after the tool call. Then the specialist answers. In turn 2, the
+	// One StubProvider serves both members. In turn 1, triage transfers, and
+	// the transfer ends its turn. Then the specialist answers. In turn 2, the
 	// specialist answers directly.
 	stub := chakratest.NewStubProvider(
 		transferCall("t1", "specialist"),
-		chakratest.StubTurn{Text: "connecting you"},
 		chakratest.StubTurn{Text: "specialist: here is turn one"},
 		chakratest.StubTurn{Text: "specialist: here is turn two"},
 	)
