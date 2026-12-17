@@ -214,6 +214,10 @@ func (a *App) resumeLocked(ctx context.Context, runID string) error {
 
 // restoreRunLocked hands run to every RunRestorer. Caller holds turnMu.
 func (a *App) restoreRunLocked(run agent.Run) {
+	if a.screen != nil {
+		// The blocked messages belonged to the run being left.
+		a.screen.Reset()
+	}
 	for _, ext := range a.extensions {
 		if r, ok := ext.(RunRestorer); ok {
 			r.RestoreRun(run)

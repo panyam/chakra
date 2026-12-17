@@ -2,6 +2,7 @@ package host
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -133,6 +134,13 @@ type Config struct {
 	// It runs outside the approval gate, so a denied call is never marked
 	// and the gate still decides on unmarked arguments.
 	Spotlight *SpotlightConfig `json:"spotlight,omitempty"`
+
+	// Screening checks what comes into the agent (#83). Nil screens with the
+	// defaults: hidden characters in the user's message are flagged, hidden
+	// characters in tool output are stripped, and no judge runs. Both checks
+	// are free. The judge costs a model call per message, so it is off unless
+	// set.
+	Screening *ScreeningConfig `json:"screening,omitempty"`
 
 	// Critique judges each proposed tool call against stated principles
 	// before it runs, and refuses the ones that violate them. Nil is off.
@@ -996,6 +1004,74 @@ type CritiqueConfig struct {
 	// provider is down is not a gate. Set it when availability matters more
 	// than the guardrail, and treat the guardrail as advisory afterwards.
 	AllowOnError bool `json:"allowOnError,omitempty"`
+}
+
+// ErrMessageBlocked is the error RunTurn returns, wrapped with the reason,
+// when screening blocks the user's message. The message never joins the
+// history, and the model never sees it.
+var ErrMessageBlocked = errors.New("host: screening blocked the message")
+
+// ScreeningConfig sets what the host checks before a message or a tool's
+// output reaches the model (#83).
+type ScreeningConfig struct {
+	// Hidden is what to do with a user message that holds hidden characters:
+	// zero-width characters, bidi controls or Unicode tag characters. The
+	// values are "flag" (default), which tells the user and runs the turn,
+	// "block", which doesn't run it, and "off".
+	Hidden string `json:"hidden,omitempty"`
+
+	// ToolOutput is "strip" (default), which removes hidden characters from
+	// tool output and tells the model how many, or "off".
+	ToolOutput string `json:"toolOutput,omitempty"`
+
+	// Judge asks the session's own model whether each message reads as an
+	// injection or jailbreak attempt, before the turn runs. It costs one
+	// model call per message.
+	Judge bool `json:"judge,omitempty"`
+
+	// AllowOnError lets a message through when the judge fails. The default
+	// blocks it, as CritiqueConfig.AllowOnError's does.
+	AllowOnError bool `json:"allowOnError,omitempty"`
+}
+
+// build turns the config into the message chain and the tool-output
+// middleware. A nil config builds the defaults. Either result is nil when its
+// part is off.
+func (c *ScreeningConfig) build(provider agent.Provider) (*agent.ScreenChain, agent.ToolMiddleware, error) {
+	var cfg ScreeningConfig
+	if c != nil {
+		cfg = *c
+	}
+	var screens []agent.MessageScreen
+	switch cfg.Hidden {
+	case "", "flag":
+		screens = append(screens, agent.HiddenCharacters(agent.ScreenFlag))
+	case "block":
+		screens = append(screens, agent.HiddenCharacters(agent.ScreenBlock))
+	case "off":
+	default:
+		return nil, nil, fmt.Errorf("host: screening.hidden %q: want flag, block or off", cfg.Hidden)
+	}
+	if cfg.Judge {
+		judge, err := agent.JudgeScreen(agent.JudgeScreenConfig{Provider: provider, AllowOnError: cfg.AllowOnError})
+		if err != nil {
+			return nil, nil, err
+		}
+		screens = append(screens, judge)
+	}
+	var strip agent.ToolMiddleware
+	switch cfg.ToolOutput {
+	case "", "strip":
+		strip = agent.StripHiddenOutput()
+	case "off":
+	default:
+		return nil, nil, fmt.Errorf("host: screening.toolOutput %q: want strip or off", cfg.ToolOutput)
+	}
+	var chain *agent.ScreenChain
+	if len(screens) > 0 {
+		chain = agent.NewScreenChain(screens...)
+	}
+	return chain, strip, nil
 }
 
 // build turns the config into the middleware, or nil when critique is off.
