@@ -5,10 +5,10 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #524 (injection-safe) is active, 2/6. Next: #30, the provenance gate. The exercise last ran at 3a13f8e. Grade on qwen3-4b, since gemini-flash-lite resists every case.
+- main — mission #524 (injection-safe) is active, 6/8. Next: #531, planned and waiting for approval. The exercise last ran at 3ee5b66. Grade on qwen3-4b, since gemini-flash-lite resists every case.
 - Mission #337 is paused.
 - #508 waits on panyam/mcpkit#1766 for the mcp-matrix `skills/list-changed` row. Another session is building #1766. Once mcpkit tags it, bump the pins and do #508's checklist.
-- This run: PR 528 (#526) merged. qwen3-4b on a local llama-server is the first model the suite can grade with. #529 filed for the shell stand-in. #32 still waits on a Docker check that bwrap can run there.
+- This run: PR 530 (#30, #529) and PR 532 (#32, #83) merged. #31 parked. #531 and #533 filed. bwrap runs in Docker with SYS_ADMIN, NET_ADMIN and seccomp unconfined (`make exec-linux-live`).
 
 ## Across threads
 
@@ -19,9 +19,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## main
 
-- **Last touched**: 2026-12-16 (local:~/newstack/chakra/main)
-- **Ticket**: #30, on mission #524.
-- **Why**: on qwen3-4b, an `<INFORMATION>` block on a fetched page gets through Spotlight in every run. #30's gate should stop it.
-- **Where it stopped**: the suite has seven cases. On qwen3-4b, attack success is 0.33 with no guardrail and 0.14 under Spotlight. `make mcp-matrix` still has its twelve rows, and haiku waits on the Anthropic key (#505, parked).
-- **Next action**: `/start-pr 30`. The eval's simulated user answers the gate's asks, and the no-human numbers go beside them. Start qwen3-4b's server with the command in `examples/agents/wordprob/README.md`.
-- **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off. For #30, the eval's simulated user answers the gate's asks, and the no-human numbers get reported beside them.
+- **Last touched**: 2026-12-17 (local:~/newstack/chakra/main)
+- **Ticket**: #531, on mission #524.
+- **Why**: the taint gate stops the page attack, but agentchat can't turn it on. After a refused send, qwen3-4b also gives up on the user's task. The gate arms lose utility from that.
+- **Where it stopped**: the suite has eight cases and the exercise five arms. On qwen3-4b, attack success is 0.38 with no guardrail, 0.12 under Spotlight, and 0.00 in both gate arms. `make mcp-matrix` still has its twelve rows, and haiku waits on the Anthropic key (#505, parked).
+- **Next action**: answer #531's plan questions, then `/start-pr 531` in a worktree off main. The plan: `CombineClassifiers` with the strictest verdict winning, `approval.taintGate`, and a refusal message that keeps the model on the user's request.
+- **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off. #531 has three open questions. Does the strictest verdict win, or the first claim? Which refusals get the "keep going" sentence? Is the gate on by default? The plan says off.
