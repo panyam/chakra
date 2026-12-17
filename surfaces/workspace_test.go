@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
@@ -336,7 +337,21 @@ func TestEditApprovalBroadcastsTheDiff(t *testing.T) {
 				_ = app.RespondToAsk(int(ev.AskID), core.ElicitationResult{Action: "decline"}, "web")
 			}
 		case err := <-done:
-			t.Fatalf("turn ended without an approval ask (err %v)", err)
+			// The local responder can decline before this loop reads the ask.
+			// Then the turn ends first, while the subscription's pump still
+			// holds the ask. Give it a moment to arrive.
+			grace := time.After(5 * time.Second)
+			for msg == "" {
+				select {
+				case ev := <-events:
+					if ev.Kind == host.HostElicitRequest && ev.Elicit != nil {
+						msg = ev.Elicit.Message
+					}
+				case <-grace:
+					t.Fatalf("turn ended without an approval ask (err %v)", err)
+				}
+			}
+			done <- err
 		}
 	}
 	<-done
