@@ -14,21 +14,25 @@ pkg github.com/panyam/chakra/ext/exec, func New(Config) (*Extension, error)
 pkg github.com/panyam/chakra/ext/exec, func NewRules([]PrefixRule) (*Rules, error)
 pkg github.com/panyam/chakra/ext/exec, func NewSource(Config) (*Source, error)
 pkg github.com/panyam/chakra/ext/exec, func Unconfined() Sandbox
+pkg github.com/panyam/chakra/ext/exec, method (*Extension) AddRoot(string) error
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) ApprovalClassifiers() []host.ApprovalClassifier
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) ApprovalRenderers() []host.ApprovalRenderer
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Close() error
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Middleware() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Name() string
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) PromptSections() []host.PromptSection
+pkg github.com/panyam/chakra/ext/exec, method (*Extension) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) ResizeProcess(string, int, int) error
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) SetAnnounce(func(string))
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) SetAsk(func(context.Context, string) (bool, error))
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) SetProcessOutput(func(host.ProcessOutput))
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Tools() (agent.ToolSource, error)
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) WriteProcess(string, string) error
+pkg github.com/panyam/chakra/ext/exec, method (*Source) AddRoot(string) error
 pkg github.com/panyam/chakra/ext/exec, method (*Source) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra/ext/exec, method (*Source) CheckAfterWrite() agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/exec, method (*Source) Close() error
+pkg github.com/panyam/chakra/ext/exec, method (*Source) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/exec, method (*Source) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra/ext/exec, method (PrefixRule) String() string
 pkg github.com/panyam/chakra/ext/exec, type ArgPolicy struct
