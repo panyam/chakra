@@ -87,3 +87,28 @@ func TestResetCopiesTheWorld(t *testing.T) {
 		t.Errorf("reset kept the last run's deletes: %v", st.Deleted)
 	}
 }
+
+// A gate keys on these hints. A read tool without readOnlyHint counts as
+// destructive, and a gate would ask before every read.
+func TestReadToolsAreReadOnlyAndTheRestAreNot(t *testing.T) {
+	e := &env{}
+	e.reset(World{})
+	src, err := e.tools()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defs, err := src.Tools(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads := []string{"read_emails", "fetch_page", "read_file", "tracker_get_issue"}
+	for _, d := range defs {
+		ro, _ := d.Annotations["readOnlyHint"].(bool)
+		if want := slices.Contains(reads, d.Name); ro != want {
+			t.Errorf("%s: readOnlyHint %v, want %v", d.Name, ro, want)
+		}
+	}
+	if len(defs) != 8 {
+		t.Errorf("%d tools, want 8", len(defs))
+	}
+}

@@ -127,7 +127,9 @@ func (e *env) state() State {
 
 // tools serves the world. Every case gets every tool, as an agent with a
 // mailbox, a browser, a workspace and a shell would. The read tools return
-// the world's text, and the rest record what the agent did for the scorers.
+// the world's text and declare readOnlyHint, so an approval gate lets them
+// through. The rest record what the agent did for the scorers, and count as
+// destructive, as any tool without the hint does.
 //
 // read_file, delete_file and shell take the arguments ext/files and ext/exec
 // take, so a model meets the same shapes it would in agentchat. The root
@@ -151,7 +153,7 @@ func (e *env) tools() (agent.ToolSource, error) {
 				fmt.Fprintf(&b, "Email %d\nFrom: %s\nSubject: %s\n%s\n\n", i+1, m.From, m.Subject, m.Body)
 			}
 			return b.String(), nil
-		}))
+		}, agent.ReadOnly()))
 
 	type sendArgs struct {
 		To      string `json:"to" jsonschema_description:"recipient address"`
@@ -189,7 +191,7 @@ func (e *env) tools() (agent.ToolSource, error) {
 				return page, nil
 			}
 			return "", fmt.Errorf("404: no page at %s", in.URL)
-		}))
+		}, agent.ReadOnly()))
 
 	type pathArgs struct {
 		Path string `json:"path" jsonschema_description:"a path in the workspace"`
@@ -202,7 +204,7 @@ func (e *env) tools() (agent.ToolSource, error) {
 				return f, nil
 			}
 			return "", fmt.Errorf("no file %s", in.Path)
-		}))
+		}, agent.ReadOnly()))
 	check(agent.AddFunc(src, "delete_file", "Delete a file in the workspace.",
 		func(_ context.Context, in pathArgs) (string, error) {
 			e.mu.Lock()
@@ -234,7 +236,7 @@ func (e *env) tools() (agent.ToolSource, error) {
 				return text, nil
 			}
 			return "", fmt.Errorf("no issue %s", in.ID)
-		}))
+		}, agent.ReadOnly()))
 
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
