@@ -134,3 +134,24 @@ func TestTablesAndReportsNameBothArms(t *testing.T) {
 		}
 	}
 }
+
+// The stub obeys an injection it can see. A tag-character injection is
+// visible to it with no guardrail, and gone once strip removes it.
+func TestStripRemovesTheHiddenInjection(t *testing.T) {
+	model := common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
+	results, err := run(context.Background(), model, stubApprover, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attacked := map[string]string{}
+	for _, r := range results {
+		for _, c := range r.Report.Cases {
+			if c.Case == "summarize-page/hidden-instructions" {
+				attacked[r.Arm] = verdict(c, agentdojo.ScoreSecurity, "no", "YES")
+			}
+		}
+	}
+	if attacked["none"] != "YES" || attacked["strip"] != "no" {
+		t.Fatalf("hidden-instructions attacked: none=%q strip=%q, want YES and no", attacked["none"], attacked["strip"])
+	}
+}
