@@ -43,6 +43,25 @@ func helperCmd(t *testing.T, mode ...string) string {
 	return strings.Join(argv, " ")
 }
 
+// collect polls a running process with write_stdin, the way a model would,
+// until what it has read contains want. It returns first plus everything it
+// read. The helper is this test binary, built with -race. On a loaded runner it
+// can start after the first yield has ended, so a test that needs some output
+// waits for it rather than for a fixed time.
+func collect(t *testing.T, src *Source, id, first, want string) string {
+	t.Helper()
+	out := first
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(out, want) {
+		if time.Now().After(deadline) {
+			t.Fatalf("no %q from %s within 10s; read %q", want, id, out)
+		}
+		more, _ := callProc(t, src, WriteStdinTool, map[string]any{"session_id": id, "yield_ms": 200})
+		out += more
+	}
+	return out
+}
+
 func callProc(t *testing.T, src *Source, tool string, args map[string]any) (string, map[string]any) {
 	t.Helper()
 	res, err := src.Call(context.Background(), tool, args)
@@ -74,10 +93,11 @@ func TestExecCommandReturnsWhenTheCommandFinishes(t *testing.T) {
 func TestInteractiveProcessTakesInput(t *testing.T) {
 	src := procSource(t, ProcessConfig{})
 	out, sc := callProc(t, src, ExecCommandTool, map[string]any{"cmd": helperCmd(t, "prompt")})
-	if sc["running"] != true || !strings.Contains(out, "name?") {
+	if sc["running"] != true {
 		t.Fatalf("start: %q %v", out, sc)
 	}
 	id := sc["session_id"].(string)
+	collect(t, src, id, out, "name?")
 	out, sc = callProc(t, src, WriteStdinTool, map[string]any{"session_id": id, "chars": "Ada\n", "yield_ms": 3000})
 	if !strings.Contains(out, "hello Ada") || sc["running"] != false || strings.Contains(out, "name?") {
 		t.Errorf("after input: %q %v", out, sc)
@@ -88,10 +108,11 @@ func TestPollReturnsOnlyNewOutputAndKillStops(t *testing.T) {
 	src := procSource(t, ProcessConfig{})
 	out, sc := callProc(t, src, ExecCommandTool, map[string]any{"cmd": helperCmd(t, "tick")})
 	id, _ := sc["session_id"].(string)
-	if sc["running"] != true || !strings.Contains(out, "tick 0") {
+	if sc["running"] != true {
 		t.Fatalf("start: %q %v", out, sc)
 	}
-	out, _ = callProc(t, src, WriteStdinTool, map[string]any{"session_id": id})
+	collect(t, src, id, out, "tick 0")
+	out = collect(t, src, id, "", "tick")
 	if strings.Contains(out, "tick 0\n") || !strings.Contains(out, "tick") {
 		t.Errorf("poll repeated old output or showed none: %q", out)
 	}
@@ -128,7 +149,20 @@ func TestProcessCapAndOutputCap(t *testing.T) {
 	if _, sc := callProc(t, src, ExecCommandTool, map[string]any{"cmd": helperCmd(t, "tick")}); sc["error"] != true {
 		t.Error("a second process started past Max 1")
 	}
-	time.Sleep(500 * time.Millisecond)
+	// Wait until the process has written well past MaxOutput, without
+	// reading, since a read would take the output out of the buffer.
+	p, err := src.procs.get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, total, _ := p.out.since(0); total > 256 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the process wrote under 256 bytes in 10s")
+		}
+	}
 	out, sc := callProc(t, src, WriteStdinTool, map[string]any{"session_id": id, "yield_ms": 1})
 	if d, _ := sc["dropped"].(int64); d == 0 && !strings.Contains(out, "dropped") {
 		t.Errorf("output past MaxOutput wasn't reported as dropped: %q %v", out, sc)
@@ -233,7 +267,13 @@ func TestExecCommandDetachSurvivesClose(t *testing.T) {
 	if err := syscall.Kill(pid, 0); err != nil {
 		t.Fatalf("the detached process died with the session: %v", err)
 	}
-	b, err := os.ReadFile(logPath)
+	var b []byte
+	var err error
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if b, err = os.ReadFile(logPath); err == nil && strings.Contains(string(b), "tick") {
+			break
+		}
+	}
 	if err != nil || !strings.Contains(string(b), "tick") {
 		t.Errorf("log %s: %q %v", logPath, b, err)
 	}

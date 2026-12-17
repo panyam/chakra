@@ -54,7 +54,7 @@ func TestLaterSessionListsReadsAndKillsDetachedProcess(t *testing.T) {
 		t.Fatalf("list_processes: %v, want pid %d", sc, pid)
 	}
 	id := procs[0]["session_id"]
-	if out, _ := callProc(t, second, WriteStdinTool, map[string]any{"session_id": id}); !strings.Contains(out, "tick") {
+	if out := collect(t, second, id.(string), "", "tick"); !strings.Contains(out, "tick") {
 		t.Errorf("write_stdin didn't read the log: %q", out)
 	}
 	if _, sc := callProc(t, second, WriteStdinTool, map[string]any{"session_id": id, "chars": "x\n"}); sc["error"] != true {
