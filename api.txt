@@ -245,6 +245,7 @@ pkg github.com/panyam/chakra, method (*SummarizingCompactor) Compact(context.Con
 pkg github.com/panyam/chakra, method (*SummarizingCompactor) Fits([]Message) bool
 pkg github.com/panyam/chakra, method (*Taint) Classify(context.Context, ToolCallInfo) (CallClass, bool)
 pkg github.com/panyam/chakra, method (*Taint) Reset()
+pkg github.com/panyam/chakra, method (*Taint) Restore([]Message)
 pkg github.com/panyam/chakra, method (*Taint) Tainted() []string
 pkg github.com/panyam/chakra, method (*Taint) Track() ToolMiddleware
 pkg github.com/panyam/chakra, method (*Team) Run(context.Context, string, func(Event)) (*TurnResult, error)

@@ -136,3 +136,29 @@ func TestTaintIsSafeAcrossGoroutines(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// A resumed run brings back the output its tool calls returned, so the taint
+// comes back with it. A call with no result in the history adds nothing.
+func TestTaintRestoreRebuildsFromHistory(t *testing.T) {
+	taint := NewTaint(TaintConfig{Classify: func(info ToolCallInfo) Provenance {
+		if info.Call.Name == "clock" {
+			return ProvenanceOperator
+		}
+		return ProvenanceWorld
+	}})
+	taint.Track()(context.Background(), taintCall("stale", true, false), ok)
+	history := []Message{
+		{Role: RoleUser, Text: "summarize the page"},
+		{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "1", Name: "clock"}, {ID: "2", Name: "fetch_page"}, {ID: "3", Name: "read_emails"}}},
+		{Role: RoleTool, ToolCallID: "1", Text: "12:00"},
+		{Role: RoleTool, ToolCallID: "2", Text: "<html>"},
+	}
+	taint.Restore(history)
+	if !slices.Equal(taint.Tainted(), []string{"fetch_page"}) {
+		t.Fatalf("Tainted = %v, want [fetch_page]", taint.Tainted())
+	}
+	taint.Restore(nil)
+	if len(taint.Tainted()) != 0 {
+		t.Fatalf("an empty history left %v", taint.Tainted())
+	}
+}
