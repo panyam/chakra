@@ -3,8 +3,10 @@ package provider
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -42,21 +44,30 @@ var retrySleep = func(ctx context.Context, d time.Duration) error {
 // quota), 500, 502, 503, 504 and 529. sendWithRetry retries them after the
 // wait that the endpoint asks for. If the endpoint doesn't say, it uses an
 // exponential backoff. Any other status, and the status on the last attempt,
-// comes back as a *ProviderError. A transport error is returned as is, since
+// comes back as a *ProviderError. A transport error is not retried, since
 // the request may have reached the server. The one exception is a closed idle
-// connection, which sendWithRetry retries at once (#449).
+// connection, which sendWithRetry retries at once (#449). A transport error
+// that comes back says which connection the request went out on, such as
+// "(reused connection, idle 4.98s)" or "(new connection)", and wraps the
+// original error. A plain EOF on a connection that sat idle near the server's
+// keep-alive limit points at a different cause than one on a fresh
+// connection (#537).
 func sendWithRetry(ctx context.Context, client *http.Client, newReq func() (*http.Request, error)) (*http.Response, error) {
 	for attempt := 1; ; attempt++ {
 		req, err := newReq()
 		if err != nil {
 			return nil, err
 		}
+		var conn *httptrace.GotConnInfo
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) { conn = &info },
+		}))
 		resp, err := client.Do(req)
 		if err != nil {
 			if attempt < maxSendAttempts && closedIdle(err) {
 				continue
 			}
-			return nil, err
+			return nil, fmt.Errorf("%w %s", err, connNote(conn))
 		}
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return resp, nil
@@ -83,6 +94,18 @@ func sendWithRetry(ctx context.Context, client *http.Client, newReq func() (*htt
 func closedIdle(err error) bool {
 	var uerr *url.Error
 	return errors.As(err, &uerr) && uerr.Err != nil && uerr.Err.Error() == "http: server closed idle connection"
+}
+
+// connNote describes the connection a failed request went out on.
+func connNote(conn *httptrace.GotConnInfo) string {
+	switch {
+	case conn == nil:
+		return "(no connection)"
+	case conn.Reused:
+		return fmt.Sprintf("(reused connection, idle %s)", conn.IdleTime.Round(time.Millisecond))
+	default:
+		return "(new connection)"
+	}
 }
 
 func retryable(status int, body string) bool {
