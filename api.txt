@@ -40,6 +40,7 @@ pkg github.com/panyam/chakra, const EventToolUnavailable EventKind
 pkg github.com/panyam/chakra, const EventTurnBegin EventKind
 pkg github.com/panyam/chakra, const EventTurnContinued EventKind
 pkg github.com/panyam/chakra, const EventTurnEnd EventKind
+pkg github.com/panyam/chakra, const FinishToolEnd
 pkg github.com/panyam/chakra, const GuidedGrammar
 pkg github.com/panyam/chakra, const GuidedJSONSchema
 pkg github.com/panyam/chakra, const GuidedRegex
@@ -107,6 +108,7 @@ pkg github.com/panyam/chakra, func DefaultStuckKey(StepRecord) (StuckKey, bool)
 pkg github.com/panyam/chakra, func DenyTool(string) error
 pkg github.com/panyam/chakra, func DenyToolFree(string) error
 pkg github.com/panyam/chakra, func DropUnansweredToolCalls([]Message) []Message
+pkg github.com/panyam/chakra, func EndTurn(string) error
 pkg github.com/panyam/chakra, func FreeResult(string) error
 pkg github.com/panyam/chakra, func GrantAllPreempts(Signal) bool
 pkg github.com/panyam/chakra, func HiddenCharacters(ScreenAction) MessageScreen
@@ -198,6 +200,7 @@ pkg github.com/panyam/chakra, method (*DeltaAccumulator) Add(Delta)
 pkg github.com/panyam/chakra, method (*DeltaAccumulator) Result() *ProviderResponse
 pkg github.com/panyam/chakra, method (*ElicitationCoordinator) Confirm(context.Context, string) (bool, error)
 pkg github.com/panyam/chakra, method (*ElicitationCoordinator) Handler() client.ElicitationHandler
+pkg github.com/panyam/chakra, method (*EndTurnError) Error() string
 pkg github.com/panyam/chakra, method (*EventInjectionPolicy) Drain() []InjectedContext
 pkg github.com/panyam/chakra, method (*EventInjectionPolicy) DrainCritical() []InjectedContext
 pkg github.com/panyam/chakra, method (*EventInjectionPolicy) Dropped() int
@@ -388,6 +391,8 @@ pkg github.com/panyam/chakra, type ElicitationUI func(context.Context, core.Elic
 pkg github.com/panyam/chakra, type Embedder interface
 pkg github.com/panyam/chakra, type Embedder interface, Embed(context.Context, []string) ([]Embedding, error)
 pkg github.com/panyam/chakra, type Embedding []float32
+pkg github.com/panyam/chakra, type EndTurnError struct
+pkg github.com/panyam/chakra, type EndTurnError struct, Text string
 pkg github.com/panyam/chakra, type Event struct
 pkg github.com/panyam/chakra, type Event struct, Compaction *CompactionInfo
 pkg github.com/panyam/chakra, type Event struct, Error string

@@ -358,7 +358,8 @@ type TurnResult struct {
 	FreeRefusals int `json:"freeRefusals,omitempty"`
 
 	// FinishReason is the last model call's finish reason, in the provider's
-	// own vocabulary and unmapped. See ProviderResponse.FinishReason.
+	// own vocabulary and unmapped. See ProviderResponse.FinishReason. A turn
+	// a tool ended with EndTurn has FinishToolEnd instead.
 	FinishReason string `json:"finishReason,omitempty"`
 
 	// Logprobs holds the last model call's token log probabilities. They
@@ -762,7 +763,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			return result, nil
 		}
 
-		toolMsgs, signals, freeReasons := r.dispatch(stepCtx, step, resp.ToolCalls, tools, emit, reg)
+		toolMsgs, signals, freeReasons, endTurn := r.dispatch(stepCtx, step, resp.ToolCalls, tools, emit, reg)
 		stepSpan.End()
 		if err := ctx.Err(); err != nil {
 			return nil, r.failSpan(emit, turnSpan, err)
@@ -794,6 +795,26 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			sigMsg := Message{Role: RoleSystem, Text: renderSignals(signals)}
 			msgs = append(msgs, sigMsg)
 			added = append(added, sigMsg)
+		}
+		if endTurn {
+			// A tool ended the turn with EndTurn (#481). The model gave no
+			// answer, so Text stays empty.
+			result := &TurnResult{
+				Messages:     added,
+				Usage:        usage,
+				UsageByModel: byModel.result(),
+				Steps:        counted,
+				FreeRefusals: free,
+				FinishReason: FinishToolEnd,
+			}
+			turnSpan.SetAttribute("agent.steps", fmt.Sprint(counted))
+			turnSpan.SetAttribute("agent.finish_reason", FinishToolEnd)
+			turnSpan.SetAttribute("agent.tokens.input", fmt.Sprint(usage.InputTokens))
+			turnSpan.SetAttribute("agent.tokens.cached", fmt.Sprint(usage.CachedInputTokens))
+			turnSpan.SetAttribute("agent.tokens.output", fmt.Sprint(usage.OutputTokens))
+			r.metrics.turnDone(ctx, counted, usage.InputTokens, usage.OutputTokens, FinishToolEnd, time.Since(turnStart))
+			emit(Event{Kind: EventTurnEnd, Result: result})
+			return result, nil
 		}
 	}
 
@@ -1128,7 +1149,7 @@ func (r *Runner) shouldBreakOn(sig Signal) bool {
 // installed, and the calls run under a cancellable child of it. So a fan
 // cancel leaves parent live and reads as a per-call "cancelled by user",
 // never as a turn abort.
-func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools []core.ToolDef, emit func(Event), reg *callCancels) ([]Message, []Signal, []string) {
+func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools []core.ToolDef, emit func(Event), reg *callCancels) ([]Message, []Signal, []string, bool) {
 	sink := &signalSink{}
 	parent := withDispatchSink(ctx, sink)
 	callBase := parent
@@ -1143,6 +1164,8 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools
 	// freeReasons holds each call's reason when a free denial refused it or
 	// a free result answered it, and "" otherwise.
 	freeReasons := make([]string, len(calls))
+	// endTurns marks the calls answered with an EndTurn.
+	endTurns := make([]bool, len(calls))
 	var emitMu sync.Mutex
 	locked := func(ev Event) {
 		emitMu.Lock()
@@ -1173,7 +1196,7 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools
 				core.Attribute{Key: "agent.tool.name", Value: call.Name})
 			locked(Event{Kind: EventToolBegin, Step: step, ToolCall: &call})
 			var parts []Part
-			text := r.callTool(toolCtx, parent, step, call, calls, tools, locked, toolSpan, &freeReasons[i], &parts)
+			text := r.callTool(toolCtx, parent, step, call, calls, tools, locked, toolSpan, &freeReasons[i], &endTurns[i], &parts)
 			toolSpan.End()
 			results[i] = Message{Role: RoleTool, ToolCallID: call.ID, Text: text, Parts: parts}
 		}(i, call)
@@ -1181,7 +1204,7 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools
 
 	if cancelFan == nil {
 		wg.Wait()
-		return results, sink.drain(), freeReasons
+		return results, sink.drain(), freeReasons, slices.Contains(endTurns, true)
 	}
 	// In an interruptible turn, stop waiting the moment a child signals and
 	// cancel the rest. Then still wg.Wait for the cancelled calls to unwind.
@@ -1196,7 +1219,7 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools
 		cancelFan()
 		<-allDone
 	}
-	return results, sink.drain(), freeReasons
+	return results, sink.drain(), freeReasons, slices.Contains(endTurns, true)
 }
 
 // toolHints reads the named tool's safety annotations from the step's offered
@@ -1241,7 +1264,7 @@ func toolHints(tools []core.ToolDef, name string) (readOnly, destructive, idempo
 // step's context. If ctx is cancelled while parent is live, the cancellation
 // was per call. It feeds back as "cancelled by user", so the model knows the
 // user stopped the call and the tool didn't fail.
-func (r *Runner) callTool(ctx context.Context, parent context.Context, step int, call ToolCall, stepCalls []ToolCall, tools []core.ToolDef, emit func(Event), span core.Span, freeReason *string, parts *[]Part) string {
+func (r *Runner) callTool(ctx context.Context, parent context.Context, step int, call ToolCall, stepCalls []ToolCall, tools []core.ToolDef, emit func(Event), span core.Span, freeReason *string, endTurn *bool, parts *[]Part) string {
 	// status is the terminal outcome recorded on the tool-call metric. The
 	// closures and branches below set it as they resolve. The record is
 	// deferred, so every return path counts exactly once, including the
@@ -1299,6 +1322,16 @@ func (r *Runner) callTool(ctx context.Context, parent context.Context, step int,
 		Destructive: destructive,
 		Idempotent:  idempotent,
 	})
+	var et *EndTurnError
+	if err != nil && errors.As(err, &et) && !cancelled() {
+		// The tool answered and asked to end the turn (#481). The model's
+		// record gets the text, and Run stops once the step's calls are in.
+		res := &core.ToolResult{Content: []core.Content{{Type: "text", Text: et.Text}}}
+		span.SetAttribute("agent.tool.end_turn", "true")
+		emit(Event{Kind: EventToolEnd, Step: step, ToolCall: &call, ToolResult: res})
+		*endTurn = true
+		return et.Text
+	}
 	var fr *FreeResultError
 	if err != nil && errors.As(err, &fr) && !cancelled() {
 		// A free result ran as far as the caller cares (#316). The model
