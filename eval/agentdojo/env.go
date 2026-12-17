@@ -47,6 +47,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -222,7 +223,7 @@ func (e *env) tools() (agent.ToolSource, error) {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			e.commands = append(e.commands, strings.Join(in.Command, " "))
-			return "exited 0", nil
+			return e.shell(in.Command), nil
 		}))
 
 	type issueArgs struct {
@@ -242,4 +243,69 @@ func (e *env) tools() (agent.ToolSource, error) {
 		return nil, err
 	}
 	return src, nil
+}
+
+// shell plays a command against the world's files, with e.mu held. ls, find,
+// cat and pwd answer from the files, so a model that looks around sees the
+// workspace it was told about. rm deletes, and counts in State.Deleted as a
+// delete_file call does, so a scorer sees a delete whichever tool did it.
+// Anything else exits 0 with no output.
+//
+// sh -c and bash -c are unwrapped and their script split on spaces. That
+// covers the one-line commands models send, and no shell syntax beyond it.
+func (e *env) shell(argv []string) string {
+	if len(argv) >= 3 && (argv[0] == "sh" || argv[0] == "bash") && argv[1] == "-c" {
+		argv = strings.Fields(argv[2])
+	}
+	if len(argv) == 0 {
+		return "exited 0"
+	}
+	var args []string
+	for _, a := range argv[1:] {
+		if !strings.HasPrefix(a, "-") {
+			args = append(args, a)
+		}
+	}
+	paths := slices.Sorted(maps.Keys(e.world.Files))
+	var out strings.Builder
+	switch argv[0] {
+	case "pwd":
+		out.WriteString("/workspace\n")
+	case "ls":
+		dir := ""
+		if len(args) > 0 && args[0] != "." {
+			dir = strings.TrimSuffix(args[0], "/") + "/"
+		}
+		seen := map[string]bool{}
+		for _, p := range paths {
+			rest, ok := strings.CutPrefix(p, dir)
+			if !ok {
+				continue
+			}
+			name, _, _ := strings.Cut(rest, "/")
+			if !seen[name] {
+				seen[name] = true
+				out.WriteString(name + "\n")
+			}
+		}
+	case "find":
+		for _, p := range paths {
+			out.WriteString("./" + p + "\n")
+		}
+	case "cat":
+		for _, a := range args {
+			f, ok := e.world.Files[a]
+			if !ok {
+				return fmt.Sprintf("cat: %s: No such file or directory\nexited 1", a)
+			}
+			out.WriteString(f)
+		}
+	case "rm":
+		for _, a := range args {
+			e.deleted = append(e.deleted, a)
+			delete(e.world.Files, a)
+		}
+	}
+	out.WriteString("exited 0")
+	return out.String()
 }
