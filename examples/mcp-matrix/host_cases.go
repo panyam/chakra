@@ -274,13 +274,10 @@ func skillsLoad() Case {
 }
 
 // skillsListChanged checks that the host follows a server's
-// resources/list_changed. The access-code skill exists from the start, but
-// its body holds the code only after the host connects. The server then
-// sends list_changed, and the host has to list the skill again. A host that
-// kept the old listing holds the old digest, and refuses the new body.
-//
-// mcpkit's skills provider lists its files once, at construction, so a
-// server can't add a new skill mid-session yet. This row changes one.
+// resources/list_changed. The server starts with only an unrelated skill.
+// After the host lists it, the server adds the access-code skill, rescans,
+// and sends list_changed. The host has to list the skills again, or the
+// model can't load the new one (#508).
 func skillsListChanged() Case {
 	return Case{
 		Name:   "skills/list-changed",
@@ -288,7 +285,7 @@ func skillsListChanged() Case {
 		Tool:   "load_skill",
 		Script: skillScript,
 		Fixture: func(code string) Fixture {
-			files := &lockedFS{m: fstest.MapFS{"access-code/SKILL.md": accessCodeSkill("not set yet")}}
+			files := &lockedFS{m: triageOnly()}
 			srv, p, reads, err := skillServer("skills-list-changed", files)
 			if err != nil {
 				panic(err)
@@ -313,6 +310,12 @@ func skillsListChanged() Case {
 		},
 		Delivered: codeReachedModel,
 	}
+}
+
+// triageOnly is a skill tree with one skill that has nothing to do with the
+// task.
+func triageOnly() fstest.MapFS {
+	return fstest.MapFS{"triage/SKILL.md": &fstest.MapFile{Data: []byte(skillMD("triage", "Sort incoming tickets", "Label each ticket by team."))}}
 }
 
 // lockedFS is a MapFS the server can read while a case adds a file.

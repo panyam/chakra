@@ -39,9 +39,9 @@ func TestEachHostRowFailsWithoutItsFeature(t *testing.T) {
 				return Fixture{Server: srv, Missing: readSkill(reads)}
 			}
 		}, "the host never read the skill"},
-		{"the server changes the skill without list_changed", skillsListChanged(), func(c *Case) {
+		{"the server adds the skill without list_changed", skillsListChanged(), func(c *Case) {
 			c.Fixture = func(code string) Fixture {
-				files := &lockedFS{m: fstest.MapFS{"access-code/SKILL.md": accessCodeSkill("not set yet")}}
+				files := &lockedFS{m: triageOnly()}
 				srv, _, reads, err := skillServer("silent", files)
 				if err != nil {
 					t.Fatal(err)
