@@ -9,7 +9,7 @@ no key and no server. Step 2 swaps in a real model and adds one MCP server's too
 ```bash
 mkdir hello-agent && cd hello-agent
 go mod init hello-agent
-go get github.com/panyam/chakra@v0.9.5
+go get github.com/panyam/chakra@v0.9.6
 ```
 
 The root package is `github.com/panyam/chakra`, and its package name is `agent`. It holds the
