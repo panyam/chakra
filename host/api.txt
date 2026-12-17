@@ -318,6 +318,9 @@ pkg github.com/panyam/chakra/host, type PromptSection interface
 pkg github.com/panyam/chakra/host, type PromptSection interface, Section(context.Context) string
 pkg github.com/panyam/chakra/host, type PromptSectionFunc func(context.Context) string
 pkg github.com/panyam/chakra/host, type ProviderBuilder = connection.Builder
+pkg github.com/panyam/chakra/host, type RootAdder interface
+pkg github.com/panyam/chakra/host, type RootAdder interface, AddRoot(string) error
+pkg github.com/panyam/chakra/host, type RootAdder interface, RemoveRoot(string) error
 pkg github.com/panyam/chakra/host, type RunRestorer interface
 pkg github.com/panyam/chakra/host, type RunRestorer interface, RestoreRun(agent.Run)
 pkg github.com/panyam/chakra/host, type SamplingConfig struct
