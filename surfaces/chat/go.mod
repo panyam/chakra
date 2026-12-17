@@ -13,7 +13,7 @@ require (
 	github.com/muesli/termenv v0.16.0
 	github.com/panyam/chakra/host v0.9.7
 	github.com/panyam/chakra/surfaces v0.9.7
-	github.com/panyam/mcpkit v0.8.29
+	github.com/panyam/mcpkit v0.8.30
 	github.com/panyam/mcpkit/ext/otel v0.8.29
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0

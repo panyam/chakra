@@ -12,7 +12,7 @@ require (
 	github.com/panyam/chakra/ext/files v0.9.7
 	github.com/panyam/chakra/host v0.9.7
 	github.com/panyam/chakra/surfaces v0.9.7
-	github.com/panyam/mcpkit v0.8.29
+	github.com/panyam/mcpkit v0.8.30
 	github.com/panyam/servicekit v0.2.10
 	google.golang.org/protobuf v1.36.12
 )

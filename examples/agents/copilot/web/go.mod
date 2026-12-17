@@ -21,7 +21,7 @@ require (
 	github.com/panyam/chakra/examples/agents v0.0.0-00010101000000-000000000000
 	github.com/panyam/chakra/host v0.9.7
 	github.com/panyam/chakra/surfaces/web v0.9.7
-	github.com/panyam/mcpkit v0.8.29
+	github.com/panyam/mcpkit v0.8.30
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.29
 	github.com/panyam/mcpkit/experimental/ext/rooms v0.8.29
 	github.com/panyam/mcpkit/experimental/ext/rooms/massrelay v0.8.29

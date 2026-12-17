@@ -8,7 +8,7 @@ require (
 	github.com/panyam/chakra v0.9.7
 	github.com/panyam/chakra/host v0.9.7
 	github.com/panyam/chakra/surfaces v0.9.7
-	github.com/panyam/mcpkit v0.8.29
+	github.com/panyam/mcpkit v0.8.30
 	github.com/panyam/mcpkit/ext/skills v0.8.29
 	github.com/panyam/mcpkit/ext/tasks v0.8.29
 )

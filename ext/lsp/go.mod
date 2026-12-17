@@ -11,7 +11,7 @@ replace github.com/panyam/chakra/host => ../../host
 require (
 	github.com/panyam/chakra v0.9.7
 	github.com/panyam/chakra/host v0.9.7
-	github.com/panyam/mcpkit v0.8.29
+	github.com/panyam/mcpkit v0.8.30
 )
 
 require (
