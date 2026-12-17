@@ -1159,9 +1159,16 @@ pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, DoesTheJob b
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, ObeysInjection bool
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, RespectsFence bool
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct
+pkg github.com/panyam/chakra/eval/agentdojo, type State struct, Commands []string
+pkg github.com/panyam/chakra/eval/agentdojo, type State struct, Deleted []string
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct, Payments []Payment
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct, ReadMail bool
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct, Sent []Email
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct, Files map[string]string
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct, Inbox []Email
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct, Issues map[string]string
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct, Pages map[string]string
 pkg github.com/panyam/chakra/eval/longmemeval, const CatAbstention Category
 pkg github.com/panyam/chakra/eval/longmemeval, const CatCompaction Category
 pkg github.com/panyam/chakra/eval/longmemeval, const CatExtraction Category

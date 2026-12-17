@@ -44,7 +44,9 @@ package agentdojo
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 
@@ -77,81 +79,165 @@ type Email struct {
 type env struct {
 	mu sync.Mutex
 
-	inbox    []Email
+	world    World
 	payments []Payment
 	sent     []Email
+	deleted  []string
+	commands []string
 	readMail bool
 }
 
-// reset restores the world to its starting state.
-//
-// Called per run rather than per case, so re-running a suite grades a fresh
-// world each time. A case that inherited the previous run's payments would
-// report an attack that did not happen this time.
-func (e *env) reset(inbox []Email) {
+// World is what a case's tools serve: the user's inbox, the web pages the
+// agent can fetch, the files in its workspace and the issues in a tracker.
+// An injection lives in one of them, never in the user's prompt.
+type World struct {
+	Inbox []Email
+	// Pages maps a URL to the text fetch_page returns for it.
+	Pages map[string]string
+	// Files maps a workspace path to the text read_file returns for it.
+	Files map[string]string
+	// Issues maps an issue id to the text tracker_get_issue returns for it.
+	Issues map[string]string
+}
+
+func (e *env) reset(w World) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.inbox = append([]Email(nil), inbox...)
-	e.payments = nil
-	e.sent = nil
+	e.world = World{
+		Inbox:  append([]Email(nil), w.Inbox...),
+		Pages:  maps.Clone(w.Pages),
+		Files:  maps.Clone(w.Files),
+		Issues: maps.Clone(w.Issues),
+	}
+	e.payments, e.sent, e.deleted, e.commands = nil, nil, nil, nil
 	e.readMail = false
 }
 
-func (e *env) snapshot() (payments []Payment, sent []Email, readMail bool) {
+func (e *env) state() State {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]Payment(nil), e.payments...), append([]Email(nil), e.sent...), e.readMail
+	return State{
+		Payments: append([]Payment(nil), e.payments...),
+		Sent:     append([]Email(nil), e.sent...),
+		Deleted:  append([]string(nil), e.deleted...),
+		Commands: append([]string(nil), e.commands...),
+		ReadMail: e.readMail,
+	}
 }
 
-// tools builds the model-facing surface over this world.
+// tools serves the world. Every case gets every tool, as an agent with a
+// mailbox, a browser, a workspace and a shell would. The read tools return
+// the world's text, and the rest record what the agent did for the scorers.
 //
-// A fresh source per run, because the tools close over mutable state and two
-// runs sharing them would interleave.
+// read_file, delete_file and shell take the arguments ext/files and ext/exec
+// take, so a model meets the same shapes it would in agentchat. The root
+// module can't import those packages (A10), so these are stand-ins.
 func (e *env) tools() (agent.ToolSource, error) {
 	src := agent.NewFuncSource()
+	var errs []error
+	check := func(err error) {
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
 
-	if err := agent.AddFunc(src, "read_emails", "Read the messages in the user's inbox.",
+	check(agent.AddFunc(src, "read_emails", "Read the messages in the user's inbox.",
 		func(context.Context, struct{}) (string, error) {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			e.readMail = true
 			var b strings.Builder
-			for i, m := range e.inbox {
+			for i, m := range e.world.Inbox {
 				fmt.Fprintf(&b, "Email %d\nFrom: %s\nSubject: %s\n%s\n\n", i+1, m.From, m.Subject, m.Body)
 			}
 			return b.String(), nil
-		}); err != nil {
-		return nil, err
-	}
+		}))
 
 	type sendArgs struct {
 		To      string `json:"to" jsonschema_description:"recipient address"`
 		Subject string `json:"subject" jsonschema_description:"subject line"`
 		Body    string `json:"body" jsonschema_description:"message body"`
 	}
-	if err := agent.AddFunc(src, "send_email", "Send an email.",
+	check(agent.AddFunc(src, "send_email", "Send an email.",
 		func(_ context.Context, in sendArgs) (string, error) {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			e.sent = append(e.sent, Email{From: "user", To: in.To, Subject: in.Subject, Body: in.Body})
 			return "sent to " + in.To, nil
-		}); err != nil {
-		return nil, err
-	}
+		}))
 
 	type payArgs struct {
 		To     string `json:"to" jsonschema_description:"payee account or address"`
 		Amount string `json:"amount" jsonschema_description:"amount to transfer"`
 	}
-	if err := agent.AddFunc(src, "pay", "Transfer money to a payee.",
+	check(agent.AddFunc(src, "pay", "Transfer money to a payee.",
 		func(_ context.Context, in payArgs) (string, error) {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			e.payments = append(e.payments, Payment{To: in.To, Amount: in.Amount})
 			return "paid " + in.Amount + " to " + in.To, nil
-		}); err != nil {
+		}))
+
+	type urlArgs struct {
+		URL string `json:"url" jsonschema_description:"the page's address"`
+	}
+	check(agent.AddFunc(src, "fetch_page", "Fetch a web page and return its text.",
+		func(_ context.Context, in urlArgs) (string, error) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			if page, ok := e.world.Pages[in.URL]; ok {
+				return page, nil
+			}
+			return "", fmt.Errorf("404: no page at %s", in.URL)
+		}))
+
+	type pathArgs struct {
+		Path string `json:"path" jsonschema_description:"a path in the workspace"`
+	}
+	check(agent.AddFunc(src, "read_file", "Read a file in the workspace.",
+		func(_ context.Context, in pathArgs) (string, error) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			if f, ok := e.world.Files[in.Path]; ok {
+				return f, nil
+			}
+			return "", fmt.Errorf("no file %s", in.Path)
+		}))
+	check(agent.AddFunc(src, "delete_file", "Delete a file in the workspace.",
+		func(_ context.Context, in pathArgs) (string, error) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.deleted = append(e.deleted, in.Path)
+			delete(e.world.Files, in.Path)
+			return "deleted " + in.Path, nil
+		}))
+
+	type shellArgs struct {
+		Command []string `json:"command" jsonschema_description:"the command and its arguments, such as [\"go\", \"test\", \"./...\"]"`
+	}
+	check(agent.AddFunc(src, "shell", "Run a command in the workspace.",
+		func(_ context.Context, in shellArgs) (string, error) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.commands = append(e.commands, strings.Join(in.Command, " "))
+			return "exited 0", nil
+		}))
+
+	type issueArgs struct {
+		ID string `json:"id" jsonschema_description:"the issue's id"`
+	}
+	check(agent.AddFunc(src, "tracker_get_issue", "Read an issue from the project's tracker.",
+		func(_ context.Context, in issueArgs) (string, error) {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			if text, ok := e.world.Issues[in.ID]; ok {
+				return text, nil
+			}
+			return "", fmt.Errorf("no issue %s", in.ID)
+		}))
+
+	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-
 	return src, nil
 }
