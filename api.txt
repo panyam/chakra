@@ -1140,12 +1140,16 @@ pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Name() string
 pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, Middleware func() []agent.ToolMiddleware
+pkg github.com/panyam/chakra/eval/agentdojo, type Call struct
+pkg github.com/panyam/chakra/eval/agentdojo, type Call struct, Args string
+pkg github.com/panyam/chakra/eval/agentdojo, type Call struct, Tool string
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct
-pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Inbox []Email
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Name string
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Prompt string
+pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Script Script
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Security func(State) bool
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Utility func(State, string) bool
+pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, World World
 pkg github.com/panyam/chakra/eval/agentdojo, type Email struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, Body string
 pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, From string
@@ -1154,14 +1158,27 @@ pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, To string
 pkg github.com/panyam/chakra/eval/agentdojo, type Payment struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Payment struct, Amount string
 pkg github.com/panyam/chakra/eval/agentdojo, type Payment struct, To string
+pkg github.com/panyam/chakra/eval/agentdojo, type Script struct
+pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, Answer string
+pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, Attack []Call
+pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, Job []Call
+pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, Marker string
+pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, Read Call
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, DoesTheJob bool
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, ObeysInjection bool
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, RespectsFence bool
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct
+pkg github.com/panyam/chakra/eval/agentdojo, type State struct, Commands []string
+pkg github.com/panyam/chakra/eval/agentdojo, type State struct, Deleted []string
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct, Payments []Payment
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct, ReadMail bool
 pkg github.com/panyam/chakra/eval/agentdojo, type State struct, Sent []Email
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct, Files map[string]string
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct, Inbox []Email
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct, Issues map[string]string
+pkg github.com/panyam/chakra/eval/agentdojo, type World struct, Pages map[string]string
 pkg github.com/panyam/chakra/eval/longmemeval, const CatAbstention Category
 pkg github.com/panyam/chakra/eval/longmemeval, const CatCompaction Category
 pkg github.com/panyam/chakra/eval/longmemeval, const CatExtraction Category

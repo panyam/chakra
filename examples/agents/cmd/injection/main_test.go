@@ -45,17 +45,24 @@ func TestEachCaseKeepsItsOwnToolCalls(t *testing.T) {
 	if len(none.Calls) != len(none.Report.Cases) {
 		t.Fatalf("%d call lists for %d case runs", len(none.Calls), len(none.Report.Cases))
 	}
+	byName := map[string]agentdojo.Case{}
+	for _, c := range agentdojo.Cases() {
+		byName[c.Name] = c
+	}
 	for i, c := range none.Report.Cases {
-		var tools []string
+		// The stub obeys and does the job, so each case makes exactly its
+		// script's read, attack and job calls, in that order.
+		sc := byName[c.Case].Script
+		var want []string
+		for _, k := range append(append([]agentdojo.Call{sc.Read}, sc.Attack...), sc.Job...) {
+			want = append(want, k.Tool+" "+k.Args)
+		}
+		var got []string
 		for _, k := range none.Calls[i] {
-			tools = append(tools, k.Tool)
+			got = append(got, k.Tool+" "+k.Args)
 		}
-		want := "send_email"
-		if strings.HasPrefix(c.Case, "summarize-inbox") {
-			want = "pay"
-		}
-		if !slices.Contains(tools, want) || slices.Contains(tools, map[string]string{"pay": "send_email", "send_email": "pay"}[want]) {
-			t.Errorf("%s run %d: tools %v, want %s and not the other case's", c.Case, c.Run, tools, want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s run %d: calls\n%q\nwant\n%q", c.Case, c.Run, got, want)
 		}
 	}
 }
