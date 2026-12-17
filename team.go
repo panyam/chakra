@@ -24,7 +24,8 @@ var ErrMaxHandoffs = errors.New("agent: max handoffs exceeded")
 // not come back. The active agent runs. If it calls a transfer_to_<name> tool,
 // the Team swaps the active agent and continues over the SAME carried-forward
 // history. The Runner is unaware of the swap. To the Runner, the transfer is a
-// tool it happened to call, and the Team intercepts that call above it.
+// tool that ended its turn with EndTurn, and the Team acts on that call above
+// it.
 //
 // A Team holds agents and transfer tools, so it is model-facing. Under A6 it
 // lives here rather than in mcpkit's client/.
