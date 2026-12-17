@@ -300,6 +300,11 @@ repo tool. With no roots, the capability isn't advertised at all.
   can't add them later, since capabilities are fixed at initialize.
 - agentchat, agentweb and the coding harness confine `ext/files` and `ext/exec`
   to a set of roots, and they pass those same roots here.
+- `App.AddRoot`, and the `/add-dir <path>` command, add one root for the rest
+  of the session (#506). The host first calls `AddRoot` on every `RootAdder`
+  extension, so `ext/files` and `ext/exec` accept the new directory too. Then
+  `SetRoots` declares it. If an extension refuses, the others undo the change
+  and nothing is declared. A relative path starts from the first root.
 
 With roots, the host also declares SEP-2356 file inputs. A server tool can then
 take a file argument (`x-mcp-file`), and the model fills it with a workspace
