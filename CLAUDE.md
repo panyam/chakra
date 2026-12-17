@@ -124,8 +124,8 @@ integrated with a dedicated engine.
   -e GOPROXY=off -w /src/newstack/chakra/<branch>/ext/exec golang:1.27.5 go test -race ./...`
   Keep `--init`. Without it nothing reaps orphans in the container, and
   `TestATimeoutKillsTheWholeProcessTree` sees a zombie grandchild as alive and fails.
-- **A sandbox profile is only checked by a tagged live test.** `ext/exec`'s golden test covers
-  profile generation and runs anywhere. CI is Linux and the backend is darwin-only, so **nothing in
-  CI exercises a real sandbox**. Run `go test -tags exec_live ./...` in that module before believing
-  a profile change. The live test caught two real bugs, and the golden test could not have caught
-  them.
+- **A sandbox backend is only checked by a tagged live test.** `ext/exec`'s unit tests cover the
+  profile and the bwrap argv, but **nothing in CI exercises a real sandbox**. Before believing a
+  backend change, run `go test -tags exec_live ./...` in that module on macOS, and
+  `make exec-linux-live` for bwrap on Linux. The live test caught two real bugs that the unit tests
+  could not.
