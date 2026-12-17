@@ -40,7 +40,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -368,6 +368,19 @@ exercise-agents: ## Run each agent ladder and print its table (AGENT=codeq LIVE=
 MATRIX_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
 mcp-matrix: ## Print which MCP features each model can use (LIVE="<connection> ..." REPEATS=3 WIRE="stateless legacy" MATRIX_PROFILE=...)
 	@cd examples/mcp-matrix && go run ./cmd/mcp-matrix $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(MATRIX_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(WIRE),-wire '$(WIRE)')
+
+# ext/exec's live sandbox tests on Linux, under bwrap (#32). Docker needs
+# SYS_ADMIN, NET_ADMIN and seccomp unconfined for bwrap to make namespaces,
+# but not --privileged. The tests run as a non-root user, as a real agent
+# would. It copies this checkout into the container, so it works from any
+# worktree.
+GO_IMAGE ?= golang:1.27.5
+exec-linux-live: ## Run ext/exec's live sandbox tests on Linux in Docker, under bwrap
+	@docker run --rm --init --cap-add SYS_ADMIN --cap-add NET_ADMIN --security-opt seccomp=unconfined \
+		-v '$(CURDIR)':/src:ro -v '$(HOME)/go/pkg/mod':/go/pkg/mod:ro $(GO_IMAGE) sh -c '\
+		apt-get update -qq >/dev/null && apt-get install -y -qq bubblewrap >/dev/null && \
+		useradd -m u && cp -r /src /tmp/w && chown -R u /tmp/w && \
+		su u -c "cd /tmp/w/ext/exec && GOFLAGS=-mod=mod GOPROXY=off GOMODCACHE=/go/pkg/mod HOME=/home/u go test -race -tags exec_live -count=1 ./..."'
 
 # Mission #524's exercise (#525). With no LIVE it runs agentdojo.Simulated,
 # which checks the wiring. A live run's attack success is a finding about

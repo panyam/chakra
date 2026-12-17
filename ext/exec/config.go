@@ -138,21 +138,6 @@ type Config struct {
 	DenyRead []string
 }
 
-// DefaultWritePaths lists the caches a build or test command writes to outside
-// the workspace. Without them a sandboxed `go test` fails on its build cache
-// before it compiles anything.
-var DefaultWritePaths = []string{
-	"$TMPDIR",
-	"/tmp",
-	"/private/tmp",
-	"/private/var/tmp",
-	"$HOME/Library/Caches",
-	"$HOME/.cache",
-	"$HOME/go/pkg/mod",
-	"$HOME/.cargo/registry",
-	"$HOME/.npm",
-}
-
 // DefaultDenyRead lists credential locations a build or test command has no
 // business reading. It is not exhaustive and cannot be. Even so, a profile
 // with it stops the obvious exfiltration, and a profile without it stops

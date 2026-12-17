@@ -192,8 +192,10 @@ nobody to answer (headless `exec`), it's refused, and the conversation gets a li
 
 Limits:
 
-- Without a sandbox (`exec.Unconfined()`, or Linux until #32), commands can ignore the proxy
-  variables, so the allowlist is advice rather than enforcement there.
+- Without a sandbox (`exec.Unconfined()`), commands can ignore the proxy variables, so the
+  allowlist is advice rather than enforcement there.
+- On Linux, construction refuses `Network`. bwrap gives each command a network namespace of its
+  own, so no command could reach the proxy on the host's loopback.
 - `Network` and `AllowNetwork` can't both be set; `AllowNetwork` already lets everything out.
 - A read-only mode (GET and HEAD only) isn't offered, because the proxy can't see methods inside an
   HTTPS tunnel without decrypting it.
@@ -301,6 +303,7 @@ pointing out of one.
 | Platform | Backend |
 |---|---|
 | darwin | `sandbox-exec`, a generated Seatbelt profile |
+| linux | `bwrap` (bubblewrap), with the same write paths and denied reads (#32) |
 | everything else | none; construction refuses |
 
 `exec.Unconfined()` is the opt-out and has to be written in the config. It is
@@ -309,12 +312,17 @@ ordinary deployed case. The operator built a container, the container is the
 boundary, and a second fence inside it protects nothing. The design stops you
 selecting it by accident. It doesn't stop you selecting it on purpose.
 
-Linux has no backend yet. Delegating to `bubblewrap` is the obvious shape, but
-it could not be verified here. CI runs on `ubuntu-latest`, and there the
-AppArmor restriction on unprivileged user namespaces can block `bwrap` outright.
-So a bubblewrap backend would have shipped less proven than the darwin path.
-Issue #32 starts by establishing what a runner actually permits, before writing
-anything.
+On Linux, bwrap mounts the whole filesystem read-only, binds the write paths
+writable, and hides the denied paths behind an empty tmpfs or `/dev/null`. A
+command gets a network namespace of its own unless it declares `AllowNetwork`.
+That namespace differs from macOS in one way. A command can serve and dial on
+its own loopback, but not reach the host's. So a dev server one command starts
+can't be reached by the next, and `Network`'s proxy is refused.
+
+bwrap needs permission to create namespaces. Ubuntu 24.04's AppArmor rule on
+unprivileged user namespaces can deny it, and so can a container started without
+`SYS_ADMIN`, `NET_ADMIN` and `--security-opt seccomp=unconfined`. Construction
+fails then, and the error names the cause.
 
 ### What the profile does
 
@@ -478,15 +486,16 @@ Run test?
 `go test ./...` needs nothing installed. The commands are this test binary,
 re-executed, the way `ext/lsp` drives its stub server.
 
-`go test -tags exec_live ./...` runs the real `sandbox-exec` and is darwin-only.
-CI runs on Linux, so **nothing in CI exercises a real sandbox**. The live suite
-caught the symlink-resolution bug above. Run it before believing a change to the
-profile.
+`go test -tags exec_live ./...` runs the platform's real sandbox on macOS.
+`make exec-linux-live` at the repo root runs it on Linux under bwrap, in Docker,
+as a non-root user. **Nothing in CI exercises a real sandbox**, since CI doesn't
+grant the permissions either backend needs. The live suite caught the
+symlink-resolution bug above. Run both before believing a change to a backend.
 
 ## Status
 
 Experimental, on the unreleased agent line. Issue 1312; child of the coding
-epic 1252. The Linux backend is chakra #32. Issue 1313 is the test and build feedback
+epic 1252. The Linux backend came with chakra #32. Issue 1313 is the test and build feedback
 loop, which consumes this. Two issues hold open questions about the tool set
 itself. Issue 1323 asks what happens when an allowlist gets large. Issue 1324
 asks whether the allowlist may change after construction, and who is allowed to

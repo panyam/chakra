@@ -1,10 +1,17 @@
 package exec
 
 import (
+	"errors"
 	"fmt"
 	osexec "os/exec"
 	"runtime"
 )
+
+// errNetworkConfigUnderBwrap explains why NewSource refuses a NetworkConfig
+// under the bwrap backend. The proxy listens on the host's loopback, and bwrap
+// gives each command a network namespace of its own, so no command could
+// reach it.
+var errNetworkConfigUnderBwrap = errors.New("exec: Config.Network needs the host's loopback to reach its proxy, and bwrap gives each command a network namespace of its own; drop Network, or set AllowNetwork on the commands that need it")
 
 // Sandbox confines a command before it runs.
 //

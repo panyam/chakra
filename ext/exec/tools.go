@@ -176,6 +176,9 @@ func NewSource(cfg Config) (*Source, error) {
 		if cfg.Shell != nil && cfg.Shell.AllowNetwork {
 			return nil, errProxyWithNetwork
 		}
+		if s.sandbox.Name() == "bwrap" {
+			return nil, errNetworkConfigUnderBwrap
+		}
 		eg, err := newEgress(*cfg.Network)
 		if err != nil {
 			return nil, err

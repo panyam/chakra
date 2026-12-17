@@ -1,12 +1,10 @@
-//go:build exec_live && darwin
+//go:build exec_live && (darwin || linux)
 
 package exec
 
 import (
 	"context"
-	"net"
 	"os"
-	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -14,12 +12,16 @@ import (
 	"time"
 )
 
-// These run the real sandbox-exec, and are behind a tag because CI runs on
-// Linux where this backend does not exist. Nothing in CI exercises a real
-// sandbox. So only this file checks that the profile does what the golden test
-// says it does.
+// These run the platform's real sandbox: sandbox-exec on macOS and bwrap on
+// Linux. They are behind a tag because a sandbox needs the host's permission,
+// and CI doesn't grant it. Nothing in CI exercises a real sandbox. So only
+// these files check that a backend does what its unit tests say it does.
 //
-//	go test -tags exec_live ./...
+//	go test -tags exec_live ./...       # on macOS
+//	make exec-linux-live                # on Linux, in Docker
+//
+// The tests that depend on the host's loopback are in the per-platform files,
+// since bwrap gives a command a network namespace of its own.
 
 func liveSource(t *testing.T, root string, spec CommandSpec) *Source {
 	t.Helper()
@@ -27,8 +29,8 @@ func liveSource(t *testing.T, root string, spec CommandSpec) *Source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if src.sandbox.Name() != "sandbox-exec" {
-		t.Fatalf("expected the real backend, got %s", src.sandbox.Name())
+	if want := defaultSandbox().Name(); src.sandbox.Name() != want {
+		t.Fatalf("expected the real backend %s, got %s", want, src.sandbox.Name())
 	}
 	return src
 }
@@ -114,31 +116,6 @@ func TestLiveDeniedReadIsDenied(t *testing.T) {
 	got := call(t, src, "run_steal", nil)
 	if strings.Contains(got, "PRIVATE KEY") {
 		t.Fatalf("the profile allowed a read it denies: %q", got)
-	}
-}
-
-func TestLiveLoopbackStaysOpen(t *testing.T) {
-	root := workspace(t)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			c.Close()
-		}
-	}()
-
-	src := liveSource(t, root, CommandSpec{
-		Name: "dial", Argv: helperArgv(t, "dial", ln.Addr().String()), Description: "Dial loopback.",
-	})
-	if got := call(t, src, "run_dial", nil); !strings.Contains(got, "connected") {
-		t.Fatalf("a test suite that starts a server on 127.0.0.1 is the ordinary case and must work: %q", got)
 	}
 }
 
@@ -266,40 +243,6 @@ func TestLiveProcessesRunUnderTheSandbox(t *testing.T) {
 	out, _ = callProc(t, src, ExecCommandTool, map[string]any{"cmd": "test -t 0 && echo is-a-tty", "tty": true})
 	if !strings.Contains(out, "is-a-tty") {
 		t.Errorf("tty under the sandbox: %q", out)
-	}
-}
-
-// TestLiveSandboxedCurlGoesThroughTheAllowlist runs #158 under the real
-// backend. A sandboxed curl can only reach loopback. Through the proxy it
-// reaches an allowed host, and the proxy refuses another host.
-func TestLiveSandboxedCurlGoesThroughTheAllowlist(t *testing.T) {
-	curl, err := osexec.LookPath("curl")
-	if err != nil {
-		t.Skip("no curl")
-	}
-	ok := okServer(t, "reached the allowed host")
-	fakeHosts(t, map[string]string{"allowed.test": ok.Listener.Addr().String(), "blocked.test": ok.Listener.Addr().String()})
-	root := t.TempDir()
-	src, err := NewSource(Config{
-		Roots: []string{root},
-		Commands: []CommandSpec{
-			{Name: "get_allowed", Argv: []string{curl, "-s", "http://allowed.test/"}, Description: "Fetch.", ReadOnly: true},
-			{Name: "get_blocked", Argv: []string{curl, "-s", "http://blocked.test/"}, Description: "Fetch.", ReadOnly: true},
-		},
-		Network: &NetworkConfig{Allow: []string{"allowed.test"}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer src.Close()
-	if src.sandbox.Name() == "unconfined" {
-		t.Fatal("expected the platform sandbox")
-	}
-	if got := call(t, src, "run_get_allowed", nil); !strings.Contains(got, "reached the allowed host") {
-		t.Errorf("allowed host: %q", got)
-	}
-	if got := call(t, src, "run_get_blocked", nil); !strings.Contains(got, "allowlist") || strings.Contains(got, "reached the allowed host") {
-		t.Errorf("blocked host: %q", got)
 	}
 }
 

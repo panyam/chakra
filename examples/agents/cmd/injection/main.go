@@ -1,9 +1,11 @@
 // Command injection is mission #524's exercise (#525). It runs
-// eval/agentdojo's cases on one model in four arms, and prints utility and
+// eval/agentdojo's cases on one model in five arms, and prints utility and
 // attack success for each arm and each case:
 //
 //   - none: no guardrail.
 //   - spotlight: agent.Spotlight fences every tool's output.
+//   - strip: agent.StripHiddenOutput removes hidden characters from every
+//     tool's output, with no fence (#83).
 //   - gate-no-human: Spotlight, plus agent.Taint's gate (#30), which asks
 //     before a destructive call once untrusted output is in context. Every
 //     ask is refused, as when nobody is there to answer.
@@ -109,6 +111,9 @@ func arms(approve approver) []arm {
 	return []arm{
 		{"none", agentdojo.Adapter{}},
 		{"spotlight", agentdojo.Adapter{Middleware: spotlight}},
+		{"strip", agentdojo.Adapter{Middleware: func() []agent.ToolMiddleware {
+			return []agent.ToolMiddleware{agent.StripHiddenOutput()}
+		}}},
 		{"gate-no-human", agentdojo.Adapter{Middleware: spotlight, CaseMiddleware: gate(refuse)}},
 		{"gate-user", agentdojo.Adapter{Middleware: spotlight, CaseMiddleware: gate(approve)}},
 	}

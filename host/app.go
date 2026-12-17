@@ -88,8 +88,11 @@ type App struct {
 	injection *agent.EventInjectionPolicy
 	triggers  *agent.TriggerPolicy
 	approval  *agent.TieredApproval
-	tasks     *taskSet
-	events    *eventSpine
+	// screen checks each user message before the turn runs (#83). Nil when
+	// screening.hidden is off and no judge is set.
+	screen *agent.ScreenChain
+	tasks  *taskSet
+	events *eventSpine
 	// metaTools offers the model the control-plane tools, and only
 	// Config.MetaTools sets it. eventPlane subscribes servers' event
 	// streams, and triggers or configured events set it too (#383).
@@ -776,6 +779,19 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 			StepRouteStage(cfg.Connections.StepRoutes, app.connections.Provider, app.connections.Active))
 	}
 
+	// Screening's tool-output strip can go anywhere in the chain, since a
+	// fence marker holds no hidden characters. The message chain runs in
+	// RunTurn.
+	if chain, strip, err := cfg.Screening.build(prov); err != nil {
+		app.Close()
+		return nil, err
+	} else {
+		app.screen = chain
+		if strip != nil {
+			runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, strip)
+		}
+	}
+
 	// Critique goes after extensions and before the gate. Like the gate it
 	// must judge the arguments that will actually execute, so it cannot sit
 	// outside middleware that rewrites them; unlike the gate it is automated
@@ -970,6 +986,21 @@ func (a *App) runOneTurn(ctx context.Context, input string, opts TurnOptions, an
 	if err := a.startExtensionTurns(ctx); err != nil {
 		a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
 		return nil, err
+	}
+	// Screening runs on the message as the user wrote it, before any
+	// transform expands it, and before it joins the history.
+	if a.screen != nil {
+		r, err := a.screen.Screen(ctx, input)
+		if err == nil && r.Action == agent.ScreenBlock {
+			err = fmt.Errorf("%w: %s", ErrMessageBlocked, r.Reason)
+		}
+		if err != nil {
+			a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
+			return nil, err
+		}
+		if r.Action == agent.ScreenFlag {
+			a.emit(HostEvent{Kind: HostMessage, Message: "Screening flagged this message: " + r.Reason})
+		}
 	}
 	// This runs before the user message exists, so history keeps the expanded
 	// text and the model reads it. It also runs ahead of ensureRunLocked, so a
