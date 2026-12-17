@@ -91,6 +91,9 @@ type App struct {
 	// screen checks each user message before the turn runs (#83). Nil when
 	// screening.hidden is off and no judge is set.
 	screen *agent.ScreenChain
+	// taint backs approval.taintGate (#531). Nil when the gate is off.
+	taint *agent.Taint
+
 	tasks  *taskSet
 	events *eventSpine
 	// metaTools offers the model the control-plane tools, and only
@@ -442,7 +445,14 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	choose := func(ctx context.Context, info agent.ToolCallInfo) (agent.Choice, error) {
 		return app.chooseApproval(ctx, info, agent.ElicitationUI(coord.Handler()))
 	}
-	app.approval = cfg.Approval.buildApproval(ask, choose, app.rememberKey, app.classifyApproval, app.grantCovers)
+	classify := app.classifyApproval
+	if cfg.Approval != nil && cfg.Approval.TaintGate {
+		// Extension classifiers go first. They know a tool's arguments, and
+		// the taint then skips a call one of them ruled read-only.
+		app.taint = agent.NewTaint(agent.TaintConfig{Classify: app.classifyTool(cfg.Spotlight.labels())})
+		classify = agent.CombineClassifiers(app.classifyApproval, app.taint.Classify)
+	}
+	app.approval = cfg.Approval.buildApproval(ask, choose, app.rememberKey, classify, app.grantCovers)
 
 	// serverTools mirrors only the server sources, with no meta-tools and no
 	// sub-agents. A sub-agent or fan-out persona gets this filtered view of the
@@ -753,6 +763,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// arguments, and a call it denies never produces a result to mark.
 	if mw := cfg.Spotlight.build(app); mw != nil {
 		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, mw)
+	}
+	// Track sits outside the gate, so a call the gate or an extension
+	// refuses returns no output and taints nothing.
+	if app.taint != nil {
+		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, app.taint.Track())
 	}
 	// Built-in commands register before extensions so an extension naming a
 	// command the host already owns fails construction instead of being

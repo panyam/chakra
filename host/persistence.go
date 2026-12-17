@@ -218,6 +218,11 @@ func (a *App) restoreRunLocked(run agent.Run) {
 		// The blocked messages belonged to the run being left.
 		a.screen.Reset()
 	}
+	if a.taint != nil {
+		// A new run has no history, and a resumed one brings its tool output
+		// back, so the taint follows the messages.
+		a.taint.Restore(run.Messages)
+	}
 	for _, ext := range a.extensions {
 		if r, ok := ext.(RunRestorer); ok {
 			r.RestoreRun(run)
