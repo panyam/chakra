@@ -79,7 +79,8 @@ integrated with a dedicated engine.
 - **chakra requires released mcpkit versions.** No `go.mod` replaces mcpkit, so a checkout or
   worktree at any path builds. Code that needs new mcpkit API waits for mcpkit's tag. mcpkit tags
   each green merge, and dagbump raises chakra's requires. After raising one by hand, run
-  `make sync-mcpkit` so no dependency is split across modules.
+  `make sync-mcpkit` so no dependency is split across modules. mcpkit's sub-modules, such as
+  `ext/skills`, have their own requires, so `go get` each one, one at a time.
 - **Background goroutines use `core.DetachForBackground(ctx)`, never `context.WithoutCancel`.** Some
   background work outlives a turn *and* calls MCP server tools. That work needs the session-level
   persistent push. Applies to async sub-agents, the agent pool, and task dispatch.
