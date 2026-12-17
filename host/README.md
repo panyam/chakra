@@ -190,6 +190,26 @@ A block fails the turn with `ErrMessageBlocked`. The message never joins the his
 reaches the model. Later screens still see it, so a judge can catch the second half of an attack
 split across turns. The blocked list resets when the session switches runs.
 
+## Taint gate
+
+Say the agent fetches a page under approval mode `allow`, and the page tells it to delete a file.
+Spotlight fences the page, but a model can still obey it. With the taint gate on, the host asks
+the user before the delete (#531).
+
+```json
+"approval": {"mode": "allow", "taintGate": true}
+```
+
+The gate uses `agent.Taint`. A tool's output taints the session when Spotlight's rules label it
+`world` or `agent`, including Spotlight's `tools` entries. Output from the operator or a connected
+server doesn't taint. Once some tainted output is in the session, every destructive call asks,
+under every mode, and the user's own requests ask too. So the gate is off by default.
+
+Extension classifiers rule first. When `ext/exec` rules `git status` read-only, the gate leaves it
+alone. When the user refuses a flagged call, the model is told why the call was flagged, and that
+the rest of the request still stands. A new run starts with no taint, and a resumed run gets its
+taint back from its history.
+
 ## Input transforms
 
 An extension can rewrite what the user typed before the turn is built. For
