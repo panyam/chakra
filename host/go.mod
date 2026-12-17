@@ -8,13 +8,13 @@ require (
 	github.com/panyam/chakra v0.9.7
 	github.com/panyam/gocurrent v0.1.5
 	github.com/panyam/mcpkit v0.8.30
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.29
-	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.29
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.29
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.29
-	github.com/panyam/mcpkit/ext/auth v0.8.29
-	github.com/panyam/mcpkit/ext/skills v0.8.29
-	github.com/panyam/mcpkit/ext/tasks v0.8.29
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.30
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.30
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.30
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.30
+	github.com/panyam/mcpkit/ext/auth v0.8.30
+	github.com/panyam/mcpkit/ext/skills v0.8.30
+	github.com/panyam/mcpkit/ext/tasks v0.8.30
 	github.com/panyam/oneauth v0.4.1
 )
 

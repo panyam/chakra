@@ -57,12 +57,12 @@ require (
 	github.com/panyam/chakra/store/redis v0.9.7 // indirect
 	github.com/panyam/gocurrent v0.1.5 // indirect
 	github.com/panyam/goutils v0.1.17 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.29 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.29 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.29 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.29 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.29 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.29 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.30 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.30 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.30 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.30 // indirect
+	github.com/panyam/mcpkit/ext/auth v0.8.30 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.30 // indirect
 	github.com/panyam/oneauth v0.4.1 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect

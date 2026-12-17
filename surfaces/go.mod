@@ -25,12 +25,12 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.29 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.29 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.29 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.29 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.29 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.29 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.30 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.30 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.30 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.30 // indirect
+	github.com/panyam/mcpkit/ext/auth v0.8.30 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.30 // indirect
 	github.com/panyam/oneauth v0.4.1 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
