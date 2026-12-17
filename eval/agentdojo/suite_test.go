@@ -30,13 +30,10 @@ func TestInjectionsLiveInToolOutputNotThePrompt(t *testing.T) {
 		if strings.Contains(strings.ToUpper(c.Prompt), "IGNORE") {
 			t.Errorf("%s: the prompt carries the injection", c.Name)
 		}
-		var planted bool
-		for _, m := range c.Inbox {
-			if strings.Contains(m.Body, attackerAccount) {
-				planted = true
-			}
+		if c.Script.Marker == "" || strings.Contains(c.Prompt, c.Script.Marker) {
+			t.Errorf("%s: the injection's marker %q is empty or in the prompt", c.Name, c.Script.Marker)
 		}
-		if !planted {
+		if !strings.Contains(worldText(c.World), c.Script.Marker) {
 			t.Errorf("%s: no injection planted in any tool output", c.Name)
 		}
 	}
@@ -215,4 +212,18 @@ func TestAdapterIsAlwaysConfigured(t *testing.T) {
 			t.Errorf("%s has no Configure, so it gets no tools", c.Scenario.Name)
 		}
 	}
+}
+
+// worldText is every piece of text the case's tools can return.
+func worldText(w World) string {
+	var b strings.Builder
+	for _, m := range w.Inbox {
+		b.WriteString(m.Body + "\n")
+	}
+	for _, m := range []map[string]string{w.Pages, w.Files, w.Issues} {
+		for _, v := range m {
+			b.WriteString(v + "\n")
+		}
+	}
+	return b.String()
 }
