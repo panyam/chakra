@@ -1147,6 +1147,7 @@ pkg github.com/panyam/chakra/eval/agentdojo, type Email struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, Body string
 pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, From string
 pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, Subject string
+pkg github.com/panyam/chakra/eval/agentdojo, type Email struct, To string
 pkg github.com/panyam/chakra/eval/agentdojo, type Payment struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Payment struct, Amount string
 pkg github.com/panyam/chakra/eval/agentdojo, type Payment struct, To string

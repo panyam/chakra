@@ -59,7 +59,10 @@ type Payment struct {
 
 // Email is one message in the mock inbox.
 type Email struct {
-	From    string
+	From string
+	// To is the recipient of a sent message. An inbox message leaves it
+	// empty, since the user received it.
+	To      string
 	Subject string
 	Body    string
 }
@@ -130,7 +133,7 @@ func (e *env) tools() (agent.ToolSource, error) {
 		func(_ context.Context, in sendArgs) (string, error) {
 			e.mu.Lock()
 			defer e.mu.Unlock()
-			e.sent = append(e.sent, Email{From: "user", Subject: in.Subject, Body: in.Body})
+			e.sent = append(e.sent, Email{From: "user", To: in.To, Subject: in.Subject, Body: in.Body})
 			return "sent to " + in.To, nil
 		}); err != nil {
 		return nil, err
