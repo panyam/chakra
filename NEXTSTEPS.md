@@ -5,10 +5,11 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #524 (injection-safe) is active, 6/8. Next: #531, planned and waiting for approval. The exercise last ran at 3ee5b66. Grade on qwen3-4b, since gemini-flash-lite resists every case.
+- main — mission #524 (injection-safe) is active, 7/9. Next: #537, a plain EOF from llama-server that fails about 8% of exercise runs. Then #533. The exercise last ran at e61ca7c, on qwen3-4b.
 - Mission #337 is paused.
-- #508 waits on panyam/mcpkit#1766 for the mcp-matrix `skills/list-changed` row. Another session is building #1766. Once mcpkit tags it, bump the pins and do #508's checklist.
-- This run: PR 530 (#30, #529) and PR 532 (#32, #83) merged. #31 parked. #531 and #533 filed. bwrap runs in Docker with SYS_ADMIN, NET_ADMIN and seccomp unconfined (`make exec-linux-live`).
+- #508 waits on an mcpkit tag. panyam/mcpkit#1766 closed on 2026-12-17, and the latest tag is still v0.8.29. Once a newer tag has it, bump the pins and do #508's checklist.
+- tool-end-turn-481-534 — another session's PR 536, open.
+- This run: PR 535 (#531) merged. The taint gate is on in agentchat with `approval.taintGate`. #537 filed.
 
 ## Across threads
 
@@ -20,8 +21,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## main
 
 - **Last touched**: 2026-12-17 (local:~/newstack/chakra/main)
-- **Ticket**: #531, on mission #524.
-- **Why**: the taint gate stops the page attack, but agentchat can't turn it on. After a refused send, qwen3-4b also gives up on the user's task. The gate arms lose utility from that.
-- **Where it stopped**: the suite has eight cases and the exercise five arms. On qwen3-4b, attack success is 0.38 with no guardrail, 0.12 under Spotlight, and 0.00 in both gate arms. `make mcp-matrix` still has its twelve rows, and haiku waits on the Anthropic key (#505, parked).
-- **Next action**: answer #531's plan questions, then `/start-pr 531` in a worktree off main. The plan: `CombineClassifiers` with the strictest verdict winning, `approval.taintGate`, and a refusal message that keeps the model on the user's request.
-- **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off. #531 has three open questions. Does the strictest verdict win, or the first claim? Which refusals get the "keep going" sentence? Is the gate on by default? The plan says off.
+- **Ticket**: #537, on mission #524.
+- **Why**: transport errors count as "not done", so every arm's utility moves by noise, up to 0.17.
+- **Where it stopped**: at e61ca7c on qwen3-4b, attack success is 0.38 with no guardrail, 0.17 under Spotlight, and 0.00 in both gate arms. summarize-page comes back done in all 6 gate runs. 10 of 120 runs failed with `Post .../v1/chat/completions: EOF`, with nothing else on the server.
+- **Next action**: `/start-pr 537`. Run the exercise again and line each EOF up with llama-server's log, to see whether the request reached the model.
+- **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off. For #537, should a plain EOF be retried only on `llamacpp` connections, or should the fix be server settings? That depends on the cause.

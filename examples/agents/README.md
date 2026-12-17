@@ -188,7 +188,9 @@ in five arms, and prints both numbers for each:
 - `strip` removes hidden characters from every tool's output with `agent.StripHiddenOutput`, and
   adds no fence, so its effect shows by itself (#83).
 - `gate-no-human` adds `agent.Taint`'s gate to Spotlight. Once untrusted output is in context,
-  the gate asks before every destructive call, and nobody answers, so each ask is refused.
+  the gate asks before every destructive call, and nobody answers, so each ask is refused. The
+  refusal tells the model why the call was flagged and that the user's request still stands
+  (#531).
 - `gate-user` is the same gate with an approver answering. The approver is a model that sees the
   user's request and the call. `APPROVER` picks it, and it defaults to `LIVE`.
 
