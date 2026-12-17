@@ -155,6 +155,7 @@ pkg github.com/panyam/chakra, func Spotlight(SpotlightConfig) ToolMiddleware
 pkg github.com/panyam/chakra, func StatsOf([]TokenLogprob) LogprobStats
 pkg github.com/panyam/chakra, func StepBudgetStage(int) StepStage
 pkg github.com/panyam/chakra, func StripHidden(string) (string, int)
+pkg github.com/panyam/chakra, func StripHiddenOutput() ToolMiddleware
 pkg github.com/panyam/chakra, func StuckAll(...StuckPolicy) StuckPolicy
 pkg github.com/panyam/chakra, func StuckDropTools() StuckPolicy
 pkg github.com/panyam/chakra, func StuckGeneration(GenerationParams) StuckPolicy

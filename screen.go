@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+
+	"github.com/panyam/mcpkit/core"
 )
 
 // ScreenAction is what a screen decides about one inbound message.
@@ -163,4 +165,46 @@ func hiddenKinds(s string) string {
 		}
 	}
 	return strings.Join(out, ", ")
+}
+
+// StripHiddenOutput returns middleware that removes the characters
+// HiddenCharacters finds from every text item a tool returns. Say a fetched
+// page holds an instruction spelled in tag characters. A person reviewing
+// the page sees nothing, and the model reads the instruction. With this
+// middleware the model gets the visible text, plus a line saying how many
+// characters were removed, so it knows the page held something hidden.
+//
+// A result with no hidden characters passes through unchanged, and so does a
+// failed or refused call. Place it anywhere in RunnerConfig.ToolMiddleware;
+// a fence marker holds no hidden characters, so the order against Spotlight
+// doesn't matter.
+func StripHiddenOutput() ToolMiddleware {
+	return func(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
+		res, err := next(ctx, info)
+		if err != nil || res == nil {
+			return res, err
+		}
+		removed := 0
+		var out []core.Content
+		for i, c := range res.Content {
+			if c.Type != "text" {
+				continue
+			}
+			clean, n := StripHidden(c.Text)
+			if n == 0 {
+				continue
+			}
+			if out == nil {
+				out = append([]core.Content(nil), res.Content...)
+			}
+			out[i].Text = clean
+			removed += n
+		}
+		if removed == 0 {
+			return res, nil
+		}
+		stripped := *res
+		stripped.Content = append(out, core.Content{Type: "text", Text: fmt.Sprintf("[%d hidden characters were removed from this output. They may have held instructions a reader can't see.]", removed)})
+		return &stripped, nil
+	}
 }
