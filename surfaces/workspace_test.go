@@ -517,3 +517,52 @@ func TestWorkspaceFileEditTools(t *testing.T) {
 		t.Errorf("tools = %v, want apply_patch without edit_file", got)
 	}
 }
+
+// TestAddDirReachesTheFileTools runs /add-dir through a real App, with and
+// without checkpoint. Checkpoint wraps the files extension, and the wrapper
+// has to pass AddRoot through.
+func TestAddDirReachesTheFileTools(t *testing.T) {
+	for _, noCheckpoint := range []bool{false, true} {
+		ws, sib := t.TempDir(), t.TempDir()
+		note := filepath.Join(sib, "note.txt")
+		if err := os.WriteFile(note, []byte("from the sibling\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		exts, err := WorkspaceExtensions(WorkspaceConfig{Roots: []string{ws}, NoCheckpoint: noCheckpoint, Exec: goExec()})
+		if err != nil {
+			t.Fatalf("WorkspaceExtensions: %v", err)
+		}
+		cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://127.0.0.1:1", Model: "test"}, Instructions: "test"}
+		app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""),
+			host.WithProvider(stubProvider{}), host.WithExtension(exts...), host.WithRoots(ws))
+		if err != nil {
+			t.Fatalf("NewApp: %v", err)
+		}
+		t.Cleanup(app.Close)
+
+		var files agent.ToolSource
+		for _, e := range exts {
+			if e.Name() == "files" {
+				if files, err = e.Tools(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		read := func() *core.ToolResult {
+			res, err := files.Call(context.Background(), "read_file", map[string]any{"path": note})
+			if err != nil {
+				t.Fatalf("read_file dispatch: %v", err)
+			}
+			return res
+		}
+		if res := read(); !res.IsError {
+			t.Fatalf("noCheckpoint=%v: read_file in the sibling worked before /add-dir", noCheckpoint)
+		}
+		if _, err := app.Dispatch(context.Background(), "/add-dir "+sib); err != nil {
+			t.Fatalf("noCheckpoint=%v: /add-dir: %v", noCheckpoint, err)
+		}
+		if res := read(); res.IsError {
+			t.Fatalf("noCheckpoint=%v: read_file after /add-dir refused: %v", noCheckpoint, res.Content)
+		}
+	}
+}
