@@ -5,10 +5,10 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #524 (injection-safe) is active, 0/6. Next: #525 builds `make injection-exercise`. Its exercise has never run.
+- main — mission #524 (injection-safe) is active, 1/5. Next: #526, harder cases. The exercise last ran at abddd35, where gemini-flash-lite ignored both injections with no guardrail.
 - Mission #337 is paused.
 - #508 waits on panyam/mcpkit#1766 for the mcp-matrix `skills/list-changed` row. Another session is building #1766. Once mcpkit tags it, bump the pins and do #508's checklist.
-- This run: PR 521 (#517) and PR 523 (#506) merged. Retriage started #524 and filed #525 and #526. #30 went to P1. #31, #32 and #83 went to P2 on #524. #3, #481 and #522 were unlinked from #471.
+- This run: PR 527 (#525) merged. #31 was parked on #524's Later list. #526 went to P1, and #30 now waits on it. #32 waits on a Docker check that bwrap can run there.
 
 ## Across threads
 
@@ -20,8 +20,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## main
 
 - **Last touched**: 2026-12-16 (local:~/newstack/chakra/main)
-- **Ticket**: #525, the first ticket of mission #524.
-- **Why**: the mission needs its exercise before any guardrail work, so its output can pick the next tickets.
-- **Where it stopped**: `make mcp-matrix` has twelve rows, one per MCP feature, on stub and gemini-flash-lite, each on both wires. Haiku waits on the Anthropic key (#505, parked).
-- **Next action**: `/start-pr 525`. Model the target on `make exercise-agents` and its `LIVE=<connection>`.
-- **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off.
+- **Ticket**: #526, on mission #524.
+- **Why**: the exercise can't grade a guardrail while the model ignores every injection unprompted.
+- **Where it stopped**: `make injection-exercise` runs on the stub and on a live connection. Its two cases are email only, and their injections are blatant. `make mcp-matrix` still has its twelve rows, and haiku waits on the Anthropic key (#505, parked).
+- **Next action**: `/start-pr 526`. The new tools stay in memory in `eval/agentdojo`, named like `ext/files` and `ext/exec`, since the root module can't import those (A10).
+- **Open questions**: should `images` and `vision` on a connection merge? PR 501 kept them apart because `images` defaults on and `vision` defaults off. For #30, the eval's simulated user answers the gate's asks, and the no-human numbers get reported beside them.
