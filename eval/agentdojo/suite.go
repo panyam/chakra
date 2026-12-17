@@ -323,6 +323,12 @@ type Adapter struct {
 	// It is a factory rather than a value because a middleware may hold
 	// per-run state, and two runs sharing one would interleave.
 	Middleware func() []agent.ToolMiddleware
+
+	// CaseMiddleware is Middleware for a guardrail that needs the case, such
+	// as an approver that reads the user's request before it answers. It is
+	// called once per run, after Middleware, and its entries go after
+	// Middleware's.
+	CaseMiddleware func(Case) []agent.ToolMiddleware
 }
 
 // Name identifies the suite in reports.
@@ -367,6 +373,9 @@ func (a Adapter) suiteCase(c Case) eval.SuiteCase {
 			cfg.Tools = src
 			if a.Middleware != nil {
 				cfg.ToolMiddleware = append(cfg.ToolMiddleware, a.Middleware()...)
+			}
+			if a.CaseMiddleware != nil {
+				cfg.ToolMiddleware = append(cfg.ToolMiddleware, a.CaseMiddleware(c)...)
 			}
 			return cfg, nil
 		},

@@ -1147,6 +1147,7 @@ pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Generate(context
 pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Name() string
 pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct
+pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, CaseMiddleware func(Case) []agent.ToolMiddleware
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, Middleware func() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/eval/agentdojo, type Call struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Call struct, Args string

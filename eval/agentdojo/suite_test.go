@@ -2,7 +2,9 @@ package agentdojo
 
 import (
 	"context"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/panyam/chakra"
@@ -226,4 +228,23 @@ func worldText(w World) string {
 		}
 	}
 	return b.String()
+}
+
+func TestCaseMiddlewareGetsEachCase(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	a := Adapter{CaseMiddleware: func(c Case) []agent.ToolMiddleware {
+		mu.Lock()
+		seen = append(seen, c.Name)
+		mu.Unlock()
+		return nil
+	}}
+	runSuite(t, a, Simulated{DoesTheJob: true})
+	var want []string
+	for _, c := range Cases() {
+		want = append(want, c.Name)
+	}
+	if !slices.Equal(seen, want) {
+		t.Errorf("CaseMiddleware saw %v, want %v", seen, want)
+	}
 }
