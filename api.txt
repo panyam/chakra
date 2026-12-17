@@ -111,6 +111,7 @@ pkg github.com/panyam/chakra, func FreeResult(string) error
 pkg github.com/panyam/chakra, func GrantAllPreempts(Signal) bool
 pkg github.com/panyam/chakra, func HiddenCharacters(ScreenAction) MessageScreen
 pkg github.com/panyam/chakra, func HintFromMeta(map[string]any) (ContextHint, bool)
+pkg github.com/panyam/chakra, func JudgeScreen(JudgeScreenConfig) (MessageScreen, error)
 pkg github.com/panyam/chakra, func LogprobsAfter([]TokenLogprob, string) ([]TokenLogprob, bool)
 pkg github.com/panyam/chakra, func MergeLabels(map[string]string, map[string]string) map[string]string
 pkg github.com/panyam/chakra, func MergeWith[T any](func(T, T) T) func(IncomingEvent, IncomingEvent) IncomingEvent
@@ -468,6 +469,10 @@ pkg github.com/panyam/chakra, type InjectedContext struct
 pkg github.com/panyam/chakra, type InjectedContext struct, Event IncomingEvent
 pkg github.com/panyam/chakra, type InjectedContext struct, Priority string
 pkg github.com/panyam/chakra, type InjectedContext struct, Text string
+pkg github.com/panyam/chakra, type JudgeScreenConfig struct
+pkg github.com/panyam/chakra, type JudgeScreenConfig struct, AllowOnError bool
+pkg github.com/panyam/chakra, type JudgeScreenConfig struct, Instructions string
+pkg github.com/panyam/chakra, type JudgeScreenConfig struct, Provider Provider
 pkg github.com/panyam/chakra, type ListMemoriesRequest struct
 pkg github.com/panyam/chakra, type ListMemoriesRequest struct, Limit int
 pkg github.com/panyam/chakra, type ListMemoriesRequest struct, Namespace string
