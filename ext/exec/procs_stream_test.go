@@ -209,7 +209,12 @@ func TestTTYProcessOutputStreams(t *testing.T) {
 func TestTTYOutputAtExitIsKept(t *testing.T) {
 	for i := range 5 {
 		src, sink := streamingSource(t, ProcessConfig{})
-		out, _ := callProc(t, src, ExecCommandTool, map[string]any{"cmd": helperCmd(t, "burst"), "tty": true, "yield_ms": 5000})
+		out, sc := callProc(t, src, ExecCommandTool, map[string]any{"cmd": helperCmd(t, "burst"), "tty": true, "yield_ms": 5000})
+		if sc["running"] == true {
+			// A loaded runner may still be writing when the yield ends. The
+			// read after exit must still hold the end.
+			out = collect(t, src, sc["session_id"].(string), out, "END OF OUTPUT")
+		}
 		if !strings.Contains(out, "END OF OUTPUT") {
 			t.Fatalf("run %d: the model's read lost the end: ...%q", i, out[max(0, len(out)-80):])
 		}
