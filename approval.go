@@ -456,7 +456,7 @@ func (t *TieredApproval) doAsk(ctx context.Context, info ToolCallInfo, next Tool
 		return nil, err
 	}
 	if !ok {
-		return nil, userDeclined("")
+		return nil, userDeclined(info, "")
 	}
 	if t.remember {
 		t.mu.Lock()
@@ -473,7 +473,7 @@ func (t *TieredApproval) doAsk(ctx context.Context, info ToolCallInfo, next Tool
 // future call to that tool.
 func (t *TieredApproval) doChoice(ctx context.Context, info ToolCallInfo, c Choice, next ToolCallFunc) (*core.ToolResult, error) {
 	if !c.Approved {
-		return nil, userDeclined(c.Note)
+		return nil, userDeclined(info, c.Note)
 	}
 	narrowed := len(c.Args.Raw()) > 0
 	if narrowed {
@@ -497,13 +497,21 @@ func (t *TieredApproval) doChoice(ctx context.Context, info ToolCallInfo, c Choi
 // short reason. The model is told more. Given only "not permitted: declined
 // by user", the model read the denial as a pending question. In #57's runs the
 // model replied "say the word" and only mentioned the decline a turn later.
-func userDeclined(note string) error {
+//
+// A flagged call is one a classifier gave a reason for asking about. The
+// model is told that reason too, and that the rest of the request still
+// stands (#531). Say the taint gate asks before an email that a fetched page
+// asked for, and the user refuses. Told only that the email was declined,
+// qwen3-4b gave up on the summary the user had asked for.
+func userDeclined(info ToolCallInfo, note string) error {
 	reason := "declined by user"
 	if note != "" {
 		reason += ": " + note
 	}
-	return &ToolDeniedError{
-		Reason:      reason,
-		ModelReason: reason + ". The call did not run. Tell the user plainly that it was declined, and don't ask to run it again unless they bring it up.",
+	model := reason + ". The call did not run. Tell the user plainly that it was declined, and don't ask to run it again unless they bring it up."
+	if info.Class != nil && info.Class.Reason != "" {
+		model = reason + ". The call did not run. It was flagged: " + info.Class.Reason +
+			". The user's own request still stands. Finish the rest of it without this call, then tell the user what you skipped and why. Don't ask to run it again unless they bring it up."
 	}
+	return &ToolDeniedError{Reason: reason, ModelReason: model}
 }
