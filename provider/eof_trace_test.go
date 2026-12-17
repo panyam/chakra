@@ -53,10 +53,20 @@ func TestATransportErrorNamesTheConnectionItWentOutOn(t *testing.T) {
 		t.Errorf("err %v; want an EOF that names the reused connection and its idle time", err)
 	}
 
+	if err != nil && !TransportErrorText("agent: turn failed: "+err.Error()) {
+		t.Errorf("TransportErrorText misses %q", err)
+	}
+
 	client.CloseIdleConnections()
 	n.Store(1)
 	err = send()
 	if err == nil || !strings.HasSuffix(err.Error(), "(new connection)") {
 		t.Errorf("err %v; want an EOF that names a new connection", err)
+	}
+	if err != nil && !TransportErrorText(err.Error()) {
+		t.Errorf("TransportErrorText misses %q", err)
+	}
+	if TransportErrorText(`openai: status 500: {"error":"boom"}`) {
+		t.Error("TransportErrorText matched a status error")
 	}
 }

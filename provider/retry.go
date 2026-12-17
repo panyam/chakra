@@ -96,6 +96,16 @@ func closedIdle(err error) bool {
 	return errors.As(err, &uerr) && uerr.Err != nil && uerr.Err.Error() == "http: server closed idle connection"
 }
 
+// transportNote matches what connNote writes.
+var transportNote = regexp.MustCompile(`\((reused connection, idle [^)]*|new connection|no connection)\)`)
+
+// TransportErrorText reports whether an error's text holds the connection
+// note that this package's providers add to a transport error, such as a
+// plain EOF or a reset. An eval report that keeps only a turn's error as
+// text uses it to tell a run lost to the transport from a run the model got
+// wrong (#537). A status error, such as a 429 or a 500, has no note.
+func TransportErrorText(msg string) bool { return transportNote.MatchString(msg) }
+
 // connNote describes the connection a failed request went out on.
 func connNote(conn *httptrace.GotConnInfo) string {
 	switch {
