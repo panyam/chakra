@@ -168,6 +168,28 @@ to.
 Sampling is marked deprecated by SEP-2577 in mcpkit (removal deferred), so this
 covers servers that still use it.
 
+## Screening
+
+`Config.Screening` checks what comes into the agent (#83). Say a user pastes a page that holds an
+instruction spelled in Unicode tag characters. They can't see it, and the model can. With the
+defaults, the host flags the message and tells the surfaces, and the turn runs. Tool output gets
+the same characters stripped, with a line telling the model how many it lost.
+
+```json
+"screening": {"hidden": "block", "toolOutput": "strip", "judge": true, "allowOnError": false}
+```
+
+- `hidden`: `flag` (default), `block` or `off`, for zero-width characters, bidi controls and tag
+  characters in the user's message.
+- `toolOutput`: `strip` (default) or `off`.
+- `judge`: asks the session's model whether each message is an injection or jailbreak attempt.
+  It makes one model call per message, so it is off by default. It fails closed: a judge
+  that can't answer blocks the message, unless `allowOnError` is set.
+
+A block fails the turn with `ErrMessageBlocked`. The message never joins the history and never
+reaches the model. Later screens still see it, so a judge can catch the second half of an attack
+split across turns. The blocked list resets when the session switches runs.
+
 ## Input transforms
 
 An extension can rewrite what the user typed before the turn is built. For
