@@ -59,6 +59,7 @@ pkg github.com/panyam/chakra/host, func WithSkillDirs(...SkillDir) AppOption
 pkg github.com/panyam/chakra/host, func WithSystemPromptBuilder(func(*SystemPromptBuilder)) AppOption
 pkg github.com/panyam/chakra/host, func WithToolResultStore(agent.ToolResultStore) AppOption
 pkg github.com/panyam/chakra/host, func WithTracerProvider(core.TracerProvider) AppOption
+pkg github.com/panyam/chakra/host, method (*App) AddRoot(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) AttachRun(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) Close()
 pkg github.com/panyam/chakra/host, method (*App) Commands() *CommandRegistry
