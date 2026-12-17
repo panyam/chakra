@@ -165,6 +165,9 @@ type DatasetAdapter struct {
 	// that spend as SetupUsage, apart from the question's Usage. An arm that
 	// returns no instructions keeps the default ones, which carry the
 	// question's date.
+	//
+	// SearchArm is the control to grade a memory against. It gives the
+	// agent a keyword search over the raw messages and nothing more.
 	Arm func(context.Context, Instance) (eval.Setup, error)
 
 	// OfficialJudge grades each answer with LongMemEval's own prompt for its
@@ -382,8 +385,10 @@ func renderSession(s Session) string {
 // temporal-reasoning instances have a "today" to reason against. Without it
 // every relative date in the question is unanswerable for reasons that have
 // nothing to do with memory.
-func instructionsFor(inst Instance) string {
-	s := memoryInstructions
+func instructionsFor(inst Instance) string { return withDate(memoryInstructions, inst) }
+
+// withDate appends the question's date to an arm's instructions.
+func withDate(s string, inst Instance) string {
 	if inst.QuestionDate != "" {
 		s += "\nToday's date is " + inst.QuestionDate + "."
 	}
