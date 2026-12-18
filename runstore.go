@@ -59,6 +59,31 @@ type RunStore interface {
 	SetRunLabels(ctx context.Context, req SetRunLabelsRequest) (SetRunLabelsResponse, error)
 }
 
+// RunDeleter is the optional half of a RunStore that can remove a run
+// (#544). It sits beside RunStore rather than in it, so a RunStore written
+// before it keeps compiling. A caller type-asserts for it, and a store that
+// lacks it can't delete.
+//
+// Say a user deletes a conversation. DeleteRun removes the run's messages,
+// events and labels, so LoadRun and ListRuns no longer return it, including
+// after a restart. Runs forked from it keep their own copies, and their
+// ParentID still names the deleted run. An unknown run is Found=false, not
+// an error.
+type RunDeleter interface {
+	DeleteRun(ctx context.Context, req DeleteRunRequest) (DeleteRunResponse, error)
+}
+
+// DeleteRunRequest names the run to remove.
+type DeleteRunRequest struct {
+	RunID string
+}
+
+// DeleteRunResponse reports whether the run existed. Found=false means
+// nothing was removed.
+type DeleteRunResponse struct {
+	Found bool
+}
+
 // RunInfo is the header of a run. It has identity, lineage, and counts, but
 // not the message or event bodies, so a listing is cheap. MessageCount is
 // the current length of the message log. A picker renders the fork lineage
