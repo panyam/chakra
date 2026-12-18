@@ -26,8 +26,8 @@ import (
 // decides per host.
 //
 // Commands can ignore the proxy variables when there is no sandbox, as with
-// exec.Unconfined() or on Linux today. There the allowlist is advice rather
-// than enforcement.
+// exec.Unconfined(). There the allowlist is advice rather than enforcement.
+// Under bwrap a command reaches the proxy through the bridge (HandleBridge).
 type NetworkConfig struct {
 	// Allow lists reachable hosts, such as "proxy.golang.org". "*.npmjs.org"
 	// matches every subdomain but not the apex itself.
