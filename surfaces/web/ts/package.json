@@ -1,6 +1,6 @@
 {
   "name": "@panyam/chakra-web",
-  "version": "0.9.8",
+  "version": "0.9.9",
   "description": "TypeScript client for chakra's HostService: the Connect client, and a Watch stream that resumes where it left off",
   "type": "module",
   "main": "dist/index.js",

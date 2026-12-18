@@ -10,8 +10,8 @@ replace github.com/panyam/chakra/host => ../../host
 
 require (
 	github.com/creack/pty v1.1.24
-	github.com/panyam/chakra v0.9.8
-	github.com/panyam/chakra/host v0.9.8
+	github.com/panyam/chakra v0.9.9
+	github.com/panyam/chakra/host v0.9.9
 	github.com/panyam/mcpkit v0.8.35
 	golang.org/x/sys v0.50.0
 )

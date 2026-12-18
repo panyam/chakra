@@ -8,7 +8,7 @@ replace github.com/panyam/chakra => ../..
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0
-	github.com/panyam/chakra v0.9.8
+	github.com/panyam/chakra v0.9.9
 	github.com/panyam/mcpkit v0.8.35
 )
 

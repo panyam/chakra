@@ -7,7 +7,7 @@ toolchain go1.27.5
 replace github.com/panyam/chakra => ../..
 
 require (
-	github.com/panyam/chakra v0.9.8
+	github.com/panyam/chakra v0.9.9
 	github.com/panyam/mcpkit v0.8.35
 	github.com/pgvector/pgvector-go v0.4.1
 	gorm.io/driver/postgres v1.6.2
