@@ -254,3 +254,39 @@ func TestGetStatusListsTheTurnFeatures(t *testing.T) {
 		t.Errorf("features = %q", got)
 	}
 }
+
+// A server shutting down cancels every request and waits for the handlers.
+// Submit has to return then, while its turn runs on until the App closes.
+func TestSubmitReturnsWhenItsRequestEnds(t *testing.T) {
+	prov := newHoldProvider(chakratest.StubTurn{Text: "done"})
+	log := newTurnLog()
+	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "stub-model"}}
+	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(prov), host.WithObserver(log))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	svc := NewHostService(app)
+
+	reqCtx, end := context.WithCancel(context.Background())
+	returned := make(chan error, 1)
+	go func() {
+		_, err := svc.Submit(reqCtx, connect.NewRequest(&webv1.SubmitRequest{Input: "long job"}))
+		returned <- err
+	}()
+	prov.waitStarted(t)
+	end()
+	select {
+	case err := <-returned:
+		if connect.CodeOf(err) != connect.CodeCanceled {
+			t.Errorf("Submit after its request ended: %v, want Canceled", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Submit still blocked after its request ended")
+	}
+	close(prov.release)
+	log.waitEnd(t)
+	if got := log.String(); !strings.Contains(got, "turn-done") {
+		t.Errorf("events: %s, want the turn to finish", got)
+	}
+}

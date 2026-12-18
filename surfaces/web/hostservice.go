@@ -315,8 +315,8 @@ func (s *HostService) Watch(ctx context.Context, req *connect.Request[webv1.Watc
 // A failed turn maps to a Connect error, and Watch also announces the failure
 // as a HostTurnFailed frame. While a turn is running, the input is queued as a
 // steer for it (App.Submit) and Submit returns at once with Steered set.
-// The turn keeps running when the request ends early. Only Cancel and
-// closing the session stop it.
+// The turn keeps running when the request ends early, and Submit returns
+// Canceled at once. Only Cancel and closing the session stop the turn.
 func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.SubmitRequest]) (*connect.Response[webv1.SubmitResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
 	if err != nil {
@@ -332,12 +332,28 @@ func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.Sub
 	opts.ClientMessageID = req.Msg.GetClientMessageId()
 	s.sessions.noteTurn(ctx, req.Msg.GetSessionId(), req.Msg.GetInput())
 	// The turn runs past the request. A browser that drops the connection
-	// mid-turn hasn't asked to stop, and Cancel is how it would.
-	steered, err := app.Submit(core.DetachForBackground(ctx), req.Msg.GetInput(), opts)
-	if err != nil {
-		return nil, submitError(err)
+	// mid-turn hasn't asked to stop, and Cancel is how it would. The handler
+	// still returns when the request ends, so a server shutting down doesn't
+	// wait on the turn before it closes the App.
+	type result struct {
+		steered bool
+		err     error
 	}
-	return connect.NewResponse(&webv1.SubmitResponse{Steered: steered}), nil
+	done := make(chan result, 1)
+	turnCtx := core.DetachForBackground(ctx)
+	go func() {
+		steered, err := app.Submit(turnCtx, req.Msg.GetInput(), opts)
+		done <- result{steered, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			return nil, submitError(r.err)
+		}
+		return connect.NewResponse(&webv1.SubmitResponse{Steered: r.steered}), nil
+	case <-ctx.Done():
+		return nil, connect.NewError(connect.CodeCanceled, fmt.Errorf("the request ended; the turn keeps running: %w", ctx.Err()))
+	}
 }
 
 // submitError maps a Submit error to its Connect code. A cancelled turn is
