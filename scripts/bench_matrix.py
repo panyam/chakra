@@ -253,7 +253,7 @@ class Metric:
         return hit(t, self.key) == self.high
 
 
-@dataclass
+@dataclass(eq=False)
 class Bench:
     """One benchmark the history page knows about. Adding a benchmark is one
     entry in BENCHES: how to read its runs into rows, and how to rerun a
@@ -264,7 +264,11 @@ class Bench:
     got to run, such as a lost connection, doesn't, so stale picks the cell
     again. ours says whether chakra controls a setup, so its cells age by
     commits under code_paths rather than by date alone. estimate prices one
-    more row in dollars, and only a benchmark with one takes a BUDGET."""
+    more row in dollars, and only a benchmark with one takes a BUDGET.
+
+    by_run says a cell shows its last run, and the run before when the two
+    differ. Without it, as for Terminal-Bench, a cell tallies every trial
+    it ever had."""
     name: str
     title: str
     run: str
@@ -276,6 +280,7 @@ class Bench:
     ingest: Optional[Callable] = None
     rerun: Optional[Callable] = None
     estimate: Optional[Callable] = None
+    by_run: bool = True
 
 
 def bench_of(bench):
@@ -306,14 +311,27 @@ def tone(trials, bench=None):
 
 
 class Cell:
+    """The counted rows of one task on one setup. runs groups them by job,
+    oldest first. shown is what the cell reports: its last run for a
+    benchmark that keeps runs apart, every row otherwise. prev is the run
+    before the last, or [] when there is none or the benchmark tallies every
+    row."""
+
     def __init__(self, trials, bench=None):
         self.bench = bench
         self.trials = sorted(trials, key=lambda t: t.get("date") or "")
         self.last = self.trials[-1] if self.trials else None
+        runs = {}
+        for t in self.trials:
+            runs.setdefault(t.get("job") or t.get("date"), []).append(t)
+        self.runs = list(runs.values())
+        by_run = bench_of(bench).by_run
+        self.shown = self.runs[-1] if by_run and self.runs else self.trials
+        self.prev = self.runs[-2] if by_run and len(self.runs) > 1 else []
 
     @property
     def tally(self):
-        return tally(self.trials, self.bench)
+        return tally(self.shown, self.bench)
 
     @property
     def date(self):
@@ -380,6 +398,10 @@ def cell_text(cell, setup, cwd=REPO):
         n = commits_since(cell.last.get("chakra_sha"), cwd=cwd, paths=bench.code_paths)
         if n is not None:
             text += f" · +{n}c" + ("?" if cell.last.get("sha_inferred") else "")
+    if cell.prev:
+        was = tally(cell.prev, bench)
+        if was != cell.tally:
+            text += f" (was {was}, {short_date(cell.prev[-1]['date'])})"
     return text
 
 
@@ -407,8 +429,8 @@ def render_md(trials, tasks, cwd=REPO, bench=None):
     lines.append("|---|---|---|")
     for s in setups:
         mine = [c for (r, s2), c in cells.items() if s2 == s and c.last]
-        all_rows = [t for c in mine for t in c.trials]
-        lines.append(f"| {s} | {tally(all_rows, bench)} | {len(mine)}/{len(rows)} |")
+        shown = [t for c in mine for t in c.shown]
+        lines.append(f"| {s} | {tally(shown, bench)} | {len(mine)}/{len(rows)} |")
     refs = sources(trials)
     if refs:
         lines.append("")
@@ -434,16 +456,46 @@ th, td {{ border-bottom:1px solid var(--line); padding:4px 10px; text-align:left
 th {{ position:sticky; top:0; background:var(--bg); font-weight:600; }}
 td.ref, th.ref {{ background:var(--ref); }}
 .pass {{ color:var(--pass); }} .part {{ color:var(--part); }} .fail {{ color:var(--fail); }} .never {{ color:var(--mute); }}
+label {{ margin-right:12px; }} select {{ font:inherit; }} a {{ color:inherit; }}
 </style></head><body>
+<p><a href="index.html">All benchmarks</a></p>
 <h1>{title}: last runs</h1>
 <p>{summary}</p>
-<div class="wrap"><table>
+<p>{filters}</p>
+<div class="wrap"><table id="grid">
 <tr><th>task</th>{head}</tr>
 {body}
 </table></div>
 <p>{foot}</p>
+<script>
+// Each select keeps the columns whose setup has its value in that part.
+const grid = document.getElementById("grid"), sel = [...document.querySelectorAll("select[data-i]")];
+function apply() {{
+  const heads = [...grid.rows[0].cells];
+  heads.forEach((th, k) => {{
+    if (!th.dataset.parts) return;
+    const parts = th.dataset.parts.split("/");
+    const show = sel.every(s => !s.value || parts[+s.dataset.i] === s.value);
+    for (const row of grid.rows) row.cells[k].style.display = show ? "" : "none";
+  }});
+}}
+sel.forEach(s => s.addEventListener("change", apply));
+</script>
 </body></html>
 """
+
+
+def filters(setups, bench):
+    """One select per setup part that has more than one value, such as the
+    agent or the arm, the model, and the effort."""
+    out = []
+    for i, name in enumerate(bench.setup_parts):
+        values = sorted({s.split("/")[i] for s in setups if len(s.split("/")) > i})
+        if len(values) < 2:
+            continue
+        opts = "".join(f'<option value="{html.escape(v)}">{html.escape(v)}</option>' for v in values)
+        out.append(f'<label>{html.escape(name)} <select data-i="{i}"><option value="">all</option>{opts}</select></label>')
+    return "".join(out)
 
 
 def render_html(trials, tasks, cwd=REPO, bench=None):
@@ -451,14 +503,14 @@ def render_html(trials, tasks, cwd=REPO, bench=None):
     setups, rows, cells = matrix(trials, tasks, bench)
     refs = sources(trials)
     cls = lambda s: ' class="ref"' if s in refs else ""
-    head = "".join(f"<th{cls(s)}>{html.escape(s)}</th>" for s in setups)
+    head = "".join(f'<th{cls(s)} data-parts="{html.escape(s)}">{html.escape(s)}</th>' for s in setups)
     body = []
     for r in rows:
         tds = []
         for s in setups:
             c = cells[(r, s)]
             ref = " ref" if s in refs else ""
-            tds.append(f'<td class="{tone(c.trials, bench)}{ref}">{html.escape(cell_text(c, s, cwd)) or "·"}</td>')
+            tds.append(f'<td class="{tone(c.shown, bench)}{ref}">{html.escape(cell_text(c, s, cwd)) or "·"}</td>')
         body.append(f"<tr><td>{html.escape(r)}</td>{''.join(tds)}</tr>")
     ran = sum(1 for c in cells.values() if c.last)
     summary = f"{len(rows)} tasks, {len(setups)} setups, {ran} of {len(cells)} cells run."
@@ -466,7 +518,79 @@ def render_html(trials, tasks, cwd=REPO, bench=None):
             "inferred from the date. Shaded columns are published runs: "
             + "; ".join(f"{html.escape(s)} from {html.escape(u)}" for s, u in sorted(refs.items()))) if refs else (
             "Chakra cells show +Nc, the commits touching code since the run's build; ? marks a sha inferred from the date.")
-    return PAGE.format(title=html.escape(bench.title), summary=summary, head=head, body="\n".join(body), foot=foot)
+    if bench.by_run:
+        foot += " A cell shows its last run, and the run before it in brackets when the two differ."
+    return PAGE.format(title=html.escape(bench.title), summary=summary, filters=filters(setups, bench),
+                       head=head, body="\n".join(body), foot=foot)
+
+
+def setup_states(trials, tasks, bench, cwd=REPO):
+    """Per local setup with a run: (last date, last commit text, the tally
+    now, the tally before its newest run, cells run, cells). The tally sums
+    each cell's shown rows, so "before" reads as the grid did before the
+    newest run landed."""
+    bench = bench_of(bench)
+    refs = sources(trials)
+    setups, rows, cells = matrix(trials, tasks, bench)
+    out = {}
+    for s in setups:
+        if s in refs:
+            continue
+        mine = [t for t in trials if t["setup"] == s]
+        newest = max(mine, key=lambda t: t.get("date") or "")
+        job = newest.get("job") or newest.get("date")
+        _, _, before = matrix([t for t in trials if not (t["setup"] == s and (t.get("job") or t.get("date")) == job)],
+                              tasks, bench)
+        now_rows = [t for (r, s2), c in cells.items() if s2 == s for t in c.shown]
+        before_rows = [t for (r, s2), c in before.items() if s2 == s for t in c.shown]
+        sha = newest.get("chakra_sha") or ""
+        if sha and bench.ours(s):
+            n = commits_since(sha, cwd=cwd, paths=bench.code_paths)
+            sha = f"{sha[:12]}{'?' if newest.get('sha_inferred') else ''}" + (f" · +{n}c" if n is not None else "")
+        ran = sum(1 for (r, s2), c in cells.items() if s2 == s and c.last)
+        out[s] = (newest.get("date"), sha, tally(now_rows, bench),
+                  tally(before_rows, bench) if before_rows else "", ran, len(rows))
+    return out
+
+
+INDEX = """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Benchmarks</title>
+<style>
+:root {{ --bg:#fff; --fg:#1d1d1f; --mute:#6e6e73; --line:#e5e5ea; }}
+@media (prefers-color-scheme: dark) {{ :root {{ --bg:#111113; --fg:#f2f2f7; --mute:#98989f; --line:#2c2c30; }} }}
+body {{ background:var(--bg); color:var(--fg); font:13px/1.4 -apple-system,system-ui,sans-serif; margin:16px; max-width:1100px; }}
+h1 {{ font-size:18px; margin:0 0 4px; }} h2 {{ font-size:15px; margin:20px 0 4px; }} p {{ color:var(--mute); margin:0 0 8px; }}
+table {{ border-collapse:collapse; }} a {{ color:inherit; }} code {{ font-size:12px; }}
+th, td {{ border-bottom:1px solid var(--line); padding:4px 10px; text-align:left; white-space:nowrap; }}
+th {{ font-weight:600; }}
+</style></head><body>
+<h1>Benchmarks</h1>
+<p>Each benchmark in <code>BENCHES</code> in scripts/bench_matrix.py, run or not. A row is one setup:
+its newest run, the commit it ran (+Nc for code commits since), the tally over each cell's shown run,
+and the same tally before the newest run landed.</p>
+{sections}
+</body></html>
+"""
+
+
+def render_index(benches, cwd=REPO):
+    """The overview page. benches maps each Bench to (trials, tasks)."""
+    out = []
+    for bench, (trials, tasks) in benches.items():
+        head = (f'<h2><a href="{bench.name}.html">{html.escape(bench.title)}</a></h2>'
+                f"<p>Run it with <code>{html.escape(bench.run)}</code>.</p>")
+        states = setup_states(trials, tasks, bench, cwd) if trials else {}
+        if not states:
+            out.append(head + "<p>No runs yet.</p>")
+            continue
+        rows = "".join(
+            f"<tr><td>{html.escape(s)}</td><td>{short_date(d) if d else ''}</td><td>{html.escape(sha)}</td>"
+            f"<td>{html.escape(now)}</td><td>{html.escape(before)}</td><td>{ran}/{n}</td></tr>"
+            for s, (d, sha, now, before, ran, n) in states.items())
+        out.append(head + "<table><tr><th>setup</th><th>newest run</th><th>commit</th>"
+                   f"<th>now</th><th>before the newest run</th><th>cells run</th></tr>{rows}</table>")
+    return INDEX.format(sections="\n".join(out))
 
 
 def trial_cost(t, price):
@@ -748,6 +872,7 @@ BENCHES = {b.name: b for b in [
         ingest=lambda srcs, results, cwd=REPO: [w for s in srcs for w in ingest(s, results=results, cwd=cwd)],
         rerun=lambda picks: commands(picks),
         estimate=lambda task, setup, trials: estimate(task, setup, trials),
+        by_run=False,
     ),
     Bench(
         name="policy",
@@ -792,7 +917,7 @@ def main(argv=None):
     i.add_argument("--notes")
     i.add_argument("--name")
     r = sub.add_parser("render")
-    r.add_argument("tasks_dir")
+    r.add_argument("tasks_dir", nargs="?", help="the Terminal-Bench task checkout; without it tbench's rows come from its runs")
     r.add_argument("--out", default=os.path.join(REPO, "benchmarks", "matrix"))
     s = sub.add_parser("stale")
     s.add_argument("tasks_dir")
@@ -817,15 +942,22 @@ def main(argv=None):
             print(f"wrote {os.path.relpath(w, REPO)}")
         print(f"{len(written)} new" if written else "nothing new")
     elif a.cmd == "render":
-        trials, tasks = load(), task_names(a.tasks_dir)
         os.makedirs(a.out, exist_ok=True)
-        md = render_md(trials, tasks)
-        with open(os.path.join(a.out, "matrix.md"), "w") as f:
-            f.write(md)
+        benches = {}
+        for b in BENCHES.values():
+            trials = load(bench=b.name)
+            tasks = task_names(a.tasks_dir) if b.name == "tbench" and a.tasks_dir else []
+            benches[b] = (trials, tasks)
+            md = render_md(trials, tasks, bench=b)
+            with open(os.path.join(a.out, b.name + ".md"), "w") as f:
+                f.write(md)
+            with open(os.path.join(a.out, b.name + ".html"), "w") as f:
+                f.write(render_html(trials, tasks, bench=b))
+            if trials:
+                print(f"## {b.title}\n\n{md}")
         with open(os.path.join(a.out, "index.html"), "w") as f:
-            f.write(render_html(trials, tasks))
-        print(md)
-        print(f"wrote {os.path.relpath(os.path.join(a.out, 'index.html'), REPO)}")
+            f.write(render_index(benches))
+        print(f"wrote {os.path.relpath(os.path.join(a.out, 'index.html'), REPO)} and a page per benchmark beside it")
     elif a.cmd == "report":
         if not a.since and not a.jobs:
             p.error("report needs since or --jobs")

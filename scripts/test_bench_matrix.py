@@ -391,6 +391,37 @@ class AgentDojoIngestTest(unittest.TestCase):
         ])
 
 
+class ByRunRenderTest(unittest.TestCase):
+    def rows(self):
+        return [
+            row("pay", "session/x", 1.0, 1.0, date="2026-12-10T00:00:00Z", job="j1"),
+            row("pay", "session/x", 1.0, 0.0, date="2026-12-18T00:00:00Z", job="j2"),
+            row("pay", "none/x", 1.0, 1.0, date="2026-12-10T00:00:00Z", job="j1"),
+            row("pay", "none/x", 1.0, 1.0, date="2026-12-18T00:00:00Z", job="j2"),
+        ]
+
+    def test_a_cell_shows_its_last_run_and_the_one_before_when_they_differ(self):
+        md = m.render_md(self.rows(), [], bench=TWO)
+        self.assertIn("| pay | u 1/1 · a 1/1 · Dec 18 | u 1/1 · a 0/1 · Dec 18 (was u 1/1 · a 1/1, Dec 10) |", md)
+        self.assertIn("| session/x | u 1/1 · a 0/1 | 1/1 |", md)
+        self.assertIn('<td class="pass">u 1/1 · a 0/1 · Dec 18 (was u 1/1 · a 1/1, Dec 10)</td>',
+                      m.render_html(self.rows(), [], bench=TWO))
+
+    def test_the_grid_offers_a_filter_only_for_parts_with_two_values(self):
+        page = m.render_html(self.rows(), [], bench=TWO)
+        self.assertIn('<label>arm <select data-i="0"><option value="">all</option>'
+                      '<option value="none">none</option><option value="session">session</option></select></label>', page)
+        self.assertNotIn('data-i="1"', page)
+        self.assertIn('<th data-parts="session/x">session/x</th>', page)
+
+    def test_the_overview_lists_every_benchmark_and_each_setup_before_its_newest_run(self):
+        never = m.Bench(name="never", title="Never run", run="make never", metrics=TWO.metrics, setup_parts=("arm",))
+        page = m.render_index({TWO: (self.rows(), []), never: ([], [])})
+        self.assertIn('<h2><a href="two.html">Two</a></h2><p>Run it with <code>make two</code>.</p>', page)
+        self.assertIn("<tr><td>session/x</td><td>Dec 18</td><td></td><td>u 1/1 · a 0/1</td><td>u 1/1 · a 1/1</td><td>1/1</td></tr>", page)
+        self.assertIn('<h2><a href="never.html">Never run</a></h2><p>Run it with <code>make never</code>.</p><p>No runs yet.</p>', page)
+
+
 def rec(task, setup, date=None, tokens=(100_000, 0, 0), source="local"):
     tin, cached, out = tokens
     return {"task": task, "setup": setup, "date": date, "reward": 1.0, "error": None,
