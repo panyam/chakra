@@ -1,0 +1,4 @@
+.venv/
+tau2-runs/
+tau2-data/
+__pycache__/
