@@ -19,11 +19,11 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/morrisxyang/xreflect v0.0.0-20231001053442-6df0df9858ba // indirect
 	github.com/panyam/gocurrent v0.1.7 // indirect
-	github.com/panyam/goutils v0.1.19 // indirect
-	github.com/panyam/servicekit v0.2.15 // indirect
+	github.com/panyam/goutils v0.1.20 // indirect
+	github.com/panyam/servicekit v0.2.17 // indirect
 	github.com/panyam/templar v0.1.10 // indirect
 	github.com/radovskyb/watcher v1.0.7 // indirect
-	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect

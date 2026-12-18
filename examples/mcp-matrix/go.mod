@@ -44,14 +44,14 @@ require (
 	github.com/panyam/chakra/store/gorm v0.9.13 // indirect
 	github.com/panyam/chakra/store/redis v0.9.13 // indirect
 	github.com/panyam/gocurrent v0.1.7 // indirect
-	github.com/panyam/goutils v0.1.19 // indirect
+	github.com/panyam/goutils v0.1.20 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents v0.8.35 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.35 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.35 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.35 // indirect
 	github.com/panyam/mcpkit/ext/auth v0.8.35 // indirect
-	github.com/panyam/oneauth v0.4.6 // indirect
-	github.com/panyam/servicekit v0.2.15 // indirect
+	github.com/panyam/oneauth v0.4.7 // indirect
+	github.com/panyam/servicekit v0.2.17 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/redis/go-redis/v9 v9.21.0 // indirect
@@ -71,12 +71,12 @@ require (
 	go.uber.org/atomic v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.6 // indirect
-	golang.org/x/crypto v0.60.0 // indirect
-	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	gorm.io/driver/postgres v1.6.2 // indirect
