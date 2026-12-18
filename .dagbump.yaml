@@ -16,6 +16,13 @@ modules:
     - surfaces
     - surfaces/chat
     - surfaces/web
+# @panyam/chakra-web takes the same version as every module, so the client and the
+# surfaces/web server it talks to agree on host.proto at a matching version (#547). dagbump
+# publishes it with pnpm after the tags are pushed. No workflow publishes npm here.
+npm:
+    - surfaces/web/ts
+publish:
+    npm: direct
 # Examples and test modules follow every intra-repo pin, as make bump-siblings did.
 pin_followers: all
 # make check-quickstart-pin wants the quickstart to pin the tagged version (#479).
