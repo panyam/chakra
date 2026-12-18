@@ -286,6 +286,7 @@ pkg github.com/panyam/chakra, method (PolicyDeciderFunc) Decide(context.Context,
 pkg github.com/panyam/chakra, method (RunScope) Depth() int
 pkg github.com/panyam/chakra, method (SessionFacts) SawUntrusted() bool
 pkg github.com/panyam/chakra, method (SessionFacts) String() string
+pkg github.com/panyam/chakra, method (SlogRecorder) Record(context.Context, DecisionRecord)
 pkg github.com/panyam/chakra, method (StuckFinding) String() string
 pkg github.com/panyam/chakra, method (ToolChoice) IsZero() bool
 pkg github.com/panyam/chakra, method (Usage) Add(Usage) Usage
@@ -741,6 +742,8 @@ pkg github.com/panyam/chakra, type SignalAction struct, AbortTurn bool
 pkg github.com/panyam/chakra, type SignalAction struct, Reason string
 pkg github.com/panyam/chakra, type SignalKind string
 pkg github.com/panyam/chakra, type SignalPolicy func([]Signal) SignalAction
+pkg github.com/panyam/chakra, type SlogRecorder struct
+pkg github.com/panyam/chakra, type SlogRecorder struct, Logger *slog.Logger
 pkg github.com/panyam/chakra, type SlotMode string
 pkg github.com/panyam/chakra, type SlotSpec struct
 pkg github.com/panyam/chakra, type SlotSpec struct, Description string

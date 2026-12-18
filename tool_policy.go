@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/panyam/mcpkit/core"
@@ -111,4 +112,36 @@ type DecisionRecord struct {
 // should not block for long.
 type DecisionRecorder interface {
 	Record(ctx context.Context, rec DecisionRecord)
+}
+
+// SlogRecorder logs each decision through slog: an allow at Info, and a
+// denial at Warn. Each line has the tool, the decision, the policy, the
+// reason, the principal, and the session facts the decider saw.
+type SlogRecorder struct {
+	// Logger receives the lines. Nil uses slog.Default().
+	Logger *slog.Logger
+}
+
+// Record logs rec.
+func (r SlogRecorder) Record(ctx context.Context, rec DecisionRecord) {
+	l := r.Logger
+	if l == nil {
+		l = slog.Default()
+	}
+	level, msg := slog.LevelInfo, "tool call allowed"
+	if !rec.Decision.Allow {
+		level, msg = slog.LevelWarn, "tool call denied"
+	}
+	attrs := []slog.Attr{
+		slog.String("tool", rec.Request.Call.Call.Name),
+		slog.String("call_id", rec.Request.Call.Call.ID),
+		slog.String("policy", rec.Decision.Policy),
+		slog.String("reason", rec.Decision.Reason),
+		slog.String("principal", core.PrincipalFor(rec.Request.Principal)),
+		slog.String("session", rec.Request.Session.String()),
+	}
+	if rec.Err != nil {
+		attrs = append(attrs, slog.String("error", rec.Err.Error()))
+	}
+	l.LogAttrs(ctx, level, msg, attrs...)
 }
