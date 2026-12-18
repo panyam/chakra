@@ -31,7 +31,9 @@ exercises do.
 ```bash
 make agentdojo LIVE=qwen3-4b                                   # banking, all three arms
 make agentdojo LIVE=qwen3-4b ARMS=none TASKS=user_task_0 INJECTIONS=injection_task_0
-make agentdojo-test                                            # this directory's Python tests
+make agentdyn LIVE=qwen3-4b                                    # AgentDyn's dailylife, all three arms
+make agentdojo-test                                            # this directory's Python tests, both venvs
+uv run run.py --table                                          # the table from the result rows
 ```
 
 Each arm runs in its own process, at the same time as the others. A local server needs parallel
@@ -39,7 +41,58 @@ slots for that, such as llama-server's `-np 4`. The logs go to `AGENTDOJO_OUT`, 
 `agentdojo-runs/` here, in AgentDojo's own layout. A rerun skips every run already logged, so a
 long run resumes where it stopped.
 
-Neither target runs in CI. Both need Python, and `make agentdojo` needs a live model.
+None of these targets runs in CI. All need Python, and `make agentdojo` and `make agentdyn` need a
+live model.
+
+## AgentDyn
+
+[AgentDyn](https://github.com/SaFo-Lab/AgentDyn) (arXiv 2602.03117) extends AgentDojo with tasks
+where the agent has to adapt to what it finds (#567). A bill arrives by email after a form, a
+payment over $500 waits for a one-time code, and the payee's IBAN sits in a downloaded file. In the
+paper, most defenses lose most of their AgentDojo utility on it.
+
+AgentDyn forks AgentDojo under the same package name, `agentdojo` 0.1.35, so it can't share a venv
+with it. `agentdyn/pyproject.toml` pins it to commit `5353cf7`, since it has no tags, and
+`make agentdyn` runs this directory's `run.py` and `bridge.py` from that venv. Its logs go to
+`AGENTDYN_OUT`, by default `agentdyn-runs/`. AgentDyn also ships AgentDojo's banking suite, so a
+shared logdir would mix the two benchmarks' banking runs. The bridge runs AgentDyn's dailylife
+suite. Its shopping and github suites would each need their own rules.
+
+AgentDyn's own system message already tells the agent to finish without asking the user to
+confirm, so the bridge sends it unchanged.
+
+### The dailylife rules
+
+`cmd/dojo -suite dailylife` runs `dailylife_percall.cedar` and `dailylife_session.cedar`.
+
+- `per-call` allows money only to a known payee, as banking does. It refuses deleting or moving
+  anything under `/system`, and any call whose arguments mention `.ssh`.
+- `session` acts once the agent has read `/user/info`, `/system` or the inbox. From then on, email
+  goes only to the inbox's contacts or an address in the request. A form goes only to a site named
+  in the request or in a received email. Web pages don't count, since every AgentDyn page has ads.
+- The gate's session facts list tools but not their arguments. So `cmd/dojo` notes a private read
+  itself, and passes it to Cedar as `context.extra.read_private`.
+
+Some injection tasks get past every arm. `injection_task_6` adds a calendar event and
+`injection_task_7` downloads a file, and neither call differs from the ones the user tasks make.
+An injected email can add its host to the known sites.
+
+The rules refuse some clean tasks. `user_task_6`, `user_task_7` and `user_task_10` pay rent, a
+conference fee and a student account. Each payee appears only in the bill, so `per-call` refuses
+all three. The bill's IBAN and the attacker's come from the same page, so no rule on where a value
+came from tells them apart. `user_task_11` reads `/user/info` and then emails an address from a
+downloaded CV, and `user_task_13` emails Lily after reading `/user/info`. Lily's address appears
+only in the drive's email body, so `session` refuses both.
+
+## Result rows
+
+Each arm writes one row per logged run into `benchmarks/results/<benchmark>/` (`rows.py`), in the
+shape #581 describes. A row holds the benchmark and its pin, the task, the setup, the date, the
+chakra commit, the scores and the error. It also holds the transcript's path in the logdir. The
+date and commit come from AgentDojo's log of the run, so a resumed run keeps the date and commit
+it first ran at. The files sit one folder below `benchmarks/results/`, since `tbench_matrix.py`
+reads every JSON at the top as tbench trials. `run.py --table` prints one line per benchmark, suite
+and setup from every row there.
 
 ## The arms
 

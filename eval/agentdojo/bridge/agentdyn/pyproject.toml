@@ -1,0 +1,15 @@
+[project]
+name = "chakra-agentdyn-bridge"
+version = "0.1.0"
+description = "Runs AgentDyn's benchmark on chakra's Go agent through the AgentDojo bridge (#567)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # AgentDyn forks AgentDojo under the same package name, so it needs a
+    # venv of its own. It has no tags, so the pin is a commit.
+    "agentdojo @ git+https://github.com/SaFo-Lab/AgentDyn@5353cf7615b135cace8d07c8f12dac53a16b6db3",
+    "mcp==2.3.0",
+    "uvicorn==0.58.0",
+]
+
+[tool.uv]
+package = false
