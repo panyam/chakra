@@ -194,7 +194,10 @@ unless { context.args.to like "*@work.example" };`)
 	}
 	ran := false
 	_, err = gate.WrapToolCall(context.Background(), call("send_email", `{"subject":"hi"}`),
-		func(context.Context, agent.ToolCallInfo) (*core.ToolResult, error) { ran = true; return &core.ToolResult{}, nil })
+		func(context.Context, agent.ToolCallInfo) (*core.ToolResult, error) {
+			ran = true
+			return &core.ToolResult{}, nil
+		})
 	if ran || err == nil {
 		t.Errorf("the gate ran the call: ran=%v err=%v", ran, err)
 	}
