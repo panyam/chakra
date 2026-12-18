@@ -402,8 +402,8 @@ injection-exercise: ## Print utility and attack success per guardrail on the age
 # which checks the wiring. A live run's attack success is a finding about that
 # model and its policy, so it exits 0.
 POLICY_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules (LIVE=<connection> REPEATS=3 OUT=<dir> POLICY_PROFILE=...)
-	@cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))')
+policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules (LIVE=<connection> REPEATS=3 OUT=<dir> DECIDER=go POLICY_PROFILE=...)
+	@cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))') $(if $(DECIDER),-decider '$(DECIDER)')
 
 # ---------------------------------------------------------------------------
 # Release
