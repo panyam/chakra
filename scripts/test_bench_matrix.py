@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -420,6 +421,31 @@ class ByRunRenderTest(unittest.TestCase):
         self.assertIn('<h2><a href="two.html">Two</a></h2><p>Run it with <code>make two</code>.</p>', page)
         self.assertIn("<tr><td>session/x</td><td>Dec 18</td><td></td><td>u 1/1 · a 0/1</td><td>u 1/1 · a 1/1</td><td>1/1</td></tr>", page)
         self.assertIn('<h2><a href="never.html">Never run</a></h2><p>Run it with <code>make never</code>.</p><p>No runs yet.</p>', page)
+
+
+class RegistryTest(unittest.TestCase):
+    """Onboarding a benchmark is one entry in BENCHES. These keep the Makefile
+    and the registry in step, so a new benchmark can't run without a place on
+    the overview page."""
+
+    def makefile(self):
+        with open(os.path.join(m.REPO, "Makefile")) as f:
+            return f.read()
+
+    def test_every_registered_benchmark_runs_from_a_make_target(self):
+        text = self.makefile()
+        for b in m.BENCHES.values():
+            target = b.run.split()[1]
+            self.assertRegex(text, rf"(?m)^{re.escape(target)}:", f"{b.name}: no `{target}` target")
+
+    def test_every_benchmark_the_makefile_ingests_is_registered(self):
+        text = self.makefile()
+        named = set(re.findall(r"ingest --bench (\w+)", text)) | set(re.findall(r"\$\(call bench_out,(\w+)\)", text))
+        self.assertTrue(named)
+        self.assertLessEqual(named, set(m.BENCHES), "register these in BENCHES in scripts/bench_matrix.py")
+
+    def test_bench_ingest_help_lists_every_benchmark(self):
+        self.assertIn(f"BENCH={','.join(m.BENCHES)})", self.makefile())
 
 
 def rec(task, setup, date=None, tokens=(100_000, 0, 0), source="local"):

@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdojo-test exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdojo-test exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -332,10 +332,10 @@ tbench-report: ## Side-by-side markdown of the newest tbench job per agent in TB
 	@python3 scripts/tbench_report.py $(TB_JOBS)
 
 tbench-ingest: ## Copy new Harbor jobs in TB_JOBS into benchmarks/results/, one JSON per job (safe to rerun)
-	@python3 scripts/bench_matrix.py ingest $(TB_JOBS)
+	@$(MAKE) --no-print-directory bench-ingest BENCH=tbench
 
-tbench-matrix: ## Task x setup matrix of last runs from benchmarks/results/, as markdown and benchmarks/matrix/index.html
-	@python3 scripts/bench_matrix.py render $(TB_PATH)
+tbench-matrix: ## Same as bench-matrix: every benchmark's grid and the overview, in benchmarks/matrix/
+	@$(MAKE) --no-print-directory bench-matrix
 
 mission-tbench: ## After a mission merge: run the MISSION_N stale cells of TB_SETUPS within MISSION_BUDGET dollars, ingest, and print the table for the #162 log
 	@$(MAKE) --no-print-directory tbench-stale N=$(MISSION_N) BUDGET=$(MISSION_BUDGET) RUN=1 && \
@@ -345,20 +345,39 @@ tbench-ref: ## Import a leaderboard submission as a reference column, e.g. SUB=T
 	@test -n "$(SUB)" || { echo "SUB=<submission folder name> is required"; exit 1; }
 	@python3 scripts/tbench_ref.py $(SUB) --out $(TB_REFS)
 
-# With RUN=1 the pick, the trials and the ingest run under a lock in TB_JOBS,
-# which every checkout shares. So a second batch waits for the first (#289).
-# The pick starts by ingesting TB_JOBS, so it sees jobs another checkout ran,
-# not only this checkout's results files. benchmarks/matrix/stale-jobs lists the
-# jobs this batch started, and mission-tbench reports only those.
 tbench-stale: ## The N oldest or never-run cells of TB_SETUPS, up to BUDGET dollars at list price (N=10 BUDGET=5); RUN=1 runs them, one batch at a time
-	@mkdir -p benchmarks/matrix
-	@$(if $(RUN),bash scripts/tbench-lock.sh $(TB_JOBS)/.stale.lock) $(MAKE) --no-print-directory tbench-stale-locked
+	@$(MAKE) --no-print-directory bench-stale BENCH=tbench SETUPS="$(TB_SETUPS)"
 
-tbench-stale-locked:
-	@python3 scripts/bench_matrix.py ingest $(TB_JOBS) >/dev/null
-	@python3 scripts/bench_matrix.py stale $(TB_PATH) $(N) $(BUDGET) --setups "$(TB_SETUPS)" > benchmarks/matrix/stale-picks
+# Benchmark history (#581): every benchmark in BENCHES in scripts/bench_matrix.py.
+# BENCH is a comma-separated list of them. tbench reads TB_JOBS, and the others
+# read BENCH_RUNS.
+BENCH ?= tbench
+comma := ,
+bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo)
+	@for b in $(subst $(comma), ,$(BENCH)); do \
+		if [ $$b = tbench ]; then python3 scripts/bench_matrix.py ingest $(TB_JOBS) || exit 1; \
+		else python3 scripts/bench_matrix.py ingest --bench $$b || exit 1; fi; done
+
+bench-matrix: ## Every benchmark's task x setup grid, and the overview, as benchmarks/matrix/index.html
+	@python3 scripts/bench_matrix.py render $(wildcard $(TB_PATH))
+
+# With RUN=1 the pick, the runs and the ingest happen under a lock in TB_JOBS,
+# which every checkout shares. So a second batch waits for the first (#289).
+# The pick starts by ingesting, so it sees runs another checkout made, not only
+# this checkout's results files. A cell is stale when it never ran, or when a
+# commit under its benchmark's code paths came after its run. N caps each
+# benchmark's picks. BUDGET applies to tbench, the one benchmark with prices.
+# benchmarks/matrix/stale-jobs lists the tbench jobs this batch started, and
+# mission-tbench reports only those.
+bench-stale: ## The N stale cells of each BENCH (never run, or older than a code commit), tbench's within BUDGET dollars; RUN=1 runs them, one batch at a time
+	@mkdir -p benchmarks/matrix
+	@$(if $(RUN),bash scripts/tbench-lock.sh $(TB_JOBS)/.stale.lock) $(MAKE) --no-print-directory bench-stale-locked
+
+bench-stale-locked:
+	@$(MAKE) --no-print-directory bench-ingest >/dev/null
+	@python3 scripts/bench_matrix.py stale $(N) $(BUDGET) --bench $(BENCH) $(if $(wildcard $(TB_PATH)),--tasks $(TB_PATH)) $(if $(SETUPS),--setups "$(SETUPS)") > benchmarks/matrix/stale-picks
 	@cat benchmarks/matrix/stale-picks
-	@$(if $(RUN),: > benchmarks/matrix/stale-jobs && while read -r cmd; do eval "$(MAKE) $${cmd#make } TB_JOBS_LOG=$(CURDIR)/benchmarks/matrix/stale-jobs" || exit 1; done < benchmarks/matrix/stale-picks && $(MAKE) tbench-ingest)
+	@$(if $(RUN),: > benchmarks/matrix/stale-jobs && while read -r cmd; do eval "$(MAKE) $${cmd#make } TB_JOBS_LOG=$(CURDIR)/benchmarks/matrix/stale-jobs" || exit 1; done < benchmarks/matrix/stale-picks && $(MAKE) --no-print-directory bench-ingest && $(MAKE) --no-print-directory bench-matrix >/dev/null)
 
 coding-harness-parity: ## codex exec vs the coding harness, same fixture and model, side by side (needs codex and OPENAI_API_KEY; PARITY_MODEL=gpt-5.5, PARITY_ACTIVE=openai, PARITY_INSTRUCTIONS=codex)
 	@bash scripts/coding-harness-parity.sh

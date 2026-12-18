@@ -920,10 +920,11 @@ def main(argv=None):
     r.add_argument("tasks_dir", nargs="?", help="the Terminal-Bench task checkout; without it tbench's rows come from its runs")
     r.add_argument("--out", default=os.path.join(REPO, "benchmarks", "matrix"))
     s = sub.add_parser("stale")
-    s.add_argument("tasks_dir")
-    s.add_argument("n", type=int)
-    s.add_argument("budget", type=float)
-    s.add_argument("--setups", help="space-separated setup keys to pick from; default every local setup with a run")
+    s.add_argument("n", type=int, help="the most cells to pick per benchmark")
+    s.add_argument("budget", type=float, help="dollars at list price, for a benchmark with prices")
+    s.add_argument("--bench", default="tbench", help="comma-separated benchmarks from BENCHES")
+    s.add_argument("--tasks", help="the Terminal-Bench task checkout; tbench's rows otherwise come from its runs")
+    s.add_argument("--setups", help="space-separated setup keys to pick from, with one benchmark; default every local setup with a run")
     rp = sub.add_parser("report")
     rp.add_argument("tasks_dir")
     rp.add_argument("since", nargs="?", help="ISO time in UTC; trials started at or after it are the batch")
@@ -964,15 +965,25 @@ def main(argv=None):
         jobs = read_jobs(a.jobs) if a.jobs else None
         print(report(load(), task_names(a.tasks_dir), a.since, a.setups.split() if a.setups else None, jobs), end="")
     else:
-        trials, tasks = load(), task_names(a.tasks_dir)
-        picks, total = stale(trials, tasks, a.n, a.budget, a.setups.split() if a.setups else None)
-        for r, s, c in picks:
-            last = Cell([t for t in trials if t["task"] == r and t["setup"] == s]).date
-            print(f"# {s} {r}: {'never run' if not last else 'last ' + short_date(last)}, ~${c:.2f}",
-                  file=sys.stderr)
-        print(f"# {len(picks)} cells, ~${total:.2f} at list price", file=sys.stderr)
-        for c in commands(picks):
-            print(c)
+        names = [b for b in a.bench.split(",") if b]
+        unknown = [b for b in names if b not in BENCHES]
+        if unknown:
+            p.error(f"--bench: {', '.join(unknown)} not in BENCHES ({', '.join(BENCHES)})")
+        if a.setups and len(names) > 1:
+            p.error("--setups needs a single --bench")
+        for name in names:
+            bench = BENCHES[name]
+            trials = load(bench=name)
+            tasks = task_names(a.tasks) if name == "tbench" and a.tasks else []
+            picks, total = stale(trials, tasks, a.n, a.budget, a.setups.split() if a.setups else None, bench=bench)
+            for r, s, c in picks:
+                last = Cell([t for t in trials if t["task"] == r and t["setup"] == s and bench.counted(t)], bench).date
+                cost = f", ~${c:.2f}" if c is not None else ""
+                print(f"# {name} {s} {r}: {'never run' if not last else 'last ' + short_date(last)}{cost}", file=sys.stderr)
+            cost = f", ~${total:.2f} at list price" if bench.estimate else ""
+            print(f"# {name}: {len(picks)} cells{cost}", file=sys.stderr)
+            for c in bench.rerun(picks) if picks else []:
+                print(c)
 
 
 if __name__ == "__main__":
