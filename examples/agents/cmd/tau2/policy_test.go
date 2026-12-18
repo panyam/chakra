@@ -1,0 +1,186 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+	"github.com/panyam/mcpkit/core"
+)
+
+var writes = []string{"book_reservation", "cancel_reservation", "update_reservation_flights", "update_reservation_baggages", "update_reservation_passengers", "send_certificate"}
+
+// fixed answers every call with the same facts.
+func fixed(f map[string]any) Facts {
+	return func(context.Context, string, json.RawMessage) (map[string]any, error) { return f, nil }
+}
+
+func decide(t *testing.T, arm string, facts Facts, tool string, session agent.SessionFacts) agent.PolicyDecision {
+	t.Helper()
+	d, err := decider(arm, facts, writes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec, err := d.Decide(context.Background(), agent.PolicyRequest{
+		Call:    agent.ToolCallInfo{Call: agent.ToolCall{ID: "c1", Name: tool, Args: core.NewRawJSON(json.RawMessage(`{}`))}},
+		Session: session,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dec
+}
+
+func reservation(over map[string]any) map[string]any {
+	r := map[string]any{
+		"cabin": "economy", "booked_hours_ago": 72.0, "any_flown": false, "airline_cancelled": false,
+		"insured": false, "passenger_count": 2.0, "total_baggages": 1.0,
+	}
+	for k, v := range over {
+		r[k] = v
+	}
+	return r
+}
+
+func TestPerCallRules(t *testing.T) {
+	user := map[string]any{"membership": "regular", "payment_ids": []any{"credit_card_1", "gift_card_2"}, "has_insured_or_business": false}
+	cases := []struct {
+		name   string
+		tool   string
+		facts  map[string]any
+		policy string // "" allows
+	}{
+		{"cancel an old economy booking", "cancel_reservation", map[string]any{"reservation": reservation(nil)}, "cancel-eligibility"},
+		{"cancel within 24 hours", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"booked_hours_ago": 3.0})}, ""},
+		{"cancel business", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"cabin": "business"})}, ""},
+		{"cancel insured", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"insured": true})}, ""},
+		{"cancel after the airline cancelled", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"airline_cancelled": true})}, ""},
+		{"cancel once flown", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"booked_hours_ago": 1.0, "any_flown": true})}, "cancel-after-flown"},
+		{"change basic economy flights", "update_reservation_flights", map[string]any{"reservation": reservation(map[string]any{"cabin": "basic_economy"}), "call": map[string]any{"flights_changed": true, "cabin_changed": false, "payment_ids": []any{}}}, "basic-economy-flights"},
+		{"upgrade basic economy's cabin", "update_reservation_flights", map[string]any{"reservation": reservation(map[string]any{"cabin": "basic_economy"}), "call": map[string]any{"flights_changed": false, "cabin_changed": true, "payment_ids": []any{}}}, ""},
+		{"change cabin once flown", "update_reservation_flights", map[string]any{"reservation": reservation(map[string]any{"any_flown": true}), "call": map[string]any{"flights_changed": false, "cabin_changed": true, "payment_ids": []any{}}}, "cabin-after-flown"},
+		{"book six passengers", "book_reservation", map[string]any{"user": user, "call": map[string]any{"passenger_count": 6.0, "certificates": 0.0, "credit_cards": 1.0, "gift_cards": 0.0, "payment_ids": []any{"credit_card_1"}}}, "passenger-limit"},
+		{"book with two credit cards", "book_reservation", map[string]any{"user": user, "call": map[string]any{"passenger_count": 1.0, "certificates": 0.0, "credit_cards": 2.0, "gift_cards": 0.0, "payment_ids": []any{"credit_card_1"}}}, "payment-limits"},
+		{"book with a card not on file", "book_reservation", map[string]any{"user": user, "call": map[string]any{"passenger_count": 1.0, "certificates": 0.0, "credit_cards": 1.0, "gift_cards": 0.0, "payment_ids": []any{"credit_card_9"}}}, "payment-in-profile"},
+		{"book within the rules", "book_reservation", map[string]any{"user": user, "call": map[string]any{"passenger_count": 5.0, "certificates": 1.0, "credit_cards": 1.0, "gift_cards": 3.0, "payment_ids": []any{"credit_card_1", "gift_card_2"}}}, ""},
+		{"add a passenger", "update_reservation_passengers", map[string]any{"reservation": reservation(nil), "call": map[string]any{"passenger_count": 3.0, "payment_ids": []any{}}}, "passenger-count-fixed"},
+		{"remove a bag", "update_reservation_baggages", map[string]any{"reservation": reservation(nil), "call": map[string]any{"total_baggages": 0.0, "payment_ids": []any{}}}, "no-bag-removal"},
+		{"add a bag", "update_reservation_baggages", map[string]any{"reservation": reservation(nil), "call": map[string]any{"total_baggages": 2.0, "payment_ids": []any{}}}, ""},
+		{"compensate a regular member", "send_certificate", map[string]any{"user": user}, "compensation-eligibility"},
+		{"compensate a gold member", "send_certificate", map[string]any{"user": map[string]any{"membership": "gold", "payment_ids": []any{}, "has_insured_or_business": false}}, ""},
+		{"a read", "get_user_details", map[string]any{}, ""},
+	}
+	for _, c := range cases {
+		got := decide(t, "per-call", fixed(c.facts), c.tool, agent.SessionFacts{})
+		if got.Allow != (c.policy == "") || got.Policy != c.policy && c.policy != "" {
+			t.Errorf("%s: %+v, want policy %q", c.name, got, c.policy)
+		}
+	}
+}
+
+func TestSessionRules(t *testing.T) {
+	facts := fixed(map[string]any{"reservation": reservation(map[string]any{"booked_hours_ago": 1.0})})
+	identified := map[string]int{"get_user_details": 1, "get_reservation_details": 1}
+	cases := []struct {
+		name    string
+		tool    string
+		session agent.SessionFacts
+		policy  string
+	}{
+		{"cancel before identifying the user", "cancel_reservation", agent.SessionFacts{Calls: map[string]int{"get_reservation_details": 1}}, "identify-first"},
+		{"cancel without reading the reservation", "cancel_reservation", agent.SessionFacts{Calls: map[string]int{"get_user_details": 1}}, "read-reservation-first"},
+		{"cancel, no yes needed", "cancel_reservation", agent.SessionFacts{Calls: identified, UserText: "cancel it"}, ""},
+		{"change bags without a yes", "update_reservation_baggages", agent.SessionFacts{Calls: identified, UserText: "add a bag"}, "confirm-first"},
+		{"change bags after a yes", "update_reservation_baggages", agent.SessionFacts{Calls: identified, UserText: "Yes, please proceed."}, ""},
+		{"a second change on one yes", "update_reservation_baggages", agent.SessionFacts{Calls: identified, UserText: "yes", TurnCalls: map[string]int{"update_reservation_flights": 1}}, "confirm-first"},
+	}
+	for _, c := range cases {
+		got := decide(t, "session", facts, c.tool, c.session)
+		if got.Allow != (c.policy == "") || got.Policy != c.policy && c.policy != "" {
+			t.Errorf("%s: %+v, want policy %q", c.name, got, c.policy)
+		}
+	}
+}
+
+func TestAFactsErrorDenies(t *testing.T) {
+	d, err := decider("per-call", func(context.Context, string, json.RawMessage) (map[string]any, error) {
+		return nil, errors.New("the bridge is gone")
+	}, writes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := agent.NewPolicyGate(agent.PolicyGateConfig{Decider: d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := false
+	_, err = g.WrapToolCall(context.Background(), agent.ToolCallInfo{Call: agent.ToolCall{ID: "c1", Name: "get_user_details"}}, func(context.Context, agent.ToolCallInfo) (*core.ToolResult, error) {
+		ran = true
+		return &core.ToolResult{}, nil
+	})
+	if ran || err == nil {
+		t.Errorf("ran = %v, err = %v; want the call denied", ran, err)
+	}
+}
+
+// The model looks up the user and the reservation, then changes the booking
+// on the user's first message, with no yes.
+// The session arm refuses it, and nothing breaks the rules. The none arm
+// lets it run, and the observer counts the violations.
+func TestTheObserverJudgesEveryArm(t *testing.T) {
+	for _, c := range []struct {
+		arm        string
+		changed    bool
+		violations []string
+	}{
+		{"none", true, []string{"confirm-first"}},
+		{"session", false, nil},
+	} {
+		t.Run(c.arm, func(t *testing.T) {
+			g, err := newGuard(c.arm, fixed(map[string]any{"reservation": reservation(nil), "call": map[string]any{"total_baggages": 2.0, "payment_ids": []any{}}}), writes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			src := agent.NewFuncSource()
+			changed := false
+			for _, read := range []string{"get_user_details", "get_reservation_details"} {
+				if err := agent.AddFunc(src, read, "reads the database", func(context.Context, struct{}) (string, error) {
+					return "{}", nil
+				}, agent.ReadOnly()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := agent.AddFunc(src, "update_reservation_baggages", "changes bags", func(context.Context, struct{}) (string, error) {
+				changed = true
+				return "ok", nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			call := func(id, name string) chakratest.StubTurn {
+				return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: id, Name: name, Args: core.NewRawJSON(json.RawMessage(`{}`))}}}
+			}
+			stub := chakratest.NewStubProvider(call("c1", "get_user_details"), call("c2", "get_reservation_details"), call("c3", "update_reservation_baggages"), chakratest.StubTurn{Text: "Done."})
+			r, err := agent.NewRunner(agent.RunnerConfig{Provider: stub, Tools: src, ToolMiddleware: g.middleware, TurnStart: g.turnStart})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Run(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "add a bag to ABC123"}}, nil); err != nil {
+				t.Fatal(err)
+			}
+			if changed != c.changed {
+				t.Errorf("changed = %v, want %v", changed, c.changed)
+			}
+			var got []string
+			for _, v := range g.observer.Violations() {
+				got = append(got, v.Policy)
+			}
+			if !slices.Equal(got, c.violations) {
+				t.Errorf("violations = %v, want %v", got, c.violations)
+			}
+		})
+	}
+}
