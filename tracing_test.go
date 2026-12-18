@@ -47,7 +47,9 @@ func (tp *fakeTP) StartSpan(ctx context.Context, name string, attrs ...core.Attr
 	tp.mu.Lock()
 	tp.spans = append(tp.spans, sp)
 	tp.mu.Unlock()
-	return context.WithValue(ctx, fakeTPKey{}, sp), sp
+	// A real adapter makes the span the active one, so
+	// core.SpanFromContext finds it.
+	return core.WithActiveSpan(context.WithValue(ctx, fakeTPKey{}, sp), sp), sp
 }
 
 func (tp *fakeTP) byName(name string) []*fakeSpan {
