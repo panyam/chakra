@@ -1693,6 +1693,24 @@ reasons. The three `DenyTool` sites in `approval.go` are host-authored constants
 the first denial whose reason is not the host's own words. A third-party middleware could be
 another.
 
+### A running turn holds turnMu, so reach it through turnControl (#552, #553)
+
+`runOneTurn` holds `turnMu` from the user message to the end event. Say a surface calls an App
+method that takes `turnMu` while a turn runs. The call waits for the whole turn. So anything
+that reaches a running turn uses state with its own lock. `CancelTurn` reads `turnControl`
+(`host/turnctl.go`), a steer goes on `steerQueue`, and the run id comes from
+`sessionState.currentRunID`. `App.Subscribe` and `App.RunID` still take `turnMu`, so a Watch or a
+GetStatus mid-turn waits for the turn to end (#559).
+
+`App.Close` cancels the running turn, then takes `turnMu` once and releases it. The empty critical
+section waits for the turn to unwind. Without it, Close closed extensions while the turn's
+`endExtensionTurns` still read them, and `-race` caught it.
+
+A web turn runs on `core.DetachForBackground(ctx)`, so a dropped connection doesn't stop it. The
+`Submit` handler still has to return when its request ends. agentweb's shutdown cancels every
+request and waits 3s for the handlers. A handler blocked on the turn sat out the whole 3s, and only
+then did `CloseAll` stop the turn.
+
 ---
 
 ## Eval
@@ -2053,6 +2071,14 @@ Two from mission #162, both the second-guard shape above in a different costume.
   temp directory. Imagine a live test checks "the sandbox refused a write outside the workspace"
   against a `t.TempDir()` path. It passes for no reason. Set `WritePaths: []string{}` and use a path
   outside every allowed root (the `workspace(t)` helper in `ext/exec` builds one).
+
+### Close the App before the httptest server
+
+`httptest.Server.Close` waits for every handler to return. Say a test holds a turn open and then
+fails before releasing it. Its `Submit` handler never returns, and a cleanup that closes the server
+first hangs the package until `go test` times out. Close the App first. That cancels the turn, the
+handler returns, and the server closes. `newTurnServer` in `surfaces/web/turncontrol_test.go` does
+it in this order.
 
 ---
 

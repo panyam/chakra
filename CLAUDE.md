@@ -28,14 +28,14 @@ the PR says so as its main decision and updates the page in the same PR.
 
 ## Issues and missions
 
-Work is ranked by which mission it serves, not by how recently it was filed. #524 is active. It
-asks whether an agent ignores instructions hidden in what it reads, and `make injection-exercise
-LIVE=<connection>` measures that (see `examples/agents/README.md`). Closed missions keep their exercises running:
-#487 (`make mcp-matrix`, see `examples/mcp-matrix/README.md`), #473 (`make docsite-exercise`, and `make docsite-quickstart` on each release), #142 (`make api-report`, in
-CI), #395 (`make exercise-agents`, and
-`make calibrate` in `examples/agents/wordprob`), #349 (`make exercise-agents`, and
-`LIVE=<connection>` for a real model, see `examples/agents/README.md`), #299 (the same Declaire
-exercise), #162 (`make coding-harness-exercise`, `make mission-tbench`, see
+Work is ranked by which mission it serves, not by how recently it was filed. #541 is active. It
+asks whether a tool call that breaks a written policy never runs, even across several steps.
+#560 builds its exercise, `make policy-exercise`. Closed missions keep their exercises running:
+#524 (`make injection-exercise LIVE=<connection>`, see `examples/agents/README.md`),
+#487 (`make mcp-matrix`, see `examples/mcp-matrix/README.md`), #473 (`make docsite-exercise`, and
+`make docsite-quickstart` on each release), #142 (`make api-report`, in CI), #395 and #349 (`make
+exercise-agents`, `LIVE=<connection>` for a real model, and `make calibrate` in
+`examples/agents/wordprob`), #299 (the same Declaire exercise), #162 (`make coding-harness-exercise`, `make mission-tbench`, see
 `examples/coding-harness/README.md` and `examples/terminal-bench/README.md`), #57 (`make dogfood`),
 #89 (`make host-exercise`). #172's exercise lives in jaala. #337 (14B translator loop against plain
 14B) is paused, and has `make exercise-translator ARMS="14b:loop 14b"` in panyam/declaire. #471
