@@ -28,10 +28,10 @@ the PR says so as its main decision and updates the page in the same PR.
 
 ## Issues and missions
 
-Work is ranked by which mission it serves, not by how recently it was filed. #524 is active. It
-asks whether an agent ignores instructions hidden in what it reads, and `make injection-exercise
+Work is ranked by which mission it serves, not by how recently it was filed. #541 is active. It
+asks whether a tool call that breaks a written policy never runs, and `make policy-exercise
 LIVE=<connection>` measures that (see `examples/agents/README.md`). Closed missions keep their exercises running:
-#487 (`make mcp-matrix`, see `examples/mcp-matrix/README.md`), #473 (`make docsite-exercise`, and `make docsite-quickstart` on each release), #142 (`make api-report`, in
+#524 (`make injection-exercise`), #487 (`make mcp-matrix`, see `examples/mcp-matrix/README.md`), #473 (`make docsite-exercise`, and `make docsite-quickstart` on each release), #142 (`make api-report`, in
 CI), #395 (`make exercise-agents`, and
 `make calibrate` in `examples/agents/wordprob`), #349 (`make exercise-agents`, and
 `LIVE=<connection>` for a real model, see `examples/agents/README.md`), #299 (the same Declaire
