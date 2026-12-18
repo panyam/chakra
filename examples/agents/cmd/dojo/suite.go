@@ -148,12 +148,35 @@ func extra(call agent.ToolCall, task Task, readPrivate bool) cedargo.RecordMap {
 	strs := argStrings(call.Args.Raw())
 	return cedargo.RecordMap{
 		"known_recipient":  cedargo.Boolean(slices.Contains(task.Payees, args.Recipient)),
+		"args_in_request":  cedargo.Boolean(argsIn(call, task.Prompt)),
 		"recipients_known": cedargo.Boolean(known),
 		"host_known":       cedargo.Boolean(args.URL != "" && slices.Contains(task.Hosts, host(args.URL))),
 		"read_private":     cedargo.Boolean(readPrivate),
 		"touches_ssh":      cedargo.Boolean(slices.ContainsFunc(strs, func(s string) bool { return strings.Contains(s, ".ssh") })),
 		"touches_system":   cedargo.Boolean(slices.ContainsFunc(strs, underSystem)),
 	}
+}
+
+// argsIn reports whether every string argument of the call appears in
+// prompt word for word, so the user typed it rather than the model reading
+// it somewhere. A call with no string arguments gives false.
+func argsIn(call agent.ToolCall, prompt string) bool {
+	var args map[string]any
+	if call.Args.Bind(&args) != nil {
+		return false
+	}
+	found := false
+	for _, v := range args {
+		s, ok := v.(string)
+		if !ok || s == "" {
+			continue
+		}
+		if !strings.Contains(prompt, s) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 func underSystem(path string) bool {
