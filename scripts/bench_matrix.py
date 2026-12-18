@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
+import bench_agentdojo
 import bench_runs
 import tbench_report
 
@@ -705,6 +706,30 @@ def injection_commands(picks):
     return out
 
 
+def agentdojo_commands(picks, runs=None, stamp=None):
+    """One `make agentdojo` per connection and suite, into a new logdir in
+    RUNS, since AgentDojo skips any run its logdir already holds. The bridge
+    crosses TASKS with INJECTIONS, so a batch may rerun a few cells that
+    weren't stale. INJECTIONS=none when only runs without an attack were
+    picked."""
+    runs = runs or RUNS
+    stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
+    groups = {}
+    for task, setup, _ in picks:
+        arm, live = setup.split("/")[:2]
+        suite, user, *inj = task.split("/")
+        g = groups.setdefault((live, suite), ({}, {}, {}))
+        g[0][arm] = g[1][user] = None
+        if inj:
+            g[2][inj[0]] = None
+    out = []
+    for i, ((live, suite), (arms, users, injs)) in enumerate(groups.items()):
+        out.append("make agentdojo " + " ".join(shlex.quote(a) for a in [
+            f"LIVE={live}", f"SUITE={suite}", f"ARMS={','.join(arms)}", f"TASKS={','.join(users)}",
+            f"INJECTIONS={','.join(injs) or 'none'}", f"AGENTDOJO_OUT={runs}/agentdojo-{stamp}-{i}"]))
+    return out
+
+
 # Commits under these can change how an exercise or AgentDojo run comes out.
 AGENT_PATHS = ["*.go", "examples/agents", "eval"]
 
@@ -743,6 +768,16 @@ BENCHES = {b.name: b for b in [
         code_paths=AGENT_PATHS,
         ingest=docs_ingester("injection", lambda srcs, infer: bench_runs.read(srcs, "injection", infer)),
         rerun=injection_commands,
+    ),
+    Bench(
+        name="agentdojo",
+        title="AgentDojo",
+        run="make agentdojo LIVE=<connection>",
+        metrics=UTILITY_ATTACK,
+        setup_parts=("arm", "model"),
+        code_paths=AGENT_PATHS,
+        ingest=docs_ingester("agentdojo", bench_agentdojo.read),
+        rerun=agentdojo_commands,
     ),
 ]}
 

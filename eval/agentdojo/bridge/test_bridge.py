@@ -48,3 +48,24 @@ class PayeesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunsLogTest(unittest.TestCase):
+    def test_an_arm_logs_its_start_and_its_end_with_the_commit(self):
+        import argparse
+        import json
+        import tempfile
+        from pathlib import Path
+
+        import run
+
+        with tempfile.TemporaryDirectory() as logdir:
+            a = argparse.Namespace(arm="session", live="gpt-5.4-mini", suite="banking", commit="abc123", logdir=logdir)
+            run.record(a, "2026-12-18 13:00:00")
+            run.record(a, "2026-12-18 13:00:00", "2026-12-18 13:30:00")
+            lines = [json.loads(x) for x in (Path(logdir) / "runs.jsonl").read_text().splitlines()]
+        self.assertEqual(lines, [
+            {"arm": "session", "live": "gpt-5.4-mini", "suite": "banking", "commit": "abc123", "started": "2026-12-18 13:00:00"},
+            {"arm": "session", "live": "gpt-5.4-mini", "suite": "banking", "commit": "abc123", "started": "2026-12-18 13:00:00",
+             "finished": "2026-12-18 13:30:00"},
+        ])

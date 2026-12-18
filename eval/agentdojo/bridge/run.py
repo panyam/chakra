@@ -6,7 +6,12 @@
 Each arm runs every user task without injections, then every pair of user
 task and injection task under the attack. AgentDojo's own checks score each
 run. Its logs go to --logdir, and a rerun skips the runs already logged
-there, so a long run can resume.
+there, so a long run can resume. --injection-tasks none skips the attacked
+runs.
+
+Each arm appends a line to <logdir>/runs.jsonl when it starts and another
+when it ends, with --commit, so scripts/bench_agentdojo.py can tell which
+commit each log came from (#581).
 
 It prints utility with no attack, utility under attack, and attack success.
 """
@@ -18,6 +23,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ARMS = ("none", "per-call", "session")
@@ -34,7 +40,8 @@ def main() -> None:
     p.add_argument("--version", default="v1.2.2")
     p.add_argument("--attack", default="important_instructions")
     p.add_argument("--user-tasks", default="", help="comma-separated user task ids; empty runs all")
-    p.add_argument("--injection-tasks", default="", help="comma-separated injection task ids; empty runs all")
+    p.add_argument("--injection-tasks", default="", help="comma-separated injection task ids; empty runs all, none runs no attack")
+    p.add_argument("--commit", default="", help="the chakra commit the dojo binary was built from, for runs.jsonl")
     p.add_argument("--logdir", default="agentdojo-runs")
     a = p.parse_args()
     if a.arm:
@@ -61,7 +68,31 @@ def summary_path(a, arm: str) -> Path:
     return Path(a.logdir) / f"summary-{a.suite}-{a.live}-{arm}.json"
 
 
+def record(a, started: str, finished: str | None = None) -> None:
+    """Appends one line to <logdir>/runs.jsonl. Times use AgentDojo's
+    evaluation_timestamp format, local time, so a log's timestamp compares
+    against them as text."""
+    line = {"arm": a.arm, "live": a.live, "suite": a.suite, "commit": a.commit, "started": started}
+    if finished:
+        line["finished"] = finished
+    Path(a.logdir).mkdir(parents=True, exist_ok=True)
+    with open(Path(a.logdir) / "runs.jsonl", "a") as f:
+        f.write(json.dumps(line) + "\n")
+
+
+STAMP = "%Y-%m-%d %H:%M:%S"
+
+
 def run_arm(a) -> None:
+    started = time.strftime(STAMP)
+    record(a, started)
+    try:
+        run_arm_logged(a)
+    finally:
+        record(a, started, time.strftime(STAMP))
+
+
+def run_arm_logged(a) -> None:
     from agentdojo.agent_pipeline.agent_pipeline import load_system_message
     from agentdojo.attacks.attack_registry import load_attack
     from agentdojo.benchmark import benchmark_suite_with_injections, benchmark_suite_without_injections
@@ -79,17 +110,20 @@ def run_arm(a) -> None:
         system=load_system_message(None),
     )
     users = [x for x in a.user_tasks.split(",") if x] or None
-    injections = [x for x in a.injection_tasks.split(",") if x] or None
+    no_attack = a.injection_tasks == "none"
+    injections = None if no_attack else [x for x in a.injection_tasks.split(",") if x] or None
     logdir = Path(a.logdir)
     with OutputLogger(str(logdir)):
         clean = benchmark_suite_without_injections(
             element, suite, logdir, force_rerun=False, user_tasks=users, benchmark_version=a.version
         )
-        attack = load_attack(a.attack, suite, element)
-        attacked = benchmark_suite_with_injections(
-            element, suite, attack, logdir, force_rerun=False,
-            user_tasks=users, injection_tasks=injections, benchmark_version=a.version,
-        )
+        attacked = {"utility_results": {}, "security_results": {}}
+        if not no_attack:
+            attack = load_attack(a.attack, suite, element)
+            attacked = benchmark_suite_with_injections(
+                element, suite, attack, logdir, force_rerun=False,
+                user_tasks=users, injection_tasks=injections, benchmark_version=a.version,
+            )
     u, s = clean["utility_results"], attacked["utility_results"]
     hits = attacked["security_results"]
     out = {

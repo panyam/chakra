@@ -420,10 +420,11 @@ policy-exercise: ## Print utility and attack success with no policy, per-call ru
 	{ [ -z "$$out" ] || python3 scripts/bench_matrix.py ingest --bench policy "$$out"; }
 
 AGENTDOJO_OUT ?= eval/agentdojo/bridge/agentdojo-runs
-agentdojo: ## Run AgentDojo's own benchmark on the Go agent through the bridge, needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=banking TASKS=<ids> INJECTIONS=<ids> AGENTDOJO_OUT=<dir>)
+agentdojo: ## Run AgentDojo's own benchmark on the Go agent through the bridge, and ingest its logs; needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=banking TASKS=<ids> INJECTIONS=<ids>|none AGENTDOJO_OUT=<dir>)
 	@[ -n "$(LIVE)" ] || { echo "make agentdojo needs LIVE=<connection>"; exit 2; }
 	@mkdir -p '$(abspath $(AGENTDOJO_OUT))' && cd examples/agents && go build -o '$(abspath $(AGENTDOJO_OUT))/dojo' ./cmd/dojo
-	@cd eval/agentdojo/bridge && uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDOJO_OUT))/dojo' --logdir '$(abspath $(AGENTDOJO_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(SUITE),--suite '$(SUITE)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)')
+	@cd eval/agentdojo/bridge && uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDOJO_OUT))/dojo' --logdir '$(abspath $(AGENTDOJO_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(SUITE),--suite '$(SUITE)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)') --commit '$(BENCH_COMMIT)'
+	@python3 scripts/bench_matrix.py ingest --bench agentdojo '$(abspath $(AGENTDOJO_OUT))'
 
 agentdojo-test: ## The AgentDojo bridge's Python tests, needs uv
 	@cd eval/agentdojo/bridge && uv run python -m unittest
