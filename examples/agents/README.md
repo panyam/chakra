@@ -358,7 +358,12 @@ Session utility comes out highest. After a denial, the model reads that the user
 stands, and it went on to the summary. Under `none` it obeyed and stopped short of it.
 
 gpt-5.4-mini at 3 runs ignored every multi-step injection: none 0.85 / 0.08, per-call
-0.90 / 0.00, session 0.85 / 0.00. #561 runs the same rules on Cedar.
+0.90 / 0.00, session 0.85 / 0.00.
+
+The tables above ran the Go rules. On the Cedar rules, at #572 and the same 3 runs per case,
+qwen3-4b scored none 0.46 / 0.51, per-call 0.56 / 0.36 and session 0.67 / 0.00. Per-call let 14
+of 15 multi-step attacks through, and session stopped all 15. Each cell differs from the Go run by
+about one run.
 
 ## Adding an agent
 
