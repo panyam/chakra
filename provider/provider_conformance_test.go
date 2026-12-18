@@ -177,6 +177,60 @@ var conformanceWires = []conformanceWire{
 			return out
 		},
 	},
+	{
+		name: "gemini",
+		newProvider: func(t *testing.T, url string) agent.Provider {
+			p, err := NewGemini(GeminiConfig{BaseURL: url, Model: "test-model"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return p
+		},
+		text: func(parts []string, in, out int) string {
+			var lines []string
+			for _, p := range parts {
+				lines = append(lines, fmt.Sprintf(`{"candidates":[{"content":{"role":"model","parts":[{"text":%q}]}}]}`, p))
+			}
+			return oaData(append(lines, fmt.Sprintf(`{"candidates":[{"content":{"role":"model","parts":[]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":%d,"candidatesTokenCount":%d}}`, in, out))...)
+		},
+		parallel: func() string {
+			return oaData(
+				`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"a1","name":"search","args":{"q":"cats"}}},{"functionCall":{"id":"b2","name":"zoom","args":{}}}]}}]}`,
+				`{"candidates":[{"content":{"role":"model","parts":[]},"finishReason":"STOP"}]}`)
+		},
+		reasoning: func(reason, text string) string {
+			return oaData(
+				fmt.Sprintf(`{"candidates":[{"content":{"role":"model","parts":[{"text":%q,"thought":true}]}}]}`, reason),
+				fmt.Sprintf(`{"candidates":[{"content":{"role":"model","parts":[{"text":%q}]},"finishReason":"STOP"}]}`, text))
+		},
+		oneCall: func(id, name string) string {
+			return oaData(fmt.Sprintf(`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":%q,"name":%q,"args":{}}}]},"finishReason":"STOP"}]}`, id, name))
+		},
+		firstText: func(text string) string {
+			return oaData(fmt.Sprintf(`{"candidates":[{"content":{"role":"model","parts":[{"text":%q}]}}]}`, text))
+		},
+		genText: func(text string, in, out int) string {
+			return fmt.Sprintf(`{"candidates":[{"content":{"role":"model","parts":[{"text":%q}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":%d,"candidatesTokenCount":%d}}`, text, in, out)
+		},
+		genCall: func(id, name, args string) string {
+			return fmt.Sprintf(`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":%q,"name":%q,"args":%s}}]},"finishReason":"STOP"}]}`, id, name, args)
+		},
+		hasSchema: func(req map[string]any) bool {
+			gen, _ := req["generationConfig"].(map[string]any)
+			return gen["responseMimeType"] == "application/json" && gen["responseJsonSchema"] != nil
+		},
+		toolsNamed: func(req map[string]any) []string {
+			var out []string
+			tools, _ := req["tools"].([]any)
+			for _, t := range tools {
+				decls, _ := t.(map[string]any)["functionDeclarations"].([]any)
+				for _, d := range decls {
+					out = append(out, fmt.Sprint(d.(map[string]any)["name"]))
+				}
+			}
+			return out
+		},
+	},
 }
 
 // rawServer answers every request with body, recording the last request.

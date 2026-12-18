@@ -1358,6 +1358,7 @@ pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckRepeats
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindow int
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindowRepeats int
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, Temperature float64
+pkg github.com/panyam/chakra/provider, const DefaultGeminiBaseURL
 pkg github.com/panyam/chakra/provider, const DefaultLlamaCppBaseURL
 pkg github.com/panyam/chakra/provider, const DefaultLocalMaxTokens
 pkg github.com/panyam/chakra/provider, const DefaultOllamaBaseURL
@@ -1370,6 +1371,7 @@ pkg github.com/panyam/chakra/provider, const GuidedDialectVLLM GuidedDialect
 pkg github.com/panyam/chakra/provider, const PlaceholderThoughtSignature
 pkg github.com/panyam/chakra/provider, func NewAnthropic(AnthropicConfig) (*Anthropic, error)
 pkg github.com/panyam/chakra/provider, func NewFailover(FailoverConfig) (*Failover, error)
+pkg github.com/panyam/chakra/provider, func NewGemini(GeminiConfig) (*Gemini, error)
 pkg github.com/panyam/chakra/provider, func NewLlamaCpp(LlamaCppConfig) (*OpenAI, error)
 pkg github.com/panyam/chakra/provider, func NewOllama(OllamaConfig) (*OpenAI, error)
 pkg github.com/panyam/chakra/provider, func NewOpenAI(OpenAIConfig) (*OpenAI, error)
@@ -1387,6 +1389,9 @@ pkg github.com/panyam/chakra/provider, method (*Failover) Health() ProviderHealt
 pkg github.com/panyam/chakra/provider, method (*Failover) ProviderCapabilities() agent.Capabilities
 pkg github.com/panyam/chakra/provider, method (*Failover) StartReconciler(context.Context, time.Duration, func(context.Context) error) func()
 pkg github.com/panyam/chakra/provider, method (*Failover) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
+pkg github.com/panyam/chakra/provider, method (*Gemini) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
+pkg github.com/panyam/chakra/provider, method (*Gemini) ProviderCapabilities() agent.Capabilities
+pkg github.com/panyam/chakra/provider, method (*Gemini) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
 pkg github.com/panyam/chakra/provider, method (*OpenAI) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
 pkg github.com/panyam/chakra/provider, method (*OpenAI) ProviderCapabilities() agent.Capabilities
 pkg github.com/panyam/chakra/provider, method (*OpenAI) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
@@ -1411,6 +1416,15 @@ pkg github.com/panyam/chakra/provider, type FailoverConfig struct, Backup agent.
 pkg github.com/panyam/chakra/provider, type FailoverConfig struct, Cooldown time.Duration
 pkg github.com/panyam/chakra/provider, type FailoverConfig struct, Logger *slog.Logger
 pkg github.com/panyam/chakra/provider, type FailoverConfig struct, Primary agent.Provider
+pkg github.com/panyam/chakra/provider, type Gemini struct
+pkg github.com/panyam/chakra/provider, type GeminiConfig struct
+pkg github.com/panyam/chakra/provider, type GeminiConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type GeminiConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type GeminiConfig struct, Effort string
+pkg github.com/panyam/chakra/provider, type GeminiConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type GeminiConfig struct, MaxTokens int
+pkg github.com/panyam/chakra/provider, type GeminiConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type GeminiConfig struct, NoThoughts bool
 pkg github.com/panyam/chakra/provider, type GuidedDialect string
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, APIKey string
@@ -1486,6 +1500,7 @@ pkg github.com/panyam/chakra/provider, type VLLMConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Model string
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, NoImages bool
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Thinking *bool
+pkg github.com/panyam/chakra/provider, var GeminiThinkingLevels
 pkg github.com/panyam/chakra/provider, var ResponsesEfforts
 pkg github.com/panyam/chakra/store, func NewFileToolResultStore(string) (*FileToolResultStore, error)
 pkg github.com/panyam/chakra/store, func NewInMemoryMemoryStore(...MemoryStoreOption) *InMemoryMemoryStore
