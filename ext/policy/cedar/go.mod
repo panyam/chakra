@@ -8,7 +8,7 @@ replace github.com/panyam/chakra => ../../..
 
 require (
 	github.com/cedar-policy/cedar-go v1.9.4
-	github.com/panyam/chakra v0.9.10
+	github.com/panyam/chakra v0.9.11
 	github.com/panyam/mcpkit v0.8.35
 )
 
