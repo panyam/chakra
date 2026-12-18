@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRoot } from "solid-js";
 import { createToolStore, detectOffload, outputView } from "./tools.js";
-import type { HostEvent, ToolResult } from "./hostevent.js";
+import type { HostEvent, ToolResult } from "@panyam/chakra-web";
 
 function begin(id: string, name: string, args?: unknown): HostEvent {
   return { Kind: "runner-event", RunnerEvent: { kind: "tool-begin", toolCall: { id, name, args } } };

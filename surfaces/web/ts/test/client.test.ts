@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AUTH_HEADER, TOKEN_HEADER, hostClient, scoped } from "./api";
+import { AUTH_HEADER, TOKEN_HEADER, hostClient, scoped } from "../src/client.js";
 
 describe("hostClient", () => {
   afterEach(() => vi.unstubAllGlobals());

@@ -1,7 +1,7 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
-import { hostClient, scoped } from "../api.js";
+import { hostClient, scoped } from "@panyam/chakra-web";
 import { createConversationStore, type ConversationStore } from "../conversation.js";
-import { WatchStream } from "../watch.js";
+import { WatchStream } from "@panyam/chakra-web";
 import { emptyActivity, foldActivity, type Activity } from "./activity.js";
 import { foldCards, renderCard, type CardView, type ToolCard, type ToolRenderer } from "./cards.js";
 import { chatTools, type Prompt } from "./prompts.js";

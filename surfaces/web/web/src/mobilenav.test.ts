@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MobileNavController, panelsFor, type MobileNavState } from "./mobilenav.js";
-import { EventKind, HostEventKind, type HostEvent } from "./hostevent.js";
+import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
 
 const subAgent: HostEvent = { Kind: HostEventKind.SubAgentEvent };
 const toolBegin: HostEvent = { Kind: HostEventKind.RunnerEvent, RunnerEvent: { kind: EventKind.ToolBegin } };

@@ -1,4 +1,4 @@
-import { EventKind, HostEventKind, type HostEvent } from "./hostevent.js";
+import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
 
 // MobileNavController is the framework-neutral brain of the phone layout, after
 // diffpp's mobilenav.ts. The chat is the hero: it is the home tab and stays

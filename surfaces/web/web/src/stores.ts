@@ -1,6 +1,6 @@
 import type { Client } from "@connectrpc/connect";
-import type { HostService } from "./gen/chakra/web/v1/host_pb.js";
-import type { HostEvent } from "./hostevent.js";
+import type { HostService } from "@panyam/chakra-web";
+import type { HostEvent } from "@panyam/chakra-web";
 import { createConversationStore, type ConversationStore } from "./conversation.js";
 import { createSubAgentStore, type SubAgentStore } from "./subagents.js";
 import { createTimelineStore, type TimelineStore } from "./timeline.js";

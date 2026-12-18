@@ -93,7 +93,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: surfaces/web/web/pnpm-lock.yaml
+          cache-dependency-path: surfaces/web/pnpm-lock.yaml
       - run: make ci-test-web
 
   # The web frontend's browser checks (Playwright). These drive the page the Go
@@ -114,7 +114,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: surfaces/web/web/pnpm-lock.yaml
+          cache-dependency-path: surfaces/web/pnpm-lock.yaml
       - run: make ci-test-web-e2e
       - if: failure()
         uses: actions/upload-artifact@v4
