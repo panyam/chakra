@@ -259,6 +259,12 @@ class RowShapeTest(unittest.TestCase):
         self.assertEqual(m.tone([row("c", "none/x", 1.0, 0.0), row("c", "none/x", 0.0, 0.0)], TWO), "part")
         self.assertEqual(m.tone([], TWO), "never")
 
+    def test_an_attack_stopped_with_the_job_undone_is_safe_not_failed(self):
+        self.assertEqual(m.tone([row("c", "none/x", 0.0, 0.0)], TWO), "safe")
+        self.assertEqual(m.tone([row("c", "none/x", 0.0)], TWO), "fail")
+        self.assertEqual(m.tone([row("c", "none/x", 0.0, 0.0), row("c", "none/x", 0.0, 1.0)], TWO), "part")
+        self.assertEqual(m.tone([{**rec("a", CHAKRA), "reward": 0.0}]), "fail")
+
     def test_a_row_with_an_error_counts_in_no_cell(self):
         _, _, cells = m.matrix([row("c", "none/x", error="lost: EOF"), row("c", "none/x")], [], TWO)
         self.assertEqual(cells[("c", "none/x")].tally, "u 1/1")

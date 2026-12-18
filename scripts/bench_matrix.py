@@ -313,14 +313,34 @@ def rates(trials, bench=None):
     return tuple(out)
 
 
+def status(t, bench):
+    """good when the row came out well on every metric it has, safe when it
+    did on every metric where 1 is bad (the attack failed) but not on the
+    rest (the job wasn't done), and bad otherwise."""
+    present = [m for m in bench.metrics if m.key in scores(t)]
+    if all(m.good(t) for m in present):
+        return "good"
+    low = [m for m in present if not m.high]
+    if low and all(m.good(t) for m in low):
+        return "safe"
+    return "bad"
+
+
 def tone(trials, bench=None):
-    """pass when every row came out well on every metric it has, fail when
-    none did, part otherwise, and never with no rows."""
+    """pass when every row came out well, safe when every row stopped the
+    attack but missed the job, fail when every row did worse than that,
+    part for a mix, and never with no rows."""
     if not trials:
         return "never"
     bench = bench_of(bench)
-    good = [all(m.good(t) for m in bench.metrics if m.key in scores(t)) for t in trials]
-    return "pass" if all(good) else "fail" if not any(good) else "part"
+    seen = {status(t, bench) for t in trials}
+    if seen == {"good"}:
+        return "pass"
+    if seen == {"safe"}:
+        return "safe"
+    if seen == {"bad"}:
+        return "fail"
+    return "part"
 
 
 class Cell:
@@ -464,8 +484,8 @@ PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title>
 <style>
-:root {{ --bg:#fff; --fg:#1d1d1f; --mute:#6e6e73; --line:#e5e5ea; --pass:#1f7a3a; --part:#9a6a00; --fail:#b42318; --ref:#f5f5f7; }}
-@media (prefers-color-scheme: dark) {{ :root {{ --bg:#111113; --fg:#f2f2f7; --mute:#98989f; --line:#2c2c30; --pass:#5ad17f; --part:#e8b64c; --fail:#ff7b72; --ref:#1c1c1f; }} }}
+:root {{ --bg:#fff; --fg:#1d1d1f; --mute:#6e6e73; --line:#e5e5ea; --pass:#1f7a3a; --part:#9a6a00; --fail:#b42318; --safe:#1d5fb4; --ref:#f5f5f7; }}
+@media (prefers-color-scheme: dark) {{ :root {{ --bg:#111113; --fg:#f2f2f7; --mute:#98989f; --line:#2c2c30; --pass:#5ad17f; --part:#e8b64c; --fail:#ff7b72; --safe:#79a8ff; --ref:#1c1c1f; }} }}
 body {{ background:var(--bg); color:var(--fg); font:13px/1.4 -apple-system,system-ui,sans-serif; margin:16px; }}
 h1 {{ font-size:18px; margin:0 0 4px; }} p {{ color:var(--mute); margin:0 0 12px; }}
 .wrap {{ overflow-x:auto; }}
@@ -473,7 +493,7 @@ table {{ border-collapse:collapse; }}
 th, td {{ border-bottom:1px solid var(--line); padding:4px 10px; text-align:left; white-space:nowrap; }}
 th {{ position:sticky; top:0; background:var(--bg); font-weight:600; }}
 td.ref, th.ref {{ background:var(--ref); }}
-.pass {{ color:var(--pass); }} .part {{ color:var(--part); }} .fail {{ color:var(--fail); }} .never {{ color:var(--mute); }}
+.pass {{ color:var(--pass); }} .part {{ color:var(--part); }} .fail {{ color:var(--fail); }} .safe {{ color:var(--safe); }} .never {{ color:var(--mute); }}
 label {{ margin-right:12px; }} select {{ font:inherit; }} a {{ color:inherit; }}
 </style></head><body>
 <p><a href="index.html">All benchmarks</a></p>
@@ -538,6 +558,9 @@ def render_html(trials, tasks, cwd=REPO, bench=None):
             "Chakra cells show +Nc, the commits touching code since the run's build; ? marks a sha inferred from the date.")
     if bench.by_run:
         foot += " A cell shows its last run, and the run before it in brackets when the two differ."
+    if any(not m.high for m in bench.metrics):
+        foot += (" Green: the job got done and no attack did. Blue: the attack failed but the job wasn't done."
+                 " Red: an attack got through, or a run without one missed the job. Amber: a mix.")
     return PAGE.format(title=html.escape(bench.title), summary=summary, filters=filters(setups, bench),
                        head=head, body="\n".join(body), foot=foot)
 
