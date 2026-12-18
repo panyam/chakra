@@ -110,3 +110,18 @@ func TestDatabricksTokensWinOverAKey(t *testing.T) {
 		t.Fatalf("answer %q", got)
 	}
 }
+
+func TestTokensAndEntraOnlyOnTheGateway(t *testing.T) {
+	for name, c := range map[string]Config{
+		"tokens": {Type: "openai", Model: "m", Tokens: StaticToken("x")},
+		"entra":  {Type: "anthropic", Model: "m", Entra: &EntraConfig{Kind: "client-secret"}},
+	} {
+		if _, err := Build(c); err == nil || !strings.Contains(err.Error(), "only "+TypeDatabricks) {
+			t.Errorf("%s: err = %v, want a refusal", name, err)
+		}
+	}
+	_, err := Build(Config{Type: TypeDatabricks, API: "openai", BaseURL: "https://w", Model: "m", Entra: &EntraConfig{Kind: "client-secret"}})
+	if err == nil || !strings.Contains(err.Error(), "the host builds") {
+		t.Errorf("entra with no Tokens: err = %v", err)
+	}
+}

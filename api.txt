@@ -953,6 +953,7 @@ pkg github.com/panyam/chakra/connection, type Config struct, APIKeyEnv string
 pkg github.com/panyam/chakra/connection, type Config struct, Audio bool
 pkg github.com/panyam/chakra/connection, type Config struct, BaseURL string
 pkg github.com/panyam/chakra/connection, type Config struct, Dim int
+pkg github.com/panyam/chakra/connection, type Config struct, Entra *EntraConfig
 pkg github.com/panyam/chakra/connection, type Config struct, Images *bool
 pkg github.com/panyam/chakra/connection, type Config struct, MaxTokens int
 pkg github.com/panyam/chakra/connection, type Config struct, Model string
@@ -964,6 +965,16 @@ pkg github.com/panyam/chakra/connection, type Config struct, ThinkingHint *Think
 pkg github.com/panyam/chakra/connection, type Config struct, Tokens TokenSource
 pkg github.com/panyam/chakra/connection, type Config struct, Type string
 pkg github.com/panyam/chakra/connection, type Config struct, Vision bool
+pkg github.com/panyam/chakra/connection, type EntraConfig struct
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, Authority string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, CertificateFile string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, CertificateKeyFile string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, ClientIDEnv string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, ClientSecretEnv string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, Kind string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, Resource string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, Tenant string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, TokenFileEnv string
 pkg github.com/panyam/chakra/connection, type Invalidator interface
 pkg github.com/panyam/chakra/connection, type Invalidator interface, Invalidate()
 pkg github.com/panyam/chakra/connection, type Options struct

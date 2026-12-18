@@ -65,6 +65,10 @@ type Config struct {
 	// "databricks-unity-ai-gateway" reads it today.
 	Tokens TokenSource `json:"-"`
 
+	// Entra asks the host for Microsoft Entra ID tokens on this connection
+	// (#546). See EntraConfig.
+	Entra *EntraConfig `json:"entra,omitempty"`
+
 	// API picks the wire for a gateway that serves several, and only
 	// "databricks-unity-ai-gateway" reads it: "openai" (the gateway's
 	// OpenAI-compatible chat completions), "anthropic" (the Messages API)
@@ -304,6 +308,12 @@ func (o Options) Build(c Config) (agent.Provider, error) {
 		return nil, err
 	}
 	key := apiKey(c)
+	if (c.Entra != nil || c.Tokens != nil) && c.Type != TypeDatabricks {
+		return nil, fmt.Errorf("connection: only %s takes an entra block or Tokens, not type %q", TypeDatabricks, c.Type)
+	}
+	if c.Entra != nil && c.Tokens == nil {
+		return nil, fmt.Errorf("connection: an entra block needs a token source, which the host builds; set Tokens when building outside the host")
+	}
 	var p agent.Provider
 	if c.Type == TypeDatabricks {
 		p, err = databricks(c, base, key)
