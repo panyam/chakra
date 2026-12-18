@@ -16,7 +16,7 @@ func (s *recordObserver) turnEvents() []string {
 	var out []string
 	for _, e := range s.evs {
 		switch e.Kind {
-		case HostUserInput, HostTurnDone, HostTurnFailed:
+		case HostUserInput, HostTurnDone, HostTurnFailed, HostTurnCancelled:
 			out = append(out, strings.TrimSpace(string(e.Kind)+" "+e.TurnID+" "+e.ClientMessageID))
 		}
 	}

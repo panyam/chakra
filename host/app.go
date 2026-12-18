@@ -878,6 +878,12 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 // server. It stops the streams first, so no trigger's turn is running when
 // the extensions close.
 func (a *App) Close() {
+	// A turn can run on a context that outlives its caller, such as a web
+	// request. Closing the App is the last chance to stop it. Close waits for
+	// it to unwind, so the turn never uses an extension closed under it.
+	a.turns.close()
+	a.turnMu.Lock()
+	a.turnMu.Unlock() //nolint:staticcheck // waits for the running turn
 	if a.watchStop != nil {
 		a.watchStop()
 	}
@@ -1028,7 +1034,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	defer a.turnMu.Unlock()
 	// The turn's id is set before steering opens, and cleared after it
 	// closes, so a steer always finds the id of the turn it joins.
-	a.turns.start(turnID)
+	ctx = a.turns.start(ctx, turnID)
 	defer a.turns.stop()
 	a.steer.begin()
 	defer func() { late = a.steer.end() }()
@@ -1039,8 +1045,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 		a.emit(HostEvent{Kind: HostUserInput, Message: input, TurnID: turnID, ClientMessageID: opts.ClientMessageID})
 	}
 	if err := a.startExtensionTurns(ctx); err != nil {
-		a.failTurn(turnID, err)
-		return nil, err
+		return nil, a.failTurn(ctx, turnID, err)
 	}
 	// Screening runs on the message as the user wrote it, before any
 	// transform expands it, and before it joins the history.
@@ -1050,8 +1055,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			err = fmt.Errorf("%w: %s", ErrMessageBlocked, r.Reason)
 		}
 		if err != nil {
-			a.failTurn(turnID, err)
-			return nil, err
+			return nil, a.failTurn(ctx, turnID, err)
 		}
 		if r.Action == agent.ScreenFlag {
 			a.emit(HostEvent{Kind: HostMessage, Message: "Screening flagged this message: " + r.Reason})
@@ -1063,8 +1067,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	{
 		transformed, terr := a.transformInput(ctx, input)
 		if terr != nil {
-			a.failTurn(turnID, terr)
-			return nil, terr
+			return nil, a.failTurn(ctx, turnID, terr)
 		}
 		input = transformed
 	}
@@ -1076,8 +1079,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	if a.session.store != nil {
 		if err := a.ensureRunLocked(ctx); err != nil {
 			a.history = a.history[:len(a.history)-1]
-			a.failTurn(turnID, err)
-			return nil, err
+			return nil, a.failTurn(ctx, turnID, err)
 		}
 		if a.team != nil {
 			// Team member events render attributed via OnEvent. If the persisting
@@ -1145,16 +1147,14 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 				a.persistTurnLocked(ctx, append([]agent.Message{userMsg}, kept...), pe)
 			}
 			a.endExtensionTurns(ctx, result, err)
-			a.failTurn(turnID, err)
-			return nil, err
+			return nil, a.failTurn(ctx, turnID, err)
 		}
 		a.history = a.history[:len(a.history)-1]
 		if pe != nil {
 			a.persistFailedTurnLocked(ctx, pe)
 		}
 		a.endExtensionTurns(ctx, nil, err)
-		a.failTurn(turnID, err)
-		return nil, err
+		return nil, a.failTurn(ctx, turnID, err)
 	}
 	a.history = append(a.history, result.Messages...)
 	if pe != nil {

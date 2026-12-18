@@ -164,11 +164,11 @@ func (a *App) runProactiveTurn(ctx context.Context, firing *agent.TriggerFiring)
 	a.turnMu.Lock()
 	defer a.turnMu.Unlock()
 	turnID := mintTurnID()
-	a.turns.start(turnID)
+	ctx = a.turns.start(ctx, turnID)
 	defer a.turns.stop()
 	a.emit(HostEvent{Kind: HostTriggerFired, Label: firing.Binding.Label, TurnID: turnID})
 	if err := a.startExtensionTurns(ctx); err != nil {
-		a.failTurn(turnID, err)
+		a.failTurn(ctx, turnID, err)
 		return
 	}
 	a.history = a.context.runDurable(ctx, a.history,
@@ -176,7 +176,7 @@ func (a *App) runProactiveTurn(ctx context.Context, firing *agent.TriggerFiring)
 	result, err := a.runner.Run(ctx, a.history, func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}) })
 	if err != nil {
 		a.endExtensionTurns(ctx, nil, err)
-		a.failTurn(turnID, err)
+		a.failTurn(ctx, turnID, err)
 		return
 	}
 	a.history = append(a.history, result.Messages...)

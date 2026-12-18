@@ -28,6 +28,7 @@ pkg github.com/panyam/chakra/host, const HostTaskCompleted HostEventKind
 pkg github.com/panyam/chakra/host, const HostTaskDetached HostEventKind
 pkg github.com/panyam/chakra/host, const HostTaskStatus HostEventKind
 pkg github.com/panyam/chakra/host, const HostTriggerFired HostEventKind
+pkg github.com/panyam/chakra/host, const HostTurnCancelled HostEventKind
 pkg github.com/panyam/chakra/host, const HostTurnDone HostEventKind
 pkg github.com/panyam/chakra/host, const HostTurnFailed HostEventKind
 pkg github.com/panyam/chakra/host, const HostUserInput HostEventKind
@@ -61,6 +62,7 @@ pkg github.com/panyam/chakra/host, func WithToolResultStore(agent.ToolResultStor
 pkg github.com/panyam/chakra/host, func WithTracerProvider(core.TracerProvider) AppOption
 pkg github.com/panyam/chakra/host, method (*App) AddRoot(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) AttachRun(context.Context, string) error
+pkg github.com/panyam/chakra/host, method (*App) CancelTurn(string) bool
 pkg github.com/panyam/chakra/host, method (*App) Close()
 pkg github.com/panyam/chakra/host, method (*App) Commands() *CommandRegistry
 pkg github.com/panyam/chakra/host, method (*App) Deliver(context.Context, agent.IncomingEvent) error
@@ -417,4 +419,5 @@ pkg github.com/panyam/chakra/host, type TurnOptions struct, ClientMessageID stri
 pkg github.com/panyam/chakra/host, type TurnOptions struct, ResponseSchema core.RawJSON
 pkg github.com/panyam/chakra/host, var ErrMessageBlocked
 pkg github.com/panyam/chakra/host, var ErrNoProcessControl
+pkg github.com/panyam/chakra/host, var ErrTurnCancelled
 pkg github.com/panyam/chakra/host, var ErrUnknownCommand
