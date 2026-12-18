@@ -13,14 +13,21 @@ What the module is:
 - Tool aggregation across MCP servers and host-local functions (ToolSource)
 - Elicitation routing to a pluggable UI callback
 - Policy seams for context injection and event-initiated turns
+- Agent protocols other than MCP. `ext/a2a` calls A2A agents as tools and serves a Runner to A2A callers (#78, #576)
 
 What the module is not (deliberately):
 
 - Not a chat service. Applications built on the module own sessions, wire transports (WebSocket/SSE), reconnect cursors, and persistence. See Surfaces below for the promotion path.
-- Not a memory or multi-agent framework. No episodic memory, no supervision trees, no A2A. If a need for one comes up, it gets its own design pass.
+- Not a memory or multi-agent framework. No episodic memory, no supervision trees. If a need for one comes up, it gets its own design pass.
 - Not a protocol extension. Nothing here changes what travels between host and server beyond spec-legal vendor `_meta` keys.
 
 `` depends on `core/` and `client/`, and may depend on other sub-modules such as `ext/ui`. Nothing in the root module or other sub-modules may depend on ``, and LLM-provider dependencies exist only here. `CONSTRAINTS.md` makes this dependency rule checkable.
+
+mcpkit keeps to the MCP protocol, and anything about agents lives here. A2A is the
+first protocol of that kind. mcpkit dropped its own A2A client (panyam/mcpkit#1576), and chakra wraps the
+official `a2a-go` v2 SDK instead. The SDK brings in grpc and protobuf, so it sits in the
+satellite module `ext/a2a` (A10). A later agent protocol follows the same rule: its official SDK,
+wrapped in a satellite module.
 
 ## The four seams
 

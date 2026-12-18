@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -98,17 +99,11 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 func TestThePageReachesTheAgentThroughItsRoom(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	app, err := newApp("http://agent.invalid", nil) // a Go page sends no Origin
-	if err != nil {
-		t.Fatal(err)
-	}
-	appSrv := httptest.NewServer(app)
-	defer appSrv.Close()
-	defer app.close()
+	app, appURL := startApp(t)
 
 	model := &reader{}
 	var fired, done atomic.Int32
-	a, err := buildApp(appSrv.URL, model, host.WithObserver(observer(func(e host.HostEvent) {
+	a, err := buildApp(appURL, app.issuer, "alice", model, host.WithObserver(observer(func(e host.HostEvent) {
 		switch e.Kind {
 		case host.HostTriggerFired:
 			if e.Label == "done-check" {
@@ -123,16 +118,7 @@ func TestThePageReachesTheAgentThroughItsRoom(t *testing.T) {
 	}
 	defer a.Close()
 
-	token, _, err := app.local.Signer().MintRoomToken(ctx, subject, room)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page, err := rooms.JoinPage(ctx, massrelay.Dial(appSrv.URL+"/relay", token), room,
-		rooms.TrustBridges(app.local.BridgeSubjects()...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer page.Leave()
+	page := joinAs(t, ctx, app, appURL, "alice")
 	var reads atomic.Int32
 	var renameMidTurn atomic.Bool
 	page.RegisterTool(rooms.PageTool{
@@ -194,6 +180,113 @@ func TestThePageReachesTheAgentThroughItsRoom(t *testing.T) {
 	if !model.saw(from, "The user moved C2 (Ship v2) from Doing to Done.") {
 		t.Error("the done-check turn's context lacks the move, in the app's template")
 	}
+}
+
+// startApp serves the app origin on a port it knows before it builds the
+// handler, since the issuer's tokens and JWKS URL name the origin.
+func startApp(t *testing.T) (*appServer, string) {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(nil)
+	url := "http://" + srv.Listener.Addr().String()
+	app, err := newApp(url, "http://agent.invalid", nil) // a Go page sends no Origin
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Config.Handler = app
+	srv.Start()
+	t.Cleanup(func() { srv.Close(); app.close() })
+	return app, url
+}
+
+// joinAs joins the board's room as user's page, with the agents switch on.
+func joinAs(t *testing.T, ctx context.Context, app *appServer, appURL, user string) *rooms.Page {
+	t.Helper()
+	token, _, err := app.local.Signer().MintRoomToken(ctx, user, room)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := rooms.JoinPage(ctx, massrelay.Dial(appURL+"/relay", token), room,
+		rooms.TrustBridges(app.local.BridgeSubjects()...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(page.Leave)
+	return page
+}
+
+// Alice's page lets agents in. Bob's agent sits in the same room but acts for
+// bob, so alice's page refuses it, while alice's agent reads her board.
+// Before #498 every agent acted for one local subject, so both agents would
+// have reached the page as the same user.
+func TestAnAgentActsOnlyForItsOwnUser(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	app, appURL := startApp(t)
+	bobModel, aliceModel := &reader{}, &reader{}
+	bob, err := buildApp(appURL, app.issuer, "bob", bobModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bob.Close()
+	alice, err := buildApp(appURL, app.issuer, "alice", aliceModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer alice.Close()
+
+	page := joinAs(t, ctx, app, appURL, "alice")
+	var reads atomic.Int32
+	page.RegisterTool(rooms.PageTool{
+		Name: "read_board", Description: "Read the board.", ReadOnly: true,
+		InputSchema: map[string]any{"type": "object"},
+		Execute: func(context.Context, rooms.PageCall) (core.ToolResult, error) {
+			reads.Add(1)
+			return core.ToolResult{Content: []core.Content{{Type: "text", Text: "C2 | Done | Ship v2"}}}, nil
+		},
+	})
+	page.SetAgentsAllowed(true)
+	page.Focus()
+
+	waitFor(t, "alice's agent to read her board", func() bool {
+		_ = alice.RunTurn(ctx, "What is on the board?")
+		return reads.Load() > 0
+	})
+	before := reads.Load()
+	_ = bob.RunTurn(ctx, "What is on the board?")
+	if n := reads.Load() - before; n != 0 {
+		t.Errorf("bob's agent read alice's board %d times", n)
+	}
+	if !bobModel.toolResultHas("another person's tab") {
+		t.Error("bob's read_board result does not say the page is another person's")
+	}
+}
+
+// A request to /mcp without a server token is refused.
+func TestTheBridgeRefusesACallerWithNoToken(t *testing.T) {
+	_, appURL := startApp(t)
+	resp, err := http.Post(appURL+"/mcp", "application/json",
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("/mcp with no token answered %d, want 401", resp.StatusCode)
+	}
+}
+
+// toolResultHas reports whether any tool result the model saw contains text.
+func (r *reader) toolResultHas(text string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, req := range r.reqs {
+		for _, m := range req.Messages {
+			if m.Role == agent.RoleTool && strings.Contains(m.Text, text) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // renamedMidTurn reports whether a request from the nth on has note after

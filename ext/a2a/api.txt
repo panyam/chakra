@@ -1,0 +1,20 @@
+pkg github.com/panyam/chakra/ext/a2a, func NewAgent(context.Context, Config) (*Agent, error)
+pkg github.com/panyam/chakra/ext/a2a, func Serve(ServeConfig) (http.Handler, error)
+pkg github.com/panyam/chakra/ext/a2a, method (*Agent) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
+pkg github.com/panyam/chakra/ext/a2a, method (*Agent) Card() *spec.AgentCard
+pkg github.com/panyam/chakra/ext/a2a, method (*Agent) Tools(context.Context) ([]core.ToolDef, error)
+pkg github.com/panyam/chakra/ext/a2a, type Agent struct
+pkg github.com/panyam/chakra/ext/a2a, type Config struct
+pkg github.com/panyam/chakra/ext/a2a, type Config struct, Card *spec.AgentCard
+pkg github.com/panyam/chakra/ext/a2a, type Config struct, ClientOptions []a2aclient.FactoryOption
+pkg github.com/panyam/chakra/ext/a2a, type Config struct, Description string
+pkg github.com/panyam/chakra/ext/a2a, type Config struct, MaxDepth int
+pkg github.com/panyam/chakra/ext/a2a, type Config struct, Name string
+pkg github.com/panyam/chakra/ext/a2a, type Config struct, PollInterval time.Duration
+pkg github.com/panyam/chakra/ext/a2a, type Config struct, Timeout time.Duration
+pkg github.com/panyam/chakra/ext/a2a, type Config struct, URL string
+pkg github.com/panyam/chakra/ext/a2a, type ServeConfig struct
+pkg github.com/panyam/chakra/ext/a2a, type ServeConfig struct, Card *spec.AgentCard
+pkg github.com/panyam/chakra/ext/a2a, type ServeConfig struct, HandlerOptions []a2asrv.RequestHandlerOption
+pkg github.com/panyam/chakra/ext/a2a, type ServeConfig struct, Runner *agent.Runner
+pkg github.com/panyam/chakra/ext/a2a, type ServeConfig struct, URL string

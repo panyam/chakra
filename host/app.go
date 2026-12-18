@@ -238,6 +238,7 @@ type appOptions struct {
 	promptMutate    func(*SystemPromptBuilder)
 	browserOpener   func(string) error
 	extensions      []Extension
+	serverTokens    func(serverID string) core.TokenSource
 }
 
 // WithBrowserOpener overrides how the interactive (oauth) auth type opens the
@@ -540,6 +541,9 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		if err != nil {
 			app.Close()
 			return nil, err
+		}
+		if ts := o.serverToken(sc.ID); ts != nil {
+			authOpt, loginSrc = client.WithTokenSource(ts), nil
 		}
 		if authOpt != nil {
 			copts = append(copts, authOpt)

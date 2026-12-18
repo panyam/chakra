@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -304,5 +305,41 @@ func TestIdentityFromValidator(t *testing.T) {
 	r.Header.Set("Authorization", "Bearer good")
 	if sub, err := id(r); err != nil || sub != "acme/u1" {
 		t.Errorf("subject = %q, %v, want acme/u1", sub, err)
+	}
+}
+
+func TestSubjectFromTellsTheFactoryWhoseSessionItBuilds(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewInMemoryRunStore()
+	var mu sync.Mutex
+	var built []string
+	factory := func(fctx context.Context) (*host.App, error) {
+		sub, ok := SubjectFrom(fctx)
+		if !ok {
+			sub = "(none)"
+		}
+		mu.Lock()
+		built = append(built, sub)
+		mu.Unlock()
+		return persistedFactory(t, st)(fctx)
+	}
+	srv := identityServer(t, NewSessionManagerWithStore(factory, st))
+	a := mustCreate(t, ctx, userClient(srv, "alice"))
+	mustCreate(t, ctx, userClient(srv, "bob"))
+
+	restarted := identityServer(t, NewSessionManagerWithStore(factory, st))
+	if _, err := userClient(restarted, "alice").GetStatus(ctx, connect.NewRequest(&webv1.GetStatusRequest{SessionId: a})); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"alice", "bob", "alice"}; !slices.Equal(built, want) {
+		t.Errorf("the factory built for %v, want %v (create alice, create bob, reload alice)", built, want)
+	}
+}
+
+func TestSubjectFromWithoutIdentity(t *testing.T) {
+	if sub, ok := SubjectFrom(context.Background()); ok || sub != "" {
+		t.Errorf("SubjectFrom on a bare context = %q, %v", sub, ok)
 	}
 }

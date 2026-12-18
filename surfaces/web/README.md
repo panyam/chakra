@@ -103,6 +103,13 @@ reaches it. `<chakra-chat>`'s `token` attribute arrives as
 `rooms.JoinOptions.Subject` has the same function shape, so one function can
 name the user to the session and to the page's room.
 
+A session factory reads the owner with `SubjectFrom(ctx)`. It runs for
+`CreateSession`, and again when a store-backed manager reloads a session
+after a restart, after the owner check. Say each user's agent acts in an MCP
+server for that user. The factory reads the owner, then gives the App a token
+for the owner with `host.WithServerTokens` (#498). copilot's `web/` example
+does this end to end.
+
 With a session store, slash commands such as `/sessions` and `/resume` work on
 the store, not on the roster. So the manager scopes each session's App to its
 owner's runs (`host.App.ScopeRuns`, over `store.Scoped`). A user's `/sessions`

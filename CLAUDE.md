@@ -1,7 +1,7 @@
 # chakra — read before editing here
 
 The agent SDK. It sits **above** the MCP protocol layer and consumes mcpkit as an ordinary
-dependency. It is not part of the MCP specification surface.
+dependency. Other agent protocols, such as A2A, live here too (`docs/DESIGN.md`).
 
 The tree lived in `panyam/mcpkit` under `chakra` and then `` before moving here.
 History came across, so `git log` and `git blame` reach back through both moves. Issue numbers in
@@ -19,7 +19,7 @@ commit messages and docs below 1330 or so refer to `panyam/mcpkit`.
 | How to use the host / the CLI | `host/README.md`, `surfaces/chat/README.md` |
 | Where a new behavior hooks in (turn start, each model call, each tool call, turn end, events) | `docs/HOOKS.md` |
 
-Screenshots for a PR body go on the orphan `pr-assets` branch under `<PR number>/` and are linked
+Screenshots for a PR body go on the orphan `pr-assets` branch under `<PR number>/`, linked
 by their `raw.githubusercontent.com` URL (GitHub has no CLI upload, and PNG keeps them visible).
 
 **Every PR says at the top which hook it uses and why**, in a short `Hook:` line before the rest of
