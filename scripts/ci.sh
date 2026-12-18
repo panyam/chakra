@@ -6,7 +6,8 @@
 #   scripts/ci.sh gates          the structural gates: binaries, extension isolation, split pins
 #   scripts/ci.sh test           formatting, tagged pins, vet, api.txt, every module, the docs site
 #   scripts/ci.sh test-web       the workflows check and the web frontend's unit tests
-#   scripts/ci.sh test-web-e2e   the web frontend's browser checks, on free ports
+#   scripts/ci.sh test-web-e2e   the web frontend's browser checks, on free ports, and the packed
+#                                @panyam/chakra-web client against a live server
 #   scripts/ci.sh test-examples  the BIRD slice, then every example and the Python tests
 #   scripts/ci.sh all            every group
 #
@@ -80,6 +81,7 @@ group_test_web_e2e() {
     E2E_ROOMS_APP_PORT="$(free_port)" E2E_ROOMS_AGENT_PORT="$(free_port)" \
     E2E_COPILOT_APP_PORT="$(free_port)" E2E_COPILOT_AGENT_PORT="$(free_port)" \
     make test-web-e2e
+  step web-client-acceptance make test-web-client
 }
 
 # The analyst's bird ladder reads a slice of BIRD mini-dev (#425), and BIRD_REQUIRED makes its test

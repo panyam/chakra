@@ -40,7 +40,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -110,6 +110,12 @@ test-web: ## Run the web frontend's unit tests, and the @panyam/chakra-web packa
 # beside this one, as well as Node.
 test-web-e2e: ## Run the web frontend's browser checks (Playwright; needs Node and Go)
 	cd surfaces/web/web && pnpm install --frozen-lockfile --silent && pnpm exec playwright install --with-deps chromium && pnpm run e2e
+
+# The packed @panyam/chakra-web tarball, installed with npm outside this repo, runs against
+# internal/e2eserver: it watches a session, loses the connection mid-run, and has to resume with
+# no event missed or repeated (#547). Needs Node, npm and Go.
+test-web-client: ## Pack @panyam/chakra-web, install it outside the repo, and check a dropped Watch resumes cleanly
+	cd surfaces/web && pnpm install --frozen-lockfile --silent && node ts/acceptance/run.mjs
 
 tidy-all: ## go mod tidy every module. Required after touching a shared import.
 	@for m in $(MODULES) $(EXAMPLES) docs/site; do \

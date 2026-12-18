@@ -41,4 +41,6 @@ talks to agree on `host.proto` when their versions match.
 
 The package and agentweb (`../web`) share one pnpm workspace, rooted at `surfaces/web`.
 `pnpm run gen` regenerates `src/gen` from `../protos`. `pnpm test`, `pnpm run build` and
-`pnpm run check:pack` run in CI through `make test-web`.
+`pnpm run check:pack` run in CI through `make test-web`. `make test-web-client` packs the
+tarball, installs it with npm into a scratch project outside the repo, and checks that a
+dropped Watch resumes with no event missed or repeated. It runs in the `test-web-e2e` CI group.
