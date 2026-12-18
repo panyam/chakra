@@ -9,6 +9,7 @@ modules:
     - ext/files
     - ext/git
     - ext/lsp
+    - ext/policy/cedar
     - host
     - provider/anthropic
     - store/gorm
