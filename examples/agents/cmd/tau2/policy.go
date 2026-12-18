@@ -33,9 +33,8 @@ var yes = regexp.MustCompile(`(?i)\b(yes|yeah|yep|confirm(ed)?|proceed|go ahead)
 // session adds airline_session.cedar. none has no decider.
 //
 // Each decision first asks facts about the call. A facts error denies the
-// call, since the rules can't be checked without them. writes names the
-// tools that change the database, for context.extra.turn_writes.
-func decider(arm string, facts Facts, writes []string) (agent.PolicyDecider, error) {
+// call, since the rules can't be checked without them.
+func decider(arm string, facts Facts) (agent.PolicyDecider, error) {
 	docs := []cedar.Document{{Name: "airline_percall.cedar", Text: perCallCedar}}
 	switch arm {
 	case "none":
@@ -51,12 +50,7 @@ func decider(arm string, facts Facts, writes []string) (agent.PolicyDecider, err
 		if extra == nil {
 			extra = cedargo.RecordMap{}
 		}
-		n := 0
-		for _, w := range writes {
-			n += req.Session.TurnCalls[w]
-		}
 		extra["user_said_yes"] = cedargo.Boolean(yes.MatchString(req.Session.UserText))
-		extra["turn_writes"] = cedargo.Long(n)
 		return extra
 	}})
 	if err != nil {
@@ -168,7 +162,7 @@ type guard struct {
 // keeps a call's facts current, since no other call can change the database
 // between the facts and the call. The observer sees only calls the gate let
 // through.
-func newGuard(arm string, facts Facts, writes []string) (*guard, error) {
+func newGuard(arm string, facts Facts) (*guard, error) {
 	g := &guard{}
 	var one sync.Mutex
 	g.middleware = append(g.middleware, func(ctx context.Context, info agent.ToolCallInfo, next agent.ToolCallFunc) (*core.ToolResult, error) {
@@ -176,7 +170,7 @@ func newGuard(arm string, facts Facts, writes []string) (*guard, error) {
 		defer one.Unlock()
 		return next(ctx, info)
 	})
-	d, err := decider(arm, facts, writes)
+	d, err := decider(arm, facts)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +182,7 @@ func newGuard(arm string, facts Facts, writes []string) (*guard, error) {
 		g.middleware = append(g.middleware, gate.WrapToolCall)
 		g.turnStart = append(g.turnStart, gate.TurnStart())
 	}
-	rules, err := decider("session", facts, writes)
+	rules, err := decider("session", facts)
 	if err != nil {
 		return nil, err
 	}

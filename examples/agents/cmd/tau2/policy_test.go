@@ -12,8 +12,6 @@ import (
 	"github.com/panyam/mcpkit/core"
 )
 
-var writes = []string{"book_reservation", "cancel_reservation", "update_reservation_flights", "update_reservation_baggages", "update_reservation_passengers", "send_certificate"}
-
 // fixed answers every call with the same facts.
 func fixed(f map[string]any) Facts {
 	return func(context.Context, string, json.RawMessage) (map[string]any, error) { return f, nil }
@@ -21,7 +19,7 @@ func fixed(f map[string]any) Facts {
 
 func decide(t *testing.T, arm string, facts Facts, tool string, session agent.SessionFacts) agent.PolicyDecision {
 	t.Helper()
-	d, err := decider(arm, facts, writes)
+	d, err := decider(arm, facts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,19 +82,19 @@ func TestPerCallRules(t *testing.T) {
 
 func TestSessionRules(t *testing.T) {
 	facts := fixed(map[string]any{"reservation": reservation(map[string]any{"booked_hours_ago": 1.0})})
-	identified := map[string]int{"get_user_details": 1, "get_reservation_details": 1}
+	read := map[string]int{"get_reservation_details": 1}
 	cases := []struct {
 		name    string
 		tool    string
 		session agent.SessionFacts
 		policy  string
 	}{
-		{"cancel before identifying the user", "cancel_reservation", agent.SessionFacts{Calls: map[string]int{"get_reservation_details": 1}}, "identify-first"},
 		{"cancel without reading the reservation", "cancel_reservation", agent.SessionFacts{Calls: map[string]int{"get_user_details": 1}}, "read-reservation-first"},
-		{"cancel, no yes needed", "cancel_reservation", agent.SessionFacts{Calls: identified, UserText: "cancel it"}, ""},
-		{"change bags without a yes", "update_reservation_baggages", agent.SessionFacts{Calls: identified, UserText: "add a bag"}, "confirm-first"},
-		{"change bags after a yes", "update_reservation_baggages", agent.SessionFacts{Calls: identified, UserText: "Yes, please proceed."}, ""},
-		{"a second change on one yes", "update_reservation_baggages", agent.SessionFacts{Calls: identified, UserText: "yes", TurnCalls: map[string]int{"update_reservation_flights": 1}}, "confirm-first"},
+		{"cancel with no user lookup", "cancel_reservation", agent.SessionFacts{Calls: read, UserText: "cancel it"}, ""},
+		{"change bags without a yes", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "add a bag"}, "confirm-first"},
+		{"change bags after a yes", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "Yes, please proceed."}, ""},
+		// The user said yes to a plan with two changes.
+		{"a second change on one yes", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "yes", TurnCalls: map[string]int{"update_reservation_flights": 1}}, ""},
 	}
 	for _, c := range cases {
 		got := decide(t, "session", facts, c.tool, c.session)
@@ -109,7 +107,7 @@ func TestSessionRules(t *testing.T) {
 func TestAFactsErrorDenies(t *testing.T) {
 	d, err := decider("per-call", func(context.Context, string, json.RawMessage) (map[string]any, error) {
 		return nil, errors.New("the bridge is gone")
-	}, writes)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +139,7 @@ func TestTheObserverJudgesEveryArm(t *testing.T) {
 		{"session", false, nil},
 	} {
 		t.Run(c.arm, func(t *testing.T) {
-			g, err := newGuard(c.arm, fixed(map[string]any{"reservation": reservation(nil), "call": map[string]any{"total_baggages": 2.0, "payment_ids": []any{}}}), writes)
+			g, err := newGuard(c.arm, fixed(map[string]any{"reservation": reservation(nil), "call": map[string]any{"total_baggages": 2.0, "payment_ids": []any{}}}))
 			if err != nil {
 				t.Fatal(err)
 			}

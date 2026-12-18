@@ -290,8 +290,7 @@ class ChakraAgent(HalfDuplexAgent[ChakraState]):
             "-live", self.live, "-profile", self.profile, "-arm", self.arm,
         ]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
-        writes = sorted(n for n, t in self.types.items() if t == ToolType.WRITE)
-        self._send({"system": self.system, "writes": writes})
+        self._send({"system": self.system})
         threading.Thread(target=self._read, daemon=True).start()
 
     def _send(self, line: dict) -> None:

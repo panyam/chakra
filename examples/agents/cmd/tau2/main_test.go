@@ -43,7 +43,7 @@ func TestServeRunsATurnPerUserMessage(t *testing.T) {
 		call("c4", "update_reservation_baggages"), chakratest.StubTurn{Text: "Done."},
 	)
 	in := strings.Join([]string{
-		`{"system": "You are an airline agent.", "writes": ["update_reservation_baggages"]}`,
+		`{"system": "You are an airline agent."}`,
 		`{"user": "add a bag to ABC123"}`,
 		`{"user": "Yes, please proceed."}`,
 	}, "\n")

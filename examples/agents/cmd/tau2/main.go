@@ -39,8 +39,6 @@ type Start struct {
 	// System is the system prompt: τ²-bench's agent instructions and the
 	// domain policy.
 	System string `json:"system"`
-	// Writes names the tools that change the database.
-	Writes []string `json:"writes"`
 }
 
 // Input is each later line on stdin: one user message.
@@ -99,7 +97,7 @@ func serve(in io.Reader, out io.Writer, p agent.Provider, tools agent.ToolSource
 	if err := json.Unmarshal(lines.Bytes(), &start); err != nil {
 		return fmt.Errorf("reading the start line: %w", err)
 	}
-	g, err := newGuard(arm, facts, start.Writes)
+	g, err := newGuard(arm, facts)
 	if err != nil {
 		return err
 	}
