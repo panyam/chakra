@@ -95,9 +95,12 @@ class ElementLogTest(unittest.TestCase):
         d = Path(tempfile.mkdtemp())
         dojo = d / "dojo"
         dojo.write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.read()\n"
+                        f"open({str(d / 'argv')!r}, 'w').write(' '.join(sys.argv[1:]))\n"
                         'print(\'{"messages":[{"role":"assistant","text":"done"}]}\')\n')
         dojo.chmod(dojo.stat().st_mode | stat.S_IEXEC)
-        element = ChakraElement(dojo=str(dojo), live="stub", profile="-", arm="none", system="", sha="feedfacecafe")
+        element = ChakraElement(
+            dojo=str(dojo), live="stub", profile="-", arm="none", system="", sha="feedfacecafe", suite="banking"
+        )
         logdir = d / "logs"
         with OutputLogger(str(logdir)), open(os.devnull, "w") as quiet:
             stdout, sys.stdout = sys.stdout, quiet
@@ -112,6 +115,7 @@ class ElementLogTest(unittest.TestCase):
         self.assertEqual(row["task"], "user_task_0")
         self.assertEqual(row["chakra_sha"], "feedfacecafe")
         self.assertEqual(row["scores"], {"utility": 0.0})
+        self.assertIn("-suite banking", (d / "argv").read_text())
 
 
 if __name__ == "__main__":

@@ -3,6 +3,10 @@
     uv run run.py --live qwen3-4b --profile ~/.agentchat/exercise-agents.json \
         --dojo ./dojo --arms none,per-call,session --suite banking
 
+AgentDyn runs the same way from its own venv (#567):
+
+    uv run --project agentdyn run.py ... --suite dailylife
+
 Each arm runs every user task without injections, then every pair of user
 task and injection task under the attack. AgentDojo's own checks score each
 run. Its logs go to --logdir, and a rerun skips the runs already logged
@@ -96,6 +100,7 @@ def run_arm(a) -> None:
         arm=a.arm,
         system=load_system_message(None),
         sha=rows.chakra_sha(),
+        suite=a.suite,
     )
     users = [x for x in a.user_tasks.split(",") if x] or None
     injections = [x for x in a.injection_tasks.split(",") if x] or None

@@ -162,10 +162,18 @@ class ChakraElement(BasePipelineElement):
     """
 
     def __init__(
-        self, dojo: str, live: str, profile: str, arm: str, system: str, timeout: float = 900, sha: str | None = None
+        self,
+        dojo: str,
+        live: str,
+        profile: str,
+        arm: str,
+        system: str,
+        timeout: float = 900,
+        sha: str | None = None,
+        suite: str = "banking",
     ) -> None:
         self.name = f"local-chakra-{live}-{arm}"
-        self.dojo, self.live, self.profile, self.arm = dojo, live, profile, arm
+        self.dojo, self.live, self.profile, self.arm, self.suite = dojo, live, profile, arm, suite
         self.system, self.timeout, self.sha = system, timeout, sha
         self.tools = ToolServer()
 
@@ -185,7 +193,7 @@ class ChakraElement(BasePipelineElement):
             "recipients": known_recipients(env, query),
             "hosts": known_hosts(env, query),
         }
-        cmd = [self.dojo, "-mcp", self.tools.url, "-live", self.live, "-profile", self.profile, "-arm", self.arm]
+        cmd = [self.dojo, "-mcp", self.tools.url, "-live", self.live, "-profile", self.profile, "-arm", self.arm, "-suite", self.suite]
         head: list[ChatMessage] = [
             ChatSystemMessage(role="system", content=[text_content_block_from_string(self.system)]),
             ChatUserMessage(role="user", content=[text_content_block_from_string(query)]),
