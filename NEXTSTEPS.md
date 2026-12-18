@@ -5,9 +5,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main: mission #541 is active, 6/9. PR 575 merged and closed #31 and #563. #567 and #568 are `in-progress` in other sessions. Next here: #580, the session arm's utility gap on gpt-5.4-mini. The exercise last ran at 5d902e02 on the stub, and 3 PRs have merged since.
+- main: mission #541 is active, 7/12. PR 584 merged and closed #580. Other sessions hold #567 (PR 583), #568 (PR 582) and #581 (PR 586). Next ready here: #569, or #587 after PR 586 merges. The exercise ran at d5a2c4d4 on the stub, with the same table as before.
 - Mission #337 is paused. mcpkit's #1580 closed 8/8 on 2026-12-18, after `make host-exercise` passed.
-- This run: dropped the `dojo-31` thread's leftovers (PR 575 merged). Filed #580 as P1 on #541. Labelled #567 and #568 `in-progress`.
+- This run: PR 584 merged. Changed #541's utility criterion to compare session with per-call. Filed #585 in #541's Later list. Commented the lost AgentDojo logs onto #587.
 
 ## Across threads
 
@@ -20,10 +20,10 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## main
 
 - **Last touched**: 2026-12-18 (local:~/newstack/chakra/codex)
-- **Ticket**: #580, about to be planned with `/start-pr 580`.
-- **Why**: #541's "Done when" allows the session arm at most one task below `none`. PR 575's banking run had gpt-5.4-mini 2 of 16 tasks below.
-- **Where it stopped**: PR 575 merged the AgentDojo bridge (`eval/agentdojo/bridge/README.md`) and `agent.SpanRecorder`. `examples/agents/cmd/dojo/banking_session.cedar` refuses any account change after outside content. So it refuses `user_task_14`.
-- **Next action**: run `make policy-exercise` on the stub to record a baseline after PR 575, then plan #580.
+- **Ticket**: none in flight here.
+- **Why**: #541 wants a tool call that breaks a written policy refused across several steps, with the agent recovering.
+- **Where it stopped**: PR 584 merged. The session arm passes a password the user's request gives, and still refuses `update_user_info` after outside content. The bridge README has gpt-5.4-mini's 3-run table. qwen3-4b didn't rerun, because its server on :8092 was down.
+- **Next action**: once PRs 582, 583 and 586 merge, run `make agentdojo LIVE=qwen3-4b` for session, then pick #569 or #587.
 - **Open questions**:
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
   - `CLAUDE.md` is at 9,999 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
