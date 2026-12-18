@@ -169,6 +169,9 @@ type App struct {
 	// turns holds the running turn's id; see CancelTurn.
 	turns turnControl
 
+	// sent remembers the client message ids Submit ran; see Submit.
+	sent sentMessages
+
 	// confirm puts a yes/no question to the user through the same queue as
 	// approval asks and elicitations; sampling uses it, and Asker extensions
 	// get it.

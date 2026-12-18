@@ -417,6 +417,7 @@ pkg github.com/panyam/chakra/host, type TurnEnder interface, TurnEnd(context.Con
 pkg github.com/panyam/chakra/host, type TurnOptions struct
 pkg github.com/panyam/chakra/host, type TurnOptions struct, ClientMessageID string
 pkg github.com/panyam/chakra/host, type TurnOptions struct, ResponseSchema core.RawJSON
+pkg github.com/panyam/chakra/host, var ErrClientMessageIDReused
 pkg github.com/panyam/chakra/host, var ErrMessageBlocked
 pkg github.com/panyam/chakra/host, var ErrNoProcessControl
 pkg github.com/panyam/chakra/host, var ErrTurnCancelled

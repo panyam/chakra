@@ -70,7 +70,22 @@ func (q *steerQueue) end() []string {
 //
 // Team mode runs its own loop with no steer stage, so there a steer waits
 // for the turn to end and runs as the next one.
+//
+// A message with a ClientMessageID runs once. Say a browser sends m1, loses
+// the connection, and sends m1 again. The second Submit runs no turn. It
+// waits for the first to return, then returns what the first returned. The
+// session keeps its last 16 ids in a run label, so this holds after a
+// restart that resumes the run. The same id with different input returns
+// ErrClientMessageIDReused.
 func (a *App) Submit(ctx context.Context, input string, opts TurnOptions) (steered bool, err error) {
+	if opts.ClientMessageID != "" {
+		return a.submitOnce(ctx, input, opts)
+	}
+	return a.submit(ctx, input, opts)
+}
+
+// submit is Submit without the once-only check.
+func (a *App) submit(ctx context.Context, input string, opts TurnOptions) (steered bool, err error) {
 	if a.steer.offer(input) {
 		a.emit(HostEvent{Kind: HostUserInput, Message: input, Label: "steer",
 			TurnID: a.turns.current(), ClientMessageID: opts.ClientMessageID})
