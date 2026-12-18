@@ -264,3 +264,80 @@ func TestPolicyGateCountsParallelCallsInOneStep(t *testing.T) {
 		t.Errorf("%d sends counted, want 1", n)
 	}
 }
+
+// confirmBeforeWrite is τ²-bench airline's rule: a booking change needs the
+// user's yes first, and one yes covers one change (#568).
+var confirmBeforeWrite = PolicyDeciderFunc(func(_ context.Context, req PolicyRequest) (PolicyDecision, error) {
+	if req.Call.Call.Name != "book" {
+		return PolicyDecision{Allow: true}, nil
+	}
+	if !strings.EqualFold(strings.TrimSpace(req.Session.UserText), "yes") || req.Session.TurnCalls["book"] > 0 {
+		return PolicyDecision{Policy: "confirm-before-write", Reason: "a booking change needs the user's yes first"}, nil
+	}
+	return PolicyDecision{Allow: true}, nil
+})
+
+// The user asks for a booking, and the model books at once. The gate refuses,
+// since the user hasn't said yes. On the next turn the user says yes, and
+// the booking runs. A second booking in that turn needs a second yes.
+func TestPolicyGateSeesTheUsersLatestMessage(t *testing.T) {
+	src := NewFuncSource()
+	booked := 0
+	if err := AddFunc(src, "book", "books a flight", func(context.Context, struct{}) (string, error) {
+		booked++
+		return "booked", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	g := newGate(t, PolicyGateConfig{Decider: confirmBeforeWrite})
+	book := func(id string) StubTurn {
+		return StubTurn{ToolCalls: []ToolCall{{ID: id, Name: "book", Args: core.NewRawJSON(json.RawMessage(`{}`))}}}
+	}
+	stub := NewStubProvider(
+		book("c1"), StubTurn{Text: "Shall I book it?"},
+		book("c2"), book("c3"), StubTurn{Text: "Booked one."},
+	)
+	r, err := NewRunner(RunnerConfig{Provider: stub, Tools: src, ToolMiddleware: []ToolMiddleware{g.WrapToolCall}, TurnStart: []TurnStartHook{g.TurnStart()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := []Message{{Role: RoleUser, Text: "book me on the 10th"}}
+	res, err := r.Run(context.Background(), history, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if booked != 0 {
+		t.Fatalf("booked %d times before the user said yes", booked)
+	}
+	if got := g.Facts().UserText; got != "book me on the 10th" {
+		t.Errorf("UserText = %q", got)
+	}
+	history = append(append(history, res.Messages...), Message{Role: RoleUser, Text: "yes"})
+	if _, err := r.Run(context.Background(), history, nil); err != nil {
+		t.Fatal(err)
+	}
+	if booked != 1 {
+		t.Errorf("booked %d times after one yes, want 1", booked)
+	}
+	f := g.Facts()
+	if f.TurnCalls["book"] != 1 || f.Calls["book"] != 1 {
+		t.Errorf("TurnCalls = %v, Calls = %v, want one book in each", f.TurnCalls, f.Calls)
+	}
+}
+
+// A resumed run rebuilds the turn's facts from the history: the latest user
+// message, and the calls that ran after it.
+func TestPolicyGateRestoreKeepsTheTurn(t *testing.T) {
+	g := newGate(t, PolicyGateConfig{Decider: confirmBeforeWrite})
+	call := func(id string) Message {
+		return Message{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: id, Name: "book"}}}
+	}
+	g.Restore([]Message{
+		{Role: RoleUser, Text: "yes"}, call("c1"), {Role: RoleTool, ToolCallID: "c1", Text: "booked"},
+		{Role: RoleUser, Text: "yes again"}, call("c2"), {Role: RoleTool, ToolCallID: "c2", Text: "booked"},
+	})
+	f := g.Facts()
+	if f.UserText != "yes again" || f.TurnCalls["book"] != 1 || f.Calls["book"] != 2 {
+		t.Errorf("facts = %+v, want the last user message, 1 book this turn, 2 in all", f)
+	}
+}

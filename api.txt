@@ -235,6 +235,7 @@ pkg github.com/panyam/chakra, method (*PlanTool) WriteTo(*Slots, string) *PlanTo
 pkg github.com/panyam/chakra, method (*PolicyGate) Facts() SessionFacts
 pkg github.com/panyam/chakra, method (*PolicyGate) Reset()
 pkg github.com/panyam/chakra, method (*PolicyGate) Restore([]Message)
+pkg github.com/panyam/chakra, method (*PolicyGate) TurnStart() TurnStartHook
 pkg github.com/panyam/chakra, method (*PolicyGate) WrapToolCall(context.Context, ToolCallInfo, ToolCallFunc) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*Runner) Config() RunnerConfig
 pkg github.com/panyam/chakra, method (*Runner) Run(context.Context, []Message, func(Event)) (*TurnResult, error)
@@ -730,6 +731,8 @@ pkg github.com/panyam/chakra, type ServerAgentConfig struct, TracerProvider core
 pkg github.com/panyam/chakra, type SessionFacts struct
 pkg github.com/panyam/chakra, type SessionFacts struct, Calls map[string]int
 pkg github.com/panyam/chakra, type SessionFacts struct, Seen []ContentSource
+pkg github.com/panyam/chakra, type SessionFacts struct, TurnCalls map[string]int
+pkg github.com/panyam/chakra, type SessionFacts struct, UserText string
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct, Labels map[string]string
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct, RunID string
