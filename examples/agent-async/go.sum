@@ -48,8 +48,8 @@ github.com/panyam/mcpkit/ext/skills v0.8.30 h1:Zxr1d5fEyrlj4iqW0t1DvvGaM3SiOKglI
 github.com/panyam/mcpkit/ext/skills v0.8.30/go.mod h1:UB3yYT4Bb5o3BsygrnD/XITOgUpAkBjRG5XUAn4f/JM=
 github.com/panyam/mcpkit/ext/tasks v0.8.30 h1:Ss2oe95QR8Es9GyAlZmCVw46Kg5z+23QhhNhMXHfIc8=
 github.com/panyam/mcpkit/ext/tasks v0.8.30/go.mod h1:Byle3TJdvwD46MzLir3U14jAeY1tMxiXDM+7RELkPoU=
-github.com/panyam/oneauth v0.4.1 h1:+huIDO6J9EZhMOqCjG9+CUFhFiGBttQ9yMW4E7J0UlQ=
-github.com/panyam/oneauth v0.4.1/go.mod h1:WgM6Qm2nn6qkxbxw3N9G3heSMlQVr+lFinn/vqwUNz4=
+github.com/panyam/oneauth v0.4.5 h1:53neOJxHs2iJTgzMPBGtkkIXbe+mVUUJ9NcPZUERRCk=
+github.com/panyam/oneauth v0.4.5/go.mod h1:iZH/qqNVURCK3zZKqmDlGPdQBorZWVE9jWaVbZK3TAk=
 github.com/panyam/servicekit v0.2.10 h1:cMtjl5e+UoooXeBy4nTEBmBHoVKVmmxxpnZ1rz0ihbY=
 github.com/panyam/servicekit v0.2.10/go.mod h1:YkN1guB8wmctSrKMB7eu68pSO8i/N+5Y4geW2zKO++c=
 github.com/pb33f/ordered-map/v2 v2.3.1 h1:5319HDO0aw4DA4gzi+zv4FXU9UlSs3xGZ40wcP1nBjY=

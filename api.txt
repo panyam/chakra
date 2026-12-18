@@ -940,6 +940,8 @@ pkg github.com/panyam/chakra/chakratest, type StubTurn struct, FinishReason stri
 pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Logprobs []agent.TokenLogprob
 pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Text string
 pkg github.com/panyam/chakra/chakratest, type StubTurn struct, ToolCalls []agent.ToolCall
+pkg github.com/panyam/chakra/connection, const TypeDatabricks
+pkg github.com/panyam/chakra/connection, func BearerClient(TokenSource, *http.Client) *http.Client
 pkg github.com/panyam/chakra/connection, func Build(Config) (agent.Provider, error)
 pkg github.com/panyam/chakra/connection, func BuildEmbedder(Config, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/connection, func ResolveBaseURL(Config) (string, error)
@@ -948,15 +950,18 @@ pkg github.com/panyam/chakra/connection, method (Options) Build(Config) (agent.P
 pkg github.com/panyam/chakra/connection, method (Price) Cost(agent.Usage) float64
 pkg github.com/panyam/chakra/connection, method (Row) Cases() int
 pkg github.com/panyam/chakra/connection, method (Row) Cost(*Price) (float64, bool)
+pkg github.com/panyam/chakra/connection, method (StaticToken) Token() (string, error)
 pkg github.com/panyam/chakra/connection, method (TableRouter) Route(context.Context, Request) ([]string, error)
 pkg github.com/panyam/chakra/connection, method (Types) Build(Config) (agent.Provider, error)
 pkg github.com/panyam/chakra/connection, type Builder func(Config) (agent.Provider, error)
 pkg github.com/panyam/chakra/connection, type Config struct
+pkg github.com/panyam/chakra/connection, type Config struct, API string
 pkg github.com/panyam/chakra/connection, type Config struct, APIKey string
 pkg github.com/panyam/chakra/connection, type Config struct, APIKeyEnv string
 pkg github.com/panyam/chakra/connection, type Config struct, Audio bool
 pkg github.com/panyam/chakra/connection, type Config struct, BaseURL string
 pkg github.com/panyam/chakra/connection, type Config struct, Dim int
+pkg github.com/panyam/chakra/connection, type Config struct, Entra *EntraConfig
 pkg github.com/panyam/chakra/connection, type Config struct, Images *bool
 pkg github.com/panyam/chakra/connection, type Config struct, MaxTokens int
 pkg github.com/panyam/chakra/connection, type Config struct, Model string
@@ -965,8 +970,21 @@ pkg github.com/panyam/chakra/connection, type Config struct, ReasoningEffort str
 pkg github.com/panyam/chakra/connection, type Config struct, ResponseSchema *bool
 pkg github.com/panyam/chakra/connection, type Config struct, Temperature *bool
 pkg github.com/panyam/chakra/connection, type Config struct, ThinkingHint *ThinkingHint
+pkg github.com/panyam/chakra/connection, type Config struct, Tokens TokenSource
 pkg github.com/panyam/chakra/connection, type Config struct, Type string
 pkg github.com/panyam/chakra/connection, type Config struct, Vision bool
+pkg github.com/panyam/chakra/connection, type EntraConfig struct
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, Authority string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, CertificateFile string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, CertificateKeyFile string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, ClientIDEnv string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, ClientSecretEnv string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, Kind string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, Resource string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, Tenant string
+pkg github.com/panyam/chakra/connection, type EntraConfig struct, TokenFileEnv string
+pkg github.com/panyam/chakra/connection, type Invalidator interface
+pkg github.com/panyam/chakra/connection, type Invalidator interface, Invalidate()
 pkg github.com/panyam/chakra/connection, type Options struct
 pkg github.com/panyam/chakra/connection, type Options struct, OnFullHistory func(string)
 pkg github.com/panyam/chakra/connection, type Options struct, Types Types
@@ -993,6 +1011,7 @@ pkg github.com/panyam/chakra/connection, type Row struct, TokensIn int
 pkg github.com/panyam/chakra/connection, type Row struct, TokensOut int
 pkg github.com/panyam/chakra/connection, type Row struct, TokensReasoning int
 pkg github.com/panyam/chakra/connection, type Row struct, Wrong int
+pkg github.com/panyam/chakra/connection, type StaticToken string
 pkg github.com/panyam/chakra/connection, type TableRouter struct
 pkg github.com/panyam/chakra/connection, type TableRouter struct, Arm string
 pkg github.com/panyam/chakra/connection, type TableRouter struct, Connections map[string]Config
@@ -1001,6 +1020,8 @@ pkg github.com/panyam/chakra/connection, type TableRouter struct, Rows []Row
 pkg github.com/panyam/chakra/connection, type ThinkingHint struct
 pkg github.com/panyam/chakra/connection, type ThinkingHint struct, CloseTag string
 pkg github.com/panyam/chakra/connection, type ThinkingHint struct, OpenTag string
+pkg github.com/panyam/chakra/connection, type TokenSource interface
+pkg github.com/panyam/chakra/connection, type TokenSource interface, Token() (string, error)
 pkg github.com/panyam/chakra/connection, type Types map[string]Builder
 pkg github.com/panyam/chakra/connection, var GeminiEfforts
 pkg github.com/panyam/chakra/eval, func Contains(string) Scorer

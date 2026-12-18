@@ -15,7 +15,7 @@ require (
 	github.com/panyam/mcpkit/ext/auth v0.8.30
 	github.com/panyam/mcpkit/ext/skills v0.8.30
 	github.com/panyam/mcpkit/ext/tasks v0.8.30
-	github.com/panyam/oneauth v0.4.1
+	github.com/panyam/oneauth v0.4.5
 )
 
 require (
