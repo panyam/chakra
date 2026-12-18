@@ -26,7 +26,8 @@ Connect under `gen/go/`.
 | `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
 | `ListWebSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times and owner |
 | `ListProfiles` | (the `WithProfile` list) | the kinds of session `CreateSession` can build, `chat` first, for a "new session" picker |
-| `CloseSession` | `SessionManager.Close` | close one conversation and drop it |
+| `CloseSession` | `SessionManager.Close` | close one conversation's App; with a store, the run is kept, and the next call resumes it |
+| `DeleteSession` | `SessionManager.Delete` | close one conversation and delete its run, so nothing finds it again (#544) |
 | `ResizeProcess` | `App.ResizeProcess` | fit a tty process's terminal to the Tools panel's terminal view (#218) |
 | `WriteProcess` | `App.WriteProcess` | send what the user types in a terminal view to the process; not gated, not shown to the model |
 
@@ -61,6 +62,12 @@ characters. A host replaces it with `SessionManager.SetTitle`, for example
 with a title a model wrote after the first turn. With a session store, the
 title and owner are labels on the session's run (`agent.CreateRunRequest.Labels`),
 and the times come from the run, so all four survive a restart.
+
+`DeleteSession` removes a conversation for good. It closes the App, deletes
+the run from the store, and removes a coding session's files. Under
+`WithIdentity` only the owner can delete. The default session can't be
+deleted (InvalidArgument). When the store isn't an `agent.RunDeleter`, the
+RPC answers Unimplemented and leaves the session open.
 
 ### Signed-in users (`WithIdentity`)
 

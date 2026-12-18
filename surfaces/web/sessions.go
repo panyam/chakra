@@ -27,9 +27,13 @@ const DefaultSessionID = "default"
 // session, which is the single-App back-compat path.
 var ErrNoSessionFactory = errors.New("web: session manager has no factory; cannot create sessions")
 
-// ErrSessionNotFound is returned by SetTitle for a session the manager
-// neither holds nor finds in its store.
+// ErrSessionNotFound is returned by SetTitle and Delete for a session the
+// manager neither holds nor finds in its store.
 var ErrSessionNotFound = errors.New("web: session not found")
+
+// ErrDefaultSession is Delete refusing the default session, which a server
+// sets up itself and an empty session_id always addresses.
+var ErrDefaultSession = errors.New("web: the default session can't be deleted")
 
 // Labels the manager keeps on a session's run, so they survive a restart
 // when there is a store. See agent.CreateRunRequest.Labels.
@@ -330,6 +334,53 @@ func (m *SessionManager) Close(id string) bool {
 		m.cleanup(rid)
 	}
 	return ok
+}
+
+// Delete removes session id for good (#544). It closes the live App, if
+// any, and deletes the session's run from the store, so neither Get nor
+// Sessions finds it again, including after a restart. A profile session's
+// files are removed too. Without a store, the session lives only in memory,
+// and Delete is Close.
+//
+// It returns ErrDefaultSession for the default session, ErrSessionNotFound
+// for an unknown one, and agent.ErrRunDeleteUnsupported, with the session
+// left open, when the store is no agent.RunDeleter.
+func (m *SessionManager) Delete(ctx context.Context, id string) error {
+	rid := resolve(id)
+	if rid == DefaultSessionID {
+		return ErrDefaultSession
+	}
+	if m.store == nil {
+		if !m.Close(rid) {
+			return ErrSessionNotFound
+		}
+		return nil
+	}
+	d, ok := m.store.(agent.RunDeleter)
+	if !ok {
+		return agent.ErrRunDeleteUnsupported
+	}
+	if _, ok := m.Info(ctx, rid); !ok {
+		return ErrSessionNotFound
+	}
+	m.Close(rid)
+	resp, err := d.DeleteRun(ctx, agent.DeleteRunRequest{RunID: rid})
+	// A Get racing the delete may have resumed the run in between. Close
+	// that App too, so no live session outlives its run.
+	m.Close(rid)
+	if err != nil {
+		return err
+	}
+	if !resp.Found {
+		return ErrSessionNotFound
+	}
+	m.mu.Lock()
+	p, ok := m.profiles[profileOf(rid)]
+	m.mu.Unlock()
+	if ok && p.Close != nil {
+		p.Close(rid)
+	}
+	return nil
 }
 
 // cleanup removes what a profile session left on disk once the session can't

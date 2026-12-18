@@ -39,4 +39,14 @@ describe("scoped", () => {
     await scoped(hostClient("", "http://agent.test"), "s1").cancel({ turnId: "m1" });
     expect(body).toEqual({ sessionId: "s1", turnId: "m1" });
   });
+
+  it("addresses deleteSession to the page's session", async () => {
+    let body: unknown;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      body = JSON.parse(new TextDecoder().decode(init.body as Uint8Array));
+      return new Response("{}", { headers: { "Content-Type": "application/json" } });
+    });
+    await scoped(hostClient("", "http://agent.test"), "s-1").deleteSession({});
+    expect(body).toEqual({ sessionId: "s-1" });
+  });
 });
