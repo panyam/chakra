@@ -14,12 +14,13 @@ concurrency:
 # named after the job. `make ci` runs every group on a laptop (panyam/ci-actions
 # local-ci), and `scripts/local-ci check-workflows`, run by the test-web group,
 # fails if a step here runs anything else. Jobs skip when the repo's CI_MODE
-# variable is local, except for a PR from a fork.
+# variable is local, except for a PR from a fork, and a dispatch. devci
+# dispatches this workflow when its local queue is full (panyam/devloop#138).
 jobs:
   # Whole-tree scan, by magic bytes rather than filename. The local pre-commit
   # hook is opt-in and bypassable with --no-verify, so this is the actual gate.
   gates:
-    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -33,7 +34,7 @@ jobs:
   # builds fine locally, is absent from CI, and nothing says so. The per-module
   # reasoning that used to sit in these steps moved next to those variables.
   test:
-    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -82,7 +83,7 @@ jobs:
   # The web frontend's unit tests (vitest). Node only: the bundle the Go binary
   # embeds is committed, so nothing here needs Go.
   test-web:
-    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -99,7 +100,7 @@ jobs:
   # The web frontend's browser checks (Playwright). These drive the page the Go
   # binary serves, so they need Go as well as Node.
   test-web-e2e:
-    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -123,7 +124,7 @@ jobs:
           path: surfaces/web/web/test-results/
 
   test-examples:
-    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
