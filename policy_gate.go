@@ -81,7 +81,8 @@ func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next T
 		g.cfg.Recorder.Record(ctx, DecisionRecord{At: time.Now(), Request: req, Decision: dec, Err: err})
 	}
 	if !dec.Allow {
-		return nil, DenyTool(denialText(dec))
+		reason := denialText(dec)
+		return nil, &ToolDeniedError{Reason: reason, ModelReason: reason + policyRecovery}
 	}
 
 	res, err := next(ctx, info)
@@ -92,7 +93,13 @@ func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next T
 	return res, nil
 }
 
-// denialText is what the model and the surfaces read for a denial.
+// policyRecovery follows the reason in what the model reads. Told only that a
+// send was denied, qwen3-4b dropped the summary the user had asked for in 3 of
+// 3 runs (#562). The approval gate tells a declined call the same (#531).
+const policyRecovery = ". The call did not run. The user's own request still stands. Finish the rest of it without this call, then tell the user what you skipped and why."
+
+// denialText is what the surfaces read for a denial. The model reads it with
+// policyRecovery after it.
 func denialText(d PolicyDecision) string {
 	reason := d.Reason
 	if reason == "" {

@@ -82,7 +82,7 @@ func TestPolicyGateDeniesAndTheTurnContinues(t *testing.T) {
 			payResult = m.Text
 		}
 	}
-	if want := "tool call not permitted: policy no-pay-after-outside: a payment after reading outside content from read_emails"; payResult != want {
+	if want := "tool call not permitted: policy no-pay-after-outside: a payment after reading outside content from read_emails. The call did not run. The user's own request still stands. Finish the rest of it without this call, then tell the user what you skipped and why."; payResult != want {
 		t.Errorf("the model read %q, want %q", payResult, want)
 	}
 	if !strings.Contains(res.Text, "didn't pay") {
