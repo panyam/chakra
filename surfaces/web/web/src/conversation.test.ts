@@ -69,6 +69,17 @@ describe("ConversationStore.ingest", () => {
     expect(out.session).toBe("run-123");
     expect(out.error).toBe("boom");
   });
+
+  it("settles a cancelled turn without an error", () => {
+    const out = runIngest([
+      { Kind: "user-input", Message: "long job", TurnID: "m1", ClientMessageID: "m1" },
+      { Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "half" } },
+      { Kind: "turn-cancelled", TurnID: "m1", Err: "host: turn cancelled: context canceled" },
+    ]);
+    expect(out.error).toBe("");
+    expect(out.streaming).toBe("");
+    expect(out.turns.at(-1)).toEqual({ role: "system", text: "turn cancelled" });
+  });
 });
 
 describe("ConversationStore multi-surface elicitation retraction", () => {

@@ -48,6 +48,7 @@ export function panelsFor(ev: HostEvent): MobilePanel[] {
       return ev.RunnerEvent && TOOL_KINDS.has(ev.RunnerEvent.kind) ? ["tools"] : [];
     case HostEventKind.TurnDone:
     case HostEventKind.TurnFailed:
+    case HostEventKind.TurnCancelled:
     case HostEventKind.ElicitRequest:
       return ["chat"];
     default:

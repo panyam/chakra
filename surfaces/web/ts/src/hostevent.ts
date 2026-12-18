@@ -13,6 +13,9 @@ export const HostEventKind = {
   CommandResult: "command-result",
   TurnDone: "turn-done",
   TurnFailed: "turn-failed",
+  // TurnCancelled ends a turn that Cancel stopped. Its work is rolled back,
+  // as a failed turn's is.
+  TurnCancelled: "turn-cancelled",
   SessionChanged: "session-changed",
   Message: "message",
   ElicitRequest: "elicit-request",
@@ -147,4 +150,10 @@ export interface HostEvent {
   EventName?: string;
   Loaded?: number;
   Skipped?: number;
+  // TurnID is the turn's id on user-input, trigger-fired and the three turn
+  // ends. It is the submit's clientMessageId when one was sent. Cancel takes
+  // it.
+  TurnID?: string;
+  // ClientMessageID is the submit's clientMessageId, on user-input.
+  ClientMessageID?: string;
 }

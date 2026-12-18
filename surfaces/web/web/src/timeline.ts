@@ -68,6 +68,8 @@ export function summarize(ev: HostEvent): { kind: string; summary: string } {
       return { kind: ev.Kind, summary: `turn done (${ev.Result?.steps ?? 0} steps)` };
     case HostEventKind.TurnFailed:
       return { kind: ev.Kind, summary: ev.Err || "turn failed" };
+    case HostEventKind.TurnCancelled:
+      return { kind: ev.Kind, summary: "turn cancelled" };
     case HostEventKind.SessionChanged:
       return { kind: ev.Kind, summary: `session ${ev.RunID || "(none)"}` };
     case HostEventKind.SessionWarn:
