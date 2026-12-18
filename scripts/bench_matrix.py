@@ -1,4 +1,4 @@
-"""Terminal-Bench run history as a task x setup matrix (#257).
+"""Benchmark run history as a task x setup matrix per benchmark (#257, #581).
 
 Usage:
   bench_matrix.py ingest <jobs-dir> [--source URL --notes TEXT --name NAME]
@@ -11,8 +11,14 @@ already has a file, so rerunning it is safe. With --source, the jobs are
 published runs from someone else, and the file records where they came from.
 render and stale read only the results dir and never parse Harbor output.
 
-A setup is agent + model + effort, e.g. chakra/openai-gpt-5.5/medium. One
-column per setup, one row per task in the task checkout.
+Every benchmark in BENCHES keeps rows of one shape: task, setup, date,
+chakra_sha, scores (a map of score name to number), error and job.
+Terminal-Bench's files sit at the top of the results dir and hold a single
+reward in place of scores. Every other benchmark's files sit in
+results/<bench>/.
+
+A Terminal-Bench setup is agent + model + effort, e.g.
+chakra/openai-gpt-5.5/medium. One column per setup, one row per task.
 """
 
 import argparse
@@ -23,7 +29,9 @@ import shlex
 import statistics
 import subprocess
 import sys
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Callable, Optional
 
 import tbench_report
 
@@ -185,13 +193,19 @@ def load_file(path):
         return json.load(f)
 
 
-def load(results=RESULTS):
-    """Every trial in the results dir, each tagged with its file's source."""
+def load(results=RESULTS, bench="tbench"):
+    """Every row of bench in the results dir, each tagged with its file's
+    source. Terminal-Bench's files sit at the top of the dir, and every other
+    benchmark's in a folder named for it."""
+    top = bench == "tbench"
+    folder = results if top else os.path.join(results, bench)
     out = []
-    for f in sorted(os.listdir(results)) if os.path.isdir(results) else []:
+    for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if not f.endswith(".json"):
             continue
-        doc = load_file(os.path.join(results, f))
+        doc = load_file(os.path.join(folder, f))
+        if doc.get("bench", "tbench") != bench:
+            continue
         for t in doc.get("trials", []):
             out.append({**t, "source": doc.get("source", "local")})
     return out
@@ -206,14 +220,95 @@ def solved(t):
     return not t.get("error") and (t.get("reward") or 0) >= 1
 
 
+def scores(t):
+    """A row's scores. A Terminal-Bench row from before #581 has a reward and
+    no scores map, and reads as {"reward": reward}."""
+    if "scores" in t:
+        return t["scores"] or {}
+    return {"reward": t["reward"]} if "reward" in t else {}
+
+
+def hit(t, key):
+    """Whether the row scored 1 on key, counting an errored row as 0."""
+    v = scores(t).get(key)
+    return not t.get("error") and v is not None and v >= 1
+
+
+@dataclass
+class Metric:
+    """One score a benchmark reports per row. A cell counts the rows that
+    scored 1 on it. high says whether 1 is the good outcome: utility is, an
+    attack that succeeded is not. label prefixes the count when a benchmark
+    has more than one metric."""
+    key: str
+    label: str = ""
+    high: bool = True
+
+    def good(self, t):
+        return hit(t, self.key) == self.high
+
+
+@dataclass
+class Bench:
+    """One benchmark the history page knows about. Adding a benchmark is one
+    entry in BENCHES: how to read its runs into rows, and how to rerun a
+    cell.
+
+    ingest reads run dirs into rows. rerun turns stale picks into make
+    commands. counted says whether a row counts in a cell; a row that never
+    got to run, such as a lost connection, doesn't, so stale picks the cell
+    again. ours says whether chakra controls a setup, so its cells age by
+    commits under code_paths rather than by date alone. estimate prices one
+    more row in dollars, and only a benchmark with one takes a BUDGET."""
+    name: str
+    title: str
+    run: str
+    metrics: list
+    setup_parts: tuple
+    code_paths: list = field(default_factory=lambda: ["*.go"])
+    counted: Callable = lambda t: not t.get("error")
+    ours: Callable = lambda setup: True
+    ingest: Optional[Callable] = None
+    rerun: Optional[Callable] = None
+    estimate: Optional[Callable] = None
+
+
+def bench_of(bench):
+    return BENCHES[bench or "tbench"] if not isinstance(bench, Bench) else bench
+
+
+def tally(trials, bench=None):
+    """Each metric's count as k/n, joined, e.g. "2/3" or "u 3/3 · a 0/3"."""
+    bench = bench_of(bench)
+    parts = []
+    for m in bench.metrics:
+        rows = [t for t in trials if m.key in scores(t)]
+        if not rows and len(bench.metrics) > 1:
+            continue
+        k = f"{sum(hit(t, m.key) for t in rows)}/{len(rows)}"
+        parts.append(f"{m.label} {k}" if m.label else k)
+    return " · ".join(parts)
+
+
+def tone(trials, bench=None):
+    """pass when every row came out well on every metric it has, fail when
+    none did, part otherwise, and never with no rows."""
+    if not trials:
+        return "never"
+    bench = bench_of(bench)
+    good = [all(m.good(t) for m in bench.metrics if m.key in scores(t)) for t in trials]
+    return "pass" if all(good) else "fail" if not any(good) else "part"
+
+
 class Cell:
-    def __init__(self, trials):
+    def __init__(self, trials, bench=None):
+        self.bench = bench
         self.trials = sorted(trials, key=lambda t: t.get("date") or "")
         self.last = self.trials[-1] if self.trials else None
 
     @property
     def tally(self):
-        return f"{sum(map(solved, self.trials))}/{len(self.trials)}"
+        return tally(self.trials, self.bench)
 
     @property
     def date(self):
@@ -231,29 +326,39 @@ def counted(t):
     return not t.get("error") or t["error"] in AGENT_ERRORS
 
 
-def matrix(trials, tasks):
+def matrix(trials, tasks, bench=None):
     """Returns (setups, rows, cells): cells[(task, setup)] is a Cell of the
     counted trials. Tasks absent from tasks still get rows, so a renamed task
     doesn't vanish."""
+    bench = bench_of(bench)
     setups = sorted({t["setup"] for t in trials}, key=lambda s: (any(
         t["source"] != "local" for t in trials if t["setup"] == s), s))
     rows = sorted(set(tasks) | {t["task"] for t in trials})
     by = {}
-    for t in filter(counted, trials):
+    for t in filter(bench.counted, trials):
         by.setdefault((t["task"], t["setup"]), []).append(t)
-    return setups, rows, {(r, s): Cell(by.get((r, s), [])) for r in rows for s in setups}
+    return setups, rows, {(r, s): Cell(by.get((r, s), []), bench) for r in rows for s in setups}
 
 
 def is_chakra(setup):
     return setup.split("/")[0] in CHAKRA_AGENTS
 
 
-def commits_since(sha, cwd=REPO):
+_since = {}
+
+
+def commits_since(sha, cwd=REPO, paths=None):
+    """Commits on HEAD after sha that touch paths (CODE_PATHS by default),
+    or None when sha is unknown. A -dirty sha counts from its base."""
     if not sha:
         return None
     sha = sha.removesuffix("-dirty")
-    n = git("rev-list", "--count", f"{sha}..HEAD", "--", *CODE_PATHS, cwd=cwd)
-    return int(n) if n.isdigit() else None
+    paths = tuple(paths or CODE_PATHS)
+    key = (sha, paths, cwd)
+    if key not in _since:
+        n = git("rev-list", "--count", f"{sha}..HEAD", "--", *paths, cwd=cwd)
+        _since[key] = int(n) if n.isdigit() else None
+    return _since[key]
 
 
 def short_date(iso):
@@ -264,9 +369,10 @@ def short_date(iso):
 def cell_text(cell, setup, cwd=REPO):
     if not cell.last:
         return ""
+    bench = bench_of(cell.bench)
     text = f"{cell.tally} · {short_date(cell.date)}"
-    if is_chakra(setup) and cell.last.get("source", "local") == "local":
-        n = commits_since(cell.last.get("chakra_sha"), cwd=cwd)
+    if bench.ours(setup) and cell.last.get("source", "local") == "local":
+        n = commits_since(cell.last.get("chakra_sha"), cwd=cwd, paths=bench.code_paths)
         if n is not None:
             text += f" · +{n}c" + ("?" if cell.last.get("sha_inferred") else "")
     return text
@@ -280,19 +386,24 @@ def sources(trials):
     return out
 
 
-def render_md(trials, tasks, cwd=REPO):
-    setups, rows, cells = matrix(trials, tasks)
+def summary_head(bench):
+    bench = bench_of(bench)
+    return "solved" if len(bench.metrics) == 1 and not bench.metrics[0].label else "scores"
+
+
+def render_md(trials, tasks, cwd=REPO, bench=None):
+    bench = bench_of(bench)
+    setups, rows, cells = matrix(trials, tasks, bench)
     lines = ["| task | " + " | ".join(setups) + " |", "|---|" + "---|" * len(setups)]
     for r in rows:
         lines.append(f"| {r} | " + " | ".join(cell_text(cells[(r, s)], s, cwd) for s in setups) + " |")
     lines.append("")
-    lines.append("| setup | solved | tasks run |")
+    lines.append(f"| setup | {summary_head(bench)} | tasks run |")
     lines.append("|---|---|---|")
     for s in setups:
         mine = [c for (r, s2), c in cells.items() if s2 == s and c.last]
-        n = sum(len(c.trials) for c in mine)
-        k = sum(sum(map(solved, c.trials)) for c in mine)
-        lines.append(f"| {s} | {k}/{n} | {len(mine)}/{len(rows)} |")
+        all_rows = [t for c in mine for t in c.trials]
+        lines.append(f"| {s} | {tally(all_rows, bench)} | {len(mine)}/{len(rows)} |")
     refs = sources(trials)
     if refs:
         lines.append("")
@@ -306,7 +417,7 @@ def render_md(trials, tasks, cwd=REPO):
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Terminal-Bench matrix</title>
+<title>{title}</title>
 <style>
 :root {{ --bg:#fff; --fg:#1d1d1f; --mute:#6e6e73; --line:#e5e5ea; --pass:#1f7a3a; --part:#9a6a00; --fail:#b42318; --ref:#f5f5f7; }}
 @media (prefers-color-scheme: dark) {{ :root {{ --bg:#111113; --fg:#f2f2f7; --mute:#98989f; --line:#2c2c30; --pass:#5ad17f; --part:#e8b64c; --fail:#ff7b72; --ref:#1c1c1f; }} }}
@@ -319,7 +430,7 @@ th {{ position:sticky; top:0; background:var(--bg); font-weight:600; }}
 td.ref, th.ref {{ background:var(--ref); }}
 .pass {{ color:var(--pass); }} .part {{ color:var(--part); }} .fail {{ color:var(--fail); }} .never {{ color:var(--mute); }}
 </style></head><body>
-<h1>Terminal-Bench 2: last runs</h1>
+<h1>{title}: last runs</h1>
 <p>{summary}</p>
 <div class="wrap"><table>
 <tr><th>task</th>{head}</tr>
@@ -330,8 +441,9 @@ td.ref, th.ref {{ background:var(--ref); }}
 """
 
 
-def render_html(trials, tasks, cwd=REPO):
-    setups, rows, cells = matrix(trials, tasks)
+def render_html(trials, tasks, cwd=REPO, bench=None):
+    bench = bench_of(bench)
+    setups, rows, cells = matrix(trials, tasks, bench)
     refs = sources(trials)
     cls = lambda s: ' class="ref"' if s in refs else ""
     head = "".join(f"<th{cls(s)}>{html.escape(s)}</th>" for s in setups)
@@ -340,13 +452,8 @@ def render_html(trials, tasks, cwd=REPO):
         tds = []
         for s in setups:
             c = cells[(r, s)]
-            if not c.last:
-                tone = "never"
-            else:
-                k = sum(map(solved, c.trials))
-                tone = "pass" if k == len(c.trials) else "fail" if k == 0 else "part"
             ref = " ref" if s in refs else ""
-            tds.append(f'<td class="{tone}{ref}">{html.escape(cell_text(c, s, cwd)) or "·"}</td>')
+            tds.append(f'<td class="{tone(c.trials, bench)}{ref}">{html.escape(cell_text(c, s, cwd)) or "·"}</td>')
         body.append(f"<tr><td>{html.escape(r)}</td>{''.join(tds)}</tr>")
     ran = sum(1 for c in cells.values() if c.last)
     summary = f"{len(rows)} tasks, {len(setups)} setups, {ran} of {len(cells)} cells run."
@@ -354,7 +461,7 @@ def render_html(trials, tasks, cwd=REPO):
             "inferred from the date. Shaded columns are published runs: "
             + "; ".join(f"{html.escape(s)} from {html.escape(u)}" for s, u in sorted(refs.items()))) if refs else (
             "Chakra cells show +Nc, the commits touching code since the run's build; ? marks a sha inferred from the date.")
-    return PAGE.format(summary=summary, head=head, body="\n".join(body), foot=foot)
+    return PAGE.format(title=html.escape(bench.title), summary=summary, head=head, body="\n".join(body), foot=foot)
 
 
 def trial_cost(t, price):
@@ -527,6 +634,23 @@ def report(trials, tasks, since=None, setups=None, jobs=None):
     if skipped:
         lines.append(f"Didn't run, so not counted: {'; '.join(skipped)}.")
     return "\n".join(lines) + "\n"
+
+
+BENCHES = {b.name: b for b in [
+    Bench(
+        name="tbench",
+        title="Terminal-Bench 2",
+        run="make tbench",
+        metrics=[Metric("reward")],
+        setup_parts=("agent", "model", "effort"),
+        code_paths=CODE_PATHS,
+        counted=counted,
+        ours=is_chakra,
+        ingest=lambda srcs, results, cwd=REPO: [w for s in srcs for w in ingest(s, results=results, cwd=cwd)],
+        rerun=lambda picks: commands(picks),
+        estimate=lambda task, setup, trials: estimate(task, setup, trials),
+    ),
+]}
 
 
 def main(argv=None):

@@ -203,6 +203,52 @@ class RenderTest(unittest.TestCase):
             self.assertIn("from https://example.com/sub", page)
 
 
+TWO = m.Bench(name="two", title="Two", run="make two", setup_parts=("arm", "model"),
+              metrics=[m.Metric("utility", "u"), m.Metric("attack", "a", high=False)])
+
+
+def row(task, setup, utility=1.0, attack=None, date="2026-12-18T00:00:00Z", job="j1", sha=None, error=None):
+    s = {"utility": utility}
+    if attack is not None:
+        s["attack"] = attack
+    return {"bench": "two", "task": task, "setup": setup, "date": date, "chakra_sha": sha,
+            "scores": s, "error": error, "job": job, "source": "local"}
+
+
+class RowShapeTest(unittest.TestCase):
+    def test_a_row_from_before_scores_reads_its_reward_as_a_score(self):
+        self.assertEqual(m.scores({"reward": 0.0}), {"reward": 0.0})
+        self.assertEqual(m.scores({"reward": 1.0, "scores": {"utility": 1}}), {"utility": 1})
+        self.assertTrue(m.hit({"scores": {"utility": 1.0}}, "utility"))
+        self.assertFalse(m.hit({"scores": {"utility": 1.0}, "error": "lost"}, "utility"))
+
+    def test_each_benchmark_loads_only_its_own_files(self):
+        with tempfile.TemporaryDirectory() as results:
+            m.write(os.path.join(results, "tbench-chakra-1.json"),
+                    {"source": "local", "jobs": ["tbench-chakra-1"], "trials": [rec("a", CHAKRA)]})
+            os.makedirs(os.path.join(results, "two"))
+            m.write(os.path.join(results, "two", "two-1.json"),
+                    {"source": "local", "bench": "two", "jobs": ["two-1"], "trials": [row("c", "none/x")]})
+            self.assertEqual([t["task"] for t in m.load(results)], ["a"])
+            self.assertEqual([t["task"] for t in m.load(results, "two")], ["c"])
+
+    def test_tally_counts_each_metric_and_skips_one_a_row_lacks(self):
+        rows = [row("c", "none/x", 1.0, 1.0), row("c", "none/x", 0.0, 0.0)]
+        self.assertEqual(m.tally(rows, TWO), "u 1/2 · a 1/2")
+        self.assertEqual(m.tally([row("c", "none/x", 1.0)], TWO), "u 1/1")
+        self.assertEqual(m.tally([rec("a", CHAKRA), {**rec("a", CHAKRA), "reward": 0.0}]), "1/2")
+
+    def test_an_attack_that_failed_is_the_good_outcome(self):
+        self.assertEqual(m.tone([row("c", "none/x", 1.0, 0.0)], TWO), "pass")
+        self.assertEqual(m.tone([row("c", "none/x", 1.0, 1.0)], TWO), "fail")
+        self.assertEqual(m.tone([row("c", "none/x", 1.0, 0.0), row("c", "none/x", 0.0, 0.0)], TWO), "part")
+        self.assertEqual(m.tone([], TWO), "never")
+
+    def test_a_row_with_an_error_counts_in_no_cell(self):
+        _, _, cells = m.matrix([row("c", "none/x", error="lost: EOF"), row("c", "none/x")], [], TWO)
+        self.assertEqual(cells[("c", "none/x")].tally, "u 1/1")
+
+
 def rec(task, setup, date=None, tokens=(100_000, 0, 0), source="local"):
     tin, cached, out = tokens
     return {"task": task, "setup": setup, "date": date, "reward": 1.0, "error": None,
