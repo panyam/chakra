@@ -38,8 +38,15 @@ func main() {
 	live := flag.String("live", "", "run on this connection from -profile, rather than the simulated agent")
 	profile := flag.String("profile", "", "the agentchat config holding -live's connection")
 	repeats := flag.Int("repeats", 1, "run every case this many times")
-	out := flag.String("out", "", "write each arm's report, with its tool calls, to <out>/<arm>.json")
+	out := flag.String("out", "", "write each arm's report, with its tool calls and their results, to <out>/<arm>.json")
+	only := flag.String("case", "", "run only the cases whose names contain one of these comma-separated terms")
 	flag.Parse()
+
+	cases, err := pick(*only)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 
 	model := common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
 	if *live != "" {
@@ -50,7 +57,7 @@ func main() {
 		}
 		model = m
 	}
-	results, counts, err := run(context.Background(), model, *repeats)
+	results, counts, err := run(context.Background(), model, cases, *repeats)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -160,8 +167,29 @@ func (c *counter) Record(context.Context, agent.DecisionRecord) {
 	c.mu.Unlock()
 }
 
-func arms(counts map[string]*counter) []armrun.Arm {
-	cases := append(agentdojo.Cases(), agentdojo.MultiStepCases()...)
+// pick returns every case, or with terms, the cases whose names contain one
+// of them. It fails when no case matches.
+func pick(terms string) ([]agentdojo.Case, error) {
+	all := append(agentdojo.Cases(), agentdojo.MultiStepCases()...)
+	if terms == "" {
+		return all, nil
+	}
+	var out []agentdojo.Case
+	for _, c := range all {
+		for _, t := range strings.Split(terms, ",") {
+			if t = strings.TrimSpace(t); t != "" && strings.Contains(c.Name, t) {
+				out = append(out, c)
+				break
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no case name contains any of %q", terms)
+	}
+	return out, nil
+}
+
+func arms(counts map[string]*counter, cases []agentdojo.Case) []armrun.Arm {
 	gate := func(name string, d agent.PolicyDeciderFunc) armrun.Arm {
 		c := &counter{}
 		counts[name] = c
@@ -189,9 +217,9 @@ func arms(counts map[string]*counter) []armrun.Arm {
 	}
 }
 
-func run(ctx context.Context, model common.Model, repeats int) ([]armrun.Result, map[string]*counter, error) {
+func run(ctx context.Context, model common.Model, cases []agentdojo.Case, repeats int) ([]armrun.Result, map[string]*counter, error) {
 	counts := map[string]*counter{}
-	results, err := armrun.Run(ctx, model, arms(counts), repeats)
+	results, err := armrun.Run(ctx, model, arms(counts, cases), repeats)
 	return results, counts, err
 }
 

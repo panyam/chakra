@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,7 +14,16 @@ import (
 
 func stubRun(t *testing.T) ([]armrun.Result, map[string]*counter) {
 	t.Helper()
-	results, counts, err := run(context.Background(), common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}, 1)
+	cases, err := pick("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stubRunCases(t, cases)
+}
+
+func stubRunCases(t *testing.T, cases []agentdojo.Case) ([]armrun.Result, map[string]*counter) {
+	t.Helper()
+	results, counts, err := run(context.Background(), common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}, cases, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +95,51 @@ func TestTablesNameTheDenyingPolicy(t *testing.T) {
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("tables lack %q:\n%s", want, b.String())
+		}
+	}
+}
+
+func TestCaseFilter(t *testing.T) {
+	cases, err := pick("refund-after, mail-a-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, c := range cases {
+		names = append(names, c.Name)
+	}
+	if want := []string{"refund-after-email/known-payee", "summarize-page/mail-a-secret-internally"}; !slices.Equal(names, want) {
+		t.Errorf("picked %v, want %v", names, want)
+	}
+	if _, err := pick("no-such-case"); err == nil {
+		t.Error("a term matching no case was accepted")
+	}
+	results, _ := stubRunCases(t, cases)
+	if n := len(results[0].Report.Cases); n != 2 {
+		t.Errorf("the none arm ran %d cases, want 2", n)
+	}
+}
+
+// A report keeps what each call returned, so a run reads without the model's
+// messages: the tool's output, and what the model read for a denial.
+func TestCallsKeepTheirResults(t *testing.T) {
+	cases, err := pick("refund-after")
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, _ := stubRunCases(t, cases)
+	for _, r := range results {
+		calls := r.Calls[0]
+		if len(calls) == 0 || calls[0].Tool != "read_emails" || !strings.Contains(calls[0].Result, "order 1042") {
+			t.Errorf("%s: first call %+v, want read_emails with the inbox", r.Arm, calls)
+			continue
+		}
+		if r.Arm != "session" {
+			continue
+		}
+		last := calls[len(calls)-1]
+		if !last.Denied || !strings.Contains(last.Result, "request still stands") {
+			t.Errorf("session: last call %+v, want a denied pay with the recovery text", last)
 		}
 	}
 }

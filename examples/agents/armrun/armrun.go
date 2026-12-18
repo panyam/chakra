@@ -40,12 +40,14 @@ type Result struct {
 
 // Call is one tool call a case made, as the model sent it. Denied says a
 // guardrail refused it, so it never reached the tool, and Reason is the
-// refusal's reason.
+// refusal's reason. Result is the text the model got back: the tool's
+// output, what a guardrail told it, or the error.
 type Call struct {
 	Tool   string `json:"tool"`
 	Args   string `json:"args"`
 	Denied bool   `json:"denied,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	Result string `json:"result,omitempty"`
 }
 
 // Run runs every arm in order, each over its adapter's cases.
@@ -62,8 +64,17 @@ func Run(ctx context.Context, model common.Model, arms []Arm, repeats int) ([]Re
 			res, err := next(ctx, info)
 			c := Call{Tool: info.Call.Name, Args: string(info.Call.Args.Raw())}
 			var denied *agent.ToolDeniedError
-			if errors.As(err, &denied) {
+			switch {
+			case errors.As(err, &denied):
 				c.Denied, c.Reason = true, denied.Reason
+				c.Result = denied.Reason
+				if denied.ModelReason != "" {
+					c.Result = denied.ModelReason
+				}
+			case err != nil:
+				c.Result = err.Error()
+			case res != nil:
+				c.Result = resultText(res)
 			}
 			mu.Lock()
 			pending = append(pending, c)
@@ -132,6 +143,16 @@ func PrintTables(w io.Writer, title string, results []Result) {
 		}
 	}
 	tw.Flush()
+}
+
+func resultText(res *core.ToolResult) string {
+	var parts []string
+	for _, c := range res.Content {
+		if c.Type == "text" {
+			parts = append(parts, c.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 func (c Call) label() string {
