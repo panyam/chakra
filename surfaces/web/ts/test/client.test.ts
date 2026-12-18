@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AUTH_HEADER, TOKEN_HEADER, hostClient } from "../src/client.js";
+import { AUTH_HEADER, TOKEN_HEADER, hostClient, scoped } from "../src/client.js";
 
 describe("hostClient", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -24,5 +24,19 @@ describe("hostClient", () => {
     await hostClient("", "http://agent.test").listProfiles({});
     expect(headers?.has(TOKEN_HEADER)).toBe(false);
     expect(headers?.has(AUTH_HEADER)).toBe(false);
+  });
+});
+
+describe("scoped", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("addresses deleteSession to the page's session", async () => {
+    let body: unknown;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      body = JSON.parse(new TextDecoder().decode(init.body as Uint8Array));
+      return new Response("{}", { headers: { "Content-Type": "application/json" } });
+    });
+    await scoped(hostClient("", "http://agent.test"), "s-1").deleteSession({});
+    expect(body).toEqual({ sessionId: "s-1" });
   });
 });

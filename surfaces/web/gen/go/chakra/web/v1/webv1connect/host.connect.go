@@ -59,6 +59,9 @@ const (
 	// HostServiceCloseSessionProcedure is the fully-qualified name of the HostService's CloseSession
 	// RPC.
 	HostServiceCloseSessionProcedure = "/chakra.web.v1.HostService/CloseSession"
+	// HostServiceDeleteSessionProcedure is the fully-qualified name of the HostService's DeleteSession
+	// RPC.
+	HostServiceDeleteSessionProcedure = "/chakra.web.v1.HostService/DeleteSession"
 	// HostServiceResizeProcessProcedure is the fully-qualified name of the HostService's ResizeProcess
 	// RPC.
 	HostServiceResizeProcessProcedure = "/chakra.web.v1.HostService/ResizeProcess"
@@ -106,6 +109,13 @@ type HostServiceClient interface {
 	// CloseSession closes the App for session_id and drops it from the roster.
 	// An unknown session_id is CodeNotFound.
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
+	// DeleteSession removes session_id for good (#544): it closes the App and
+	// deletes the session's run from the store, so ListWebSessions and every
+	// later call no longer find it, including after a restart. CloseSession
+	// keeps the run. Under WithIdentity only the owner can delete. An unknown
+	// session_id is CodeNotFound. The default session is InvalidArgument, and a
+	// store that can't delete runs is Unimplemented.
+	DeleteSession(context.Context, *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error)
 	// ResizeProcess sets a terminal process's size, so a terminal view can fit
 	// its panel (#218). source and process_id are the process-output event's
 	// Source and ID. A process that isn't a terminal, has exited or is unknown
@@ -188,6 +198,12 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(hostServiceMethods.ByName("CloseSession")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteSession: connect.NewClient[v1.DeleteSessionRequest, v1.DeleteSessionResponse](
+			httpClient,
+			baseURL+HostServiceDeleteSessionProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("DeleteSession")),
+			connect.WithClientOptions(opts...),
+		),
 		resizeProcess: connect.NewClient[v1.ResizeProcessRequest, v1.ResizeProcessResponse](
 			httpClient,
 			baseURL+HostServiceResizeProcessProcedure,
@@ -215,6 +231,7 @@ type hostServiceClient struct {
 	listWebSessions *connect.Client[v1.ListWebSessionsRequest, v1.ListWebSessionsResponse]
 	listProfiles    *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
 	closeSession    *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
+	deleteSession   *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
 	resizeProcess   *connect.Client[v1.ResizeProcessRequest, v1.ResizeProcessResponse]
 	writeProcess    *connect.Client[v1.WriteProcessRequest, v1.WriteProcessResponse]
 }
@@ -269,6 +286,11 @@ func (c *hostServiceClient) CloseSession(ctx context.Context, req *connect.Reque
 	return c.closeSession.CallUnary(ctx, req)
 }
 
+// DeleteSession calls chakra.web.v1.HostService.DeleteSession.
+func (c *hostServiceClient) DeleteSession(ctx context.Context, req *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error) {
+	return c.deleteSession.CallUnary(ctx, req)
+}
+
 // ResizeProcess calls chakra.web.v1.HostService.ResizeProcess.
 func (c *hostServiceClient) ResizeProcess(ctx context.Context, req *connect.Request[v1.ResizeProcessRequest]) (*connect.Response[v1.ResizeProcessResponse], error) {
 	return c.resizeProcess.CallUnary(ctx, req)
@@ -318,6 +340,13 @@ type HostServiceHandler interface {
 	// CloseSession closes the App for session_id and drops it from the roster.
 	// An unknown session_id is CodeNotFound.
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
+	// DeleteSession removes session_id for good (#544): it closes the App and
+	// deletes the session's run from the store, so ListWebSessions and every
+	// later call no longer find it, including after a restart. CloseSession
+	// keeps the run. Under WithIdentity only the owner can delete. An unknown
+	// session_id is CodeNotFound. The default session is InvalidArgument, and a
+	// store that can't delete runs is Unimplemented.
+	DeleteSession(context.Context, *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error)
 	// ResizeProcess sets a terminal process's size, so a terminal view can fit
 	// its panel (#218). source and process_id are the process-output event's
 	// Source and ID. A process that isn't a terminal, has exited or is unknown
@@ -396,6 +425,12 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(hostServiceMethods.ByName("CloseSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	hostServiceDeleteSessionHandler := connect.NewUnaryHandler(
+		HostServiceDeleteSessionProcedure,
+		svc.DeleteSession,
+		connect.WithSchema(hostServiceMethods.ByName("DeleteSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	hostServiceResizeProcessHandler := connect.NewUnaryHandler(
 		HostServiceResizeProcessProcedure,
 		svc.ResizeProcess,
@@ -430,6 +465,8 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 			hostServiceListProfilesHandler.ServeHTTP(w, r)
 		case HostServiceCloseSessionProcedure:
 			hostServiceCloseSessionHandler.ServeHTTP(w, r)
+		case HostServiceDeleteSessionProcedure:
+			hostServiceDeleteSessionHandler.ServeHTTP(w, r)
 		case HostServiceResizeProcessProcedure:
 			hostServiceResizeProcessHandler.ServeHTTP(w, r)
 		case HostServiceWriteProcessProcedure:
@@ -481,6 +518,10 @@ func (UnimplementedHostServiceHandler) ListProfiles(context.Context, *connect.Re
 
 func (UnimplementedHostServiceHandler) CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.CloseSession is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) DeleteSession(context.Context, *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.DeleteSession is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) ResizeProcess(context.Context, *connect.Request[v1.ResizeProcessRequest]) (*connect.Response[v1.ResizeProcessResponse], error) {

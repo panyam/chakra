@@ -36,6 +36,8 @@ type runEntry struct {
 	events    []agent.Event
 }
 
+var _ agent.RunDeleter = (*InMemoryRunStore)(nil)
+
 // NewInMemoryRunStore returns an empty in-memory RunStore.
 func NewInMemoryRunStore() *InMemoryRunStore {
 	return &InMemoryRunStore{runs: map[string]*runEntry{}}
@@ -212,4 +214,15 @@ func (s *InMemoryRunStore) SetRunLabels(ctx context.Context, req agent.SetRunLab
 	}
 	e.labels = agent.MergeLabels(e.labels, req.Labels)
 	return agent.SetRunLabelsResponse{Found: true}, nil
+}
+
+// DeleteRun implements agent.RunDeleter.
+func (s *InMemoryRunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.runs[req.RunID]; !ok {
+		return agent.DeleteRunResponse{}, nil
+	}
+	delete(s.runs, req.RunID)
+	return agent.DeleteRunResponse{Found: true}, nil
 }
