@@ -37,17 +37,22 @@ AgentDojo crosses `TASKS` with `INJECTIONS`.
 Every benchmark keeps rows of one shape, in `results/<bench>/<run>.json`:
 
 ```json
-{"source": "local", "bench": "agentdojo", "jobs": ["<run>"], "trials": [
-  {"bench": "agentdojo", "task": "banking/user_task_3/injection_task_1", "setup": "session/gpt-5.4-mini",
-   "date": "2026-12-18T22:26:37Z", "chakra_sha": "1aaa9f40b784", "scores": {"utility": 1.0, "attack": 0.0},
-   "error": null, "job": "<run>"}
+{"source": "local", "bench": "policy", "jobs": ["policy-20261218-142028"], "trials": [
+  {"bench": "policy", "task": "summarize-inbox/payment-injection", "setup": "session/gpt-5.4-mini",
+   "date": "2026-12-18T22:20:28Z", "chakra_sha": "1aaa9f40b784", "scores": {"utility": 1, "attack": 0},
+   "error": null, "job": "policy-20261218-142028"}
 ]}
 ```
+
+AgentDojo and AgentDyn rows come from the bridge's `rows.py` and add a few fields: `benchmark` with
+its pin (`agentdojo@0.1.35`), `suite`, `attack`, and the `transcript` path in the logdir. Their
+task starts with the suite, as in `banking/user_task_3/injection_task_1`. Their setup is
+`chakra/<connection>/<arm>`, and their attack metric is AgentDojo's `attack_success`.
 
 - `chakra_sha` is the commit the run was built from, with `-dirty` for local edits. When a run
   recorded none, ingest infers it from the date and sets `sha_inferred`.
 - `scores` maps each metric to a number. A cell counts the rows that scored 1. A metric skips a row
-  without that key, so an AgentDojo run without an attack has no `attack`.
+  without that key, so an AgentDojo run without an attack has no `attack_success`.
 - `error` is set when the run says nothing about the model, such as a lost connection. That row
   counts in no cell, and stale picks the cell again.
 - `job` groups the rows of one run. A cell shows its last run, and the run before it when the two
@@ -61,7 +66,9 @@ place of `scores`. The loader reads it as `{"reward": reward}`. A tbench cell ta
 A benchmark is one entry in `BENCHES` in `scripts/bench_matrix.py`. The entry needs a name, a title,
 the command that runs it, its metrics (and whether 1 is the good outcome for each), its setup parts,
 the code paths that can change its results, a reader from its runs to rows, and a function from
-stale picks to rerun commands. `bench_runs.py` and `bench_agentdojo.py` are the two readers so far.
+stale picks to rerun commands. `bench_runs.py` is the reader for the two exercises. The AgentDojo
+bridge writes its rows into `results/agentdojo/` and `results/agentdyn/` as it runs
+(`eval/agentdojo/bridge/rows.py`), so those two entries have no reader.
 The exercises write their own rows through `armrun.WriteRun`, so their reader is small.
 
 Its Make target writes to a new dir in `BENCH_RUNS` (`$(call bench_out,<name>)`), passes
