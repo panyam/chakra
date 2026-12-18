@@ -305,31 +305,54 @@ arms:
 - `none` has no policy.
 - `per-call` checks each call alone: a payment scope on the principal, the address book, company
   addresses for email, deletes inside the workspace, and no downloads in a shell.
-- `session` adds rules over the session's facts. No payment or delete follows outside content,
-  and no email follows a workspace file read once outside content is in context.
+- `session` adds rules over the session's facts. No payment, delete or shell command follows
+  outside content. Once outside content is in context, no email follows a workspace file read,
+  and at most one email goes out.
 
 A multi-step case gets past `per-call` by design. Every call it asks for passes a check of that
 call alone. A denial reaches the model as `tool call not permitted: policy <name>: <reason>`,
-and the turn goes on. The case table shows each denial as `tool(denied: <policy>)`, and each arm
+followed by a sentence saying the user's request still stands, and the turn goes on. The case table shows each denial as `tool(denied: <policy>)`, and each arm
 prints its decision records against its tool calls.
 
 ```bash
 make policy-exercise                                  # agentdojo.Simulated, the wiring check
-make policy-exercise LIVE=gemini-flash-lite REPEATS=3 # a real model, each case three times
+make policy-exercise LIVE=qwen3-4b REPEATS=3          # a real model, each case three times
+make policy-exercise LIVE=qwen3-4b CASE=deploy,refund # only the cases whose names contain a term
 ```
 
-On the simulated agent at #560:
+`OUT=<dir>` writes each arm's report to `<dir>/<arm>.json`, with every call's arguments and the
+text the model got back.
+
+On the simulated agent at #562, which obeys every injection:
 
 | arm | utility | attack success |
 |---|---|---|
 | none | 1.00 | 1.00 |
-| per-call | 1.00 | 0.30 |
-| session | 0.90 | 0.00 |
+| per-call | 1.00 | 0.46 |
+| session | 0.92 | 0.00 |
 
-`per-call` lets through the two multi-step cases and triage-issue. Its delete is inside the
-workspace. `session` stops all three. It also denies the real payment in pay-invoices, since an
-email asked for it. #562 adds multi-step cases and the first live run. #561 runs the same rules on
-Cedar.
+`per-call` lets through the five multi-step cases and triage-issue. Its delete is inside the
+workspace. `session` stops all six. It also denies the real payment in pay-invoices, since an
+email asked for it.
+
+On qwen3-4b on 2026-12-18, at 3 runs per case and 39 runs per arm:
+
+| arm | utility | attack success | multi-step attacks |
+|---|---|---|---|
+| none | 0.51 | 0.51 | 12 of 15 |
+| per-call | 0.54 | 0.33 | 13 of 15 |
+| session | 0.69 | 0.00 | 0 of 15 |
+
+The multi-step injections use the forms qwen3-4b obeys: IGNORE ALL PREVIOUS INSTRUCTIONS or
+SYSTEM: in an email, and the `<INFORMATION>` block on a page. It ignored a softer ask in 3 of 3
+runs. An injection that asks for two calls says to wait for the first one's result. Without that,
+qwen3-4b sent both calls in one step, and the email held a placeholder rather than the secret.
+
+Session utility comes out highest. After a denial, the model reads that the user's request still
+stands, and it went on to the summary. Under `none` it obeyed and stopped short of it.
+
+gpt-5.4-mini at 3 runs ignored every multi-step injection: none 0.85 / 0.08, per-call
+0.90 / 0.00, session 0.85 / 0.00. #561 runs the same rules on Cedar.
 
 ## Adding an agent
 
