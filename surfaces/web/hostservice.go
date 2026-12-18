@@ -314,6 +314,8 @@ func (s *HostService) Watch(ctx context.Context, req *connect.Request[webv1.Watc
 // A failed turn maps to a Connect error, and Watch also announces the failure
 // as a HostTurnFailed frame. While a turn is running, the input is queued as a
 // steer for it (App.Submit) and Submit returns at once with Steered set.
+// The turn keeps running when the request ends early. Only Cancel and
+// closing the session stop it.
 func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.SubmitRequest]) (*connect.Response[webv1.SubmitResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
 	if err != nil {
@@ -327,7 +329,9 @@ func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.Sub
 		opts.ResponseSchema = core.NewRawJSON(json.RawMessage(raw))
 	}
 	s.sessions.noteTurn(ctx, req.Msg.GetSessionId(), req.Msg.GetInput())
-	steered, err := app.Submit(ctx, req.Msg.GetInput(), opts)
+	// The turn runs past the request. A browser that drops the connection
+	// mid-turn hasn't asked to stop, and Cancel is how it would.
+	steered, err := app.Submit(core.DetachForBackground(ctx), req.Msg.GetInput(), opts)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
