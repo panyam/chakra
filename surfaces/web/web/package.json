@@ -12,9 +12,9 @@
   "dependencies": {
     "@connectrpc/connect": "^2.1.0",
     "@panyam/chakra-web": "workspace:*",
-    "@panyam/mcpkit-rooms": "^0.8.29",
-    "@panyam/tsappkit": "^0.8.22",
-    "@panyam/tsappkit-solid": "^0.8.22",
+    "@panyam/mcpkit-rooms": "^0.8.35",
+    "@panyam/tsappkit": "^0.8.45",
+    "@panyam/tsappkit-solid": "^0.8.45",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "dockview-core": "^8.1.0",
