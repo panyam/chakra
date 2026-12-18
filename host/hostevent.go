@@ -178,6 +178,15 @@ type HostEvent struct {
 
 	// ProcessOutput is the output on HostProcessOutput.
 	ProcessOutput *ProcessOutput
+
+	// TurnID names the turn on HostUserInput, HostTriggerFired, HostTurnDone
+	// and HostTurnFailed. It is the turn's ClientMessageID when the caller
+	// gave one, and a generated id otherwise. A steer's HostUserInput has the
+	// id of the turn it joined. CancelTurn takes it.
+	TurnID string
+	// ClientMessageID is the id the client gave the message, on HostUserInput
+	// (TurnOptions.ClientMessageID). Empty when the client gave none.
+	ClientMessageID string
 }
 
 // Observer receives the host's HostEvent stream and does whatever it
