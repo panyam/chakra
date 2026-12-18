@@ -10,6 +10,7 @@ stream themselves.
 | `NewOllama`, `NewLlamaCpp`, `NewVLLM` | presets of `NewOpenAI` for those servers, with their default URLs and a `MaxTokens` cap |
 | `NewResponses` | OpenAI's Responses API, which keeps reasoning across tool steps on the server |
 | `NewAnthropic` | Anthropic's Messages API |
+| `NewGemini` | Gemini's own `generateContent` API, or a gateway that serves it (connection type `gemini-native`) |
 | `NewFailover` | a primary and a backup provider behind one `agent.Provider` |
 | `NewThinking` | wraps a provider whose model writes its reasoning between tags such as `<think>`, and reports that text as reasoning |
 | `NewOpenAIEmbedder` | an OpenAI-compatible `/embeddings` endpoint, for semantic memory |
@@ -21,6 +22,13 @@ the primary fails before sending anything, and tries the primary again after a c
 Set `MaxTokens` on every connection. `NewAnthropic` falls back to 4096 without it. A local server
 with no cap runs until its context is full. A reply cut off at the cap looks finished, so the turn
 carries on with a half-written file or patch.
+
+Gemini is reachable two ways. The `gemini` connection type uses Gemini's OpenAI-compatible endpoint
+through `NewOpenAI`. `gemini-native` uses `NewGemini` on Gemini's own wire. A thinking Gemini model
+signs each tool call and refuses the next request without the signature. Both providers keep the
+signatures by call ID, and send `PlaceholderThoughtSignature` for a call they never saw, such as
+one from a resumed session. Not every model streams its thinking: `gemini-3.5-flash-lite` thinks
+and sends no thought summaries, and `gemini-3.5-flash` sends them.
 
 `ToolNames` is for a provider built outside this module. It maps MCP tool names, which can hold
 characters the model APIs refuse, to safe names and back.

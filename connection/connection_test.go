@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -103,6 +104,16 @@ func TestBuildProviderType(t *testing.T) {
 	if _, ok := gem.(*provider.OpenAI); !ok {
 		t.Fatalf("gemini type built %T, want *provider.OpenAI", gem)
 	}
+	native, err := Build(Config{Type: "gemini-native", Model: "gemini-3.5-flash-lite"})
+	if err != nil {
+		t.Fatalf("gemini-native build: %v", err)
+	}
+	if _, ok := native.(*provider.Gemini); !ok {
+		t.Fatalf("gemini-native type built %T, want *provider.Gemini", native)
+	}
+	if base, _ := ResolveBaseURL(Config{Type: "gemini-native"}); base != provider.DefaultGeminiBaseURL {
+		t.Fatalf("gemini-native base = %q", base)
+	}
 }
 
 // TestBuildEmbedder pins that openai/gemini connections build an OpenAI-wire
@@ -117,8 +128,10 @@ func TestBuildEmbedder(t *testing.T) {
 			t.Fatalf("%s built %T, want *provider.OpenAIEmbedder", typ, e)
 		}
 	}
-	if _, err := BuildEmbedder(Config{Type: "anthropic", Model: "claude"}, nil); err == nil {
-		t.Fatal("anthropic embedder should error (no embeddings API)")
+	for _, typ := range []string{"anthropic", "gemini-native"} {
+		if _, err := BuildEmbedder(Config{Type: typ, Model: "m"}, nil); err == nil {
+			t.Fatalf("%s embedder should error", typ)
+		}
 	}
 }
 
@@ -408,6 +421,7 @@ func TestEachConnectionTypeReportsItsEffortLevels(t *testing.T) {
 		want []string
 	}{
 		{"gemini", GeminiEfforts},
+		{"gemini-native", provider.GeminiThinkingLevels},
 		{"openai", provider.ResponsesEfforts},
 		{"openai-responses", provider.ResponsesEfforts},
 		{"deepseek", nil},
@@ -598,5 +612,40 @@ func TestImagesAndAudioReachTheProvider(t *testing.T) {
 				t.Errorf("%s images=%v audio=%v: Media = %v, want %v", typ, tc.images != nil && *tc.images, tc.audio, got, tc.want)
 			}
 		}
+	}
+}
+
+// A gemini-native connection sends its key as x-goog-api-key, its maxTokens
+// as maxOutputTokens and its reasoningEffort as the thinking level. "none"
+// asks for no thought summaries and sends no level.
+func TestGeminiNativeConnectionSendsItsSettings(t *testing.T) {
+	var got []map[string]any
+	var keys []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		got = append(got, body)
+		keys = append(keys, r.Header.Get("x-goog-api-key"))
+		io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}]}`)
+	}))
+	defer ts.Close()
+	for _, effort := range []string{"low", "none"} {
+		p, err := Build(Config{Type: "gemini-native", BaseURL: ts.URL, Model: "m", APIKey: "k", MaxTokens: 64, ReasoningEffort: effort})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: []agent.Message{{Role: agent.RoleUser, Text: "hi"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gen := func(i int) map[string]any { m, _ := got[i]["generationConfig"].(map[string]any); return m }
+	if keys[0] != "k" || gen(0)["maxOutputTokens"] != float64(64) {
+		t.Errorf("key %q, generationConfig %v", keys[0], gen(0))
+	}
+	if tc, _ := gen(0)["thinkingConfig"].(map[string]any); tc["thinkingLevel"] != "low" || tc["includeThoughts"] != true {
+		t.Errorf("effort low sent thinkingConfig %v", tc)
+	}
+	if tc := gen(1)["thinkingConfig"]; tc != nil {
+		t.Errorf("effort none sent thinkingConfig %v", tc)
 	}
 }

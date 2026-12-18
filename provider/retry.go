@@ -133,8 +133,13 @@ func retryable(status int, body string) bool {
 // as "Please try again in 5.482s" or "in 820ms".
 var tryAgainIn = regexp.MustCompile(`(?i)try again in ([0-9.]+)\s*(ms|s)\b`)
 
+// retryDelay matches the wait Google writes into a 429's RetryInfo detail,
+// such as "retryDelay": "17s" or "0.5s".
+var retryDelay = regexp.MustCompile(`"retryDelay"\s*:\s*"([0-9.]+)s"`)
+
 // retryWait returns how long to wait before attempt+1. It checks the
-// Retry-After or retry-after-ms header first, then a wait named in the body.
+// Retry-After or retry-after-ms header first, then a wait named in the body:
+// OpenAI's "try again in" or Google's retryDelay.
 // Otherwise it backs off 1s, 2s, 4s and so on. Every wait is capped at
 // maxRetryWait.
 func retryWait(h http.Header, body string, attempt int) time.Duration {
@@ -154,6 +159,10 @@ func retryWait(h http.Header, body string, attempt int) time.Duration {
 				unit = time.Millisecond
 			}
 			wait = time.Duration(n * float64(unit))
+		}
+	} else if m := retryDelay.FindStringSubmatch(body); m != nil {
+		if n, err := strconv.ParseFloat(m[1], 64); err == nil {
+			wait = time.Duration(n * float64(time.Second))
 		}
 	}
 	if wait <= 0 {

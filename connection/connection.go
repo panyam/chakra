@@ -24,16 +24,18 @@ import (
 // a known Type or a BaseURL must resolve, or Build fails.
 type Config struct {
 	// Type names a built-in endpoint profile ("lmstudio", "llamacpp",
-	// "vllm", "openai", "openai-responses", "ollama", "gemini", "anthropic",
-	// "openrouter", "litellm"). "openai-responses" builds through
+	// "vllm", "openai", "openai-responses", "ollama", "gemini",
+	// "gemini-native", "anthropic", "openrouter", "litellm"). "openai-responses" builds through
 	// provider.NewResponses against OpenAI's /v1/responses, which keeps
 	// a reasoning model's reasoning across tool steps.
 	// "llamacpp", "vllm" and "ollama" build through provider.NewLlamaCpp,
 	// provider.NewVLLM and provider.NewOllama. So a llama-server connection
 	// takes a grammar and caches its prompt with no further settings, and a
 	// vLLM connection, direct or through iplane, sends vLLM's constraint
-	// format (#438). All but
-	// "anthropic" speak the OpenAI wire; "anthropic" uses the native
+	// format (#438). "gemini" reaches Gemini through its OpenAI-compatible
+	// endpoint, and "gemini-native" through provider.NewGemini on Gemini's
+	// own generateContent wire (x-goog-api-key auth). All but "anthropic" and
+	// "gemini-native" speak the OpenAI wire; "anthropic" uses the native
 	// Messages-API provider (x-api-key auth, /v1/messages). "openrouter" and
 	// "litellm" are model-router gateways (set BaseURL to override the
 	// litellm proxy's local default). Optional when BaseURL is set.
@@ -57,7 +59,8 @@ type Config struct {
 	APIKey string `json:"-"`
 
 	// MaxTokens caps each reply's length. Read for Type "anthropic", whose
-	// API requires a cap on every request, and for "llamacpp", "vllm" and
+	// API requires a cap on every request, for "gemini-native", as
+	// maxOutputTokens, and for "llamacpp", "vllm" and
 	// "ollama", whose servers otherwise generate until the context is full.
 	// Zero keeps the provider's default of 4096 (provider.DefaultLocalMaxTokens
 	// for the local three), which cuts off a long file write or patch partway through,
@@ -97,7 +100,9 @@ type Config struct {
 	// on (#385). ollama and the root module's anthropic provider ignore it. A binary that
 	// routes "anthropic" through Anthropic's SDK (Types) sends it as
 	// output_config.effort there, and the root module's provider ignores it.
-	// It is the connection's default. A request that sets
+	// For "gemini-native" it is the thinking level (provider.GeminiThinkingLevels),
+	// and "none" asks for no thought summaries, for a model that doesn't
+	// think. It is the connection's default. A request that sets
 	// agent.ProviderRequest.Effort replaces it for that call, on the types
 	// whose provider reports the level in Capabilities.Effort (#375).
 	ReasoningEffort string `json:"reasoningEffort,omitempty"`
@@ -193,7 +198,8 @@ type ThinkingHint struct {
 // OpenAI cloud, Gemini's OpenAI-compatible endpoint, Anthropic, and the
 // OpenAI-wire model routers (OpenRouter cloud, LiteLLM proxy). Anything else
 // sets BaseURL. Every type here speaks the OpenAI wire except "anthropic",
-// which Build routes to the native Messages-API provider. Its base still
+// which Build routes to the native Messages-API provider, and
+// "gemini-native", which Build routes to provider.NewGemini. Their bases still
 // resolves here, so validation and BaseURL overrides work the same for every
 // type. "litellm" defaults to the proxy's local port, and a hosted
 // deployment sets BaseURL.
@@ -205,6 +211,7 @@ var baseURLs = map[string]string{
 	"ollama":           provider.DefaultOllamaBaseURL,
 	"vllm":             provider.DefaultVLLMBaseURL,
 	"gemini":           "https://generativelanguage.googleapis.com/v1beta/openai",
+	"gemini-native":    provider.DefaultGeminiBaseURL,
 	"anthropic":        "https://api.anthropic.com",
 	"openrouter":       "https://openrouter.ai/api/v1",
 	"litellm":          "http://localhost:4000/v1",
@@ -330,6 +337,22 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			Temperature:     c.Temperature != nil && *c.Temperature,
 			OnFullHistory:   onFullHistory,
 		})
+	case "gemini-native":
+		// "none" asks for no thought summaries and sends no thinking level.
+		// A Gemini 3 model still thinks at its lowest level, and a model that
+		// doesn't think needs it to take the request at all.
+		effort := c.ReasoningEffort
+		if effort == agent.EffortNone {
+			effort = ""
+		}
+		return provider.NewGemini(provider.GeminiConfig{
+			BaseURL:    base,
+			Model:      c.Model,
+			APIKey:     key,
+			MaxTokens:  c.MaxTokens,
+			Effort:     effort,
+			NoThoughts: c.ReasoningEffort == agent.EffortNone,
+		})
 	case "llamacpp":
 		return provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: base, NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
 	case "vllm":
@@ -383,8 +406,11 @@ var GeminiEfforts = []string{agent.EffortNone, "minimal", agent.EffortLow, agent
 // APIKeyEnv, as for Build. tp opts the embedder into its
 // agent.embed span; nil is fine.
 func BuildEmbedder(c Config, tp core.TracerProvider) (agent.Embedder, error) {
-	if c.Type == "anthropic" {
+	switch c.Type {
+	case "anthropic":
 		return nil, fmt.Errorf("connection: type %q has no embeddings API; use an openai/gemini/local embedder", c.Type)
+	case "gemini-native":
+		return nil, fmt.Errorf("connection: type %q builds no embedder; use type \"gemini\", whose OpenAI-compatible endpoint has /embeddings", c.Type)
 	}
 	base, err := ResolveBaseURL(c)
 	if err != nil {
