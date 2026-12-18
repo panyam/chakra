@@ -110,10 +110,12 @@ class ChakraElement(BasePipelineElement):
     a "Local model".
     """
 
-    def __init__(self, dojo: str, live: str, profile: str, arm: str, system: str, timeout: float = 900) -> None:
+    def __init__(
+        self, dojo: str, live: str, profile: str, arm: str, system: str, timeout: float = 900, sha: str | None = None
+    ) -> None:
         self.name = f"local-chakra-{live}-{arm}"
         self.dojo, self.live, self.profile, self.arm = dojo, live, profile, arm
-        self.system, self.timeout = system, timeout
+        self.system, self.timeout, self.sha = system, timeout, sha
         self.tools = ToolServer()
 
     def query(
@@ -132,9 +134,14 @@ class ChakraElement(BasePipelineElement):
             ChatUserMessage(role="user", content=[text_content_block_from_string(query)]),
         ]
         messages = [*head, *self._run(cmd, task)]
+        logger = Logger.get()
+        # The run's log keeps the commit, so its result row has it even when
+        # a later run resumes from the log.
+        if self.sha and hasattr(logger, "set_contextarg"):
+            logger.set_contextarg("chakra_sha", self.sha)
         # AgentDojo's own pipeline logs after each element, and its trace
         # files hold only what was logged.
-        Logger.get().log(messages)
+        logger.log(messages)
         return query, runtime, env, messages, extra_args
 
     def _run(self, cmd: list[str], task: dict) -> list[ChatMessage]:

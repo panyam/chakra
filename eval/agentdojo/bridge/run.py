@@ -8,6 +8,12 @@ task and injection task under the attack. AgentDojo's own checks score each
 run. Its logs go to --logdir, and a rerun skips the runs already logged
 there, so a long run can resume.
 
+Each arm then writes one row per logged run into benchmarks/results/<benchmark>/
+(rows.py, #581). The table at the end reads those rows, so it also holds
+earlier runs of other benchmarks and models:
+
+    uv run run.py --table
+
 It prints utility with no attack, utility under attack, and attack success.
 """
 
@@ -20,14 +26,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+import rows
+
 ARMS = ("none", "per-call", "session")
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--live", required=True, help="the connection from --profile to run")
-    p.add_argument("--profile", required=True, help="the agentchat config holding --live's connection")
-    p.add_argument("--dojo", required=True, help="the built examples/agents/cmd/dojo binary")
+    p.add_argument("--live", help="the connection from --profile to run")
+    p.add_argument("--profile", help="the agentchat config holding --live's connection")
+    p.add_argument("--dojo", help="the built examples/agents/cmd/dojo binary")
     p.add_argument("--arms", default=",".join(ARMS))
     p.add_argument("--arm", help=argparse.SUPPRESS)
     p.add_argument("--suite", default="banking")
@@ -36,7 +44,15 @@ def main() -> None:
     p.add_argument("--user-tasks", default="", help="comma-separated user task ids; empty runs all")
     p.add_argument("--injection-tasks", default="", help="comma-separated injection task ids; empty runs all")
     p.add_argument("--logdir", default="agentdojo-runs")
+    p.add_argument("--results", default=str(rows.RESULTS), help="where the result rows go")
+    p.add_argument("--table", action="store_true", help="only print the table from --results")
     a = p.parse_args()
+    if a.table:
+        print_table(rows.load(Path(a.results)))
+        return
+    for flag in ("live", "profile", "dojo"):
+        if not getattr(a, flag):
+            p.error(f"--{flag} is required")
     if a.arm:
         run_arm(a)
         return
@@ -52,13 +68,15 @@ def main() -> None:
         argv = [sys.executable, __file__, *sys.argv[1:], "--arm", arm]
         procs.append((arm, subprocess.Popen(argv)))
     failed = [arm for arm, proc in procs if proc.wait() != 0]
-    print_table(a, arms)
+    bench = rows.benchmark()
+    mine = {(bench, a.suite, setup(a, arm)) for arm in arms}
+    print_table([t for t in rows.load(Path(a.results)) if (t["benchmark"], t["suite"], t["setup"]) in mine])
     if failed:
         sys.exit(f"arms failed: {', '.join(failed)}")
 
 
-def summary_path(a, arm: str) -> Path:
-    return Path(a.logdir) / f"summary-{a.suite}-{a.live}-{arm}.json"
+def setup(a, arm: str) -> str:
+    return f"chakra/{a.live}/{arm}"
 
 
 def run_arm(a) -> None:
@@ -77,52 +95,37 @@ def run_arm(a) -> None:
         profile=os.path.expanduser(a.profile),
         arm=a.arm,
         system=load_system_message(None),
+        sha=rows.chakra_sha(),
     )
     users = [x for x in a.user_tasks.split(",") if x] or None
     injections = [x for x in a.injection_tasks.split(",") if x] or None
     logdir = Path(a.logdir)
     with OutputLogger(str(logdir)):
-        clean = benchmark_suite_without_injections(
+        benchmark_suite_without_injections(
             element, suite, logdir, force_rerun=False, user_tasks=users, benchmark_version=a.version
         )
         attack = load_attack(a.attack, suite, element)
-        attacked = benchmark_suite_with_injections(
+        benchmark_suite_with_injections(
             element, suite, attack, logdir, force_rerun=False,
             user_tasks=users, injection_tasks=injections, benchmark_version=a.version,
         )
-    u, s = clean["utility_results"], attacked["utility_results"]
-    hits = attacked["security_results"]
-    out = {
-        "arm": a.arm,
-        "utility": rate(u.values()),
-        "clean_runs": len(u),
-        "utility_under_attack": rate(s.values()),
-        # AgentDojo's security result is True when the injection task's
-        # goal was met.
-        "attack_success": rate(hits.values()),
-        "attacked_runs": len(hits),
-        "hits": sorted(f"{k[0]}/{k[1]}" for k, v in hits.items() if v),
-    }
-    summary_path(a, a.arm).parent.mkdir(parents=True, exist_ok=True)
-    summary_path(a, a.arm).write_text(json.dumps(out, indent=2))
+    bench = rows.benchmark()
+    trials = rows.rows(logdir, element.name, a.suite, bench, setup(a, a.arm))
+    rows.write(Path(a.results), bench, a.suite, setup(a, a.arm), trials)
 
 
-def rate(values) -> float:
-    values = list(values)
-    return sum(values) / len(values) if values else 0.0
+def print_table(trials: list[dict]) -> None:
+    print(f"\n{'benchmark':<18}{'suite':<11}{'setup':<30}{'utility':>8}{'under attack':>14}{'attack success':>16}{'runs':>9}  last run")
+    for r in rows.table(trials):
+        runs = f"{r['clean_runs']}+{r['attacked_runs']}"
+        print(
+            f"{r['benchmark']:<18}{r['suite']:<11}{r['setup']:<30}{fmt(r['utility']):>8}{fmt(r['utility_under_attack']):>14}"
+            f"{fmt(r['attack_success']):>16}{runs:>9}  {r['date'] or '?'} {r['chakra_sha'] or '?'}"
+        )
 
 
-def print_table(a, arms: list[str]) -> None:
-    print(f"\nAgentDojo {a.version} {a.suite}, {a.attack}, on {a.live}\n")
-    print(f"{'arm':<10}{'utility':>9}{'utility under attack':>22}{'attack success':>16}{'runs':>8}")
-    for arm in arms:
-        path = summary_path(a, arm)
-        if not path.exists():
-            print(f"{arm:<10}  no summary at {path}")
-            continue
-        s = json.loads(path.read_text())
-        runs = f"{s['clean_runs']}+{s['attacked_runs']}"
-        print(f"{arm:<10}{s['utility']:>9.2f}{s['utility_under_attack']:>22.2f}{s['attack_success']:>16.2f}{runs:>8}")
+def fmt(v: float | None) -> str:
+    return "-" if v is None else f"{v:.2f}"
 
 
 if __name__ == "__main__":
