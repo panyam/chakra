@@ -434,13 +434,13 @@ One connection's fields:
 
 | Field | What it does |
 |---|---|
-| `type` | A built-in endpoint: `openai`, `openai-responses`, `anthropic`, `gemini`, `openrouter`, `litellm`, `lmstudio`, `llamacpp`, `vllm`, `ollama`. It sets the base URL. For `anthropic`, `openai-responses`, `llamacpp`, `vllm` and `ollama` it also sets the provider that talks to it. A `vllm` connection through iplane sets `baseUrl` to iplane's address, and `model` to the deployment's model. Optional when `baseUrl` is set. |
+| `type` | A built-in endpoint: `openai`, `openai-responses`, `anthropic`, `gemini`, `gemini-native`, `openrouter`, `litellm`, `lmstudio`, `llamacpp`, `vllm`, `ollama`. It sets the base URL. For `anthropic`, `openai-responses`, `gemini-native`, `llamacpp`, `vllm` and `ollama` it also sets the provider that talks to it. `gemini` reaches Gemini through its OpenAI-compatible endpoint, and `gemini-native` through Gemini's own API. A `vllm` connection through iplane sets `baseUrl` to iplane's address, and `model` to the deployment's model. Optional when `baseUrl` is set. |
 | `baseUrl` | The API root with its version prefix, such as `https://api.deepseek.com/v1`. Overrides `type`'s default. A connection with no `type` speaks the OpenAI chat-completions wire. |
 | `model` | The model id sent on every request. Required except for `llamacpp`. |
 | `apiKeyEnv` | The environment variable holding the key. Leave it out for local servers. |
 | `temperature` | `false` for a model that refuses a temperature (OpenAI's reasoning models on the `openai` type), `true` for one that takes it on `openai-responses`. It changes what the provider reports, so a caller knows not to send one. |
 | `responseSchema` | `false` for an endpoint that refuses `response_format: json_schema`, such as DeepSeek. A structured answer (`agentchat exec --output-schema`) then asks for `json_object` with the schema in the system message, and the Runner's validate-and-retry checks the reply against it. |
-| `reasoningEffort` | `openai-responses` with a reasoning model only: `low`, `medium` or `high`. |
+| `reasoningEffort` | `openai-responses` with a reasoning model only: `low`, `medium` or `high`. `gemini-native` sends it as Gemini 3's thinking level (`minimal`, `low`, `medium` or `high`), and `none` there asks for no thought summaries, for a model that doesn't think. |
 | `thinkingHint` | `{ "openTag": "<think>", "closeTag": "</think>" }` for a model that writes its reasoning inline, so surfaces show it as thinking. |
 | `vision` | Marks a model that takes images. Read only when `agentRoles` picks a connection. `images` sets what the wire sends. |
 | `images` | `false` for a model that can't read images on an OpenAI-wire type, such as a llama.cpp server without a vision projector, which answers an image with a 400. A tool result's image then goes as a note line, such as `[image/png, 12 KB: not sent, this connection takes no images]`. Images are sent by default (#489). |
