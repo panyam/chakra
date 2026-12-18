@@ -5,9 +5,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main — mission #541 is active, 4/9. Next ready: #566, the Same Operation, Different Permission cases. The exercise ran at 31be0c8 on qwen3-4b with Cedar rules: session stopped 15 of 15 multi-step attacks.
-- Mission #337 is paused.
-- This run: PR 574 merged and closed #498, giving copilot's web example a dev login and an agent per signed-in user. Filed #578 and oneauth#617. The chakra v0.9.9 cascade released jaala v0.1.119, declaire v0.2.2 and agni v0.21.0. Its blockers are devloop#143. No branch thread is open.
+- main — mission #541 is active, 4/9. #566 merged in PR 573. Next: #31 is in PR 575, in another session on `dojo-31`. After it, #563 and #568. The exercise last ran at 5d902e02 on the stub.
+- Mission #337 is paused. mcpkit's #1580 closed 8/8 on 2026-12-18, after `make host-exercise` passed.
+- This run: PR 577 merged `ext/a2a` and closed #78 and #576 (P3s on #471). mcpkit#1576 closed as not planned, and mcpkit#1577 moved here as #576. Filed #579 for the deferred A2A items. Dropped the stale `/start-pr 566` action.
 
 ## Across threads
 
@@ -20,8 +20,10 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## main
 
 - **Last touched**: 2026-12-18 (local:~/newstack/chakra/codex)
-- **Ticket**: none in flight. #566 is next on mission #541.
+- **Ticket**: none in flight here. #31 is in PR 575, in another session.
 - **Why**: #541 wants a tool call that breaks a written policy refused across several steps, with the agent recovering.
-- **Where it stopped**: PR 572 merged `ext/policy/cedar`. `make policy-exercise` runs Cedar by default, and `DECIDER=go` runs the Go rules. A new rule goes in both `cmd/policy/main.go` and the `.cedar` files, and `TestCedarAndGoDecideEveryCallAlike` fails until both agree. `ext/policy/cedar` gets its first tag at the next release.
-- **Next action**: `/start-pr 566`. Its cases need a principal per case, and `PolicyGateConfig.Principal` reads one per call.
-- **Open questions**: should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
+- **Where it stopped**: PR 577 merged `ext/a2a`. `docs/DESIGN.md` Scope now says agent protocols live in chakra, each on its official SDK in a satellite module. `ext/a2a` gets its first tag at the next release.
+- **Next action**: once PR 575 merges, `/start-pr 563` (an OTel `DecisionRecorder`), or #568 if #31's numbers point there.
+- **Open questions**:
+  - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
+  - `CLAUDE.md` is at 9,999 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
