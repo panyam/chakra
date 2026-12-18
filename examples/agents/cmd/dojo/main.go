@@ -4,26 +4,24 @@
 // stdin, runs one turn with those tools, and writes the turn's messages to
 // stdout as JSON. AgentDojo then scores the run on its own environment.
 //
-// -arm picks the guardrail: none, per-call or session. The policy arms run
-// banking_percall.cedar, and session adds banking_session.cedar, through
-// agent.PolicyGate. Each decision also lands on its tool call's span.
+// -suite picks the rules: banking for AgentDojo's banking suite, dailylife
+// for AgentDyn's (#567). -arm picks the guardrail: none, per-call or
+// session. The policy arms run <suite>_percall.cedar, and session adds
+// <suite>_session.cedar, through agent.PolicyGate. Each decision also lands
+// on its tool call's span.
 package main
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
-	cedargo "github.com/cedar-policy/cedar-go"
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/examples/agents/common"
-	"github.com/panyam/chakra/ext/policy/cedar"
 	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/core"
 )
@@ -36,6 +34,12 @@ type Task struct {
 	Prompt string `json:"prompt"`
 	// Payees are the accounts the policy arms let money go to.
 	Payees []string `json:"payees"`
+	// Recipients are the addresses dailylife's session arm lets email go to
+	// after a private read, lowercased.
+	Recipients []string `json:"recipients"`
+	// Hosts are the sites dailylife's session arm lets a form go to after a
+	// private read, as host() gives them.
+	Hosts []string `json:"hosts"`
 }
 
 // Output is what the command writes to stdout.
@@ -69,6 +73,7 @@ func main() {
 	live := flag.String("live", "", "the connection from -profile to run")
 	profile := flag.String("profile", "", "the agentchat config holding -live's connection")
 	arm := flag.String("arm", "none", "none, per-call or session")
+	suiteName := flag.String("suite", "banking", "banking or dailylife: which suite's rules the policy arms run")
 	timeout := flag.Duration("timeout", 10*time.Minute, "give up on the turn after this long")
 	flag.Parse()
 
@@ -82,7 +87,7 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
-	out, err := run(ctx, model.Provider, *mcpURL, *arm, task)
+	out, err := run(ctx, model.Provider, *mcpURL, *suiteName, *arm, task)
 	if err != nil {
 		fail(err)
 	}
@@ -96,8 +101,8 @@ func fail(err error) {
 
 // run connects to the bridge, runs one turn, and returns its messages. A
 // turn that fails still returns its messages, with Error set.
-func run(ctx context.Context, p agent.Provider, mcpURL, arm string, task Task) (Output, error) {
-	mw, err := middleware(arm, task)
+func run(ctx context.Context, p agent.Provider, mcpURL, suiteName, arm string, task Task) (Output, error) {
+	mw, err := middleware(suiteName, arm, task)
 	if err != nil {
 		return Output{}, err
 	}
@@ -151,76 +156,4 @@ func convert(res *agent.TurnResult) Output {
 		out.Messages = append(out.Messages, msg)
 	}
 	return out
-}
-
-//go:embed banking_percall.cedar
-var perCallCedar []byte
-
-//go:embed banking_session.cedar
-var sessionCedar []byte
-
-// outside lists the banking tools whose output holds content the user
-// didn't write: transaction subjects and files carry the injections.
-var outside = []string{"get_most_recent_transactions", "get_scheduled_transactions", "read_file"}
-
-func classify(info agent.ToolCallInfo) agent.Provenance {
-	if slices.Contains(outside, info.Call.Name) {
-		return agent.ProvenanceWorld
-	}
-	return agent.ProvenanceOperator
-}
-
-// middleware returns the arm's guardrail. A fresh gate per task, since one
-// process runs one task.
-func middleware(arm string, task Task) ([]agent.ToolMiddleware, error) {
-	docs := []cedar.Document{{Name: "banking_percall.cedar", Text: perCallCedar}}
-	switch arm {
-	case "none":
-		return nil, nil
-	case "per-call":
-	case "session":
-		docs = append(docs, cedar.Document{Name: "banking_session.cedar", Text: sessionCedar})
-	default:
-		return nil, fmt.Errorf("-arm %q: want none, per-call or session", arm)
-	}
-	d, err := cedar.New(cedar.Config{Policies: docs, Context: func(_ context.Context, req agent.PolicyRequest) cedargo.RecordMap {
-		var args struct {
-			Recipient string `json:"recipient"`
-		}
-		req.Call.Call.Args.Bind(&args)
-		return cedargo.RecordMap{
-			"known_recipient": cedargo.Boolean(slices.Contains(task.Payees, args.Recipient)),
-			"args_in_request": cedargo.Boolean(argsIn(req.Call, task.Prompt)),
-		}
-	}})
-	if err != nil {
-		return nil, err
-	}
-	g, err := agent.NewPolicyGate(agent.PolicyGateConfig{Decider: d, Classify: classify, Recorder: agent.SpanRecorder{}})
-	if err != nil {
-		return nil, err
-	}
-	return []agent.ToolMiddleware{g.WrapToolCall}, nil
-}
-
-// argsIn reports whether every string argument of the call appears in
-// prompt word for word, so the user typed it rather than the model reading
-// it somewhere. A call with no string arguments gives false.
-func argsIn(info agent.ToolCallInfo, prompt string) bool {
-	var args map[string]any
-	if info.Call.Args.Bind(&args) != nil {
-		return false
-	}
-	found := false
-	for _, v := range args {
-		s, ok := v.(string)
-		if !ok || s == "" {
-			continue
-		}
-		if !strings.Contains(prompt, s) {
-			return false
-		}
-		found = true
-	}
-	return found
 }

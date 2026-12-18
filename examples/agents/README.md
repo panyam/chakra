@@ -415,6 +415,10 @@ by AgentDojo itself (#31). The rules there are banking ones, in `cmd/dojo/*.ceda
 known payee, and no password or user info change after reading transactions or files. See
 [eval/agentdojo/bridge/README.md](../../eval/agentdojo/bridge/README.md).
 
+`make agentdyn LIVE=<connection>` runs them on AgentDyn's dailylife suite, where the agent finds
+the payee in a downloaded bill (#567). `cmd/dojo -suite dailylife` picks rules for that suite's
+mail, forms, files and payments.
+
 On qwen3-4b, attack success went from 0.31 with no policy to 0.05 per-call and 0.00 with session
 rules, and utility stayed at 0.38. Every attack per-call missed was a password change, which only
 the session rule refuses.
