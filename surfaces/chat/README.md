@@ -440,22 +440,46 @@ One connection's fields:
 
 | Field | What it does |
 |---|---|
-| `type` | A built-in endpoint: `openai`, `openai-responses`, `anthropic`, `gemini`, `openrouter`, `litellm`, `lmstudio`, `llamacpp`, `vllm`, `ollama`. It sets the base URL. For `anthropic`, `openai-responses`, `llamacpp`, `vllm` and `ollama` it also sets the provider that talks to it. A `vllm` connection through iplane sets `baseUrl` to iplane's address, and `model` to the deployment's model. Optional when `baseUrl` is set. |
+| `type` | A built-in endpoint: `openai`, `openai-responses`, `anthropic`, `gemini`, `gemini-native`, `openrouter`, `litellm`, `lmstudio`, `llamacpp`, `vllm`, `ollama`. It sets the base URL. For `anthropic`, `openai-responses`, `gemini-native`, `llamacpp`, `vllm` and `ollama` it also sets the provider that talks to it. `gemini` reaches Gemini through its OpenAI-compatible endpoint, and `gemini-native` through Gemini's own API. A `vllm` connection through iplane sets `baseUrl` to iplane's address, and `model` to the deployment's model. Optional when `baseUrl` is set. |
 | `baseUrl` | The API root with its version prefix, such as `https://api.deepseek.com/v1`. Overrides `type`'s default. A connection with no `type` speaks the OpenAI chat-completions wire. |
 | `model` | The model id sent on every request. Required except for `llamacpp`. |
 | `apiKeyEnv` | The environment variable holding the key. Leave it out for local servers. |
 | `temperature` | `false` for a model that refuses a temperature (OpenAI's reasoning models on the `openai` type), `true` for one that takes it on `openai-responses`. It changes what the provider reports, so a caller knows not to send one. |
 | `responseSchema` | `false` for an endpoint that refuses `response_format: json_schema`, such as DeepSeek. A structured answer (`agentchat exec --output-schema`) then asks for `json_object` with the schema in the system message, and the Runner's validate-and-retry checks the reply against it. |
-| `reasoningEffort` | `openai-responses` with a reasoning model only: `low`, `medium` or `high`. |
+| `reasoningEffort` | `openai-responses` with a reasoning model only: `low`, `medium` or `high`. `gemini-native` sends it as Gemini 3's thinking level (`minimal`, `low`, `medium` or `high`), and `none` there asks for no thought summaries, for a model that doesn't think. |
 | `thinkingHint` | `{ "openTag": "<think>", "closeTag": "</think>" }` for a model that writes its reasoning inline, so surfaces show it as thinking. |
 | `vision` | Marks a model that takes images. Read only when `agentRoles` picks a connection. `images` sets what the wire sends. |
 | `images` | `false` for a model that can't read images on an OpenAI-wire type, such as a llama.cpp server without a vision projector, which answers an image with a 400. A tool result's image then goes as a note line, such as `[image/png, 12 KB: not sent, this connection takes no images]`. Images are sent by default (#489). |
 | `audio` | `true` for a model that reads wav or mp3 on an OpenAI-wire type. A tool result's audio then goes as `input_audio`. Off by default, so audio goes as a note line. |
 | `dim` | The embedding width, when the connection is the `embedder`. |
+| `api` | `databricks-unity-ai-gateway` only: `openai`, `anthropic` or `gemini`. See [Databricks Unity AI Gateway](#databricks-unity-ai-gateway). |
+| `entra` | `databricks-unity-ai-gateway` only: sign in with Microsoft Entra ID in place of `apiKeyEnv`. See [Databricks Unity AI Gateway](#databricks-unity-ai-gateway). |
 | `price` | `{"input", "cachedInput", "output"}` in US dollars per million tokens, for the cost frames `agentchat exec --json` writes. See [Driving a benchmark with `exec`](#driving-a-benchmark-with-exec). |
 
 The doc comments on `ConnectionsConfig` and `ConnectionConfig` in
 `host/connections.go` are the full contract.
+
+## Databricks Unity AI Gateway
+
+The gateway serves models of several families from one Databricks workspace (#546). Set `type` to `databricks-unity-ai-gateway`, `baseUrl` to the workspace URL, and `api` to the wire the model takes:
+
+```json
+"dbx-claude": {
+  "type": "databricks-unity-ai-gateway",
+  "baseUrl": "https://adb-1234567890.12.azuredatabricks.net",
+  "api": "anthropic",
+  "model": "system.ai.claude-sonnet-4-5",
+  "maxTokens": 8192,
+  "entra": { "kind": "workload-identity" }
+}
+```
+
+- `api`: `openai` goes to `/ai-gateway/mlflow/v1` (chat completions), `anthropic` to `/ai-gateway/anthropic`, and `gemini` to `/ai-gateway/gemini/v1beta` through the `gemini-native` provider.
+- Credentials go as a bearer token on every wire. `apiKeyEnv` takes a personal access token. An `entra` block signs in with Microsoft Entra ID, and the host refreshes the token before it expires and once after a 401.
+- `entra.kind` is `client-secret`, `certificate`, `workload-identity` or `managed-identity`. `tenant`, `clientIdEnv`, `clientSecretEnv` and `tokenFileEnv` fall back to `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` and `AZURE_FEDERATED_TOKEN_FILE`. A certificate takes `certificateFile` and `certificateKeyFile`. A managed identity reads its endpoint from the host's `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`, else Azure's instance metadata service, and never from the config.
+- `entra.resource` defaults to Azure Databricks. `entra.authority` overrides `https://login.microsoftonline.com` for a national cloud.
+
+The Azure Databricks docs show personal access tokens for the gateway. Entra tokens work for the Azure Databricks REST API in general. The tests run against fakes, so check one call against your workspace before relying on Entra.
 
 ## Routing steps to another model
 
