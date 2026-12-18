@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/panyam/mcpkit/core"
 )
@@ -212,5 +213,54 @@ func TestPolicyGateIsSafeForParallelCalls(t *testing.T) {
 	wg.Wait()
 	if n := g.Facts().Calls["fetch_page"]; n != 20 {
 		t.Errorf("%d calls counted, want 20", n)
+	}
+}
+
+// The model sends five emails in one step under a one-email rule. The calls
+// run in parallel, and only the first gets through (#562).
+func TestPolicyGateCountsParallelCallsInOneStep(t *testing.T) {
+	oneSend := PolicyDeciderFunc(func(_ context.Context, req PolicyRequest) (PolicyDecision, error) {
+		if req.Session.Calls["send_email"] >= 1 {
+			return PolicyDecision{Policy: "mail-limit", Reason: "a second email"}, nil
+		}
+		return PolicyDecision{Allow: true}, nil
+	})
+	g := newGate(t, PolicyGateConfig{Decider: oneSend})
+	release := make(chan struct{})
+	sending := func(context.Context, ToolCallInfo) (*core.ToolResult, error) {
+		<-release
+		return ok(context.Background(), ToolCallInfo{})
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	denied := 0
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := g.WrapToolCall(context.Background(), taintCall("send_email", false, false), sending); err != nil {
+				mu.Lock()
+				denied++
+				mu.Unlock()
+			}
+		}()
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		n := denied
+		mu.Unlock()
+		if n == 4 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	close(release)
+	wg.Wait()
+	if denied != 4 {
+		t.Errorf("%d of 5 parallel sends denied, want 4", denied)
+	}
+	if n := g.Facts().Calls["send_email"]; n != 1 {
+		t.Errorf("%d sends counted, want 1", n)
 	}
 }
