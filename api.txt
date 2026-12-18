@@ -912,6 +912,7 @@ pkg github.com/panyam/chakra, var ErrInputRequired
 pkg github.com/panyam/chakra, var ErrMaxHandoffs
 pkg github.com/panyam/chakra, var ErrMaxSteps
 pkg github.com/panyam/chakra, var ErrNotAvailableNow
+pkg github.com/panyam/chakra, var ErrRunDeleteUnsupported
 pkg github.com/panyam/chakra, var ErrSignalAbort
 pkg github.com/panyam/chakra, var ErrTreeBudget
 pkg github.com/panyam/chakra, var ErrTurnStopped
@@ -1525,6 +1526,7 @@ pkg github.com/panyam/chakra/store, method (*InMemoryToolResultStore) PutToolRes
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) AppendEvents(context.Context, agent.AppendEventsRequest) (agent.AppendEventsResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) AppendMessages(context.Context, agent.AppendMessagesRequest) (agent.AppendMessagesResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) CreateRun(context.Context, agent.CreateRunRequest) (agent.CreateRunResponse, error)
+pkg github.com/panyam/chakra/store, method (*ScopedRunStore) DeleteRun(context.Context, agent.DeleteRunRequest) (agent.DeleteRunResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) ForkRun(context.Context, agent.ForkRunRequest) (agent.ForkRunResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) ListRuns(context.Context, agent.ListRunsRequest) (agent.ListRunsResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) LoadRun(context.Context, agent.LoadRunRequest) (agent.LoadRunResponse, error)
