@@ -29,8 +29,8 @@ oldest. `N` caps the picks per benchmark. `BUDGET` applies only to tbench, since
 
 With `RUN=1` the pick, the runs and the ingest happen under the lock in `TB_JOBS`. Every
 checkout shares that lock (#289). A rerun can take a few cells that weren't stale. The policy exercise runs
-every arm on the picked cases, the injection exercise has no case filter, and AgentDojo crosses
-`TASKS` with `INJECTIONS`.
+every arm on the picked cases, and so does the injection exercise. `CASE` matches by substring.
+AgentDojo crosses `TASKS` with `INJECTIONS`.
 
 ## Rows
 

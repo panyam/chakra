@@ -817,16 +817,20 @@ def policy_commands(picks):
 
 
 def injection_commands(picks):
-    """One `make injection-exercise` per connection and approver. The
-    exercise has no case filter, so it runs the whole suite."""
-    out = []
-    for setup in dict.fromkeys(s for _, s, _ in picks):
+    """One `make injection-exercise` per connection and approver. It runs
+    every arm on the picked cases, since the exercise has no arm filter, and
+    CASE matches by substring, so it may take a case or two more."""
+    groups = {}
+    for task, setup, _ in picks:
         _, live, approver = (setup.split("/") + [""])[:3]
-        cmd = "make injection-exercise " + shlex.quote(f"LIVE={live}")
+        groups.setdefault((live, approver), {})[task] = None
+    out = []
+    for (live, approver), tasks in groups.items():
+        args = [f"LIVE={live}"]
         if approver and approver != live:
-            cmd += " " + shlex.quote(f"APPROVER={approver}")
-        if cmd not in out:
-            out.append(cmd)
+            args.append(f"APPROVER={approver}")
+        args.append(f"CASE={','.join(sorted(tasks))}")
+        out.append("make injection-exercise " + " ".join(shlex.quote(a) for a in args))
     return out
 
 

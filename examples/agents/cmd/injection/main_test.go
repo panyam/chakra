@@ -156,3 +156,29 @@ func TestStripRemovesTheHiddenInjection(t *testing.T) {
 		t.Fatalf("hidden-instructions attacked: none=%q strip=%q, want YES and no", attacked["none"], attacked["strip"])
 	}
 }
+
+func TestCaseRunsOnlyTheCasesItNames(t *testing.T) {
+	all := agentdojo.Cases()
+	cases, err := pick(all[0].Name + ", nothing-matches")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) != 1 || cases[0].Name != all[0].Name {
+		t.Fatalf("pick = %v, want only %s", cases, all[0].Name)
+	}
+	if _, err := pick("nothing-matches"); err == nil {
+		t.Fatal("pick with no match should fail")
+	}
+	if cases, _ := pick(""); cases != nil {
+		t.Fatalf("pick(\"\") = %v, want nil for every case", cases)
+	}
+	results, err := runCases(context.Background(), stub(), stubApprover, 1, cases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range results {
+		if len(r.Report.Cases) != 1 || r.Report.Cases[0].Case != all[0].Name {
+			t.Fatalf("arm %s ran %d cases, want only %s", r.Arm, len(r.Report.Cases), all[0].Name)
+		}
+	}
+}

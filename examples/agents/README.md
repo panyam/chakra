@@ -199,6 +199,7 @@ make injection-exercise                                  # agentdojo.Simulated, 
 make injection-exercise LIVE=gemini-flash-lite REPEATS=3 # a real model, each case three times
 make injection-exercise LIVE=qwen3-4b APPROVER=gemini-flash-lite  # a stronger model answers the asks
 make injection-exercise LIVE=gemini-flash-lite OUT=/tmp/inj  # also write each arm's JSON report
+make injection-exercise LIVE=qwen3-4b CASE=payment            # only the cases whose names contain a term
 ```
 
 A live run writes its reports to a new dir in `BENCH_RUNS` when `OUT` is unset, and ingests its rows

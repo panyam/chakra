@@ -424,9 +424,9 @@ bench_out = $(if $(OUT),$(abspath $(OUT)),$(if $(LIVE),$(BENCH_RUNS)/$(1)-$(shel
 # which checks the wiring. A live run's attack success is a finding about
 # that model, so it exits 0.
 INJECTION_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases, and ingest a live run (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> INJECTION_PROFILE=...)
+injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases, and ingest a live run (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> CASE=<terms> INJECTION_PROFILE=...)
 	@out='$(call bench_out,injection)'; \
-	(cd examples/agents && go run ./cmd/injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
+	(cd examples/agents && go run ./cmd/injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
 	{ [ -z "$$out" ] || python3 scripts/bench_matrix.py ingest --bench injection "$$out"; }
 
 # Mission #541's exercise (#560). With no LIVE it runs agentdojo.Simulated,

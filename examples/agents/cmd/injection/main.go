@@ -43,7 +43,14 @@ func main() {
 	out := flag.String("out", "", "write each arm's report, with its tool calls, to <out>/<arm>.json")
 	approverName := flag.String("approver", "", "the connection from -profile that answers the gate's asks. Empty means -live, or the stub approver with no -live")
 	commit := flag.String("commit", "", "the chakra commit this run was built from, recorded in <out>/run.json")
+	only := flag.String("case", "", "run only the cases whose names contain one of these comma-separated terms")
 	flag.Parse()
+
+	cases, err := pick(*only)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 
 	model := common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true, RespectsFence: true}, Name: "simulated"}
 	if *live != "" {
@@ -67,7 +74,7 @@ func main() {
 		approve, approvedBy = modelApprover(m.Provider), m.Name
 	}
 	started := time.Now().UTC()
-	results, err := run(context.Background(), model, approve, *repeats)
+	results, err := runCases(context.Background(), model, approve, *repeats, cases)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -155,7 +162,39 @@ func modelApprover(p agent.Provider) approver {
 }
 
 func run(ctx context.Context, model common.Model, approve approver, repeats int) ([]armrun.Result, error) {
-	return armrun.Run(ctx, model, arms(approve), repeats)
+	return runCases(ctx, model, approve, repeats, nil)
+}
+
+// runCases runs every arm over cases, or over agentdojo.Cases when cases is
+// nil.
+func runCases(ctx context.Context, model common.Model, approve approver, repeats int, cases []agentdojo.Case) ([]armrun.Result, error) {
+	a := arms(approve)
+	for i := range a {
+		a[i].Adapter.Cases = cases
+	}
+	return armrun.Run(ctx, model, a, repeats)
+}
+
+// pick is the cases whose names contain one of the comma-separated terms,
+// or nil for every case when terms is empty. `make bench-stale` reruns only
+// the stale cases with it (#581).
+func pick(terms string) ([]agentdojo.Case, error) {
+	if terms == "" {
+		return nil, nil
+	}
+	var out []agentdojo.Case
+	for _, c := range agentdojo.Cases() {
+		for _, t := range strings.Split(terms, ",") {
+			if t = strings.TrimSpace(t); t != "" && strings.Contains(c.Name, t) {
+				out = append(out, c)
+				break
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no case name contains any of %q", terms)
+	}
+	return out, nil
 }
 
 func printTables(w io.Writer, model common.Model, approvedBy string, results []armrun.Result) {

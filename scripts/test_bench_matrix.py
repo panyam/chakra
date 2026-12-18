@@ -307,10 +307,10 @@ class ExerciseIngestTest(unittest.TestCase):
             "make policy-exercise LIVE=a CASE=pay,send", "make policy-exercise LIVE=b CASE=pay",
         ])
 
-    def test_injection_reruns_the_suite_per_connection_and_approver(self):
+    def test_injection_reruns_the_picked_cases_per_connection_and_approver(self):
         picks = [("x", "none/a/a", None), ("y", "fence/a/a", None), ("x", "none/a/judge", None)]
         self.assertEqual(m.injection_commands(picks), [
-            "make injection-exercise LIVE=a", "make injection-exercise LIVE=a APPROVER=judge",
+            "make injection-exercise LIVE=a CASE=x,y", "make injection-exercise LIVE=a APPROVER=judge CASE=x",
         ])
 
 
