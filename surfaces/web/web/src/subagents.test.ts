@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRoot } from "solid-js";
 import { createSubAgentStore } from "./subagents.js";
-import type { AgentEvent, HostEvent } from "./hostevent.js";
+import type { AgentEvent, HostEvent } from "@panyam/chakra-web";
 
 // sa builds a HostSubAgentEvent frame for scope/depth with an inner agent.Event.
 function sa(scope: string, depth: number, inner: AgentEvent): HostEvent {

@@ -1,7 +1,7 @@
 import { createSignal, type Accessor } from "solid-js";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import type { HostService } from "./gen/chakra/web/v1/host_pb.js";
-import { EventKind, HostEventKind, type HostEvent } from "./hostevent.js";
+import type { HostService } from "@panyam/chakra-web";
+import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
 import { askFields, askResult, type AskField } from "./asks.js";
 
 // Turn is one committed line of the conversation transcript. from names the

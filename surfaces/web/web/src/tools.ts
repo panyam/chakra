@@ -1,5 +1,5 @@
 import { createSignal, type Accessor } from "solid-js";
-import { EventKind, HostEventKind, type HostEvent, type ToolResult } from "./hostevent.js";
+import { EventKind, HostEventKind, type HostEvent, type ToolResult } from "@panyam/chakra-web";
 
 // tools.ts projects the tool-call lifecycle off the runner stream into an
 // inspector: one row per call, matched begin→end by the provider call id, with

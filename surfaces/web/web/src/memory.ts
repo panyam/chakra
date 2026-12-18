@@ -1,7 +1,7 @@
 import { createSignal, type Accessor } from "solid-js";
 import type { Client } from "@connectrpc/connect";
-import type { HostService } from "./gen/chakra/web/v1/host_pb.js";
-import { EventKind, HostEventKind, type HostEvent } from "./hostevent.js";
+import type { HostService } from "@panyam/chakra-web";
+import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
 
 // memory.ts is the memory inspector projection. Two sources feed it: the
 // compaction events off the runner stream (the only memory-lifecycle event the

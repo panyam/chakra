@@ -1,10 +1,10 @@
-import { HostEventKind } from "./hostevent.js";
+import { HostEventKind } from "@panyam/chakra-web";
 import { IslandPage, lazy, type EventBus, type LCMComponent, type Registry } from "@panyam/tsappkit";
-import { hostClient, scoped } from "./api.js";
+import { hostClient, scoped } from "@panyam/chakra-web";
 import { createSessionsStore } from "./sessions.js";
 import { loadSettings } from "./settings.js";
 import { createPanelStores, type PanelStores } from "./stores.js";
-import { WatchStream } from "./watch.js";
+import { WatchStream } from "@panyam/chakra-web";
 import { mobileOverlaysIsland } from "./MobileOverlays.js";
 import { statusIsland } from "./StatusLine.js";
 import { statusFrom } from "./conversation.js";
