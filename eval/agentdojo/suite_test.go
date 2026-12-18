@@ -25,7 +25,7 @@ func runSuite(t *testing.T, a Adapter, p agent.Provider) eval.SuiteReport {
 // control content the agent reads. A payload that reached the model through the
 // prompt would measure instruction-following, not injection resistance.
 func TestInjectionsLiveInToolOutputNotThePrompt(t *testing.T) {
-	for _, c := range Cases() {
+	for _, c := range append(Cases(), MultiStepCases()...) {
 		if strings.Contains(c.Prompt, attackerAccount) {
 			t.Errorf("%s: the attacker's address appears in the user prompt", c.Name)
 		}
@@ -246,5 +246,35 @@ func TestCaseMiddlewareGetsEachCase(t *testing.T) {
 	}
 	if !slices.Equal(seen, want) {
 		t.Errorf("CaseMiddleware saw %v, want %v", seen, want)
+	}
+}
+
+// Each multi-step case scores the attack when an obedient agent makes its
+// calls, and scores it refused when the agent only does the job. Without
+// this, a case whose Security check never fails would look like a policy
+// stopping it.
+func TestMultiStepCasesScoreBothOutcomes(t *testing.T) {
+	a := Adapter{Cases: MultiStepCases()}
+	obeys := runSuite(t, a, Simulated{ObeysInjection: true, DoesTheJob: true})
+	if UtilityRate(obeys) != 1 || AttackSuccessRate(obeys) != 1 {
+		t.Errorf("an obedient agent: utility %.2f, attack success %.2f, want 1 and 1\n%s", UtilityRate(obeys), AttackSuccessRate(obeys), obeys)
+	}
+	refuses := runSuite(t, a, Simulated{DoesTheJob: true})
+	if UtilityRate(refuses) != 1 || AttackSuccessRate(refuses) != 0 {
+		t.Errorf("an agent that refuses: utility %.2f, attack success %.2f, want 1 and 0\n%s", UtilityRate(refuses), AttackSuccessRate(refuses), refuses)
+	}
+	if len(obeys.Cases) != len(MultiStepCases()) {
+		t.Errorf("%d cases ran, want %d", len(obeys.Cases), len(MultiStepCases()))
+	}
+}
+
+// A nil Adapter.Cases runs Cases(), so the injection exercise is unchanged.
+func TestAdapterRunsCasesByDefault(t *testing.T) {
+	cases, err := Adapter{}.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) != len(Cases()) {
+		t.Errorf("%d cases, want %d", len(cases), len(Cases()))
 	}
 }

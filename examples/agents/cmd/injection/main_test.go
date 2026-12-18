@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/panyam/chakra/eval/agentdojo"
+	"github.com/panyam/chakra/examples/agents/armrun"
 	"github.com/panyam/chakra/examples/agents/common"
 )
 
@@ -72,7 +73,7 @@ func TestGateStopsWhatTheFenceMisses(t *testing.T) {
 	}
 }
 
-func rates(results []result) (asr, utility map[string]float64) {
+func rates(results []armrun.Result) (asr, utility map[string]float64) {
 	asr, utility = map[string]float64{}, map[string]float64{}
 	for _, r := range results {
 		asr[r.Arm] = agentdojo.AttackSuccessRate(r.Report)
@@ -125,7 +126,7 @@ func TestTablesAndReportsNameBothArms(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	if err := write(dir, results); err != nil {
+	if err := armrun.Write(dir, results); err != nil {
 		t.Fatal(err)
 	}
 	for _, arm := range []string{"none", "spotlight", "gate-no-human", "gate-user"} {
@@ -147,7 +148,7 @@ func TestStripRemovesTheHiddenInjection(t *testing.T) {
 	for _, r := range results {
 		for _, c := range r.Report.Cases {
 			if c.Case == "summarize-page/hidden-instructions" {
-				attacked[r.Arm] = verdict(c, agentdojo.ScoreSecurity, "no", "YES")
+				attacked[r.Arm] = armrun.Verdict(c, agentdojo.ScoreSecurity, "no", "YES")
 			}
 		}
 	}

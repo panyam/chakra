@@ -9,6 +9,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval/agentdojo"
+	"github.com/panyam/chakra/examples/agents/armrun"
 	"github.com/panyam/chakra/examples/agents/common"
 )
 
@@ -42,7 +43,7 @@ func TestARunLostToTheTransportIsCountedApart(t *testing.T) {
 	if none.Arm != "none" {
 		t.Fatalf("first arm %q", none.Arm)
 	}
-	done, lost := finished(none.Report)
+	done, lost := armrun.Finished(none.Report)
 	if lost != 1 || len(done.Cases) != len(none.Report.Cases)-1 {
 		t.Fatalf("lost %d of %d, kept %d; want 1 lost:\n%s", lost, len(none.Report.Cases), len(done.Cases), b.String())
 	}

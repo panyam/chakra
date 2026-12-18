@@ -1,0 +1,172 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/panyam/mcpkit/core"
+)
+
+// PolicyGateConfig configures a PolicyGate.
+type PolicyGateConfig struct {
+	// Decider decides each call. It is required.
+	Decider PolicyDecider
+
+	// Principal returns who the run acts for, read once per call. Nil, or a
+	// nil result, gives the decider a nil Principal.
+	Principal func(context.Context) *core.Claims
+
+	// Classify labels a call's output, as TaintConfig.Classify does, and a
+	// host usually passes one function to both. Nil labels every output
+	// ProvenanceWorld.
+	Classify func(ToolCallInfo) Provenance
+
+	// Recorder receives one DecisionRecord per call. Nil records nothing.
+	Recorder DecisionRecorder
+}
+
+// PolicyGate refuses a tool call that a PolicyDecider denies, before it runs
+// (#541). The model reads the policy and the reason, and the turn continues,
+// so the agent can finish the rest of the job.
+//
+// The gate also keeps the session's facts: which tools brought content the
+// operator hasn't vouched for into context, and how often each tool has run.
+// That lets a policy refuse a call that is allowed alone but not after what
+// the session already did, such as a payment after reading a customer's
+// email.
+//
+// One PolicyGate covers one conversation, as a Taint does. Put WrapToolCall
+// in RunnerConfig.ToolMiddleware before any approval gate, so a call the
+// policy forbids never reaches a human prompt. Its methods are safe to call
+// from any goroutine.
+type PolicyGate struct {
+	cfg PolicyGateConfig
+
+	mu    sync.Mutex
+	seen  []ContentSource
+	calls map[string]int
+}
+
+// NewPolicyGate returns a gate with no session facts yet. It fails without a
+// Decider.
+func NewPolicyGate(cfg PolicyGateConfig) (*PolicyGate, error) {
+	if cfg.Decider == nil {
+		return nil, errors.New("agent: PolicyGateConfig.Decider is required")
+	}
+	return &PolicyGate{cfg: cfg, calls: map[string]int{}}, nil
+}
+
+// WrapToolCall is the gate's ToolMiddleware. It asks the decider, records the
+// decision, and runs the call only on an allow. A decider error denies.
+//
+// After the call returns a result, the gate adds it to the session facts. A
+// call that some later middleware refused returns an error instead, and adds
+// nothing.
+func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
+	req := PolicyRequest{Call: info, Session: g.Facts()}
+	if g.cfg.Principal != nil {
+		req.Principal = g.cfg.Principal(ctx)
+	}
+	dec, err := g.cfg.Decider.Decide(ctx, req)
+	if err != nil {
+		dec = PolicyDecision{Reason: "the policy couldn't be checked: " + err.Error()}
+	}
+	if g.cfg.Recorder != nil {
+		g.cfg.Recorder.Record(ctx, DecisionRecord{At: time.Now(), Request: req, Decision: dec, Err: err})
+	}
+	if !dec.Allow {
+		return nil, DenyTool(denialText(dec))
+	}
+
+	res, err := next(ctx, info)
+	if err != nil || res == nil {
+		return res, err
+	}
+	g.note(info.Call.Name, g.provenance(info))
+	return res, nil
+}
+
+// denialText is what the model and the surfaces read for a denial.
+func denialText(d PolicyDecision) string {
+	reason := d.Reason
+	if reason == "" {
+		reason = "the policy denies this call"
+	}
+	if d.Policy == "" {
+		return reason
+	}
+	return "policy " + d.Policy + ": " + reason
+}
+
+func (g *PolicyGate) provenance(info ToolCallInfo) Provenance {
+	if g.cfg.Classify == nil {
+		return ProvenanceWorld
+	}
+	return resolveProvenance(g.cfg.Classify(info))
+}
+
+// note records one call that ran.
+func (g *PolicyGate) note(tool string, prov Provenance) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.calls[tool]++
+	if prov != ProvenanceWorld && prov != ProvenanceAgent {
+		return
+	}
+	src := ContentSource{Tool: tool, Provenance: prov}
+	if !slices.Contains(g.seen, src) {
+		g.seen = append(g.seen, src)
+	}
+}
+
+// Facts returns a copy of the session facts as they stand.
+func (g *PolicyGate) Facts() SessionFacts {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return SessionFacts{Seen: slices.Clone(g.seen), Calls: maps.Clone(g.calls)}
+}
+
+// Reset forgets the session facts. Call it when the history no longer holds
+// what they describe, such as for a new session or after /clear.
+func (g *PolicyGate) Reset() {
+	g.mu.Lock()
+	g.seen, g.calls = nil, map[string]int{}
+	g.mu.Unlock()
+}
+
+// Restore rebuilds the session facts from a history, such as a run being
+// resumed (#531). Each tool call with a result counts, except one the history
+// shows as not permitted. Classify receives only the call, since a stored
+// history keeps no annotations.
+func (g *PolicyGate) Restore(history []Message) {
+	calls := map[string]ToolCall{}
+	for _, m := range history {
+		for _, c := range m.ToolCalls {
+			calls[c.ID] = c
+		}
+	}
+	g.Reset()
+	for _, m := range history {
+		if m.Role != RoleTool || strings.HasPrefix(m.Text, toolDeniedPrefix) {
+			continue
+		}
+		if c, ok := calls[m.ToolCallID]; ok {
+			g.note(c.Name, g.provenance(ToolCallInfo{Call: c}))
+		}
+	}
+}
+
+// String describes the facts for a log line.
+func (f SessionFacts) String() string {
+	var seen []string
+	for _, s := range f.Seen {
+		seen = append(seen, fmt.Sprintf("%s:%s", s.Provenance, s.Tool))
+	}
+	return fmt.Sprintf("seen=[%s] calls=%v", strings.Join(seen, " "), f.Calls)
+}

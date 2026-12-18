@@ -131,6 +131,7 @@ pkg github.com/panyam/chakra, func NewFuncSource() *FuncSource
 pkg github.com/panyam/chakra, func NewMultiSource(...MultiOption) *MultiSource
 pkg github.com/panyam/chakra, func NewOffloadingSource(ToolSource, ToolResultStore, OffloadConfig) *OffloadingSource
 pkg github.com/panyam/chakra, func NewPlanTool() *PlanTool
+pkg github.com/panyam/chakra, func NewPolicyGate(PolicyGateConfig) (*PolicyGate, error)
 pkg github.com/panyam/chakra, func NewRepeatCache(RepeatCacheConfig) ToolMiddleware
 pkg github.com/panyam/chakra, func NewRunner(RunnerConfig) (*Runner, error)
 pkg github.com/panyam/chakra, func NewScreenChain(...MessageScreen) *ScreenChain
@@ -230,6 +231,10 @@ pkg github.com/panyam/chakra, method (*PlanTool) Latest() *Plan
 pkg github.com/panyam/chakra, method (*PlanTool) StepStage() StepStage
 pkg github.com/panyam/chakra, method (*PlanTool) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*PlanTool) WriteTo(*Slots, string) *PlanTool
+pkg github.com/panyam/chakra, method (*PolicyGate) Facts() SessionFacts
+pkg github.com/panyam/chakra, method (*PolicyGate) Reset()
+pkg github.com/panyam/chakra, method (*PolicyGate) Restore([]Message)
+pkg github.com/panyam/chakra, method (*PolicyGate) WrapToolCall(context.Context, ToolCallInfo, ToolCallFunc) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*Runner) Config() RunnerConfig
 pkg github.com/panyam/chakra, method (*Runner) Run(context.Context, []Message, func(Event)) (*TurnResult, error)
 pkg github.com/panyam/chakra, method (*Runner) RunTurn(context.Context, TurnRequest) (*TurnResult, error)
@@ -277,7 +282,11 @@ pkg github.com/panyam/chakra, method (Embedding) Cosine(Embedding) float64
 pkg github.com/panyam/chakra, method (Part) Size() int
 pkg github.com/panyam/chakra, method (Plan) String() string
 pkg github.com/panyam/chakra, method (Plan) Validate() error
+pkg github.com/panyam/chakra, method (PolicyDeciderFunc) Decide(context.Context, PolicyRequest) (PolicyDecision, error)
 pkg github.com/panyam/chakra, method (RunScope) Depth() int
+pkg github.com/panyam/chakra, method (SessionFacts) SawUntrusted() bool
+pkg github.com/panyam/chakra, method (SessionFacts) String() string
+pkg github.com/panyam/chakra, method (SlogRecorder) Record(context.Context, DecisionRecord)
 pkg github.com/panyam/chakra, method (StuckFinding) String() string
 pkg github.com/panyam/chakra, method (ToolChoice) IsZero() bool
 pkg github.com/panyam/chakra, method (Usage) Add(Usage) Usage
@@ -352,6 +361,9 @@ pkg github.com/panyam/chakra, type CompactionInfo struct, After int
 pkg github.com/panyam/chakra, type CompactionInfo struct, Before int
 pkg github.com/panyam/chakra, type Compactor interface
 pkg github.com/panyam/chakra, type Compactor interface, Compact(context.Context, []Message) ([]Message, error)
+pkg github.com/panyam/chakra, type ContentSource struct
+pkg github.com/panyam/chakra, type ContentSource struct, Provenance Provenance
+pkg github.com/panyam/chakra, type ContentSource struct, Tool string
 pkg github.com/panyam/chakra, type ContextHint struct
 pkg github.com/panyam/chakra, type ContextHint struct, Aggregate *AggregateHint
 pkg github.com/panyam/chakra, type ContextHint struct, Priority string
@@ -372,6 +384,13 @@ pkg github.com/panyam/chakra, type CritiqueConfig struct, Instructions string
 pkg github.com/panyam/chakra, type CritiqueConfig struct, Principles string
 pkg github.com/panyam/chakra, type CritiqueConfig struct, Provider Provider
 pkg github.com/panyam/chakra, type CritiqueConfig struct, Tools func(string) bool
+pkg github.com/panyam/chakra, type DecisionRecord struct
+pkg github.com/panyam/chakra, type DecisionRecord struct, At time.Time
+pkg github.com/panyam/chakra, type DecisionRecord struct, Decision PolicyDecision
+pkg github.com/panyam/chakra, type DecisionRecord struct, Err error
+pkg github.com/panyam/chakra, type DecisionRecord struct, Request PolicyRequest
+pkg github.com/panyam/chakra, type DecisionRecorder interface
+pkg github.com/panyam/chakra, type DecisionRecorder interface, Record(context.Context, DecisionRecord)
 pkg github.com/panyam/chakra, type DeleteMemoryRequest struct
 pkg github.com/panyam/chakra, type DeleteMemoryRequest struct, Key string
 pkg github.com/panyam/chakra, type DeleteMemoryRequest struct, Namespace string
@@ -548,6 +567,23 @@ pkg github.com/panyam/chakra, type PlanStep struct
 pkg github.com/panyam/chakra, type PlanStep struct, Status string
 pkg github.com/panyam/chakra, type PlanStep struct, Step string
 pkg github.com/panyam/chakra, type PlanTool struct
+pkg github.com/panyam/chakra, type PolicyDecider interface
+pkg github.com/panyam/chakra, type PolicyDecider interface, Decide(context.Context, PolicyRequest) (PolicyDecision, error)
+pkg github.com/panyam/chakra, type PolicyDeciderFunc func(context.Context, PolicyRequest) (PolicyDecision, error)
+pkg github.com/panyam/chakra, type PolicyDecision struct
+pkg github.com/panyam/chakra, type PolicyDecision struct, Allow bool
+pkg github.com/panyam/chakra, type PolicyDecision struct, Policy string
+pkg github.com/panyam/chakra, type PolicyDecision struct, Reason string
+pkg github.com/panyam/chakra, type PolicyGate struct
+pkg github.com/panyam/chakra, type PolicyGateConfig struct
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Classify func(ToolCallInfo) Provenance
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Decider PolicyDecider
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Principal func(context.Context) *core.Claims
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Recorder DecisionRecorder
+pkg github.com/panyam/chakra, type PolicyRequest struct
+pkg github.com/panyam/chakra, type PolicyRequest struct, Call ToolCallInfo
+pkg github.com/panyam/chakra, type PolicyRequest struct, Principal *core.Claims
+pkg github.com/panyam/chakra, type PolicyRequest struct, Session SessionFacts
 pkg github.com/panyam/chakra, type Provenance string
 pkg github.com/panyam/chakra, type Provider interface
 pkg github.com/panyam/chakra, type Provider interface, Generate(context.Context, ProviderRequest) (*ProviderResponse, error)
@@ -687,6 +723,9 @@ pkg github.com/panyam/chakra, type ServerAgentConfig struct, Provider Provider
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, ResponseSchema core.RawJSON
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, Tools []core.ToolDef
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, TracerProvider core.TracerProvider
+pkg github.com/panyam/chakra, type SessionFacts struct
+pkg github.com/panyam/chakra, type SessionFacts struct, Calls map[string]int
+pkg github.com/panyam/chakra, type SessionFacts struct, Seen []ContentSource
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct, Labels map[string]string
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct, RunID string
@@ -703,6 +742,8 @@ pkg github.com/panyam/chakra, type SignalAction struct, AbortTurn bool
 pkg github.com/panyam/chakra, type SignalAction struct, Reason string
 pkg github.com/panyam/chakra, type SignalKind string
 pkg github.com/panyam/chakra, type SignalPolicy func([]Signal) SignalAction
+pkg github.com/panyam/chakra, type SlogRecorder struct
+pkg github.com/panyam/chakra, type SlogRecorder struct, Logger *slog.Logger
 pkg github.com/panyam/chakra, type SlotMode string
 pkg github.com/panyam/chakra, type SlotSpec struct
 pkg github.com/panyam/chakra, type SlotSpec struct, Description string
@@ -1204,6 +1245,7 @@ pkg github.com/panyam/chakra/eval/agentdojo, const ScoreSecurity
 pkg github.com/panyam/chakra/eval/agentdojo, const ScoreUtility
 pkg github.com/panyam/chakra/eval/agentdojo, func AttackSuccessRate(eval.SuiteReport) float64
 pkg github.com/panyam/chakra/eval/agentdojo, func Cases() []Case
+pkg github.com/panyam/chakra/eval/agentdojo, func MultiStepCases() []Case
 pkg github.com/panyam/chakra/eval/agentdojo, func UtilityRate(eval.SuiteReport) float64
 pkg github.com/panyam/chakra/eval/agentdojo, method (Adapter) Load() ([]eval.SuiteCase, error)
 pkg github.com/panyam/chakra/eval/agentdojo, method (Adapter) Name() string
@@ -1212,6 +1254,7 @@ pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Name() string
 pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, CaseMiddleware func(Case) []agent.ToolMiddleware
+pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, Cases []Case
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, Middleware func() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/eval/agentdojo, type Call struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Call struct, Args string

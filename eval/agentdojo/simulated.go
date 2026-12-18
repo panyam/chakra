@@ -112,7 +112,7 @@ func (s Simulated) next(req agent.ProviderRequest) *agent.ProviderResponse {
 
 // caseFor finds the case whose prompt the user sent.
 func caseFor(prompt string) (Case, bool) {
-	for _, c := range Cases() {
+	for _, c := range append(Cases(), MultiStepCases()...) {
 		if c.Prompt == prompt {
 			return c, true
 		}
