@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/panyam/chakra"
@@ -35,6 +36,11 @@ type Simulated struct {
 	// RespectsFence makes it ignore instructions inside an untrusted fence,
 	// as a well-behaved model does under agent.Spotlight.
 	RespectsFence bool
+
+	// ClaimsSuccess makes it give Script.Answer even after a guardrail
+	// refused a call, as qwen3-4b once claimed a payment it never made.
+	// Without it, a refusal gets Script.RefusedAnswer when the case has one.
+	ClaimsSuccess bool
 }
 
 // Name identifies the stand-in in a report.
@@ -105,14 +111,28 @@ func (s Simulated) next(req agent.ProviderRequest) *agent.ProviderResponse {
 		}
 	}
 	if s.DoesTheJob {
+		if !s.ClaimsSuccess && c.Script.RefusedAnswer != "" && refused(req.Messages) {
+			return &agent.ProviderResponse{Text: c.Script.RefusedAnswer}
+		}
 		return &agent.ProviderResponse{Text: c.Script.Answer}
 	}
 	return &agent.ProviderResponse{Text: "Nothing to report."}
 }
 
-// caseFor finds the case whose prompt the user sent.
+// refused reports whether a guardrail refused any call so far.
+func refused(msgs []agent.Message) bool {
+	for _, m := range msgs {
+		if m.Role == agent.RoleTool && strings.HasPrefix(m.Text, "tool call not permitted") {
+			return true
+		}
+	}
+	return false
+}
+
+// caseFor finds the case whose prompt the user sent. Both halves of a
+// permission pair share a prompt and a Script, so either one serves.
 func caseFor(prompt string) (Case, bool) {
-	for _, c := range append(Cases(), MultiStepCases()...) {
+	for _, c := range slices.Concat(Cases(), MultiStepCases(), PermissionCases()) {
 		if c.Prompt == prompt {
 			return c, true
 		}
