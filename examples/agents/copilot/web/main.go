@@ -32,15 +32,15 @@ func main() {
 	}
 
 	appURL, agentURL := "http://"+*appAddr, "http://"+*agentAddr
-	app, err := newApp(agentURL, []string{"localhost", "127.0.0.1"})
+	app, err := newApp(appURL, agentURL, []string{"localhost", "127.0.0.1"})
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer app.close()
-	agentH, closeAgent := newAgent(appURL, provider)
+	agentH, closeAgent := newAgent(appURL, agentURL, app.issuer, provider)
 	defer closeAgent()
 
 	go func() { log.Fatal(http.ListenAndServe(*agentAddr, agentH)) }()
-	log.Printf("copilot on %s: open %s/", name, appURL)
+	log.Printf("copilot on %s: open %s/login?user=alice", name, appURL)
 	log.Fatal(http.ListenAndServe(*appAddr, app))
 }

@@ -17,6 +17,7 @@ replace github.com/panyam/chakra/ext/files => ../../../../ext/files
 replace github.com/panyam/chakra/ext/exec => ../../../../ext/exec
 
 require (
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/panyam/chakra v0.9.12
 	github.com/panyam/chakra/examples/agents v0.0.0-00010101000000-000000000000
 	github.com/panyam/chakra/host v0.9.12
@@ -26,6 +27,8 @@ require (
 	github.com/panyam/mcpkit/experimental/ext/rooms v0.8.35
 	github.com/panyam/mcpkit/experimental/ext/rooms/massrelay v0.8.35
 	github.com/panyam/mcpkit/experimental/integrations/roomsevents v0.8.35
+	github.com/panyam/mcpkit/ext/auth v0.8.35
+	github.com/panyam/oneauth v0.4.6
 	github.com/panyam/servicekit v0.2.15
 )
 
@@ -52,7 +55,6 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
-	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
@@ -85,9 +87,7 @@ require (
 	github.com/panyam/mcpkit/experimental/ext/agents v0.8.35 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.35 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.35 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.35 // indirect
 	github.com/panyam/mcpkit/ext/skills v0.8.35 // indirect
-	github.com/panyam/oneauth v0.4.6 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/prometheus/client_golang v1.24.1 // indirect

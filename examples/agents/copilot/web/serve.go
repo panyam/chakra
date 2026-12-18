@@ -10,6 +10,12 @@
 // profile. That profile's agent attaches to the page's room, hears the
 // events, and runs the done-check trigger on a card moved to Done.
 //
+// Each browser signs in with a dev login, /login?user=NAME on the app
+// origin (#498). The page sends a login token to the agent origin, so each
+// session has an owner. Each session's agent sends the app's /mcp a token for
+// that owner, so the bridge acts for alice in alice's session and for bob in
+// bob's. Rooms refuses an agent on another person's tab until they pair.
+//
 // It lives in its own module because the relay pulls in massrelay, which no
 // other chakra module needs (CONSTRAINTS A10).
 package main
@@ -17,6 +23,7 @@ package main
 import (
 	"context"
 	"embed"
+	"html"
 	"io"
 	"io/fs"
 	"net/http"
@@ -41,10 +48,6 @@ var static embed.FS
 // room is the one room the page joins and the agent attaches to. Every
 // browser tab and every agent session share it, so the demo has one board.
 const room = "kanban:board"
-
-// subject is the single local user. The page joins as it, and the bridge's
-// local mode makes the agent act for it.
-const subject = "me"
 
 // critical is the hint the app gives both event types. The host passes a
 // critical event to the agent before its next model call, mid-turn
@@ -79,26 +82,31 @@ var eventCatalog = []rooms.PageEventDecl{
 // appServer is the kanban app's origin.
 type appServer struct {
 	http.Handler
-	local *massrelay.Local
-	close func()
+	local  *massrelay.Local
+	issuer *devIssuer
+	close  func()
 }
 
-// newApp builds the app origin. agentURL is where the page loads
+// newApp builds the app origin at appURL. agentURL is where the page loads
 // <chakra-chat> from and points it at. origins are the hosts whose pages may
 // open the relay's WebSocket, and empty allows any.
-func newApp(agentURL string, origins []string) (*appServer, error) {
+func newApp(appURL, agentURL string, origins []string) (*appServer, error) {
+	issuer, err := newDevIssuer(appURL)
+	if err != nil {
+		return nil, err
+	}
 	local, err := massrelay.NewLocal(massrelay.LocalOptions{Origins: origins})
 	if err != nil {
 		return nil, err
 	}
 	ev := roomsevents.New()
-	bridge := rooms.New(local.Transport(), rooms.WithLocalSubject(subject),
-		rooms.WithPageEventCatalog(eventCatalog), rooms.WithPageEvents(ev.Publish))
-	srv := server.NewServer(core.ServerInfo{Name: "kanban", Version: "0.1.0"})
+	bridge := rooms.New(local.Transport(), rooms.WithPageEventCatalog(eventCatalog), rooms.WithPageEvents(ev.Publish))
+	// /mcp takes only a server token for some user, and the bridge and
+	// events/stream read the user from its claims.
+	srv := server.NewServer(core.ServerInfo{Name: "kanban", Version: "0.1.0"},
+		server.WithAuth(issuer.validator(appURL+"/mcp")))
 	bridge.Register(srv)
-	// The bridge runs in local mode with no auth, and events/stream refuses
-	// an unauthenticated caller, so the local user stands in.
-	ev.Register(srv, bridge, events.Config{UnsafeAnonymousPrincipal: subject})
+	ev.Register(srv, bridge, events.Config{})
 
 	pages, err := fs.Sub(static, "static")
 	if err != nil {
@@ -113,18 +121,38 @@ func newApp(agentURL string, origins []string) (*appServer, error) {
 	mux := http.NewServeMux()
 	mux.Handle("/mcp", srv.Handler(server.WithStreamableHTTP(true)))
 	mux.Handle("/relay/", http.StripPrefix("/relay", local.Relay()))
+	mux.Handle("GET "+jwksPath, issuer.jwks())
+	mux.HandleFunc("GET /login", login)
+	mux.HandleFunc("GET /logout", logout)
 	mux.Handle("POST /rooms/join", local.JoinHandler(rooms.JoinOptions{
-		Subject:  func(*http.Request) (string, error) { return subject, nil },
+		Subject:  userOf,
 		RoomOf:   func(*http.Request) (string, error) { return room, nil },
 		RelayURL: "/relay",
 	}))
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, page)
+		user, err := userOf(r)
+		if err != nil {
+			_, _ = io.WriteString(w, signIn)
+			return
+		}
+		tok, _, err := issuer.mint(user, agentURL, loginTTL)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		fill := strings.NewReplacer("{{TOKEN}}", html.EscapeString(tok), "{{USER}}", html.EscapeString(user))
+		_, _ = io.WriteString(w, fill.Replace(page))
 	})
 	mux.Handle("/", http.FileServerFS(pages))
-	return &appServer{Handler: mux, local: local, close: func() { bridge.Close(); local.Close() }}, nil
+	return &appServer{Handler: mux, local: local, issuer: issuer, close: func() { bridge.Close(); local.Close() }}, nil
 }
+
+// signIn is the board's page before a dev login.
+const signIn = `<!doctype html><meta charset="utf-8"><title>copilot board</title>
+<form action="/login" style="font: 14px system-ui; margin: 2em">
+<label>Sign in as <input name="user" placeholder="alice" pattern="[a-z][a-z0-9_-]{0,31}" required></label>
+<button>Open the board</button></form>`
 
 // hostConfig is the copilot profile's config: copilot's instructions and
 // page rules, the app's bridge as a server attached to the board's room,
@@ -156,21 +184,41 @@ func awaitSurface(ctx context.Context, _ core.ElicitationRequest) (core.Elicitat
 	return core.ElicitationResult{}, ctx.Err()
 }
 
-// buildApp is one copilot session: an App from hostConfig on provider p.
-func buildApp(appURL string, p agent.Provider, opts ...host.AppOption) (*host.App, error) {
-	all := append([]host.AppOption{host.WithProvider(p), host.WithElicitationUI(awaitSurface)}, opts...)
+// buildApp is one copilot session for user: an App from hostConfig on
+// provider p, whose connection to the app's /mcp sends a server token for
+// user.
+func buildApp(appURL string, issuer *devIssuer, user string, p agent.Provider, opts ...host.AppOption) (*host.App, error) {
+	tokens := &userTokens{issuer: issuer, subject: user, audience: appURL + "/mcp"}
+	all := append([]host.AppOption{
+		host.WithProvider(p), host.WithElicitationUI(awaitSurface),
+		host.WithServerTokens(func(id string) core.TokenSource {
+			if id != "app" {
+				return nil
+			}
+			return tokens
+		}),
+	}, opts...)
 	return host.NewApp(hostConfig(appURL), io.Discard, strings.NewReader(""), all...)
 }
 
-// newAgent builds the agentweb origin. Each session the page creates is a
-// fresh App from buildApp.
-func newAgent(appURL string, p agent.Provider) (http.Handler, func()) {
-	build := func(context.Context, string) (*host.App, error) { return buildApp(appURL, p) }
+// newAgent builds the agentweb origin at agentURL. Every HostService call
+// carries a login token from issuer, which names the session's owner. Each
+// session the page creates is a fresh App from buildApp for that owner.
+func newAgent(appURL, agentURL string, issuer *devIssuer, p agent.Provider) (http.Handler, func()) {
+	build := func(ctx context.Context, _ string) (*host.App, error) {
+		user, ok := web.SubjectFrom(ctx)
+		if !ok {
+			return nil, errNotSignedIn
+		}
+		return buildApp(appURL, issuer, user, p)
+	}
 	mgr := web.NewSessionManager(func(context.Context) (*host.App, error) {
 		return nil, context.Canceled
 	})
-	h := web.HandlerWithSessions(mgr, web.WithProfile(web.Profile{Name: "copilot", Build: build}))
+	h := web.HandlerWithSessions(mgr, web.WithProfile(web.Profile{Name: "copilot", Build: build}),
+		web.WithIdentity(web.IdentityFromValidator(issuer.validator(agentURL))))
 	h = middleware.CORS(middleware.NewOriginChecker([]string{"localhost", "127.0.0.1"}),
-		middleware.CORSAllowHeaders("Content-Type", "Connect-Protocol-Version", "Connect-Timeout-Ms"))(h)
+		middleware.CORSAllowHeaders("Content-Type", "Connect-Protocol-Version", "Connect-Timeout-Ms",
+			"Authorization", "X-Agentweb-Token"))(h)
 	return h, mgr.CloseAll
 }

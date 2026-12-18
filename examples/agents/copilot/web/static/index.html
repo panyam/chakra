@@ -33,10 +33,11 @@
 <main>
 <section>
   <h1>Board</h1>
+  <p class="hint">Signed in as {{USER}}. <a href="/logout">Sign out</a></p>
   <p class="hint">Drag a card to move it. Double-click a card to rename it. Turn on "Let the agent use this page" in the chat so the co-pilot can see the board.</p>
   <div id="board"></div>
 </section>
-<chakra-chat id="chat" server-url="{{AGENT}}" profile="copilot" room-join="/rooms/join"></chakra-chat>
+<chakra-chat id="chat" server-url="{{AGENT}}" profile="copilot" room-join="/rooms/join" token="{{TOKEN}}"></chakra-chat>
 </main>
 <script type="module" src="board.js"></script>
 </body>
