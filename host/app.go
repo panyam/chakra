@@ -321,6 +321,7 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
 	if sc.CallTimeoutSec > 0 {
 		src = &timeoutSource{inner: src, d: callTimeout(sc), serverID: sc.ID}
 	}
+	src = newListCheck(src, sc, func(msg string) { a.emit(HostEvent{Kind: HostSessionWarn, Err: msg}) })
 	if len(sc.Allow) > 0 && !slices.Equal(sc.Allow, []string{allowAll}) {
 		allowed := make(map[string]bool, len(sc.Allow))
 		for _, name := range sc.Allow {
