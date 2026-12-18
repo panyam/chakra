@@ -10,6 +10,7 @@ import (
 	"github.com/panyam/chakra/connection"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/mcpkit/experimental/ext/agents"
+	"github.com/panyam/oneauth/outbound/entra"
 )
 
 // ConnectionsConfig is a named registry of model connections with one
@@ -117,6 +118,9 @@ type connectionRegistry struct {
 	active string
 	build  ProviderBuilder
 	cache  map[string]agent.Provider
+	// entraOpts reach entra.New for each connection with an entra block.
+	// Only tests set them, to point managed identity at a fake.
+	entraOpts []entra.Option
 
 	// agentRoles is ConnectionsConfig.AgentRoles, validated. Read-only after
 	// construction.
@@ -225,7 +229,11 @@ func (r *connectionRegistry) providerLocked(name string) (agent.Provider, error)
 	if p, ok := r.cache[name]; ok {
 		return p, nil
 	}
-	p, err := r.build(r.conns[name])
+	conn, err := withEntraTokens(r.conns[name], r.entraOpts...)
+	if err != nil {
+		return nil, fmt.Errorf("host: connection %q: %w", name, err)
+	}
+	p, err := r.build(conn)
 	if err != nil {
 		return nil, fmt.Errorf("host: building provider %q: %w", name, err)
 	}
