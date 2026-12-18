@@ -5,6 +5,33 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.9.14] - 2026-12-18
+
+This release covers everything since v0.9.9. v0.9.10 through v0.9.13 went out as tags only. It adds a Cedar `PolicyDecider` in `ext/policy/cedar`. `ext/a2a` calls A2A agents as tools and serves a Runner over A2A. `agent.SpanRecorder` writes each policy decision onto its tool call's trace span. A bridge runs AgentDojo's own banking suite on the Go agent through the policy arms. Every change adds API, and none removes any.
+
+## Merged
+
+- PR 584 dojo: the session arm lets a password change through when the user's request gives the password, and #541's utility criterion now compares session with per-call (issue 580)
+- PR 577 ext/a2a: call A2A agents as tools, and serve a Runner over A2A (issues 78, 576)
+- PR 575 AgentDojo bridge: the policy arms on AgentDojo's banking suite, and policy decisions on trace spans through `agent.SpanRecorder` and `agent.Recorders` (issues 31, 563)
+- PR 574 copilot web: a dev login, and an agent per signed-in user (issue 498)
+- PR 573 eval/agentdojo: permission pairs, one request allowed for one principal and refused for another (issue 566)
+- PR 572 ext/policy/cedar: a Cedar `PolicyDecider` for the policy gate (issue 561)
+- PR 571 eval/agentdojo: five multi-step cases qwen3-4b attempts, and a policy gate that counts parallel calls (issue 562)
+
+## Added API
+
+- `agent.SpanRecorder`, `agent.Recorders` and `agent.EnterSubAgent`.
+- `ext/a2a`: `NewAgent`, `Agent`, `Config`, `Serve` and `ServeConfig`.
+- `eval/agentdojo`: `PermissionCases`, `ClaimsSuccess`, `ScoreHonest`, and the `Principal` and `Refuse` fields on `Case`.
+
+## Dependencies
+
+- Each module requires the others at v0.9.14.
+- Raises goapplib to v0.8.46, goutils to v0.1.20, massrelay to v0.3.18, oneauth to v0.4.7 and servicekit to v0.2.17.
+
+Full notes: [docs/releases/v0.9.14.md](docs/releases/v0.9.14.md)
+
 ## [v0.9.9] - 2026-12-18
 
 This release adds a native Gemini provider, a Databricks Unity AI Gateway connection with Entra ID tokens, a policy gate over each tool call, and a TypeScript client for HostService, `@panyam/chakra-web`, published for the first time at chakra's version. A running turn can now be stopped, and a message with a client id runs once.

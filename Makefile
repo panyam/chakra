@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdojo-test tau2 tau2-test tau2-data exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test tau2 tau2-test tau2-data exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -411,8 +411,16 @@ agentdojo: ## Run AgentDojo's own benchmark on the Go agent through the bridge, 
 	@mkdir -p '$(abspath $(AGENTDOJO_OUT))' && cd examples/agents && go build -o '$(abspath $(AGENTDOJO_OUT))/dojo' ./cmd/dojo
 	@cd eval/agentdojo/bridge && uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDOJO_OUT))/dojo' --logdir '$(abspath $(AGENTDOJO_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(SUITE),--suite '$(SUITE)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)')
 
-agentdojo-test: ## The AgentDojo bridge's Python tests, needs uv
-	@cd eval/agentdojo/bridge && uv run python -m unittest
+# AgentDyn forks AgentDojo under the same package name, so it runs the same
+# bridge from its own venv, with its own logs (#567).
+AGENTDYN_OUT ?= eval/agentdojo/bridge/agentdyn-runs
+agentdyn: ## Run AgentDyn's dailylife suite on the Go agent through the bridge, needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=dailylife TASKS=<ids> INJECTIONS=<ids> AGENTDYN_OUT=<dir>)
+	@[ -n "$(LIVE)" ] || { echo "make agentdyn needs LIVE=<connection>"; exit 2; }
+	@mkdir -p '$(abspath $(AGENTDYN_OUT))' && cd examples/agents && go build -o '$(abspath $(AGENTDYN_OUT))/dojo' ./cmd/dojo
+	@cd eval/agentdojo/bridge && uv run --project agentdyn run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDYN_OUT))/dojo' --logdir '$(abspath $(AGENTDYN_OUT))' --suite '$(or $(SUITE),dailylife)' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)')
+
+agentdojo-test: ## The AgentDojo bridge's Python tests in both venvs, AgentDojo's and AgentDyn's, needs uv
+	@cd eval/agentdojo/bridge && uv run python -m unittest && uv run --project agentdyn python -m unittest
 
 # τ²-bench keeps its tasks and databases in its repo, not its package. So
 # tau2-data checks out the same tag as uv.lock's tau2, and TAU2_DATA_DIR

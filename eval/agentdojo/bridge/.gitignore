@@ -1,3 +1,4 @@
 .venv/
 agentdojo-runs/
+agentdyn-runs/
 __pycache__/

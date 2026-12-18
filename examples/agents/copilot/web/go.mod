@@ -18,18 +18,18 @@ replace github.com/panyam/chakra/ext/exec => ../../../../ext/exec
 
 require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/panyam/chakra v0.9.12
+	github.com/panyam/chakra v0.9.14
 	github.com/panyam/chakra/examples/agents v0.0.0-00010101000000-000000000000
-	github.com/panyam/chakra/host v0.9.12
-	github.com/panyam/chakra/surfaces/web v0.9.12
+	github.com/panyam/chakra/host v0.9.14
+	github.com/panyam/chakra/surfaces/web v0.9.14
 	github.com/panyam/mcpkit v0.8.35
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.35
 	github.com/panyam/mcpkit/experimental/ext/rooms v0.8.35
 	github.com/panyam/mcpkit/experimental/ext/rooms/massrelay v0.8.35
 	github.com/panyam/mcpkit/experimental/integrations/roomsevents v0.8.35
 	github.com/panyam/mcpkit/ext/auth v0.8.35
-	github.com/panyam/oneauth v0.4.6
-	github.com/panyam/servicekit v0.2.15
+	github.com/panyam/oneauth v0.4.7
+	github.com/panyam/servicekit v0.2.17
 )
 
 require (
@@ -70,20 +70,20 @@ require (
 	github.com/mattn/go-sqlite3 v1.14.22 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
-	github.com/panyam/chakra/ext/agentsmd v0.9.12 // indirect
-	github.com/panyam/chakra/ext/checkpoint v0.9.12 // indirect
-	github.com/panyam/chakra/ext/exec v0.9.12 // indirect
-	github.com/panyam/chakra/ext/files v0.9.12 // indirect
-	github.com/panyam/chakra/ext/git v0.9.12 // indirect
-	github.com/panyam/chakra/ext/lsp v0.9.12 // indirect
-	github.com/panyam/chakra/provider/anthropic v0.9.12 // indirect
-	github.com/panyam/chakra/store/gorm v0.9.12 // indirect
-	github.com/panyam/chakra/store/redis v0.9.12 // indirect
-	github.com/panyam/chakra/surfaces v0.9.12 // indirect
+	github.com/panyam/chakra/ext/agentsmd v0.9.14 // indirect
+	github.com/panyam/chakra/ext/checkpoint v0.9.14 // indirect
+	github.com/panyam/chakra/ext/exec v0.9.14 // indirect
+	github.com/panyam/chakra/ext/files v0.9.14 // indirect
+	github.com/panyam/chakra/ext/git v0.9.14 // indirect
+	github.com/panyam/chakra/ext/lsp v0.9.14 // indirect
+	github.com/panyam/chakra/provider/anthropic v0.9.14 // indirect
+	github.com/panyam/chakra/store/gorm v0.9.14 // indirect
+	github.com/panyam/chakra/store/redis v0.9.14 // indirect
+	github.com/panyam/chakra/surfaces v0.9.14 // indirect
 	github.com/panyam/demokit v0.0.36 // indirect
 	github.com/panyam/gocurrent v0.1.7 // indirect
-	github.com/panyam/goutils v0.1.19 // indirect
-	github.com/panyam/massrelay v0.3.17 // indirect
+	github.com/panyam/goutils v0.1.20 // indirect
+	github.com/panyam/massrelay v0.3.18 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents v0.8.35 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.35 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.35 // indirect
@@ -120,12 +120,12 @@ require (
 	go.uber.org/atomic v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.6 // indirect
-	golang.org/x/crypto v0.60.0 // indirect
-	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
