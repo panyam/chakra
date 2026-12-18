@@ -277,7 +277,9 @@ pkg github.com/panyam/chakra, method (Embedding) Cosine(Embedding) float64
 pkg github.com/panyam/chakra, method (Part) Size() int
 pkg github.com/panyam/chakra, method (Plan) String() string
 pkg github.com/panyam/chakra, method (Plan) Validate() error
+pkg github.com/panyam/chakra, method (PolicyDeciderFunc) Decide(context.Context, PolicyRequest) (PolicyDecision, error)
 pkg github.com/panyam/chakra, method (RunScope) Depth() int
+pkg github.com/panyam/chakra, method (SessionFacts) SawUntrusted() bool
 pkg github.com/panyam/chakra, method (StuckFinding) String() string
 pkg github.com/panyam/chakra, method (ToolChoice) IsZero() bool
 pkg github.com/panyam/chakra, method (Usage) Add(Usage) Usage
@@ -352,6 +354,9 @@ pkg github.com/panyam/chakra, type CompactionInfo struct, After int
 pkg github.com/panyam/chakra, type CompactionInfo struct, Before int
 pkg github.com/panyam/chakra, type Compactor interface
 pkg github.com/panyam/chakra, type Compactor interface, Compact(context.Context, []Message) ([]Message, error)
+pkg github.com/panyam/chakra, type ContentSource struct
+pkg github.com/panyam/chakra, type ContentSource struct, Provenance Provenance
+pkg github.com/panyam/chakra, type ContentSource struct, Tool string
 pkg github.com/panyam/chakra, type ContextHint struct
 pkg github.com/panyam/chakra, type ContextHint struct, Aggregate *AggregateHint
 pkg github.com/panyam/chakra, type ContextHint struct, Priority string
@@ -372,6 +377,13 @@ pkg github.com/panyam/chakra, type CritiqueConfig struct, Instructions string
 pkg github.com/panyam/chakra, type CritiqueConfig struct, Principles string
 pkg github.com/panyam/chakra, type CritiqueConfig struct, Provider Provider
 pkg github.com/panyam/chakra, type CritiqueConfig struct, Tools func(string) bool
+pkg github.com/panyam/chakra, type DecisionRecord struct
+pkg github.com/panyam/chakra, type DecisionRecord struct, At time.Time
+pkg github.com/panyam/chakra, type DecisionRecord struct, Decision PolicyDecision
+pkg github.com/panyam/chakra, type DecisionRecord struct, Err error
+pkg github.com/panyam/chakra, type DecisionRecord struct, Request PolicyRequest
+pkg github.com/panyam/chakra, type DecisionRecorder interface
+pkg github.com/panyam/chakra, type DecisionRecorder interface, Record(context.Context, DecisionRecord)
 pkg github.com/panyam/chakra, type DeleteMemoryRequest struct
 pkg github.com/panyam/chakra, type DeleteMemoryRequest struct, Key string
 pkg github.com/panyam/chakra, type DeleteMemoryRequest struct, Namespace string
@@ -548,6 +560,17 @@ pkg github.com/panyam/chakra, type PlanStep struct
 pkg github.com/panyam/chakra, type PlanStep struct, Status string
 pkg github.com/panyam/chakra, type PlanStep struct, Step string
 pkg github.com/panyam/chakra, type PlanTool struct
+pkg github.com/panyam/chakra, type PolicyDecider interface
+pkg github.com/panyam/chakra, type PolicyDecider interface, Decide(context.Context, PolicyRequest) (PolicyDecision, error)
+pkg github.com/panyam/chakra, type PolicyDeciderFunc func(context.Context, PolicyRequest) (PolicyDecision, error)
+pkg github.com/panyam/chakra, type PolicyDecision struct
+pkg github.com/panyam/chakra, type PolicyDecision struct, Allow bool
+pkg github.com/panyam/chakra, type PolicyDecision struct, Policy string
+pkg github.com/panyam/chakra, type PolicyDecision struct, Reason string
+pkg github.com/panyam/chakra, type PolicyRequest struct
+pkg github.com/panyam/chakra, type PolicyRequest struct, Call ToolCallInfo
+pkg github.com/panyam/chakra, type PolicyRequest struct, Principal *core.Claims
+pkg github.com/panyam/chakra, type PolicyRequest struct, Session SessionFacts
 pkg github.com/panyam/chakra, type Provenance string
 pkg github.com/panyam/chakra, type Provider interface
 pkg github.com/panyam/chakra, type Provider interface, Generate(context.Context, ProviderRequest) (*ProviderResponse, error)
@@ -687,6 +710,9 @@ pkg github.com/panyam/chakra, type ServerAgentConfig struct, Provider Provider
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, ResponseSchema core.RawJSON
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, Tools []core.ToolDef
 pkg github.com/panyam/chakra, type ServerAgentConfig struct, TracerProvider core.TracerProvider
+pkg github.com/panyam/chakra, type SessionFacts struct
+pkg github.com/panyam/chakra, type SessionFacts struct, Calls map[string]int
+pkg github.com/panyam/chakra, type SessionFacts struct, Seen []ContentSource
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct, Labels map[string]string
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct, RunID string
