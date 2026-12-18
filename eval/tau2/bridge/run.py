@@ -128,7 +128,7 @@ def main() -> None:
     p.add_argument("--tasks", help="task ids, comma-separated; default all")
     p.add_argument("--num-tasks", type=int)
     p.add_argument("--user-llm", default="gpt-5.4-mini", help="the litellm model that plays the user")
-    p.add_argument("--concurrency", type=int, default=3)
+    p.add_argument("--concurrency", type=int, default=3, help="conversations at once; a local server needs that many slots")
     p.add_argument("--results", type=Path, help="write #581 result rows here")
     args = p.parse_args()
     args.outdir = args.outdir.resolve()
