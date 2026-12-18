@@ -343,6 +343,7 @@ pkg github.com/panyam/chakra/host, type ServerConfig struct, Args []string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, Auth *AuthConfig
 pkg github.com/panyam/chakra/host, type ServerConfig struct, CallTimeoutSec int
 pkg github.com/panyam/chakra/host, type ServerConfig struct, Command string
+pkg github.com/panyam/chakra/host, type ServerConfig struct, Deny []string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, Dir string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, Env map[string]string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, EnvPass []string

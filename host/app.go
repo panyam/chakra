@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -320,12 +321,19 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
 	if sc.CallTimeoutSec > 0 {
 		src = &timeoutSource{inner: src, d: callTimeout(sc), serverID: sc.ID}
 	}
-	if len(sc.Allow) > 0 {
+	if len(sc.Allow) > 0 && !slices.Equal(sc.Allow, []string{allowAll}) {
 		allowed := make(map[string]bool, len(sc.Allow))
 		for _, name := range sc.Allow {
 			allowed[name] = true
 		}
 		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return allowed[d.Name] })
+	}
+	if len(sc.Deny) > 0 {
+		denied := make(map[string]bool, len(sc.Deny))
+		for _, name := range sc.Deny {
+			denied[name] = true
+		}
+		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return !denied[d.Name] })
 	}
 	// Outermost: map an unreachable-server transport error on any call to a
 	// non-fatal ErrNotAvailableNow miss (docs/SERVER_STATE.md).

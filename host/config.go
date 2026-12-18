@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -655,6 +656,9 @@ type BackupModelConfig struct {
 	APIKeyEnv string `json:"apiKeyEnv,omitempty"`
 }
 
+// allowAll in ServerConfig.Allow allows every tool.
+const allowAll = "*"
+
 // ServerConfig is one MCP server connection.
 type ServerConfig struct {
 	// ID is the source identifier (used for collision-qualified tool
@@ -722,9 +726,17 @@ type ServerConfig struct {
 	// An auth block's Authorization wins over a header of the same name.
 	Headers map[string]string `json:"headers,omitempty"`
 
-	// Allow, when non-empty, restricts this server to the named tools
-	// (a FilterSource capability boundary, not a display preference).
+	// Allow restricts this server to the named tools (a FilterSource
+	// capability boundary, not a display preference). Absent means every
+	// tool, and so does ["*"], which says so explicitly (#545). "*" must be
+	// the only entry. An empty list fails Validate, since it reads as
+	// "none" and used to mean "all".
 	Allow []string `json:"allow,omitempty"`
+
+	// Deny hides the named tools, by their exact names as the server lists
+	// them, before any collision prefix (#545). Set Allow or Deny, not both.
+	// An empty list and "*" fail Validate.
+	Deny []string `json:"deny,omitempty"`
 
 	// Required makes boot block until this server is connected. NewApp waits
 	// for it, up to the required-timeout, instead of returning while it is
@@ -990,6 +1002,18 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("servers[%d] (%s): headers apply to a url server, not a command", i, s.ID)
 		case s.URL != "" && (len(s.Args) > 0 || s.Dir != "" || len(s.Env) > 0 || len(s.EnvPass) > 0 || s.StartupTimeoutSec > 0):
 			return fmt.Errorf("servers[%d] (%s): args, dir, env, envPass and startupTimeoutSec apply to a command server", i, s.ID)
+		}
+		switch {
+		case s.Allow != nil && s.Deny != nil:
+			return fmt.Errorf("servers[%d] (%s): set allow or deny, not both", i, s.ID)
+		case s.Allow != nil && len(s.Allow) == 0:
+			return fmt.Errorf(`servers[%d] (%s): allow is empty; use ["*"] for every tool`, i, s.ID)
+		case len(s.Allow) > 1 && slices.Contains(s.Allow, allowAll):
+			return fmt.Errorf(`servers[%d] (%s): "*" in allow must be its only entry`, i, s.ID)
+		case s.Deny != nil && len(s.Deny) == 0:
+			return fmt.Errorf("servers[%d] (%s): deny is empty; leave it out to deny none", i, s.ID)
+		case slices.Contains(s.Deny, allowAll):
+			return fmt.Errorf(`servers[%d] (%s): "*" in deny would hide every tool`, i, s.ID)
 		}
 		if _, ok := client.ParseClientMode(s.Wire); s.Wire != "" && !ok {
 			return fmt.Errorf("servers[%d] (%s): wire %q: want legacy, adaptive or stateless", i, s.ID, s.Wire)
