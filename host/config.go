@@ -713,6 +713,15 @@ type ServerConfig struct {
 	// unauthenticated.
 	Auth *AuthConfig `json:"auth,omitempty"`
 
+	// Headers are sent on every HTTP request to a URL server (#545). A value
+	// can read the environment with ${NAME}, as in
+	// {"X-Api-Key": "${ACME_KEY}"}, and the host reads it once, when it
+	// builds the client. The values are never logged or put in an event.
+	// When a named variable is unset or empty, the host skips the server and
+	// warns with the variable's name. A required server fails boot instead.
+	// An auth block's Authorization wins over a header of the same name.
+	Headers map[string]string `json:"headers,omitempty"`
+
 	// Allow, when non-empty, restricts this server to the named tools
 	// (a FilterSource capability boundary, not a display preference).
 	Allow []string `json:"allow,omitempty"`
@@ -977,6 +986,8 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("servers[%d] (%s): set url or command, not both", i, s.ID)
 		case s.Command != "" && s.Auth != nil:
 			return fmt.Errorf("servers[%d] (%s): auth applies to a url server, not a command", i, s.ID)
+		case s.Command != "" && len(s.Headers) > 0:
+			return fmt.Errorf("servers[%d] (%s): headers apply to a url server, not a command", i, s.ID)
 		case s.URL != "" && (len(s.Args) > 0 || s.Dir != "" || len(s.Env) > 0 || len(s.EnvPass) > 0 || s.StartupTimeoutSec > 0):
 			return fmt.Errorf("servers[%d] (%s): args, dir, env, envPass and startupTimeoutSec apply to a command server", i, s.ID)
 		}
