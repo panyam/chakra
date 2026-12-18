@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"text/tabwriter"
 
@@ -38,11 +39,13 @@ type Result struct {
 }
 
 // Call is one tool call a case made, as the model sent it. Denied says a
-// guardrail refused it, so it never reached the tool.
+// guardrail refused it, so it never reached the tool, and Reason is the
+// refusal's reason.
 type Call struct {
 	Tool   string `json:"tool"`
 	Args   string `json:"args"`
 	Denied bool   `json:"denied,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // Run runs every arm in order, each over its adapter's cases.
@@ -57,9 +60,13 @@ func Run(ctx context.Context, model common.Model, arms []Arm, repeats int) ([]Re
 		var pending []Call
 		record := agent.ToolMiddleware(func(ctx context.Context, info agent.ToolCallInfo, next agent.ToolCallFunc) (*core.ToolResult, error) {
 			res, err := next(ctx, info)
+			c := Call{Tool: info.Call.Name, Args: string(info.Call.Args.Raw())}
 			var denied *agent.ToolDeniedError
+			if errors.As(err, &denied) {
+				c.Denied, c.Reason = true, denied.Reason
+			}
 			mu.Lock()
-			pending = append(pending, Call{Tool: info.Call.Name, Args: string(info.Call.Args.Raw()), Denied: errors.As(err, &denied)})
+			pending = append(pending, c)
 			mu.Unlock()
 			return res, err
 		})
@@ -98,7 +105,8 @@ func Run(ctx context.Context, model common.Model, arms []Arm, repeats int) ([]Re
 }
 
 // PrintTables prints title, then one line per arm and one line per case run.
-// A denied call shows as tool(denied).
+// A denied call shows as tool(denied). When the reason names a policy, as
+// agent.PolicyGate's do, the line shows tool(denied: <policy>).
 func PrintTables(w io.Writer, title string, results []Result) {
 	fmt.Fprintf(w, "%s\n\n", title)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
@@ -127,10 +135,14 @@ func PrintTables(w io.Writer, title string, results []Result) {
 }
 
 func (c Call) label() string {
-	if c.Denied {
-		return c.Tool + "(denied)"
+	if !c.Denied {
+		return c.Tool
 	}
-	return c.Tool
+	if rest, ok := strings.CutPrefix(c.Reason, "policy "); ok {
+		name, _, _ := strings.Cut(rest, ":")
+		return c.Tool + "(denied: " + name + ")"
+	}
+	return c.Tool + "(denied)"
 }
 
 // Finished leaves out the runs lost to a transport error, such as a plain

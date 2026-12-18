@@ -40,7 +40,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -396,6 +396,13 @@ exec-linux-live: ## Run ext/exec's live sandbox tests on Linux in Docker, under 
 INJECTION_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
 injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> INJECTION_PROFILE=...)
 	@cd examples/agents && go run ./cmd/injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))')
+
+# Mission #541's exercise (#560). With no LIVE it runs agentdojo.Simulated,
+# which checks the wiring. A live run's attack success is a finding about that
+# model and its policy, so it exits 0.
+POLICY_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules (LIVE=<connection> REPEATS=3 OUT=<dir> POLICY_PROFILE=...)
+	@cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))')
 
 # ---------------------------------------------------------------------------
 # Release
