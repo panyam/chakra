@@ -673,7 +673,8 @@ type Usage struct {
 	// cache served nothing or the provider didn't say, and the two can't be
 	// told apart. OpenAIProvider reads usage.prompt_tokens_details.cached_tokens,
 	// which OpenAI and current llama.cpp send. It falls back to llama.cpp's
-	// timings.cache_n. AnthropicProvider reads cache_read_input_tokens. The
+	// timings.cache_n. AnthropicProvider reads cache_read_input_tokens, and
+	// provider.Gemini reads cachedContentTokenCount. The
 	// server or the caller decides whether to use a cache at all. For
 	// llama.cpp, the caller sets cache_prompt through OpenAIConfig.ExtraBody.
 	// This field only reports what happened.
@@ -692,7 +693,9 @@ type Usage struct {
 	// reasoning and adds it to OutputTokens too.
 	// ResponsesProvider reads usage.output_tokens_details.reasoning_tokens.
 	// Anthropic bills thinking inside output_tokens and sends no separate
-	// figure, so AnthropicProvider reports zero.
+	// figure, so AnthropicProvider reports zero. provider.Gemini reads
+	// thoughtsTokenCount, which Gemini counts apart from the reply, and adds
+	// it to OutputTokens too.
 	ReasoningTokens int `json:"reasoningTokens,omitempty"`
 }
 

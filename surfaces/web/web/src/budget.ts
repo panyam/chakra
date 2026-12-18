@@ -1,5 +1,5 @@
 import { createSignal, type Accessor } from "solid-js";
-import { HostEventKind, type HostEvent } from "./hostevent.js";
+import { HostEventKind, type HostEvent } from "@panyam/chakra-web";
 
 // budget.ts projects per-turn provider usage into running gauges: cumulative
 // input/output tokens, total model steps, turn count, and the last turn's

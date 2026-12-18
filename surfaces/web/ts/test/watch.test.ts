@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeFrame } from "./watch.js";
+import { decodeFrame } from "../src/watch.js";
 
 const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
 

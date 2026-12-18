@@ -1,3 +1,10 @@
+# agentweb (web) and the @panyam/chakra-web package (ts) install as one
+# workspace, with one lockfile here (#547). So they share one copy of Connect
+# and protobuf, agentweb builds against the package as it is in this tree, and
+# a pnpm command in either folder finds this file by walking up.
+packages:
+  - web
+  - ts
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:

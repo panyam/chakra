@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	osexec "os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -20,8 +21,9 @@ func defaultSandbox() Sandbox { return bwrap{} }
 //
 // That last part differs from sandbox-exec. There a command can reach the
 // host's loopback, so it can talk to a dev server another command started,
-// or to NetworkConfig's egress proxy. Here it can't, so NewSource refuses a
-// NetworkConfig under bwrap rather than start a proxy nothing can reach.
+// or to NetworkConfig's egress proxy. Here it can't. With a NetworkConfig,
+// bwrap runs the bridge (see HandleBridge) in front of the command, and the
+// bridge carries the proxy's address to its Unix socket.
 type bwrap struct{}
 
 func (bwrap) Name() string { return "bwrap" }
@@ -55,10 +57,24 @@ func (bwrap) Confine(cmd *osexec.Cmd, p Policy) error {
 	if err != nil {
 		return err
 	}
-	cmd.Args = append(bwrapArgs(p, path), cmd.Args...)
+	args := bwrapArgs(p, path)
+	if bridged(p) {
+		self := bridgeBinary()
+		if self == "" {
+			return errNetworkConfigUnderBwrap
+		}
+		cmd.Args = append(args, bridgeArgv(self, p.ProxySocket, p.ProxyAddr, cmd.Args)...)
+	} else {
+		cmd.Args = append(args, cmd.Args...)
+	}
 	cmd.Path = path
 	return nil
 }
+
+// bridged reports whether a command under p reaches the proxy through the
+// bridge. A command with AllowNetwork shares the host's network and reaches
+// the proxy directly.
+func bridged(p Policy) bool { return p.ProxySocket != "" && !p.AllowNetwork }
 
 // bwrapArgs builds bwrap's argv for p, ending in "--". A write path that
 // doesn't exist is skipped, since bwrap can't bind it. A denied directory is
@@ -79,6 +95,12 @@ func bwrapArgs(p Policy, path string) []string {
 		default:
 			args = append(args, "--ro-bind", "/dev/null", d)
 		}
+	}
+	if bridged(p) {
+		// Binding the socket's directory keeps it reachable when a denied
+		// path above it was covered by a tmpfs.
+		dir := filepath.Dir(p.ProxySocket)
+		args = append(args, "--ro-bind", dir, dir)
 	}
 	if !p.AllowNetwork {
 		args = append(args, "--unshare-net")

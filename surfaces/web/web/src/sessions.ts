@@ -1,6 +1,6 @@
 import { createSignal, type Accessor } from "solid-js";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import type { HostService } from "./gen/chakra/web/v1/host_pb.js";
+import type { HostService } from "@panyam/chakra-web";
 import { loadSettings, saveSettings, type ProviderEntry, type Settings, type SettingsStorage } from "./settings.js";
 
 // Problem is why the page can't show a session yet, which the Sessions panel

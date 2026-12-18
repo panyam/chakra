@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
@@ -590,4 +591,32 @@ func (s *HostService) CloseSession(ctx context.Context, req *connect.Request[web
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", req.Msg.GetSessionId()))
 	}
 	return connect.NewResponse(&webv1.CloseSessionResponse{}), nil
+}
+
+// DeleteSession removes a session for good (#544). It closes the App and
+// deletes the session's run, through SessionManager.Delete. Under
+// WithIdentity only the owner can delete. The errors map to codes:
+// ErrSessionNotFound to NotFound, ErrDefaultSession to InvalidArgument, and
+// agent.ErrRunDeleteUnsupported to Unimplemented.
+func (s *HostService) DeleteSession(ctx context.Context, req *connect.Request[webv1.DeleteSessionRequest]) (*connect.Response[webv1.DeleteSessionResponse], error) {
+	id := req.Msg.GetSessionId()
+	if s.identity != nil && id == "" {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no session_id"))
+	}
+	if err := s.authorize(ctx, id); err != nil {
+		return nil, err
+	}
+	err := s.sessions.Delete(ctx, id)
+	switch {
+	case err == nil:
+		return connect.NewResponse(&webv1.DeleteSessionResponse{}), nil
+	case errors.Is(err, ErrSessionNotFound):
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", id))
+	case errors.Is(err, ErrDefaultSession):
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, agent.ErrRunDeleteUnsupported):
+		return nil, connect.NewError(connect.CodeUnimplemented, err)
+	default:
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 }

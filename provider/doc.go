@@ -1,7 +1,8 @@
 // Package provider holds chakra's model providers. Each one implements
 // agent.Provider over HTTP with no vendor SDK: OpenAI-compatible chat
 // completions (NewOpenAI, and the NewOllama and NewLlamaCpp presets), OpenAI's
-// Responses API (NewResponses), and Anthropic's Messages API (NewAnthropic).
+// Responses API (NewResponses), Anthropic's Messages API (NewAnthropic), and
+// Gemini's generateContent API (NewGemini).
 //
 // Every provider retries a 429 or a 5xx, waiting as long as the endpoint asks,
 // before the error reaches the turn. NewFailover puts a backup behind a

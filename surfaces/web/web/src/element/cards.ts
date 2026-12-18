@@ -1,4 +1,4 @@
-import { EventKind, HostEventKind, type HostEvent, type ToolResult } from "../hostevent.js";
+import { EventKind, HostEventKind, type HostEvent, type ToolResult } from "@panyam/chakra-web";
 
 // ToolCall is the call a card shows the result of: the provider's call id,
 // the tool's name and the arguments the model sent.

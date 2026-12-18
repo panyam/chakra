@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -95,6 +97,45 @@ func TestEgressAllowsListedHostsAndRefusesOthers(t *testing.T) {
 	}
 	if len(announced) == 0 || !strings.Contains(announced[0], "blocked.test") {
 		t.Errorf("no block announced: %q", announced)
+	}
+}
+
+// The Unix socket is the same proxy on a second listener, so it decides hosts
+// the same way. close removes the socket's directory.
+func TestEgressUnixSocketDecidesHostsTheSameWay(t *testing.T) {
+	ok := okServer(t, "hello from allowed")
+	fakeHosts(t, map[string]string{"allowed.test": ok.Listener.Addr().String(), "blocked.test": ok.Listener.Addr().String()})
+	e := startEgress(t, NetworkConfig{Allow: []string{"allowed.test"}})
+	sock, err := e.listenUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &http.Client{Transport: &http.Transport{
+		Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: "proxy.invalid"}),
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", sock)
+		},
+	}}
+	get := func(target string) (int, string) {
+		resp, err := c.Get(target)
+		if err != nil {
+			t.Fatalf("%s: %v", target, err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if code, body := get("http://allowed.test/"); code != 200 || body != "hello from allowed" {
+		t.Errorf("allowed host through the socket: %d %q", code, body)
+	}
+	if code, body := get("http://blocked.test/"); code != 403 || !strings.Contains(body, "allowlist") {
+		t.Errorf("unlisted host through the socket: %d %q", code, body)
+	}
+	c.CloseIdleConnections()
+	e.close()
+	if _, err := os.Stat(filepath.Dir(sock)); !os.IsNotExist(err) {
+		t.Errorf("close left the socket's directory: %v", err)
 	}
 }
 

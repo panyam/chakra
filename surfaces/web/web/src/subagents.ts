@@ -1,5 +1,5 @@
 import { createSignal, type Accessor } from "solid-js";
-import { EventKind, HostEventKind, type AgentEvent, type HostEvent } from "./hostevent.js";
+import { EventKind, HostEventKind, type AgentEvent, type HostEvent } from "@panyam/chakra-web";
 
 // subagents.ts projects the HostSubAgentEvent stream into a tree of nested
 // sub-agent activity. Each sub-agent event carries a slash-joined Scope

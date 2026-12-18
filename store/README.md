@@ -24,6 +24,14 @@ Picture two users whose sessions share one store. Each user's App gets a view sc
 neither can list or load the other's runs. Every backend runs `chakratest.CheckRunStoreLabels`,
 so they all follow one rule for labels.
 
+A store can also remove a run, through the optional `agent.RunDeleter` (#544). Say a user deletes a
+conversation. `DeleteRun` removes its messages, events and labels, so `LoadRun` and `ListRuns`
+no longer find it, also after a restart. A fork of it keeps its own copy. The memory, gorm and
+redis stores implement it, and each runs `chakratest.CheckRunDeleter`. A `Scoped` view deletes
+only its own runs. Delete a run nothing is still writing to: an append racing the delete can leave
+entries behind. DeleteRun leaves offloaded tool results in place, since they are stored by content
+hash and runs share them.
+
 When the data has to outlive the process or be shared between processes, use a satellite module.
 [`store/redis`](redis) and [`store/gorm`](gorm) implement the same seams over Redis and SQL. They
 live in their own modules, so their drivers stay out of the root module's dependencies.
