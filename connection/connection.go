@@ -58,6 +58,19 @@ type Config struct {
 	// over APIKeyEnv. It is never read from or written to a config file.
 	APIKey string `json:"-"`
 
+	// Tokens supplies a bearer token for each request, for a credential
+	// that expires, such as an Entra ID token (#546). It wins over APIKey
+	// and APIKeyEnv. Like APIKey, it is never read from a config file, and
+	// the host sets it from an entra block. Only
+	// "databricks-unity-ai-gateway" reads it today.
+	Tokens TokenSource `json:"-"`
+
+	// API picks the wire for a gateway that serves several, and only
+	// "databricks-unity-ai-gateway" reads it: "openai" (the gateway's
+	// OpenAI-compatible chat completions), "anthropic" (the Messages API)
+	// or "gemini" (generateContent).
+	API string `json:"api,omitempty"`
+
 	// MaxTokens caps each reply's length. Read for Type "anthropic", whose
 	// API requires a cap on every request, for "gemini-native", as
 	// maxOutputTokens, and for "llamacpp", "vllm" and
@@ -223,6 +236,9 @@ func ResolveBaseURL(c Config) (string, error) {
 	if c.BaseURL != "" {
 		return c.BaseURL, nil
 	}
+	if c.Type == TypeDatabricks {
+		return "", fmt.Errorf("connection: %s needs baseUrl, the workspace URL, such as https://adb-123.azuredatabricks.net", TypeDatabricks)
+	}
 	if base, ok := baseURLs[c.Type]; ok {
 		return base, nil
 	}
@@ -233,10 +249,12 @@ func ResolveBaseURL(c Config) (string, error) {
 }
 
 func knownTypes() string {
-	ts := make([]string, 0, len(baseURLs))
+	ts := make([]string, 0, len(baseURLs)+1)
 	for t := range baseURLs {
 		ts = append(ts, t)
 	}
+	// The gateway has no default URL, since each workspace has its own.
+	ts = append(ts, TypeDatabricks)
 	sort.Strings(ts)
 	return strings.Join(ts, ", ")
 }
@@ -287,7 +305,9 @@ func (o Options) Build(c Config) (agent.Provider, error) {
 	}
 	key := apiKey(c)
 	var p agent.Provider
-	if build, ok := o.Types[c.Type]; ok {
+	if c.Type == TypeDatabricks {
+		p, err = databricks(c, base, key)
+	} else if build, ok := o.Types[c.Type]; ok {
 		resolved := c
 		resolved.APIKey, resolved.BaseURL = key, base
 		p, err = build(resolved)

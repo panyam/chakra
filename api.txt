@@ -932,6 +932,7 @@ pkg github.com/panyam/chakra/chakratest, type StubTurn struct, FinishReason stri
 pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Logprobs []agent.TokenLogprob
 pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Text string
 pkg github.com/panyam/chakra/chakratest, type StubTurn struct, ToolCalls []agent.ToolCall
+pkg github.com/panyam/chakra/connection, const TypeDatabricks
 pkg github.com/panyam/chakra/connection, func BearerClient(TokenSource, *http.Client) *http.Client
 pkg github.com/panyam/chakra/connection, func Build(Config) (agent.Provider, error)
 pkg github.com/panyam/chakra/connection, func BuildEmbedder(Config, core.TracerProvider) (agent.Embedder, error)
@@ -946,6 +947,7 @@ pkg github.com/panyam/chakra/connection, method (TableRouter) Route(context.Cont
 pkg github.com/panyam/chakra/connection, method (Types) Build(Config) (agent.Provider, error)
 pkg github.com/panyam/chakra/connection, type Builder func(Config) (agent.Provider, error)
 pkg github.com/panyam/chakra/connection, type Config struct
+pkg github.com/panyam/chakra/connection, type Config struct, API string
 pkg github.com/panyam/chakra/connection, type Config struct, APIKey string
 pkg github.com/panyam/chakra/connection, type Config struct, APIKeyEnv string
 pkg github.com/panyam/chakra/connection, type Config struct, Audio bool
@@ -959,6 +961,7 @@ pkg github.com/panyam/chakra/connection, type Config struct, ReasoningEffort str
 pkg github.com/panyam/chakra/connection, type Config struct, ResponseSchema *bool
 pkg github.com/panyam/chakra/connection, type Config struct, Temperature *bool
 pkg github.com/panyam/chakra/connection, type Config struct, ThinkingHint *ThinkingHint
+pkg github.com/panyam/chakra/connection, type Config struct, Tokens TokenSource
 pkg github.com/panyam/chakra/connection, type Config struct, Type string
 pkg github.com/panyam/chakra/connection, type Config struct, Vision bool
 pkg github.com/panyam/chakra/connection, type Invalidator interface
