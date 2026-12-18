@@ -9,7 +9,7 @@
 MODULES := . host surfaces surfaces/chat surfaces/web \
            store/redis store/gorm provider/anthropic \
            ext/checkpoint ext/files ext/exec ext/lsp ext/agentsmd ext/git \
-           ext/policy/cedar
+           ext/policy/cedar ext/a2a
 
 # EXAMPLES are built, vetted and tested like MODULES but never tagged, which is
 # also what a cross-extension test module (tests/<a>_<b>_e2e) needs.
