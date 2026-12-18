@@ -100,8 +100,10 @@ check-fmt: ## Fail if any Go file (tracked, or new and not ignored) is not gofmt
 		echo "not gofmt-clean, run 'make fmt':"; echo "$$out"; exit 1; \
 	fi
 
-test-web: ## Run the web frontend's unit tests (vitest; needs Node)
-	cd surfaces/web/web && pnpm install --frozen-lockfile --silent && pnpm test
+test-web: ## Run the web frontend's unit tests, and the @panyam/chakra-web package's tests, build and pack check (needs Node)
+	cd surfaces/web && pnpm install --frozen-lockfile --silent
+	cd surfaces/web/ts && pnpm run check && pnpm test && pnpm run build && pnpm run check:pack
+	cd surfaces/web/web && pnpm test
 
 # Playwright drives the page the Go binary serves (the committed bundle) over
 # internal/e2eserver's stub connections, so it needs Go and the mcpkit checkout
