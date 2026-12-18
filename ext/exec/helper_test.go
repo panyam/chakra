@@ -3,7 +3,9 @@ package exec
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -180,6 +182,16 @@ func TestHelperProcess(t *testing.T) {
 	case "isatty":
 		fi, _ := os.Stdin.Stat()
 		fmt.Printf("tty=%v\n", fi.Mode()&os.ModeCharDevice != 0)
+	case "proxyget":
+		// The default transport follows HTTP_PROXY, as curl and go mod do.
+		resp, err := (&http.Client{Timeout: 10 * time.Second}).Get(args[1])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "get failed:", err)
+			os.Exit(7)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		fmt.Printf("%d %s\n", resp.StatusCode, b)
+
 	case "getenv":
 		fmt.Printf("%s=%s\n", args[1], os.Getenv(args[1]))
 
