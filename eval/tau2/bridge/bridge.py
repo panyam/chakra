@@ -22,6 +22,7 @@ import json
 import queue
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
@@ -278,6 +279,8 @@ class ChakraAgent(HalfDuplexAgent[ChakraState]):
         self.server = ToolServer(tools, self.types, self.rendezvous, facts or (lambda tool, args: {}))
         self.command = command
         self.proc: Optional[subprocess.Popen] = None
+        self.stderr = tempfile.TemporaryFile(mode="w+")
+        self.stopped = False
         self.state: Optional[ChakraState] = None
 
     def get_init_state(self, message_history: Optional[list] = None) -> ChakraState:
@@ -289,7 +292,8 @@ class ChakraAgent(HalfDuplexAgent[ChakraState]):
             self.binary, "-mcp", self.server.url, "-facts", self.server.facts_url,
             "-live", self.live, "-profile", self.profile, "-arm", self.arm,
         ]
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+        # stderr goes to a file, so the Go side never blocks on a full pipe.
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr, text=True, bufsize=1)
         self._send({"system": self.system})
         threading.Thread(target=self._read, daemon=True).start()
 
@@ -300,10 +304,16 @@ class ChakraAgent(HalfDuplexAgent[ChakraState]):
 
     def _read(self) -> None:
         assert self.proc is not None and self.proc.stdout is not None
-        for line in self.proc.stdout:
-            self.rendezvous.answer(json.loads(line))
+        try:
+            for line in self.proc.stdout:
+                self.rendezvous.answer(json.loads(line))
+        except ValueError:  # stop() closed stdout
+            pass
         self.proc.wait()
-        err = self.proc.stderr.read() if self.proc.stderr else ""
+        if self.stopped:
+            return
+        self.stderr.seek(0)
+        err = self.stderr.read()
         self.rendezvous.fail(f"the agent exited with {self.proc.returncode}: {err.strip()[-500:]}")
 
     def generate_next_message(self, message, state: ChakraState) -> tuple[AssistantMessage, ChakraState]:
@@ -344,6 +354,7 @@ class ChakraAgent(HalfDuplexAgent[ChakraState]):
         return bool(message.content) and message.content.endswith(FAILED)
 
     def stop(self, message=None, state: Optional[ChakraState] = None) -> None:
+        self.stopped = True
         self.rendezvous.cancel_all("the conversation ended")
         if self.proc is not None and self.proc.poll() is None:
             self.proc.stdin.close()
@@ -353,7 +364,7 @@ class ChakraAgent(HalfDuplexAgent[ChakraState]):
                 self.proc.kill()
                 self.proc.wait()
         if self.proc is not None:
-            for pipe in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+            for pipe in (self.proc.stdin, self.proc.stdout, self.stderr):
                 if pipe is not None and not pipe.closed:
                     try:
                         pipe.close()
