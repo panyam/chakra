@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fold } from "./budget.js";
-import type { HostEvent } from "./hostevent.js";
+import type { HostEvent } from "@panyam/chakra-web";
 
 const turn = (input: number, output: number, steps: number): HostEvent => ({
   Kind: "turn-done",

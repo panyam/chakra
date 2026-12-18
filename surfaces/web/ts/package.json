@@ -1,0 +1,47 @@
+{
+  "name": "@panyam/chakra-web",
+  "version": "0.9.8",
+  "description": "TypeScript client for chakra's HostService: the Connect client, and a Watch stream that resumes where it left off",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "chakra-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/panyam/chakra.git",
+    "directory": "surfaces/web/ts"
+  },
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "gen": "buf generate ../protos --template buf.gen.yaml",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "check:pack": "node scripts/check-pack.mjs",
+    "test": "vitest run",
+    "prepublishOnly": "pnpm run build && pnpm run check:pack"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.14.0",
+    "@connectrpc/connect": "^2.1.0",
+    "@connectrpc/connect-web": "^2.1.0"
+  },
+  "devDependencies": {
+    "@bufbuild/protoc-gen-es": "^2.14.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  },
+  "packageManager": "pnpm@12.11.2"
+}

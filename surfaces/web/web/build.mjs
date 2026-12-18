@@ -44,7 +44,7 @@ await build({
   sourcemap: true,
   alias: solidAlias,
   mainFields: ["module", "browser", "main"],
-  conditions: ["import", "browser", "default"],
+  conditions: ["chakra-source", "import", "browser", "default"],
   plugins: [solidPlugin()],
   logLevel: "info",
 });
@@ -65,7 +65,7 @@ await build({
   sourcemap: true,
   alias: solidAlias,
   mainFields: ["module", "browser", "main"],
-  conditions: ["import", "browser", "default"],
+  conditions: ["chakra-source", "import", "browser", "default"],
   logLevel: "info",
 });
 

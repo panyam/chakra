@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EventKind, HostEventKind, type AgentEvent, type HostEvent } from "../hostevent.js";
+import { EventKind, HostEventKind, type AgentEvent, type HostEvent } from "@panyam/chakra-web";
 import { foldCards, renderCard, type ToolCard, type ToolRenderer } from "./cards.js";
 
 const re = (e: AgentEvent): HostEvent => ({ Kind: HostEventKind.RunnerEvent, RunnerEvent: e });

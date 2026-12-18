@@ -1,4 +1,4 @@
-import { EventKind, HostEventKind, type HostEvent } from "../hostevent.js";
+import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
 
 // ToolLine is one tool call in the turn on screen.
 export interface ToolLine {

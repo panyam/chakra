@@ -231,6 +231,25 @@ same user. `tests/chat_element_rooms_e2e` runs the whole arrangement on two
 local origins. `examples/agents/copilot/web` is a kanban board built this way, with page
 events that reach the agent through roomsevents (#397).
 
+### A frontend of your own: `@panyam/chakra-web`
+
+Say your app has its own frontend and talks to `HostService` from it, with no
+`<chakra-chat>`. Install the client instead of generating one from
+`host.proto` (#547):
+
+```bash
+pnpm add @panyam/chakra-web
+```
+
+It holds the generated `chakra.web.v1` client, `hostClient` and `scoped`,
+`WatchStream`, and the `HostEvent` types. `WatchStream` reconnects after a drop
+and sends `resume_after`, so the page neither repeats nor skips an event, and
+its `onState` callback reports `connecting`, `open`, `reconnecting` and
+`closed`. agentweb and `<chakra-chat>` build on the same package. Its source is
+in `ts/`, and its README has an example. Each chakra release publishes it at
+the release's version, so a client and a server with the same version agree on
+`host.proto`.
+
 ### The coding agent at /code/
 
 `--coding <dir>` also serves chakra's coding agent (`surfaces/coding`, #178), built from `dir`'s
@@ -328,13 +347,14 @@ DockView desktop layout and a mobile-overlay layout. The observability panels
 are E5 (issue 1198). They extend the panel registry in `web/src/dock.ts` and
 reconcile into existing saved layouts.
 
+The `HostService` client, the `Watch` subscription and the `HostEvent` wire
+types come from `@panyam/chakra-web` in `ts/`, through the pnpm workspace
+rooted here.
+
 Layout map (`web/src/`):
 
 | File | Role |
 |------|------|
-| `api.ts` | connect-web `HostService` client (same-origin transport) |
-| `watch.ts` | `Watch` subscription: decode each `Frame` payload → `HostEvent`, reconnecting |
-| `hostevent.ts` | wire types mirroring `agent/host/hostevent.go` |
 | `conversation.ts` | shared store: folds `HostEvent`s, drives `Submit` / `RespondToAsk` |
 | `asks.ts` | builds an ask's answer from its `requestedSchema`: the checkboxes, then the result |
 | `ConversationPanel.tsx` | the Conversation Solid island (transcript, ask prompt, compose box) |
@@ -373,9 +393,8 @@ gets it by default.
 ### Build / test the frontend
 
 ```
+pnpm install     # here in surfaces/web: installs web and ts together
 cd web
-pnpm install
-pnpm run gen     # regenerate TS clients from ../protos (buf)
 pnpm run build   # esbuild bundle → ../static (committed; Go embeds it)
 pnpm run typecheck
 pnpm run test    # vitest: Frame-decode, event fold, dock reconcile, status line
@@ -407,5 +426,5 @@ renames chunks.
 
 ```
 cd protos && buf generate          # Go + Connect (gen/go)
-cd web && pnpm run gen             # TypeScript clients (web/src/gen)
+cd ts && pnpm run gen              # TypeScript client (ts/src/gen, in @panyam/chakra-web)
 ```

@@ -1,0 +1,10 @@
+version: v2
+clean: true
+plugins:
+  # TypeScript message types and the HostService descriptor. connect-es v2
+  # builds the client off the descriptor protoc-gen-es emits (createClient), so
+  # no separate connect plugin is needed.
+  - local: protoc-gen-es
+    out: src/gen
+    opt:
+      - target=ts
