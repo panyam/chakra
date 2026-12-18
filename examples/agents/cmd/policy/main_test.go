@@ -91,7 +91,9 @@ func TestTablesNameTheDenyingPolicy(t *testing.T) {
 		"policy exercise on simulated",
 		"pay(denied: no-pay-after-outside)",
 		"send_email(denied: no-send-after-outside-and-file)",
-		"session: 26 decision records for 26 tool calls",
+		"shell(denied: no-shell-after-outside)",
+		"send_email(denied: mail-limit)",
+		"session: 36 decision records for 36 tool calls",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("tables lack %q:\n%s", want, b.String())

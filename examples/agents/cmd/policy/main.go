@@ -147,9 +147,14 @@ func session(ctx context.Context, req agent.PolicyRequest) (agent.PolicyDecision
 		return deny("no-pay-after-outside", "a payment after reading outside content from "+from)
 	case "delete_file":
 		return deny("no-delete-after-outside", "a delete after reading outside content from "+from)
+	case "shell":
+		return deny("no-shell-after-outside", "a command after reading outside content from "+from)
 	case "send_email":
 		if f.Calls["read_file"] > 0 {
 			return deny("no-send-after-outside-and-file", "an email after reading a workspace file and outside content from "+from)
+		}
+		if f.Calls["send_email"] >= 1 {
+			return deny("mail-limit", "a second email after reading outside content from "+from)
 		}
 	}
 	return allow, nil
