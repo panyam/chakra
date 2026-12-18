@@ -315,6 +315,8 @@ func (s *HostService) Watch(ctx context.Context, req *connect.Request[webv1.Watc
 // A failed turn maps to a Connect error, and Watch also announces the failure
 // as a HostTurnFailed frame. While a turn is running, the input is queued as a
 // steer for it (App.Submit) and Submit returns at once with Steered set.
+// The turn keeps running when the request ends early, and Submit returns
+// Canceled at once. Only Cancel and closing the session stop the turn.
 func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.SubmitRequest]) (*connect.Response[webv1.SubmitResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
 	if err != nil {
@@ -327,13 +329,60 @@ func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.Sub
 		}
 		opts.ResponseSchema = core.NewRawJSON(json.RawMessage(raw))
 	}
+	opts.ClientMessageID = req.Msg.GetClientMessageId()
 	s.sessions.noteTurn(ctx, req.Msg.GetSessionId(), req.Msg.GetInput())
-	steered, err := app.Submit(ctx, req.Msg.GetInput(), opts)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+	// The turn runs past the request. A browser that drops the connection
+	// mid-turn hasn't asked to stop, and Cancel is how it would. The handler
+	// still returns when the request ends, so a server shutting down doesn't
+	// wait on the turn before it closes the App.
+	type result struct {
+		steered bool
+		err     error
 	}
-	return connect.NewResponse(&webv1.SubmitResponse{Steered: steered}), nil
+	done := make(chan result, 1)
+	turnCtx := core.DetachForBackground(ctx)
+	go func() {
+		steered, err := app.Submit(turnCtx, req.Msg.GetInput(), opts)
+		done <- result{steered, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			return nil, submitError(r.err)
+		}
+		return connect.NewResponse(&webv1.SubmitResponse{Steered: r.steered}), nil
+	case <-ctx.Done():
+		return nil, connect.NewError(connect.CodeCanceled, fmt.Errorf("the request ended; the turn keeps running: %w", ctx.Err()))
+	}
 }
+
+// submitError maps a Submit error to its Connect code. A cancelled turn is
+// CodeCanceled, and a client_message_id sent with other input is
+// CodeAlreadyExists.
+func submitError(err error) error {
+	switch {
+	case errors.Is(err, host.ErrTurnCancelled):
+		return connect.NewError(connect.CodeCanceled, err)
+	case errors.Is(err, host.ErrClientMessageIDReused):
+		return connect.NewError(connect.CodeAlreadyExists, err)
+	default:
+		return connect.NewError(connect.CodeInternal, err)
+	}
+}
+
+// Cancel stops the selected session's running turn (App.CancelTurn). A
+// turn_id that doesn't name the running turn, or no turn running, returns
+// cancelled false and no error.
+func (s *HostService) Cancel(ctx context.Context, req *connect.Request[webv1.CancelRequest]) (*connect.Response[webv1.CancelResponse], error) {
+	app, err := s.appFor(ctx, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&webv1.CancelResponse{Cancelled: app.CancelTurn(req.Msg.GetTurnId())}), nil
+}
+
+// serverFeatures is GetStatusResponse.features.
+var serverFeatures = []string{"client-message-id", "cancel"}
 
 // Dispatch runs a slash command on the selected session and returns its
 // CmdResult as {kind, json}. An unknown command is CodeInvalidArgument (a client
@@ -425,6 +474,7 @@ func (s *HostService) GetStatus(ctx context.Context, req *connect.Request[webv1.
 		RunId:          app.RunID(),
 		Providers:      names,
 		ActiveProvider: active,
+		Features:       serverFeatures,
 	}), nil
 }
 

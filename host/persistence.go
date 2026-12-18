@@ -208,6 +208,7 @@ func (a *App) resumeLocked(ctx context.Context, runID string) error {
 	}
 	a.history = resp.Run.Messages
 	a.session.setRunID(runID)
+	a.sent.restore(resp.Run.Labels[labelSentMessages])
 	a.restoreRunLocked(resp.Run)
 	return nil
 }

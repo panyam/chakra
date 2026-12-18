@@ -166,6 +166,12 @@ type App struct {
 	// steer queues input sent while a turn runs; see Submit.
 	steer steerQueue
 
+	// turns holds the running turn's id; see CancelTurn.
+	turns turnControl
+
+	// sent remembers the client message ids Submit ran; see Submit.
+	sent sentMessages
+
 	// confirm puts a yes/no question to the user through the same queue as
 	// approval asks and elicitations; sampling uses it, and Asker extensions
 	// get it.
@@ -875,6 +881,12 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 // server. It stops the streams first, so no trigger's turn is running when
 // the extensions close.
 func (a *App) Close() {
+	// A turn can run on a context that outlives its caller, such as a web
+	// request. Closing the App is the last chance to stop it. Close waits for
+	// it to unwind, so the turn never uses an extension closed under it.
+	a.turns.close()
+	a.turnMu.Lock()
+	a.turnMu.Unlock() //nolint:staticcheck // waits for the running turn
 	if a.watchStop != nil {
 		a.watchStop()
 	}
@@ -982,23 +994,34 @@ type TurnOptions struct {
 	// attempt validated). Empty asks for nothing. Team mode can't take one,
 	// so it fails the turn there.
 	ResponseSchema core.RawJSON
+
+	// ClientMessageID is an id the client made for this message, such as a
+	// UUID a browser generates before it sends. It becomes the turn's id
+	// (HostEvent.TurnID), and the user-input event carries it, so the client
+	// can match the event to the message it already shows. Submit also uses
+	// it to run a resent message only once. Empty gets a generated turn id.
+	ClientMessageID string
 }
 
 // RunTurnWith is RunTurn with per-turn options, for a caller such as a
 // headless run that wants one structured result.
 func (a *App) RunTurnWith(ctx context.Context, input string, opts TurnOptions) error {
+	turnID := opts.ClientMessageID
+	if turnID == "" {
+		turnID = mintTurnID()
+	}
 	if opts.ResponseSchema.Len() > 0 && a.team != nil {
 		err := fmt.Errorf("host: a response schema needs a single agent, not a team")
-		a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
+		a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error(), TurnID: turnID})
 		return err
 	}
-	late, err := a.runOneTurn(ctx, input, opts, false)
+	late, err := a.runOneTurn(ctx, turnID, input, opts, false)
 	// Steers that arrived after the turn's last model call run next, already
 	// announced when they were queued. A failed turn doesn't drop them: the
 	// user said them, and the next turn is where they can still be answered.
 	for len(late) > 0 {
 		var next error
-		late, next = a.runOneTurn(ctx, joinSteers(late), TurnOptions{}, true)
+		late, next = a.runOneTurn(ctx, mintTurnID(), joinSteers(late), TurnOptions{}, true)
 		if err == nil {
 			err = next
 		}
@@ -1006,23 +1029,26 @@ func (a *App) RunTurnWith(ctx context.Context, input string, opts TurnOptions) e
 	return err
 }
 
-// runOneTurn runs one turn and returns the steers it never drained.
+// runOneTurn runs one turn, turnID, and returns the steers it never drained.
 // announced says the input's user-input event was already emitted, which is
 // true of steers that missed their turn.
-func (a *App) runOneTurn(ctx context.Context, input string, opts TurnOptions, announced bool) (late []string, _ error) {
+func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOptions, announced bool) (late []string, _ error) {
 	a.turnMu.Lock()
 	defer a.turnMu.Unlock()
+	// The turn's id is set before steering opens, and cleared after it
+	// closes, so a steer always finds the id of the turn it joins.
+	ctx = a.turns.start(ctx, turnID)
+	defer a.turns.stop()
 	a.steer.begin()
 	defer func() { late = a.steer.end() }()
 	a.grants.endTurn()
 	defer a.grants.endTurn()
 	a.triggers.NotifyEngagement()
 	if !announced {
-		a.emit(HostEvent{Kind: HostUserInput, Message: input})
+		a.emit(HostEvent{Kind: HostUserInput, Message: input, TurnID: turnID, ClientMessageID: opts.ClientMessageID})
 	}
 	if err := a.startExtensionTurns(ctx); err != nil {
-		a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
-		return nil, err
+		return nil, a.failTurn(ctx, turnID, err)
 	}
 	// Screening runs on the message as the user wrote it, before any
 	// transform expands it, and before it joins the history.
@@ -1032,8 +1058,7 @@ func (a *App) runOneTurn(ctx context.Context, input string, opts TurnOptions, an
 			err = fmt.Errorf("%w: %s", ErrMessageBlocked, r.Reason)
 		}
 		if err != nil {
-			a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
-			return nil, err
+			return nil, a.failTurn(ctx, turnID, err)
 		}
 		if r.Action == agent.ScreenFlag {
 			a.emit(HostEvent{Kind: HostMessage, Message: "Screening flagged this message: " + r.Reason})
@@ -1045,8 +1070,7 @@ func (a *App) runOneTurn(ctx context.Context, input string, opts TurnOptions, an
 	{
 		transformed, terr := a.transformInput(ctx, input)
 		if terr != nil {
-			a.emit(HostEvent{Kind: HostTurnFailed, Err: terr.Error()})
-			return nil, terr
+			return nil, a.failTurn(ctx, turnID, terr)
 		}
 		input = transformed
 	}
@@ -1058,8 +1082,7 @@ func (a *App) runOneTurn(ctx context.Context, input string, opts TurnOptions, an
 	if a.session.store != nil {
 		if err := a.ensureRunLocked(ctx); err != nil {
 			a.history = a.history[:len(a.history)-1]
-			a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
-			return nil, err
+			return nil, a.failTurn(ctx, turnID, err)
 		}
 		if a.team != nil {
 			// Team member events render attributed via OnEvent. If the persisting
@@ -1127,23 +1150,21 @@ func (a *App) runOneTurn(ctx context.Context, input string, opts TurnOptions, an
 				a.persistTurnLocked(ctx, append([]agent.Message{userMsg}, kept...), pe)
 			}
 			a.endExtensionTurns(ctx, result, err)
-			a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
-			return nil, err
+			return nil, a.failTurn(ctx, turnID, err)
 		}
 		a.history = a.history[:len(a.history)-1]
 		if pe != nil {
 			a.persistFailedTurnLocked(ctx, pe)
 		}
 		a.endExtensionTurns(ctx, nil, err)
-		a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
-		return nil, err
+		return nil, a.failTurn(ctx, turnID, err)
 	}
 	a.history = append(a.history, result.Messages...)
 	if pe != nil {
 		a.persistTurnLocked(ctx, append([]agent.Message{userMsg}, result.Messages...), pe)
 	}
 	a.endExtensionTurns(ctx, result, nil)
-	a.emit(HostEvent{Kind: HostTurnDone, Result: result})
+	a.emit(HostEvent{Kind: HostTurnDone, Result: result, TurnID: turnID})
 	return nil, nil
 }
 

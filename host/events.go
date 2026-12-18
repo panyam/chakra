@@ -163,9 +163,12 @@ func (a *App) consumeEvents(ctx context.Context) {
 func (a *App) runProactiveTurn(ctx context.Context, firing *agent.TriggerFiring) {
 	a.turnMu.Lock()
 	defer a.turnMu.Unlock()
-	a.emit(HostEvent{Kind: HostTriggerFired, Label: firing.Binding.Label})
+	turnID := mintTurnID()
+	ctx = a.turns.start(ctx, turnID)
+	defer a.turns.stop()
+	a.emit(HostEvent{Kind: HostTriggerFired, Label: firing.Binding.Label, TurnID: turnID})
 	if err := a.startExtensionTurns(ctx); err != nil {
-		a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
+		a.failTurn(ctx, turnID, err)
 		return
 	}
 	a.history = a.context.runDurable(ctx, a.history,
@@ -173,12 +176,12 @@ func (a *App) runProactiveTurn(ctx context.Context, firing *agent.TriggerFiring)
 	result, err := a.runner.Run(ctx, a.history, func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}) })
 	if err != nil {
 		a.endExtensionTurns(ctx, nil, err)
-		a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error()})
+		a.failTurn(ctx, turnID, err)
 		return
 	}
 	a.history = append(a.history, result.Messages...)
 	a.endExtensionTurns(ctx, result, nil)
-	a.emit(HostEvent{Kind: HostTurnDone, Result: result})
+	a.emit(HostEvent{Kind: HostTurnDone, Result: result, TurnID: turnID})
 	a.promptREPL()
 }
 

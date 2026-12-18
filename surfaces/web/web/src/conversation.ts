@@ -218,6 +218,11 @@ export function createConversationStore(client: Client<typeof HostService>): Con
         setAwaiting(false);
         setError(ev.Err ?? "turn failed");
         break;
+      case HostEventKind.TurnCancelled:
+        commitAssistant();
+        setAwaiting(false);
+        push({ role: "system", text: "turn cancelled" });
+        break;
       case HostEventKind.Message:
         if (ev.Message) push({ role: "system", text: ev.Message });
         break;
@@ -334,6 +339,8 @@ export function createConversationStore(client: Client<typeof HostService>): Con
       const i = localEchoes.indexOf(text);
       if (i >= 0) localEchoes.splice(i, 1);
       setAwaiting(false);
+      // A cancelled turn shows as its turn-cancelled frame, so it isn't an error.
+      if (ConnectError.from(e).code === Code.Canceled) return;
       // A failed turn is also announced as a turn-failed frame; surface the
       // transport error too so a submit that never reached the host is visible.
       setError(e instanceof Error ? e.message : String(e));

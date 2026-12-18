@@ -30,6 +30,7 @@ export function hostClient(token = "", baseUrl = "/"): Client<typeof HostService
 const SESSION_METHODS: ReadonlySet<string> = new Set([
   "watch",
   "submit",
+  "cancel",
   "dispatch",
   "respondToAsk",
   "listSessions",

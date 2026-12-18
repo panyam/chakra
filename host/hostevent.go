@@ -23,6 +23,10 @@ const (
 	HostTurnDone HostEventKind = "turn-done"
 	// HostTurnFailed reports a failed turn or a command error (Err).
 	HostTurnFailed HostEventKind = "turn-failed"
+	// HostTurnCancelled reports a turn that CancelTurn ended (TurnID). Err
+	// says what the turn was doing when it stopped. Like a failed turn, its
+	// work is rolled back.
+	HostTurnCancelled HostEventKind = "turn-cancelled"
 	// HostSessionChanged reports the active session id changing (RunID;
 	// empty = none).
 	HostSessionChanged HostEventKind = "session-changed"
@@ -178,6 +182,15 @@ type HostEvent struct {
 
 	// ProcessOutput is the output on HostProcessOutput.
 	ProcessOutput *ProcessOutput
+
+	// TurnID names the turn on HostUserInput, HostTriggerFired, HostTurnDone,
+	// HostTurnFailed and HostTurnCancelled. It is the turn's ClientMessageID when the caller
+	// gave one, and a generated id otherwise. A steer's HostUserInput has the
+	// id of the turn it joined. CancelTurn takes it.
+	TurnID string
+	// ClientMessageID is the id the client gave the message, on HostUserInput
+	// (TurnOptions.ClientMessageID). Empty when the client gave none.
+	ClientMessageID string
 }
 
 // Observer receives the host's HostEvent stream and does whatever it
