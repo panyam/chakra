@@ -131,16 +131,9 @@ func (s *AgentSource) Call(ctx context.Context, name string, args map[string]any
 		return nil, fmt.Errorf("%w: %q", ErrUnknownTool, name)
 	}
 
-	// Depth guard. Refuse before running when the tree is already too deep.
-	depth := agentDepth(ctx)
-	if depth >= s.maxDepth {
-		return errorToolResult(fmt.Sprintf("sub-agent %q refused: max depth %d reached", s.cfg.Name, s.maxDepth)), nil
-	}
-	// The aggregate call budget is optional, ctx-threaded, and shared across
-	// the whole tree. It bounds total sub-agent invocations regardless of
-	// shape.
-	if b := agentCallBudget(ctx); b != nil && b.Add(-1) < 0 {
-		return errorToolResult(fmt.Sprintf("sub-agent %q refused: call budget exhausted", s.cfg.Name)), nil
+	depth, err := checkSubAgent(ctx, s.cfg.Name, s.maxDepth)
+	if err != nil {
+		return errorToolResult(err.Error()), nil
 	}
 
 	raw, err := json.Marshal(args)
@@ -186,6 +179,40 @@ func (s *AgentSource) Call(ctx context.Context, name string, args map[string]any
 		out = string(result.Structured.Raw())
 	}
 	return &core.ToolResult{Content: []core.Content{{Type: "text", Text: out}}}, nil
+}
+
+// EnterSubAgent applies the sub-agent guards for one call to a delegate
+// named name. A delegate that runs outside this package, such as a remote
+// agent, calls it before starting the work.
+//
+// It refuses when the ctx is already at maxDepth (zero means 3), and when the
+// call budget from WithAgentCallBudget is used up. Otherwise it takes one call
+// from the budget and returns a ctx one level deeper, with name appended to
+// the sub-agent scope. A refusal is an error whose text is ready to show the
+// parent model, for example `sub-agent "x" refused: max depth 3 reached`.
+// Return it as an IsError tool result rather than a dispatch error.
+func EnterSubAgent(ctx context.Context, name string, maxDepth int) (context.Context, error) {
+	depth, err := checkSubAgent(ctx, name, maxDepth)
+	if err != nil {
+		return ctx, err
+	}
+	return withAgentScope(withAgentDepth(ctx, depth+1), agentScope(ctx).Child(name)), nil
+}
+
+// checkSubAgent runs the depth cap, then takes one call from the optional
+// tree-wide budget. It returns the current depth.
+func checkSubAgent(ctx context.Context, name string, maxDepth int) (int, error) {
+	if maxDepth <= 0 {
+		maxDepth = defaultMaxAgentDepth
+	}
+	depth := agentDepth(ctx)
+	if depth >= maxDepth {
+		return depth, fmt.Errorf("sub-agent %q refused: max depth %d reached", name, maxDepth)
+	}
+	if b := agentCallBudget(ctx); b != nil && b.Add(-1) < 0 {
+		return depth, fmt.Errorf("sub-agent %q refused: call budget exhausted", name)
+	}
+	return depth, nil
 }
 
 type agentDepthKey struct{}

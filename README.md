@@ -58,6 +58,8 @@ Each of these is its own Go module, so only the modules that need a heavy depend
 | `ext/lsp/` | Language servers in the loop: diagnostics on two paths, symbol-addressed navigation. |
 | `ext/agentsmd/` | Loads a repository's instruction files, such as `AGENTS.md`, into the agent's context. |
 | `ext/git/` | Git tools for a coding agent: read-only by default, opt-in tools that change the repo. |
+| `ext/policy/cedar/` | A `PolicyDecider` that checks each tool call against Cedar policies. |
+| `ext/a2a/` | A2A agents: call a remote agent as a tool, and serve a Runner to A2A callers. |
 | `provider/anthropic/` | A provider over Anthropic's official SDK, with prompt caching. |
 
 The root module holds these packages. None of them adds a dependency.

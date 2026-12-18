@@ -110,12 +110,9 @@ func (s *AsyncAgentSource) Call(ctx context.Context, name string, args map[strin
 	if name != s.cfg.Name {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownTool, name)
 	}
-	depth := agentDepth(ctx)
-	if depth >= s.maxDepth {
-		return errorToolResult(fmt.Sprintf("sub-agent %q refused: max depth %d reached", s.cfg.Name, s.maxDepth)), nil
-	}
-	if b := agentCallBudget(ctx); b != nil && b.Add(-1) < 0 {
-		return errorToolResult(fmt.Sprintf("sub-agent %q refused: call budget exhausted", s.cfg.Name)), nil
+	depth, err := checkSubAgent(ctx, s.cfg.Name, s.maxDepth)
+	if err != nil {
+		return errorToolResult(err.Error()), nil
 	}
 
 	raw, err := json.Marshal(args)

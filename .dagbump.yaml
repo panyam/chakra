@@ -10,6 +10,7 @@ modules:
     - ext/git
     - ext/lsp
     - ext/policy/cedar
+    - ext/a2a
     - host
     - provider/anthropic
     - store/gorm
