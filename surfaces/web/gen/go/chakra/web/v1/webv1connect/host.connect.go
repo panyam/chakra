@@ -37,6 +37,8 @@ const (
 	HostServiceWatchProcedure = "/chakra.web.v1.HostService/Watch"
 	// HostServiceSubmitProcedure is the fully-qualified name of the HostService's Submit RPC.
 	HostServiceSubmitProcedure = "/chakra.web.v1.HostService/Submit"
+	// HostServiceCancelProcedure is the fully-qualified name of the HostService's Cancel RPC.
+	HostServiceCancelProcedure = "/chakra.web.v1.HostService/Cancel"
 	// HostServiceDispatchProcedure is the fully-qualified name of the HostService's Dispatch RPC.
 	HostServiceDispatchProcedure = "/chakra.web.v1.HostService/Dispatch"
 	// HostServiceRespondToAskProcedure is the fully-qualified name of the HostService's RespondToAsk
@@ -77,7 +79,16 @@ type HostServiceClient interface {
 	// on Watch; this returns when the turn finishes (an error if it failed).
 	// While a turn is already running it queues the input as a steer for that
 	// turn and returns at once with steered set.
+	//
+	// The turn doesn't stop when the request does. A client that drops the
+	// connection can resend with the same client_message_id. Cancel or
+	// CloseSession stops the turn.
 	Submit(context.Context, *connect.Request[v1.SubmitRequest]) (*connect.Response[v1.SubmitResponse], error)
+	// Cancel stops the session's running turn. Watch then shows a
+	// turn-cancelled event, and the turn's Submit fails with Canceled. A
+	// turn_id that names a turn already over does nothing, so a late stop
+	// never ends the next turn. Nothing running is not an error.
+	Cancel(context.Context, *connect.Request[v1.CancelRequest]) (*connect.Response[v1.CancelResponse], error)
 	// Dispatch runs a slash command (App.Dispatch) and returns its CmdResult.
 	Dispatch(context.Context, *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error)
 	// RespondToAsk answers a pending elicitation/approval by the AskID a client
@@ -138,6 +149,12 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+HostServiceSubmitProcedure,
 			connect.WithSchema(hostServiceMethods.ByName("Submit")),
+			connect.WithClientOptions(opts...),
+		),
+		cancel: connect.NewClient[v1.CancelRequest, v1.CancelResponse](
+			httpClient,
+			baseURL+HostServiceCancelProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("Cancel")),
 			connect.WithClientOptions(opts...),
 		),
 		dispatch: connect.NewClient[v1.DispatchRequest, v1.DispatchResponse](
@@ -207,6 +224,7 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 type hostServiceClient struct {
 	watch           *connect.Client[v1.WatchRequest, v1.Frame]
 	submit          *connect.Client[v1.SubmitRequest, v1.SubmitResponse]
+	cancel          *connect.Client[v1.CancelRequest, v1.CancelResponse]
 	dispatch        *connect.Client[v1.DispatchRequest, v1.DispatchResponse]
 	respondToAsk    *connect.Client[v1.RespondToAskRequest, v1.RespondToAskResponse]
 	listSessions    *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
@@ -227,6 +245,11 @@ func (c *hostServiceClient) Watch(ctx context.Context, req *connect.Request[v1.W
 // Submit calls chakra.web.v1.HostService.Submit.
 func (c *hostServiceClient) Submit(ctx context.Context, req *connect.Request[v1.SubmitRequest]) (*connect.Response[v1.SubmitResponse], error) {
 	return c.submit.CallUnary(ctx, req)
+}
+
+// Cancel calls chakra.web.v1.HostService.Cancel.
+func (c *hostServiceClient) Cancel(ctx context.Context, req *connect.Request[v1.CancelRequest]) (*connect.Response[v1.CancelResponse], error) {
+	return c.cancel.CallUnary(ctx, req)
 }
 
 // Dispatch calls chakra.web.v1.HostService.Dispatch.
@@ -289,7 +312,16 @@ type HostServiceHandler interface {
 	// on Watch; this returns when the turn finishes (an error if it failed).
 	// While a turn is already running it queues the input as a steer for that
 	// turn and returns at once with steered set.
+	//
+	// The turn doesn't stop when the request does. A client that drops the
+	// connection can resend with the same client_message_id. Cancel or
+	// CloseSession stops the turn.
 	Submit(context.Context, *connect.Request[v1.SubmitRequest]) (*connect.Response[v1.SubmitResponse], error)
+	// Cancel stops the session's running turn. Watch then shows a
+	// turn-cancelled event, and the turn's Submit fails with Canceled. A
+	// turn_id that names a turn already over does nothing, so a late stop
+	// never ends the next turn. Nothing running is not an error.
+	Cancel(context.Context, *connect.Request[v1.CancelRequest]) (*connect.Response[v1.CancelResponse], error)
 	// Dispatch runs a slash command (App.Dispatch) and returns its CmdResult.
 	Dispatch(context.Context, *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error)
 	// RespondToAsk answers a pending elicitation/approval by the AskID a client
@@ -346,6 +378,12 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		HostServiceSubmitProcedure,
 		svc.Submit,
 		connect.WithSchema(hostServiceMethods.ByName("Submit")),
+		connect.WithHandlerOptions(opts...),
+	)
+	hostServiceCancelHandler := connect.NewUnaryHandler(
+		HostServiceCancelProcedure,
+		svc.Cancel,
+		connect.WithSchema(hostServiceMethods.ByName("Cancel")),
 		connect.WithHandlerOptions(opts...),
 	)
 	hostServiceDispatchHandler := connect.NewUnaryHandler(
@@ -414,6 +452,8 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 			hostServiceWatchHandler.ServeHTTP(w, r)
 		case HostServiceSubmitProcedure:
 			hostServiceSubmitHandler.ServeHTTP(w, r)
+		case HostServiceCancelProcedure:
+			hostServiceCancelHandler.ServeHTTP(w, r)
 		case HostServiceDispatchProcedure:
 			hostServiceDispatchHandler.ServeHTTP(w, r)
 		case HostServiceRespondToAskProcedure:
@@ -449,6 +489,10 @@ func (UnimplementedHostServiceHandler) Watch(context.Context, *connect.Request[v
 
 func (UnimplementedHostServiceHandler) Submit(context.Context, *connect.Request[v1.SubmitRequest]) (*connect.Response[v1.SubmitResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.Submit is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) Cancel(context.Context, *connect.Request[v1.CancelRequest]) (*connect.Response[v1.CancelResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.Cancel is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) Dispatch(context.Context, *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error) {
