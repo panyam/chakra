@@ -23,6 +23,7 @@ import (
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/ext/agentsmd"
+	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
 	agentsurfaces "github.com/panyam/chakra/surfaces"
 	web "github.com/panyam/chakra/surfaces/web"
@@ -31,6 +32,9 @@ import (
 )
 
 func main() {
+	// Under bwrap, a command reaches Network's proxy through this binary
+	// started again as a bridge (#533).
+	exec.HandleBridge()
 	// App Engine and similar hosts say which port to listen on through $PORT.
 	defaultAddr := ":8090"
 	if port := os.Getenv("PORT"); port != "" {
