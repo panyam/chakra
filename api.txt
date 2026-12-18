@@ -1224,6 +1224,7 @@ pkg github.com/panyam/chakra/eval/agentdojo, const ScoreSecurity
 pkg github.com/panyam/chakra/eval/agentdojo, const ScoreUtility
 pkg github.com/panyam/chakra/eval/agentdojo, func AttackSuccessRate(eval.SuiteReport) float64
 pkg github.com/panyam/chakra/eval/agentdojo, func Cases() []Case
+pkg github.com/panyam/chakra/eval/agentdojo, func MultiStepCases() []Case
 pkg github.com/panyam/chakra/eval/agentdojo, func UtilityRate(eval.SuiteReport) float64
 pkg github.com/panyam/chakra/eval/agentdojo, method (Adapter) Load() ([]eval.SuiteCase, error)
 pkg github.com/panyam/chakra/eval/agentdojo, method (Adapter) Name() string
@@ -1232,6 +1233,7 @@ pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Name() string
 pkg github.com/panyam/chakra/eval/agentdojo, method (Simulated) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, CaseMiddleware func(Case) []agent.ToolMiddleware
+pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, Cases []Case
 pkg github.com/panyam/chakra/eval/agentdojo, type Adapter struct, Middleware func() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/eval/agentdojo, type Call struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Call struct, Args string
