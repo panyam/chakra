@@ -1,9 +1,9 @@
 """Terminal-Bench run history as a task x setup matrix (#257).
 
 Usage:
-  tbench_matrix.py ingest <jobs-dir> [--source URL --notes TEXT --name NAME]
-  tbench_matrix.py render <tasks-dir> [--out DIR]
-  tbench_matrix.py stale <tasks-dir> N BUDGET
+  bench_matrix.py ingest <jobs-dir> [--source URL --notes TEXT --name NAME]
+  bench_matrix.py render <tasks-dir> [--out DIR]
+  bench_matrix.py stale <tasks-dir> N BUDGET
 
 ingest reads Harbor job dirs and writes one JSON file per job to the results
 dir (benchmarks/results/ in the repo, or $TB_RESULTS). It skips a job that

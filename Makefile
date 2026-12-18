@@ -332,14 +332,14 @@ tbench-report: ## Side-by-side markdown of the newest tbench job per agent in TB
 	@python3 scripts/tbench_report.py $(TB_JOBS)
 
 tbench-ingest: ## Copy new Harbor jobs in TB_JOBS into benchmarks/results/, one JSON per job (safe to rerun)
-	@python3 scripts/tbench_matrix.py ingest $(TB_JOBS)
+	@python3 scripts/bench_matrix.py ingest $(TB_JOBS)
 
 tbench-matrix: ## Task x setup matrix of last runs from benchmarks/results/, as markdown and benchmarks/matrix/index.html
-	@python3 scripts/tbench_matrix.py render $(TB_PATH)
+	@python3 scripts/bench_matrix.py render $(TB_PATH)
 
 mission-tbench: ## After a mission merge: run the MISSION_N stale cells of TB_SETUPS within MISSION_BUDGET dollars, ingest, and print the table for the #162 log
 	@$(MAKE) --no-print-directory tbench-stale N=$(MISSION_N) BUDGET=$(MISSION_BUDGET) RUN=1 && \
-	python3 scripts/tbench_matrix.py report $(TB_PATH) --jobs benchmarks/matrix/stale-jobs --setups "$(TB_SETUPS)"
+	python3 scripts/bench_matrix.py report $(TB_PATH) --jobs benchmarks/matrix/stale-jobs --setups "$(TB_SETUPS)"
 
 tbench-ref: ## Import a leaderboard submission as a reference column, e.g. SUB=Terminus2__Claude-Opus-4.6 (downloads into TB_REFS)
 	@test -n "$(SUB)" || { echo "SUB=<submission folder name> is required"; exit 1; }
@@ -355,8 +355,8 @@ tbench-stale: ## The N oldest or never-run cells of TB_SETUPS, up to BUDGET doll
 	@$(if $(RUN),bash scripts/tbench-lock.sh $(TB_JOBS)/.stale.lock) $(MAKE) --no-print-directory tbench-stale-locked
 
 tbench-stale-locked:
-	@python3 scripts/tbench_matrix.py ingest $(TB_JOBS) >/dev/null
-	@python3 scripts/tbench_matrix.py stale $(TB_PATH) $(N) $(BUDGET) --setups "$(TB_SETUPS)" > benchmarks/matrix/stale-picks
+	@python3 scripts/bench_matrix.py ingest $(TB_JOBS) >/dev/null
+	@python3 scripts/bench_matrix.py stale $(TB_PATH) $(N) $(BUDGET) --setups "$(TB_SETUPS)" > benchmarks/matrix/stale-picks
 	@cat benchmarks/matrix/stale-picks
 	@$(if $(RUN),: > benchmarks/matrix/stale-jobs && while read -r cmd; do eval "$(MAKE) $${cmd#make } TB_JOBS_LOG=$(CURDIR)/benchmarks/matrix/stale-jobs" || exit 1; done < benchmarks/matrix/stale-picks && $(MAKE) tbench-ingest)
 

@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-import tbench_matrix as m
+import bench_matrix as m
 
 
 def trial(job_dir, task, agent, reward=1.0, version=None, started="2026-11-03T10:00:00Z", tokens=(100_000, 50_000, 10_000)):
@@ -397,7 +397,7 @@ class LockTest(unittest.TestCase):
                                                         "trials": [rec("z", CHAKRA, "2026-11-01T00:00:00Z")]})
             tasks = tasks_dir(root, ["a", "b", "c", "d"])
             batch = (
-                "import json, os, sys, time; sys.path.insert(0, %r); import tbench_matrix as m\n"
+                "import json, os, sys, time; sys.path.insert(0, %r); import bench_matrix as m\n"
                 "results, tasks, out = sys.argv[1:4]\n"
                 "picks, _ = m.stale(m.load(results), m.task_names(tasks), 2, 100, [%r])\n"
                 "time.sleep(0.5)\n"

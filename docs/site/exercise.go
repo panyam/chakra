@@ -23,7 +23,7 @@ import (
 // writes after the generator runs. The exercise builds only the generator's
 // part, so a link into one of these is not checked.
 var publishedElsewhere = []string{
-	"benchmarks/", // scripts/tbench_matrix.py, see .github/workflows/pages.yml
+	"benchmarks/", // scripts/bench_matrix.py, see .github/workflows/pages.yml
 }
 
 // runExercise builds the site into a temp dir, checks every internal link in

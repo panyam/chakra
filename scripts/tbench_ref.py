@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-import tbench_matrix
+import bench_matrix
 
 DATASET = "harborframework/terminal-bench-2-leaderboard"
 ROOT = "submissions/terminal-bench/2.0"
@@ -112,13 +112,13 @@ def describe(folder, sub):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("submission")
-    p.add_argument("--out", default=os.path.join(tbench_matrix.REPO, "..", "benchmarks", "refs"))
+    p.add_argument("--out", default=os.path.join(bench_matrix.REPO, "..", "benchmarks", "refs"))
     a = p.parse_args(argv)
     folder = os.path.join(a.out, a.submission)
     n = fetch(a.submission, folder)
     print(f"fetched {n} new file(s) into {folder}", file=sys.stderr)
     name, source, notes = describe(folder, a.submission)
-    written = tbench_matrix.ingest(folder, source=source, notes=notes, name=name)
+    written = bench_matrix.ingest(folder, source=source, notes=notes, name=name)
     print(f"wrote {name}.json" if written else f"{name}.json is already there, nothing new", file=sys.stderr)
 
 

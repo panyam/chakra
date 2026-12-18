@@ -117,7 +117,7 @@ we don't control when Codex changes.
 
 `tbench-stale` picks from the setups `make tbench` would run with the current `TB_AGENTS`,
 `TB_MODEL` and `TB_EFFORT`. Cells that never ran come first, then the oldest. Each cell's cost is
-that task's average past tokens at list price (`PRICES` in `scripts/tbench_matrix.py`). If the task
+that task's average past tokens at list price (`PRICES` in `scripts/bench_matrix.py`). If the task
 never ran on this model, the estimate scales the reference columns' cost on that task by how our
 cost compares with theirs on tasks both have run (#267). Only a task no reference covers falls back
 to the median trial. On #263's ten-task batch, the median alone predicted $2.08 and the batch cost
