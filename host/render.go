@@ -403,6 +403,9 @@ func (r *renderer) On(ev HostEvent) {
 		r.turnDone(ev.Result)
 	case HostTurnFailed:
 		r.turnFailed(errors.New(ev.Err))
+	case HostTurnCancelled:
+		r.breakLine()
+		fmt.Fprintf(r.out, "%s\n", r.dim("turn cancelled"))
 	case HostSessionChanged:
 		r.session(ev.RunID)
 	case HostSessionWarn:

@@ -111,6 +111,16 @@ func TestAHostMessageStartsItsOwnLine(t *testing.T) {
 	}
 }
 
+func TestACancelledTurnSaysSoRatherThanError(t *testing.T) {
+	var b strings.Builder
+	r := newRenderer(&b, false)
+	r.handle(agent.Event{Kind: agent.EventTextDelta, Text: "half"})
+	r.On(HostEvent{Kind: HostTurnCancelled, Err: "host: turn cancelled: context canceled"})
+	if got := b.String(); got != "half\nturn cancelled\n" {
+		t.Errorf("rendered %q", got)
+	}
+}
+
 // A plan renders as a checklist under the model's line, whatever was mid-line.
 func TestAPlanRendersAsAChecklist(t *testing.T) {
 	var b strings.Builder
