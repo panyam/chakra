@@ -412,6 +412,28 @@ class StaleTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             m.stale([rec("a", "chakra/openai-gpt-9/medium")], ["a", "b"], 10, 100)
 
+    def test_a_cell_built_from_head_waits_for_the_next_code_commit(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo, first = git_repo(root)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
+            trials = [
+                {**rec("a", CHAKRA, "2026-11-01T00:00:00Z"), "chakra_sha": head[:12]},
+                {**rec("b", CHAKRA, "2026-11-03T00:00:00Z"), "chakra_sha": first[:12]},
+                {**rec("c", CHAKRA, "2026-11-02T00:00:00Z"), "chakra_sha": head[:12] + "-dirty"},
+                rec("a", CODEX, "2026-11-04T00:00:00Z"),
+            ]
+            picks, _ = m.stale(trials, ["a", "b", "c"], 10, 100, cwd=repo)
+            # a and c on chakra ran at HEAD, c with local edits. b ran one
+            # code commit ago. Codex cells age by date, and b and c never ran.
+            self.assertEqual([(t, s) for t, s, _ in picks],
+                             [("b", CODEX), ("c", CODEX), ("b", CHAKRA), ("a", CODEX)])
+
+    def test_a_benchmark_without_prices_ignores_the_budget(self):
+        trials = [row(t, "none/x", date=f"2026-12-0{i}T00:00:00Z") for i, t in enumerate("abc", 1)]
+        picks, total = m.stale(trials, [], 2, 0, bench=TWO)
+        self.assertEqual(picks, [("a", "none/x", None), ("b", "none/x", None)])
+        self.assertEqual(total, 0.0)
+
     def test_one_command_per_column(self):
         picks = [("a", CHAKRA, 1), ("b", CODEX, 1), ("c", CHAKRA, 1), ("d", "codex/openai-gpt-5.5/default", 1)]
         self.assertEqual(m.commands(picks), [

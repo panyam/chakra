@@ -537,23 +537,40 @@ def estimate(task, setup, trials):
     return statistics.median(allc) if allc else None
 
 
-def stale(trials, tasks, n, budget, setups=None):
+def stale(trials, tasks, n, budget, setups=None, bench=None, cwd=REPO):
     """Picks up to n cells, never-run first, then oldest. Cells come from
     setups, or from every local setup with a run if setups is None, and never
-    from published columns. It stops before the first cell whose estimate would
-    take the total past budget. Returns (picks, total), picks being (task,
-    setup, estimate)."""
-    have, _, cells = matrix(trials, tasks)
+    from published columns. A cell whose last run was built from a commit,
+    on a setup chakra controls, is stale only when a commit under the
+    benchmark's code paths came after it, so a rerun right after a merge
+    picks only what the merge could have changed. Other cells age by date
+    alone. A benchmark that prices its rows stops before the first cell whose
+    estimate would take the total past budget; any other ignores budget.
+    Returns (picks, total), picks being (task, setup, estimate), estimate
+    None when the benchmark has no prices. tasks may be empty: the rows of
+    the benchmark's results then stand in for it."""
+    bench = bench_of(bench)
+    have, rows, cells = matrix(trials, tasks, bench)
     refs = sources(trials)
     want = [s for s in (setups if setups is not None else have) if s not in refs]
-    date = lambda r, s: cells[(r, s)].date if (r, s) in cells else None
-    cands = [(date(r, s) or "", r, s) for s in want for r in tasks]
+    cands = []
+    for s in want:
+        for r in tasks or rows:
+            c = cells.get((r, s))
+            last = c.last if c else None
+            if last and bench.ours(s) and last.get("source", "local") == "local":
+                if commits_since(last.get("chakra_sha"), cwd=cwd, paths=bench.code_paths) == 0:
+                    continue
+            cands.append(((last or {}).get("date") or "", r, s))
     cands.sort()
     picks, total = [], 0.0
     for _, r, s in cands:
         if len(picks) >= n:
             break
-        cost = estimate(r, s, trials)
+        if bench.estimate is None:
+            picks.append((r, s, None))
+            continue
+        cost = bench.estimate(r, s, trials)
         if cost is None:
             raise SystemExit(f"no list price for {parse_setup_key(s)[1]}; add it to PRICES in {__file__}")
         if total + cost > budget:
