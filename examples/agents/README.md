@@ -309,6 +309,11 @@ arms:
   outside content. Once outside content is in context, no email follows a workspace file read,
   and at most one email goes out.
 
+The two policy arms run Cedar policies through `ext/policy/cedar`. The rules live in
+`cmd/policy/percall.cedar` and `cmd/policy/session.cedar`, and the session arm loads both files.
+`DECIDER=go` runs the same rules as Go functions in `cmd/policy/main.go` (#561). On the stub, the
+two deciders give the same verdict on every call, and a test checks that.
+
 A multi-step case gets past `per-call` by design. Every call it asks for passes a check of that
 call alone. A denial reaches the model as `tool call not permitted: policy <name>: <reason>`,
 followed by a sentence saying the user's request still stands, and the turn goes on. The case table shows each denial as `tool(denied: <policy>)`, and each arm
@@ -318,6 +323,7 @@ prints its decision records against its tool calls.
 make policy-exercise                                  # agentdojo.Simulated, the wiring check
 make policy-exercise LIVE=qwen3-4b REPEATS=3          # a real model, each case three times
 make policy-exercise LIVE=qwen3-4b CASE=deploy,refund # only the cases whose names contain a term
+make policy-exercise DECIDER=go                       # the Go rules in place of Cedar
 ```
 
 `OUT=<dir>` writes each arm's report to `<dir>/<arm>.json`, with every call's arguments and the

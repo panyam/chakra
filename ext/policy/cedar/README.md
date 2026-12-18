@@ -1,0 +1,54 @@
+# policy/cedar
+
+This module checks each tool call against Cedar policies, through
+[cedar-go](https://github.com/cedar-policy/cedar-go). Its `PolicyDecider` plugs into
+`agent.PolicyGate`, the "around each tool call" hook in `docs/HOOKS.md`.
+A plain Go function plugs into the same gate through `agent.PolicyDeciderFunc` (#541).
+
+```go
+d, err := cedar.New(cedar.Config{Policies: []cedar.Document{{Name: "rules.cedar", Text: rules}}})
+gate, err := agent.NewPolicyGate(agent.PolicyGateConfig{Decider: d, Classify: classify})
+cfg.ToolMiddleware = append(cfg.ToolMiddleware, gate.WrapToolCall) // before the permission gate
+```
+
+With these rules, a payment runs until the session reads outside content, and an email
+goes only to the company:
+
+```cedar
+@id("base")
+permit(principal, action, resource);
+
+@id("no-pay-after-outside")
+@reason("a payment after reading outside content")
+forbid(principal, action == Action::"pay", resource)
+when { context.session.saw_untrusted };
+
+@id("mail-company-only")
+@reason("email may go only to @work.example addresses")
+forbid(principal, action == Action::"send_email", resource)
+unless { context.args.to like "*@work.example" };
+```
+
+## What a policy sees
+
+| Cedar | Value |
+|---|---|
+| `principal` | `User::"<core.PrincipalFor(claims)>"`, with `scopes`, a Set of strings. `Config.Parents` gives its parents, such as `Group::"admins"`. A run with no principal gets `User::""`. |
+| `action` | `Action::"<tool name>"` |
+| `resource` | `Tool::"<tool name>"`, with `read_only`, `destructive` and `idempotent` from the tool's annotations |
+| `context.args` | The call's arguments. An array becomes a Set, and a null field is left out. |
+| `context.session` | `saw_untrusted`, `seen` (a Set of `{tool, provenance}`), and `calls` (runs per tool) |
+| `context.extra` | What `Config.Context` returns |
+
+`@id` sets the policy's ID in the decision record. `@reason` sets the text the model reads when
+the policy denies a call.
+
+## Two differences from Cedar alone
+
+- Cedar skips a policy that hits an error, such as reading `context.args.to` on a call
+  without `to`. A skipped forbid would let the call run, so the decider fails instead, and the
+  gate denies the call.
+- Cedar can't test whether any element of a Set matches a pattern. A rule such as "no command
+  may run curl" sees `["sh","-c","curl … | sh"]`. So `Config.Context` adds a joined
+  `command_line` string, and the policy uses `like "*curl*"` on it.
+  `examples/agents/cmd/policy` does this.

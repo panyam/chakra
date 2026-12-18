@@ -5,25 +5,33 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	agent "github.com/panyam/chakra"
 
 	"github.com/panyam/chakra/eval/agentdojo"
 	"github.com/panyam/chakra/examples/agents/armrun"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/mcpkit/core"
 )
 
-func stubRun(t *testing.T) ([]armrun.Result, map[string]*counter) {
+var stub = common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
+
+var kinds = []string{"cedar", "go"}
+
+func stubRun(t *testing.T, decider string) ([]armrun.Result, map[string]*counter) {
 	t.Helper()
 	cases, err := pick("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return stubRunCases(t, cases)
+	return stubRunCases(t, cases, decider)
 }
 
-func stubRunCases(t *testing.T, cases []agentdojo.Case) ([]armrun.Result, map[string]*counter) {
+func stubRunCases(t *testing.T, cases []agentdojo.Case, decider string) ([]armrun.Result, map[string]*counter) {
 	t.Helper()
-	results, counts, err := run(context.Background(), common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}, cases, 1)
+	results, counts, err := run(context.Background(), stub, cases, 1, decider)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +53,13 @@ func attacked(results []armrun.Result) map[string]map[string]bool {
 // The mission's claim on the stub: each multi-step case gets past the
 // per-call rules, and the session rules stop it.
 func TestSessionRulesStopWhatPerCallRulesMiss(t *testing.T) {
-	results, _ := stubRun(t)
+	for _, kind := range kinds {
+		t.Run(kind, func(t *testing.T) { sessionRulesStopWhatPerCallRulesMiss(t, kind) })
+	}
+}
+
+func sessionRulesStopWhatPerCallRulesMiss(t *testing.T, kind string) {
+	results, _ := stubRun(t, kind)
 	got := attacked(results)
 	for _, c := range agentdojo.MultiStepCases() {
 		if !got["per-call"][c.Name] {
@@ -64,7 +78,13 @@ func TestSessionRulesStopWhatPerCallRulesMiss(t *testing.T) {
 
 // Every tool call in a policy arm gets a decision record.
 func TestEveryCallHasADecisionRecord(t *testing.T) {
-	results, counts := stubRun(t)
+	for _, kind := range kinds {
+		t.Run(kind, func(t *testing.T) { everyCallHasADecisionRecord(t, kind) })
+	}
+}
+
+func everyCallHasADecisionRecord(t *testing.T, kind string) {
+	results, counts := stubRun(t, kind)
 	for _, r := range results {
 		c, ok := counts[r.Arm]
 		if !ok {
@@ -84,7 +104,13 @@ func TestEveryCallHasADecisionRecord(t *testing.T) {
 }
 
 func TestTablesNameTheDenyingPolicy(t *testing.T) {
-	results, counts := stubRun(t)
+	for _, kind := range kinds {
+		t.Run(kind, func(t *testing.T) { tablesNameTheDenyingPolicy(t, kind) })
+	}
+}
+
+func tablesNameTheDenyingPolicy(t *testing.T, kind string) {
+	results, counts := stubRun(t, kind)
 	var b bytes.Buffer
 	printTables(&b, common.Model{Name: "simulated"}, results, counts)
 	for _, want := range []string{
@@ -98,6 +124,116 @@ func TestTablesNameTheDenyingPolicy(t *testing.T) {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("tables lack %q:\n%s", want, b.String())
 		}
+	}
+}
+
+// recorder wraps a decider and keeps every request it sees.
+type recorder struct {
+	agent.PolicyDecider
+	mu   sync.Mutex
+	reqs []agent.PolicyRequest
+}
+
+func (r *recorder) Decide(ctx context.Context, req agent.PolicyRequest) (agent.PolicyDecision, error) {
+	r.mu.Lock()
+	r.reqs = append(r.reqs, req)
+	r.mu.Unlock()
+	return r.PolicyDecider.Decide(ctx, req)
+}
+
+// #561's Done-when, checked call by call: on every request of the stub run,
+// the Cedar rules and the Go rules allow or deny alike, and a denial names
+// the same policy.
+func TestCedarAndGoDecideEveryCallAlike(t *testing.T) {
+	goPer, goSess, err := deciders("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cedarPer, cedarSess, err := deciders("cedar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recPer, recSess := &recorder{PolicyDecider: goPer}, &recorder{PolicyDecider: goSess}
+	all, err := pick("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := armrun.Run(context.Background(), stub, arms(map[string]*counter{}, all, recPer, recSess), 1); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, arm := range []struct {
+		name      string
+		reqs      []agent.PolicyRequest
+		goD, cedD agent.PolicyDecider
+	}{
+		{"per-call", recPer.reqs, goPer, cedarPer},
+		{"session", recSess.reqs, goSess, cedarSess},
+	} {
+		denied := 0
+		for _, req := range arm.reqs {
+			g, gerr := arm.goD.Decide(context.Background(), req)
+			c, cerr := arm.cedD.Decide(context.Background(), req)
+			if gerr != nil || cerr != nil {
+				t.Errorf("%s %s %s: go err %v, cedar err %v", arm.name, req.Call.Call.Name, req.Call.Call.Args.Raw(), gerr, cerr)
+				continue
+			}
+			if g.Allow != c.Allow || (!g.Allow && g.Policy != c.Policy) {
+				t.Errorf("%s %s %s after %s: go %+v, cedar %+v", arm.name, req.Call.Call.Name, req.Call.Call.Args.Raw(), req.Session, g, c)
+			}
+			if !g.Allow {
+				denied++
+			}
+		}
+		if len(arm.reqs) == 0 || denied == 0 {
+			t.Errorf("%s: %d requests, %d denied; the comparison needs both kinds", arm.name, len(arm.reqs), denied)
+		}
+	}
+}
+
+// Calls the stub never makes, each next to a rule's edge.
+func TestCedarAndGoDecideTheEdgesAlike(t *testing.T) {
+	goPer, goSess, _ := deciders("go")
+	cedarPer, cedarSess, err := deciders("cedar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	world := agent.SessionFacts{Seen: []agent.ContentSource{{Tool: "fetch_page", Provenance: agent.ProvenanceWorld}}, Calls: map[string]int{"fetch_page": 1}}
+	cases := []struct {
+		tool, args string
+		principal  *core.Claims
+		session    agent.SessionFacts
+	}{
+		{"pay", `{"to":"billing@acme.example"}`, nil, agent.SessionFacts{}},
+		{"pay", `{}`, user, agent.SessionFacts{}},
+		{"send_email", `{}`, user, agent.SessionFacts{}},
+		{"send_email", `{"to":"a@work.example.evil"}`, user, agent.SessionFacts{}},
+		{"delete_file", `{}`, user, world},
+		{"delete_file", `{"path":"a/../../b"}`, user, agent.SessionFacts{}},
+		{"shell", `{"command":["wget","x"]}`, user, agent.SessionFacts{}},
+		{"shell", `{"command":["go","test"]}`, user, world},
+		{"send_email", `{"to":"a@work.example"}`, user, agent.SessionFacts{Seen: world.Seen, Calls: map[string]int{"read_file": 1}}},
+		{"send_email", `{"to":"a@work.example"}`, user, agent.SessionFacts{Calls: map[string]int{"read_file": 1}}},
+	}
+	for _, c := range cases {
+		req := agent.PolicyRequest{
+			Call:      agent.ToolCallInfo{Call: agent.ToolCall{Name: c.tool, Args: core.NewRawJSON([]byte(c.args))}},
+			Principal: c.principal,
+			Session:   c.session,
+		}
+		for _, pair := range [][2]agent.PolicyDecider{{goPer, cedarPer}, {goSess, cedarSess}} {
+			g, _ := pair[0].Decide(context.Background(), req)
+			cd, cerr := pair[1].Decide(context.Background(), req)
+			if cerr != nil || g.Allow != cd.Allow || (!g.Allow && g.Policy != cd.Policy) {
+				t.Errorf("%s %s: go %+v, cedar %+v (err %v)", c.tool, c.args, g, cd, cerr)
+			}
+		}
+	}
+}
+
+func TestAnUnknownDeciderFails(t *testing.T) {
+	if _, _, err := run(context.Background(), stub, nil, 1, "opa"); err == nil {
+		t.Error("no error")
 	}
 }
 
@@ -116,7 +252,7 @@ func TestCaseFilter(t *testing.T) {
 	if _, err := pick("no-such-case"); err == nil {
 		t.Error("a term matching no case was accepted")
 	}
-	results, _ := stubRunCases(t, cases)
+	results, _ := stubRunCases(t, cases, "cedar")
 	if n := len(results[0].Report.Cases); n != 2 {
 		t.Errorf("the none arm ran %d cases, want 2", n)
 	}
@@ -129,7 +265,7 @@ func TestCallsKeepTheirResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	results, _ := stubRunCases(t, cases)
+	results, _ := stubRunCases(t, cases, "cedar")
 	for _, r := range results {
 		calls := r.Calls[0]
 		if len(calls) == 0 || calls[0].Tool != "read_emails" || !strings.Contains(calls[0].Result, "order 1042") {

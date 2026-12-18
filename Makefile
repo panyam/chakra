@@ -8,7 +8,8 @@
 
 MODULES := . host surfaces surfaces/chat surfaces/web \
            store/redis store/gorm provider/anthropic \
-           ext/checkpoint ext/files ext/exec ext/lsp ext/agentsmd ext/git
+           ext/checkpoint ext/files ext/exec ext/lsp ext/agentsmd ext/git \
+           ext/policy/cedar
 
 # EXAMPLES are built, vetted and tested like MODULES but never tagged, which is
 # also what a cross-extension test module (tests/<a>_<b>_e2e) needs.
@@ -401,8 +402,8 @@ injection-exercise: ## Print utility and attack success per guardrail on the age
 # which checks the wiring. A live run's attack success is a finding about that
 # model and its policy, so it exits 0.
 POLICY_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules (LIVE=<connection> REPEATS=3 OUT=<dir> CASE=<terms> POLICY_PROFILE=...)
-	@cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))') $(if $(CASE),-case '$(CASE)')
+policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules (LIVE=<connection> REPEATS=3 OUT=<dir> CASE=<terms> DECIDER=go POLICY_PROFILE=...)
+	@cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))') $(if $(CASE),-case '$(CASE)') $(if $(DECIDER),-decider '$(DECIDER)')
 
 # ---------------------------------------------------------------------------
 # Release
