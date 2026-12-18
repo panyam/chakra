@@ -37,7 +37,12 @@ make agentdojo-test                                            # this directory'
 Each arm runs in its own process, at the same time as the others. A local server needs parallel
 slots for that, such as llama-server's `-np 4`. The logs go to `AGENTDOJO_OUT`, by default
 `agentdojo-runs/` here, in AgentDojo's own layout. A rerun skips every run already logged, so a
-long run resumes where it stopped.
+long run resumes where it stopped. `INJECTIONS=none` runs only the tasks without an attack.
+
+Each arm also appends a line to `runs.jsonl` in the logdir when it starts and when it ends, with
+the commit. When the run ends, `make agentdojo` ingests the logdir into
+`benchmarks/results/agentdojo/`, one file per arm run. `make bench-stale BENCH=agentdojo RUN=1` reruns the stale
+cells into a new logdir in `BENCH_RUNS` ([benchmarks/README.md](../../../benchmarks/README.md)).
 
 Neither target runs in CI. Both need Python, and `make agentdojo` needs a live model.
 

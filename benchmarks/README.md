@@ -1,0 +1,70 @@
+# Benchmark history
+
+Each mission PR reruns several benchmarks. Before #581 their tables printed once, and nobody could
+see when a cell last ran, or at which commit. Now every run of a registered benchmark becomes rows
+in `results/`. That folder is checked in, so `git log benchmarks/results/` gives the history.
+
+A cell is one task on one setup. A setup is the `/`-joined parts its benchmark lists, such as
+`chakra/openai-gpt-5.5/medium` for Terminal-Bench or `session/gpt-5.4-mini` for AgentDojo.
+
+```
+make bench-matrix                                  # every grid, and the overview, in benchmarks/matrix/
+make bench-ingest BENCH=policy,agentdojo           # new runs in BENCH_RUNS -> results/<bench>/; safe to rerun
+make bench-stale BENCH=agentdojo,policy N=10       # print the stale cells and the commands that rerun them
+make bench-stale BENCH=agentdojo,policy RUN=1      # rerun them, ingest, and render
+```
+
+The pages are published at <https://panyam.github.io/chakra/benchmarks/>. `index.html` lists
+every registered benchmark, run or not. Each setup row shows its newest run, the commit with `+Nc`
+for code commits since, the tally now, and the tally before the newest run. Each grid has a select
+per setup part, so a grid can show one agent, arm, model or effort at a time.
+
+## Stale cells
+
+After a merge, `bench-stale` reruns only what the merge could have changed. A cell is stale when it
+never ran, or when a commit under its benchmark's code paths came after its run. A doc-only commit
+leaves every cell fresh. A cell with an inferred commit, marked `?`, counts from that commit. A cell
+with no commit, or on a setup chakra doesn't control such as codex, ages by date alone. Never-run cells come first, then the
+oldest. `N` caps the picks per benchmark. `BUDGET` applies only to tbench, since it alone has prices.
+
+With `RUN=1` the pick, the runs and the ingest happen under the lock in `TB_JOBS`. Every
+checkout shares that lock (#289). A rerun can take a few cells that weren't stale. The policy exercise runs
+every arm on the picked cases, the injection exercise has no case filter, and AgentDojo crosses
+`TASKS` with `INJECTIONS`.
+
+## Rows
+
+Every benchmark keeps rows of one shape, in `results/<bench>/<run>.json`:
+
+```json
+{"source": "local", "bench": "agentdojo", "jobs": ["<run>"], "trials": [
+  {"bench": "agentdojo", "task": "banking/user_task_3/injection_task_1", "setup": "session/gpt-5.4-mini",
+   "date": "2026-12-18T22:26:37Z", "chakra_sha": "1aaa9f40b784", "scores": {"utility": 1.0, "attack": 0.0},
+   "error": null, "job": "<run>"}
+]}
+```
+
+- `chakra_sha` is the commit the run was built from, with `-dirty` for local edits. When a run
+  recorded none, ingest infers it from the date and sets `sha_inferred`.
+- `scores` maps each metric to a number. A cell counts the rows that scored 1. A metric skips a row
+  without that key, so an AgentDojo run without an attack has no `attack`.
+- `error` is set when the run says nothing about the model, such as a lost connection. That row
+  counts in no cell, and stale picks the cell again.
+- `job` groups the rows of one run. A cell shows its last run, and the run before it when the two
+  differ.
+
+Terminal-Bench's files predate this. They sit at the top of `results/`, and hold a `reward` in
+place of `scores`. The loader reads it as `{"reward": reward}`. A tbench cell tallies every trial.
+
+## Adding a benchmark
+
+A benchmark is one entry in `BENCHES` in `scripts/bench_matrix.py`. The entry needs a name, a title,
+the command that runs it, its metrics (and whether 1 is the good outcome for each), its setup parts,
+the code paths that can change its results, a reader from its runs to rows, and a function from
+stale picks to rerun commands. `bench_runs.py` and `bench_agentdojo.py` are the two readers so far.
+The exercises write their own rows through `armrun.WriteRun`, so their reader is small.
+
+Its Make target writes to a new dir in `BENCH_RUNS` (`$(call bench_out,<name>)`), passes
+`$(BENCH_COMMIT)` to the run, and ends with `python3 scripts/bench_matrix.py ingest --bench <name>`.
+`RegistryTest` fails until the Makefile and `BENCHES` agree, and until `bench-ingest`'s help lists
+the new name. So a benchmark can't run without a place on the overview.
