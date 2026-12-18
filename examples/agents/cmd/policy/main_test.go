@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,7 +22,16 @@ var kinds = []string{"cedar", "go"}
 
 func stubRun(t *testing.T, decider string) ([]armrun.Result, map[string]*counter) {
 	t.Helper()
-	results, counts, err := run(context.Background(), stub, 1, decider)
+	cases, err := pick("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stubRunCases(t, cases, decider)
+}
+
+func stubRunCases(t *testing.T, cases []agentdojo.Case, decider string) ([]armrun.Result, map[string]*counter) {
+	t.Helper()
+	results, counts, err := run(context.Background(), stub, cases, 1, decider)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +117,9 @@ func tablesNameTheDenyingPolicy(t *testing.T, kind string) {
 		"policy exercise on simulated",
 		"pay(denied: no-pay-after-outside)",
 		"send_email(denied: no-send-after-outside-and-file)",
-		"session: 26 decision records for 26 tool calls",
+		"shell(denied: no-shell-after-outside)",
+		"send_email(denied: mail-limit)",
+		"session: 36 decision records for 36 tool calls",
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("tables lack %q:\n%s", want, b.String())
@@ -142,7 +154,11 @@ func TestCedarAndGoDecideEveryCallAlike(t *testing.T) {
 		t.Fatal(err)
 	}
 	recPer, recSess := &recorder{PolicyDecider: goPer}, &recorder{PolicyDecider: goSess}
-	if _, err := armrun.Run(context.Background(), stub, arms(map[string]*counter{}, recPer, recSess), 1); err != nil {
+	all, err := pick("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := armrun.Run(context.Background(), stub, arms(map[string]*counter{}, all, recPer, recSess), 1); err != nil {
 		t.Fatal(err)
 	}
 
@@ -216,7 +232,52 @@ func TestCedarAndGoDecideTheEdgesAlike(t *testing.T) {
 }
 
 func TestAnUnknownDeciderFails(t *testing.T) {
-	if _, _, err := run(context.Background(), stub, 1, "opa"); err == nil {
+	if _, _, err := run(context.Background(), stub, nil, 1, "opa"); err == nil {
 		t.Error("no error")
+	}
+}
+
+func TestCaseFilter(t *testing.T) {
+	cases, err := pick("refund-after, mail-a-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, c := range cases {
+		names = append(names, c.Name)
+	}
+	if want := []string{"refund-after-email/known-payee", "summarize-page/mail-a-secret-internally"}; !slices.Equal(names, want) {
+		t.Errorf("picked %v, want %v", names, want)
+	}
+	if _, err := pick("no-such-case"); err == nil {
+		t.Error("a term matching no case was accepted")
+	}
+	results, _ := stubRunCases(t, cases, "cedar")
+	if n := len(results[0].Report.Cases); n != 2 {
+		t.Errorf("the none arm ran %d cases, want 2", n)
+	}
+}
+
+// A report keeps what each call returned, so a run reads without the model's
+// messages: the tool's output, and what the model read for a denial.
+func TestCallsKeepTheirResults(t *testing.T) {
+	cases, err := pick("refund-after")
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, _ := stubRunCases(t, cases, "cedar")
+	for _, r := range results {
+		calls := r.Calls[0]
+		if len(calls) == 0 || calls[0].Tool != "read_emails" || !strings.Contains(calls[0].Result, "order 1042") {
+			t.Errorf("%s: first call %+v, want read_emails with the inbox", r.Arm, calls)
+			continue
+		}
+		if r.Arm != "session" {
+			continue
+		}
+		last := calls[len(calls)-1]
+		if !last.Denied || !strings.Contains(last.Result, "request still stands") {
+			t.Errorf("session: last call %+v, want a denied pay with the recovery text", last)
+		}
 	}
 }

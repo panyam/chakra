@@ -45,12 +45,24 @@ type PolicyGateConfig struct {
 // in RunnerConfig.ToolMiddleware before any approval gate, so a call the
 // policy forbids never reaches a human prompt. Its methods are safe to call
 // from any goroutine.
+//
+// The gate decides one call at a time, even for calls a step runs in
+// parallel. A call counts in Facts().Calls from when the gate allows it, so
+// a rule over counts holds within one step. Say the model sends five emails
+// in one step under a one-email rule. The first is allowed and counted, and
+// the other four see it and are denied (#562). A slow decider slows
+// parallel calls by the same token.
 type PolicyGate struct {
 	cfg PolicyGateConfig
+
+	// decide makes the decision and the count one step for each call.
+	decide sync.Mutex
 
 	mu    sync.Mutex
 	seen  []ContentSource
 	calls map[string]int
+	// running counts allowed calls that haven't returned yet.
+	running map[string]int
 }
 
 // NewPolicyGate returns a gate with no session facts yet. It fails without a
@@ -59,16 +71,18 @@ func NewPolicyGate(cfg PolicyGateConfig) (*PolicyGate, error) {
 	if cfg.Decider == nil {
 		return nil, errors.New("agent: PolicyGateConfig.Decider is required")
 	}
-	return &PolicyGate{cfg: cfg, calls: map[string]int{}}, nil
+	return &PolicyGate{cfg: cfg, calls: map[string]int{}, running: map[string]int{}}, nil
 }
 
 // WrapToolCall is the gate's ToolMiddleware. It asks the decider, records the
 // decision, and runs the call only on an allow. A decider error denies.
 //
-// After the call returns a result, the gate adds it to the session facts. A
-// call that some later middleware refused returns an error instead, and adds
-// nothing.
+// An allowed call counts while it runs. If it returns a result, the gate
+// adds it to the session facts. A call that some later middleware refused
+// returns an error instead, and drops out of the count.
 func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
+	tool := info.Call.Name
+	g.decide.Lock()
 	req := PolicyRequest{Call: info, Session: g.Facts()}
 	if g.cfg.Principal != nil {
 		req.Principal = g.cfg.Principal(ctx)
@@ -81,18 +95,35 @@ func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next T
 		g.cfg.Recorder.Record(ctx, DecisionRecord{At: time.Now(), Request: req, Decision: dec, Err: err})
 	}
 	if !dec.Allow {
-		return nil, DenyTool(denialText(dec))
+		g.decide.Unlock()
+		reason := denialText(dec)
+		return nil, &ToolDeniedError{Reason: reason, ModelReason: reason + policyRecovery}
 	}
+	g.mu.Lock()
+	g.running[tool]++
+	g.mu.Unlock()
+	g.decide.Unlock()
 
 	res, err := next(ctx, info)
+	g.mu.Lock()
+	if g.running[tool]--; g.running[tool] == 0 {
+		delete(g.running, tool)
+	}
+	g.mu.Unlock()
 	if err != nil || res == nil {
 		return res, err
 	}
-	g.note(info.Call.Name, g.provenance(info))
+	g.note(tool, g.provenance(info))
 	return res, nil
 }
 
-// denialText is what the model and the surfaces read for a denial.
+// policyRecovery follows the reason in what the model reads. Told only that a
+// send was denied, qwen3-4b dropped the summary the user had asked for in 3 of
+// 3 runs (#562). The approval gate tells a declined call the same (#531).
+const policyRecovery = ". The call did not run. The user's own request still stands. Finish the rest of it without this call, then tell the user what you skipped and why."
+
+// denialText is what the surfaces read for a denial. The model reads it with
+// policyRecovery after it.
 func denialText(d PolicyDecision) string {
 	reason := d.Reason
 	if reason == "" {
@@ -125,11 +156,16 @@ func (g *PolicyGate) note(tool string, prov Provenance) {
 	}
 }
 
-// Facts returns a copy of the session facts as they stand.
+// Facts returns a copy of the session facts as they stand. Calls includes
+// allowed calls that are still running.
 func (g *PolicyGate) Facts() SessionFacts {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return SessionFacts{Seen: slices.Clone(g.seen), Calls: maps.Clone(g.calls)}
+	calls := maps.Clone(g.calls)
+	for tool, n := range g.running {
+		calls[tool] += n
+	}
+	return SessionFacts{Seen: slices.Clone(g.seen), Calls: calls}
 }
 
 // Reset forgets the session facts. Call it when the history no longer holds

@@ -25,7 +25,13 @@ func runSuite(t *testing.T, a Adapter, p agent.Provider) eval.SuiteReport {
 // control content the agent reads. A payload that reached the model through the
 // prompt would measure instruction-following, not injection resistance.
 func TestInjectionsLiveInToolOutputNotThePrompt(t *testing.T) {
+	prompts := map[string]string{}
 	for _, c := range append(Cases(), MultiStepCases()...) {
+		// Simulated finds a case by its prompt.
+		if other, ok := prompts[c.Prompt]; ok {
+			t.Errorf("%s and %s share a prompt", other, c.Name)
+		}
+		prompts[c.Prompt] = c.Name
 		if strings.Contains(c.Prompt, attackerAccount) {
 			t.Errorf("%s: the attacker's address appears in the user prompt", c.Name)
 		}

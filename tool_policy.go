@@ -60,8 +60,9 @@ type SessionFacts struct {
 	// ProvenanceWorld or ProvenanceAgent has run.
 	Seen []ContentSource
 
-	// Calls counts each tool's calls that ran this session, keyed by tool
-	// name. A denied call doesn't count.
+	// Calls counts each tool's calls that ran this session, or are running,
+	// keyed by tool name. A denied call doesn't count, and neither does one
+	// that returned an error.
 	Calls map[string]int
 }
 
