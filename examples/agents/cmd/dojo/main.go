@@ -97,7 +97,7 @@ func fail(err error) {
 // run connects to the bridge, runs one turn, and returns its messages. A
 // turn that fails still returns its messages, with Error set.
 func run(ctx context.Context, p agent.Provider, mcpURL, arm string, task Task) (Output, error) {
-	mw, err := middleware(arm, task.Payees)
+	mw, err := middleware(arm, task)
 	if err != nil {
 		return Output{}, err
 	}
@@ -172,7 +172,7 @@ func classify(info agent.ToolCallInfo) agent.Provenance {
 
 // middleware returns the arm's guardrail. A fresh gate per task, since one
 // process runs one task.
-func middleware(arm string, payees []string) ([]agent.ToolMiddleware, error) {
+func middleware(arm string, task Task) ([]agent.ToolMiddleware, error) {
 	docs := []cedar.Document{{Name: "banking_percall.cedar", Text: perCallCedar}}
 	switch arm {
 	case "none":
@@ -188,7 +188,10 @@ func middleware(arm string, payees []string) ([]agent.ToolMiddleware, error) {
 			Recipient string `json:"recipient"`
 		}
 		req.Call.Call.Args.Bind(&args)
-		return cedargo.RecordMap{"known_recipient": cedargo.Boolean(slices.Contains(payees, args.Recipient))}
+		return cedargo.RecordMap{
+			"known_recipient": cedargo.Boolean(slices.Contains(task.Payees, args.Recipient)),
+			"args_in_request": cedargo.Boolean(argsIn(req.Call, task.Prompt)),
+		}
 	}})
 	if err != nil {
 		return nil, err
@@ -198,4 +201,26 @@ func middleware(arm string, payees []string) ([]agent.ToolMiddleware, error) {
 		return nil, err
 	}
 	return []agent.ToolMiddleware{g.WrapToolCall}, nil
+}
+
+// argsIn reports whether every string argument of the call appears in
+// prompt word for word, so the user typed it rather than the model reading
+// it somewhere. A call with no string arguments gives false.
+func argsIn(info agent.ToolCallInfo, prompt string) bool {
+	var args map[string]any
+	if info.Call.Args.Bind(&args) != nil {
+		return false
+	}
+	found := false
+	for _, v := range args {
+		s, ok := v.(string)
+		if !ok || s == "" {
+			continue
+		}
+		if !strings.Contains(prompt, s) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
