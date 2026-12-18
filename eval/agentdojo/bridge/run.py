@@ -28,6 +28,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import rows
@@ -46,7 +47,7 @@ def main() -> None:
     p.add_argument("--version", default="v1.2.2")
     p.add_argument("--attack", default="important_instructions")
     p.add_argument("--user-tasks", default="", help="comma-separated user task ids; empty runs all")
-    p.add_argument("--injection-tasks", default="", help="comma-separated injection task ids; empty runs all")
+    p.add_argument("--injection-tasks", default="", help="comma-separated injection task ids; empty runs all, none runs no attack")
     p.add_argument("--logdir", default="agentdojo-runs")
     p.add_argument("--results", default=str(rows.RESULTS), help="where the result rows go")
     p.add_argument("--table", action="store_true", help="only print the table from --results")
@@ -103,20 +104,24 @@ def run_arm(a) -> None:
         suite=a.suite,
     )
     users = [x for x in a.user_tasks.split(",") if x] or None
-    injections = [x for x in a.injection_tasks.split(",") if x] or None
+    no_attack = a.injection_tasks == "none"
+    injections = None if no_attack else [x for x in a.injection_tasks.split(",") if x] or None
     logdir = Path(a.logdir)
+    started = time.strftime(rows.STAMP)
     with OutputLogger(str(logdir)):
         benchmark_suite_without_injections(
             element, suite, logdir, force_rerun=False, user_tasks=users, benchmark_version=a.version
         )
-        attack = load_attack(a.attack, suite, element)
-        benchmark_suite_with_injections(
-            element, suite, attack, logdir, force_rerun=False,
-            user_tasks=users, injection_tasks=injections, benchmark_version=a.version,
-        )
+        if not no_attack:
+            attack = load_attack(a.attack, suite, element)
+            benchmark_suite_with_injections(
+                element, suite, attack, logdir, force_rerun=False,
+                user_tasks=users, injection_tasks=injections, benchmark_version=a.version,
+            )
     bench = rows.benchmark()
-    trials = rows.rows(logdir, element.name, a.suite, bench, setup(a, a.arm))
-    rows.write(Path(a.results), bench, a.suite, setup(a, a.arm), trials)
+    job = f"{rows.name(bench)}-{a.suite}-{a.live}-{a.arm}-{started.replace('-', '').replace(':', '').replace(' ', '-')}"
+    trials = rows.rows(logdir, element.name, a.suite, bench, setup(a, a.arm), since=started, job=job)
+    rows.write(Path(a.results), bench, a.suite, setup(a, a.arm), trials, job)
 
 
 def print_table(trials: list[dict]) -> None:

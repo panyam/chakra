@@ -40,11 +40,8 @@ Each arm runs in its own process, at the same time as the others. A local server
 slots for that, such as llama-server's `-np 4`. The logs go to `AGENTDOJO_OUT`, by default
 `agentdojo-runs/` here, in AgentDojo's own layout. A rerun skips every run already logged, so a
 long run resumes where it stopped. `INJECTIONS=none` runs only the tasks without an attack.
-
-Each arm also appends a line to `runs.jsonl` in the logdir when it starts and when it ends, with
-the commit. When the run ends, `make agentdojo` ingests the logdir into
-`benchmarks/results/agentdojo/`, one file per arm run. `make bench-stale BENCH=agentdojo RUN=1` reruns the stale
-cells into a new logdir in `BENCH_RUNS` ([benchmarks/README.md](../../../benchmarks/README.md)).
+`make bench-stale BENCH=agentdojo RUN=1` reruns the stale cells into a new logdir in `BENCH_RUNS`
+([benchmarks/README.md](../../../benchmarks/README.md)).
 
 None of these targets runs in CI. All need Python, and `make agentdojo` and `make agentdyn` need a
 live model.
@@ -91,12 +88,14 @@ only in the drive's email body, so `session` refuses both.
 
 ## Result rows
 
-Each arm writes one row per logged run into `benchmarks/results/<benchmark>/` (`rows.py`), in the
-shape #581 describes. A row holds the benchmark and its pin, the task, the setup, the date, the
+Each arm writes one file into `benchmarks/results/<benchmark>/` (`rows.py`), with one row per run it
+logged, in the shape #581 describes. A rerun adds a file, so the history page can show it beside the
+run before. A row holds the benchmark and its pin, the task, the setup, the date, the
 chakra commit, the scores and the error. It also holds the transcript's path in the logdir. The
-date and commit come from AgentDojo's log of the run, so a resumed run keeps the date and commit
-it first ran at. The files sit one folder below `benchmarks/results/`, since `tbench_matrix.py`
-reads every JSON at the top as tbench trials. `run.py --table` prints one line per benchmark, suite
+date and commit come from AgentDojo's log of the run. A resumed logdir already holds the runs an
+earlier invocation logged, and those rows sit in that invocation's file, so each file takes only
+the runs since its arm started. The files sit one folder below `benchmarks/results/`, since
+`scripts/bench_matrix.py` reads every JSON at the top as tbench trials. `run.py --table` prints one line per benchmark, suite
 and setup from every row there.
 
 ## The arms
