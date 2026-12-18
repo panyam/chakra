@@ -124,6 +124,28 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(by_policy(rows), {"confirm-first": 2, "identify-first": 1})
 
 
+class TestResultRows(unittest.TestCase):
+    def test_rows_sit_one_folder_down_in_the_agentdojo_shape(self):
+        from types import SimpleNamespace as NS
+
+        from run import result_rows, write_results
+
+        sims = [NS(task_id=3, end_time="2026-12-18T15:25:28.938861", reward_info=NS(reward=1.0))]
+        rows = [{"chakra_sha": "c72681cd87b9", "violations": [{"policy": "confirm-first"}], "denials": 2}]
+        trials = result_rows("qwen3-4b", "session", "8590c6b95e53", sims, rows)
+        with tempfile.TemporaryDirectory() as d:
+            path = write_results(Path(d), "qwen3-4b", "session", trials)
+            # tbench's matrix reads every file at the top of results/.
+            self.assertEqual(path.relative_to(d).as_posix(), "tau2/tau2-v2.0.0-airline-chakra-qwen3-4b-session.json")
+            doc = json.loads(path.read_text())
+        self.assertEqual((doc["benchmark"], doc["suite"], doc["setup"]), ("tau2@v2.0.0", "airline", "chakra/qwen3-4b/session"))
+        t = doc["trials"][0]
+        # The commit the conversation ran at, not the one writing the file.
+        self.assertEqual((t["task"], t["chakra_sha"]), ("3", "c72681cd87b9"))
+        self.assertEqual(t["scores"], {"reward": 1.0, "violations": 1.0, "denials": 2.0})
+        self.assertRegex(t["date"], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$")
+
+
 @unittest.skipUnless(os.environ.get("TAU2_DATA_DIR"), "needs τ²-bench's data, see make tau2-test")
 class TestAirlineFacts(unittest.TestCase):
     def setUp(self):

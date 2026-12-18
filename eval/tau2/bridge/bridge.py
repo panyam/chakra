@@ -267,10 +267,11 @@ class ChakraAgent(HalfDuplexAgent[ChakraState]):
         sidecar: Optional[Path] = None,
         facts: Optional[Callable[[str, dict], dict]] = None,
         command: Optional[list[str]] = None,
+        sha: Optional[str] = None,
     ) -> None:
         super().__init__(tools=tools, domain_policy=domain_policy)
         self.binary, self.live, self.profile, self.arm = binary, live, profile, arm
-        self.system, self.task_id, self.sidecar = system, task_id, sidecar
+        self.system, self.task_id, self.sidecar, self.sha = system, task_id, sidecar, sha
         toolkit = tools[0]._func.__self__ if tools else None
         self.types = {name: toolkit.tool_type(name) for name in toolkit.get_tools()} if toolkit else {}
         if facts is None and toolkit is not None:
@@ -373,6 +374,6 @@ class ChakraAgent(HalfDuplexAgent[ChakraState]):
         self.server.close()
         state = state or self.state
         if self.sidecar is not None and state is not None:
-            row = {"task_id": self.task_id, "arm": self.arm, **state.model_dump()}
+            row = {"task_id": self.task_id, "arm": self.arm, "chakra_sha": self.sha, **state.model_dump()}
             with open(self.sidecar, "a") as f:
                 f.write(json.dumps(row) + "\n")

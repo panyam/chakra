@@ -90,7 +90,8 @@ tells the model the rule, and the model then did what the policy asked, such as 
 reservation or asking the user. A pass gap under about 0.1 is within run-to-run noise, since each of the 50
 tasks ran once.
 
-`benchmarks/results/tau2-airline-*.json` holds each conversation's scores, in #581's row format.
+`benchmarks/results/tau2/` holds each conversation's scores, one file per setup. The rows follow the
+AgentDojo bridge's `rows.py` (#581), and the AgentDojo table leaves them out, since they score no utility.
 
 ### Where the judge is wrong
 

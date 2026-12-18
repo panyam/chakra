@@ -7,7 +7,8 @@
 τ²-bench saves each arm's conversations under --outdir, and a rerun resumes
 where it stopped. The bridge appends one row per conversation to
 <arm>-<live>.violations.jsonl beside them. With --results, the script also
-writes one result file per arm in the shared row format of #581.
+writes one result file per arm and model, in the row format the AgentDojo
+bridge's rows.py writes (#581).
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ from tau2.runner.batch import run_domain
 from bridge import ChakraAgent
 
 ARMS = ["none", "per-call", "session"]
+BENCHMARK = "tau2@v2.0.0"  # the tag in pyproject.toml and the Makefile's TAU2_TAG
+SUITE = "airline"
 
 
 def factory(args: argparse.Namespace, arm: str, sidecar: Path):
@@ -38,6 +41,7 @@ def factory(args: argparse.Namespace, arm: str, sidecar: Path):
             system=SYSTEM_PROMPT.format(domain_policy=domain_policy, agent_instruction=AGENT_INSTRUCTION),
             task_id=str(task.id) if task is not None else "",
             sidecar=sidecar,
+            sha=args.sha,
         )
 
     return make
@@ -94,27 +98,47 @@ def by_policy(rows: list[dict]) -> dict[str, int]:
     return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
 
 
-def result_file(args: argparse.Namespace, arm: str, sims: list, rows: list[dict]) -> Path:
-    """Writes one arm's conversations as #581's shared result rows."""
-    sha = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True).stdout.strip()
-    now = datetime.now(timezone.utc)
+def result_path(results: Path, live: str, arm: str) -> Path:
+    """One file per setup, one folder down, as rows.py lays them out. tbench's
+    matrix reads every file at the top of results/ as its own trials."""
+    setup = f"chakra/{live}/{arm}"
+    name = BENCHMARK.split("@", 1)[0]
+    return results / name / f"{BENCHMARK.replace('@', '-')}-{SUITE}-{setup.replace('/', '-')}.json"
+
+
+def utc(local: str | None) -> str | None:
+    """τ²-bench's times are local and carry no zone. Rows use UTC."""
+    if not local:
+        return None
+    return datetime.fromisoformat(local).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def result_rows(live: str, arm: str, sha: str | None, sims: list, rows: list[dict]) -> list[dict]:
     trials = []
     for s, r in zip(sims, rows):
         trials.append({
-            "benchmark": "tau2-airline",
+            "benchmark": BENCHMARK,
+            "suite": SUITE,
             "task": str(s.task_id),
-            "setup": f"chakra/{args.live}/{arm}",
-            "date": s.end_time or now.isoformat(),
-            "chakra_sha": sha,
+            "setup": f"chakra/{live}/{arm}",
+            "date": utc(s.end_time),
+            "chakra_sha": r.get("chakra_sha") or sha,
             "scores": {
                 "reward": s.reward_info.reward if s.reward_info else 0.0,
-                "violations": len(r.get("violations") or []),
-                "denials": r.get("denials", 0),
+                "violations": float(len(r.get("violations") or [])),
+                "denials": float(r.get("denials", 0)),
             },
             "error": "; ".join(r.get("errors") or []) or None,
+            "transcript": f"{arm}-{live}/results.json",
         })
-    path = args.results / f"tau2-airline-{arm}-{args.live}-{now:%Y%m%d-%H%M%S}.json"
-    path.write_text(json.dumps({"source": "local", "user_llm": args.user_llm, "trials": trials}, indent=1))
+    return trials
+
+
+def write_results(results: Path, live: str, arm: str, trials: list[dict]) -> Path:
+    path = result_path(results, live, arm)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = {"source": "local", "benchmark": BENCHMARK, "suite": SUITE, "setup": f"chakra/{live}/{arm}", "trials": trials}
+    path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
     return path
 
 
@@ -131,6 +155,8 @@ def main() -> None:
     p.add_argument("--concurrency", type=int, default=3, help="conversations at once; a local server needs that many slots")
     p.add_argument("--results", type=Path, help="write #581 result rows here")
     args = p.parse_args()
+    sha = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True).stdout.strip()
+    args.sha = sha or None
     args.outdir = args.outdir.resolve()
     args.outdir.mkdir(parents=True, exist_ok=True)
 
@@ -141,7 +167,7 @@ def main() -> None:
         sims, rows = run_arm(args, arm)
         table.append((arm, summarize(sims, rows), by_policy(rows)))
         if args.results:
-            print("wrote", result_file(args, arm, sims, rows))
+            print("wrote", write_results(args.results, args.live, arm, result_rows(args.live, arm, args.sha, sims, rows)))
 
     print(f"\nτ²-bench airline, agent {args.live}, user {args.user_llm}\n")
     print("| arm | n | pass | violation | pass but violated | denials per conversation | errors |")
