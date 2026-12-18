@@ -131,6 +131,7 @@ pkg github.com/panyam/chakra, func NewFuncSource() *FuncSource
 pkg github.com/panyam/chakra, func NewMultiSource(...MultiOption) *MultiSource
 pkg github.com/panyam/chakra, func NewOffloadingSource(ToolSource, ToolResultStore, OffloadConfig) *OffloadingSource
 pkg github.com/panyam/chakra, func NewPlanTool() *PlanTool
+pkg github.com/panyam/chakra, func NewPolicyGate(PolicyGateConfig) (*PolicyGate, error)
 pkg github.com/panyam/chakra, func NewRepeatCache(RepeatCacheConfig) ToolMiddleware
 pkg github.com/panyam/chakra, func NewRunner(RunnerConfig) (*Runner, error)
 pkg github.com/panyam/chakra, func NewScreenChain(...MessageScreen) *ScreenChain
@@ -230,6 +231,10 @@ pkg github.com/panyam/chakra, method (*PlanTool) Latest() *Plan
 pkg github.com/panyam/chakra, method (*PlanTool) StepStage() StepStage
 pkg github.com/panyam/chakra, method (*PlanTool) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*PlanTool) WriteTo(*Slots, string) *PlanTool
+pkg github.com/panyam/chakra, method (*PolicyGate) Facts() SessionFacts
+pkg github.com/panyam/chakra, method (*PolicyGate) Reset()
+pkg github.com/panyam/chakra, method (*PolicyGate) Restore([]Message)
+pkg github.com/panyam/chakra, method (*PolicyGate) WrapToolCall(context.Context, ToolCallInfo, ToolCallFunc) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*Runner) Config() RunnerConfig
 pkg github.com/panyam/chakra, method (*Runner) Run(context.Context, []Message, func(Event)) (*TurnResult, error)
 pkg github.com/panyam/chakra, method (*Runner) RunTurn(context.Context, TurnRequest) (*TurnResult, error)
@@ -280,6 +285,7 @@ pkg github.com/panyam/chakra, method (Plan) Validate() error
 pkg github.com/panyam/chakra, method (PolicyDeciderFunc) Decide(context.Context, PolicyRequest) (PolicyDecision, error)
 pkg github.com/panyam/chakra, method (RunScope) Depth() int
 pkg github.com/panyam/chakra, method (SessionFacts) SawUntrusted() bool
+pkg github.com/panyam/chakra, method (SessionFacts) String() string
 pkg github.com/panyam/chakra, method (StuckFinding) String() string
 pkg github.com/panyam/chakra, method (ToolChoice) IsZero() bool
 pkg github.com/panyam/chakra, method (Usage) Add(Usage) Usage
@@ -567,6 +573,12 @@ pkg github.com/panyam/chakra, type PolicyDecision struct
 pkg github.com/panyam/chakra, type PolicyDecision struct, Allow bool
 pkg github.com/panyam/chakra, type PolicyDecision struct, Policy string
 pkg github.com/panyam/chakra, type PolicyDecision struct, Reason string
+pkg github.com/panyam/chakra, type PolicyGate struct
+pkg github.com/panyam/chakra, type PolicyGateConfig struct
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Classify func(ToolCallInfo) Provenance
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Decider PolicyDecider
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Principal func(context.Context) *core.Claims
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Recorder DecisionRecorder
 pkg github.com/panyam/chakra, type PolicyRequest struct
 pkg github.com/panyam/chakra, type PolicyRequest struct, Call ToolCallInfo
 pkg github.com/panyam/chakra, type PolicyRequest struct, Principal *core.Claims
