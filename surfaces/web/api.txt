@@ -31,6 +31,7 @@ pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Close(string
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CloseAll()
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Create(context.Context) (string, *host.App, error)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CreateProfile(context.Context, string) (string, error)
+pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Delete(context.Context, string) error
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Get(context.Context, string) (*host.App, bool)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Info(context.Context, string) (SessionInfo, bool)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) List(context.Context) []string
@@ -56,6 +57,7 @@ pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Owner string
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Title string
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, UpdatedAt time.Time
 pkg github.com/panyam/chakra/surfaces/web, type SessionManager struct
+pkg github.com/panyam/chakra/surfaces/web, var ErrDefaultSession
 pkg github.com/panyam/chakra/surfaces/web, var ErrNoSessionFactory
 pkg github.com/panyam/chakra/surfaces/web, var ErrSessionNotFound
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*CloseSessionRequest) Descriptor() ([]byte, []int)
