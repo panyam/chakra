@@ -114,7 +114,9 @@ A cell reads `2/3 · Nov 3` for two solved out of three trials, last run on Nov 
 `+4c` for four commits touching Go code or this folder since the build. `tbench-build` stamps the
 build's sha in `bin/VERSION`, and the adapter reports it as the agent version. Jobs from before the
 stamp get the last commit on main before the run, marked `?`. Codex cells show only the date, since
-we don't control when Codex changes.
+we don't control when Codex changes. When a cell's newest job changed its solved rate, the cell adds
+the tally from before that job, as in `1/2 · Nov 6 (was 0/1, Nov 6)` (#581). Published columns
+spread their attempts over jobs, so they show no "was".
 
 `tbench-stale` picks from the setups `make tbench` would run with the current `TB_AGENTS`,
 `TB_MODEL` and `TB_EFFORT`. Cells that never ran come first, then the oldest. A chakra cell whose

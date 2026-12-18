@@ -268,7 +268,8 @@ class Bench:
 
     by_run says a cell shows its last run, and the run before when the two
     differ. Without it, as for Terminal-Bench, a cell tallies every trial
-    it ever had."""
+    it ever had, and shows the tally before its newest job when the two
+    differ."""
     name: str
     title: str
     run: str
@@ -300,6 +301,18 @@ def tally(trials, bench=None):
     return " · ".join(parts)
 
 
+def rates(trials, bench=None):
+    """Each metric's share of rows that scored 1, None for a metric no row
+    has. Two tallies with equal rates, such as 1/1 and 2/2, read as no
+    change."""
+    bench = bench_of(bench)
+    out = []
+    for m in bench.metrics:
+        rows = [t for t in trials if m.key in scores(t)]
+        out.append(sum(hit(t, m.key) for t in rows) / len(rows) if rows else None)
+    return tuple(out)
+
+
 def tone(trials, bench=None):
     """pass when every row came out well on every metric it has, fail when
     none did, part otherwise, and never with no rows."""
@@ -313,9 +326,10 @@ def tone(trials, bench=None):
 class Cell:
     """The counted rows of one task on one setup. runs groups them by job,
     oldest first. shown is what the cell reports: its last run for a
-    benchmark that keeps runs apart, every row otherwise. prev is the run
-    before the last, or [] when there is none or the benchmark tallies every
-    row."""
+    benchmark that keeps runs apart, every row otherwise. prev is what the
+    cell reported before its newest run: the run before the last, or every
+    row before the newest job for a benchmark that tallies every row. It is
+    [] for a cell with one run."""
 
     def __init__(self, trials, bench=None):
         self.bench = bench
@@ -327,7 +341,10 @@ class Cell:
         self.runs = list(runs.values())
         by_run = bench_of(bench).by_run
         self.shown = self.runs[-1] if by_run and self.runs else self.trials
-        self.prev = self.runs[-2] if by_run and len(self.runs) > 1 else []
+        if len(self.runs) < 2:
+            self.prev = []
+        else:
+            self.prev = self.runs[-2] if by_run else [t for r in self.runs[:-1] for t in r]
 
     @property
     def tally(self):
@@ -398,10 +415,11 @@ def cell_text(cell, setup, cwd=REPO):
         n = commits_since(cell.last.get("chakra_sha"), cwd=cwd, paths=bench.code_paths)
         if n is not None:
             text += f" · +{n}c" + ("?" if cell.last.get("sha_inferred") else "")
-    if cell.prev:
-        was = tally(cell.prev, bench)
-        if was != cell.tally:
-            text += f" (was {was}, {short_date(cell.prev[-1]['date'])})"
+    # A published run spreads its attempts over jobs, so only our own runs
+    # show what changed.
+    local = cell.last.get("source", "local") == "local"
+    if local and cell.prev and rates(cell.prev, bench) != rates(cell.shown, bench):
+        text += f" (was {tally(cell.prev, bench)}, {short_date(cell.prev[-1]['date'])})"
     return text
 
 

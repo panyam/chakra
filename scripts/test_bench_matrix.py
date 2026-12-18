@@ -187,6 +187,19 @@ class RenderTest(unittest.TestCase):
             self.assertIn("| never-ran |  |  |", md)
             self.assertIn("| chakra/openai-gpt-5.5/medium | 2/3 | 1/2 |", md)
 
+    def test_a_cell_with_a_second_job_shows_its_tally_before_that_job(self):
+        trials = [
+            {**rec("a", CODEX, "2026-11-01T00:00:00Z"), "reward": 0.0, "job": "j1"},
+            {**rec("a", CODEX, "2026-11-05T00:00:00Z"), "job": "j2"},
+            {**rec("b", CODEX, "2026-11-01T00:00:00Z"), "job": "j1"},
+            {**rec("b", CODEX, "2026-11-05T00:00:00Z"), "job": "j2"},
+        ]
+        md = m.render_md(trials, ["a", "b"])
+        self.assertIn(f"| a | 1/2 · Nov 5 (was 0/1, Nov 1) |", md)
+        self.assertIn(f"| b | 2/2 · Nov 5 |", md)
+        ref = [{**t, "source": "https://x"} for t in trials]
+        self.assertIn("| a | 1/2 · Nov 5 |", m.render_md(ref, ["a", "b"]))
+
     def test_a_dirty_build_counts_from_its_base_commit(self):
         with tempfile.TemporaryDirectory() as root:
             repo, first = git_repo(root)
