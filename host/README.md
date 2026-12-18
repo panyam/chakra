@@ -378,6 +378,27 @@ keeps a session. The stateless wire (SEP-2575) skips `initialize` and sends a
 - With no `wire`, mcpkit decides. It reads `MCPKIT_CLIENT_MODE` first, then
   `client.DefaultClientMode`, which is legacy. A `wire` setting beats both.
 
+### Headers and tool lists
+
+A URL server can take HTTP headers, with values read from the environment (#545):
+
+```json
+{"id": "acme", "url": "https://mcp.acme.example/mcp",
+ "headers": {"X-Api-Key": "${ACME_KEY}"}, "deny": ["delete_project"]}
+```
+
+- The host replaces each `${NAME}` when it builds the client, and substitutes no other form. Say
+  `ACME_KEY` is unset or empty. The host skips the server and warns with the variable's name.
+  A `required` server fails boot instead. A header value never goes to a log or an event.
+- An `auth` block's `Authorization` wins over a header of the same name. A command server takes
+  `env`, not `headers`.
+- `allow` offers only the listed tools, and `deny` hides the listed ones. Set one or the other.
+  `["*"]` allows every tool, and so does leaving `allow` out. An empty list fails validation,
+  since `"allow": []` reads as "none". `"*"` must be the only entry in `allow`, and `deny` can't
+  hold it.
+- After a server first lists its tools, the host warns once about any `allow` or `deny` entry
+  that matches no tool, such as a misspelled name.
+
 ### Servers over stdio
 
 Some servers ship only as a stdio binary. Configure one with a `command`
