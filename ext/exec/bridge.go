@@ -68,6 +68,10 @@ func bridgeArgv(self, sock, addr string, argv []string) []string {
 // runBridge serves args, which are "<sock> <addr> -- <argv...>", and returns
 // the exit code. 125 means the bridge itself failed and 127 that the command
 // wasn't found, as with env(1).
+//
+// A detached command's wrapper writes its exit code to fd 3. The command
+// inherits that descriptor through the bridge, because Go leaves open any
+// inherited descriptor without close-on-exec.
 func runBridge(args []string) int {
 	if len(args) < 4 || args[2] != "--" {
 		fmt.Fprintln(os.Stderr, "chakra exec bridge: want <sock> <addr> -- <command...>")

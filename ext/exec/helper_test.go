@@ -192,6 +192,14 @@ func TestHelperProcess(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		fmt.Printf("%d %s\n", resp.StatusCode, b)
 
+	case "writefd":
+		n, _ := strconv.Atoi(args[1])
+		f := os.NewFile(uintptr(n), "fd")
+		if _, err := f.WriteString(args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "write failed:", err)
+			os.Exit(8)
+		}
+
 	case "getenv":
 		fmt.Printf("%s=%s\n", args[1], os.Getenv(args[1]))
 

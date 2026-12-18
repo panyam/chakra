@@ -81,6 +81,8 @@ pkg github.com/panyam/chakra/ext/exec, type Policy struct
 pkg github.com/panyam/chakra/ext/exec, type Policy struct, AllowNetwork bool
 pkg github.com/panyam/chakra/ext/exec, type Policy struct, DenyRead []string
 pkg github.com/panyam/chakra/ext/exec, type Policy struct, Dir string
+pkg github.com/panyam/chakra/ext/exec, type Policy struct, ProxyAddr string
+pkg github.com/panyam/chakra/ext/exec, type Policy struct, ProxySocket string
 pkg github.com/panyam/chakra/ext/exec, type Policy struct, Write []string
 pkg github.com/panyam/chakra/ext/exec, type PrefixRule struct
 pkg github.com/panyam/chakra/ext/exec, type PrefixRule struct, Decision Decision

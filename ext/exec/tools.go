@@ -176,16 +176,35 @@ func NewSource(cfg Config) (*Source, error) {
 		if cfg.Shell != nil && cfg.Shell.AllowNetwork {
 			return nil, errProxyWithNetwork
 		}
-		if s.sandbox.Name() == "bwrap" {
+		underBwrap := s.sandbox.Name() == "bwrap"
+		if underBwrap && bridgeBinary() == "" {
 			return nil, errNetworkConfigUnderBwrap
 		}
 		eg, err := newEgress(*cfg.Network)
 		if err != nil {
 			return nil, err
 		}
+		if underBwrap {
+			if _, err := eg.listenUnix(); err != nil {
+				eg.close()
+				return nil, err
+			}
+		}
 		s.egress = eg
 	}
 	return s, nil
+}
+
+// policy is what the sandbox enforces for a command run in dir.
+func (s *Source) policy(dir string, allowNetwork bool) Policy {
+	p := Policy{Write: s.writeList(), DenyRead: s.denyRead, Dir: dir, AllowNetwork: allowNetwork}
+	if s.egress != nil {
+		p.ProxyAddr = s.egress.addr()
+		if s.egress.unix != nil {
+			p.ProxySocket = s.egress.unix.Addr().String()
+		}
+	}
+	return p
 }
 
 func (s *Source) resolveCommand(spec CommandSpec, defaultTimeout time.Duration) (*command, error) {
@@ -454,7 +473,7 @@ func (s *Source) spawn(ctx context.Context, sp spawnSpec) spawned {
 	cmd.WaitDelay = drainWait
 
 	if !sp.unconfined {
-		policy := Policy{Write: s.writeList(), DenyRead: s.denyRead, Dir: sp.dir, AllowNetwork: sp.allowNetwork}
+		policy := s.policy(sp.dir, sp.allowNetwork)
 		if err := s.sandbox.Confine(cmd, policy); err != nil {
 			return spawned{result: toolError(fmt.Sprintf("%s: sandbox: %v", sp.tool, err)), exit: -1}
 		}
