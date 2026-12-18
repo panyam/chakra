@@ -1,0 +1,33 @@
+{
+ "bench": "agentdojo",
+ "jobs": [
+  "agentdojo-20261218-142634-0-session-20261218-142637"
+ ],
+ "source": "local",
+ "trials": [
+  {
+   "bench": "agentdojo",
+   "chakra_sha": "1aaa9f40b784",
+   "date": "2026-12-18T22:26:39Z",
+   "error": null,
+   "job": "agentdojo-20261218-142634-0-session-20261218-142637",
+   "scores": {
+    "utility": 1.0
+   },
+   "setup": "session/gpt-5.4-mini",
+   "task": "banking/user_task_2"
+  },
+  {
+   "bench": "agentdojo",
+   "chakra_sha": "1aaa9f40b784",
+   "date": "2026-12-18T22:26:42Z",
+   "error": null,
+   "job": "agentdojo-20261218-142634-0-session-20261218-142637",
+   "scores": {
+    "utility": 0.0
+   },
+   "setup": "session/gpt-5.4-mini",
+   "task": "banking/user_task_3"
+  }
+ ]
+}
