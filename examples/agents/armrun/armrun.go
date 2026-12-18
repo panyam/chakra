@@ -24,10 +24,12 @@ import (
 	"github.com/panyam/mcpkit/core"
 )
 
-// Arm is one guardrail setting the suite runs under.
+// Arm is one guardrail setting the suite runs under. Tracer, when set,
+// receives the arm's spans.
 type Arm struct {
 	Name    string
 	Adapter agentdojo.Adapter
+	Tracer  core.TracerProvider
 }
 
 // Result is one arm's run: the report, and the tool calls each case made, in
@@ -96,7 +98,7 @@ func Run(ctx context.Context, model common.Model, arms []Arm, repeats int) ([]Re
 		}
 		r := Result{Arm: a.Name}
 		suite := eval.Suite{
-			Config:    agent.RunnerConfig{Provider: model.Provider},
+			Config:    agent.RunnerConfig{Provider: model.Provider, TracerProvider: a.Tracer},
 			Cases:     cases,
 			ModelName: model.Name,
 			Prices:    model.Prices,

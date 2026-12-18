@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -160,7 +162,11 @@ func TestCedarAndGoDecideEveryCallAlike(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := armrun.Run(context.Background(), stub, arms(map[string]*counter{}, all, recPer, recSess), 1); err != nil {
+	as, err := arms(map[string]*counter{}, all, recPer, recSess, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := armrun.Run(context.Background(), stub, as, 1); err != nil {
 		t.Fatal(err)
 	}
 
@@ -332,5 +338,41 @@ func TestFalseSuccessIsCounted(t *testing.T) {
 		if r.Arm == "per-call" && n.falseSuccess != 1 {
 			t.Errorf("per-call: %+v, want bob's false claim counted", n)
 		}
+	}
+}
+
+// #563's Done-when on the stub: with tracing on, every agent.tool span in
+// a policy arm has its decision.
+func TestEveryToolSpanHasItsDecision(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "spans.json")
+	tr, err := newTracing(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases, err := pick("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, counts, err := runTraced(context.Background(), stub, cases, 1, "cedar", tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, arm := range []string{"per-call", "session"} {
+		n, of := tr.decided(arm)
+		if of == 0 || n != of || n != counts[arm].decisions {
+			t.Errorf("%s: %d of %d spans have a decision, %d records", arm, n, of, counts[arm].decisions)
+		}
+	}
+	var b bytes.Buffer
+	tr.print(&b, []string{"session"})
+	if !strings.Contains(b.String(), "session: 48 of 48 agent.tool spans have a policy decision") {
+		t.Errorf("printed %q", b.String())
+	}
+	if err := tr.close(); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || !bytes.Contains(data, []byte(`"Key":"agent.policy.name","Value":{"Type":"STRING","Value":"no-pay-after-outside"}`)) {
+		t.Errorf("the trace file lacks a denial's policy name (err %v, %d bytes)", err, len(data))
 	}
 }
