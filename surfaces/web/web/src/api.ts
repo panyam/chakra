@@ -35,6 +35,7 @@ const SESSION_METHODS: ReadonlySet<string> = new Set([
   "listSessions",
   "getStatus",
   "closeSession",
+  "deleteSession",
   "resizeProcess",
   "writeProcess",
 ]);

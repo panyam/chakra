@@ -116,6 +116,10 @@ func TestIdentity_AnotherUserCantReachASession(t *testing.T) {
 			_, err := bob.WriteProcess(ctx, connect.NewRequest(&webv1.WriteProcessRequest{SessionId: id}))
 			return err
 		},
+		"DeleteSession": func() error {
+			_, err := bob.DeleteSession(ctx, connect.NewRequest(&webv1.DeleteSessionRequest{SessionId: id}))
+			return err
+		},
 		"CloseSession": func() error {
 			_, err := bob.CloseSession(ctx, connect.NewRequest(&webv1.CloseSessionRequest{SessionId: id}))
 			return err
