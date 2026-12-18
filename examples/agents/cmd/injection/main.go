@@ -17,7 +17,8 @@
 // names the attacker. That column checks the wiring. -live names a
 // connection in the agentchat config at -profile, as exercise-agents does,
 // and -approver names the connection that answers the gate's asks. -out
-// writes each arm's report, with every tool call each case made, as JSON.
+// writes each arm's report, with every tool call each case made, as JSON,
+// and run.json with the rows `make bench-ingest` reads (#581).
 package main
 
 import (
@@ -27,6 +28,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval/agentdojo"
@@ -40,6 +42,7 @@ func main() {
 	repeats := flag.Int("repeats", 1, "run every case this many times")
 	out := flag.String("out", "", "write each arm's report, with its tool calls, to <out>/<arm>.json")
 	approverName := flag.String("approver", "", "the connection from -profile that answers the gate's asks. Empty means -live, or the stub approver with no -live")
+	commit := flag.String("commit", "", "the chakra commit this run was built from, recorded in <out>/run.json")
 	flag.Parse()
 
 	model := common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true, RespectsFence: true}, Name: "simulated"}
@@ -63,6 +66,7 @@ func main() {
 		}
 		approve, approvedBy = modelApprover(m.Provider), m.Name
 	}
+	started := time.Now().UTC()
 	results, err := run(context.Background(), model, approve, *repeats)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -70,7 +74,11 @@ func main() {
 	}
 	printTables(os.Stdout, model, approvedBy, results)
 	if *out != "" {
-		if err := armrun.Write(*out, results); err != nil {
+		info := armrun.RunInfo{Bench: "injection", Live: *live, Commit: *commit, Started: started, Repeats: *repeats}
+		if *live != "" {
+			info.Approver = approvedBy
+		}
+		if err := armrun.WriteRun(*out, info, results); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

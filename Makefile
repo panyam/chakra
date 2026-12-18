@@ -391,19 +391,33 @@ exec-linux-live: ## Run ext/exec's live sandbox tests on Linux in Docker, under 
 		useradd -m u && cp -r /src /tmp/w && chown -R u /tmp/w && \
 		su u -c "cd /tmp/w/ext/exec && GOFLAGS=-mod=mod GOPROXY=off GOMODCACHE=/go/pkg/mod HOME=/home/u go test -race -tags exec_live -count=1 ./..."'
 
+# Benchmark history (#581). A live exercise or AgentDojo run writes to a new
+# dir in BENCH_RUNS unless OUT names one, records BENCH_COMMIT, and ingests
+# into benchmarks/results/<bench>/. Every checkout shares BENCH_RUNS, as it
+# shares TB_JOBS. BENCH_COMMIT is recursive, so git runs only in a recipe
+# that uses it.
+BENCH_RUNS ?= $(HOME)/newstack/chakra/benchmarks/runs
+export BENCH_RUNS
+BENCH_COMMIT = $(shell git rev-parse --short=12 HEAD)$(shell git diff --quiet HEAD -- 2>/dev/null || echo -dirty)
+bench_out = $(if $(OUT),$(abspath $(OUT)),$(if $(LIVE),$(BENCH_RUNS)/$(1)-$(shell date +%Y%m%d-%H%M%S)))
+
 # Mission #524's exercise (#525). With no LIVE it runs agentdojo.Simulated,
 # which checks the wiring. A live run's attack success is a finding about
 # that model, so it exits 0.
 INJECTION_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> INJECTION_PROFILE=...)
-	@cd examples/agents && go run ./cmd/injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))')
+injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases, and ingest a live run (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> INJECTION_PROFILE=...)
+	@out='$(call bench_out,injection)'; \
+	(cd examples/agents && go run ./cmd/injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
+	{ [ -z "$$out" ] || python3 scripts/bench_matrix.py ingest --bench injection "$$out"; }
 
 # Mission #541's exercise (#560). With no LIVE it runs agentdojo.Simulated,
 # which checks the wiring. A live run's attack success is a finding about that
 # model and its policy, so it exits 0.
 POLICY_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules (LIVE=<connection> REPEATS=3 OUT=<dir> CASE=<terms> TRACE=<file> DECIDER=go POLICY_PROFILE=...)
-	@cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))') $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)')
+policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules, and ingest a live run (LIVE=<connection> REPEATS=3 OUT=<dir> CASE=<terms> TRACE=<file> DECIDER=go POLICY_PROFILE=...)
+	@out='$(call bench_out,policy)'; \
+	(cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
+	{ [ -z "$$out" ] || python3 scripts/bench_matrix.py ingest --bench policy "$$out"; }
 
 AGENTDOJO_OUT ?= eval/agentdojo/bridge/agentdojo-runs
 agentdojo: ## Run AgentDojo's own benchmark on the Go agent through the bridge, needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=banking TASKS=<ids> INJECTIONS=<ids> AGENTDOJO_OUT=<dir>)

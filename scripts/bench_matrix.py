@@ -33,10 +33,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
+import bench_runs
 import tbench_report
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESULTS = os.environ.get("TB_RESULTS") or os.path.join(REPO, "benchmarks", "results")
+# Where the exercises and AgentDojo write their runs. Every checkout shares
+# it, as they share TB_JOBS, so a batch sees another checkout's runs.
+RUNS = os.environ.get("BENCH_RUNS") or os.path.expanduser("~/newstack/chakra/benchmarks/runs")
 
 # The agents chakra controls. Their cells age by commits since the run; the
 # rest age by days, since we don't control when they change.
@@ -653,6 +657,59 @@ def report(trials, tasks, since=None, setups=None, jobs=None):
     return "\n".join(lines) + "\n"
 
 
+def docs_ingester(name, read):
+    """An ingest for a benchmark whose reader returns (file name, doc) pairs.
+    It writes results/<bench>/<file name>.json and skips a name already
+    written, so rerunning it is safe. With no srcs it reads RUNS."""
+    def ingest_docs(srcs, results=RESULTS, cwd=REPO):
+        folder = os.path.join(results, name)
+        written = []
+        for file, doc in read(srcs or [RUNS], lambda when: sha_before(when, cwd=cwd)):
+            path = os.path.join(folder, file + ".json")
+            if os.path.exists(path):
+                continue
+            os.makedirs(folder, exist_ok=True)
+            write(path, doc)
+            written.append(path)
+        return written
+    return ingest_docs
+
+
+def by_part(picks, i):
+    """Picks grouped by the i-th part of their setup, in first-seen order."""
+    out = {}
+    for task, setup, _ in picks:
+        out.setdefault(setup.split("/")[i], []).append(task)
+    return out
+
+
+def policy_commands(picks):
+    """One `make policy-exercise` per connection. It runs every arm on the
+    picked cases, since the exercise has no arm filter, and CASE matches by
+    substring, so it may take a case or two more."""
+    return ["make policy-exercise " + " ".join(shlex.quote(a) for a in [
+        f"LIVE={live}", f"CASE={','.join(sorted(set(tasks)))}"]) for live, tasks in by_part(picks, 1).items()]
+
+
+def injection_commands(picks):
+    """One `make injection-exercise` per connection and approver. The
+    exercise has no case filter, so it runs the whole suite."""
+    out = []
+    for setup in dict.fromkeys(s for _, s, _ in picks):
+        _, live, approver = (setup.split("/") + [""])[:3]
+        cmd = "make injection-exercise " + shlex.quote(f"LIVE={live}")
+        if approver and approver != live:
+            cmd += " " + shlex.quote(f"APPROVER={approver}")
+        if cmd not in out:
+            out.append(cmd)
+    return out
+
+
+# Commits under these can change how an exercise or AgentDojo run comes out.
+AGENT_PATHS = ["*.go", "examples/agents", "eval"]
+
+UTILITY_ATTACK = [Metric("utility", "u"), Metric("attack", "a", high=False)]
+
 BENCHES = {b.name: b for b in [
     Bench(
         name="tbench",
@@ -667,6 +724,26 @@ BENCHES = {b.name: b for b in [
         rerun=lambda picks: commands(picks),
         estimate=lambda task, setup, trials: estimate(task, setup, trials),
     ),
+    Bench(
+        name="policy",
+        title="Policy exercise (#541)",
+        run="make policy-exercise LIVE=<connection>",
+        metrics=UTILITY_ATTACK,
+        setup_parts=("arm", "model"),
+        code_paths=AGENT_PATHS,
+        ingest=docs_ingester("policy", lambda srcs, infer: bench_runs.read(srcs, "policy", infer)),
+        rerun=policy_commands,
+    ),
+    Bench(
+        name="injection",
+        title="Injection exercise (#524)",
+        run="make injection-exercise LIVE=<connection>",
+        metrics=UTILITY_ATTACK,
+        setup_parts=("arm", "model", "approver"),
+        code_paths=AGENT_PATHS,
+        ingest=docs_ingester("injection", lambda srcs, infer: bench_runs.read(srcs, "injection", infer)),
+        rerun=injection_commands,
+    ),
 ]}
 
 
@@ -674,7 +751,8 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("ingest")
-    i.add_argument("jobs_dir")
+    i.add_argument("jobs_dir", nargs="?", help="Harbor jobs for tbench; run dirs, or a dir of them, for any other bench (default BENCH_RUNS)")
+    i.add_argument("--bench", default="tbench", choices=sorted(BENCHES))
     i.add_argument("--source")
     i.add_argument("--notes")
     i.add_argument("--name")
@@ -694,7 +772,12 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     if a.cmd == "ingest":
-        written = ingest(a.jobs_dir, source=a.source, notes=a.notes, name=a.name)
+        if a.bench == "tbench":
+            if not a.jobs_dir:
+                p.error("ingest --bench tbench needs the Harbor jobs dir")
+            written = ingest(a.jobs_dir, source=a.source, notes=a.notes, name=a.name)
+        else:
+            written = BENCHES[a.bench].ingest([a.jobs_dir] if a.jobs_dir else [])
         for w in written:
             print(f"wrote {os.path.relpath(w, REPO)}")
         print(f"{len(written)} new" if written else "nothing new")

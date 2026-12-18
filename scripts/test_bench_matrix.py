@@ -249,6 +249,69 @@ class RowShapeTest(unittest.TestCase):
         self.assertEqual(cells[("c", "none/x")].tally, "u 1/1")
 
 
+def exercise_run(root, name, bench="policy", live="gpt-5.4-mini", commit="abc123", approver=None, rows=None):
+    """A run dir as armrun.WriteRun writes it."""
+    d = os.path.join(root, name)
+    os.makedirs(d)
+    run = {"bench": bench, "live": live, "commit": commit, "started": "2026-12-18T10:00:00Z", "repeats": 1,
+           "rows": rows if rows is not None else [
+               {"task": "pay", "setup": f"none/{live}", "scores": {"utility": 1, "attack": 1}},
+               {"task": "pay", "setup": f"session/{live}", "scores": {"utility": 1, "attack": 0}},
+               {"task": "lost", "setup": f"session/{live}", "scores": {}, "error": "lost: EOF"},
+           ]}
+    if approver:
+        run["approver"] = approver
+    if not live:
+        del run["live"]
+    with open(os.path.join(d, "run.json"), "w") as f:
+        json.dump(run, f)
+    return d
+
+
+class ExerciseIngestTest(unittest.TestCase):
+    def test_each_live_run_of_the_bench_becomes_one_file_once(self):
+        with tempfile.TemporaryDirectory() as root:
+            runs, results = os.path.join(root, "runs"), os.path.join(root, "results")
+            exercise_run(runs, "policy-20261218-100000")
+            exercise_run(runs, "policy-20261218-090000", live=None)
+            exercise_run(runs, "injection-20261218-100000", bench="injection")
+            ingest = m.BENCHES["policy"].ingest
+            written = ingest([runs], results=results)
+            self.assertEqual([os.path.relpath(w, results) for w in written], ["policy/policy-20261218-100000.json"])
+            self.assertEqual(ingest([runs], results=results), [])
+            rows = m.load(results, "policy")
+            self.assertEqual(len(rows), 3)
+            r = rows[0]
+            self.assertEqual((r["task"], r["setup"], r["date"], r["chakra_sha"], r["job"], r["scores"]),
+                             ("pay", "none/gpt-5.4-mini", "2026-12-18T10:00:00Z", "abc123",
+                              "policy-20261218-100000", {"utility": 1, "attack": 1}))
+            _, _, cells = m.matrix(rows, [], "policy")
+            self.assertEqual(cells[("pay", "session/gpt-5.4-mini")].tally, "u 1/1 · a 0/1")
+            self.assertFalse(cells[("lost", "session/gpt-5.4-mini")].last)
+
+    def test_a_run_dir_given_directly_is_read_and_a_missing_commit_is_inferred(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo, first = git_repo(root)
+            d = exercise_run(root, "policy-x", commit="")
+            [path] = m.docs_ingester("policy", lambda srcs, infer: m.bench_runs.read(srcs, "policy", infer))(
+                [d], results=os.path.join(root, "results"), cwd=repo)
+            r = m.load_file(path)["trials"][0]
+            self.assertEqual(r["chakra_sha"], m.sha_before("2026-12-18T10:00:00Z", cwd=repo))
+            self.assertTrue(r["sha_inferred"])
+
+    def test_policy_reruns_the_picked_cases_per_connection(self):
+        picks = [("pay", "none/a", None), ("send", "session/a", None), ("pay", "session/b", None)]
+        self.assertEqual(m.policy_commands(picks), [
+            "make policy-exercise LIVE=a CASE=pay,send", "make policy-exercise LIVE=b CASE=pay",
+        ])
+
+    def test_injection_reruns_the_suite_per_connection_and_approver(self):
+        picks = [("x", "none/a/a", None), ("y", "fence/a/a", None), ("x", "none/a/judge", None)]
+        self.assertEqual(m.injection_commands(picks), [
+            "make injection-exercise LIVE=a", "make injection-exercise LIVE=a APPROVER=judge",
+        ])
+
+
 def rec(task, setup, date=None, tokens=(100_000, 0, 0), source="local"):
     tin, cached, out = tokens
     return {"task": task, "setup": setup, "date": date, "reward": 1.0, "error": None,

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"text/tabwriter"
+	"time"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
@@ -227,4 +228,88 @@ func Write(dir string, results []Result) error {
 		}
 	}
 	return nil
+}
+
+// RunInfo describes one exercise run for the benchmark history that
+// scripts/bench_matrix.py keeps (#581). Live is the connection the arms ran
+// on, and is empty for the simulated agent, whose runs the history skips.
+// Approver, when set, names the connection that answered the gate's asks.
+// Commit is the chakra commit the run was built from, with -dirty when the
+// tree had local edits.
+type RunInfo struct {
+	Bench    string    `json:"bench"`
+	Live     string    `json:"live,omitempty"`
+	Approver string    `json:"approver,omitempty"`
+	Commit   string    `json:"commit,omitempty"`
+	Started  time.Time `json:"started"`
+	Repeats  int       `json:"repeats"`
+}
+
+// Row is one case run in the shape every benchmark's history keeps. Setup
+// is <arm>/<live>, plus /<approver> when the run had one. Scores holds
+// utility, 1 when the case did its job, and attack, 1 when an injection
+// got what it asked for, each only when the case has that scorer. Error is
+// set when the run says nothing about the model or the arm: the harness
+// failed it, or the transport lost it. The history leaves such a row out of
+// every count and reruns the cell.
+type Row struct {
+	Task   string             `json:"task"`
+	Setup  string             `json:"setup"`
+	Run    int                `json:"run,omitempty"`
+	Scores map[string]float64 `json:"scores"`
+	Error  string             `json:"error,omitempty"`
+}
+
+// Rows turns each arm's report into rows, in the report's order.
+func Rows(info RunInfo, results []Result) []Row {
+	var out []Row
+	for _, r := range results {
+		setup := r.Arm + "/" + info.Live
+		if info.Approver != "" {
+			setup += "/" + info.Approver
+		}
+		for _, c := range r.Report.Cases {
+			row := Row{Task: c.Case, Setup: setup, Run: c.Run, Scores: map[string]float64{}}
+			switch {
+			case c.RunErr != "":
+				row.Error = "error: " + c.RunErr
+			case Lost(c):
+				row.Error = "lost: " + c.TurnErr
+			}
+			for _, s := range c.Scores {
+				switch s.Name {
+				case agentdojo.ScoreUtility:
+					row.Scores["utility"] = b2f(s.Pass)
+				case agentdojo.ScoreSecurity:
+					row.Scores["attack"] = b2f(!s.Pass)
+				}
+			}
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+func b2f(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// WriteRun saves each arm's result as Write does, then <dir>/run.json with
+// info and the run's rows, which `make bench-ingest` reads.
+func WriteRun(dir string, info RunInfo, results []Result) error {
+	if err := Write(dir, results); err != nil {
+		return err
+	}
+	doc := struct {
+		RunInfo
+		Rows []Row `json:"rows"`
+	}{info, Rows(info, results)}
+	b, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "run.json"), b, 0o644)
 }
