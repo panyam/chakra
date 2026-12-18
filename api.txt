@@ -110,6 +110,7 @@ pkg github.com/panyam/chakra, func DenyTool(string) error
 pkg github.com/panyam/chakra, func DenyToolFree(string) error
 pkg github.com/panyam/chakra, func DropUnansweredToolCalls([]Message) []Message
 pkg github.com/panyam/chakra, func EndTurn(string) error
+pkg github.com/panyam/chakra, func EnterSubAgent(context.Context, string, int) (context.Context, error)
 pkg github.com/panyam/chakra, func FreeResult(string) error
 pkg github.com/panyam/chakra, func GrantAllPreempts(Signal) bool
 pkg github.com/panyam/chakra, func HiddenCharacters(ScreenAction) MessageScreen
