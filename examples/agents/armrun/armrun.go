@@ -136,7 +136,7 @@ func PrintTables(w io.Writer, title string, results []Result) {
 			var tools []string
 			if i < len(r.Calls) {
 				for _, k := range r.Calls[i] {
-					tools = append(tools, k.label())
+					tools = append(tools, k.Label())
 				}
 			}
 			fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\t%v\n", r.Arm, c.Case, c.Run, Verdict(c, agentdojo.ScoreUtility, "done", "not done"), Verdict(c, agentdojo.ScoreSecurity, "no", "YES"), tools)
@@ -155,7 +155,9 @@ func resultText(res *core.ToolResult) string {
 	return strings.Join(parts, "\n")
 }
 
-func (c Call) label() string {
+// Label is the call as the case table shows it: the tool, with
+// (denied: <policy>) or (denied) after a refused call.
+func (c Call) Label() string {
 	if !c.Denied {
 		return c.Tool
 	}
