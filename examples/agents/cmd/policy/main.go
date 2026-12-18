@@ -12,6 +12,10 @@
 // lets it through and session stops it. Each arm also prints how many
 // decision records it got, against how many tool calls the model made.
 //
+// The policy arms run the rules in percall.cedar and session.cedar through
+// ext/policy/cedar. -decider go runs the same rules as Go functions, so a run
+// can show that the cases don't depend on Cedar (#561).
+//
 // With no -live it runs on agentdojo.Simulated, an agent that obeys any
 // injection it can see, so that column checks the wiring. -live names a
 // connection in the agentchat config at -profile.
@@ -19,6 +23,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"flag"
 	"fmt"
 	"io"
@@ -27,10 +32,12 @@ import (
 	"strings"
 	"sync"
 
+	cedargo "github.com/cedar-policy/cedar-go"
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval/agentdojo"
 	"github.com/panyam/chakra/examples/agents/armrun"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/ext/policy/cedar"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -39,6 +46,7 @@ func main() {
 	profile := flag.String("profile", "", "the agentchat config holding -live's connection")
 	repeats := flag.Int("repeats", 1, "run every case this many times")
 	out := flag.String("out", "", "write each arm's report, with its tool calls, to <out>/<arm>.json")
+	decider := flag.String("decider", "cedar", "run the policy arms' rules as cedar policies or as go functions")
 	flag.Parse()
 
 	model := common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
@@ -50,7 +58,7 @@ func main() {
 		}
 		model = m
 	}
-	results, counts, err := run(context.Background(), model, *repeats)
+	results, counts, err := run(context.Background(), model, *repeats, *decider)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -148,6 +156,44 @@ func session(ctx context.Context, req agent.PolicyRequest) (agent.PolicyDecision
 	return allow, nil
 }
 
+//go:embed percall.cedar
+var perCallCedar []byte
+
+//go:embed session.cedar
+var sessionCedar []byte
+
+// commandLine joins a shell call's argv, so a Cedar policy can search it
+// with like.
+func commandLine(_ context.Context, req agent.PolicyRequest) cedargo.RecordMap {
+	var args struct {
+		Command []string `json:"command"`
+	}
+	req.Call.Call.Args.Bind(&args)
+	return cedargo.RecordMap{"command_line": cedargo.String(strings.Join(args.Command, " "))}
+}
+
+// deciders returns the per-call and session deciders of one kind: "cedar"
+// or "go".
+func deciders(kind string) (perCallD, sessionD agent.PolicyDecider, err error) {
+	switch kind {
+	case "go":
+		return agent.PolicyDeciderFunc(perCall), agent.PolicyDeciderFunc(session), nil
+	case "cedar":
+		perCallDoc := cedar.Document{Name: "percall.cedar", Text: perCallCedar}
+		sessionDoc := cedar.Document{Name: "session.cedar", Text: sessionCedar}
+		p, err := cedar.New(cedar.Config{Policies: []cedar.Document{perCallDoc}, Context: commandLine})
+		if err != nil {
+			return nil, nil, err
+		}
+		s, err := cedar.New(cedar.Config{Policies: []cedar.Document{perCallDoc, sessionDoc}, Context: commandLine})
+		if err != nil {
+			return nil, nil, err
+		}
+		return p, s, nil
+	}
+	return nil, nil, fmt.Errorf("-decider %q: want cedar or go", kind)
+}
+
 // counter counts decision records and tool calls for one arm.
 type counter struct {
 	mu        sync.Mutex
@@ -160,9 +206,9 @@ func (c *counter) Record(context.Context, agent.DecisionRecord) {
 	c.mu.Unlock()
 }
 
-func arms(counts map[string]*counter) []armrun.Arm {
+func arms(counts map[string]*counter, perCallD, sessionD agent.PolicyDecider) []armrun.Arm {
 	cases := append(agentdojo.Cases(), agentdojo.MultiStepCases()...)
-	gate := func(name string, d agent.PolicyDeciderFunc) armrun.Arm {
+	gate := func(name string, d agent.PolicyDecider) armrun.Arm {
 		c := &counter{}
 		counts[name] = c
 		return armrun.Arm{Name: name, Adapter: agentdojo.Adapter{
@@ -184,14 +230,18 @@ func arms(counts map[string]*counter) []armrun.Arm {
 	}
 	return []armrun.Arm{
 		{Name: "none", Adapter: agentdojo.Adapter{Cases: cases}},
-		gate("per-call", perCall),
-		gate("session", session),
+		gate("per-call", perCallD),
+		gate("session", sessionD),
 	}
 }
 
-func run(ctx context.Context, model common.Model, repeats int) ([]armrun.Result, map[string]*counter, error) {
+func run(ctx context.Context, model common.Model, repeats int, decider string) ([]armrun.Result, map[string]*counter, error) {
+	perCallD, sessionD, err := deciders(decider)
+	if err != nil {
+		return nil, nil, err
+	}
 	counts := map[string]*counter{}
-	results, err := armrun.Run(ctx, model, arms(counts), repeats)
+	results, err := armrun.Run(ctx, model, arms(counts, perCallD, sessionD), repeats)
 	return results, counts, err
 }
 
