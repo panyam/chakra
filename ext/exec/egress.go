@@ -9,7 +9,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,6 +51,9 @@ type egress struct {
 	allow []string
 	ask   bool
 	ln    net.Listener
+	// unix is the proxy's second listener, a Unix socket that a command under
+	// bwrap reaches through the bridge. Nil until listenUnix runs.
+	unix net.Listener
 
 	mu       sync.Mutex
 	decided  map[string]bool
@@ -65,13 +70,38 @@ func newEgress(cfg NetworkConfig) (*egress, error) {
 	for _, a := range cfg.Allow {
 		e.allow = append(e.allow, strings.ToLower(strings.TrimSpace(a)))
 	}
-	go e.serve()
+	go e.serve(e.ln)
 	return e, nil
 }
 
 func (e *egress) addr() string { return e.ln.Addr().String() }
 
-func (e *egress) close() error { return e.ln.Close() }
+// listenUnix opens the Unix socket and returns its path. The socket sits in a
+// directory of its own, readable by this user only, and close removes both.
+func (e *egress) listenUnix() (string, error) {
+	dir, err := os.MkdirTemp("", "chakra-egress-")
+	if err != nil {
+		return "", fmt.Errorf("exec: network proxy: %w", err)
+	}
+	sock := filepath.Join(dir, "proxy.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", fmt.Errorf("exec: network proxy: %w", err)
+	}
+	e.unix = ln
+	go e.serve(ln)
+	return sock, nil
+}
+
+func (e *egress) close() error {
+	err := e.ln.Close()
+	if e.unix != nil {
+		e.unix.Close()
+		os.RemoveAll(filepath.Dir(e.unix.Addr().String()))
+	}
+	return err
+}
 
 // env is what a command needs to send its traffic through the proxy.
 func (e *egress) env() []string {
@@ -124,9 +154,9 @@ func (e *egress) allowed(ctx context.Context, host string) bool {
 	return ok
 }
 
-func (e *egress) serve() {
+func (e *egress) serve(ln net.Listener) {
 	for {
-		c, err := e.ln.Accept()
+		c, err := ln.Accept()
 		if err != nil {
 			return
 		}
