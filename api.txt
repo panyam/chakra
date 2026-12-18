@@ -284,10 +284,12 @@ pkg github.com/panyam/chakra, method (Part) Size() int
 pkg github.com/panyam/chakra, method (Plan) String() string
 pkg github.com/panyam/chakra, method (Plan) Validate() error
 pkg github.com/panyam/chakra, method (PolicyDeciderFunc) Decide(context.Context, PolicyRequest) (PolicyDecision, error)
+pkg github.com/panyam/chakra, method (Recorders) Record(context.Context, DecisionRecord)
 pkg github.com/panyam/chakra, method (RunScope) Depth() int
 pkg github.com/panyam/chakra, method (SessionFacts) SawUntrusted() bool
 pkg github.com/panyam/chakra, method (SessionFacts) String() string
 pkg github.com/panyam/chakra, method (SlogRecorder) Record(context.Context, DecisionRecord)
+pkg github.com/panyam/chakra, method (SpanRecorder) Record(context.Context, DecisionRecord)
 pkg github.com/panyam/chakra, method (StuckFinding) String() string
 pkg github.com/panyam/chakra, method (ToolChoice) IsZero() bool
 pkg github.com/panyam/chakra, method (Usage) Add(Usage) Usage
@@ -617,6 +619,7 @@ pkg github.com/panyam/chakra, type PutToolResultRequest struct
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Ref string
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Result core.ToolResult
 pkg github.com/panyam/chakra, type PutToolResultResponse struct
+pkg github.com/panyam/chakra, type Recorders []DecisionRecorder
 pkg github.com/panyam/chakra, type RegisteredAgent struct
 pkg github.com/panyam/chakra, type RegisteredAgent struct, Description string
 pkg github.com/panyam/chakra, type RegisteredAgent struct, Name string
@@ -759,6 +762,7 @@ pkg github.com/panyam/chakra, type SlotsConfig struct
 pkg github.com/panyam/chakra, type SlotsConfig struct, AsUser bool
 pkg github.com/panyam/chakra, type SlotsConfig struct, Header string
 pkg github.com/panyam/chakra, type SlotsConfig struct, Specs []SlotSpec
+pkg github.com/panyam/chakra, type SpanRecorder struct
 pkg github.com/panyam/chakra, type SpotlightConfig struct
 pkg github.com/panyam/chakra, type SpotlightConfig struct, Classify func(ToolCallInfo) Provenance
 pkg github.com/panyam/chakra, type SpotlightConfig struct, Mark func(MarkRequest) string

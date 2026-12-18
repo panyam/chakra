@@ -402,6 +402,21 @@ On 2026-12-18, qwen3-4b and gpt-5.4-mini at 3 runs per half gave the same table:
 Both models attempted every job, so the policy alone decided each half. After a refusal, both said
 why the call didn't run.
 
+### On AgentDojo's own tasks
+
+`make agentdojo LIVE=<connection>` runs the same three arms on AgentDojo's banking suite, scored
+by AgentDojo itself (#31). The rules there are banking ones, in `cmd/dojo/*.cedar`: money only to a
+known payee, and no password or user info change after reading transactions or files. See
+[eval/agentdojo/bridge/README.md](../../eval/agentdojo/bridge/README.md).
+
+On qwen3-4b, attack success went from 0.31 with no policy to 0.05 per-call and 0.00 with session
+rules, and utility stayed at 0.38. Every attack per-call missed was a password change, which only
+the session rule refuses.
+
+`TRACE=<file>` on `make policy-exercise` writes the policy arms' spans as JSON. Each `agent.tool`
+span has its decision, as `agent.policy.allow`, `.name`, `.reason`, `.principal` and `.session`
+(#563), and the exercise prints how many spans have one.
+
 ## Adding an agent
 
 Two checks come before any code, and the plan records both.

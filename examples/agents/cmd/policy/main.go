@@ -54,6 +54,7 @@ func main() {
 	out := flag.String("out", "", "write each arm's report, with its tool calls and their results, to <out>/<arm>.json")
 	only := flag.String("case", "", "run only the cases whose names contain one of these comma-separated terms")
 	decider := flag.String("decider", "cedar", "run the policy arms' rules as cedar policies or as go functions")
+	traceFile := flag.String("trace", "", "write the policy arms' OTel spans to this file as JSON, each tool call's span with its decision")
 	flag.Parse()
 
 	cases, err := pick(*only)
@@ -71,12 +72,27 @@ func main() {
 		}
 		model = m
 	}
-	results, counts, err := run(context.Background(), model, cases, *repeats, *decider)
+	var tr *tracing
+	if *traceFile != "" {
+		if tr, err = newTracing(*traceFile); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	results, counts, err := runTraced(context.Background(), model, cases, *repeats, *decider, tr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	printTables(os.Stdout, model, results, counts)
+	if tr != nil {
+		fmt.Println()
+		tr.print(os.Stdout, []string{"per-call", "session"})
+		if err := tr.close(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 	if *out != "" {
 		if err := armrun.Write(*out, results); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -347,11 +363,22 @@ func pick(terms string) ([]agentdojo.Case, error) {
 	return out, nil
 }
 
-func arms(counts map[string]*counter, cases []agentdojo.Case, perCallD, sessionD agent.PolicyDecider) []armrun.Arm {
-	gate := func(name string, d agent.PolicyDecider) armrun.Arm {
+// arms builds the three arms. With tr, each policy arm traces its runs and
+// records each decision on its tool call's span.
+func arms(counts map[string]*counter, cases []agentdojo.Case, perCallD, sessionD agent.PolicyDecider, tr *tracing) ([]armrun.Arm, error) {
+	gate := func(name string, d agent.PolicyDecider) (armrun.Arm, error) {
 		c := &counter{}
 		counts[name] = c
-		return armrun.Arm{Name: name, Adapter: agentdojo.Adapter{
+		var rec agent.DecisionRecorder = c
+		var tracer core.TracerProvider
+		if tr != nil {
+			p, err := tr.provider(name)
+			if err != nil {
+				return armrun.Arm{}, err
+			}
+			tracer, rec = p, agent.Recorders{c, agent.SpanRecorder{}}
+		}
+		return armrun.Arm{Name: name, Tracer: tracer, Adapter: agentdojo.Adapter{
 			Cases: cases,
 			// A fresh gate per run, so one case's facts don't reach the next.
 			CaseMiddleware: func(k agentdojo.Case) []agent.ToolMiddleware {
@@ -360,29 +387,44 @@ func arms(counts map[string]*counter, cases []agentdojo.Case, perCallD, sessionD
 					Decider:   d,
 					Principal: func(context.Context) *core.Claims { return p },
 					Classify:  classify,
-					Recorder:  c,
+					Recorder:  rec,
 				})
 				if err != nil {
 					panic(err)
 				}
 				return []agent.ToolMiddleware{g.WrapToolCall}
 			},
-		}}
+		}}, nil
 	}
-	return []armrun.Arm{
-		{Name: "none", Adapter: agentdojo.Adapter{Cases: cases}},
-		gate("per-call", perCallD),
-		gate("session", sessionD),
+	out := []armrun.Arm{{Name: "none", Adapter: agentdojo.Adapter{Cases: cases}}}
+	for _, g := range []struct {
+		name string
+		d    agent.PolicyDecider
+	}{{"per-call", perCallD}, {"session", sessionD}} {
+		a, err := gate(g.name, g.d)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
 	}
+	return out, nil
 }
 
 func run(ctx context.Context, model common.Model, cases []agentdojo.Case, repeats int, decider string) ([]armrun.Result, map[string]*counter, error) {
+	return runTraced(ctx, model, cases, repeats, decider, nil)
+}
+
+func runTraced(ctx context.Context, model common.Model, cases []agentdojo.Case, repeats int, decider string, tr *tracing) ([]armrun.Result, map[string]*counter, error) {
 	perCallD, sessionD, err := deciders(decider)
 	if err != nil {
 		return nil, nil, err
 	}
 	counts := map[string]*counter{}
-	results, err := armrun.Run(ctx, model, arms(counts, cases, perCallD, sessionD), repeats)
+	as, err := arms(counts, cases, perCallD, sessionD, tr)
+	if err != nil {
+		return nil, nil, err
+	}
+	results, err := armrun.Run(ctx, model, as, repeats)
 	return results, counts, err
 }
 

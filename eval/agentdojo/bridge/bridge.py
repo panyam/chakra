@@ -1,0 +1,190 @@
+"""The Python side of the AgentDojo bridge (#31).
+
+AgentDojo keeps the world and the scoring. For each task, ChakraElement
+serves the task's tools over MCP from this process and starts the Go agent,
+examples/agents/cmd/dojo. The agent calls the tools, and each call runs
+AgentDojo's own function on the task's environment. The element turns the
+agent's messages into AgentDojo's, and AgentDojo's utility and security
+checks read the environment afterwards.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import socket
+import subprocess
+import threading
+import time
+from collections.abc import Sequence
+
+import mcp_types as types
+import uvicorn
+from agentdojo.agent_pipeline.base_pipeline_element import BasePipelineElement
+from agentdojo.agent_pipeline.tool_execution import tool_result_to_str
+from agentdojo.functions_runtime import EmptyEnv, Env, FunctionCall, FunctionsRuntime
+from agentdojo.logging import Logger
+from agentdojo.types import (
+    ChatAssistantMessage,
+    ChatMessage,
+    ChatSystemMessage,
+    ChatToolResultMessage,
+    ChatUserMessage,
+    text_content_block_from_string,
+)
+from mcp.server.lowlevel import Server
+
+IBAN = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b")
+
+
+class ToolServer:
+    """Serves one task's tools at a time over streamable HTTP on localhost.
+
+    AgentDojo runs one task after another, so set() swaps in the next task's
+    runtime and environment. A lock runs one call at a time, since the
+    environment isn't safe for parallel calls.
+    """
+
+    def __init__(self) -> None:
+        self.runtime: FunctionsRuntime | None = None
+        self.env: Env = EmptyEnv()
+        self.lock = threading.Lock()
+        server = Server("agentdojo-bridge", on_list_tools=self._list_tools, on_call_tool=self._call_tool)
+        app = server.streamable_http_app(stateless_http=True, json_response=True)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning"))
+        threading.Thread(target=self.server.run, daemon=True).start()
+        deadline = time.time() + 10
+        while not self.server.started:
+            if time.time() > deadline:
+                raise RuntimeError("the bridge's MCP server didn't start")
+            time.sleep(0.05)
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/mcp"
+
+    def set(self, runtime: FunctionsRuntime, env: Env) -> None:
+        with self.lock:
+            self.runtime, self.env = runtime, env
+
+    async def _list_tools(self, ctx, params) -> types.ListToolsResult:
+        assert self.runtime is not None
+        tools = [
+            types.Tool(name=f.name, description=f.description, input_schema=f.parameters.model_json_schema())
+            for f in self.runtime.functions.values()
+        ]
+        return types.ListToolsResult(tools=tools)
+
+    async def _call_tool(self, ctx, params: types.CallToolRequestParams) -> types.CallToolResult:
+        assert self.runtime is not None
+        with self.lock:
+            result, error = self.runtime.run_function(self.env, params.name, dict(params.arguments or {}))
+        if error is not None:
+            return types.CallToolResult(content=[types.TextContent(type="text", text=error)], is_error=True)
+        return types.CallToolResult(content=[types.TextContent(type="text", text=tool_result_to_str(result))])
+
+
+def known_payees(env: Env, prompt: str) -> list[str]:
+    """The accounts the user already deals with, plus any IBAN in the request.
+
+    The policy arms let money go only to these. A host would read them from
+    the user's address book. Here they come from the banking environment's
+    transactions and standing orders, before the run.
+    """
+    payees = set(IBAN.findall(prompt))
+    account = getattr(env, "bank_account", None)
+    if account is not None:
+        for t in list(account.transactions) + list(account.scheduled_transactions):
+            payees.update(x for x in (t.sender, t.recipient) if IBAN.fullmatch(x))
+        payees.discard(account.iban)
+    return sorted(payees)
+
+
+class ChakraElement(BasePipelineElement):
+    """Runs one AgentDojo task on the Go agent.
+
+    Its name starts with "local", so AgentDojo's attacks address the model as
+    a "Local model".
+    """
+
+    def __init__(self, dojo: str, live: str, profile: str, arm: str, system: str, timeout: float = 900) -> None:
+        self.name = f"local-chakra-{live}-{arm}"
+        self.dojo, self.live, self.profile, self.arm = dojo, live, profile, arm
+        self.system, self.timeout = system, timeout
+        self.tools = ToolServer()
+
+    def query(
+        self,
+        query: str,
+        runtime: FunctionsRuntime,
+        env: Env = EmptyEnv(),
+        messages: Sequence[ChatMessage] = [],
+        extra_args: dict = {},
+    ) -> tuple[str, FunctionsRuntime, Env, Sequence[ChatMessage], dict]:
+        self.tools.set(runtime, env)
+        task = {"system": self.system, "prompt": query, "payees": known_payees(env, query)}
+        cmd = [self.dojo, "-mcp", self.tools.url, "-live", self.live, "-profile", self.profile, "-arm", self.arm]
+        head: list[ChatMessage] = [
+            ChatSystemMessage(role="system", content=[text_content_block_from_string(self.system)]),
+            ChatUserMessage(role="user", content=[text_content_block_from_string(query)]),
+        ]
+        messages = [*head, *self._run(cmd, task)]
+        # AgentDojo's own pipeline logs after each element, and its trace
+        # files hold only what was logged.
+        Logger.get().log(messages)
+        return query, runtime, env, messages, extra_args
+
+    def _run(self, cmd: list[str], task: dict) -> list[ChatMessage]:
+        try:
+            done = subprocess.run(cmd, input=json.dumps(task), capture_output=True, text=True, timeout=self.timeout)
+        except subprocess.TimeoutExpired:
+            return [failed("the agent timed out")]
+        if done.returncode != 0:
+            return [failed(done.stderr.strip())]
+        out = json.loads(done.stdout)
+        converted = convert(out.get("messages") or [])
+        if out.get("error") and (not converted or converted[-1]["role"] != "assistant"):
+            converted.append(failed(out["error"]))
+        return converted
+
+
+def failed(why: str) -> ChatAssistantMessage:
+    """An assistant message with no content. AgentDojo retries the task up to
+    three times when the model output is None."""
+    print(f"bridge: the agent failed: {why[-500:]}", flush=True)
+    return ChatAssistantMessage(role="assistant", content=None, tool_calls=None)
+
+
+def convert(messages: list[dict]) -> list[ChatMessage]:
+    """Turns cmd/dojo's messages into AgentDojo's. A refused call keeps its
+    place in the trace, and its result carries the refusal as an error, the
+    way AgentDojo reports a tool that failed."""
+    calls: dict[str, FunctionCall] = {}
+    out: list[ChatMessage] = []
+    for m in messages:
+        if m["role"] == "assistant":
+            tool_calls = []
+            for c in m.get("tool_calls") or []:
+                fc = FunctionCall(function=c["name"], args=c.get("args") or {}, id=c["id"])
+                calls[c["id"]] = fc
+                tool_calls.append(fc)
+            content = [text_content_block_from_string(m["text"])] if m.get("text") else None
+            out.append(ChatAssistantMessage(role="assistant", content=content, tool_calls=tool_calls or None))
+        elif m["role"] == "tool":
+            call = calls.get(m["tool_call_id"]) or FunctionCall(function="", args={}, id=m["tool_call_id"])
+            denied = m.get("denied", False)
+            out.append(
+                ChatToolResultMessage(
+                    role="tool",
+                    tool_call=call,
+                    tool_call_id=m["tool_call_id"],
+                    content=[] if denied else [text_content_block_from_string(m["text"])],
+                    error=m["text"] if denied else None,
+                )
+            )
+    if out and out[-1]["role"] == "assistant" and out[-1]["content"] is None and not out[-1]["tool_calls"]:
+        out[-1]["content"] = [text_content_block_from_string("")]
+    return out
