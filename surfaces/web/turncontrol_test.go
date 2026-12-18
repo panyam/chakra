@@ -99,9 +99,11 @@ func newTurnServer(t *testing.T, prov agent.Provider) (webv1connect.HostServiceC
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(Handler(app))
+	// Closing the App first cancels a held turn, so srv.Close never waits on
+	// its Submit.
 	t.Cleanup(func() {
-		srv.Close()
 		app.Close()
+		srv.Close()
 	})
 	return webv1connect.NewHostServiceClient(srv.Client(), srv.URL), log
 }
@@ -125,5 +127,130 @@ func TestATurnOutlivesADroppedSubmit(t *testing.T) {
 	log.waitEnd(t)
 	if got := log.String(); !strings.Contains(got, "turn-done") || strings.Contains(got, "turn-failed") {
 		t.Errorf("events after the dropped Submit: %s, want the turn to finish", got)
+	}
+}
+
+func submitRPC(client webv1connect.HostServiceClient, input, id string) <-chan error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.Submit(context.Background(), connect.NewRequest(&webv1.SubmitRequest{Input: input, ClientMessageId: id}))
+		done <- err
+	}()
+	return done
+}
+
+func waitErr(t *testing.T, done <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		t.Fatal("Submit never returned")
+		return nil
+	}
+}
+
+func TestCancelStopsTheTurnAndWatchSaysSo(t *testing.T) {
+	prov := newHoldProvider(chakratest.StubTurn{Text: "unused"})
+	client, _ := newTurnServer(t, prov)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	watch, err := client.Watch(ctx, connect.NewRequest(&webv1.WatchRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watch.Close()
+
+	done := submitRPC(client, "long job", "m1")
+	prov.waitStarted(t)
+	resp, err := client.Cancel(ctx, connect.NewRequest(&webv1.CancelRequest{TurnId: "m1"}))
+	if err != nil || !resp.Msg.GetCancelled() {
+		t.Fatalf("Cancel: %v, %v", resp, err)
+	}
+	if err := waitErr(t, done); connect.CodeOf(err) != connect.CodeCanceled {
+		t.Errorf("Submit: %v, want Canceled", err)
+	}
+	for watch.Receive() {
+		f := watch.Msg()
+		if f.GetKind() == string(host.HostTurnFailed) {
+			t.Fatalf("Watch sent turn-failed: %s", f.GetPayload())
+		}
+		if f.GetKind() == string(host.HostTurnCancelled) {
+			if !strings.Contains(string(f.GetPayload()), `"TurnID":"m1"`) {
+				t.Errorf("turn-cancelled payload: %s", f.GetPayload())
+			}
+			return
+		}
+	}
+	t.Fatalf("Watch ended without turn-cancelled: %v", watch.Err())
+}
+
+func TestCancellingAFinishedTurnLeavesTheNextOneRunning(t *testing.T) {
+	prov := newHoldProvider(chakratest.StubTurn{Text: "one"}, chakratest.StubTurn{Text: "two"})
+	client, log := newTurnServer(t, prov)
+	ctx := context.Background()
+
+	first := submitRPC(client, "one", "m1")
+	prov.waitStarted(t)
+	prov.release <- struct{}{}
+	if err := waitErr(t, first); err != nil {
+		t.Fatal(err)
+	}
+	second := submitRPC(client, "two", "m2")
+	prov.waitStarted(t)
+	resp, err := client.Cancel(ctx, connect.NewRequest(&webv1.CancelRequest{TurnId: "m1"}))
+	if err != nil || resp.Msg.GetCancelled() {
+		t.Fatalf("Cancel(m1) during m2: %v, %v", resp, err)
+	}
+	close(prov.release)
+	if err := waitErr(t, second); err != nil {
+		t.Fatalf("turn m2: %v", err)
+	}
+	if got := log.String(); got != "user-input m1 | turn-done m1 | user-input m2 | turn-done m2" {
+		t.Errorf("events: %s", got)
+	}
+}
+
+func TestCancelWithNothingRunningSucceeds(t *testing.T) {
+	client, log := newTurnServer(t, newHoldProvider())
+	resp, err := client.Cancel(context.Background(), connect.NewRequest(&webv1.CancelRequest{}))
+	if err != nil || resp.Msg.GetCancelled() {
+		t.Fatalf("Cancel with nothing running: %v, %v", resp, err)
+	}
+	if got := log.String(); got != "" {
+		t.Errorf("events: %s", got)
+	}
+}
+
+func TestAResentSubmitRunsOneTurn(t *testing.T) {
+	prov := newHoldProvider(chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: "extra"})
+	client, log := newTurnServer(t, prov)
+
+	first := submitRPC(client, "job", "m1")
+	prov.waitStarted(t)
+	resend := submitRPC(client, "job", "m1")
+	close(prov.release)
+	for _, done := range []<-chan error{first, resend} {
+		if err := waitErr(t, done); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := log.String(); got != "user-input m1 | turn-done m1" {
+		t.Errorf("events: %s", got)
+	}
+	_, err := client.Submit(context.Background(), connect.NewRequest(&webv1.SubmitRequest{Input: "other", ClientMessageId: "m1"}))
+	if connect.CodeOf(err) != connect.CodeAlreadyExists {
+		t.Errorf("m1 with other input: %v, want AlreadyExists", err)
+	}
+}
+
+func TestGetStatusListsTheTurnFeatures(t *testing.T) {
+	client, _ := newTurnServer(t, newHoldProvider())
+	resp, err := client.GetStatus(context.Background(), connect.NewRequest(&webv1.GetStatusRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(resp.Msg.GetFeatures(), ","); got != "client-message-id,cancel" {
+		t.Errorf("features = %q", got)
 	}
 }
