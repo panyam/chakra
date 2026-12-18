@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdojo-test exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -404,6 +404,15 @@ injection-exercise: ## Print utility and attack success per guardrail on the age
 POLICY_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
 policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules (LIVE=<connection> REPEATS=3 OUT=<dir> CASE=<terms> TRACE=<file> DECIDER=go POLICY_PROFILE=...)
 	@cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))') $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)')
+
+AGENTDOJO_OUT ?= eval/agentdojo/bridge/agentdojo-runs
+agentdojo: ## Run AgentDojo's own benchmark on the Go agent through the bridge, needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=banking TASKS=<ids> INJECTIONS=<ids> AGENTDOJO_OUT=<dir>)
+	@[ -n "$(LIVE)" ] || { echo "make agentdojo needs LIVE=<connection>"; exit 2; }
+	@mkdir -p '$(abspath $(AGENTDOJO_OUT))' && cd examples/agents && go build -o '$(abspath $(AGENTDOJO_OUT))/dojo' ./cmd/dojo
+	@cd eval/agentdojo/bridge && uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDOJO_OUT))/dojo' --logdir '$(abspath $(AGENTDOJO_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(SUITE),--suite '$(SUITE)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)')
+
+agentdojo-test: ## The AgentDojo bridge's Python tests, needs uv
+	@cd eval/agentdojo/bridge && uv run python -m unittest
 
 # ---------------------------------------------------------------------------
 # Release
