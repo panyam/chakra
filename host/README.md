@@ -20,6 +20,14 @@ gocurrent), and nesting keeps them out of the lean `chakra` module.
   aggregated tool sources, the FanIn event consumption loop, the injection and
   trigger policies, and background-task bookkeeping. `RunTurn` drives one turn;
   `REPL` drives an interactive loop; `Close` tears down.
+- **Stopping a turn, and sending a message once** (`turnctl.go`,
+  `submitonce.go`). Every turn has an id. `HostUserInput` and the turn's end
+  event have it in `TurnID`. `App.CancelTurn(id)` ends that turn and does
+  nothing once it has ended. The turn rolls back and emits `HostTurnCancelled`
+  (#553). `Submit` with a `TurnOptions.ClientMessageID` runs that message once.
+  A resend waits for the first `Submit` and returns its result. The last 16 ids
+  are kept in the run's `client-messages` label, so this holds after `Resume`
+  too (#552). `Close` cancels the running turn and waits for it.
 - **Meta-tools** (`metatools.go`): host-local tools that let the model manage
   its own async work (`subscribe_events`, `create_trigger`, `list_tasks`,
   `cancel_task`, and friends), installed under source id `host`. Only

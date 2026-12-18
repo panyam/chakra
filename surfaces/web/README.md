@@ -18,7 +18,8 @@ Connect under `gen/go/`.
 | RPC | App method | Shape |
 |-----|-----------|-------|
 | `Watch` (server stream) | `App.Subscribe` | the retained event log replayed from offset 0, then live |
-| `Submit` | `App.RunTurn` | run one turn |
+| `Submit` | `App.Submit` | run one turn, or steer the running one; a `client_message_id` runs once |
+| `Cancel` | `App.CancelTurn` | stop the running turn; Watch shows `turn-cancelled` |
 | `Dispatch` | `App.Dispatch` | run a slash command → `CmdResult` |
 | `RespondToAsk` | `App.RespondToAsk` | answer a pending elicitation (first responder wins) |
 | `ListSessions` | `App.SessionsPage` | one page of an App's persisted RunStore runs |
@@ -68,6 +69,24 @@ the run from the store, and removes a coding session's files. Under
 `WithIdentity` only the owner can delete. The default session can't be
 deleted (InvalidArgument). When the store isn't an `agent.RunDeleter`, the
 RPC answers Unimplemented and leaves the session open.
+
+### Stopping and resending a turn
+
+Say a browser sends a message and its connection drops before the reply.
+The turn keeps running, because `Submit` runs it apart from the request. The
+page doesn't know whether the message arrived, so it sends it again with the
+same `client_message_id`. The server runs no second turn. The resend returns
+what the first `Submit` returned. The same id with other input is
+AlreadyExists. The session's run keeps its last 16 ids, so a resend after a
+restart also runs no turn (#552).
+
+`Cancel` stops the running turn. Its `turn_id` is the `TurnID` on the turn's
+`user-input` frame. That id is the `client_message_id` when the page sent one.
+A stop for a turn that already ended does nothing, so it can't end the next
+turn. Watch shows `turn-cancelled`, and the turn's `Submit` fails with
+Canceled (#553). `GetStatus` lists `client-message-id` and `cancel` in
+`features`, so a page shows a stop button and resends only on a server that
+has them.
 
 ### Signed-in users (`WithIdentity`)
 
@@ -293,9 +312,11 @@ used with `--byok`, because the coding config holds the server's own keys. It's 
 Commands run with the full environment, and Linux has no exec sandbox yet (#32), so `/code/` is no
 place for a hosted deployment.
 
-Ctrl-C cancels every open `Watch` and running turn, waits up to 3s for handlers
-to return, then closes what is left. There is no write timeout, because `Watch`
-lasts as long as a tab is open and `Submit` as long as a turn.
+Ctrl-C cancels every open `Watch` and `Submit` request, waits up to 3s for
+handlers to return, then closes every session. Closing a session stops its
+running turn.
+There is no write timeout, because `Watch` lasts as long as a tab is open and
+`Submit` as long as a turn.
 
 ## Deploy (App Engine)
 
