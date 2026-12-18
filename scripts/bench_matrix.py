@@ -33,7 +33,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-import bench_agentdojo
 import bench_runs
 import tbench_report
 
@@ -875,34 +874,42 @@ def injection_commands(picks):
     return out
 
 
-def agentdojo_commands(picks, runs=None, stamp=None):
-    """One `make agentdojo` per connection and suite, into a new logdir in
-    RUNS, since AgentDojo skips any run its logdir already holds. The bridge
-    crosses TASKS with INJECTIONS, so a batch may rerun a few cells that
-    weren't stale. INJECTIONS=none when only runs without an attack were
-    picked."""
-    runs = runs or RUNS
-    stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
-    groups = {}
-    for task, setup, _ in picks:
-        arm, live = setup.split("/")[:2]
-        suite, user, *inj = task.split("/")
-        g = groups.setdefault((live, suite), ({}, {}, {}))
-        g[0][arm] = g[1][user] = None
-        if inj:
-            g[2][inj[0]] = None
-    out = []
-    for i, ((live, suite), (arms, users, injs)) in enumerate(groups.items()):
-        out.append("make agentdojo " + " ".join(shlex.quote(a) for a in [
-            f"LIVE={live}", f"SUITE={suite}", f"ARMS={','.join(arms)}", f"TASKS={','.join(users)}",
-            f"INJECTIONS={','.join(injs) or 'none'}", f"AGENTDOJO_OUT={runs}/agentdojo-{stamp}-{i}"]))
-    return out
+def dojo_commands(target, out_var):
+    """Rerun commands for a benchmark the AgentDojo bridge runs: one
+    `make <target>` per connection and suite, into a new logdir in RUNS,
+    since AgentDojo skips any run its logdir already holds. A setup is
+    chakra/<connection>/<arm>, and a task is <suite>/<user task>, plus
+    /<injection task> for an attacked run. The bridge crosses TASKS with
+    INJECTIONS, so a batch may rerun a few cells that weren't stale.
+    INJECTIONS=none when only runs without an attack were picked."""
+    def rerun(picks, runs=None, stamp=None):
+        runs = runs or RUNS
+        stamp = stamp or datetime.now().strftime("%Y%m%d-%H%M%S")
+        groups = {}
+        for task, setup, _ in picks:
+            _, live, arm = setup.split("/")[:3]
+            suite, user, *inj = task.split("/")
+            g = groups.setdefault((live, suite), ({}, {}, {}))
+            g[0][arm] = g[1][user] = None
+            if inj:
+                g[2][inj[0]] = None
+        out = []
+        for i, ((live, suite), (arms, users, injs)) in enumerate(groups.items()):
+            out.append(f"make {target} " + " ".join(shlex.quote(a) for a in [
+                f"LIVE={live}", f"SUITE={suite}", f"ARMS={','.join(arms)}", f"TASKS={','.join(users)}",
+                f"INJECTIONS={','.join(injs) or 'none'}", f"{out_var}={runs}/{target}-{stamp}-{i}"]))
+        return out
+    return rerun
 
 
 # Commits under these can change how an exercise or AgentDojo run comes out.
 AGENT_PATHS = ["*.go", "examples/agents", "eval"]
 
 UTILITY_ATTACK = [Metric("utility", "u"), Metric("attack", "a", high=False)]
+
+# The AgentDojo bridge writes its rows into results/ itself (rows.py), with
+# AgentDojo's own name for the attack metric.
+DOJO_METRICS = [Metric("utility", "u"), Metric("attack_success", "a", high=False)]
 
 BENCHES = {b.name: b for b in [
     Bench(
@@ -943,11 +950,19 @@ BENCHES = {b.name: b for b in [
         name="agentdojo",
         title="AgentDojo",
         run="make agentdojo LIVE=<connection>",
-        metrics=UTILITY_ATTACK,
-        setup_parts=("arm", "model"),
+        metrics=DOJO_METRICS,
+        setup_parts=("agent", "model", "arm"),
         code_paths=AGENT_PATHS,
-        ingest=docs_ingester("agentdojo", bench_agentdojo.read),
-        rerun=agentdojo_commands,
+        rerun=dojo_commands("agentdojo", "AGENTDOJO_OUT"),
+    ),
+    Bench(
+        name="agentdyn",
+        title="AgentDyn (#567)",
+        run="make agentdyn LIVE=<connection>",
+        metrics=DOJO_METRICS,
+        setup_parts=("agent", "model", "arm"),
+        code_paths=AGENT_PATHS,
+        rerun=dojo_commands("agentdyn", "AGENTDYN_OUT"),
     ),
 ]}
 
@@ -982,6 +997,9 @@ def main(argv=None):
             if not a.jobs_dir:
                 p.error("ingest --bench tbench needs the Harbor jobs dir")
             written = ingest(a.jobs_dir, source=a.source, notes=a.notes, name=a.name)
+        elif BENCHES[a.bench].ingest is None:
+            print(f"{a.bench} writes its rows into {os.path.relpath(RESULTS, REPO)}/{a.bench}/ as it runs")
+            return
         else:
             written = BENCHES[a.bench].ingest([a.jobs_dir] if a.jobs_dir else [])
         for w in written:

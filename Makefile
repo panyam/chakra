@@ -353,7 +353,7 @@ tbench-stale: ## The N oldest or never-run cells of TB_SETUPS, up to BUDGET doll
 # read BENCH_RUNS.
 BENCH ?= tbench
 comma := ,
-bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo)
+bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo,agentdyn)
 	@for b in $(subst $(comma), ,$(BENCH)); do \
 		if [ $$b = tbench ]; then python3 scripts/bench_matrix.py ingest $(TB_JOBS) || exit 1; \
 		else python3 scripts/bench_matrix.py ingest --bench $$b || exit 1; fi; done

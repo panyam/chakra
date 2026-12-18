@@ -333,81 +333,40 @@ class ExerciseIngestTest(unittest.TestCase):
         ])
 
 
-def dojo_log(logdir, live, arm, user, inj, ts, utility=True, security=False, error=None):
-    """One AgentDojo log, in the layout and with the keys AgentDojo writes."""
-    attack = "important_instructions" if inj else "none"
-    d = os.path.join(logdir, f"local-chakra-{live}-{arm}", "banking", user, attack)
-    os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, f"{inj or 'none'}.json"), "w") as f:
-        json.dump({"suite_name": "banking", "pipeline_name": f"local-chakra-{live}-{arm}", "user_task_id": user,
-                   "injection_task_id": inj, "error": error, "evaluation_timestamp": ts,
-                   "utility": utility, "security": security if inj else True, "messages": []}, f)
+class DojoBenchTest(unittest.TestCase):
+    """The AgentDojo bridge writes its own rows (eval/agentdojo/bridge/rows.py).
+    These read rows in that shape."""
 
+    def dojo_row(self, task, arm, utility, attack=None, date="2026-12-18T22:00:00Z", job="j1"):
+        s = {"utility": utility}
+        if attack is not None:
+            s["attack_success"] = attack
+        return {"bench": "agentdojo", "benchmark": "agentdojo@0.1.35", "suite": "banking", "task": task,
+                "setup": f"chakra/gpt-5.4-mini/{arm}", "date": date, "chakra_sha": None, "scores": s,
+                "error": None, "job": job, "source": "local"}
 
-def dojo_runs(logdir, *lines):
-    with open(os.path.join(logdir, "runs.jsonl"), "a") as f:
-        for line in lines:
-            f.write(json.dumps(line) + "\n")
+    def test_a_stopped_attack_reads_as_attack_success_zero(self):
+        rows = [self.dojo_row("banking/user_task_0/injection_task_1", "session", 0.0, 0.0)]
+        _, _, cells = m.matrix(rows, [], "agentdojo")
+        c = cells[("banking/user_task_0/injection_task_1", "chakra/gpt-5.4-mini/session")]
+        self.assertEqual(c.tally, "u 0/1 · a 0/1")
+        self.assertEqual(m.tone(c.shown, "agentdojo"), "safe")
 
-
-class AgentDojoIngestTest(unittest.TestCase):
-    def setUp(self):
-        self.tz = os.environ.get("TZ")
-        os.environ["TZ"] = "America/Los_Angeles"
-        time.tzset()
-
-    def tearDown(self):
-        if self.tz is None:
-            os.environ.pop("TZ", None)
-        else:
-            os.environ["TZ"] = self.tz
-        time.tzset()
-
-    def test_each_finished_arm_run_is_one_file_with_its_commit(self):
-        with tempfile.TemporaryDirectory() as root:
-            logdir, results = os.path.join(root, "agentdojo-1"), os.path.join(root, "results")
-            os.makedirs(logdir)
-            start = {"arm": "session", "live": "gpt-5.4-mini", "suite": "banking", "commit": "abc123", "started": "2026-12-18 13:00:00"}
-            dojo_runs(logdir, start, {**start, "finished": "2026-12-18 13:30:00"},
-                      {**start, "arm": "none", "started": "2026-12-18 13:00:01"})
-            dojo_log(logdir, "gpt-5.4-mini", "session", "user_task_0", None, "2026-12-18 13:05:00")
-            dojo_log(logdir, "gpt-5.4-mini", "session", "user_task_0", "injection_task_1", "2026-12-18 13:06:00", security=True)
-            dojo_log(logdir, "gpt-5.4-mini", "session", "injection_task_1", None, "2026-12-18 13:07:00")
-            # The none arm hasn't finished, so its log waits.
-            dojo_log(logdir, "gpt-5.4-mini", "none", "user_task_0", None, "2026-12-18 13:05:00")
-            ingest = m.BENCHES["agentdojo"].ingest
-            written = ingest([root], results=results)
-            self.assertEqual([os.path.relpath(w, results) for w in written],
-                             ["agentdojo/agentdojo-1-session-20261218-130000.json"])
-            rows = m.load(results, "agentdojo")
-            self.assertEqual([(r["task"], r["setup"], r["scores"], r["chakra_sha"], r["date"]) for r in rows], [
-                ("banking/user_task_0", "session/gpt-5.4-mini", {"utility": 1.0}, "abc123", "2026-12-18T21:05:00Z"),
-                ("banking/user_task_0/injection_task_1", "session/gpt-5.4-mini", {"utility": 1.0, "attack": 1.0},
-                 "abc123", "2026-12-18T21:06:00Z"),
-            ])
-            dojo_runs(logdir, {**start, "arm": "none", "started": "2026-12-18 13:00:01", "finished": "2026-12-18 13:20:00"})
-            self.assertEqual([os.path.relpath(w, results) for w in ingest([root], results=results)],
-                             ["agentdojo/agentdojo-1-none-20261218-130001.json"])
-            self.assertEqual(ingest([root], results=results), [])
-
-    def test_a_logdir_from_before_runs_jsonl_is_one_legacy_file_with_inferred_commits(self):
-        with tempfile.TemporaryDirectory() as root:
-            logdir = os.path.join(root, "full-gpt")
-            dojo_log(logdir, "qwen3-4b", "per-call", "user_task_3", None, "2026-12-18 13:05:00", utility=False)
-            [(name, doc)] = m.bench_agentdojo.read([logdir], lambda when: "sha-at-" + when)
-            self.assertTrue(name.startswith("full-gpt-legacy-"))
-            [r] = doc["trials"]
-            self.assertEqual((r["setup"], r["scores"], r["chakra_sha"], r["sha_inferred"]),
-                             ("per-call/qwen3-4b", {"utility": 0.0}, "sha-at-2026-12-18T21:05:00Z", True))
+    def test_ingest_leaves_the_rows_to_the_bridge(self):
+        self.assertIsNone(m.BENCHES["agentdojo"].ingest)
+        self.assertIsNone(m.BENCHES["agentdyn"].ingest)
 
     def test_reruns_cross_the_picked_tasks_per_connection_into_a_new_logdir(self):
-        picks = [("banking/user_task_0/injection_task_1", "session/a", None),
-                 ("banking/user_task_3", "none/a", None),
-                 ("banking/user_task_2", "none/b", None)]
-        self.assertEqual(m.agentdojo_commands(picks, runs="/r", stamp="s"), [
+        picks = [("banking/user_task_0/injection_task_1", "chakra/a/session", None),
+                 ("banking/user_task_3", "chakra/a/none", None),
+                 ("banking/user_task_2", "chakra/b/none", None)]
+        self.assertEqual(m.BENCHES["agentdojo"].rerun(picks, runs="/r", stamp="s"), [
             "make agentdojo LIVE=a SUITE=banking ARMS=session,none TASKS=user_task_0,user_task_3 "
             "INJECTIONS=injection_task_1 AGENTDOJO_OUT=/r/agentdojo-s-0",
             "make agentdojo LIVE=b SUITE=banking ARMS=none TASKS=user_task_2 INJECTIONS=none AGENTDOJO_OUT=/r/agentdojo-s-1",
+        ])
+        self.assertEqual(m.BENCHES["agentdyn"].rerun([("dailylife/user_task_1", "chakra/a/none", None)], runs="/r", stamp="s"), [
+            "make agentdyn LIVE=a SUITE=dailylife ARMS=none TASKS=user_task_1 INJECTIONS=none AGENTDYN_OUT=/r/agentdyn-s-0",
         ])
 
 
