@@ -254,7 +254,7 @@ lives in `surfaces/web/web/`. The built esbuild bundle is committed under `surfa
 Go embeds it, so `just test-agent` needs no Node step.
 
 **The plan changed, and massrelay is deferred.** The browser reads the E3 Connect `Watch`
-server-stream **directly** through connect-web. `web/src/watch.ts` decodes each `Frame` payload to
+server-stream **directly** through connect-web. `WatchStream`, now in `@panyam/chakra-web` (`ts/src/watch.ts`, #547), decodes each `Frame` payload to
 a `HostEvent` and reconnects with backoff. Replay from offset 0 makes a re-subscription safe. A
 shared multi-tab room would bring massrelay back, as a later follow-up. The single-surface live
 stream doesn't need it.

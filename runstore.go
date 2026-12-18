@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -57,6 +58,41 @@ type RunStore interface {
 	// removed, and keys not named keep their values. An unknown run is
 	// Found=false and nothing is written.
 	SetRunLabels(ctx context.Context, req SetRunLabelsRequest) (SetRunLabelsResponse, error)
+}
+
+// RunDeleter is the optional half of a RunStore that can remove a run
+// (#544). It sits beside RunStore rather than in it, so a RunStore written
+// before it keeps compiling. A caller type-asserts for it, and a store that
+// lacks it can't delete.
+//
+// Say a user deletes a conversation. DeleteRun removes the run's messages,
+// events and labels, so LoadRun and ListRuns no longer return it, including
+// after a restart. Runs forked from it keep their own copies, and their
+// ParentID still names the deleted run. An unknown run is Found=false, not
+// an error.
+//
+// Delete a run nothing is still writing to. A store may check that the run
+// exists and then append in two steps, so an append racing DeleteRun can
+// leave entries behind, and a later run created under the same ID would see
+// them. host's SessionManager closes the session's App before it deletes.
+type RunDeleter interface {
+	DeleteRun(ctx context.Context, req DeleteRunRequest) (DeleteRunResponse, error)
+}
+
+// ErrRunDeleteUnsupported is a delete through a store that can't remove a
+// run, such as a ScopedRunStore over a store that is no RunDeleter. A caller
+// reports it rather than treating the run as gone.
+var ErrRunDeleteUnsupported = errors.New("agent: this run store can't delete runs")
+
+// DeleteRunRequest names the run to remove.
+type DeleteRunRequest struct {
+	RunID string
+}
+
+// DeleteRunResponse reports whether the run existed. Found=false means
+// nothing was removed.
+type DeleteRunResponse struct {
+	Found bool
 }
 
 // RunInfo is the header of a run. It has identity, lineage, and counts, but

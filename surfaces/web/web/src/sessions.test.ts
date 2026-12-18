@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { createRoot } from "solid-js";
 import { createSessionsStore } from "./sessions.js";
 import { loadSettings, maskKey, saveSettings, SETTINGS_KEY, type Settings } from "./settings.js";
-import { scoped } from "./api.js";
+import { scoped } from "@panyam/chakra-web";
 
 class MemStorage {
   data = new Map<string, string>();

@@ -523,3 +523,9 @@ func TestGormRunStore_MigratesATableWithoutLabels(t *testing.T) {
 		t.Fatalf("labels after set = %v", run.Labels)
 	}
 }
+
+func TestGormRunStore_Delete(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, s *RunStore) {
+		chakratest.CheckRunDeleter(t, s)
+	})
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRoot } from "solid-js";
 import { createTimelineStore, summarize, MAX_ENTRIES } from "./timeline.js";
-import type { HostEvent } from "./hostevent.js";
+import type { HostEvent } from "@panyam/chakra-web";
 
 function run(events: HostEvent[], filter?: string) {
   return createRoot((dispose) => {

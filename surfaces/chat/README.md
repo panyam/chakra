@@ -36,6 +36,9 @@ go run . --config agentchat.json
     { "id": "internal", "url": "https://tools.example.com/mcp",
       "auth": { "type": "bearer", "tokenEnv": "INTERNAL_MCP_TOKEN" },
       "allow": ["search", "lookup"] },
+    { "id": "acme", "url": "https://mcp.acme.example/mcp",
+      "headers": { "X-Api-Key": "${ACME_KEY}" },
+      "deny": ["delete_project"] },
     { "id": "svc", "url": "https://svc.example.com/mcp",
       "auth": { "type": "client-credentials",
                 "clientIdEnv": "SVC_CLIENT_ID",
@@ -47,9 +50,12 @@ go run . --config agentchat.json
 
 Secrets are env-indirected (`apiKeyEnv`, `tokenEnv`, `clientIdEnv`,
 `clientSecretEnv` name variables, never values), and validation fails at
-startup when a named variable is unset. A per-server `allow` list is a
-capability boundary (a FilterSource). Tools outside it are neither offered to
-the model nor callable.
+startup when a named variable is unset. A header value reads a variable with
+`${NAME}`, and an unset one skips that server with a warning. A per-server
+`allow` list is a capability boundary (a FilterSource). Tools outside it are
+neither offered to the model nor callable. `deny` hides the tools it lists
+instead, and `["*"]` allows every tool. See the host README, "Headers and tool
+lists", for the rules.
 
 ## Workspace file tools
 

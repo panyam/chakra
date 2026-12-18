@@ -424,3 +424,7 @@ func TestInMemoryRunStore_ListRuns(t *testing.T) {
 func TestInMemoryRunStore_Labels(t *testing.T) {
 	chakratest.CheckRunStoreLabels(t, NewInMemoryRunStore())
 }
+
+func TestInMemoryRunStore_Delete(t *testing.T) {
+	chakratest.CheckRunDeleter(t, NewInMemoryRunStore())
+}

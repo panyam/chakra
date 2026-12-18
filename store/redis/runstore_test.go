@@ -476,3 +476,7 @@ func TestRedisRunStore_ListRuns(t *testing.T) {
 func TestRedisRunStore_Labels(t *testing.T) {
 	chakratest.CheckRunStoreLabels(t, newTestStore(t))
 }
+
+func TestRedisRunStore_Delete(t *testing.T) {
+	chakratest.CheckRunDeleter(t, newTestStore(t))
+}

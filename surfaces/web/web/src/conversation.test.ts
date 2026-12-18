@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRoot } from "solid-js";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { createConversationStore, type ConversationStore } from "./conversation.js";
-import type { HostEvent } from "./hostevent.js";
+import type { HostEvent } from "@panyam/chakra-web";
 
 // The store only needs submit / respondToAsk off the client. Most tests only
 // exercise ingest (no client call), so a bare stub satisfies the type; the

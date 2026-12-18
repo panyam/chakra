@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -320,12 +321,20 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
 	if sc.CallTimeoutSec > 0 {
 		src = &timeoutSource{inner: src, d: callTimeout(sc), serverID: sc.ID}
 	}
-	if len(sc.Allow) > 0 {
+	src = newListCheck(src, sc, func(msg string) { a.emit(HostEvent{Kind: HostSessionWarn, Err: msg}) })
+	if len(sc.Allow) > 0 && !slices.Equal(sc.Allow, []string{allowAll}) {
 		allowed := make(map[string]bool, len(sc.Allow))
 		for _, name := range sc.Allow {
 			allowed[name] = true
 		}
 		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return allowed[d.Name] })
+	}
+	if len(sc.Deny) > 0 {
+		denied := make(map[string]bool, len(sc.Deny))
+		for _, name := range sc.Deny {
+			denied[name] = true
+		}
+		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return !denied[d.Name] })
 	}
 	// Outermost: map an unreachable-server transport error on any call to a
 	// non-fatal ErrNotAvailableNow miss (docs/SERVER_STATE.md).
@@ -488,6 +497,16 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	}
 	app.servers.group = client.NewGroup(client.WithObserver(onState))
 	for _, sc := range cfg.Servers {
+		headers, missing := resolveHeaders(sc.Headers, os.Getenv)
+		if missing != "" {
+			msg := fmt.Sprintf("server %s: header needs $%s, which is unset or empty", sc.ID, missing)
+			if sc.Required {
+				app.Close()
+				return nil, fmt.Errorf("agentchat: %s", msg)
+			}
+			app.emit(HostEvent{Kind: HostSessionWarn, Err: msg + "; skipping the server"})
+			continue
+		}
 		copts := []client.ClientOption{
 			client.WithGetSSEStream(),
 			client.WithTasksExtension(),
@@ -507,6 +526,9 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		}
 		if sc.Command != "" {
 			copts = append(copts, commandOptions(sc, o.logger)...)
+		}
+		if headers != nil {
+			copts = append(copts, headerOption(headers))
 		}
 		authOpt, loginSrc, err := authOption(sc, o.browserOpener)
 		if err != nil {

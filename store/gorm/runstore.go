@@ -68,7 +68,10 @@ type RunStore struct {
 	db *gorm.DB
 }
 
-var _ agent.RunStore = (*RunStore)(nil)
+var (
+	_ agent.RunStore   = (*RunStore)(nil)
+	_ agent.RunDeleter = (*RunStore)(nil)
+)
 
 // New returns a RunStore over db, running AutoMigrate for the three
 // tables unless WithoutAutoMigrate is passed. The db handle is shared,
@@ -492,4 +495,26 @@ func decodeLabels(runID, body string) (map[string]string, error) {
 		return nil, fmt.Errorf("gormstore: corrupt labels in run %q: %w", runID, err)
 	}
 	return labels, nil
+}
+
+// DeleteRun implements agent.RunDeleter. It removes the run row, its
+// messages and its events in one transaction, so a reader sees all of the
+// run or none of it.
+func (s *RunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
+	var found bool
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Where("id = ?", req.RunID).Delete(&runRow{})
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return nil
+		}
+		found = true
+		if err := tx.Where("run_id = ?", req.RunID).Delete(&runMessageRow{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("run_id = ?", req.RunID).Delete(&runEventRow{}).Error
+	})
+	return agent.DeleteRunResponse{Found: found}, err
 }

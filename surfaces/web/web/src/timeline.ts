@@ -1,5 +1,5 @@
 import { createSignal, type Accessor } from "solid-js";
-import { EventKind, HostEventKind, type HostEvent } from "./hostevent.js";
+import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
 
 // timeline.ts projects the whole HostEvent stream into a scrollable, filterable
 // ledger: one entry per event, tagged by kind with a short human summary. It is

@@ -56,7 +56,10 @@ type RunStore struct {
 	prefix string
 }
 
-var _ agent.RunStore = (*RunStore)(nil)
+var (
+	_ agent.RunStore   = (*RunStore)(nil)
+	_ agent.RunDeleter = (*RunStore)(nil)
+)
 
 // Option customizes a RunStore.
 type Option func(*RunStore)
@@ -472,4 +475,20 @@ func (s *RunStore) SetRunLabels(ctx context.Context, req agent.SetRunLabelsReque
 		}
 		return agent.SetRunLabelsResponse{Found: found}, err
 	}
+}
+
+// DeleteRun implements agent.RunDeleter. One MULTI removes the meta key,
+// the two lists and the updated stamp, so a reader sees all of the run or
+// none of it.
+func (s *RunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
+	var meta *redis.IntCmd
+	_, err := s.client.TxPipelined(ctx, func(p redis.Pipeliner) error {
+		meta = p.Del(ctx, s.key(req.RunID, "meta"))
+		p.Del(ctx, s.key(req.RunID, "messages"), s.key(req.RunID, "events"), s.key(req.RunID, "updated"))
+		return nil
+	})
+	if err != nil {
+		return agent.DeleteRunResponse{}, err
+	}
+	return agent.DeleteRunResponse{Found: meta.Val() > 0}, nil
 }

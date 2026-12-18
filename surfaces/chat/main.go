@@ -25,6 +25,7 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/provider"
 	"github.com/panyam/chakra/store"
@@ -516,6 +517,9 @@ func startupBanner(app *host.App, servers *[]host.ServerConfig) string {
 }
 
 func main() {
+	// Under bwrap, a command reaches Network's proxy through this binary
+	// started again as a bridge (#533).
+	exec.HandleBridge()
 	root, _ := newRoot()
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, "agentchat:", err)

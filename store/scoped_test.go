@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -124,3 +125,51 @@ func TestScoped_EmptyScopeIsInner(t *testing.T) {
 		t.Fatal("an empty scope should return the inner store")
 	}
 }
+
+// A scoped view deletes only its own runs. Another scope's run is
+// Found=false and stays in the store, and a view over a store that can't
+// delete says so.
+func TestScopedRunStore_DeletesOnlyItsOwnRuns(t *testing.T) {
+	ctx := context.Background()
+	inner := NewInMemoryRunStore()
+	mine := Scoped(inner, map[string]string{"owner": "u1"})
+	theirs := Scoped(inner, map[string]string{"owner": "u2"})
+	for _, c := range []struct {
+		s  agent.RunStore
+		id string
+	}{{mine, "a"}, {theirs, "b"}} {
+		if r, err := c.s.CreateRun(ctx, agent.CreateRunRequest{RunID: c.id}); err != nil || !r.Created {
+			t.Fatalf("CreateRun(%s) = %+v, %v", c.id, r, err)
+		}
+	}
+	del := mine.(agent.RunDeleter)
+	if r, err := del.DeleteRun(ctx, agent.DeleteRunRequest{RunID: "b"}); err != nil || r.Found {
+		t.Fatalf("deleting another scope's run = %+v, %v", r, err)
+	}
+	if r, _ := inner.LoadRun(ctx, agent.LoadRunRequest{RunID: "b"}); !r.Found {
+		t.Fatal("another scope's run was deleted")
+	}
+	if r, err := del.DeleteRun(ctx, agent.DeleteRunRequest{RunID: "a"}); err != nil || !r.Found {
+		t.Fatalf("deleting its own run = %+v, %v", r, err)
+	}
+	if r, _ := inner.LoadRun(ctx, agent.LoadRunRequest{RunID: "a"}); r.Found {
+		t.Fatal("its own run survived the delete")
+	}
+
+	// u2 now claims the freed id. The u1 view must not vouch for it from
+	// its cache.
+	if r, err := theirs.CreateRun(ctx, agent.CreateRunRequest{RunID: "a"}); err != nil || !r.Created {
+		t.Fatalf("reusing the id = %+v, %v", r, err)
+	}
+	if r, _ := mine.SetRunLabels(ctx, agent.SetRunLabelsRequest{RunID: "a", Labels: map[string]string{"title": "x"}}); r.Found {
+		t.Fatal("the u1 view still writes to a run u2 now holds")
+	}
+
+	plain := Scoped(noDelete{inner}, map[string]string{"owner": "u2"})
+	if _, err := plain.(agent.RunDeleter).DeleteRun(ctx, agent.DeleteRunRequest{RunID: "b"}); !errors.Is(err, agent.ErrRunDeleteUnsupported) {
+		t.Fatalf("a view over a store that can't delete returned %v", err)
+	}
+}
+
+// noDelete hides the inner store's DeleteRun.
+type noDelete struct{ agent.RunStore }

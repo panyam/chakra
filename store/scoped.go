@@ -31,7 +31,10 @@ type ScopedRunStore struct {
 	seen map[string]bool
 }
 
-var _ agent.RunStore = (*ScopedRunStore)(nil)
+var (
+	_ agent.RunStore   = (*ScopedRunStore)(nil)
+	_ agent.RunDeleter = (*ScopedRunStore)(nil)
+)
 
 // Scoped returns a view of inner that holds only the runs labelled with every
 // pair in scope. An empty scope returns inner itself, since every run would
@@ -178,4 +181,24 @@ func (s *ScopedRunStore) SetRunLabels(ctx context.Context, req agent.SetRunLabel
 	}
 	req.Labels = change
 	return s.inner.SetRunLabels(ctx, req)
+}
+
+// DeleteRun implements agent.RunDeleter for runs in the view. A run outside
+// it is Found=false, as if it didn't exist. Over a store that can't delete,
+// it returns agent.ErrRunDeleteUnsupported.
+func (s *ScopedRunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
+	d, ok := s.inner.(agent.RunDeleter)
+	if !ok {
+		return agent.DeleteRunResponse{}, agent.ErrRunDeleteUnsupported
+	}
+	if ok, err := s.inScope(ctx, req.RunID); !ok {
+		return agent.DeleteRunResponse{}, err
+	}
+	resp, err := d.DeleteRun(ctx, req)
+	// The id may come back as another scope's run, so the view stops
+	// vouching for it.
+	s.mu.Lock()
+	delete(s.seen, req.RunID)
+	s.mu.Unlock()
+	return resp, err
 }
