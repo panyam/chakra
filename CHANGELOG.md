@@ -5,25 +5,6 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
-## [v0.9.14] - 2026-12-18
-
-This release covers everything since v0.9.9. v0.9.10 through v0.9.13 went out as tags only. It adds a Cedar `PolicyDecider` in `ext/policy/cedar`. `ext/a2a` calls A2A agents as tools and serves a Runner over A2A. Policy decisions now show on trace spans, and a bridge runs AgentDojo's banking suite through the policy arms.
-
-### Added
-
-- PR 577 ext/a2a: call A2A agents as tools, and serve a Runner over A2A
-- PR 575 AgentDojo bridge, and policy decisions on trace spans through `agent.SpanRecorder`
-- PR 574 copilot web: a dev login, and an agent per signed-in user
-- PR 573 eval/agentdojo: permission pairs
-- PR 572 ext/policy/cedar: a Cedar `PolicyDecider`
-- PR 571 eval/agentdojo: five multi-step cases, and a policy gate that counts parallel calls
-
-### Changed
-
-- PR 584 dojo: the session arm lets a password change through when the user's request gives the password
-
-Full notes: [docs/releases/v0.9.14.md](docs/releases/v0.9.14.md)
-
 ## [v0.9.9] - 2026-12-18
 
 This release adds a native Gemini provider, a Databricks Unity AI Gateway connection with Entra ID tokens, a policy gate over each tool call, and a TypeScript client for HostService, `@panyam/chakra-web`, published for the first time at chakra's version. A running turn can now be stopped, and a message with a client id runs once.
