@@ -1,0 +1,49 @@
+# local-ci: github-only. npm trusted publishing needs GitHub's OIDC token, and it runs on published releases.
+name: Publish npm
+
+# Publishes surfaces/web/ts as @panyam/chakra-web when a chakra GitHub release is published.
+# dagbump apply creates the release after it pushes the tags. The package takes chakra's
+# version, so tag v0.9.10 publishes @panyam/chakra-web@0.9.10. Run it by hand
+# (workflow_dispatch, ref = an existing tag) to publish an older tag.
+#
+# npm side, once (npm 11.5.1+):
+#   npx npm@latest trust github @panyam/chakra-web --repo panyam/chakra --file publish-npm.yml --allow-publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+# Releases published close together run one at a time, in order: a newer one waits
+# for a running one, and replaces one still waiting.
+concurrency:
+  group: ${{ github.workflow }}-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  # The same checks as make test-web runs on the package.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: surfaces/web/ts/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+        working-directory: surfaces/web
+      - run: pnpm run check && pnpm test && pnpm run build && pnpm run check:pack
+        working-directory: surfaces/web/ts
+
+  publish:
+    needs: test
+    uses: panyam/ci-actions/.github/workflows/npm-publish.yml@v0.6.2
+    with:
+      working-directory: surfaces/web/ts
+      package-manager: pnpm
