@@ -133,9 +133,10 @@ it was built for:
 ## The board in a browser
 
 `make web LIVE=haiku` serves the board as a real page on
-http://localhost:8781/, with `<chakra-chat>` beside it (#397). Turn on "Let
-the agent use this page" in the chat, then drag a card or double-click one to
-rename it.
+http://localhost:8781/, with `<chakra-chat>` beside it (#397). Sign in with
+the dev login, such as http://localhost:8781/login?user=alice. It takes any
+short lowercase name and no password. Turn on "Let the agent use this page" in
+the chat, then drag a card or double-click one to rename it.
 
 - The page holds the board in the browser. It offers the agent the same five
   tools through a relay room, as agentweb's README describes under "Page tools
@@ -149,9 +150,37 @@ rename it.
 - The page's tools refuse an edit to a card the user changed after the
   agent's last `read_board`, as step 6's guard does.
 
+Each signed-in user gets an agent that acts for them (#498). Open the board
+as alice in one browser and as bob in another. Both pages share the board's
+room. Alice's agent drives alice's page. Bob's agent is refused on alice's
+page until she pairs with it, since rooms keeps each person's tab to their own
+agents.
+
+- **The login token.** The app origin runs a dev issuer, in `web/auth.go`. It
+  signs tokens with an ES256 key made at startup, and serves the public half
+  at `/.well-known/jwks.json`. The page gets a token for the signed-in user,
+  with agentweb as its audience. `<chakra-chat token>` sends it on every
+  HostService call, and agentweb's `WithIdentity` checks it against the JWKS.
+  So each session has an owner.
+- **The server token.** The session factory reads the owner with
+  `web.SubjectFrom`. It gives the App a token source for the app's `/mcp`
+  through `host.WithServerTokens`, and the source mints a token for the owner
+  with `/mcp` as its audience. The token has the bridge's scopes,
+  `rooms:attach`, `pages:read` and `pages:act`. Without them the bridge
+  answers 403.
+- **The bridge.** `/mcp` runs behind mcpkit's `JWTValidator`. The bridge and
+  `events/stream` read the caller from the token's claims, so the example no
+  longer sets `rooms.WithLocalSubject` or `UnsafeAnonymousPrincipal`.
+- **In production.** A real authorization server issues the login token. The
+  agent exchanges it for a server token (RFC 8693), since MCP forbids token
+  passthrough. oneauth offers both halves: `client.TokenExchange`, and the
+  token-exchange grant in `apiauth` that oneauth-server turns on with
+  `trusted_assertion_issuers`.
+
 `web/` is a module of its own, since the relay needs massrelay. Its test runs
 a Go page in the same room, with a stub model, and checks the mid-turn rename
-and the trigger. A browser test drives the real page too:
+and the trigger. Another test puts alice's page and two agents in the room,
+and checks that only alice's agent reads her board. A browser test drives the real page too:
 `surfaces/web/web/e2e/copilot-board.e2e.ts` drags C2 to Done and checks that
 the trigger's turn moves it back (#400). It runs the server with `-stub`, a
 scripted model in `web/stub.go`, and `make test-web-e2e` runs it in CI.

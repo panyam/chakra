@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/panyam/mcpkit/client"
+	"github.com/panyam/mcpkit/core"
 	extauth "github.com/panyam/mcpkit/ext/auth"
 )
 
@@ -31,6 +32,35 @@ func authOption(sc ServerConfig, opener func(string) error) (client.ClientOption
 	default:
 		return nil, nil, fmt.Errorf("agentchat: server %s: unsupported auth type %q", sc.ID, sc.Auth.Type)
 	}
+}
+
+// WithServerTokens gives this App's connection to a server its own bearer
+// token. tokens runs once per configured server while NewApp builds the
+// connections. A nil source leaves that server to its AuthConfig, and a
+// non-nil one replaces the AuthConfig for this App.
+//
+// An App per signed-in user needs this. Say alice and bob each have a web
+// session, and the agent acts in an app's MCP server for each of them. With
+// a token for alice on alice's App and one for bob on bob's, the server
+// reads each caller's subject from the token's claims. AuthConfig reads one token from
+// the environment, so every App would send the same one. The token's audience
+// should be the server it goes to. Don't forward the user's own token, since
+// MCP forbids token passthrough: mint one for the server, or exchange the
+// user's token for one (RFC 8693).
+//
+// The client calls Token before each request, so a source can refresh an
+// expired token. A 401 from the server leaves the server not ready, as with
+// any other auth type.
+func WithServerTokens(tokens func(serverID string) core.TokenSource) AppOption {
+	return func(o *appOptions) { o.serverTokens = tokens }
+}
+
+// serverToken is the WithServerTokens source for server id, or nil.
+func (o *appOptions) serverToken(id string) core.TokenSource {
+	if o.serverTokens == nil {
+		return nil
+	}
+	return o.serverTokens(id)
 }
 
 // oauthSource builds the interactive authorization-code token source. It

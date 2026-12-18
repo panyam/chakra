@@ -53,6 +53,18 @@ gocurrent), and nesting keeps them out of the lean `chakra` module.
   `/fork [id]`, `/session` in the REPL). A failed or cancelled turn persists
   nothing. If persisting fails, the host renders a warning and the turn still
   succeeds.
+- `WithServerTokens(func(serverID string) core.TokenSource)`: this App's own
+  bearer token for a server, in place of the server's `auth` block (#498).
+  Picture a web app with one App per signed-in user, where each agent acts in
+  the same MCP server for its own user. The server reads each caller's subject
+  from the token's claims, so alice's App needs a token for alice. An `auth`
+  block reads one token from the environment, so every App would send the
+  same one. A nil source leaves that server to its `auth` block. The client
+  asks the source before each request, so a source can refresh. Mint the token
+  for the server as its audience, or exchange the user's own token for one
+  (RFC 8693). Don't forward the user's token, since MCP forbids token
+  passthrough. copilot's `web/` example mints one per user
+  (`examples/agents/copilot/README.md`, "The board in a browser").
 - `WithToolResultStore(store)` — backing store for tool-result offloading
   (`Config.Offload`). A result over the threshold is stored out of band, and
   the model gets a compact stub plus a `read_tool_result` tool. If you omit the

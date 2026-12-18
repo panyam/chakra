@@ -175,6 +175,23 @@ func withCaller(id Identity, next http.Handler) http.Handler {
 	})
 }
 
+// SubjectFrom returns the signed-in user behind ctx, as WithIdentity resolved
+// it. A session factory or builder calls it to learn whose session it builds.
+// It runs for CreateSession, and again when a store-backed manager reloads a
+// session after a restart. The reload runs only after the owner check, so the
+// subject there is the session's owner.
+//
+// ok is false on a server without WithIdentity, and when the identity
+// function failed or returned no subject. A request then never reaches a
+// factory, since CreateSession refuses it first.
+func SubjectFrom(ctx context.Context) (subject string, ok bool) {
+	c, found := ctx.Value(identityKey{}).(caller)
+	if !found || c.err != nil || c.subject == "" {
+		return "", false
+	}
+	return c.subject, true
+}
+
 // subject returns the caller's subject, or "" on a server without an
 // identity function. An unresolved or empty subject is Unauthenticated.
 func (s *HostService) subject(ctx context.Context) (string, error) {

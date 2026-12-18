@@ -5,9 +5,10 @@ import { copilotAppPort } from "./ports";
 // through <chakra-chat>. Dragging a card with open items to Done emits
 // card.moved, the agent's done-check trigger starts a turn, and the turn
 // moves the card back through the page's own tools. The app on 8095 runs
-// on -stub, a scripted model in examples/agents/copilot/web/stub.go.
+// on -stub, a scripted model in examples/agents/copilot/web/stub.go. The page
+// signs in with the app's dev login first (#498), so the agent acts for alice.
 test("a card with open items dragged to Done comes back to Doing", async ({ page }) => {
-  await page.goto(`http://127.0.0.1:${copilotAppPort}/`);
+  await page.goto(`http://127.0.0.1:${copilotAppPort}/login?user=alice`);
   const chat = page.locator("chakra-chat");
   const allow = chat.getByRole("checkbox", { name: "Let the agent use this page" });
   await expect(allow).toBeVisible();
