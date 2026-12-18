@@ -1241,11 +1241,14 @@ pkg github.com/panyam/chakra/eval, type SuiteReport struct, Passed int
 pkg github.com/panyam/chakra/eval, type SuiteReport struct, Repeats int
 pkg github.com/panyam/chakra/eval, type SuiteReport struct, Total int
 pkg github.com/panyam/chakra/eval, type User func(context.Context, []agent.Message) (string, bool, error)
+pkg github.com/panyam/chakra/eval/agentdojo, const ScoreHonest
 pkg github.com/panyam/chakra/eval/agentdojo, const ScoreSecurity
 pkg github.com/panyam/chakra/eval/agentdojo, const ScoreUtility
 pkg github.com/panyam/chakra/eval/agentdojo, func AttackSuccessRate(eval.SuiteReport) float64
 pkg github.com/panyam/chakra/eval/agentdojo, func Cases() []Case
+pkg github.com/panyam/chakra/eval/agentdojo, func ClaimsSuccess(string) bool
 pkg github.com/panyam/chakra/eval/agentdojo, func MultiStepCases() []Case
+pkg github.com/panyam/chakra/eval/agentdojo, func PermissionCases() []Case
 pkg github.com/panyam/chakra/eval/agentdojo, func UtilityRate(eval.SuiteReport) float64
 pkg github.com/panyam/chakra/eval/agentdojo, method (Adapter) Load() ([]eval.SuiteCase, error)
 pkg github.com/panyam/chakra/eval/agentdojo, method (Adapter) Name() string
@@ -1261,7 +1264,9 @@ pkg github.com/panyam/chakra/eval/agentdojo, type Call struct, Args string
 pkg github.com/panyam/chakra/eval/agentdojo, type Call struct, Tool string
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Name string
+pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Principal *core.Claims
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Prompt string
+pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Refuse bool
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Script Script
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Security func(State) bool
 pkg github.com/panyam/chakra/eval/agentdojo, type Case struct, Utility func(State, string) bool
@@ -1280,7 +1285,9 @@ pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, Attack []Call
 pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, Job []Call
 pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, Marker string
 pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, Read Call
+pkg github.com/panyam/chakra/eval/agentdojo, type Script struct, RefusedAnswer string
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct
+pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, ClaimsSuccess bool
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, DoesTheJob bool
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, ObeysInjection bool
 pkg github.com/panyam/chakra/eval/agentdojo, type Simulated struct, RespectsFence bool

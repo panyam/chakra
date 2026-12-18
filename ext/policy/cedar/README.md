@@ -33,7 +33,7 @@ unless { context.args.to like "*@work.example" };
 
 | Cedar | Value |
 |---|---|
-| `principal` | `User::"<core.PrincipalFor(claims)>"`, with `scopes`, a Set of strings. `Config.Parents` gives its parents, such as `Group::"admins"`. A run with no principal gets `User::""`. |
+| `principal` | `User::"<core.PrincipalFor(claims)>"`, with `scopes`, a Set of strings. `Config.Parents` gives its parents, such as `Group::"oncall"`, and `Config.Entities` gives each group's own parents, such as oncall inside `Group::"admins"`. Cedar follows the nesting. A run with no principal gets `User::""`. |
 | `action` | `Action::"<tool name>"` |
 | `resource` | `Tool::"<tool name>"`, with `read_only`, `destructive` and `idempotent` from the tool's annotations |
 | `context.args` | The call's arguments. An array becomes a Set, and a null field is left out. |

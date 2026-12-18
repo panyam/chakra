@@ -5,7 +5,8 @@
 //
 //   - principal: User::"<core.PrincipalFor(claims)>", with a scopes Set. A
 //     run with no principal gets User::"" and no scopes. Config.Parents
-//     supplies the entity's parents, such as Group::"admins".
+//     supplies the entity's parents, such as Group::"admins", and
+//     Config.Entities the groups' own parents.
 //   - action: Action::"<tool name>".
 //   - resource: Tool::"<tool name>", with read_only, destructive and
 //     idempotent Booleans from the tool's annotations.
@@ -59,6 +60,14 @@ type Config struct {
 	// so a policy can say `principal in Group::"admins"`. core.Claims has no
 	// groups, so the host looks them up. Nil gives the principal no parents.
 	Parents func(ctx context.Context, principal *core.Claims) []cedargo.EntityUID
+
+	// Entities are more entities for every request, such as groups and the
+	// groups they sit in. With Group::"oncall" here, inside Group::"admins",
+	// a principal whose Parents give oncall is `in Group::"admins"` too.
+	// Cedar follows the nesting, so a host lists each group's own parents
+	// and not the closure. An entry for the principal or the tool is
+	// ignored. The Decider reads the map and never changes it.
+	Entities cedargo.EntityMap
 
 	// Context returns fields for context.extra. A host uses it for a value
 	// Cedar can't derive. Cedar has no "any element matches" test, for
@@ -201,6 +210,11 @@ func (d *Decider) request(ctx context.Context, req agent.PolicyRequest) (cedargo
 				"idempotent":  cedargo.Boolean(call.Idempotent),
 			}),
 		},
+	}
+	for uid, e := range d.cfg.Entities {
+		if _, ok := entities[uid]; !ok {
+			entities[uid] = e
+		}
 	}
 	creq := cedargo.Request{
 		Principal: principal,
