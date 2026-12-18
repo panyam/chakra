@@ -12,6 +12,7 @@ option go_package = "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1;
 // "Three wire categories"):
 //   - Watch        — push, the retained event stream (App.Subscribe).
 //   - Submit        — a turn (App.RunTurn).
+//   - Cancel        — stop the running turn (App.CancelTurn).
 //   - Dispatch      — a slash command (App.Dispatch -> CmdResult).
 //   - RespondToAsk  — the multi-surface ask barrier (App.RespondToAsk).
 //   - queries       — point-to-point reads of host state (ListSessions, GetStatus).
@@ -34,7 +35,17 @@ service HostService {
   // on Watch; this returns when the turn finishes (an error if it failed).
   // While a turn is already running it queues the input as a steer for that
   // turn and returns at once with steered set.
+  //
+  // The turn doesn't stop when the request does. A client that drops the
+  // connection can resend with the same client_message_id. Cancel or
+  // CloseSession stops the turn.
   rpc Submit(SubmitRequest) returns (SubmitResponse);
+
+  // Cancel stops the session's running turn. Watch then shows a
+  // turn-cancelled event, and the turn's Submit fails with Canceled. A
+  // turn_id that names a turn already over does nothing, so a late stop
+  // never ends the next turn. Nothing running is not an error.
+  rpc Cancel(CancelRequest) returns (CancelResponse);
 
   // Dispatch runs a slash command (App.Dispatch) and returns its CmdResult.
   rpc Dispatch(DispatchRequest) returns (DispatchResponse);
@@ -135,12 +146,31 @@ message SubmitRequest {
   // Result.structured (Result.structuredError says why when no attempt
   // validated). Empty asks for nothing.
   string response_schema = 3;
+  // client_message_id is an id the client made for this message, such as a
+  // UUID. It becomes the turn's id (TurnID on the turn's events), and the
+  // user-input event has it as ClientMessageID. A second Submit with the
+  // same id and input runs no turn, and returns what the first returned,
+  // also after the server restarts. The same id with other input is
+  // AlreadyExists. Empty runs the message every time.
+  string client_message_id = 4;
 }
 message SubmitResponse {
   // steered is true when a turn was already running: the input was queued
   // for that turn's next model call (or the next turn, if it arrived after
   // the last one) and Submit returned without waiting.
   bool steered = 1;
+}
+
+message CancelRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+  // turn_id is the TurnID of the turn to stop, from its user-input event.
+  // Empty stops whatever turn is running.
+  string turn_id = 2;
+}
+message CancelResponse {
+  // cancelled is true when a turn was running and is now stopping.
+  bool cancelled = 1;
 }
 
 message DispatchRequest {
@@ -194,6 +224,11 @@ message GetStatusResponse {
   // active_provider is the connection /provider last selected, one of
   // providers. Empty when providers is.
   string active_provider = 4;
+  // features lists what this server supports beyond the base protocol, so
+  // a client can tell before it relies on one. "client-message-id" means
+  // Submit runs a resent client_message_id once. "cancel" means Cancel
+  // exists.
+  repeated string features = 5;
 }
 
 message CreateSessionRequest {
