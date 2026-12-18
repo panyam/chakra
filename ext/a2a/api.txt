@@ -1,4 +1,5 @@
 pkg github.com/panyam/chakra/ext/a2a, func NewAgent(context.Context, Config) (*Agent, error)
+pkg github.com/panyam/chakra/ext/a2a, method (*Agent) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra/ext/a2a, method (*Agent) Card() *spec.AgentCard
 pkg github.com/panyam/chakra/ext/a2a, method (*Agent) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra/ext/a2a, type Agent struct
