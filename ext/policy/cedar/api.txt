@@ -2,6 +2,7 @@ pkg github.com/panyam/chakra/ext/policy/cedar, func New(Config) (*Decider, error
 pkg github.com/panyam/chakra/ext/policy/cedar, method (*Decider) Decide(context.Context, agent.PolicyRequest) (agent.PolicyDecision, error)
 pkg github.com/panyam/chakra/ext/policy/cedar, type Config struct
 pkg github.com/panyam/chakra/ext/policy/cedar, type Config struct, Context func(context.Context, agent.PolicyRequest) cedargo.RecordMap
+pkg github.com/panyam/chakra/ext/policy/cedar, type Config struct, Entities cedargo.EntityMap
 pkg github.com/panyam/chakra/ext/policy/cedar, type Config struct, Parents func(context.Context, *core.Claims) []cedargo.EntityUID
 pkg github.com/panyam/chakra/ext/policy/cedar, type Config struct, Policies []Document
 pkg github.com/panyam/chakra/ext/policy/cedar, type Decider struct

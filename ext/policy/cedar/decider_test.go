@@ -102,6 +102,35 @@ unless { principal in Group::"admins" };`)
 	}
 }
 
+// dana is in oncall, and oncall is inside admins. Cedar follows the nesting
+// through Config.Entities.
+func TestNestedGroupsComeFromEntities(t *testing.T) {
+	admins := cedargo.NewEntityUID("Group", "admins")
+	oncall := cedargo.NewEntityUID("Group", "oncall")
+	policy := base + `
+@id("delete-admins-only")
+forbid(principal, action == Action::"delete_file", resource)
+unless { principal in Group::"admins" };`
+	parents := func(_ context.Context, c *core.Claims) []cedargo.EntityUID {
+		if c != nil && c.Subject == "dana" {
+			return []cedargo.EntityUID{oncall}
+		}
+		return nil
+	}
+	dana := agent.PolicyRequest{Call: call("delete_file", `{}`), Principal: &core.Claims{Subject: "dana"}}
+
+	flat := newDecider(t, Config{Parents: parents}, policy)
+	if got := decide(t, flat, dana); got.Allow {
+		t.Errorf("without the group entities: %+v, want a denial", got)
+	}
+	nested := newDecider(t, Config{Parents: parents, Entities: cedargo.EntityMap{
+		oncall: {UID: oncall, Parents: cedargo.NewEntityUIDSet(admins)},
+	}}, policy)
+	if got := decide(t, nested, dana); !got.Allow {
+		t.Errorf("with oncall inside admins: %+v", got)
+	}
+}
+
 func TestSessionFactsReachTheContext(t *testing.T) {
 	d := newDecider(t, Config{}, base+`
 @id("no-pay-after-outside")
