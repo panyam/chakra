@@ -42,3 +42,18 @@ func TestBwrapArgsKeepTheNetworkWhenAllowed(t *testing.T) {
 		t.Errorf("args don't end in --: %v", args)
 	}
 }
+
+// A command with the proxy runs under the bridge. The socket's directory is
+// bound after the denied paths, so a tmpfs over a parent can't hide it.
+func TestBwrapArgsBindTheProxySocket(t *testing.T) {
+	sockDir := t.TempDir()
+	sock := filepath.Join(sockDir, "proxy.sock")
+	args := strings.Join(bwrapArgs(Policy{DenyRead: []string{filepath.Dir(sockDir)}, ProxyAddr: "127.0.0.1:4000", ProxySocket: sock}, "bwrap"), " ")
+	want := "--tmpfs " + filepath.Dir(sockDir) + " --ro-bind " + sockDir + " " + sockDir + " --unshare-net"
+	if !strings.Contains(args, want) {
+		t.Errorf("args\n%s\nwant them to contain\n%s", args, want)
+	}
+	if args := bwrapArgs(Policy{AllowNetwork: true, ProxySocket: sock}, "bwrap"); slices.Contains(args, sockDir) {
+		t.Errorf("a command with AllowNetwork got the socket bound: %v", args)
+	}
+}

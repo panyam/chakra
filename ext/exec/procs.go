@@ -520,7 +520,7 @@ func (s *Source) execCommand(args map[string]any) *core.ToolResult {
 		p.out.tee = stream.add
 	}
 
-	policy := Policy{Write: s.writeList(), DenyRead: s.denyRead, Dir: dir, AllowNetwork: s.shell.allowNetwork}
+	policy := s.policy(dir, s.shell.allowNetwork)
 	if a.Detach {
 		if err := m.startDetached(p, s.sandbox, policy); err != nil {
 			return toolError("exec_command: " + err.Error())

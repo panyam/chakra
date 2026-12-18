@@ -11,6 +11,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
 	github.com/charmbracelet/x/ansi v0.11.7
 	github.com/muesli/termenv v0.16.0
+	github.com/panyam/chakra/ext/exec v0.9.8
 	github.com/panyam/chakra/host v0.9.8
 	github.com/panyam/chakra/surfaces v0.9.8
 	github.com/panyam/mcpkit v0.8.30
@@ -67,7 +68,6 @@ require (
 	github.com/muesli/ansi v0.0.0-20230316100256-276c6243b2f6 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/muesli/reflow v0.3.0 // indirect
-	github.com/panyam/chakra/ext/exec v0.9.8 // indirect
 	github.com/panyam/chakra/ext/git v0.9.8 // indirect
 	github.com/panyam/chakra/ext/lsp v0.9.8 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents v0.8.30 // indirect

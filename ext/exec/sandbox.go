@@ -8,10 +8,10 @@ import (
 )
 
 // errNetworkConfigUnderBwrap explains why NewSource refuses a NetworkConfig
-// under the bwrap backend. The proxy listens on the host's loopback, and bwrap
-// gives each command a network namespace of its own, so no command could
-// reach it.
-var errNetworkConfigUnderBwrap = errors.New("exec: Config.Network needs the host's loopback to reach its proxy, and bwrap gives each command a network namespace of its own; drop Network, or set AllowNetwork on the commands that need it")
+// under the bwrap backend in a program that never called HandleBridge. bwrap
+// gives each command a network namespace of its own, so a command reaches the
+// proxy only through the bridge, and the bridge is this program started again.
+var errNetworkConfigUnderBwrap = errors.New("exec: Config.Network under bwrap needs the bridge into each command's network namespace; call exec.HandleBridge() first thing in main, or drop Network")
 
 // Sandbox confines a command before it runs.
 //
@@ -55,6 +55,14 @@ type Policy struct {
 
 	// AllowNetwork permits network access. False denies it.
 	AllowNetwork bool
+
+	// ProxyAddr and ProxySocket are set when Config.Network started the
+	// egress proxy. ProxyAddr is the loopback address in the command's proxy
+	// variables. ProxySocket is the proxy's Unix socket, and is set only for a
+	// backend that gives commands a loopback of their own, as bwrap does. That
+	// backend runs a bridge in the command's namespace from ProxyAddr to
+	// ProxySocket.
+	ProxyAddr, ProxySocket string
 }
 
 // Unconfined runs commands with no confinement at all.

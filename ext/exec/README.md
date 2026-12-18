@@ -194,8 +194,12 @@ Limits:
 
 - Without a sandbox (`exec.Unconfined()`), commands can ignore the proxy variables, so the
   allowlist is advice rather than enforcement there.
-- On Linux, construction refuses `Network`. bwrap gives each command a network namespace of its
-  own, so no command could reach the proxy on the host's loopback.
+- On Linux, bwrap gives each command a network namespace of its own, and the host's loopback is
+  out of reach. So the proxy also listens on a Unix socket, and bwrap starts a bridge in front of
+  the command (#533). The bridge listens on the namespace's loopback at the proxy's address and
+  forwards each connection to the socket. The bridge is the host program started again, so the
+  program calls `exec.HandleBridge()` first thing in `main`. agentchat and agentweb do. In a
+  program that doesn't, construction refuses `Network` under bwrap, and the error says so.
 - `Network` and `AllowNetwork` can't both be set; `AllowNetwork` already lets everything out.
 - A read-only mode (GET and HEAD only) isn't offered, because the proxy can't see methods inside an
   HTTPS tunnel without decrypting it.
@@ -317,7 +321,7 @@ writable, and hides the denied paths behind an empty tmpfs or `/dev/null`. A
 command gets a network namespace of its own unless it declares `AllowNetwork`.
 That namespace differs from macOS in one way. A command can serve and dial on
 its own loopback, but not reach the host's. So a dev server one command starts
-can't be reached by the next, and `Network`'s proxy is refused.
+can't be reached by the next. `Network`'s proxy is reached through the bridge.
 
 bwrap needs permission to create namespaces. Ubuntu 24.04's AppArmor rule on
 unprivileged user namespaces can deny it, and so can a container started without

@@ -72,10 +72,12 @@ func TestPlatformBackendMatchesWhatShipped(t *testing.T) {
 	}
 }
 
-// The egress proxy listens on the host's loopback. Under bwrap a command has
-// a network namespace of its own and can't reach it, so construction refuses
-// rather than start a proxy nothing can use.
-func TestNetworkConfigIsRefusedUnderBwrap(t *testing.T) {
+// Under bwrap a command reaches the proxy only through the bridge, and the
+// bridge is the program started again. A program that never called
+// HandleBridge would be started with arguments it doesn't parse, so
+// construction refuses.
+func TestNetworkConfigUnderBwrapNeedsHandleBridge(t *testing.T) {
+	withBridgeBinary(t, "")
 	_, err := NewSource(Config{
 		Roots:    []string{workspace(t)},
 		Commands: []CommandSpec{echoSpec()},
@@ -84,6 +86,36 @@ func TestNetworkConfigIsRefusedUnderBwrap(t *testing.T) {
 	})
 	if !errors.Is(err, errNetworkConfigUnderBwrap) {
 		t.Fatalf("NewSource = %v, want errNetworkConfigUnderBwrap", err)
+	}
+}
+
+// With HandleBridge called, the proxy opens its Unix socket under bwrap, and
+// each command's policy has the socket and the address to bridge. Other
+// backends reach the loopback port, so they get the address only.
+func TestNetworkConfigGivesThePolicyTheProxy(t *testing.T) {
+	withBridgeBinary(t, "/usr/local/bin/agentchat")
+	for _, tc := range []struct {
+		backend    string
+		wantSocket bool
+	}{{"bwrap", true}, {"sandbox-exec", false}} {
+		sb := &stubSandbox{name: tc.backend}
+		src, err := NewSource(Config{
+			Roots:    []string{workspace(t)},
+			Commands: []CommandSpec{echoSpec()},
+			Network:  &NetworkConfig{Allow: []string{"proxy.golang.org"}},
+			Sandbox:  sb,
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.backend, err)
+		}
+		call(t, src, "run_echo", nil)
+		src.Close()
+		if sb.seen.ProxyAddr != src.egress.addr() {
+			t.Errorf("%s: ProxyAddr = %q, want %q", tc.backend, sb.seen.ProxyAddr, src.egress.addr())
+		}
+		if got := sb.seen.ProxySocket != ""; got != tc.wantSocket {
+			t.Errorf("%s: ProxySocket = %q, want set %v", tc.backend, sb.seen.ProxySocket, tc.wantSocket)
+		}
 	}
 }
 
