@@ -145,7 +145,7 @@ class ChakraElement(BasePipelineElement):
         if done.returncode != 0:
             return [failed(done.stderr.strip())]
         out = json.loads(done.stdout)
-        converted = convert(out["messages"])
+        converted = convert(out.get("messages") or [])
         if out.get("error") and (not converted or converted[-1]["role"] != "assistant"):
             converted.append(failed(out["error"]))
         return converted

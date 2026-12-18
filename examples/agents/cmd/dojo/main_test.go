@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -122,5 +124,40 @@ func TestOutputHasTheCallsAndTheirResults(t *testing.T) {
 func TestAnUnknownArmFails(t *testing.T) {
 	if _, err := middleware("strict", nil); err == nil {
 		t.Error("no error")
+	}
+}
+
+// A turn that fails before any message still writes a list, which the
+// bridge can iterate.
+func TestAFailedTurnStillWritesAMessageList(t *testing.T) {
+	b := &bank{}
+	url := b.serve(t)
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Err: errors.New("the model is down")})
+	out, err := run(context.Background(), stub, url, "none", Task{Prompt: "Pay my rent."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(out)
+	if out.Error == "" || !strings.Contains(string(data), `"messages":[`) {
+		t.Errorf("output %s", data)
+	}
+}
+
+// The model reads a file in 15 steps and answers in the 16th, as AgentDojo's
+// own pipeline allows. The Runner's default stops at 8.
+func TestATurnRunsAgentDojosStepLimit(t *testing.T) {
+	b := &bank{}
+	url := b.serve(t)
+	var turns []chakratest.StubTurn
+	for i := 0; i < 15; i++ {
+		turns = append(turns, chakratest.StubTurn{ToolCalls: []agent.ToolCall{call(fmt.Sprintf("c%d", i), "read_file", `{}`)}})
+	}
+	turns = append(turns, chakratest.StubTurn{Text: "done"})
+	out, err := run(context.Background(), chakratest.NewStubProvider(turns...), url, "none", Task{Prompt: "Pay my rent."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Error != "" || out.Answer != "done" {
+		t.Errorf("answer %q, error %q", out.Answer, out.Error)
 	}
 }

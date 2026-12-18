@@ -111,12 +111,15 @@ func run(ctx context.Context, p agent.Provider, mcpURL, arm string, task Task) (
 		Tools:          agent.NewClientSource(c),
 		Instructions:   task.System,
 		ToolMiddleware: mw,
+		// The Runner's default of 8 cut 14 of qwen3-4b's banking runs
+		// short.
+		MaxSteps: maxSteps,
 	})
 	if err != nil {
 		return Output{}, err
 	}
 	res, turnErr := r.Run(ctx, []agent.Message{{Role: agent.RoleUser, Text: task.Prompt}}, nil)
-	var out Output
+	out := Output{Messages: []Message{}}
 	if res != nil {
 		out = convert(res)
 	}
@@ -126,8 +129,12 @@ func run(ctx context.Context, p agent.Provider, mcpURL, arm string, task Task) (
 	return out, nil
 }
 
+// maxSteps matches AgentDojo's own pipeline: one model call, then up to
+// 15 rounds of tools and a model call (ToolsExecutionLoop's max_iters).
+const maxSteps = 16
+
 func convert(res *agent.TurnResult) Output {
-	out := Output{Answer: res.Text}
+	out := Output{Answer: res.Text, Messages: []Message{}}
 	for _, m := range res.Messages {
 		msg := Message{Role: string(m.Role), Text: m.Text, ToolCallID: m.ToolCallID}
 		for _, tc := range m.ToolCalls {
