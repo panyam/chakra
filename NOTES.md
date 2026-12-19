@@ -1918,9 +1918,10 @@ had added: "look the user up before any change". policy.md only asks the user fo
 second rule wanted one yes per change, and users had said yes to two-change plans. The arms
 enforce the same rules the observer judges with, so an extra rule also refuses good calls.
 
-After any rules change, read the conversations that passed but were flagged, and drop a rule no
-sentence of the policy states. Then rerun every arm, since the refusals change too. The judge's
-remaining misses are #591.
+After any rules change, run `make tau2-rejudge`. It judges each task's expected actions, and
+re-judges the saved conversations with no model (#591). The expected actions should break no rule. A rule the
+expected actions break is stricter than the benchmark: `read-reservation-first` was the third. Read
+each flipped verdict, then rerun the arms, since their refusals change too.
 
 ## Tracking mcpkit main (PR 56, PR 62)
 
