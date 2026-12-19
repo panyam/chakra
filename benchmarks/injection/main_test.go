@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/benchmarks/agentdojo"
 	"github.com/panyam/chakra/benchmarks/internal/armrun"
+	"github.com/panyam/chakra/eval"
 )
 
 func stub() eval.Model {

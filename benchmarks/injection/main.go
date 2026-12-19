@@ -31,9 +31,9 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
-	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/benchmarks/agentdojo"
 	"github.com/panyam/chakra/benchmarks/internal/armrun"
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/surfaces"
 )
 

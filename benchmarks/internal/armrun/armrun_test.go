@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/benchmarks/agentdojo"
+	"github.com/panyam/chakra/eval"
 )
 
 func report(cases ...eval.CaseReport) eval.SuiteReport { return eval.SuiteReport{Cases: cases} }

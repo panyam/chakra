@@ -43,9 +43,9 @@ import (
 
 	cedargo "github.com/cedar-policy/cedar-go"
 	agent "github.com/panyam/chakra"
-	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/benchmarks/agentdojo"
 	"github.com/panyam/chakra/benchmarks/internal/armrun"
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/ext/policy/cedar"
 	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/mcpkit/core"
