@@ -444,7 +444,7 @@ One connection's fields:
 | `baseUrl` | The API root with its version prefix, such as `https://api.deepseek.com/v1`. Overrides `type`'s default. A connection with no `type` speaks the OpenAI chat-completions wire. |
 | `model` | The model id sent on every request. Required except for `llamacpp`. |
 | `apiKeyEnv` | The environment variable holding the key. Leave it out for local servers. |
-| `temperature` | `false` for a model that refuses a temperature (OpenAI's reasoning models on the `openai` type), `true` for one that takes it on `openai-responses`. It changes what the provider reports, so a caller knows not to send one. |
+| `temperature` | `false` for a model that refuses a temperature (OpenAI's reasoning models on the `openai` type), `true` for one that takes it on `openai-responses`. The provider reports the answer, and leaves out a temperature the model refuses. |
 | `responseSchema` | `false` for an endpoint that refuses `response_format: json_schema`, such as DeepSeek. A structured answer (`agentchat exec --output-schema`) then asks for `json_object` with the schema in the system message, and the Runner's validate-and-retry checks the reply against it. |
 | `reasoningEffort` | `openai-responses` with a reasoning model only: `low`, `medium` or `high`. `gemini-native` sends it as Gemini 3's thinking level (`minimal`, `low`, `medium` or `high`), and `none` there asks for no thought summaries, for a model that doesn't think. |
 | `thinkingHint` | `{ "openTag": "<think>", "closeTag": "</think>" }` for a model that writes its reasoning inline, so surfaces show it as thinking. |
@@ -452,7 +452,7 @@ One connection's fields:
 | `images` | `false` for a model that can't read images on an OpenAI-wire type, such as a llama.cpp server without a vision projector, which answers an image with a 400. A tool result's image then goes as a note line, such as `[image/png, 12 KB: not sent, this connection takes no images]`. Images are sent by default (#489). |
 | `audio` | `true` for a model that reads wav or mp3 on an OpenAI-wire type. A tool result's audio then goes as `input_audio`. Off by default, so audio goes as a note line. |
 | `dim` | The embedding width, when the connection is the `embedder`. |
-| `api` | `databricks-unity-ai-gateway` only: `openai`, `anthropic` or `gemini`. See [Databricks Unity AI Gateway](#databricks-unity-ai-gateway). |
+| `api` | `databricks-unity-ai-gateway` only: `openai`, `openai-responses`, `anthropic` or `gemini`. See [Databricks Unity AI Gateway](#databricks-unity-ai-gateway). |
 | `entra` | `databricks-unity-ai-gateway` only: sign in with Microsoft Entra ID in place of `apiKeyEnv`. See [Databricks Unity AI Gateway](#databricks-unity-ai-gateway). |
 | `price` | `{"input", "cachedInput", "output"}` in US dollars per million tokens, for the cost frames `agentchat exec --json` writes. See [Driving a benchmark with `exec`](#driving-a-benchmark-with-exec). |
 
@@ -474,10 +474,13 @@ The gateway serves models of several families from one Databricks workspace (#54
 }
 ```
 
-- `api`: `openai` goes to `/ai-gateway/mlflow/v1` (chat completions), `anthropic` to `/ai-gateway/anthropic`, and `gemini` to `/ai-gateway/gemini/v1beta` through the `gemini-native` provider.
+- `api`: `openai` goes to `/ai-gateway/mlflow/v1` (chat completions), `openai-responses` to `/ai-gateway/openai/v1` (the Responses API), `anthropic` to `/ai-gateway/anthropic`, and `gemini` to `/ai-gateway/gemini/v1beta` through the `gemini-native` provider.
+- A GPT reasoning model keeps its reasoning across tool steps on `openai-responses` (#598). The gateway stores no responses, so each call resends the history with the reasoning encrypted. That wire sends no temperature unless `temperature` is `true`. On `openai`, set `temperature: false` for a reasoning model.
 - Credentials go as a bearer token on every wire. `apiKeyEnv` takes a personal access token. An `entra` block signs in with Microsoft Entra ID, and the host refreshes the token before it expires and once after a 401.
 - `entra.kind` is `client-secret`, `certificate`, `workload-identity` or `managed-identity`. `tenant`, `clientIdEnv`, `clientSecretEnv` and `tokenFileEnv` fall back to `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` and `AZURE_FEDERATED_TOKEN_FILE`. A certificate takes `certificateFile` and `certificateKeyFile`. A managed identity reads its endpoint from the host's `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`, else Azure's instance metadata service, and never from the config.
 - `entra.resource` defaults to Azure Databricks. `entra.authority` overrides `https://login.microsoftonline.com` for a national cloud.
+
+A program that runs several Apps can share one provider between them, so they sign in once. `host.DefaultProviderBuilder` applies the `entra` block and builds the provider, and each App takes it through `host.WithProvider` (#597).
 
 The Azure Databricks docs show personal access tokens for the gateway. Entra tokens work for the Azure Databricks REST API in general. The tests run against fakes, so check one call against your workspace before relying on Entra.
 

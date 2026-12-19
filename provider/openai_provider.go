@@ -53,8 +53,8 @@ type OpenAIConfig struct {
 	// NoTemperature says the model behind this endpoint refuses a
 	// temperature. OpenAI's reasoning models (gpt-5 and later, the o series)
 	// refuse one on chat completions unless it is the default 1. It sets
-	// Capabilities.Temperature to false, so a caller with only the Provider
-	// knows not to send one. A Temperature on the request is still forwarded.
+	// Capabilities.Temperature to false, and the provider leaves a request's
+	// Temperature out of the body.
 	NoTemperature bool
 
 	// NoSeed says the endpoint refuses a seed field, as Gemini's OpenAI
@@ -541,7 +541,7 @@ func (p *OpenAI) buildBody(req agent.ProviderRequest, stream bool) map[string]an
 		}
 		body["tools"] = tools
 	}
-	if req.Temperature != nil {
+	if req.Temperature != nil && !p.cfg.NoTemperature {
 		body["temperature"] = *req.Temperature
 	}
 	if n := req.MaxTokens; n > 0 {

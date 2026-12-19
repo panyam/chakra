@@ -47,14 +47,18 @@ type ResponsesConfig struct {
 	// Temperature says the model takes a temperature, and sets
 	// Capabilities.Temperature. It is false by default. This provider mostly
 	// serves reasoning models, and those refuse a temperature on the Responses
-	// API. Set it for a model that accepts one, such as gpt-4.1. A Temperature on
-	// the request is forwarded either way.
+	// API. Set it for a model that accepts one, such as gpt-4.1. Without it the
+	// provider leaves a request's Temperature out of the body.
 	Temperature bool
 
 	// NoStore sends store:false and never chains requests. Every request then
-	// sends the full history, and the model starts each step without its
-	// earlier reasoning. Set it for an organization with zero data retention,
-	// where the server refuses to store responses.
+	// sends the full history. Set it for a server that refuses to store
+	// responses, such as an organization with zero data retention or
+	// Databricks' AI Gateway (#598). Unless Temperature is set, the provider
+	// asks for each reasoning item's encrypted content and sends the items
+	// back in front of the tool calls they led to. So a reasoning model
+	// keeps its reasoning across tool steps. A model that takes a temperature
+	// is taken to be a non-reasoning one, which refuses that request.
 	NoStore bool
 
 	// CursorCacheSize bounds how many response ids the provider remembers,
@@ -100,10 +104,16 @@ const (
 // Any other history goes out in full, without the earlier reasoning, and
 // OnFullHistory says so. That covers history that was compacted, edited,
 // forked, resumed from a RunStore, or first seen by this provider instance.
+//
+// With NoStore the server keeps nothing, so the provider keeps the encrypted
+// reasoning items itself, keyed by the id of the first tool call after them.
+// That copies how the Gemini providers keep thought signatures, and it keeps
+// Message wire-clean too.
 type Responses struct {
-	cfg     ResponsesConfig
-	http    *http.Client
-	cursors *cursorCache
+	cfg       ResponsesConfig
+	http      *http.Client
+	cursors   *cursorCache
+	reasoning *reasoningItems
 }
 
 // NewResponses validates cfg and returns a provider. BaseURL and
@@ -120,7 +130,7 @@ func NewResponses(cfg ResponsesConfig) (*Responses, error) {
 	if size <= 0 {
 		size = 256
 	}
-	return &Responses{cfg: cfg, http: hc, cursors: newCursorCache(size)}, nil
+	return &Responses{cfg: cfg, http: hc, cursors: newCursorCache(size), reasoning: &reasoningItems{}}, nil
 }
 
 // ProviderCapabilities reports images in tool results, and a temperature
@@ -210,6 +220,7 @@ func (p *Responses) Generate(ctx context.Context, req agent.ProviderRequest) (*a
 	}
 	_, safeToReal := toolNameMaps(req.Tools)
 	out := full.toProviderResponse(safeToReal)
+	p.keepReasoning(full.reasoningItems(), out.ToolCalls)
 	p.remember(plan, full.ID, out)
 	return out, nil
 }
@@ -258,6 +269,20 @@ func (p *Responses) remember(plan requestPlan, id string, out *agent.ProviderRes
 	}
 	next := append(plan.history[:len(plan.history):len(plan.history)], agent.Message{Role: agent.RoleAssistant, Text: out.Text, ToolCalls: out.ToolCalls})
 	p.cursors.put(cursorKey(next), id)
+}
+
+// encryptedReasoning says requests ask for encrypted reasoning and send it
+// back. See ResponsesConfig.NoStore.
+func (p *Responses) encryptedReasoning() bool { return p.cfg.NoStore && !p.cfg.Temperature }
+
+// keepReasoning keeps one response's reasoning items under its first tool
+// call, which is where buildBody sends them back. A reply without tool calls
+// ends the turn, and the API drops a finished turn's reasoning anyway.
+func (p *Responses) keepReasoning(items []json.RawMessage, calls []agent.ToolCall) {
+	if !p.encryptedReasoning() || len(items) == 0 || len(calls) == 0 {
+		return
+	}
+	p.reasoning.put(calls[0].ID, items)
 }
 
 func lastAssistant(msgs []agent.Message) int {
@@ -310,6 +335,14 @@ func (p *Responses) buildBody(req agent.ProviderRequest, input []agent.Message, 
 		case agent.RoleTool:
 			items = append(items, map[string]any{"type": "function_call_output", "call_id": m.ToolCallID, "output": responsesToolOutput(m)})
 		case agent.RoleAssistant:
+			if len(m.ToolCalls) > 0 && p.encryptedReasoning() {
+				for _, raw := range p.reasoning.get(m.ToolCalls[0].ID) {
+					var item map[string]any
+					if json.Unmarshal(raw, &item) == nil {
+						items = append(items, item)
+					}
+				}
+			}
 			if m.Text != "" || len(m.ToolCalls) == 0 {
 				items = append(items, map[string]any{"role": "assistant", "content": m.Text})
 			}
@@ -334,6 +367,9 @@ func (p *Responses) buildBody(req agent.ProviderRequest, input []agent.Message, 
 	if prev != "" {
 		body["previous_response_id"] = prev
 	}
+	if p.encryptedReasoning() {
+		body["include"] = []string{"reasoning.encrypted_content"}
+	}
 	if req.Instructions != "" {
 		body["instructions"] = req.Instructions
 	}
@@ -352,7 +388,7 @@ func (p *Responses) buildBody(req agent.ProviderRequest, input []agent.Message, 
 			body["tool_choice"] = tc
 		}
 	}
-	if req.Temperature != nil {
+	if req.Temperature != nil && p.cfg.Temperature {
 		body["temperature"] = *req.Temperature
 	}
 	if req.MaxTokens > 0 {
@@ -430,6 +466,31 @@ type rsOutputItem struct {
 	Summary []struct {
 		Text string `json:"text"`
 	} `json:"summary"`
+
+	// raw is a reasoning item as the server sent it, to send back with
+	// NoStore. Other items leave it nil.
+	raw json.RawMessage
+}
+
+func (it *rsOutputItem) UnmarshalJSON(b []byte) error {
+	type plain rsOutputItem
+	if err := json.Unmarshal(b, (*plain)(it)); err != nil {
+		return err
+	}
+	if it.Type == "reasoning" {
+		it.raw = append(json.RawMessage(nil), b...)
+	}
+	return nil
+}
+
+func (r *rsResponse) reasoningItems() []json.RawMessage {
+	var out []json.RawMessage
+	for _, it := range r.Output {
+		if it.raw != nil {
+			out = append(out, it.raw)
+		}
+	}
+	return out
 }
 
 type rsUsage struct {
@@ -530,6 +591,8 @@ type responsesStream struct {
 	nameMap map[string]string
 	calls   map[int]int // output_index → Delta.Index
 	acc     agent.DeltaAccumulator
+	// reasoning holds the reasoning items finished so far, for NoStore.
+	reasoning []json.RawMessage
 }
 
 func (s *responsesStream) decode(payload string) ([]agent.Delta, bool, error) {
@@ -543,6 +606,10 @@ func (s *responsesStream) decode(payload string) ([]agent.Delta, bool, error) {
 		out = append(out, agent.Delta{Kind: agent.DeltaText, Text: ev.Delta})
 	case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
 		out = append(out, agent.Delta{Kind: agent.DeltaReasoning, Text: ev.Delta})
+	case "response.output_item.done":
+		if ev.Item != nil && ev.Item.raw != nil {
+			s.reasoning = append(s.reasoning, ev.Item.raw)
+		}
 	case "response.output_item.added":
 		if ev.Item != nil && ev.Item.Type == "function_call" {
 			if s.calls == nil {
@@ -567,7 +634,9 @@ func (s *responsesStream) decode(payload string) ([]agent.Delta, bool, error) {
 		for _, d := range out {
 			s.acc.Add(d)
 		}
-		s.p.remember(s.plan, ev.Response.ID, s.acc.Result())
+		res := s.acc.Result()
+		s.p.keepReasoning(s.reasoning, res.ToolCalls)
+		s.p.remember(s.plan, ev.Response.ID, res)
 		return out, true, nil
 	case "response.failed":
 		msg := "response failed"

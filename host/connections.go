@@ -89,8 +89,16 @@ type ProviderBuilder = connection.Builder
 // connection.Types.
 type ConnectionTypes = connection.Types
 
-// DefaultProviderBuilder is connection.Build.
+// DefaultProviderBuilder is connection.Build, after it sets conn.Tokens from
+// conn's entra block (#597). A caller outside an App can build a provider
+// for a connection with an entra block, and share it between Apps through
+// WithProvider. Every App then uses one token cache. A Tokens the caller
+// set wins over the entra block.
 func DefaultProviderBuilder(conn ConnectionConfig) (agent.Provider, error) {
+	conn, err := withEntraTokens(conn)
+	if err != nil {
+		return nil, err
+	}
 	return connection.Build(conn)
 }
 

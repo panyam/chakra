@@ -92,7 +92,7 @@ func inputItems(req map[string]any) []map[string]any {
 
 func TestResponsesRequestWireShape(t *testing.T) {
 	temp := 0.2
-	p := newTestResponsesProvider(t, "http://unused", ResponsesConfig{ReasoningEffort: "low"})
+	p := newTestResponsesProvider(t, "http://unused", ResponsesConfig{ReasoningEffort: "low", Temperature: true})
 	req := agent.ProviderRequest{
 		Instructions: "be brief",
 		Messages: []agent.Message{
@@ -300,6 +300,109 @@ func TestResponsesNoStoreNeverChains(t *testing.T) {
 	}
 	if called {
 		t.Fatal("OnFullHistory must stay quiet with NoStore")
+	}
+}
+
+// rsReasonedCall streams a reasoning item with encrypted content, then one
+// function call, as a reasoning model answers with store:false.
+func rsReasonedCall(n int, name string) string {
+	return rsData(
+		fmt.Sprintf(`{"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_%d","encrypted_content":"enc-%d","summary":[]}}`, n, n),
+		fmt.Sprintf(`{"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","call_id":"call_%d","name":%q,"arguments":""}}`, n, name),
+		`{"type":"response.function_call_arguments.delta","output_index":1,"delta":"{}"}`,
+		rsCompleted(fmt.Sprintf("resp_%d", n), 10, 2))
+}
+
+// Databricks stores no responses (#598). The model keeps its reasoning across
+// a tool step only if the provider sends the encrypted reasoning back in
+// front of the call it led to.
+func TestResponsesNoStoreResendsEncryptedReasoning(t *testing.T) {
+	f := &rsFake{reply: func(n int, _ map[string]any) (int, string) {
+		if n == 1 {
+			return 0, rsReasonedCall(n, "look")
+		}
+		return 0, rsReplyText(n, "done")
+	}}
+	ts := f.serve(t)
+	p := newTestResponsesProvider(t, ts.URL, ResponsesConfig{NoStore: true})
+	src := agent.NewFuncSource()
+	agent.AddFunc(src, "look", "looks", func(context.Context, struct{}) (string, error) { return "seen", nil })
+	r, err := agent.NewRunner(agent.RunnerConfig{Provider: p, Tools: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Run(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "go"}}, func(agent.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		inc, _ := f.request(i)["include"].([]any)
+		if len(inc) != 1 || inc[0] != "reasoning.encrypted_content" {
+			t.Fatalf("request %d include = %v", i+1, f.request(i)["include"])
+		}
+	}
+	items := inputItems(f.request(1))
+	var types []string
+	for _, it := range items {
+		types = append(types, fmt.Sprint(it["type"]))
+	}
+	if strings.Join(types, " ") != "<nil> reasoning function_call function_call_output" {
+		t.Fatalf("second request input types = %v", types)
+	}
+	if items[1]["encrypted_content"] != "enc-1" || items[1]["id"] != "rs_1" {
+		t.Fatalf("reasoning item = %v", items[1])
+	}
+}
+
+// Generate reads the reasoning from the response's output instead of the
+// stream's events.
+func TestResponsesNoStoreGenerateResendsEncryptedReasoning(t *testing.T) {
+	f := &rsFake{reply: func(n int, _ map[string]any) (int, string) {
+		return 0, `{"id":"resp_1","status":"completed","output":[` +
+			`{"type":"reasoning","id":"rs_1","encrypted_content":"enc-1","summary":[]},` +
+			`{"type":"function_call","call_id":"call_1","name":"look","arguments":"{}"}]}`
+	}}
+	ts := f.serve(t)
+	p := newTestResponsesProvider(t, ts.URL, ResponsesConfig{NoStore: true})
+	msgs := []agent.Message{{Role: agent.RoleUser, Text: "go"}}
+	out, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: msgs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs = append(msgs, agent.Message{Role: agent.RoleAssistant, ToolCalls: out.ToolCalls}, agent.Message{Role: agent.RoleTool, ToolCallID: "call_1", Text: "seen"})
+	if _, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: msgs}); err != nil {
+		t.Fatal(err)
+	}
+	items := inputItems(f.request(1))
+	if len(items) != 4 || items[1]["type"] != "reasoning" || items[1]["encrypted_content"] != "enc-1" {
+		t.Fatalf("second request input = %v", items)
+	}
+}
+
+// A provider that never saw the call, such as after a restart, sends the
+// history without reasoning rather than failing.
+func TestResponsesNoStoreUnknownCallSendsNoReasoning(t *testing.T) {
+	f := &rsFake{reply: func(n int, _ map[string]any) (int, string) { return 0, rsReplyText(n, "ok") }}
+	ts := f.serve(t)
+	p := newTestResponsesProvider(t, ts.URL, ResponsesConfig{NoStore: true})
+	drainGenerate(t, p, []agent.Message{
+		{Role: agent.RoleUser, Text: "go"},
+		{Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{{ID: "call_9", Name: "look", Args: agent.ToolCallArgsFromJSON(json.RawMessage(`{}`))}}},
+		{Role: agent.RoleTool, ToolCallID: "call_9", Text: "seen"},
+	})
+	for _, it := range inputItems(f.request(0)) {
+		if it["type"] == "reasoning" {
+			t.Fatalf("sent reasoning for an unknown call: %v", it)
+		}
+	}
+}
+
+// A store:true provider chains instead, so it asks for no encrypted content.
+func TestResponsesStoredAsksForNoEncryptedReasoning(t *testing.T) {
+	f := &rsFake{reply: func(n int, _ map[string]any) (int, string) { return 0, rsReplyText(n, "ok") }}
+	ts := f.serve(t)
+	drainGenerate(t, newTestResponsesProvider(t, ts.URL, ResponsesConfig{}), []agent.Message{{Role: agent.RoleUser, Text: "go"}})
+	if inc, ok := f.request(0)["include"]; ok {
+		t.Fatalf("include = %v", inc)
 	}
 }
 

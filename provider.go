@@ -96,10 +96,11 @@ type ProviderRequest struct {
 	// Temperature makes their requests fail with a 400 instead of being
 	// ignored, so leave it nil for those models.
 	// CapabilitiesOf(p).Temperature says whether the provider expects its
-	// model to take one. mcpkit keeps no per-model capability table, so
-	// providers forward this field as given and do not screen it by model.
-	// The vendor's own error is the diagnostic, and ProviderError.Body holds
-	// it verbatim.
+	// model to take one. The OpenAI and Responses providers leave out a
+	// Temperature when it reports false, and that answer comes from their
+	// config, not a per-model table. Other providers forward the field as
+	// given, the vendor's own error is the diagnostic, and ProviderError.Body
+	// holds it verbatim.
 	Temperature *float64 `json:"temperature,omitempty"`
 
 	// MaxTokens caps the completion length when positive. Set it on a turn
@@ -521,8 +522,9 @@ type Capabilities struct {
 	// 400 to a temperature, on the same wire where other models take one. So
 	// this field is the provider's configured expectation, set through
 	// OpenAIConfig.NoTemperature or ResponsesConfig.Temperature. It is not a
-	// per-model lookup. A provider that reports false still forwards a
-	// Temperature, and the vendor's error is the diagnostic.
+	// per-model lookup. Those two providers leave a Temperature out when they
+	// report false. Others forward it, and the vendor's error is the
+	// diagnostic.
 	Temperature bool
 	// Penalties lists which SamplingPenalties kinds the provider sends, out
 	// of PenaltyRepeat, PenaltyFrequency, PenaltyPresence and PenaltyDRY.

@@ -2,11 +2,13 @@ package host
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,5 +102,50 @@ func TestEntraConfigErrors(t *testing.T) {
 		if _, err := withEntraTokens(c); err == nil || !strings.Contains(err.Error(), "entra:") {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+}
+
+// A server with one App per chat session builds the provider once and shares
+// it, so the sessions sign in to Entra once between them (#597).
+func TestSharedProviderFetchesOneEntraToken(t *testing.T) {
+	idp := entratest.New(t)
+	idp.AddSecretApp("tenant-1", "app-1", "s3cret")
+	t.Setenv("DBX_CLIENT_ID", "app-1")
+	t.Setenv("DBX_SECRET", "s3cret")
+	var calls atomic.Int32
+	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || !idp.ValidToken(tok) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		calls.Add(1)
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}]}`))
+	}))
+	t.Cleanup(gw.Close)
+
+	p, err := DefaultProviderBuilder(gatewayConn(gw.URL, &connection.EntraConfig{
+		Kind: "client-secret", Tenant: "tenant-1", Authority: idp.URL,
+		ClientIDEnv: "DBX_CLIENT_ID", ClientSecretEnv: "DBX_SECRET",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		cfg := &Config{Model: ModelConfig{BaseURL: "http://unused", Model: "stub"}}
+		app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := app.RunTurn(context.Background(), "hello"); err != nil {
+			t.Fatal(err)
+		}
+		app.Close()
+	}
+	if n := calls.Load(); n != 2 {
+		t.Errorf("gateway answered %d calls, want 2", n)
+	}
+	if n := len(idp.Requests()); n != 1 {
+		t.Errorf("Entra got %d token requests, want 1", n)
 	}
 }

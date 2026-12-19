@@ -41,7 +41,10 @@ gocurrent), and nesting keeps them out of the lean `chakra` module.
 ## Options
 
 - `WithProvider(p)` — supply the LLM Provider (e.g. `chakratest.StubProvider` for tests,
-  `provider.OpenAI` for a real model).
+  `provider.OpenAI` for a real model). Picture a server with one App per chat
+  session. It builds one provider with `DefaultProviderBuilder(conn)` and gives
+  it to every App. A connection's `entra` block applies there too, so the Apps
+  share one Entra token (#597).
 - `WithTracerProvider(tp)` — SEP-414 tracing.
 - `WithLogger(l)` — structured logging.
 - `WithRunStore(store)` — session persistence. When a turn completes, its
