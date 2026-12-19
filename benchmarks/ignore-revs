@@ -11,3 +11,4 @@ b48743044e15bb538c6b92f9117ac7100507d8c5 # #599 Move mcp-matrix to benchmarks/mc
 d1b61bddde9608d70eea787f7235c12473e98627 # #599 Move AgentDojo's agent, bridge and cases to benchmarks/agent
 852138e1140202537046ec3fc8819af402be2f12 # #599 Move τ²-bench's agent and bridge to benchmarks/tau2
 04aff5892c9857fb2f20f46b106f213ebfd49bc6 # #599 Move Terminal-Bench to benchmarks/terminal-bench, and the ex
+16c4f404271ab15cc4144f2b3cc81941d77b0719 # #599 gofmt the imports the moves reordered
