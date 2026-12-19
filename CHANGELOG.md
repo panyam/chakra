@@ -5,6 +5,29 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.9.15] - 2026-12-18
+
+This release adds τ²-bench and AgentDyn to the policy evaluation, gives the policy gate the user's latest message, and keeps every benchmark's runs on one history page. It adds API and removes none.
+
+## Merged
+
+- PR 586 benchmarks: one history page for every benchmark, and `make bench-stale` reruns only the cells a code commit came after. The policy and injection exercises, AgentDojo, AgentDyn, τ²-bench and Terminal-Bench all write rows with their commit (issues 581, 587)
+- PR 582 τ²-bench airline through the policy arms, scored for outcome and for written-policy violations, with `make tau2` (issue 568)
+- PR 583 AgentDyn's dailylife suite through the AgentDojo bridge, with `make agentdyn` and dailylife rules for each arm in `cmd/dojo` (issue 567)
+- PR 588 ci: npm prereleases publish under their own dist-tag
+
+## Added API
+
+- `(*PolicyGate).TurnStart`, a TurnStartHook that records the turn's user message for the gate.
+- `SessionFacts.UserText` and `SessionFacts.TurnCalls`. `ext/policy/cedar` passes them as `context.session.user_text` and `context.session.turn_calls`.
+
+## Dependencies
+
+- Each module requires the others at v0.9.15.
+- Raises mcpkit to v0.8.36.
+
+Full notes: [docs/releases/v0.9.15.md](docs/releases/v0.9.15.md)
+
 ## [v0.9.14] - 2026-12-18
 
 This release covers everything since v0.9.9. v0.9.10 through v0.9.13 went out as tags only. It adds a Cedar `PolicyDecider` in `ext/policy/cedar`. `ext/a2a` calls A2A agents as tools and serves a Runner over A2A. `agent.SpanRecorder` writes each policy decision onto its tool call's trace span. A bridge runs AgentDojo's own banking suite on the Go agent through the policy arms. Every change adds API, and none removes any.
