@@ -71,8 +71,9 @@ type Config struct {
 
 	// API picks the wire for a gateway that serves several, and only
 	// "databricks-unity-ai-gateway" reads it: "openai" (the gateway's
-	// OpenAI-compatible chat completions), "anthropic" (the Messages API)
-	// or "gemini" (generateContent).
+	// OpenAI-compatible chat completions), "openai-responses" (OpenAI's
+	// Responses API), "anthropic" (the Messages API) or "gemini"
+	// (generateContent).
 	API string `json:"api,omitempty"`
 
 	// MaxTokens caps each reply's length. Read for Type "anthropic", whose
@@ -129,7 +130,8 @@ type Config struct {
 	// Nil keeps the type's default: true for the OpenAI-wire types,
 	// false for "openai-responses" and "anthropic". Set false for OpenAI's
 	// reasoning models on an OpenAI-wire connection (gpt-5 and later, the o
-	// series), and true for a non-reasoning model on "openai-responses". The
+	// series), and true for a non-reasoning model on "openai-responses".
+	// "databricks-unity-ai-gateway" follows the same defaults by its api. The
 	// "llamacpp", "vllm", "ollama" and "anthropic" types ignore it, since their
 	// answer doesn't vary by model. False also leaves a request's temperature
 	// out of the body, on the types that read this field.

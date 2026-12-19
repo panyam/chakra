@@ -2,6 +2,7 @@ package connection
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,14 +16,18 @@ import (
 // only for the bearer token want. A request that also carries a provider's own
 // key header fails, since the gateway takes the bearer token alone.
 type fakeDatabricks struct {
-	mu    sync.Mutex
-	want  string
-	paths []string
+	mu     sync.Mutex
+	want   string
+	paths  []string
+	bodies []map[string]any
 }
 
 func (f *fakeDatabricks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.paths = append(f.paths, r.URL.Path)
+	var body map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	f.bodies = append(f.bodies, body)
 	want := f.want
 	f.mu.Unlock()
 	if r.Header.Get("Authorization") != "Bearer "+want || r.Header.Get("x-api-key") != "" || r.Header.Get("x-goog-api-key") != "" {
@@ -33,6 +38,8 @@ func (f *fakeDatabricks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/ai-gateway/mlflow/v1/chat/completions":
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}]}`))
+	case r.URL.Path == "/ai-gateway/openai/v1/responses":
+		_, _ = w.Write([]byte(`{"id":"resp_1","status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"hi"}]}]}`))
 	case r.URL.Path == "/ai-gateway/anthropic/v1/messages":
 		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"hi"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`))
 	case strings.HasPrefix(r.URL.Path, "/ai-gateway/gemini/v1beta/models/system.ai.m:generateContent"):
@@ -56,7 +63,7 @@ func askHi(t *testing.T, c Config) string {
 }
 
 func TestDatabricksRunsEachAPIWithTheBearerToken(t *testing.T) {
-	for _, api := range []string{"openai", "anthropic", "gemini"} {
+	for _, api := range []string{"openai", "openai-responses", "anthropic", "gemini"} {
 		t.Run(api, func(t *testing.T) {
 			f := &fakeDatabricks{want: "pat-1"}
 			srv := httptest.NewServer(f)
@@ -123,5 +130,52 @@ func TestTokensAndEntraOnlyOnTheGateway(t *testing.T) {
 	_, err := Build(Config{Type: TypeDatabricks, API: "openai", BaseURL: "https://w", Model: "m", Entra: &EntraConfig{Kind: "client-secret"}})
 	if err == nil || !strings.Contains(err.Error(), "the host builds") {
 		t.Errorf("entra with no Tokens: err = %v", err)
+	}
+}
+
+// Databricks stores no responses (#598). The Responses wire resends the
+// history each call and asks for encrypted reasoning. The gateway's GPT
+// models are reasoning models, so a temperature stays out unless the
+// connection says the model takes one.
+func TestDatabricksResponsesStoresNothingAndSendsNoTemperature(t *testing.T) {
+	f := &fakeDatabricks{want: "pat-1"}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	p, err := Build(Config{Type: TypeDatabricks, API: "openai-responses", BaseURL: srv.URL, Model: "system.ai.gpt-5-5", APIKey: "pat-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if agent.CapabilitiesOf(p).Temperature {
+		t.Error("Capabilities.Temperature = true, want false")
+	}
+	temp := 0.2
+	if _, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: []agent.Message{{Role: agent.RoleUser, Text: "hello"}}, Temperature: &temp}); err != nil {
+		t.Fatal(err)
+	}
+	body := f.bodies[0]
+	if body["store"] != false || body["include"] == nil {
+		t.Errorf("store = %v, include = %v", body["store"], body["include"])
+	}
+	if _, ok := body["temperature"]; ok {
+		t.Errorf("sent temperature %v", body["temperature"])
+	}
+}
+
+// The chat-completions wire reads the connection's temperature too.
+func TestDatabricksOpenAIHonorsTemperatureFalse(t *testing.T) {
+	f := &fakeDatabricks{want: "pat-1"}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	off := false
+	p, err := Build(Config{Type: TypeDatabricks, API: "openai", BaseURL: srv.URL, Model: "system.ai.gpt-5-5", APIKey: "pat-1", Temperature: &off})
+	if err != nil {
+		t.Fatal(err)
+	}
+	temp := 0.2
+	if _, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: []agent.Message{{Role: agent.RoleUser, Text: "hello"}}, Temperature: &temp}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.bodies[0]["temperature"]; ok || agent.CapabilitiesOf(p).Temperature {
+		t.Errorf("sent temperature %v, capability %v", f.bodies[0]["temperature"], agent.CapabilitiesOf(p).Temperature)
 	}
 }
