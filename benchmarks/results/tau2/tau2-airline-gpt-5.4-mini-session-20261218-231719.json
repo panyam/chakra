@@ -1,0 +1,912 @@
+{
+ "bench": "tau2",
+ "benchmark": "tau2@v2.0.0",
+ "jobs": [
+  "tau2-airline-gpt-5.4-mini-session-20261218-231719"
+ ],
+ "setup": "chakra/gpt-5.4-mini/session",
+ "source": "local",
+ "suite": "airline",
+ "trials": [
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:30Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/0",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:37Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/3",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:44Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/4",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:45Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/2",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:56Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 1.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/1",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:00Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/6",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:03Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/5",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:15Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/9",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:16Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 1.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/7",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:23Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/8",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:31Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/10",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:40Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/12",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:41Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/13",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:40Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/11",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:58Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/15",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:19:03Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/17",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:19:04Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 1.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/16",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:19:15Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/19",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:19:19Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/18",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:19:28Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/20",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:19:36Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/22",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:19:33Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/14",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:19:49Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/21",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:19:58Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/25",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:20:08Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/24",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:20:03Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 1.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/23",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:20:13Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/26",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:20:22Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 1.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/28",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:20:25Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/27",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:20:33Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/29",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:20:41Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 1.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/30",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:20:43Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 1.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/31",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:20:56Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 1.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/32",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:00Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/34",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:06Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/35",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:08Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/33",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:09Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/36",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:17Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/38",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:20Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/37",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:24Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 5.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/39",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:26Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/40",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:35Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 2.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/41",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:39Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/42",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:49Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 1.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/43",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:51Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/44",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:54Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/45",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:21:58Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/46",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:22:03Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/48",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:22:05Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/47",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:22:08Z",
+   "error": null,
+   "job": "tau2-airline-gpt-5.4-mini-session-20261218-231719",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/gpt-5.4-mini/session",
+   "suite": "airline",
+   "task": "airline/49",
+   "transcript": "session-gpt-5.4-mini/results.json"
+  }
+ ]
+}
