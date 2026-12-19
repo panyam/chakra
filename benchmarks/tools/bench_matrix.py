@@ -48,7 +48,7 @@ CHAKRA_AGENTS = {"chakra"}
 
 # Commits that can change how chakra behaves on a task. Doc-only commits leave
 # the cells as they were.
-CODE_PATHS = ["*.go", "examples/terminal-bench"]
+CODE_PATHS = ["*.go", "examples/terminal-bench", "benchmarks/terminal-bench"]
 
 # List price in dollars per million tokens: input, cached input, output.
 # OpenAI's cached rate is assumed at a tenth of input, as for earlier GPT-5 models.

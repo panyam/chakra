@@ -3,7 +3,7 @@
 `agentchat.json` holds three arms that differ only in the model. `--active` picks one:
 
 ```
-agentchat exec --config examples/benchmark/agentchat.json --active sonnet \
+agentchat exec --config benchmarks/exec-arms/agentchat.json --active sonnet \
   --approve read-only-auto --json -p "..." > run.jsonl
 ```
 

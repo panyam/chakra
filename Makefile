@@ -70,8 +70,8 @@ test-examples: ## Test the SDK examples (and the host exercise)
 		echo "==> test $$m"; \
 		(cd $$m && go test ./... $(GOTESTFLAGS) $$([ $$m = examples/agents ] && echo $(AGENTS_TIMEOUT))) || exit 1; \
 	done
-	@echo "==> test examples/terminal-bench and benchmarks/tools (python)"
-	@cd examples/terminal-bench && python3 -m unittest discover -q -p 'test_*.py'
+	@echo "==> test benchmarks/terminal-bench and benchmarks/tools (python)"
+	@cd benchmarks/terminal-bench && python3 -m unittest discover -q -p 'test_*.py'
 	@python3 -m unittest discover -q -s benchmarks/tools -p 'test_*.py'
 
 # Each job in .github/workflows/test.yml sets up tools and runs one ci-<group>, named after the
@@ -275,7 +275,7 @@ coding-harness-web: ## agentweb with chat at / and the coding agent at /code/, o
 
 # Terminal-Bench 2 through Harbor, its official harness (#195). TB_AGENTS run
 # one after another on the same tasks; chakra goes in through
-# examples/terminal-bench/chakra_agent.py, codex and claude-code are Harbor's
+# benchmarks/terminal-bench/chakra_agent.py, codex and claude-code are Harbor's
 # built-in agents. Needs Docker, harbor on PATH, and a checkout of
 # terminal-bench-2 at TB_PATH. TB_SET picks the tasks: starter (the default) or
 # hard, eight of the tasks the dataset marks hard that need no GPU and fit a 30
@@ -312,9 +312,9 @@ MISSION_N ?= 8
 MISSION_BUDGET ?= 6
 
 tbench-build: ## Static Linux agentchat for the Terminal-Bench containers (amd64, as the task images are)
-	@mkdir -p examples/terminal-bench/bin
-	@cd surfaces/chat && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../../examples/terminal-bench/bin/agentchat-linux-amd64 .
-	@echo "$$(git rev-parse --short=12 HEAD)$$(git diff --quiet HEAD -- . || echo -dirty)" > examples/terminal-bench/bin/VERSION
+	@mkdir -p benchmarks/terminal-bench/bin
+	@cd surfaces/chat && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o ../../benchmarks/terminal-bench/bin/agentchat-linux-amd64 .
+	@echo "$$(git rev-parse --short=12 HEAD)$$(git diff --quiet HEAD -- . || echo -dirty)" > benchmarks/terminal-bench/bin/VERSION
 
 tbench: tbench-build ## Terminal-Bench 2 via Harbor: TB_AGENTS on TB_SET or TB_TASKS, TB_K attempts each (TB_MODEL=openai/gpt-5.5, TB_EFFORT=medium, TB_SETUP_TIMEOUT=3; TB_PREFLIGHT=0 skips the quota check)
 	@$(if $(filter 0,$(TB_PREFLIGHT)),true,python3 benchmarks/tools/tbench_preflight.py $(TB_MODEL))
@@ -323,7 +323,7 @@ tbench: tbench-build ## Terminal-Bench 2 via Harbor: TB_AGENTS on TB_SET or TB_T
 		echo "==> $$a"; \
 		job=tbench-$$a-$$(date +%Y%m%d-%H%M%S); \
 		$(if $(TB_JOBS_LOG),echo $$job >> $(TB_JOBS_LOG);) \
-		PYTHONPATH=$(CURDIR)/examples/terminal-bench harbor run -p $(TB_PATH) -a $$agent -m $(TB_MODEL) \
+		PYTHONPATH=$(CURDIR)/benchmarks/terminal-bench harbor run -p $(TB_PATH) -a $$agent -m $(TB_MODEL) \
 			$(if $(TB_EFFORT),--ak reasoning_effort=$(TB_EFFORT)) $(if $(TB_SETUP_TIMEOUT),--agent-setup-timeout-multiplier $(TB_SETUP_TIMEOUT)) -k $(TB_K) -n $(TB_CONCURRENT) -o $(TB_JOBS) --job-name $$job \
 			$(foreach t,$(TB_TASKS),-i $(t)) -y || echo "$$a: harbor exited non-zero, carrying on"; \
 	done

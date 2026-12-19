@@ -36,7 +36,7 @@ asks whether a tool call that breaks a written policy never runs, even across se
 `make docsite-quickstart` on each release), #142 (`make api-report`, in CI), #395 and #349 (`make
 exercise-agents`, `LIVE=<connection>` for a real model, and `make calibrate` in
 `examples/agents/wordprob`), #299 (the same Declaire exercise), #162 (`make coding-harness-exercise`, `make mission-tbench`, see
-`examples/coding-harness/README.md` and `examples/terminal-bench/README.md`), #57 (`make dogfood`),
+`examples/coding-harness/README.md` and `benchmarks/terminal-bench/README.md`), #57 (`make dogfood`),
 #89 (`make host-exercise`). #172's exercise lives in jaala. #337 (14B translator loop against plain
 14B) is paused, and has `make exercise-translator ARMS="14b:loop 14b"` in panyam/declaire. #471
 holds parked work that fits no mission.

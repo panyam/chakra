@@ -8,7 +8,7 @@ with approvals off and its exec sandbox unconfined, matching Codex's
 
 Run it with `make tbench` from the repo root, or directly:
 
-    PYTHONPATH=examples/terminal-bench harbor run \
+    PYTHONPATH=benchmarks/terminal-bench harbor run \
         -d terminal-bench/terminal-bench-2 -a chakra_agent:ChakraAgent -m openai/gpt-5.5
 """
 
