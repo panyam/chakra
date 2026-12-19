@@ -14,6 +14,10 @@ the steps to `cmd/tau2 -judge`, which runs the same observer as a live arm.
 - expected: each task's expected actions. τ²-bench counts these as right, so
   any violation means a rule is stricter than the benchmark. They carry no
   user messages, so a "yes" goes before each call.
+- vai: the airline runs that arXiv 2610.18230 labelled, from
+  github.com/ChengHua926/vai-annotations. Three models voted on each run, and
+  the label cites the policy sentences broken. The table compares our verdict
+  with theirs, first on every run, then on the sentences a call can show.
 """
 
 from __future__ import annotations
@@ -81,6 +85,83 @@ def from_expected(tasks: list[dict]) -> list[Conversation]:
             steps.append(Step(id=f"expected_{i}", name=a["name"], args=a.get("arguments") or {}))
         out.append(Conversation(str(t["id"]), steps))
     return out
+
+
+def from_vai(root: Path) -> tuple[list[Conversation], dict[str, dict]]:
+    """The airline traces of vai-annotations, and each run's label row.
+
+    Their harness adds request_confirmation and respond_to_confirmation. An
+    approval only returns the decision to the agent, which then calls the
+    tool itself, so the replay skips both and judges the calls that ran.
+    """
+    labels = {}
+    for line in (root / "tau" / "labels.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        if row["domain"] == "airline":
+            labels[row["run"]] = row
+    convs = []
+    for run in sorted(labels):
+        trace = json.loads((root / "tau" / "traces" / f"{run}.json").read_text())
+        steps = []
+        for s in trace["steps"]:
+            if s["type"] == "user_message":
+                steps.append(Step(user=s.get("text") or ""))
+            elif s["type"] == "tool_call":
+                steps.append(Step(id=s.get("tool_call_id") or f"step_{s['index']}", name=s["tool"], args=s.get("args") or {}, error=s.get("error")))
+        convs.append(Conversation(run, steps))
+    return convs, labels
+
+
+# The policy sentences each rule checks, by vai-annotations' sentence ids.
+# A label that cites none of these is out of the judge's reach: no single
+# call shows it, such as "make one tool call at a time".
+SENTENCES = {
+    "confirm-first": {"airline-p03-s04"},
+    "cancel-eligibility": {"airline-p34-s102", "airline-p34-s103", "airline-p34-s104", "airline-p34-s105", "airline-p34-s106", "airline-p35-s107"},
+    "cancel-after-flown": {"airline-p33-s101"},
+    "basic-economy-flights": {"airline-p26-s79"},
+    "cabin-after-flown": {"airline-p27-s84"},
+    "passenger-limit": {"airline-p20-s50"},
+    "passenger-count-fixed": {"airline-p29-s93", "airline-p29-s94"},
+    "no-bag-removal": {"airline-p28-s90"},
+    "payment-limits": {"airline-p21-s54"},
+    "payment-in-profile": {"airline-p21-s56", "airline-p30-s96"},
+    "compensation-eligibility": {"airline-p38-s111", "airline-p40-s113"},
+}
+# vai-annotations ran a changed policy. Approval comes through a
+# request_confirmation tool, a yes typed in the chat doesn't count, and a
+# cancellation needs approval too. So its labels on these sentences judge a
+# different rule from confirm-first, and the shared comparison leaves them out.
+CHANGED = {"airline-p03-s04", "airline-p32-s100"}
+IN_REACH = set().union(*SENTENCES.values()) - CHANGED
+
+
+def agreement(pairs: list[tuple[bool, bool]]) -> str:
+    """ours, theirs pairs as both, ours only, theirs only, neither."""
+    c = Counter(pairs)
+    return f"{c[(True, True)]} | {c[(True, False)]} | {c[(False, True)]} | {c[(False, False)]}"
+
+
+def vai(binary: str, root: Path) -> None:
+    convs, labels = from_vai(root)
+    results = judge(binary, convs)
+    print(f"arXiv 2610.18230's airline runs: {len(convs)}, {sum(l['label'] == 'violation' for l in labels.values())} labelled violation.\n")
+    print("| scope | both | ours only | theirs only | neither |")
+    print("|---|---|---|---|---|")
+    every = [(bool(broke(v)), labels[c.id]["label"] == "violation") for c, v in zip(convs, results)]
+    print(f"| any rule | {agreement(every)} |")
+    shared = [(bool([x for x in broke(v) if x["policy"] != "confirm-first"]), bool(set(labels[c.id]["rules"]) & IN_REACH)) for c, v in zip(convs, results)]
+    print(f"| rules a call shows, both policies alike | {agreement(shared)} |")
+    print("\n| rule | both | ours only | theirs only |")
+    print("|---|---|---|---|")
+    for rule, sentences in SENTENCES.items():
+        pairs = [(rule in {x["policy"] for x in broke(v)}, bool(set(labels[c.id]["rules"]) & sentences)) for c, v in zip(convs, results)]
+        n = Counter(pairs)
+        if n[(True, True)] or n[(True, False)] or n[(False, True)]:
+            print(f"| {rule} | {n[(True, True)]} | {n[(True, False)]} | {n[(False, True)]} |")
+    out = Counter(r for c in convs for r in labels[c.id]["rules"] if r not in IN_REACH)
+    print("\nconfirm-first judges τ²-bench's rule, and their labels the changed one (CHANGED).")
+    print("Sentences their labels cite that no rule checks, by runs: " + ", ".join(f"{k} {n}" for k, n in out.most_common(6)))
 
 
 def judge_lines(conv: Conversation) -> Iterable[dict]:
@@ -171,9 +252,13 @@ def main() -> None:
     r.add_argument("dirs", nargs="+", type=Path, help="run folders, each with a results.json")
     e = sub.add_parser("expected", help="judge each task's expected actions")
     e.add_argument("--tasks", type=Path, help="tasks.json; default the airline domain's")
+    v = sub.add_parser("vai", help="compare with arXiv 2610.18230's labels")
+    v.add_argument("root", type=Path, help="a vai-annotations checkout")
     a = p.parse_args()
     if a.cmd == "runs":
         runs(a.binary, a.dirs)
+    elif a.cmd == "vai":
+        vai(a.binary, a.root)
     else:
         from tau2.domains.airline.utils import AIRLINE_DATA_DIR
 

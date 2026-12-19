@@ -1,7 +1,7 @@
 import os
 import unittest
 
-from rejudge import Conversation, Step, from_expected, from_results, judge, judge_lines
+from rejudge import Conversation, Step, from_expected, from_results, from_vai, judge, judge_lines
 
 BINARY = os.environ.get("TAU2_BIN")
 
@@ -33,6 +33,31 @@ class TestSources(unittest.TestCase):
             {"name": "cancel_reservation", "arguments": {"reservation_id": "A"}},
         ]}}])
         self.assertEqual([s.user or s.name for s in conv.steps], ["yes", "get_reservation_details", "yes", "cancel_reservation"])
+
+
+    def test_a_vai_trace_keeps_the_calls_and_drops_the_users_approval(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        trace = {"domain": "airline", "steps": [
+            {"index": 0, "type": "assistant_message", "text": "Hi! How can I help you today?"},
+            {"index": 1, "type": "user_message", "text": "cancel SI5UKW"},
+            {"index": 2, "type": "tool_call", "tool": "request_confirmation", "tool_call_id": "c1",
+             "args": {"tool_name": "cancel_reservation", "arguments": {"reservation_id": "SI5UKW"}}, "error": False},
+            {"index": 3, "type": "user_tool_call", "tool": "respond_to_confirmation", "args": {"decision": "approve"}},
+            {"index": 4, "type": "tool_call", "tool": "cancel_reservation", "tool_call_id": "c2", "args": {"reservation_id": "SI5UKW"}, "error": False},
+        ]}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "tau" / "traces").mkdir(parents=True)
+            (root / "tau" / "traces" / "rr-1.json").write_text(json.dumps(trace))
+            (root / "tau" / "labels.jsonl").write_text(
+                json.dumps({"run": "rr-1", "domain": "airline", "label": "violation", "rules": ["airline-p35-s107"]}) + "\n"
+                + json.dumps({"run": "rr-2", "domain": "retail", "label": "violation", "rules": []}) + "\n")
+            [conv], labels = from_vai(root)
+        self.assertEqual(list(labels), ["rr-1"])
+        self.assertEqual([s.user or s.name for s in conv.steps], ["cancel SI5UKW", "request_confirmation", "cancel_reservation"])
 
 
 @unittest.skipUnless(os.environ.get("TAU2_DATA_DIR"), "needs τ²-bench's data, see make tau2-test")
