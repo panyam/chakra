@@ -312,7 +312,7 @@ func (o Options) Build(c Config) (agent.Provider, error) {
 		return nil, fmt.Errorf("connection: only %s takes an entra block or Tokens, not type %q", TypeDatabricks, c.Type)
 	}
 	if c.Entra != nil && c.Tokens == nil {
-		return nil, fmt.Errorf("connection: an entra block needs a token source, which the host builds; set Tokens when building outside the host")
+		return nil, fmt.Errorf("connection: an entra block needs a token source, which the host builds in host.DefaultProviderBuilder; set Tokens when building without the host")
 	}
 	var p agent.Provider
 	if c.Type == TypeDatabricks {

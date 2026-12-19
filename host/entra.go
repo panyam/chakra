@@ -24,7 +24,7 @@ func (e entraTokens) Token() (string, error) {
 func (e entraTokens) Invalidate() { e.src.Invalidate() }
 
 // withEntraTokens sets conn.Tokens from conn.Entra, and returns conn
-// unchanged when it has no entra block. opts reach entra.New, and a test
+// unchanged when it has no entra block or already has Tokens. opts reach entra.New, and a test
 // passes the fake's managed identity URL through them.
 //
 // The managed identity endpoint comes only from the host's environment
@@ -33,7 +33,7 @@ func (e entraTokens) Invalidate() { e.src.Invalidate() }
 // token to any URL.
 func withEntraTokens(conn connection.Config, opts ...entra.Option) (connection.Config, error) {
 	e := conn.Entra
-	if e == nil {
+	if e == nil || conn.Tokens != nil {
 		return conn, nil
 	}
 	cfg := entra.Config{
