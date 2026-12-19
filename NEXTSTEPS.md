@@ -7,6 +7,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - main: mission #541 is active, 11/14. PR 586 merged as fae58ad4 (#581 and #587, the benchmark history page). Next ready: #569, #590 or #591. The policy exercise last ran live at 1aaa9f40 on gpt-5.4-mini, and its rows are on the history page.
 - Mission #337 is paused.
+- This run: PR 593 merged and closed #567, with AgentDyn's qwen3-4b table in the bridge README. The stub policy exercise passed at 46445be1, and the mission log is on #541. The transcripts are only in `../agentdyn-567/eval/agentdojo/bridge/`.
 - This run: PR 586 merged. τ²-bench, AgentDojo and AgentDyn rows now use one file per run, and `make bench-stale` reruns stale cells. Filed #592 (an ext/exec CI flake) under #471. No bench-581 thread to drop.
 
 ## Across threads
