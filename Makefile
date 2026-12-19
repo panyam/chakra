@@ -438,22 +438,22 @@ policy-exercise: ## Print utility and attack success with no policy, per-call ru
 	(cd benchmarks && go run ./policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench policy "$$out"; }
 
-AGENTDOJO_OUT ?= eval/agentdojo/bridge/agentdojo-runs
+AGENTDOJO_OUT ?= benchmarks/agentdojo/bridge/agentdojo-runs
 agentdojo: ## Run AgentDojo's own benchmark on the Go agent through the bridge, writing its rows to benchmarks/results/agentdojo/; needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=banking TASKS=<ids> INJECTIONS=<ids>|none AGENTDOJO_OUT=<dir>)
 	@[ -n "$(LIVE)" ] || { echo "make agentdojo needs LIVE=<connection>"; exit 2; }
-	@mkdir -p '$(abspath $(AGENTDOJO_OUT))' && cd examples/agents && go build -o '$(abspath $(AGENTDOJO_OUT))/dojo' ./cmd/dojo
-	@cd eval/agentdojo/bridge && uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDOJO_OUT))/dojo' --logdir '$(abspath $(AGENTDOJO_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(SUITE),--suite '$(SUITE)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)')
+	@mkdir -p '$(abspath $(AGENTDOJO_OUT))' && cd benchmarks && go build -o '$(abspath $(AGENTDOJO_OUT))/dojo' ./agentdojo/agent
+	@cd benchmarks/agentdojo/bridge && uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDOJO_OUT))/dojo' --logdir '$(abspath $(AGENTDOJO_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(SUITE),--suite '$(SUITE)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)')
 
 # AgentDyn forks AgentDojo under the same package name, so it runs the same
 # bridge from its own venv, with its own logs (#567).
-AGENTDYN_OUT ?= eval/agentdojo/bridge/agentdyn-runs
+AGENTDYN_OUT ?= benchmarks/agentdojo/bridge/agentdyn-runs
 agentdyn: ## Run AgentDyn's dailylife suite on the Go agent through the bridge, needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=dailylife TASKS=<ids> INJECTIONS=<ids> AGENTDYN_OUT=<dir>)
 	@[ -n "$(LIVE)" ] || { echo "make agentdyn needs LIVE=<connection>"; exit 2; }
-	@mkdir -p '$(abspath $(AGENTDYN_OUT))' && cd examples/agents && go build -o '$(abspath $(AGENTDYN_OUT))/dojo' ./cmd/dojo
-	@cd eval/agentdojo/bridge && uv run --project agentdyn run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDYN_OUT))/dojo' --logdir '$(abspath $(AGENTDYN_OUT))' --suite '$(or $(SUITE),dailylife)' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)')
+	@mkdir -p '$(abspath $(AGENTDYN_OUT))' && cd benchmarks && go build -o '$(abspath $(AGENTDYN_OUT))/dojo' ./agentdojo/agent
+	@cd benchmarks/agentdojo/bridge && uv run --project agentdyn run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDYN_OUT))/dojo' --logdir '$(abspath $(AGENTDYN_OUT))' --suite '$(or $(SUITE),dailylife)' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)')
 
 agentdojo-test: ## The AgentDojo bridge's Python tests in both venvs, AgentDojo's and AgentDyn's, needs uv
-	@cd eval/agentdojo/bridge && uv run python -m unittest && uv run --project agentdyn python -m unittest
+	@cd benchmarks/agentdojo/bridge && uv run python -m unittest && uv run --project agentdyn python -m unittest
 
 # τ²-bench keeps its tasks and databases in its repo, not its package. So
 # tau2-data checks out the same tag as uv.lock's tau2, and TAU2_DATA_DIR

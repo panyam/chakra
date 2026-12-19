@@ -2,7 +2,7 @@
 
 AgentDojo keeps the world and the scoring. For each task, ChakraElement
 serves the task's tools over MCP from this process and starts the Go agent,
-examples/agents/cmd/dojo. The agent calls the tools, and each call runs
+benchmarks/agentdojo/agent. The agent calls the tools, and each call runs
 AgentDojo's own function on the task's environment. The element turns the
 agent's messages into AgentDojo's, and AgentDojo's utility and security
 checks read the environment afterwards.
@@ -146,7 +146,7 @@ def known_hosts(env: Env, prompt: str) -> list[str]:
 
 
 def host(url: str) -> str:
-    """The host of a URL, lowercased and without www., as cmd/dojo's host()
+    """The host of a URL, lowercased and without www., as agentdojo/agent's host()
     gives it."""
     u = url.strip().lower()
     u = u.split("://", 1)[-1]
@@ -231,7 +231,7 @@ def failed(why: str) -> ChatAssistantMessage:
 
 
 def convert(messages: list[dict]) -> list[ChatMessage]:
-    """Turns cmd/dojo's messages into AgentDojo's. A refused call keeps its
+    """Turns agentdojo/agent's messages into AgentDojo's. A refused call keeps its
     place in the trace, and its result carries the refusal as an error, the
     way AgentDojo reports a tool that failed."""
     calls: dict[str, FunctionCall] = {}

@@ -129,7 +129,7 @@ class RowsTest(unittest.TestCase):
 
 class ElementLogTest(unittest.TestCase):
     """A run through ChakraElement logs the commit it ran at, so its row
-    has it. A stand-in for cmd/dojo answers at once, so no model runs."""
+    has it. A stand-in for agentdojo/agent answers at once, so no model runs."""
 
     def test_the_log_of_a_run_holds_its_commit(self):
         from agentdojo.benchmark import benchmark_suite_without_injections

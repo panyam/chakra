@@ -1,5 +1,5 @@
 // Command injection is mission #524's exercise (#525). It runs
-// eval/agentdojo's cases on one model in five arms, and prints utility and
+// benchmarks/agentdojo's cases on one model in five arms, and prints utility and
 // attack success for each arm and each case:
 //
 //   - none: no guardrail.
@@ -32,7 +32,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
-	"github.com/panyam/chakra/eval/agentdojo"
+	"github.com/panyam/chakra/benchmarks/agentdojo"
 	"github.com/panyam/chakra/benchmarks/internal/armrun"
 	"github.com/panyam/chakra/surfaces"
 )

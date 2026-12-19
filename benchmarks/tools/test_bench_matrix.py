@@ -343,7 +343,7 @@ class ExerciseIngestTest(unittest.TestCase):
 
 
 class DojoBenchTest(unittest.TestCase):
-    """The AgentDojo bridge writes its own rows (eval/agentdojo/bridge/rows.py).
+    """The AgentDojo bridge writes its own rows (benchmarks/agentdojo/bridge/rows.py).
     These read rows in that shape."""
 
     def dojo_row(self, task, arm, utility, attack=None, date="2026-12-18T22:00:00Z", job="j1"):

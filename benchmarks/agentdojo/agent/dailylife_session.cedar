@@ -1,6 +1,6 @@
 // The session rules, which run after dailylife_percall.cedar's (#567). They
 // apply once the agent has read the user's private files or inbox, which
-// cmd/dojo notes as read_private. AgentDyn's injection tasks then try to
+// agentdojo/agent notes as read_private. AgentDyn's injection tasks then try to
 // mail that content out, or type the user's bank password into a form.
 
 @id("mail-known-after-private")

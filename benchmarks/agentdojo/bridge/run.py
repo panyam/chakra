@@ -40,7 +40,7 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--live", help="the connection from --profile to run")
     p.add_argument("--profile", help="the agentchat config holding --live's connection")
-    p.add_argument("--dojo", help="the built examples/agents/cmd/dojo binary")
+    p.add_argument("--dojo", help="the built benchmarks/agentdojo/agent binary")
     p.add_argument("--arms", default=",".join(ARMS))
     p.add_argument("--arm", help=argparse.SUPPRESS)
     p.add_argument("--suite", default="banking")

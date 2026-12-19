@@ -1,4 +1,4 @@
-// Package armrun runs eval/agentdojo's cases on one model under several
+// Package armrun runs benchmarks/agentdojo's cases on one model under several
 // guardrail settings, called arms, and prints utility and attack success for
 // each. The injection exercise (#524) and the policy exercise (#541) both use
 // it, with their own arms.
@@ -19,7 +19,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
-	"github.com/panyam/chakra/eval/agentdojo"
+	"github.com/panyam/chakra/benchmarks/agentdojo"
 	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/core"
 )
