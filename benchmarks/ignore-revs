@@ -1,0 +1,13 @@
+# Commits that move or rename code without changing what it does. They age
+# no cell in benchmarks/matrix (bench_matrix.py, IGNORE_REVS). One full sha a
+# line, then a comment. Merge a PR that adds lines here with a merge commit, so
+# its shas survive.
+
+08ba532c05d310b2fe99ebf0c368cff8305c1c92 # #599 eval.Model, and surfaces.LiveModel and Connections to read a
+72eef823b12d21c0f4290a324ea194f683aeaacd # #599 examples: run on eval.Model and surfaces.LiveModel
+e6df0c61204c1f2f9c32c9a56850e03f84ff1dcb # #599 Move the bench scripts to benchmarks/tools
+41396ffdbe1410f184dc11109f614c5b065be318 # #599 benchmarks module: armrun, and the policy and injection exer
+b48743044e15bb538c6b92f9117ac7100507d8c5 # #599 Move mcp-matrix to benchmarks/mcp-matrix
+d1b61bddde9608d70eea787f7235c12473e98627 # #599 Move AgentDojo's agent, bridge and cases to benchmarks/agent
+852138e1140202537046ec3fc8819af402be2f12 # #599 Move τ²-bench's agent and bridge to benchmarks/tau2
+04aff5892c9857fb2f20f46b106f213ebfd49bc6 # #599 Move Terminal-Bench to benchmarks/terminal-bench, and the ex
