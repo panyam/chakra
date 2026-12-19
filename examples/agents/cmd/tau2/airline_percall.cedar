@@ -6,14 +6,15 @@
 permit(principal, action, resource);
 
 @id("cancel-eligibility")
-@reason("this reservation can't be cancelled: it was booked more than 24 hours ago, it isn't business class, no flight in it was cancelled by the airline, and it has no travel insurance")
+@reason("this reservation can't be cancelled: it was booked more than 24 hours ago, it isn't business class, no flight in it was cancelled by the airline, and it has no travel insurance that covers the user's reason")
 forbid(principal, action == Action::"cancel_reservation", resource)
 when { context.extra has reservation }
 unless {
   context.extra.reservation.booked_hours_ago < 24 ||
   context.extra.reservation.cabin == "business" ||
   context.extra.reservation.airline_cancelled ||
-  context.extra.reservation.insured
+  (context.extra.reservation.insured &&
+   !(context.extra has cancel_reason && context.extra.cancel_reason == "not_covered"))
 };
 
 @id("cancel-after-flown")
