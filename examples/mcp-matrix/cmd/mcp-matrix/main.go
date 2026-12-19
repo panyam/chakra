@@ -6,15 +6,11 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
-	"maps"
 	"os"
-	"slices"
 	"strings"
 
-	"github.com/panyam/chakra/connection"
 	matrix "github.com/panyam/chakra/examples/mcp-matrix"
 	"github.com/panyam/chakra/surfaces"
 )
@@ -57,31 +53,13 @@ func split(s string) []string {
 // liveModels builds a column for each named connection in the agentchat
 // config at path, the way agentchat builds it.
 func liveModels(path string, names []string) ([]matrix.Model, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("mcp-matrix: reading the profile: %w", err)
-	}
-	var cfg struct {
-		Connections struct {
-			Connections map[string]connection.Config `json:"connections"`
-		} `json:"connections"`
-	}
-	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return nil, fmt.Errorf("mcp-matrix: %s: %w", path, err)
-	}
-	conns := cfg.Connections.Connections
 	var out []matrix.Model
 	for _, name := range names {
-		c, ok := conns[name]
-		if !ok {
-			return nil, fmt.Errorf("mcp-matrix: %s has no connection %q. It has %s", path, name,
-				strings.Join(slices.Sorted(maps.Keys(conns)), ", "))
-		}
-		p, err := surfaces.ConnectionTypes().Build(c)
+		m, err := surfaces.LiveModel(path, name)
 		if err != nil {
-			return nil, fmt.Errorf("mcp-matrix: connection %q: %w", name, err)
+			return nil, fmt.Errorf("mcp-matrix: %w", err)
 		}
-		out = append(out, matrix.Model{Name: name, Provider: p})
+		out = append(out, matrix.Model{Name: name, Provider: m.Provider})
 	}
 	return out, nil
 }

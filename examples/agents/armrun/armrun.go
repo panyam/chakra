@@ -17,10 +17,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/agentdojo"
-	"github.com/panyam/chakra/examples/agents/common"
 	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/core"
 )
@@ -54,7 +53,7 @@ type Call struct {
 }
 
 // Run runs every arm in order, each over its adapter's cases.
-func Run(ctx context.Context, model common.Model, arms []Arm, repeats int) ([]Result, error) {
+func Run(ctx context.Context, model eval.Model, arms []Arm, repeats int) ([]Result, error) {
 	var out []Result
 	for _, a := range arms {
 		// The recorder sits before the arm's guardrails, so it sees every

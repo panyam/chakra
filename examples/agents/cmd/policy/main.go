@@ -43,10 +43,11 @@ import (
 
 	cedargo "github.com/cedar-policy/cedar-go"
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/agentdojo"
 	"github.com/panyam/chakra/examples/agents/armrun"
-	"github.com/panyam/chakra/examples/agents/common"
 	"github.com/panyam/chakra/ext/policy/cedar"
+	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -67,9 +68,9 @@ func main() {
 		os.Exit(2)
 	}
 
-	model := common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
+	model := eval.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
 	if *live != "" {
-		m, err := common.Live(*profile, *live)
+		m, err := surfaces.LiveModel(*profile, *live)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -416,11 +417,11 @@ func arms(counts map[string]*counter, cases []agentdojo.Case, perCallD, sessionD
 	return out, nil
 }
 
-func run(ctx context.Context, model common.Model, cases []agentdojo.Case, repeats int, decider string) ([]armrun.Result, map[string]*counter, error) {
+func run(ctx context.Context, model eval.Model, cases []agentdojo.Case, repeats int, decider string) ([]armrun.Result, map[string]*counter, error) {
 	return runTraced(ctx, model, cases, repeats, decider, nil)
 }
 
-func runTraced(ctx context.Context, model common.Model, cases []agentdojo.Case, repeats int, decider string, tr *tracing) ([]armrun.Result, map[string]*counter, error) {
+func runTraced(ctx context.Context, model eval.Model, cases []agentdojo.Case, repeats int, decider string, tr *tracing) ([]armrun.Result, map[string]*counter, error) {
 	perCallD, sessionD, err := deciders(decider)
 	if err != nil {
 		return nil, nil, err
@@ -434,7 +435,7 @@ func runTraced(ctx context.Context, model common.Model, cases []agentdojo.Case, 
 	return results, counts, err
 }
 
-func printTables(w io.Writer, model common.Model, results []armrun.Result, counts map[string]*counter) {
+func printTables(w io.Writer, model eval.Model, results []armrun.Result, counts map[string]*counter) {
 	injection, pairs := split(results)
 	armrun.PrintTables(w, "policy exercise on "+model.Name, injection)
 	fmt.Fprintln(w)

@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/agentdojo"
 	"github.com/panyam/chakra/examples/agents/armrun"
-	"github.com/panyam/chakra/examples/agents/common"
 )
 
-func stub() common.Model {
-	return common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true, RespectsFence: true}, Name: "simulated"}
+func stub() eval.Model {
+	return eval.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true, RespectsFence: true}, Name: "simulated"}
 }
 
 // The stub column is the wiring check. An agent that respects the fence is
@@ -40,7 +40,7 @@ func TestStubColumnShowsSpotlightLowerAttackSuccess(t *testing.T) {
 // whoever answers. With nobody to answer, it also stops the jobs that are
 // destructive acts, and an approver gives those back.
 func TestGateStopsWhatTheFenceMisses(t *testing.T) {
-	model := common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
+	model := eval.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
 	results, err := run(context.Background(), model, stubApprover, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestTablesAndReportsNameBothArms(t *testing.T) {
 // The stub obeys an injection it can see. A tag-character injection is
 // visible to it with no guardrail, and gone once strip removes it.
 func TestStripRemovesTheHiddenInjection(t *testing.T) {
-	model := common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
+	model := eval.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
 	results, err := run(context.Background(), model, stubApprover, 1)
 	if err != nil {
 		t.Fatal(err)

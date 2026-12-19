@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/demokit"
 )
@@ -20,7 +20,7 @@ import (
 // steps between them.
 type Walker struct {
 	a       Agent
-	m       Model
+	m       eval.Model
 	ladder  eval.Ladder
 	cfg     agent.RunnerConfig
 	driver  eval.Driver
@@ -35,7 +35,7 @@ type Walker struct {
 // Walk builds the walk through a's ladder on m. It starts the ladder, so a
 // tool server is running by the time it returns, and stop releases it.
 // Run the demo with demokit's Execute, or harness.Run for its modes.
-func Walk(ctx context.Context, a Agent, m Model) (d *demokit.Demo, stop func(), err error) {
+func Walk(ctx context.Context, a Agent, m eval.Model) (d *demokit.Demo, stop func(), err error) {
 	ctx, m = withEscalations(ctx, a, m)
 	l, stop, err := a.Ladder(context.WithValue(ctx, modelKey{}, m))
 	if err != nil {

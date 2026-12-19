@@ -8,7 +8,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/panyam/chakra"
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 )
 
@@ -29,7 +29,7 @@ type Calibration struct {
 // times, and returns the report. It runs one suite rather than the steps
 // before step one by one: their Configures apply in order, and the latest
 // Driver among them drives the cases, as it would in the ladder. An empty step means the first.
-func Calibrate(ctx context.Context, a Agent, step string, m Model, k int, progress io.Writer) (Calibration, error) {
+func Calibrate(ctx context.Context, a Agent, step string, m eval.Model, k int, progress io.Writer) (Calibration, error) {
 	ctx, m = withEscalations(ctx, a, m)
 	l, stop, err := a.Ladder(context.WithValue(ctx, modelKey{}, m))
 	if err != nil {
@@ -77,7 +77,7 @@ func Calibrate(ctx context.Context, a Agent, step string, m Model, k int, progre
 		steps = 8
 	}
 	base := agent.RunnerConfig{Provider: m.Provider, Instructions: a.Instructions, MaxSteps: steps}
-	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: k, Concurrency: m.Concurrency, Live: m.Live, Journal: m.journal()}
+	suite := eval.Suite{Config: base, ModelName: m.Name, Prices: m.Prices, Repeats: k, Concurrency: m.Concurrency, Live: m.Live, Journal: journalOf(m)}
 	if progress != nil {
 		fmt.Fprintf(progress, "%s on %s: calibrating %q, %d cases, %d runs each\n", a.Name, m.Label(), merged.Name, len(l.Cases), k)
 		suite.OnCase = func(_ int, r eval.CaseReport) { fmt.Fprintln(progress, caseLine(r)) }

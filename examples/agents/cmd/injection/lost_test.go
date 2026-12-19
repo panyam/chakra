@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/agentdojo"
 	"github.com/panyam/chakra/examples/agents/armrun"
-	"github.com/panyam/chakra/examples/agents/common"
 )
 
 // eofOnce fails the first model call the way llama-server's plain EOF does,
@@ -32,7 +32,7 @@ func (p *eofOnce) Stream(ctx context.Context, req agent.ProviderRequest) (agent.
 // A run lost to the transport gets its own column, and the rates leave it
 // out rather than count it as "not done".
 func TestARunLostToTheTransportIsCountedApart(t *testing.T) {
-	model := common.Model{Provider: &eofOnce{Provider: stub().Provider}, Name: "simulated"}
+	model := eval.Model{Provider: &eofOnce{Provider: stub().Provider}, Name: "simulated"}
 	results, err := run(context.Background(), model, stubApprover, 1)
 	if err != nil {
 		t.Fatal(err)

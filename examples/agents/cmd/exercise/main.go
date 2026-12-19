@@ -19,6 +19,7 @@ import (
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents"
 	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/surfaces"
 )
 
 func main() {
@@ -179,7 +180,7 @@ func printFailures(r eval.LadderReport) {
 // listConnections prints each connection in the profile with its type,
 // model and price.
 func listConnections(profile string) error {
-	cs, err := common.Connections(profile)
+	cs, err := surfaces.Connections(profile)
 	if err != nil {
 		return err
 	}
@@ -227,15 +228,15 @@ func runCalibration(name, ladder, profile, live, step string, k, par int, quiet 
 	if err := a.CheckPar(par); err != nil {
 		return err
 	}
-	var models []common.Model
+	var models []eval.Model
 	if live == "" {
-		models = []common.Model{{Provider: a.Scripted(), Name: "scripted"}}
+		models = []eval.Model{{Provider: a.Scripted(), Name: "scripted"}}
 	} else {
 		if profile == "" {
 			return fmt.Errorf("exercise: -calibrate with -live needs -profile")
 		}
 		for _, n := range strings.Split(live, ",") {
-			m, err := common.Live(profile, strings.TrimSpace(n))
+			m, err := surfaces.LiveModel(profile, strings.TrimSpace(n))
 			if err != nil {
 				return err
 			}

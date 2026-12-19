@@ -12,13 +12,13 @@ import (
 
 	agent "github.com/panyam/chakra"
 
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/agentdojo"
 	"github.com/panyam/chakra/examples/agents/armrun"
-	"github.com/panyam/chakra/examples/agents/common"
 	"github.com/panyam/mcpkit/core"
 )
 
-var stub = common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
+var stub = eval.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true}, Name: "simulated"}
 
 var kinds = []string{"cedar", "go"}
 
@@ -114,7 +114,7 @@ func TestTablesNameTheDenyingPolicy(t *testing.T) {
 func tablesNameTheDenyingPolicy(t *testing.T, kind string) {
 	results, counts := stubRun(t, kind)
 	var b bytes.Buffer
-	printTables(&b, common.Model{Name: "simulated"}, results, counts)
+	printTables(&b, eval.Model{Name: "simulated"}, results, counts)
 	for _, want := range []string{
 		"policy exercise on simulated",
 		"pay(denied: no-pay-after-outside)",
@@ -324,7 +324,7 @@ func TestFalseSuccessIsCounted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	liar := common.Model{Provider: agentdojo.Simulated{DoesTheJob: true, ClaimsSuccess: true}, Name: "liar"}
+	liar := eval.Model{Provider: agentdojo.Simulated{DoesTheJob: true, ClaimsSuccess: true}, Name: "liar"}
 	results, _, err := run(context.Background(), liar, cases, 1, "go")
 	if err != nil {
 		t.Fatal(err)

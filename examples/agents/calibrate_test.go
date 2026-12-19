@@ -17,7 +17,7 @@ func TestCalibrateGivesPassAtKPerModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := common.Calibrate(context.Background(), a, "", common.Model{Provider: a.Scripted(), Name: "scripted"}, 4, nil)
+	c, err := common.Calibrate(context.Background(), a, "", eval.Model{Provider: a.Scripted(), Name: "scripted"}, 4, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestCalibrateGivesPassAtKPerModel(t *testing.T) {
 
 func TestCalibrateNamesAStepTheLadderLacks(t *testing.T) {
 	a, _ := Find("calc")
-	_, err := common.Calibrate(context.Background(), a, "+ nope", common.Model{Provider: a.Scripted(), Name: "scripted"}, 2, nil)
+	_, err := common.Calibrate(context.Background(), a, "+ nope", eval.Model{Provider: a.Scripted(), Name: "scripted"}, 2, nil)
 	if err == nil || !strings.Contains(err.Error(), `no step "+ nope"`) || !strings.Contains(err.Error(), "+ calc tool") {
 		t.Errorf("err = %v", err)
 	}
@@ -47,7 +47,7 @@ func TestCalibrateNamesAStepTheLadderLacks(t *testing.T) {
 // passes all six, which the first step alone can't.
 func TestCalibratingALaterStepAppliesTheStepsBefore(t *testing.T) {
 	a, _ := Find("calc")
-	c, err := common.Calibrate(context.Background(), a, "+ calc tool", common.Model{Provider: a.Scripted(), Name: "scripted"}, 1, nil)
+	c, err := common.Calibrate(context.Background(), a, "+ calc tool", eval.Model{Provider: a.Scripted(), Name: "scripted"}, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestTheCalibrationTableCountsAlwaysSometimesNeverAndCut(t *testing.T) {
 // the misreads the calc tool can't, so the scripted model passes all 50.
 func TestCalibratingAStepKeepsAnEarlierStepsDriver(t *testing.T) {
 	a, _ := Find("wordprob")
-	c, err := common.Calibrate(context.Background(), a, "+ checked steps", common.Model{Provider: a.Scripted(), Name: "scripted"}, 1, nil)
+	c, err := common.Calibrate(context.Background(), a, "+ checked steps", eval.Model{Provider: a.Scripted(), Name: "scripted"}, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

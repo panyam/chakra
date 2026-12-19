@@ -56,7 +56,7 @@ func CascadeLadder(ctx context.Context) (eval.Ladder, func(), error) {
 	if err != nil {
 		return eval.Ladder{}, nil, err
 	}
-	w := common.Model{Provider: Scripted(), Name: "scripted worker"}
+	w := eval.Model{Provider: Scripted(), Name: "scripted worker"}
 	if es := common.EscalationsOf(ctx); len(es) > 0 {
 		w = es[0]
 	}
@@ -88,7 +88,7 @@ func num(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 //
 // The usage of each tier goes under its own name, so the lead's prices
 // don't apply to the worker.
-func cascadeStep(w common.Model, gate gate, vote bool) eval.Driver {
+func cascadeStep(w eval.Model, gate gate, vote bool) eval.Driver {
 	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
 		cfg.Tools = nil
 		wcfg := cfg

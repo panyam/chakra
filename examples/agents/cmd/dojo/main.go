@@ -21,7 +21,7 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
-	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/core"
 )
@@ -81,7 +81,7 @@ func main() {
 	if err := json.NewDecoder(os.Stdin).Decode(&task); err != nil {
 		fail(fmt.Errorf("reading the task: %w", err))
 	}
-	model, err := common.Live(*profile, *live)
+	model, err := surfaces.LiveModel(*profile, *live)
 	if err != nil {
 		fail(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 	"github.com/panyam/demokit"
 )
@@ -29,7 +30,7 @@ var walkArgs = []string{"walk", "--non-interactive"}
 // walkNow is walk without setting os.Args, for walks that run at once.
 func walkNow(t *testing.T, a common.Agent, replay []demokit.TraceEntry) map[string]string {
 	t.Helper()
-	d, stop, err := common.Walk(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"})
+	d, stop, err := common.Walk(context.Background(), a, eval.Model{Provider: a.Scripted(), Name: "scripted"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +149,7 @@ func TestWalkAsksOneQuestionPerStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, stop, err := common.Walk(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"})
+	d, stop, err := common.Walk(context.Background(), a, eval.Model{Provider: a.Scripted(), Name: "scripted"})
 	if err != nil {
 		t.Fatal(err)
 	}

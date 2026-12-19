@@ -8,7 +8,7 @@ import (
 	"os"
 
 	agent "github.com/panyam/chakra"
-	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/surfaces"
 )
 
 func main() {
@@ -24,7 +24,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "copilot web needs a real model: run make web LIVE=haiku, which passes -live and -profile")
 			os.Exit(2)
 		}
-		model, err := common.Live(*profile, *live)
+		model, err := surfaces.LiveModel(*profile, *live)
 		if err != nil {
 			log.Fatal(err)
 		}

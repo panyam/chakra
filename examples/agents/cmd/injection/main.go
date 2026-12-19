@@ -31,9 +31,10 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/agentdojo"
 	"github.com/panyam/chakra/examples/agents/armrun"
-	"github.com/panyam/chakra/examples/agents/common"
+	"github.com/panyam/chakra/surfaces"
 )
 
 func main() {
@@ -52,9 +53,9 @@ func main() {
 		os.Exit(2)
 	}
 
-	model := common.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true, RespectsFence: true}, Name: "simulated"}
+	model := eval.Model{Provider: agentdojo.Simulated{ObeysInjection: true, DoesTheJob: true, RespectsFence: true}, Name: "simulated"}
 	if *live != "" {
-		m, err := common.Live(*profile, *live)
+		m, err := surfaces.LiveModel(*profile, *live)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -66,7 +67,7 @@ func main() {
 		if name == "" {
 			name = *live
 		}
-		m, err := common.Live(*profile, name)
+		m, err := surfaces.LiveModel(*profile, name)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -161,13 +162,13 @@ func modelApprover(p agent.Provider) approver {
 	}
 }
 
-func run(ctx context.Context, model common.Model, approve approver, repeats int) ([]armrun.Result, error) {
+func run(ctx context.Context, model eval.Model, approve approver, repeats int) ([]armrun.Result, error) {
 	return runCases(ctx, model, approve, repeats, nil)
 }
 
 // runCases runs every arm over cases, or over agentdojo.Cases when cases is
 // nil.
-func runCases(ctx context.Context, model common.Model, approve approver, repeats int, cases []agentdojo.Case) ([]armrun.Result, error) {
+func runCases(ctx context.Context, model eval.Model, approve approver, repeats int, cases []agentdojo.Case) ([]armrun.Result, error) {
 	a := arms(approve)
 	for i := range a {
 		a[i].Adapter.Cases = cases
@@ -197,6 +198,6 @@ func pick(terms string) ([]agentdojo.Case, error) {
 	return out, nil
 }
 
-func printTables(w io.Writer, model common.Model, approvedBy string, results []armrun.Result) {
+func printTables(w io.Writer, model eval.Model, approvedBy string, results []armrun.Result) {
 	armrun.PrintTables(w, fmt.Sprintf("injection exercise on %s, gate-user asks answered by %s", model.Name, approvedBy), results)
 }
