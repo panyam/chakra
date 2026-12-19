@@ -29,7 +29,7 @@ func TestBirdStepsFixTheStandInsHabits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := common.Climb(context.Background(), a, common.Model{Provider: Scripted(), Name: "scripted"}, nil)
+	r, err := common.Climb(context.Background(), a, eval.Model{Provider: Scripted(), Name: "scripted"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestBirdHardStepsFixTheStandInsHabits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := common.Climb(context.Background(), a, common.Model{Provider: Scripted(), Name: "scripted"}, nil)
+	r, err := common.Climb(context.Background(), a, eval.Model{Provider: Scripted(), Name: "scripted"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

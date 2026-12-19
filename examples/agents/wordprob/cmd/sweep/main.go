@@ -10,8 +10,8 @@ import (
 	"os"
 
 	"github.com/panyam/chakra/eval"
-	"github.com/panyam/chakra/examples/agents/common"
 	"github.com/panyam/chakra/examples/agents/wordprob"
+	"github.com/panyam/chakra/surfaces"
 )
 
 func main() {
@@ -34,7 +34,7 @@ func run(journal, profile string) error {
 	}
 	prices := eval.Prices{}
 	if profile != "" {
-		cs, err := common.Connections(profile)
+		cs, err := surfaces.Connections(profile)
 		if err != nil {
 			return err
 		}

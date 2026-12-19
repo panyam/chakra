@@ -210,7 +210,7 @@ func TestTheWordEmbedderRanksSharedWordsHigher(t *testing.T) {
 }
 
 func TestEachStepFixesAHabit(t *testing.T) {
-	r, err := common.Climb(context.Background(), Agent(), common.Model{Provider: Scripted(), Name: "scripted"}, nil)
+	r, err := common.Climb(context.Background(), Agent(), eval.Model{Provider: Scripted(), Name: "scripted"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

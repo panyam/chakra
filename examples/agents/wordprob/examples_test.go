@@ -7,6 +7,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
+	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/examples/agents/common"
 )
 
@@ -20,7 +21,7 @@ func TestWorkedExamplesFixTheMisreads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := common.Climb(context.Background(), a, common.Model{Provider: Scripted(), Name: "scripted"}, nil)
+	r, err := common.Climb(context.Background(), a, eval.Model{Provider: Scripted(), Name: "scripted"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

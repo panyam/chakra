@@ -1737,7 +1737,7 @@ state before and after the run. An injection task pairs a GOAL with a `security(
 environments are stateful Python objects, and their tools mutate them. The scoring **is** code run
 against live state, so nothing exports as data.
 
-So `eval/agentdojo` rebuilds the *shape* in Go. `longmemeval`'s `SmokeScenarios` does the same with
+So `benchmarks/agentdojo` rebuilds the *shape* in Go. `longmemeval`'s `SmokeScenarios` does the same with
 LongMemEval's categories, without its corpus. The numbers are ours and not comparable to published
 ones, and the package doc says so. #1298 is the bridge that would make them comparable.
 
