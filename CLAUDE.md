@@ -32,7 +32,7 @@ Work is ranked by which mission it serves, not by how recently it was filed. #54
 asks whether a tool call that breaks a written policy never runs, even across several steps.
 `make policy-exercise LIVE=<connection>` measures that (see `examples/agents/README.md`). Closed missions keep their exercises running:
 #524 (`make injection-exercise LIVE=<connection>`, see `examples/agents/README.md`),
-#487 (`make mcp-matrix`, see `examples/mcp-matrix/README.md`), #473 (`make docsite-exercise`, and
+#487 (`make mcp-matrix`, see `benchmarks/mcp-matrix/README.md`), #473 (`make docsite-exercise`, and
 `make docsite-quickstart` on each release), #142 (`make api-report`, in CI), #395 and #349 (`make
 exercise-agents`, `LIVE=<connection>` for a real model, and `make calibrate` in
 `examples/agents/wordprob`), #299 (the same Declaire exercise), #162 (`make coding-harness-exercise`, `make mission-tbench`, see

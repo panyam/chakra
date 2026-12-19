@@ -11,6 +11,7 @@ require (
 	github.com/panyam/chakra/surfaces v0.9.16
 	github.com/panyam/mcpkit v0.8.36
 	github.com/panyam/mcpkit/ext/otel v0.8.36
+	github.com/panyam/mcpkit/ext/tasks v0.8.36
 	go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 )
@@ -38,7 +39,7 @@ require (
 	github.com/panyam/chakra/ext/checkpoint v0.9.16 // indirect
 	github.com/panyam/chakra/ext/git v0.9.16 // indirect
 	github.com/panyam/chakra/ext/lsp v0.9.16 // indirect
-	github.com/panyam/chakra/host v0.9.16 // indirect
+	github.com/panyam/chakra/host v0.9.16
 	github.com/panyam/chakra/provider/anthropic v0.9.16 // indirect
 	github.com/panyam/chakra/store/gorm v0.9.16 // indirect
 	github.com/panyam/chakra/store/redis v0.9.16 // indirect
@@ -47,7 +48,7 @@ require (
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.36 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.36 // indirect
 	github.com/panyam/mcpkit/ext/auth v0.8.36 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.36 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.36
 	github.com/panyam/oneauth v0.4.7 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/redis/go-redis/v9 v9.21.0 // indirect

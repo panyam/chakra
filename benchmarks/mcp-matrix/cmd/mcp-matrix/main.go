@@ -11,7 +11,7 @@ import (
 	"os"
 	"strings"
 
-	matrix "github.com/panyam/chakra/examples/mcp-matrix"
+	matrix "github.com/panyam/chakra/benchmarks/mcp-matrix"
 	"github.com/panyam/chakra/surfaces"
 )
 
