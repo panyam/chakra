@@ -1,5 +1,7 @@
 pkg github.com/panyam/chakra/surfaces, func AnthropicSDKProvider(host.ConnectionConfig) (agent.Provider, error)
 pkg github.com/panyam/chakra/surfaces, func ConnectionTypes() host.ConnectionTypes
+pkg github.com/panyam/chakra/surfaces, func Connections(string) ([]Connection, error)
+pkg github.com/panyam/chakra/surfaces, func LiveModel(string, string) (eval.Model, error)
 pkg github.com/panyam/chakra/surfaces, func LoadWorkspaceFile(string) (*WorkspaceFile, error)
 pkg github.com/panyam/chakra/surfaces, func RunStoreFromSpec(string) (agent.RunStore, error)
 pkg github.com/panyam/chakra/surfaces, func ToolResultStoreFromSpec(string, string) (agent.ToolResultStore, error)
@@ -23,6 +25,9 @@ pkg github.com/panyam/chakra/surfaces, type CommandFile struct, Name string
 pkg github.com/panyam/chakra/surfaces, type CommandFile struct, ReadOnly bool
 pkg github.com/panyam/chakra/surfaces, type CommandFile struct, Reversible bool
 pkg github.com/panyam/chakra/surfaces, type CommandFile struct, Timeout string
+pkg github.com/panyam/chakra/surfaces, type Connection struct
+pkg github.com/panyam/chakra/surfaces, type Connection struct, Name string
+pkg github.com/panyam/chakra/surfaces, type Connection struct, embedded connection.Config
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, Commands []CommandFile
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, DenyRead []string

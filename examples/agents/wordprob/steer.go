@@ -40,7 +40,7 @@ func SteerLadder(ctx context.Context) (eval.Ladder, func(), error) {
 	if err != nil {
 		return eval.Ladder{}, nil, err
 	}
-	w := common.Model{Provider: Scripted(), Name: "scripted worker"}
+	w := eval.Model{Provider: Scripted(), Name: "scripted worker"}
 	if es := common.EscalationsOf(ctx); len(es) > 0 {
 		w = es[0]
 	}
@@ -76,7 +76,7 @@ func cotStep() eval.Driver {
 
 // onWorker runs d on the worker's provider, and counts the usage under the
 // worker's name, so the lead's prices don't apply to it.
-func onWorker(w common.Model, d eval.Driver) eval.Driver {
+func onWorker(w eval.Model, d eval.Driver) eval.Driver {
 	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
 		cfg.Provider = w.Provider
 		rs, err := d(ctx, cfg, s)
@@ -109,7 +109,7 @@ func withEffort(e string) func(agent.RunnerConfig) (agent.RunnerConfig, error) {
 // worker, and runs the lead's turn. The worker's lines and answers are
 // recorded, so a tool refuses steps the worker didn't write, and an answer
 // no finish returned doesn't count.
-func steerStep(w common.Model) eval.Driver {
+func steerStep(w eval.Model) eval.Driver {
 	return func(ctx context.Context, cfg agent.RunnerConfig, s eval.Scenario) ([]eval.Result, error) {
 		wcfg := cfg
 		wcfg.Provider = w.Provider

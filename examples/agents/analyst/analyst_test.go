@@ -283,7 +283,7 @@ func TestEveryHabitIsWrong(t *testing.T) {
 // On the scripted model each step passes more than the one before, and
 // the last passes every case.
 func TestTheScriptedLadderClimbs(t *testing.T) {
-	r, err := common.Climb(context.Background(), Agent(), common.Model{Provider: Scripted(), Name: "scripted"}, nil)
+	r, err := common.Climb(context.Background(), Agent(), eval.Model{Provider: Scripted(), Name: "scripted"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

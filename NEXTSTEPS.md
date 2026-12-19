@@ -5,6 +5,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
+- Next: #599 in a fresh session, before #590 and #569. It moves each benchmark's chakra configuration and bridge into `benchmarks/<name>/`, so feature work and benchmark work sit apart. Wait until PR 596 merges.
 - main: mission #541 is active, 12/15. PR 594 merged as bf11ae44 (#591, the τ²-bench judge check). Next ready: #569, #590 or #595. The stub policy exercise passed at bf11ae44, and the mission log is on #541.
 - Mission #337 is paused.
 - This run: PR 594 merged. Filed #595 under #541. A patch release follows, then `/start-pr 595`.

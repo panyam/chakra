@@ -240,11 +240,11 @@ agentchat exec --config agentchat.json --workspace . --approve reversible-auto \
 
 A benchmark runs the same questions on several models and compares them. Each arm is a
 connection in one config, and `--active` picks it, so two arms differ only in the model.
-[`examples/benchmark/agentchat.json`](../../examples/benchmark/agentchat.json) has gpt-5.5 at a
+[`benchmarks/exec-arms/agentchat.json`](../../benchmarks/exec-arms/agentchat.json) has gpt-5.5 at a
 reasoning effort, Sonnet, and a llama.cpp model:
 
 ```
-agentchat exec --config examples/benchmark/agentchat.json --active gpt-5.5 \
+agentchat exec --config benchmarks/exec-arms/agentchat.json --active gpt-5.5 \
   --approve read-only-auto --max-steps 30 --json -p "..." > run.jsonl
 ```
 

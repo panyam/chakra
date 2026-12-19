@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/panyam/chakra/chakratest"
@@ -69,7 +68,7 @@ func TestEscalationsKeepTheirOwnPrices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []Model
+	var got []eval.Model
 	var prices eval.Prices
 	a := Agent{Name: "probe", Ladder: func(ctx context.Context) (eval.Ladder, func(), error) {
 		got = EscalationsOf(ctx)
@@ -85,12 +84,5 @@ func TestEscalationsKeepTheirOwnPrices(t *testing.T) {
 	}
 	if prices["fast"].Input != 3 || prices["slow"].Input != 5 || prices["small"].Input != 1 {
 		t.Errorf("prices = %+v, want each entry at its own rate", prices)
-	}
-}
-
-func TestScriptedRunPrintsItsPlainName(t *testing.T) {
-	m := Model{Provider: chakratest.NewStubProvider(), Name: "scripted"}
-	if l := m.Label(); strings.Contains(l, "(") {
-		t.Errorf("Label = %q, want the bare name", l)
 	}
 }

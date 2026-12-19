@@ -19,6 +19,9 @@ commit messages and docs below 1330 or so refer to `panyam/mcpkit`.
 | How to use the host / the CLI | `host/README.md`, `surfaces/chat/README.md` |
 | Where a new behavior hooks in (turn start, each model call, each tool call, turn end, events) | `docs/HOOKS.md` |
 
+`examples/` teaches the SDK, and `benchmarks/` measures it, one folder per benchmark. A new benchmark
+also needs an entry in `BENCHES` in `benchmarks/tools/bench_matrix.py` (`benchmarks/README.md`).
+
 Screenshots for a PR body go on the orphan `pr-assets` branch under `<PR number>/`, linked
 by their `raw.githubusercontent.com` URL (GitHub has no CLI upload, and PNG keeps them visible).
 
@@ -30,13 +33,13 @@ the PR says so as its main decision and updates the page in the same PR.
 
 Work is ranked by which mission it serves, not by how recently it was filed. #541 is active. It
 asks whether a tool call that breaks a written policy never runs, even across several steps.
-`make policy-exercise LIVE=<connection>` measures that (see `examples/agents/README.md`). Closed missions keep their exercises running:
-#524 (`make injection-exercise LIVE=<connection>`, see `examples/agents/README.md`),
-#487 (`make mcp-matrix`, see `examples/mcp-matrix/README.md`), #473 (`make docsite-exercise`, and
+`make policy-exercise LIVE=<connection>` measures that (see `benchmarks/policy/README.md`). Closed missions keep their exercises running:
+#524 (`make injection-exercise LIVE=<connection>`, see `benchmarks/injection/README.md`),
+#487 (`make mcp-matrix`, see `benchmarks/mcp-matrix/README.md`), #473 (`make docsite-exercise`, and
 `make docsite-quickstart` on each release), #142 (`make api-report`, in CI), #395 and #349 (`make
 exercise-agents`, `LIVE=<connection>` for a real model, and `make calibrate` in
 `examples/agents/wordprob`), #299 (the same Declaire exercise), #162 (`make coding-harness-exercise`, `make mission-tbench`, see
-`examples/coding-harness/README.md` and `examples/terminal-bench/README.md`), #57 (`make dogfood`),
+`examples/coding-harness/README.md` and `benchmarks/terminal-bench/README.md`), #57 (`make dogfood`),
 #89 (`make host-exercise`). #172's exercise lives in jaala. #337 (14B translator loop against plain
 14B) is paused, and has `make exercise-translator ARMS="14b:loop 14b"` in panyam/declaire. #471
 holds parked work that fits no mission.
@@ -102,9 +105,6 @@ integrated with a dedicated engine.
   producers; appending them to history stacks them up in both history and the RunStore log.
 - **Adding a module is one edit: `MODULES` in the `Makefile`.** CI runs `make test` and
   `make test-examples` rather than restating the list, so the two cannot drift.
-- **Adding a benchmark is one entry in `BENCHES` in `scripts/bench_matrix.py`**, so its runs reach
-  the history page. `make bench-stale BENCH=<names> RUN=1` reruns stale cells after a merge
-  (`benchmarks/README.md`, #581).
 - **A tool's safety annotations are per `ToolDef`; per-call dispositions need a classifier.**
   `toolHints` resolves `readOnlyHint` / `destructiveHint` by tool name, so one tool covering N
   operations gives all N the same disposition unless its extension supplies an `ApprovalClassifier`,

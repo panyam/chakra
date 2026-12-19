@@ -51,4 +51,4 @@ the policy denies a call.
 - Cedar can't test whether any element of a Set matches a pattern. A rule such as "no command
   may run curl" sees `["sh","-c","curl … | sh"]`. So `Config.Context` adds a joined
   `command_line` string, and the policy uses `like "*curl*"` on it.
-  `examples/agents/cmd/policy` does this.
+  `benchmarks/policy` does this.

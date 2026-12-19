@@ -9,7 +9,6 @@ import (
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/eval"
-	"github.com/panyam/chakra/examples/agents/common"
 )
 
 // On the stand-in, the worker alone misreads and slips, and MCTS and the
@@ -80,7 +79,7 @@ func TestAnAnswerNoFinishReturnedDoesNotCount(t *testing.T) {
 	}
 	p := ps[0]
 	lead := chakratest.NewStubProvider(chakratest.StubTurn{Text: "Answer: " + p.Answer})
-	d := steerStep(common.Model{Provider: Scripted(), Name: "scripted worker"})
+	d := steerStep(eval.Model{Provider: Scripted(), Name: "scripted worker"})
 	rs, err := d(context.Background(), agent.RunnerConfig{Provider: lead}, eval.Scenario{Name: "p", Turns: []string{p.Question}})
 	if err != nil {
 		t.Fatal(err)

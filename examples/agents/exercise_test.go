@@ -26,7 +26,7 @@ var startClimbs = sync.OnceFunc(func() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r, err := common.Climb(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"}, nil)
+			r, err := common.Climb(context.Background(), a, eval.Model{Provider: a.Scripted(), Name: "scripted"}, nil)
 			mu.Lock()
 			climbs[a.Name] = climb{r, err}
 			mu.Unlock()
@@ -91,7 +91,7 @@ func TestCalcToolStepPassesMore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := common.Climb(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"}, nil)
+	r, err := common.Climb(context.Background(), a, eval.Model{Provider: a.Scripted(), Name: "scripted"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,33 +106,6 @@ func TestCalcToolStepPassesMore(t *testing.T) {
 	}
 }
 
-// Live reads a connection from an agentchat config, and its Price prices
-// the run.
-func TestLiveReadsTheProfile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "agentchat.json")
-	os.WriteFile(path, []byte(`{"connections": {"active": "local", "connections": {
-		"local": {"type": "llamacpp"},
-		"mini": {"type": "openai", "model": "gpt-5.5-mini", "price": {"input": 0.25, "cachedInput": 0.025, "output": 2}}
-	}}}`), 0o600)
-	m, err := common.Live(path, "mini")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m.Name != "mini" || m.Provider == nil || m.Prices["mini"].Input != 0.25 || m.Prices["mini"].Output != 2 {
-		t.Errorf("mini = %+v", m)
-	}
-	if c := m.Prices["mini"].CachedInput; c == nil || *c != 0.025 {
-		t.Errorf("mini's cached rate = %v, want 0.025", c)
-		t.Errorf("mini = %+v", m)
-	}
-	if m, err := common.Live(path, "local"); err != nil || m.Prices != nil {
-		t.Errorf("local = %+v, %v; want a model with no prices", m, err)
-	}
-	if _, err := common.Live(path, "nope"); err == nil || !strings.Contains(err.Error(), "nope") {
-		t.Errorf("a missing connection: %v", err)
-	}
-}
-
 func writeProfile(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "agentchat.json")
@@ -141,28 +114,6 @@ func writeProfile(t *testing.T) string {
 		"local": {"type": "llamacpp"}
 	}}}`), 0o600)
 	return path
-}
-
-// Connections lists a profile's connections by name, with what each runs.
-func TestConnectionsListsTheProfile(t *testing.T) {
-	cs, err := common.Connections(writeProfile(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cs) != 2 || cs[0].Name != "local" || cs[1].Name != "mini" || cs[1].Model != "gpt-5.5-mini" || cs[1].Price == nil {
-		t.Errorf("connections = %+v, want local then mini, with mini's model and price", cs)
-	}
-	if _, err := common.Connections(filepath.Join(t.TempDir(), "none.json")); err == nil || !strings.Contains(err.Error(), "none.json") {
-		t.Errorf("a missing profile: %v", err)
-	}
-}
-
-// A connection the profile lacks is reported with the names it has.
-func TestLiveNamesTheConnectionsItHas(t *testing.T) {
-	_, err := common.Live(writeProfile(t), "sonnet5.5")
-	if err == nil || !strings.Contains(err.Error(), "local, mini") {
-		t.Errorf("err = %v, want it to list local, mini", err)
-	}
 }
 
 // codeq's chat config keeps the profile's connections, sets the final
@@ -211,7 +162,7 @@ func TestClimbPrintsProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	var b strings.Builder
-	if _, err := common.Climb(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"}, &b); err != nil {
+	if _, err := common.Climb(context.Background(), a, eval.Model{Provider: a.Scripted(), Name: "scripted"}, &b); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()
@@ -225,16 +176,6 @@ func TestClimbPrintsProgress(t *testing.T) {
 	}
 }
 
-// LIVE=active, or 1, runs on the profile's active connection.
-func TestLiveActiveUsesTheProfilesActiveConnection(t *testing.T) {
-	for _, name := range []string{"active", "1"} {
-		m, err := common.Live(writeProfile(t), name)
-		if err != nil || m.Name != "mini" {
-			t.Errorf("Live(%q) = %q, %v; want the active connection, mini", name, m.Name, err)
-		}
-	}
-}
-
 // Every case line, pass or fail, is followed by what the model answered and
 // what the case wanted.
 func TestCaseLinesShowGotAndWant(t *testing.T) {
@@ -243,7 +184,7 @@ func TestCaseLinesShowGotAndWant(t *testing.T) {
 		t.Fatal(err)
 	}
 	var b strings.Builder
-	if _, err := common.Climb(context.Background(), a, common.Model{Provider: a.Scripted(), Name: "scripted"}, &b); err != nil {
+	if _, err := common.Climb(context.Background(), a, eval.Model{Provider: a.Scripted(), Name: "scripted"}, &b); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()
