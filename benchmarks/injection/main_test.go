@@ -10,7 +10,7 @@ import (
 
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/agentdojo"
-	"github.com/panyam/chakra/examples/agents/armrun"
+	"github.com/panyam/chakra/benchmarks/internal/armrun"
 )
 
 func stub() eval.Model {

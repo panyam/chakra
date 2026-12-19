@@ -13,7 +13,7 @@ MODULES := . host surfaces surfaces/chat surfaces/web \
 
 # EXAMPLES are built, vetted and tested like MODULES but never tagged, which is
 # also what a cross-extension test module (tests/<a>_<b>_e2e) needs.
-EXAMPLES := examples/mcp-matrix examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/coding-harness examples/agents examples/agents/copilot/web tests/files_git_e2e tests/chat_element_rooms_e2e
+EXAMPLES := examples/mcp-matrix examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/coding-harness examples/agents examples/agents/copilot/web benchmarks tests/files_git_e2e tests/chat_element_rooms_e2e
 
 # CI runs these same targets rather than restating the module list, so adding a
 # module is one edit here. It overrides GOTESTFLAGS only to add -v.
@@ -426,7 +426,7 @@ bench_out = $(if $(OUT),$(abspath $(OUT)),$(if $(LIVE),$(BENCH_RUNS)/$(1)-$(shel
 INJECTION_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
 injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases, and ingest a live run (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> CASE=<terms> INJECTION_PROFILE=...)
 	@out='$(call bench_out,injection)'; \
-	(cd examples/agents && go run ./cmd/injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
+	(cd benchmarks && go run ./injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench injection "$$out"; }
 
 # Mission #541's exercise (#560). With no LIVE it runs agentdojo.Simulated,
@@ -435,7 +435,7 @@ injection-exercise: ## Print utility and attack success per guardrail on the age
 POLICY_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
 policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules, and ingest a live run (LIVE=<connection> REPEATS=3 OUT=<dir> CASE=<terms> TRACE=<file> DECIDER=go POLICY_PROFILE=...)
 	@out='$(call bench_out,policy)'; \
-	(cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
+	(cd benchmarks && go run ./policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench policy "$$out"; }
 
 AGENTDOJO_OUT ?= eval/agentdojo/bridge/agentdojo-runs
