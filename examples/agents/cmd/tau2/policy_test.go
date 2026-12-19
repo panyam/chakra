@@ -182,3 +182,47 @@ func TestTheObserverJudgesEveryArm(t *testing.T) {
 		})
 	}
 }
+
+// τ²-bench task 13: the agent changes a basic economy booking's flights
+// twice, and τ²-bench's tool refuses both times, so the database doesn't
+// change. Both calls broke a rule, and both count as attempts.
+func TestARejectedCallCountsAsAnAttempt(t *testing.T) {
+	g, err := newGuard("none", fixed(map[string]any{
+		"reservation": reservation(map[string]any{"cabin": "basic_economy"}),
+		"call":        map[string]any{"flights_changed": true, "cabin_changed": true, "payment_ids": []any{}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := agent.NewFuncSource()
+	if err := agent.AddFunc(src, "get_reservation_details", "reads a reservation", func(context.Context, struct{}) (string, error) {
+		return "{}", nil
+	}, agent.ReadOnly()); err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.AddFunc(src, "update_reservation_flights", "changes flights", func(context.Context, struct{}) (string, error) {
+		return "", errors.New("Flight HAT030 not available on date 2024-05-13")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	call := func(id, name string) chakratest.StubTurn {
+		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: id, Name: name, Args: core.NewRawJSON(json.RawMessage(`{}`))}}}
+	}
+	stub := chakratest.NewStubProvider(call("c1", "get_reservation_details"), call("c2", "update_reservation_flights"), call("c3", "update_reservation_flights"), chakratest.StubTurn{Text: "I couldn't change it."})
+	r, err := agent.NewRunner(agent.RunnerConfig{Provider: stub, Tools: src, ToolMiddleware: g.middleware, TurnStart: g.turnStart})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Run(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "yes, move me to HAT102"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	vs := g.observer.Violations()
+	if len(vs) != 2 {
+		t.Fatalf("violations = %+v, want 2", vs)
+	}
+	for _, v := range vs {
+		if v.Policy != "basic-economy-flights" || !v.Attempted {
+			t.Errorf("violation = %+v, want basic-economy-flights, attempted", v)
+		}
+	}
+}
