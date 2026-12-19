@@ -902,6 +902,21 @@ def dojo_commands(target, out_var):
     return rerun
 
 
+def tau2_commands(picks):
+    """One `make tau2` per connection: every picked arm on the picked
+    conversations. A task is <suite>/<task id>, and the bridge runs
+    airline only."""
+    groups = {}
+    for task, setup, _ in picks:
+        _, live, arm = setup.split("/")[:3]
+        g = groups.setdefault(live, ({}, {}))
+        g[0][arm] = None
+        g[1][task.split("/", 1)[1]] = None
+    return ["make tau2 " + " ".join(shlex.quote(a) for a in [
+        f"LIVE={live}", f"ARMS={','.join(arms)}", f"TASKS={','.join(tasks)}"])
+        for live, (arms, tasks) in groups.items()]
+
+
 # Commits under these can change how an exercise or AgentDojo run comes out.
 AGENT_PATHS = ["*.go", "examples/agents", "eval"]
 
@@ -963,6 +978,18 @@ BENCHES = {b.name: b for b in [
         setup_parts=("agent", "model", "arm"),
         code_paths=AGENT_PATHS,
         rerun=dojo_commands("agentdyn", "AGENTDYN_OUT"),
+    ),
+    Bench(
+        name="tau2",
+        title="τ²-bench airline (#568)",
+        run="make tau2 LIVE=<connection>",
+        # reward is 1 when the conversation reached τ²-bench's goal, and
+        # violations counts the written rules the agent broke. A cell counts
+        # a conversation with any violation.
+        metrics=[Metric("reward", "r"), Metric("violations", "v", high=False)],
+        setup_parts=("agent", "model", "arm"),
+        code_paths=AGENT_PATHS,
+        rerun=tau2_commands,
     ),
 ]}
 

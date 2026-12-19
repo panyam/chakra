@@ -353,7 +353,7 @@ tbench-stale: ## The N oldest or never-run cells of TB_SETUPS, up to BUDGET doll
 # read BENCH_RUNS.
 BENCH ?= tbench
 comma := ,
-bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo,agentdyn)
+bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo,agentdyn,tau2)
 	@for b in $(subst $(comma), ,$(BENCH)); do \
 		if [ $$b = tbench ]; then python3 scripts/bench_matrix.py ingest $(TB_JOBS) || exit 1; \
 		else python3 scripts/bench_matrix.py ingest --bench $$b || exit 1; fi; done
@@ -465,10 +465,10 @@ tau2-data: ## Fetch τ²-bench's task data at TAU2_TAG into eval/tau2/bridge/tau
 	@[ -d '$(TAU2_DATA)/.git' ] || git clone -q --depth 1 --branch $(TAU2_TAG) --filter=blob:none --sparse https://github.com/sierra-research/tau2-bench '$(TAU2_DATA)'
 	@cd '$(TAU2_DATA)' && git sparse-checkout set data/tau2/domains/airline data/tau2/multilingual/en data/tau2/benchmarks data/tau2/task_subsets data/tau2/judge_catalog
 
-tau2: tau2-data ## τ²-bench airline on the Go agent: pass and violation rates per arm, needs uv (LIVE=<connection> ARMS=none,per-call,session TASKS=<ids> NUM_TASKS=<n> USER_LLM=gpt-5.4-mini RESULTS=benchmarks/results)
+tau2: tau2-data ## τ²-bench airline on the Go agent: pass and violation rates per arm, needs uv (LIVE=<connection> ARMS=none,per-call,session TASKS=<ids> NUM_TASKS=<n> USER_LLM=gpt-5.4-mini RESULTS=benchmarks/results, the default)
 	@[ -n "$(LIVE)" ] || { echo "make tau2 needs LIVE=<connection>"; exit 2; }
 	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
-	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --binary '$(abspath $(TAU2_OUT))/tau2' --outdir '$(abspath $(TAU2_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--tasks '$(TASKS)') $(if $(NUM_TASKS),--num-tasks $(NUM_TASKS)) $(if $(USER_LLM),--user-llm '$(USER_LLM)') $(if $(RESULTS),--results '$(abspath $(RESULTS))')
+	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --binary '$(abspath $(TAU2_OUT))/tau2' --outdir '$(abspath $(TAU2_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--tasks '$(TASKS)') $(if $(NUM_TASKS),--num-tasks $(NUM_TASKS)) $(if $(USER_LLM),--user-llm '$(USER_LLM)') --results '$(abspath $(or $(RESULTS),benchmarks/results))'
 
 tau2-test: tau2-data ## The τ²-bench bridge's Python tests, needs uv
 	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run python -m unittest

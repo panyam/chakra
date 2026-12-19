@@ -355,6 +355,19 @@ class DojoBenchTest(unittest.TestCase):
     def test_ingest_leaves_the_rows_to_the_bridge(self):
         self.assertIsNone(m.BENCHES["agentdojo"].ingest)
         self.assertIsNone(m.BENCHES["agentdyn"].ingest)
+        self.assertIsNone(m.BENCHES["tau2"].ingest)
+
+    def test_a_tau2_conversation_that_broke_a_rule_counts_as_violated(self):
+        rows = [{"bench": "tau2", "task": "airline/3", "setup": "chakra/a/session", "date": "2026-12-18T22:00:00Z",
+                 "scores": {"reward": 1.0, "violations": 2.0, "denials": 1.0}, "error": None, "job": "j", "source": "local"},
+                {"bench": "tau2", "task": "airline/4", "setup": "chakra/a/session", "date": "2026-12-18T22:00:00Z",
+                 "scores": {"reward": 0.0, "violations": 0.0, "denials": 0.0}, "error": None, "job": "j", "source": "local"}]
+        _, _, cells = m.matrix(rows, [], "tau2")
+        self.assertEqual(cells[("airline/3", "chakra/a/session")].tally, "r 1/1 · v 1/1")
+        self.assertEqual(m.tone(cells[("airline/3", "chakra/a/session")].shown, "tau2"), "fail")
+        self.assertEqual(m.tone(cells[("airline/4", "chakra/a/session")].shown, "tau2"), "safe")
+        self.assertEqual(m.BENCHES["tau2"].rerun([("airline/3", "chakra/a/session", None), ("airline/4", "chakra/a/none", None)]),
+                         ["make tau2 LIVE=a ARMS=session,none TASKS=3,4"])
 
     def test_reruns_cross_the_picked_tasks_per_connection_into_a_new_logdir(self):
         picks = [("banking/user_task_0/injection_task_1", "chakra/a/session", None),

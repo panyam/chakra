@@ -98,30 +98,34 @@ def by_policy(rows: list[dict]) -> dict[str, int]:
     return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
 
 
-def result_path(results: Path, live: str, arm: str) -> Path:
-    """One file per setup, one folder down, as rows.py lays them out. tbench's
-    matrix reads every file at the top of results/ as its own trials."""
-    setup = f"chakra/{live}/{arm}"
-    name = BENCHMARK.split("@", 1)[0]
-    return results / name / f"{BENCHMARK.replace('@', '-')}-{SUITE}-{setup.replace('/', '-')}.json"
+def result_path(results: Path, job: str) -> Path:
+    """One file per run, one folder down, as rows.py lays them out, so a rerun
+    adds to the history rather than replacing it. scripts/bench_matrix.py
+    reads every file at the top of results/ as a tbench trial."""
+    return results / BENCHMARK.split("@", 1)[0] / f"{job}.json"
 
 
 def utc(local: str | None) -> str | None:
-    """τ²-bench's times are local and carry no zone. Rows use UTC."""
+    """τ²-bench's times are local and carry no zone. Rows use UTC ISO, so they
+    sort with every other benchmark's."""
     if not local:
         return None
-    return datetime.fromisoformat(local).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.fromisoformat(local).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def result_rows(live: str, arm: str, sha: str | None, sims: list, rows: list[dict]) -> list[dict]:
+def result_rows(live: str, arm: str, sha: str | None, sims: list, rows: list[dict], job: str | None = None) -> list[dict]:
+    """One row per conversation, in the shape scripts/bench_matrix.py reads
+    (#581): the task starts with the suite, and job groups one run's rows."""
     trials = []
     for s, r in zip(sims, rows):
         trials.append({
+            "bench": BENCHMARK.split("@", 1)[0],
             "benchmark": BENCHMARK,
             "suite": SUITE,
-            "task": str(s.task_id),
+            "task": f"{SUITE}/{s.task_id}",
             "setup": f"chakra/{live}/{arm}",
             "date": utc(s.end_time),
+            "job": job,
             "chakra_sha": r.get("chakra_sha") or sha,
             "scores": {
                 "reward": s.reward_info.reward if s.reward_info else 0.0,
@@ -134,10 +138,11 @@ def result_rows(live: str, arm: str, sha: str | None, sims: list, rows: list[dic
     return trials
 
 
-def write_results(results: Path, live: str, arm: str, trials: list[dict]) -> Path:
-    path = result_path(results, live, arm)
+def write_results(results: Path, live: str, arm: str, trials: list[dict], job: str) -> Path:
+    path = result_path(results, job)
     path.parent.mkdir(parents=True, exist_ok=True)
-    doc = {"source": "local", "benchmark": BENCHMARK, "suite": SUITE, "setup": f"chakra/{live}/{arm}", "trials": trials}
+    doc = {"source": "local", "bench": BENCHMARK.split("@", 1)[0], "benchmark": BENCHMARK, "suite": SUITE,
+           "setup": f"chakra/{live}/{arm}", "jobs": [job], "trials": trials}
     path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n")
     return path
 
@@ -164,10 +169,12 @@ def main() -> None:
     for arm in args.arms.split(","):
         if arm not in ARMS:
             raise SystemExit(f"--arms: {arm!r} isn't one of {ARMS}")
+        job = f"tau2-{SUITE}-{args.live}-{arm}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         sims, rows = run_arm(args, arm)
         table.append((arm, summarize(sims, rows), by_policy(rows)))
         if args.results:
-            print("wrote", write_results(args.results, args.live, arm, result_rows(args.live, arm, args.sha, sims, rows)))
+            trials = result_rows(args.live, arm, args.sha, sims, rows, job)
+            print("wrote", write_results(args.results, args.live, arm, trials, job))
 
     print(f"\nτ²-bench airline, agent {args.live}, user {args.user_llm}\n")
     print("| arm | n | pass | violation | pass but violated | denials per conversation | errors |")
