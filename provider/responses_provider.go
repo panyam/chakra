@@ -47,8 +47,8 @@ type ResponsesConfig struct {
 	// Temperature says the model takes a temperature, and sets
 	// Capabilities.Temperature. It is false by default. This provider mostly
 	// serves reasoning models, and those refuse a temperature on the Responses
-	// API. Set it for a model that accepts one, such as gpt-4.1. A Temperature on
-	// the request is forwarded either way.
+	// API. Set it for a model that accepts one, such as gpt-4.1. Without it the
+	// provider leaves a request's Temperature out of the body.
 	Temperature bool
 
 	// NoStore sends store:false and never chains requests. Every request then
@@ -388,7 +388,7 @@ func (p *Responses) buildBody(req agent.ProviderRequest, input []agent.Message, 
 			body["tool_choice"] = tc
 		}
 	}
-	if req.Temperature != nil {
+	if req.Temperature != nil && p.cfg.Temperature {
 		body["temperature"] = *req.Temperature
 	}
 	if req.MaxTokens > 0 {

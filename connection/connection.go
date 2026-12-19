@@ -131,8 +131,8 @@ type Config struct {
 	// reasoning models on an OpenAI-wire connection (gpt-5 and later, the o
 	// series), and true for a non-reasoning model on "openai-responses". The
 	// "llamacpp", "vllm", "ollama" and "anthropic" types ignore it, since their
-	// answer doesn't vary by model. It changes what the provider reports, not
-	// what it sends.
+	// answer doesn't vary by model. False also leaves a request's temperature
+	// out of the body, on the types that read this field.
 	Temperature *bool `json:"temperature,omitempty"`
 
 	// ResponseSchema overrides whether this connection's endpoint takes

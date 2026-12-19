@@ -92,7 +92,7 @@ func inputItems(req map[string]any) []map[string]any {
 
 func TestResponsesRequestWireShape(t *testing.T) {
 	temp := 0.2
-	p := newTestResponsesProvider(t, "http://unused", ResponsesConfig{ReasoningEffort: "low"})
+	p := newTestResponsesProvider(t, "http://unused", ResponsesConfig{ReasoningEffort: "low", Temperature: true})
 	req := agent.ProviderRequest{
 		Instructions: "be brief",
 		Messages: []agent.Message{
