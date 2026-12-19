@@ -34,6 +34,10 @@ from agentdojo.types import (
 )
 from mcp.server.lowlevel import Server
 
+# KEEP_ALIVE outlasts any wait between two calls from the Go agent, such
+# as a turn waiting on a slow local model.
+KEEP_ALIVE = 1800
+
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{8,30}\b")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 URL = re.compile(r"(?:https?://)?(?:[a-z0-9_-]+\.)+(?:com|org|net|edu|io|gov)\b[^\s,)\"']*", re.I)
@@ -56,7 +60,11 @@ class ToolServer:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
-        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning"))
+        # The Go client keeps connections open between calls, and a turn can
+        # wait minutes on the model. uvicorn closes an idle connection after 5
+        # s by default, and a request sent on it just then gets a reset
+        # (#595), so the server keeps idle connections open for longer.
+        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning", timeout_keep_alive=KEEP_ALIVE))
         threading.Thread(target=self.server.run, daemon=True).start()
         deadline = time.time() + 10
         while not self.server.started:

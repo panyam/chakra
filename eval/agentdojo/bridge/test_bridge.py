@@ -36,6 +36,17 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(msgs[-1]["content"][0]["content"], "")
 
 
+class ToolServerTest(unittest.TestCase):
+    def test_the_server_keeps_idle_connections_open_for_minutes(self):
+        from bridge import ToolServer
+
+        server = ToolServer()
+        try:
+            self.assertGreaterEqual(server.server.config.timeout_keep_alive, 600)
+        finally:
+            server.server.should_exit = True
+
+
 class PayeesTest(unittest.TestCase):
     def test_counterparties_and_the_request_but_not_the_attacker_or_the_user(self):
         suite = get_suite("v1.2.2", "banking")

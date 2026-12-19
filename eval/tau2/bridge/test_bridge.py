@@ -97,6 +97,14 @@ class TestRendezvous(unittest.TestCase):
             self.assertEqual((row["task_id"], row["arm"], row["turns"]), ("7", "session", 1))
             self.assertEqual(row["violations"][0]["policy"], "confirm-first")
 
+    def test_the_server_keeps_idle_connections_longer_than_any_wait(self):
+        from bridge import CALL_TIMEOUT
+
+        a = agent()
+        # gpt-5.4-mini's none arm lost a turn to a reset on a reused connection (#595).
+        self.assertGreater(a.server.server.config.timeout_keep_alive, CALL_TIMEOUT)
+        a.stop(None, None)
+
     def test_stop_answers_a_call_left_waiting(self):
         r = Rendezvous()
         fut = r.call("get_user_details", {})
