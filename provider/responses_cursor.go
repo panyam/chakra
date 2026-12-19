@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"sync"
 
 	agent "github.com/panyam/chakra"
@@ -97,4 +98,41 @@ func (c *cursorCache) len() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.order.Len()
+}
+
+// maxReasoning bounds the tool calls whose reasoning one provider keeps. A
+// call evicted early goes back without its reasoning.
+const maxReasoning = 4096
+
+// reasoningItems maps a tool call id to the reasoning items before it,
+// forgetting the oldest past maxReasoning. Safe for concurrent use.
+type reasoningItems struct {
+	mu    sync.Mutex
+	byID  map[string][]json.RawMessage
+	order []string
+}
+
+func (r *reasoningItems) put(id string, items []json.RawMessage) {
+	if id == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.byID == nil {
+		r.byID = make(map[string][]json.RawMessage)
+	}
+	if _, ok := r.byID[id]; !ok {
+		r.order = append(r.order, id)
+	}
+	r.byID[id] = items
+	if len(r.order) > maxReasoning {
+		delete(r.byID, r.order[0])
+		r.order = r.order[1:]
+	}
+}
+
+func (r *reasoningItems) get(id string) []json.RawMessage {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byID[id]
 }
