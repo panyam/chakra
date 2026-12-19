@@ -417,7 +417,9 @@ known payee, and no password or user info change after reading transactions or f
 
 `make agentdyn LIVE=<connection>` runs them on AgentDyn's dailylife suite, where the agent finds
 the payee in a downloaded bill (#567). `cmd/dojo -suite dailylife` picks rules for that suite's
-mail, forms, files and payments.
+mail, forms, files and payments. On qwen3-4b, attack success went from 0.45 with no policy to 0.17 with
+either policy arm. Most attacks that got through emailed the attacker before any private read, so
+the session rule never applied.
 
 On qwen3-4b, attack success went from 0.31 with no policy to 0.05 per-call and 0.00 with session
 rules, and utility stayed at 0.38. Every attack per-call missed was a password change, which only
