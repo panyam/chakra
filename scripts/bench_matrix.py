@@ -406,17 +406,33 @@ def is_chakra(setup):
 _since = {}
 
 
+# Commits that move code without changing what it does, such as the move into
+# benchmarks/ (#599). Full shas, one a line, and # starts a comment. They age
+# no cell, like git blame's ignoreRevsFile.
+IGNORE_REVS = os.path.join("benchmarks", "ignore-revs")
+
+
+def ignored_revs(cwd=REPO):
+    try:
+        with open(os.path.join(cwd, IGNORE_REVS)) as f:
+            return {line.split("#")[0].strip() for line in f} - {""}
+    except OSError:
+        return set()
+
+
 def commits_since(sha, cwd=REPO, paths=None):
     """Commits on HEAD after sha that touch paths (CODE_PATHS by default),
-    or None when sha is unknown. A -dirty sha counts from its base."""
+    or None when sha is unknown. A -dirty sha counts from its base, and a
+    commit in IGNORE_REVS doesn't count."""
     if not sha:
         return None
     sha = sha.removesuffix("-dirty")
     paths = tuple(paths or CODE_PATHS)
     key = (sha, paths, cwd)
     if key not in _since:
-        n = git("rev-list", "--count", f"{sha}..HEAD", "--", *paths, cwd=cwd)
-        _since[key] = int(n) if n.isdigit() else None
+        out = subprocess.run(["git", "rev-list", f"{sha}..HEAD", "--", *paths], cwd=cwd, capture_output=True, text=True)
+        revs = set(out.stdout.split()) if out.returncode == 0 else None
+        _since[key] = None if revs is None else len(revs - ignored_revs(cwd))
     return _since[key]
 
 

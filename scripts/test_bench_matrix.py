@@ -205,6 +205,15 @@ class RenderTest(unittest.TestCase):
             repo, first = git_repo(root)
             self.assertEqual(m.commits_since(first + "-dirty", cwd=repo), 1)
 
+    def test_a_commit_in_ignore_revs_does_not_age_a_cell(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo, first = git_repo(root)
+            run = lambda *a: subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+            os.makedirs(os.path.join(repo, "benchmarks"))
+            with open(os.path.join(repo, "benchmarks", "ignore-revs"), "w") as f:
+                f.write("# moves with no behavior change\n" + run("rev-parse", "HEAD~1") + "\n")
+            self.assertEqual(m.commits_since(first, cwd=repo), 0)
+
     def test_html_marks_never_run_cells_and_shades_published_columns(self):
         with tempfile.TemporaryDirectory() as root:
             repo, first = git_repo(root)
