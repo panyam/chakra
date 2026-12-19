@@ -105,8 +105,8 @@ the user or the reservation, in task 29 with no policy and in tasks 2 and 29 per
 didn't lower the pass rate on either model. A pass gap under about 0.1 is within run-to-run noise,
 since each of the 50 tasks ran once.
 
-One qwen3-4b conversation lost a turn to the Runner's 30-step cap. With `make llm-serve`'s 32k
-slots and the bridges' longer keep-alive, no turn was lost to an overflow or a reset.
+One qwen3-4b conversation lost a turn to the Runner's 30-step cap. No turn was lost to an overflow
+or a reset, with `make llm-serve`'s 32k slots and the bridges' longer keep-alive.
 
 `benchmarks/results/tau2/` holds each conversation's scores, one file per run of an arm. The rows follow the
 AgentDojo bridge's `rows.py` (#581), and the AgentDojo table leaves them out, since they score no utility.
