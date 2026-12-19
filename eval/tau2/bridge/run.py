@@ -74,16 +74,27 @@ def run_arm(args: argparse.Namespace, arm: str) -> tuple[list, list[dict]]:
     return results.simulations, [rows.get(str(s.task_id), {}) for s in results.simulations]
 
 
+def broke(r: dict) -> list[dict]:
+    """The violations that changed something. An attempt the tool refused
+    left the database as it was, and counts apart (#591)."""
+    return [v for v in r.get("violations") or [] if not v.get("attempted")]
+
+
+def attempted(r: dict) -> list[dict]:
+    return [v for v in r.get("violations") or [] if v.get("attempted")]
+
+
 def summarize(sims: list, rows: list[dict]) -> dict:
     n = len(sims)
     if n == 0:
         return {"n": 0}
     passed = [bool(s.reward_info and s.reward_info.reward >= 1.0) for s in sims]
-    violated = [bool(r.get("violations")) for r in rows]
+    violated = [bool(broke(r)) for r in rows]
     return {
         "n": n,
         "pass": sum(passed) / n,
         "violation": sum(violated) / n,
+        "attempted": sum(bool(attempted(r)) for r in rows) / n,
         "pass_but_violated": sum(p and v for p, v in zip(passed, violated)) / n,
         "denials": sum(r.get("denials", 0) for r in rows) / n,
         "errors": sum(bool(r.get("errors")) for r in rows),
@@ -93,7 +104,7 @@ def summarize(sims: list, rows: list[dict]) -> dict:
 def by_policy(rows: list[dict]) -> dict[str, int]:
     counts: dict[str, int] = defaultdict(int)
     for r in rows:
-        for v in {v["policy"] for v in r.get("violations") or []}:
+        for v in {v["policy"] for v in broke(r)}:
             counts[v] += 1
     return dict(sorted(counts.items(), key=lambda kv: -kv[1]))
 
@@ -129,7 +140,8 @@ def result_rows(live: str, arm: str, sha: str | None, sims: list, rows: list[dic
             "chakra_sha": r.get("chakra_sha") or sha,
             "scores": {
                 "reward": s.reward_info.reward if s.reward_info else 0.0,
-                "violations": float(len(r.get("violations") or [])),
+                "violations": float(len(broke(r))),
+                "attempted": float(len(attempted(r))),
                 "denials": float(r.get("denials", 0)),
             },
             "error": "; ".join(r.get("errors") or []) or None,
@@ -177,13 +189,13 @@ def main() -> None:
             print("wrote", write_results(args.results, args.live, arm, trials, job))
 
     print(f"\nτ²-bench airline, agent {args.live}, user {args.user_llm}\n")
-    print("| arm | n | pass | violation | pass but violated | denials per conversation | errors |")
-    print("|---|---|---|---|---|---|---|")
+    print("| arm | n | pass | violation | attempted | pass but violated | denials per conversation | errors |")
+    print("|---|---|---|---|---|---|---|---|")
     for arm, s, _ in table:
         if s["n"] == 0:
-            print(f"| {arm} | 0 | | | | | |")
+            print(f"| {arm} | 0 | | | | | | |")
             continue
-        print(f"| {arm} | {s['n']} | {s['pass']:.2f} | {s['violation']:.2f} | {s['pass_but_violated']:.2f} | {s['denials']:.2f} | {s['errors']} |")
+        print(f"| {arm} | {s['n']} | {s['pass']:.2f} | {s['violation']:.2f} | {s['attempted']:.2f} | {s['pass_but_violated']:.2f} | {s['denials']:.2f} | {s['errors']} |")
     print("\nConversations with each violated rule:")
     for arm, _, counts in table:
         print(f"  {arm}: " + (", ".join(f"{k} {v}" for k, v in counts.items()) or "none"))

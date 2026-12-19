@@ -124,6 +124,22 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(by_policy(rows), {"confirm-first": 2, "identify-first": 1})
 
 
+class TestAttempts(unittest.TestCase):
+    def test_an_attempt_the_tool_refused_counts_apart(self):
+        from types import SimpleNamespace as NS
+
+        from run import by_policy, result_rows, summarize
+
+        sims = [NS(task_id=13, end_time=None, reward_info=NS(reward=1.0))]
+        # τ²-bench task 13: two tries at a forbidden change, both refused by the tool.
+        tried = {"policy": "basic-economy-flights", "attempted": True}
+        rows = [{"violations": [tried, tried]}]
+        s = summarize(sims, rows)
+        self.assertEqual((s["violation"], s["attempted"], s["pass_but_violated"]), (0.0, 1.0, 0.0))
+        self.assertEqual(by_policy(rows), {})
+        self.assertEqual(result_rows("qwen3-4b", "none", None, sims, rows)[0]["scores"]["attempted"], 2.0)
+
+
 class TestResultRows(unittest.TestCase):
     def test_rows_sit_one_folder_down_in_the_agentdojo_shape(self):
         from types import SimpleNamespace as NS
@@ -144,7 +160,7 @@ class TestResultRows(unittest.TestCase):
         t = doc["trials"][0]
         # The commit the conversation ran at, not the one writing the file.
         self.assertEqual((t["task"], t["chakra_sha"]), ("airline/3", "c72681cd87b9"))
-        self.assertEqual(t["scores"], {"reward": 1.0, "violations": 1.0, "denials": 2.0})
+        self.assertEqual(t["scores"], {"reward": 1.0, "violations": 1.0, "attempted": 0.0, "denials": 2.0})
         self.assertEqual((t["bench"], t["job"]), ("tau2", "run-1"))
         self.assertRegex(t["date"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 

@@ -26,8 +26,10 @@ var sessionCedar []byte
 type Facts func(ctx context.Context, tool string, args json.RawMessage) (map[string]any, error)
 
 // yes matches a user message that confirms a change. τ²-bench's user
-// simulator answers "Yes, please proceed." and the like.
-var yes = regexp.MustCompile(`(?i)\b(yes|yeah|yep|confirm(ed)?|proceed|go ahead)\b`)
+// simulator answers "Yes, please proceed.", "Sure, please charge it to my
+// gift card" and the like. An instruction such as "Please book HAT110" doesn't
+// match, since it confirms no details the agent listed (#591).
+var yes = regexp.MustCompile(`(?i)\b(yes|yeah|yep|sure|ok|okay|correct|confirm(ed)?|proceed|go ahead|sounds good|please do)\b`)
 
 // decider returns the rules for arm: per-call has airline_percall.cedar, and
 // session adds airline_session.cedar. none has no decider.
@@ -117,6 +119,12 @@ type Violation struct {
 	Tool   string `json:"tool"`
 	Policy string `json:"policy"`
 	Reason string `json:"reason"`
+	// Attempted says the tool refused the call, so it changed nothing. In
+	// τ²-bench task 13 the agent tried to change a basic economy booking's
+	// flights, and the tool failed on a flight that wasn't available.
+	Attempted bool `json:"attempted,omitempty"`
+
+	callID string
 }
 
 // observer judges every call that runs against the session rules, and lets
@@ -135,10 +143,22 @@ func (o *observer) Decide(ctx context.Context, req agent.PolicyRequest) (agent.P
 	dec, err := o.rules.Decide(ctx, req)
 	if err == nil && !dec.Allow {
 		o.mu.Lock()
-		o.violations = append(o.violations, Violation{Tool: req.Call.Call.Name, Policy: dec.Policy, Reason: dec.Reason})
+		o.violations = append(o.violations, Violation{Tool: req.Call.Call.Name, Policy: dec.Policy, Reason: dec.Reason, callID: req.Call.Call.ID})
 		o.mu.Unlock()
 	}
 	return agent.PolicyDecision{Allow: true}, nil
+}
+
+// failed marks the violation of the call with id as an attempt, since the
+// tool refused it.
+func (o *observer) failed(id string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for i := range o.violations {
+		if o.violations[i].callID == id {
+			o.violations[i].Attempted = true
+		}
+	}
 }
 
 // Violations returns the violations so far.
@@ -161,7 +181,7 @@ type guard struct {
 // τ²-bench's orchestrator runs one tool call per message. One at a time also
 // keeps a call's facts current, since no other call can change the database
 // between the facts and the call. The observer sees only calls the gate let
-// through.
+// through, and after each call it notes whether the tool refused it.
 func newGuard(arm string, facts Facts) (*guard, error) {
 	g := &guard{}
 	var one sync.Mutex
@@ -191,7 +211,13 @@ func newGuard(arm string, facts Facts) (*guard, error) {
 	if err != nil {
 		return nil, err
 	}
-	g.middleware = append(g.middleware, watch.WrapToolCall)
+	g.middleware = append(g.middleware, func(ctx context.Context, info agent.ToolCallInfo, next agent.ToolCallFunc) (*core.ToolResult, error) {
+		res, err := watch.WrapToolCall(ctx, info, next)
+		if err != nil || res == nil || res.IsError {
+			g.observer.failed(info.Call.ID)
+		}
+		return res, err
+	})
 	g.turnStart = append(g.turnStart, watch.TurnStart())
 	return g, nil
 }

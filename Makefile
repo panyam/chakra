@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test tau2 tau2-test tau2-data exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -471,7 +471,27 @@ tau2: tau2-data ## τ²-bench airline on the Go agent: pass and violation rates 
 	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --binary '$(abspath $(TAU2_OUT))/tau2' --outdir '$(abspath $(TAU2_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--tasks '$(TASKS)') $(if $(NUM_TASKS),--num-tasks $(NUM_TASKS)) $(if $(USER_LLM),--user-llm '$(USER_LLM)') --results '$(abspath $(or $(RESULTS),benchmarks/results))'
 
 tau2-test: tau2-data ## The τ²-bench bridge's Python tests, needs uv
-	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run python -m unittest
+	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
+	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' TAU2_BIN='$(abspath $(TAU2_OUT))/tau2' uv run python -m unittest
+
+# arXiv 2610.18230 labelled 100 airline runs for policy violations (#591).
+# tau2-vai judges those runs with our rules and compares verdicts.
+VAI_COMMIT ?= b18e86083bd9b2c1bfda69fc4b9bff0e87bdaff7
+VAI_DIR := $(abspath eval/tau2/bridge/vai-annotations)
+tau2-vai: tau2-data ## Compare the airline judge with arXiv 2610.18230's labels, no model
+	@[ -d '$(VAI_DIR)/.git' ] || git clone -q https://github.com/ChengHua926/vai-annotations '$(VAI_DIR)'
+	@git -C '$(VAI_DIR)' checkout -q $(VAI_COMMIT)
+	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
+	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run rejudge.py --binary '$(abspath $(TAU2_OUT))/tau2' vai '$(VAI_DIR)'
+
+# tau2-rejudge scores the airline rules with no model (#591): first on each
+# task's expected actions, which should break none, then on every saved run
+# under TAU2_OUT.
+tau2-rejudge: tau2-data ## Re-judge τ²-bench's expected actions and the saved runs under TAU2_OUT with the current rules, no model
+	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
+	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run rejudge.py --binary '$(abspath $(TAU2_OUT))/tau2' expected; \
+	  runs=$$(find '$(abspath $(TAU2_OUT))' -name results.json -exec dirname {} \; | sort); \
+	  [ -z "$$runs" ] || TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run rejudge.py --binary '$(abspath $(TAU2_OUT))/tau2' runs $$runs
 
 # ---------------------------------------------------------------------------
 # Release
