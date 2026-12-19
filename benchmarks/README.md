@@ -44,10 +44,11 @@ Every benchmark keeps rows of one shape, in `results/<bench>/<run>.json`:
 ]}
 ```
 
-AgentDojo and AgentDyn rows come from the bridge's `rows.py` and add a few fields: `benchmark` with
+AgentDojo, AgentDyn and τ²-bench rows come from their bridges and add a few fields: `benchmark` with
 its pin (`agentdojo@0.1.35`), `suite`, `attack`, and the `transcript` path in the logdir. Their
 task starts with the suite, as in `banking/user_task_3/injection_task_1`. Their setup is
-`chakra/<connection>/<arm>`, and their attack metric is AgentDojo's `attack_success`.
+`chakra/<connection>/<arm>`. AgentDojo's attack metric is `attack_success`. τ²-bench scores `reward`,
+and `violations` counts the written rules a conversation broke.
 
 - `chakra_sha` is the commit the run was built from, with `-dirty` for local edits. When a run
   recorded none, ingest infers it from the date and sets `sha_inferred`.
@@ -68,7 +69,8 @@ the command that runs it, its metrics (and whether 1 is the good outcome for eac
 the code paths that can change its results, a reader from its runs to rows, and a function from
 stale picks to rerun commands. `bench_runs.py` is the reader for the two exercises. The AgentDojo
 bridge writes its rows into `results/agentdojo/` and `results/agentdyn/` as it runs
-(`eval/agentdojo/bridge/rows.py`), so those two entries have no reader.
+(`eval/agentdojo/bridge/rows.py`), and the τ²-bench bridge writes `results/tau2/`
+(`eval/tau2/bridge/run.py`). Those three entries have no reader.
 The exercises write their own rows through `armrun.WriteRun`, so their reader is small.
 
 Its Make target writes to a new dir in `BENCH_RUNS` (`$(call bench_out,<name>)`), passes
