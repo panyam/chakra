@@ -36,7 +36,7 @@ from typing import Callable, Optional
 import bench_runs
 import tbench_report
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RESULTS = os.environ.get("TB_RESULTS") or os.path.join(REPO, "benchmarks", "results")
 # Where the exercises and AgentDojo write their runs. Every checkout shares
 # it, as they share TB_JOBS, so a batch sees another checkout's runs.
@@ -622,7 +622,7 @@ th, td {{ border-bottom:1px solid var(--line); padding:4px 10px; text-align:left
 th {{ font-weight:600; }}
 </style></head><body>
 <h1>Benchmarks</h1>
-<p>Each benchmark in <code>BENCHES</code> in scripts/bench_matrix.py, run or not. A row is one setup:
+<p>Each benchmark in <code>BENCHES</code> in benchmarks/tools/bench_matrix.py, run or not. A row is one setup:
 its newest run, the commit it ran (+Nc for code commits since), the tally over each cell's shown run,
 and the same tally before the newest run landed.</p>
 {sections}

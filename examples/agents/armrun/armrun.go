@@ -230,7 +230,7 @@ func Write(dir string, results []Result) error {
 }
 
 // RunInfo describes one exercise run for the benchmark history that
-// scripts/bench_matrix.py keeps (#581). Live is the connection the arms ran
+// benchmarks/tools/bench_matrix.py keeps (#581). Live is the connection the arms ran
 // on, and is empty for the simulated agent, whose runs the history skips.
 // Approver, when set, names the connection that answered the gate's asks.
 // Commit is the chakra commit the run was built from, with -dirty when the

@@ -442,7 +442,7 @@ class RegistryTest(unittest.TestCase):
         text = self.makefile()
         named = set(re.findall(r"ingest --bench (\w+)", text)) | set(re.findall(r"\$\(call bench_out,(\w+)\)", text))
         self.assertTrue(named)
-        self.assertLessEqual(named, set(m.BENCHES), "register these in BENCHES in scripts/bench_matrix.py")
+        self.assertLessEqual(named, set(m.BENCHES), "register these in BENCHES in benchmarks/tools/bench_matrix.py")
 
     def test_bench_ingest_help_lists_every_benchmark(self):
         self.assertIn(f"BENCH={','.join(m.BENCHES)})", self.makefile())
@@ -648,7 +648,7 @@ LOCK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tbench-lock.sh"
 
 
 class LockTest(unittest.TestCase):
-    """scripts/tbench-lock.sh, which `make tbench-stale RUN=1` runs its pick,
+    """benchmarks/tools/tbench-lock.sh, which `make tbench-stale RUN=1` runs its pick,
     trials and ingest under (#289)."""
 
     def test_two_batches_started_together_pick_disjoint_cells(self):

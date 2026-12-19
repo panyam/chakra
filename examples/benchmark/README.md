@@ -22,7 +22,7 @@ Point the `mcp` server at the server under test. A stdio server takes `command` 
 in place of `url`. If it's down, exec exits 5 before the first model call.
 
 The prices are list prices in US dollars per million tokens, as of 2026-11, and match
-`PRICES` in `scripts/bench_matrix.py`. Update both together.
+`PRICES` in `benchmarks/tools/bench_matrix.py`. Update both together.
 
 The frames a driver reads are in
 [`surfaces/chat/README.md`](../../surfaces/chat/README.md#driving-a-benchmark-with-exec).

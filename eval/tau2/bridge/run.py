@@ -111,7 +111,7 @@ def by_policy(rows: list[dict]) -> dict[str, int]:
 
 def result_path(results: Path, job: str) -> Path:
     """One file per run, one folder down, as rows.py lays them out, so a rerun
-    adds to the history rather than replacing it. scripts/bench_matrix.py
+    adds to the history rather than replacing it. benchmarks/tools/bench_matrix.py
     reads every file at the top of results/ as a tbench trial."""
     return results / BENCHMARK.split("@", 1)[0] / f"{job}.json"
 
@@ -125,7 +125,7 @@ def utc(local: str | None) -> str | None:
 
 
 def result_rows(live: str, arm: str, sha: str | None, sims: list, rows: list[dict], job: str | None = None) -> list[dict]:
-    """One row per conversation, in the shape scripts/bench_matrix.py reads
+    """One row per conversation, in the shape benchmarks/tools/bench_matrix.py reads
     (#581): the task starts with the suite, and job groups one run's rows."""
     trials = []
     for s, r in zip(sims, rows):

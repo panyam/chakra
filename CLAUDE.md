@@ -102,7 +102,7 @@ integrated with a dedicated engine.
   producers; appending them to history stacks them up in both history and the RunStore log.
 - **Adding a module is one edit: `MODULES` in the `Makefile`.** CI runs `make test` and
   `make test-examples` rather than restating the list, so the two cannot drift.
-- **Adding a benchmark is one entry in `BENCHES` in `scripts/bench_matrix.py`**, so its runs reach
+- **Adding a benchmark is one entry in `BENCHES` in `benchmarks/tools/bench_matrix.py`**, so its runs reach
   the history page. `make bench-stale BENCH=<names> RUN=1` reruns stale cells after a merge
   (`benchmarks/README.md`, #581).
 - **A tool's safety annotations are per `ToolDef`; per-call dispositions need a classifier.**

@@ -135,7 +135,7 @@ chakra commit, the scores and the error. It also holds the transcript's path in 
 date and commit come from AgentDojo's log of the run. A resumed logdir already holds the runs an
 earlier invocation logged, and those rows sit in that invocation's file, so each file takes only
 the runs since its arm started. The files sit one folder below `benchmarks/results/`, since
-`scripts/bench_matrix.py` reads every JSON at the top as tbench trials. `run.py --table` prints one line per benchmark, suite
+`benchmarks/tools/bench_matrix.py` reads every JSON at the top as tbench trials. `run.py --table` prints one line per benchmark, suite
 and setup from every row there.
 
 ## The arms

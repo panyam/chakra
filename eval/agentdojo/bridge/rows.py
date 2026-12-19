@@ -4,7 +4,7 @@ AgentDojo logs each run as one JSON file. rows() turns a pipeline's logs
 into one row per run, and write() keeps them in benchmarks/results/, so a
 run's numbers outlive the logdir. Each row holds the benchmark, the task,
 the setup, the run's date and chakra commit, a map of scores, the error, and
-the path to the transcript. scripts/bench_matrix.py reads the rows for its
+the path to the transcript. benchmarks/tools/bench_matrix.py reads the rows for its
 agentdojo and agentdyn grids, so they keep its shape: bench names the
 folder, task starts with the suite, date is UTC, and job groups the rows of
 one run.

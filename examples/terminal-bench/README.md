@@ -36,7 +36,7 @@ with each trial's logs and trajectory.
 | `TB_PREFLIGHT` | on | `0` skips the quota check before a run |
 | `TB_CONCURRENT` | 2 | tasks at once |
 
-`make tbench` first sends one tiny request for `TB_MODEL` (`scripts/tbench_preflight.py`, #266). An
+`make tbench` first sends one tiny request for `TB_MODEL` (`benchmarks/tools/tbench_preflight.py`, #266). An
 exhausted account, a refused key or an unknown model stops it there with one line, and a rate limit
 only warns. `TB_PREFLIGHT=0` skips the check.
 
@@ -100,7 +100,7 @@ Two sessions often merge on the mission a few minutes apart, and each runs `make
 from its own checkout. On 2026-11-06 two batches started 30 seconds apart, picked the same oldest
 cells, and ran four Codex tasks twice for about $3 (#289). So `tbench-stale RUN=1` now runs its
 pick, trials and ingest under a lock in `TB_JOBS`, which every checkout shares
-(`scripts/tbench-lock.sh`). A second batch prints the holder's pid and waits. Each pick starts by
+(`benchmarks/tools/tbench-lock.sh`). A second batch prints the holder's pid and waits. Each pick starts by
 ingesting `TB_JOBS`. Without that, a batch from another checkout looked never run, because its
 results files were in that checkout, and on 2026-11-08 a waiting batch ran the same three tasks
 again. A lock left by a process that died is taken over. Each `make tbench`
@@ -121,7 +121,7 @@ spread their attempts over jobs, so they show no "was".
 `tbench-stale` picks from the setups `make tbench` would run with the current `TB_AGENTS`,
 `TB_MODEL` and `TB_EFFORT`. Cells that never ran come first, then the oldest. A chakra cell whose
 build no code commit has followed (`+0c`) is not stale, and stays out of the pick. Each cell's cost is
-that task's average past tokens at list price (`PRICES` in `scripts/bench_matrix.py`). If the task
+that task's average past tokens at list price (`PRICES` in `benchmarks/tools/bench_matrix.py`). If the task
 never ran on this model, the estimate scales the reference columns' cost on that task by how our
 cost compares with theirs on tasks both have run (#267). Only a task no reference covers falls back
 to the median trial. On #263's ten-task batch, the median alone predicted $2.08 and the batch cost

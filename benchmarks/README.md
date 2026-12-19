@@ -64,7 +64,7 @@ place of `scores`. The loader reads it as `{"reward": reward}`. A tbench cell ta
 
 ## Adding a benchmark
 
-A benchmark is one entry in `BENCHES` in `scripts/bench_matrix.py`. The entry needs a name, a title,
+A benchmark is one entry in `BENCHES` in `benchmarks/tools/bench_matrix.py`. The entry needs a name, a title,
 the command that runs it, its metrics (and whether 1 is the good outcome for each), its setup parts,
 the code paths that can change its results, a reader from its runs to rows, and a function from
 stale picks to rerun commands. `bench_runs.py` is the reader for the two exercises. The AgentDojo
@@ -74,6 +74,6 @@ bridge writes its rows into `results/agentdojo/` and `results/agentdyn/` as it r
 The exercises write their own rows through `armrun.WriteRun`, so their reader is small.
 
 Its Make target writes to a new dir in `BENCH_RUNS` (`$(call bench_out,<name>)`), passes
-`$(BENCH_COMMIT)` to the run, and ends with `python3 scripts/bench_matrix.py ingest --bench <name>`.
+`$(BENCH_COMMIT)` to the run, and ends with `python3 benchmarks/tools/bench_matrix.py ingest --bench <name>`.
 `RegistryTest` fails until the Makefile and `BENCHES` agree, and until `bench-ingest`'s help lists
 the new name. So a benchmark can't run without a place on the overview.
