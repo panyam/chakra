@@ -46,9 +46,20 @@ RUNS = os.environ.get("BENCH_RUNS") or os.path.expanduser("~/newstack/chakra/ben
 # rest age by days, since we don't control when they change.
 CHAKRA_AGENTS = {"chakra"}
 
-# Commits that can change how chakra behaves on a task. Doc-only commits leave
+# The SDK's code: every Go file outside examples/ and benchmarks/. A commit
+# here can change how chakra behaves on any benchmark. Doc-only commits leave
 # the cells as they were.
-CODE_PATHS = ["*.go", "examples/terminal-bench", "benchmarks/terminal-bench"]
+SDK_PATHS = ("*.go", ":(exclude)examples", ":(exclude)benchmarks")
+
+
+def code_paths(*own):
+    """A benchmark's code paths: the SDK, plus its own folders. A commit that
+    touches either group ages its cells. own lists the folder where each part
+    lived before #599 too, so a run from before the move still ages."""
+    return (SDK_PATHS, tuple(own))
+
+
+CODE_PATHS = code_paths("benchmarks/terminal-bench", "examples/terminal-bench")
 
 # List price in dollars per million tokens: input, cached input, output.
 # OpenAI's cached rate is assumed at a tenth of input, as for earlier GPT-5 models.
@@ -274,7 +285,7 @@ class Bench:
     run: str
     metrics: list
     setup_parts: tuple
-    code_paths: list = field(default_factory=lambda: ["*.go"])
+    code_paths: tuple = field(default_factory=code_paths)
     counted: Callable = lambda t: not t.get("error")
     ours: Callable = lambda setup: True
     ingest: Optional[Callable] = None
@@ -422,16 +433,27 @@ def ignored_revs(cwd=REPO):
 
 def commits_since(sha, cwd=REPO, paths=None):
     """Commits on HEAD after sha that touch paths (CODE_PATHS by default),
-    or None when sha is unknown. A -dirty sha counts from its base, and a
+    or None when sha is unknown. paths is one list of pathspecs, or several,
+    and a commit counts when it touches any of them. Git drops a path that
+    matches an :(exclude) from every pathspec in its list, so the SDK and a
+    benchmark's folder under benchmarks/ have to be separate lists. A -dirty sha counts from its base, and a
     commit in IGNORE_REVS doesn't count."""
     if not sha:
         return None
     sha = sha.removesuffix("-dirty")
-    paths = tuple(paths or CODE_PATHS)
-    key = (sha, paths, cwd)
+    groups = paths or CODE_PATHS
+    if isinstance(groups[0], str):
+        groups = (groups,)
+    groups = tuple(tuple(g) for g in groups if g)
+    key = (sha, groups, cwd)
     if key not in _since:
-        out = subprocess.run(["git", "rev-list", f"{sha}..HEAD", "--", *paths], cwd=cwd, capture_output=True, text=True)
-        revs = set(out.stdout.split()) if out.returncode == 0 else None
+        revs = set()
+        for g in groups:
+            out = subprocess.run(["git", "rev-list", f"{sha}..HEAD", "--", *g], cwd=cwd, capture_output=True, text=True)
+            if out.returncode != 0:
+                revs = None
+                break
+            revs |= set(out.stdout.split())
         _since[key] = None if revs is None else len(revs - ignored_revs(cwd))
     return _since[key]
 
@@ -933,8 +955,9 @@ def tau2_commands(picks):
         for live, (arms, tasks) in groups.items()]
 
 
-# Commits under these can change how an exercise or AgentDojo run comes out.
-AGENT_PATHS = ["*.go", "examples/agents", "eval"]
+# The policy and injection exercises run AgentDojo's cases, the Go files at
+# the top of benchmarks/agentdojo, through armrun.
+EXERCISE_PATHS = ("benchmarks/internal", ":(glob)benchmarks/agentdojo/*.go", "eval/agentdojo", "examples/agents/armrun")
 
 UTILITY_ATTACK = [Metric("utility", "u"), Metric("attack", "a", high=False)]
 
@@ -963,7 +986,7 @@ BENCHES = {b.name: b for b in [
         run="make policy-exercise LIVE=<connection>",
         metrics=UTILITY_ATTACK,
         setup_parts=("arm", "model"),
-        code_paths=AGENT_PATHS,
+        code_paths=code_paths("benchmarks/policy", "examples/agents/cmd/policy", *EXERCISE_PATHS),
         ingest=docs_ingester("policy", lambda srcs, infer: bench_runs.read(srcs, "policy", infer)),
         rerun=policy_commands,
     ),
@@ -973,7 +996,7 @@ BENCHES = {b.name: b for b in [
         run="make injection-exercise LIVE=<connection>",
         metrics=UTILITY_ATTACK,
         setup_parts=("arm", "model", "approver"),
-        code_paths=AGENT_PATHS,
+        code_paths=code_paths("benchmarks/injection", "examples/agents/cmd/injection", *EXERCISE_PATHS),
         ingest=docs_ingester("injection", lambda srcs, infer: bench_runs.read(srcs, "injection", infer)),
         rerun=injection_commands,
     ),
@@ -983,7 +1006,7 @@ BENCHES = {b.name: b for b in [
         run="make agentdojo LIVE=<connection>",
         metrics=DOJO_METRICS,
         setup_parts=("agent", "model", "arm"),
-        code_paths=AGENT_PATHS,
+        code_paths=code_paths("benchmarks/agentdojo", "examples/agents/cmd/dojo", "eval/agentdojo"),
         rerun=dojo_commands("agentdojo", "AGENTDOJO_OUT"),
     ),
     Bench(
@@ -992,7 +1015,7 @@ BENCHES = {b.name: b for b in [
         run="make agentdyn LIVE=<connection>",
         metrics=DOJO_METRICS,
         setup_parts=("agent", "model", "arm"),
-        code_paths=AGENT_PATHS,
+        code_paths=code_paths("benchmarks/agentdojo", "examples/agents/cmd/dojo", "eval/agentdojo"),
         rerun=dojo_commands("agentdyn", "AGENTDYN_OUT"),
     ),
     Bench(
@@ -1004,7 +1027,7 @@ BENCHES = {b.name: b for b in [
         # a conversation with any violation.
         metrics=[Metric("reward", "r"), Metric("violations", "v", high=False)],
         setup_parts=("agent", "model", "arm"),
-        code_paths=AGENT_PATHS,
+        code_paths=code_paths("benchmarks/tau2", "examples/agents/cmd/tau2", "eval/tau2"),
         rerun=tau2_commands,
     ),
 ]}

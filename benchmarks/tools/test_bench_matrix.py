@@ -423,6 +423,62 @@ class ByRunRenderTest(unittest.TestCase):
         self.assertIn('<h2><a href="never.html">Never run</a></h2><p>Run it with <code>make never</code>.</p><p>No runs yet.</p>', page)
 
 
+class CodePathsTest(unittest.TestCase):
+    """A benchmark's cells age on a commit to the SDK or to the benchmark's
+    own folder, and on no other benchmark's or example's commit (#599)."""
+
+    def repo(self, root):
+        repo = os.path.join(root, "repo")
+        os.makedirs(repo)
+        run = lambda *a: subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+        run("init", "-q")
+        run("config", "user.email", "t@example.com")
+        run("config", "user.name", "t")
+
+        def commit(path):
+            os.makedirs(os.path.dirname(os.path.join(repo, path)) or repo, exist_ok=True)
+            with open(os.path.join(repo, path), "a") as f:
+                f.write("x\n")
+            run("add", path)
+            run("commit", "-q", "-m", path)
+            return run("rev-parse", "HEAD")
+        return commit
+
+    def test_own_folder_and_sdk_age_a_cell_and_other_folders_do_not(self):
+        with tempfile.TemporaryDirectory() as root:
+            commit = self.repo(root)
+            base = commit("runner.go")
+            commit("benchmarks/tau2/agent/airline_session.cedar")
+            commit("benchmarks/agentdojo/agent/main.go")
+            commit("examples/agents/wordprob/steer.go")
+            commit("docs/HOOKS.md")
+            commit("eval/suite.go")
+            cwd = os.path.join(root, "repo")
+            tau2 = m.BENCHES["tau2"].code_paths
+            self.assertEqual(m.commits_since(base, cwd=cwd, paths=tau2), 2, "the cedar file and eval/suite.go")
+            dojo = m.BENCHES["agentdojo"].code_paths
+            self.assertEqual(m.commits_since(base, cwd=cwd, paths=dojo), 2, "dojo's main.go and eval/suite.go")
+
+    def test_policy_ages_on_the_cases_it_runs_and_on_armrun(self):
+        with tempfile.TemporaryDirectory() as root:
+            commit = self.repo(root)
+            base = commit("runner.go")
+            commit("benchmarks/agentdojo/env.go")
+            commit("benchmarks/internal/armrun/armrun.go")
+            commit("benchmarks/agentdojo/bridge/bridge.py")
+            cwd = os.path.join(root, "repo")
+            self.assertEqual(m.commits_since(base, cwd=cwd, paths=m.BENCHES["policy"].code_paths), 2)
+            self.assertEqual(m.commits_since(base, cwd=cwd, paths=m.BENCHES["injection"].code_paths), 2)
+
+    def test_a_folder_from_before_the_move_still_ages_a_run_from_before_it(self):
+        with tempfile.TemporaryDirectory() as root:
+            commit = self.repo(root)
+            base = commit("runner.go")
+            commit("examples/agents/cmd/dojo/banking_session.cedar")
+            cwd = os.path.join(root, "repo")
+            self.assertEqual(m.commits_since(base, cwd=cwd, paths=m.BENCHES["agentdojo"].code_paths), 1)
+
+
 class RegistryTest(unittest.TestCase):
     """Onboarding a benchmark is one entry in BENCHES. These keep the Makefile
     and the registry in step, so a new benchmark can't run without a place on
