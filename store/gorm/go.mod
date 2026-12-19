@@ -8,7 +8,7 @@ replace github.com/panyam/chakra => ../..
 
 require (
 	github.com/panyam/chakra v0.9.14
-	github.com/panyam/mcpkit v0.8.35
+	github.com/panyam/mcpkit v0.8.36
 	github.com/pgvector/pgvector-go v0.4.1
 	gorm.io/driver/postgres v1.6.2
 	gorm.io/driver/sqlite v1.6.0

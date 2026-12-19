@@ -5,7 +5,7 @@ go 1.26.11
 toolchain go1.27.5
 
 require (
-	github.com/panyam/mcpkit v0.8.35
+	github.com/panyam/mcpkit v0.8.36
 	github.com/panyam/servicekit v0.2.17
 )
 

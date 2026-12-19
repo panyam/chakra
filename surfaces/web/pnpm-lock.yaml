@@ -195,8 +195,8 @@ importers:
         specifier: workspace:*
         version: link:../ts
       '@panyam/mcpkit-rooms':
-        specifier: ^0.8.35
-        version: 0.8.35
+        specifier: ^0.8.36
+        version: 0.8.36
       '@panyam/tsappkit':
         specifier: ^0.8.46
         version: 0.8.46
@@ -581,8 +581,8 @@ packages:
       '@bufbuild/protobuf': ^2.0.0
       '@panyam/servicekit-client': ^0.2.10
 
-  '@panyam/mcpkit-rooms@0.8.35':
-    resolution: {integrity: sha512-L99tTBMTVmU83Dism+iCCYqlkghdYge0UF0gYON0dVH8HaEIz2WENoJhg5qK2ugWTGVBQVtFqEPHGTYXbQ+7qw==}
+  '@panyam/mcpkit-rooms@0.8.36':
+    resolution: {integrity: sha512-sXT8Tv3INeL2p05YKeHUm+475P70A+5rOfkV2wXDbrpnp51yMts01e6AQX+auDnGG1ja+K0FE8JceBDyyGHsvw==}
 
   '@panyam/servicekit-client@0.2.10':
     resolution: {integrity: sha512-UmjpCiDJim8NJXVrEl4mDR0uHCmUEX3880h7oHIih8vBdc3i9Xq9YhaUgcdkMxqG4wvRjsJ1hHP2Svw/W3S7Xg==}
@@ -1598,7 +1598,7 @@ snapshots:
       '@bufbuild/protobuf': 2.14.0
       '@panyam/servicekit-client': 0.2.10
 
-  '@panyam/mcpkit-rooms@0.8.35':
+  '@panyam/mcpkit-rooms@0.8.36':
     dependencies:
       '@bufbuild/protobuf': 2.14.0
       '@panyam/massrelay': 0.3.14(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.10)
