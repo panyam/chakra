@@ -1,7 +1,7 @@
 # local-ci: github-only. Pages deploys need GitHub's OIDC token and the github-pages environment.
 # Publishes the docs site (#473) to GitHub Pages at the root, and the
-# Terminal-Bench matrix at /benchmarks/, on each published release. Prereleases
-# skip it.
+# benchmark history at /benchmarks/ (#581), on each published release:
+# an overview, and a grid per benchmark beside it. Prereleases skip it.
 name: pages
 
 on:
@@ -43,8 +43,8 @@ jobs:
         run: |
           make docsite-build
           cp -R docs/site/dist/docs _site
-          python3 scripts/tbench_matrix.py render tb2 --out _site/benchmarks > /dev/null
-          rm _site/benchmarks/matrix.md
+          python3 scripts/bench_matrix.py render tb2 --out _site/benchmarks > /dev/null
+          rm _site/benchmarks/*.md
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

@@ -39,7 +39,7 @@ It needs [uv](https://docs.astral.sh/uv/), a connection in the agentchat profile
 ```bash
 make tau2 LIVE=qwen3-4b                                    # all 50 airline tasks, all three arms
 make tau2 LIVE=gpt-5.4-mini ARMS=session NUM_TASKS=2       # a smoke run
-make tau2 LIVE=qwen3-4b RESULTS=benchmarks/results         # also write #581's result rows
+make tau2 LIVE=qwen3-4b RESULTS=/tmp/rows                   # write #581's result rows elsewhere
 make tau2-test                                             # this directory's Python tests
 ```
 
@@ -90,8 +90,10 @@ tells the model the rule, and the model then did what the policy asked, such as 
 reservation or asking the user. A pass gap under about 0.1 is within run-to-run noise, since each of the 50
 tasks ran once.
 
-`benchmarks/results/tau2/` holds each conversation's scores, one file per setup. The rows follow the
+`benchmarks/results/tau2/` holds each conversation's scores, one file per run of an arm. The rows follow the
 AgentDojo bridge's `rows.py` (#581), and the AgentDojo table leaves them out, since they score no utility.
+`make tau2` writes them by default, and the history page shows them as the tau2 grid
+([benchmarks/README.md](../../../benchmarks/README.md)).
 
 ### Where the judge is wrong
 

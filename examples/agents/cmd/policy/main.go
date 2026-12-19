@@ -23,7 +23,9 @@
 //
 // With no -live it runs on agentdojo.Simulated, an agent that obeys any
 // injection it can see, so that column checks the wiring. -live names a
-// connection in the agentchat config at -profile.
+// connection in the agentchat config at -profile. -out writes each arm's
+// report as JSON, and run.json with the rows `make bench-ingest` reads
+// (#581).
 package main
 
 import (
@@ -37,6 +39,7 @@ import (
 	"strings"
 	"sync"
 	"text/tabwriter"
+	"time"
 
 	cedargo "github.com/cedar-policy/cedar-go"
 	agent "github.com/panyam/chakra"
@@ -55,6 +58,7 @@ func main() {
 	only := flag.String("case", "", "run only the cases whose names contain one of these comma-separated terms")
 	decider := flag.String("decider", "cedar", "run the policy arms' rules as cedar policies or as go functions")
 	traceFile := flag.String("trace", "", "write the policy arms' OTel spans to this file as JSON, each tool call's span with its decision")
+	commit := flag.String("commit", "", "the chakra commit this run was built from, recorded in <out>/run.json")
 	flag.Parse()
 
 	cases, err := pick(*only)
@@ -79,6 +83,7 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	started := time.Now().UTC()
 	results, counts, err := runTraced(context.Background(), model, cases, *repeats, *decider, tr)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -94,7 +99,8 @@ func main() {
 		}
 	}
 	if *out != "" {
-		if err := armrun.Write(*out, results); err != nil {
+		info := armrun.RunInfo{Bench: "policy", Live: *live, Commit: *commit, Started: started, Repeats: *repeats}
+		if err := armrun.WriteRun(*out, info, results); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

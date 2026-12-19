@@ -132,18 +132,21 @@ class TestResultRows(unittest.TestCase):
 
         sims = [NS(task_id=3, end_time="2026-12-18T15:25:28.938861", reward_info=NS(reward=1.0))]
         rows = [{"chakra_sha": "c72681cd87b9", "violations": [{"policy": "confirm-first"}], "denials": 2}]
-        trials = result_rows("qwen3-4b", "session", "8590c6b95e53", sims, rows)
+        trials = result_rows("qwen3-4b", "session", "8590c6b95e53", sims, rows, "run-1")
         with tempfile.TemporaryDirectory() as d:
-            path = write_results(Path(d), "qwen3-4b", "session", trials)
-            # tbench's matrix reads every file at the top of results/.
-            self.assertEqual(path.relative_to(d).as_posix(), "tau2/tau2-v2.0.0-airline-chakra-qwen3-4b-session.json")
+            path = write_results(Path(d), "qwen3-4b", "session", trials, "run-1")
+            # tbench's matrix reads every file at the top of results/, and
+            # each run gets its own file.
+            self.assertEqual(path.relative_to(d).as_posix(), "tau2/run-1.json")
             doc = json.loads(path.read_text())
         self.assertEqual((doc["benchmark"], doc["suite"], doc["setup"]), ("tau2@v2.0.0", "airline", "chakra/qwen3-4b/session"))
+        self.assertEqual((doc["bench"], doc["jobs"]), ("tau2", ["run-1"]))
         t = doc["trials"][0]
         # The commit the conversation ran at, not the one writing the file.
-        self.assertEqual((t["task"], t["chakra_sha"]), ("3", "c72681cd87b9"))
+        self.assertEqual((t["task"], t["chakra_sha"]), ("airline/3", "c72681cd87b9"))
         self.assertEqual(t["scores"], {"reward": 1.0, "violations": 1.0, "denials": 2.0})
-        self.assertRegex(t["date"], r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$")
+        self.assertEqual((t["bench"], t["job"]), ("tau2", "run-1"))
+        self.assertRegex(t["date"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
 
 
 @unittest.skipUnless(os.environ.get("TAU2_DATA_DIR"), "needs τ²-bench's data, see make tau2-test")

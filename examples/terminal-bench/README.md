@@ -81,16 +81,17 @@ partial figure is a lower bound.
 
 Each check used to mean another sweep, because nothing remembered which cells had run (#257).
 Three targets keep that record now. A cell is one task on one setup. A setup is agent + model +
-effort, written `chakra/openai-gpt-5.5/medium`.
+effort, written `chakra/openai-gpt-5.5/medium`. Every other benchmark keeps the same record since
+#581, and [benchmarks/README.md](../../benchmarks/README.md) covers the shared parts.
 
 ```
 make tbench-ingest                # new jobs in TB_JOBS -> benchmarks/results/<job>.json; safe to rerun
-make tbench-matrix                # every task x every setup, as markdown and benchmarks/matrix/index.html
-make tbench-stale N=10 BUDGET=5   # print the oldest or never-run cells of the current setups
+make tbench-matrix                # every benchmark's grid, this one as benchmarks/matrix/tbench.html
+make tbench-stale N=10 BUDGET=5   # print the stale cells of the current setups
 make tbench-stale RUN=1           # run them, one `make tbench` per setup, then ingest
 ```
 
-The same matrix is published at <https://panyam.github.io/chakra/benchmarks/>. The `pages` workflow
+The same grid is published at <https://panyam.github.io/chakra/benchmarks/tbench.html>. The `pages` workflow
 renders it again on each push to main that changes `benchmarks/results/`, so a merged mission PR
 updates it. The workflow takes the task list from a sparse clone of `terminal-bench-2` that fetches
 only each `task.toml`.
@@ -113,11 +114,14 @@ A cell reads `2/3 · Nov 3` for two solved out of three trials, last run on Nov 
 `+4c` for four commits touching Go code or this folder since the build. `tbench-build` stamps the
 build's sha in `bin/VERSION`, and the adapter reports it as the agent version. Jobs from before the
 stamp get the last commit on main before the run, marked `?`. Codex cells show only the date, since
-we don't control when Codex changes.
+we don't control when Codex changes. When a cell's newest job changed its solved rate, the cell adds
+the tally from before that job, as in `1/2 · Nov 6 (was 0/1, Nov 6)` (#581). Published columns
+spread their attempts over jobs, so they show no "was".
 
 `tbench-stale` picks from the setups `make tbench` would run with the current `TB_AGENTS`,
-`TB_MODEL` and `TB_EFFORT`. Cells that never ran come first, then the oldest. Each cell's cost is
-that task's average past tokens at list price (`PRICES` in `scripts/tbench_matrix.py`). If the task
+`TB_MODEL` and `TB_EFFORT`. Cells that never ran come first, then the oldest. A chakra cell whose
+build no code commit has followed (`+0c`) is not stale, and stays out of the pick. Each cell's cost is
+that task's average past tokens at list price (`PRICES` in `scripts/bench_matrix.py`). If the task
 never ran on this model, the estimate scales the reference columns' cost on that task by how our
 cost compares with theirs on tasks both have run (#267). Only a task no reference covers falls back
 to the median trial. On #263's ten-task batch, the median alone predicted $2.08 and the batch cost

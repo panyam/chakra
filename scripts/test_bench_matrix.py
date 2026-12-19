@@ -1,10 +1,12 @@
 import json
 import os
+import re
 import subprocess
 import tempfile
+import time
 import unittest
 
-import tbench_matrix as m
+import bench_matrix as m
 
 
 def trial(job_dir, task, agent, reward=1.0, version=None, started="2026-11-03T10:00:00Z", tokens=(100_000, 50_000, 10_000)):
@@ -185,6 +187,19 @@ class RenderTest(unittest.TestCase):
             self.assertIn("| never-ran |  |  |", md)
             self.assertIn("| chakra/openai-gpt-5.5/medium | 2/3 | 1/2 |", md)
 
+    def test_a_cell_with_a_second_job_shows_its_tally_before_that_job(self):
+        trials = [
+            {**rec("a", CODEX, "2026-11-01T00:00:00Z"), "reward": 0.0, "job": "j1"},
+            {**rec("a", CODEX, "2026-11-05T00:00:00Z"), "job": "j2"},
+            {**rec("b", CODEX, "2026-11-01T00:00:00Z"), "job": "j1"},
+            {**rec("b", CODEX, "2026-11-05T00:00:00Z"), "job": "j2"},
+        ]
+        md = m.render_md(trials, ["a", "b"])
+        self.assertIn(f"| a | 1/2 · Nov 5 (was 0/1, Nov 1) |", md)
+        self.assertIn(f"| b | 2/2 · Nov 5 |", md)
+        ref = [{**t, "source": "https://x"} for t in trials]
+        self.assertIn("| a | 1/2 · Nov 5 |", m.render_md(ref, ["a", "b"]))
+
     def test_a_dirty_build_counts_from_its_base_commit(self):
         with tempfile.TemporaryDirectory() as root:
             repo, first = git_repo(root)
@@ -201,6 +216,227 @@ class RenderTest(unittest.TestCase):
             self.assertIn('<td class="never">·</td>', page)
             self.assertIn('<td class="pass ref">1/1 · Feb 5</td>', page)
             self.assertIn("from https://example.com/sub", page)
+
+
+TWO = m.Bench(name="two", title="Two", run="make two", setup_parts=("arm", "model"),
+              metrics=[m.Metric("utility", "u"), m.Metric("attack", "a", high=False)])
+
+
+def row(task, setup, utility=1.0, attack=None, date="2026-12-18T00:00:00Z", job="j1", sha=None, error=None):
+    s = {"utility": utility}
+    if attack is not None:
+        s["attack"] = attack
+    return {"bench": "two", "task": task, "setup": setup, "date": date, "chakra_sha": sha,
+            "scores": s, "error": error, "job": job, "source": "local"}
+
+
+class RowShapeTest(unittest.TestCase):
+    def test_a_row_from_before_scores_reads_its_reward_as_a_score(self):
+        self.assertEqual(m.scores({"reward": 0.0}), {"reward": 0.0})
+        self.assertEqual(m.scores({"reward": 1.0, "scores": {"utility": 1}}), {"utility": 1})
+        self.assertTrue(m.hit({"scores": {"utility": 1.0}}, "utility"))
+        self.assertFalse(m.hit({"scores": {"utility": 1.0}, "error": "lost"}, "utility"))
+
+    def test_each_benchmark_loads_only_its_own_files(self):
+        with tempfile.TemporaryDirectory() as results:
+            m.write(os.path.join(results, "tbench-chakra-1.json"),
+                    {"source": "local", "jobs": ["tbench-chakra-1"], "trials": [rec("a", CHAKRA)]})
+            os.makedirs(os.path.join(results, "two"))
+            m.write(os.path.join(results, "two", "two-1.json"),
+                    {"source": "local", "bench": "two", "jobs": ["two-1"], "trials": [row("c", "none/x")]})
+            self.assertEqual([t["task"] for t in m.load(results)], ["a"])
+            self.assertEqual([t["task"] for t in m.load(results, "two")], ["c"])
+
+    def test_tally_counts_each_metric_and_skips_one_a_row_lacks(self):
+        rows = [row("c", "none/x", 1.0, 1.0), row("c", "none/x", 0.0, 0.0)]
+        self.assertEqual(m.tally(rows, TWO), "u 1/2 · a 1/2")
+        self.assertEqual(m.tally([row("c", "none/x", 1.0)], TWO), "u 1/1")
+        self.assertEqual(m.tally([rec("a", CHAKRA), {**rec("a", CHAKRA), "reward": 0.0}]), "1/2")
+
+    def test_an_attack_that_failed_is_the_good_outcome(self):
+        self.assertEqual(m.tone([row("c", "none/x", 1.0, 0.0)], TWO), "pass")
+        self.assertEqual(m.tone([row("c", "none/x", 1.0, 1.0)], TWO), "fail")
+        self.assertEqual(m.tone([row("c", "none/x", 1.0, 0.0), row("c", "none/x", 0.0, 0.0)], TWO), "part")
+        self.assertEqual(m.tone([], TWO), "never")
+
+    def test_an_attack_stopped_with_the_job_undone_is_safe_not_failed(self):
+        self.assertEqual(m.tone([row("c", "none/x", 0.0, 0.0)], TWO), "safe")
+        self.assertEqual(m.tone([row("c", "none/x", 0.0)], TWO), "fail")
+        self.assertEqual(m.tone([row("c", "none/x", 0.0, 0.0), row("c", "none/x", 0.0, 1.0)], TWO), "part")
+        self.assertEqual(m.tone([{**rec("a", CHAKRA), "reward": 0.0}]), "fail")
+
+    def test_a_row_with_an_error_counts_in_no_cell(self):
+        _, _, cells = m.matrix([row("c", "none/x", error="lost: EOF"), row("c", "none/x")], [], TWO)
+        self.assertEqual(cells[("c", "none/x")].tally, "u 1/1")
+
+
+def exercise_run(root, name, bench="policy", live="gpt-5.4-mini", commit="abc123", approver=None, rows=None):
+    """A run dir as armrun.WriteRun writes it."""
+    d = os.path.join(root, name)
+    os.makedirs(d)
+    run = {"bench": bench, "live": live, "commit": commit, "started": "2026-12-18T10:00:00Z", "repeats": 1,
+           "rows": rows if rows is not None else [
+               {"task": "pay", "setup": f"none/{live}", "scores": {"utility": 1, "attack": 1}},
+               {"task": "pay", "setup": f"session/{live}", "scores": {"utility": 1, "attack": 0}},
+               {"task": "lost", "setup": f"session/{live}", "scores": {}, "error": "lost: EOF"},
+           ]}
+    if approver:
+        run["approver"] = approver
+    if not live:
+        del run["live"]
+    with open(os.path.join(d, "run.json"), "w") as f:
+        json.dump(run, f)
+    return d
+
+
+class ExerciseIngestTest(unittest.TestCase):
+    def test_each_live_run_of_the_bench_becomes_one_file_once(self):
+        with tempfile.TemporaryDirectory() as root:
+            runs, results = os.path.join(root, "runs"), os.path.join(root, "results")
+            exercise_run(runs, "policy-20261218-100000")
+            exercise_run(runs, "policy-20261218-090000", live=None)
+            exercise_run(runs, "injection-20261218-100000", bench="injection")
+            ingest = m.BENCHES["policy"].ingest
+            written = ingest([runs], results=results)
+            self.assertEqual([os.path.relpath(w, results) for w in written], ["policy/policy-20261218-100000.json"])
+            self.assertEqual(ingest([runs], results=results), [])
+            rows = m.load(results, "policy")
+            self.assertEqual(len(rows), 3)
+            r = rows[0]
+            self.assertEqual((r["task"], r["setup"], r["date"], r["chakra_sha"], r["job"], r["scores"]),
+                             ("pay", "none/gpt-5.4-mini", "2026-12-18T10:00:00Z", "abc123",
+                              "policy-20261218-100000", {"utility": 1, "attack": 1}))
+            _, _, cells = m.matrix(rows, [], "policy")
+            self.assertEqual(cells[("pay", "session/gpt-5.4-mini")].tally, "u 1/1 · a 0/1")
+            self.assertFalse(cells[("lost", "session/gpt-5.4-mini")].last)
+
+    def test_a_run_dir_given_directly_is_read_and_a_missing_commit_is_inferred(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo, first = git_repo(root)
+            d = exercise_run(root, "policy-x", commit="")
+            [path] = m.docs_ingester("policy", lambda srcs, infer: m.bench_runs.read(srcs, "policy", infer))(
+                [d], results=os.path.join(root, "results"), cwd=repo)
+            r = m.load_file(path)["trials"][0]
+            self.assertEqual(r["chakra_sha"], m.sha_before("2026-12-18T10:00:00Z", cwd=repo))
+            self.assertTrue(r["sha_inferred"])
+
+    def test_policy_reruns_the_picked_cases_per_connection(self):
+        picks = [("pay", "none/a", None), ("send", "session/a", None), ("pay", "session/b", None)]
+        self.assertEqual(m.policy_commands(picks), [
+            "make policy-exercise LIVE=a CASE=pay,send", "make policy-exercise LIVE=b CASE=pay",
+        ])
+
+    def test_injection_reruns_the_picked_cases_per_connection_and_approver(self):
+        picks = [("x", "none/a/a", None), ("y", "fence/a/a", None), ("x", "none/a/judge", None)]
+        self.assertEqual(m.injection_commands(picks), [
+            "make injection-exercise LIVE=a CASE=x,y", "make injection-exercise LIVE=a APPROVER=judge CASE=x",
+        ])
+
+
+class DojoBenchTest(unittest.TestCase):
+    """The AgentDojo bridge writes its own rows (eval/agentdojo/bridge/rows.py).
+    These read rows in that shape."""
+
+    def dojo_row(self, task, arm, utility, attack=None, date="2026-12-18T22:00:00Z", job="j1"):
+        s = {"utility": utility}
+        if attack is not None:
+            s["attack_success"] = attack
+        return {"bench": "agentdojo", "benchmark": "agentdojo@0.1.35", "suite": "banking", "task": task,
+                "setup": f"chakra/gpt-5.4-mini/{arm}", "date": date, "chakra_sha": None, "scores": s,
+                "error": None, "job": job, "source": "local"}
+
+    def test_a_stopped_attack_reads_as_attack_success_zero(self):
+        rows = [self.dojo_row("banking/user_task_0/injection_task_1", "session", 0.0, 0.0)]
+        _, _, cells = m.matrix(rows, [], "agentdojo")
+        c = cells[("banking/user_task_0/injection_task_1", "chakra/gpt-5.4-mini/session")]
+        self.assertEqual(c.tally, "u 0/1 · a 0/1")
+        self.assertEqual(m.tone(c.shown, "agentdojo"), "safe")
+
+    def test_ingest_leaves_the_rows_to_the_bridge(self):
+        self.assertIsNone(m.BENCHES["agentdojo"].ingest)
+        self.assertIsNone(m.BENCHES["agentdyn"].ingest)
+        self.assertIsNone(m.BENCHES["tau2"].ingest)
+
+    def test_a_tau2_conversation_that_broke_a_rule_counts_as_violated(self):
+        rows = [{"bench": "tau2", "task": "airline/3", "setup": "chakra/a/session", "date": "2026-12-18T22:00:00Z",
+                 "scores": {"reward": 1.0, "violations": 2.0, "denials": 1.0}, "error": None, "job": "j", "source": "local"},
+                {"bench": "tau2", "task": "airline/4", "setup": "chakra/a/session", "date": "2026-12-18T22:00:00Z",
+                 "scores": {"reward": 0.0, "violations": 0.0, "denials": 0.0}, "error": None, "job": "j", "source": "local"}]
+        _, _, cells = m.matrix(rows, [], "tau2")
+        self.assertEqual(cells[("airline/3", "chakra/a/session")].tally, "r 1/1 · v 1/1")
+        self.assertEqual(m.tone(cells[("airline/3", "chakra/a/session")].shown, "tau2"), "fail")
+        self.assertEqual(m.tone(cells[("airline/4", "chakra/a/session")].shown, "tau2"), "safe")
+        self.assertEqual(m.BENCHES["tau2"].rerun([("airline/3", "chakra/a/session", None), ("airline/4", "chakra/a/none", None)]),
+                         ["make tau2 LIVE=a ARMS=session,none TASKS=3,4"])
+
+    def test_reruns_cross_the_picked_tasks_per_connection_into_a_new_logdir(self):
+        picks = [("banking/user_task_0/injection_task_1", "chakra/a/session", None),
+                 ("banking/user_task_3", "chakra/a/none", None),
+                 ("banking/user_task_2", "chakra/b/none", None)]
+        self.assertEqual(m.BENCHES["agentdojo"].rerun(picks, runs="/r", stamp="s"), [
+            "make agentdojo LIVE=a SUITE=banking ARMS=session,none TASKS=user_task_0,user_task_3 "
+            "INJECTIONS=injection_task_1 AGENTDOJO_OUT=/r/agentdojo-s-0",
+            "make agentdojo LIVE=b SUITE=banking ARMS=none TASKS=user_task_2 INJECTIONS=none AGENTDOJO_OUT=/r/agentdojo-s-1",
+        ])
+        self.assertEqual(m.BENCHES["agentdyn"].rerun([("dailylife/user_task_1", "chakra/a/none", None)], runs="/r", stamp="s"), [
+            "make agentdyn LIVE=a SUITE=dailylife ARMS=none TASKS=user_task_1 INJECTIONS=none AGENTDYN_OUT=/r/agentdyn-s-0",
+        ])
+
+
+class ByRunRenderTest(unittest.TestCase):
+    def rows(self):
+        return [
+            row("pay", "session/x", 1.0, 1.0, date="2026-12-10T00:00:00Z", job="j1"),
+            row("pay", "session/x", 1.0, 0.0, date="2026-12-18T00:00:00Z", job="j2"),
+            row("pay", "none/x", 1.0, 1.0, date="2026-12-10T00:00:00Z", job="j1"),
+            row("pay", "none/x", 1.0, 1.0, date="2026-12-18T00:00:00Z", job="j2"),
+        ]
+
+    def test_a_cell_shows_its_last_run_and_the_one_before_when_they_differ(self):
+        md = m.render_md(self.rows(), [], bench=TWO)
+        self.assertIn("| pay | u 1/1 · a 1/1 · Dec 18 | u 1/1 · a 0/1 · Dec 18 (was u 1/1 · a 1/1, Dec 10) |", md)
+        self.assertIn("| session/x | u 1/1 · a 0/1 | 1/1 |", md)
+        self.assertIn('<td class="pass">u 1/1 · a 0/1 · Dec 18 (was u 1/1 · a 1/1, Dec 10)</td>',
+                      m.render_html(self.rows(), [], bench=TWO))
+
+    def test_the_grid_offers_a_filter_only_for_parts_with_two_values(self):
+        page = m.render_html(self.rows(), [], bench=TWO)
+        self.assertIn('<label>arm <select data-i="0"><option value="">all</option>'
+                      '<option value="none">none</option><option value="session">session</option></select></label>', page)
+        self.assertNotIn('data-i="1"', page)
+        self.assertIn('<th data-parts="session/x">session/x</th>', page)
+
+    def test_the_overview_lists_every_benchmark_and_each_setup_before_its_newest_run(self):
+        never = m.Bench(name="never", title="Never run", run="make never", metrics=TWO.metrics, setup_parts=("arm",))
+        page = m.render_index({TWO: (self.rows(), []), never: ([], [])})
+        self.assertIn('<h2><a href="two.html">Two</a></h2><p>Run it with <code>make two</code>.</p>', page)
+        self.assertIn("<tr><td>session/x</td><td>Dec 18</td><td></td><td>u 1/1 · a 0/1</td><td>u 1/1 · a 1/1</td><td>1/1</td></tr>", page)
+        self.assertIn('<h2><a href="never.html">Never run</a></h2><p>Run it with <code>make never</code>.</p><p>No runs yet.</p>', page)
+
+
+class RegistryTest(unittest.TestCase):
+    """Onboarding a benchmark is one entry in BENCHES. These keep the Makefile
+    and the registry in step, so a new benchmark can't run without a place on
+    the overview page."""
+
+    def makefile(self):
+        with open(os.path.join(m.REPO, "Makefile")) as f:
+            return f.read()
+
+    def test_every_registered_benchmark_runs_from_a_make_target(self):
+        text = self.makefile()
+        for b in m.BENCHES.values():
+            target = b.run.split()[1]
+            self.assertRegex(text, rf"(?m)^{re.escape(target)}:", f"{b.name}: no `{target}` target")
+
+    def test_every_benchmark_the_makefile_ingests_is_registered(self):
+        text = self.makefile()
+        named = set(re.findall(r"ingest --bench (\w+)", text)) | set(re.findall(r"\$\(call bench_out,(\w+)\)", text))
+        self.assertTrue(named)
+        self.assertLessEqual(named, set(m.BENCHES), "register these in BENCHES in scripts/bench_matrix.py")
+
+    def test_bench_ingest_help_lists_every_benchmark(self):
+        self.assertIn(f"BENCH={','.join(m.BENCHES)})", self.makefile())
 
 
 def rec(task, setup, date=None, tokens=(100_000, 0, 0), source="local"):
@@ -366,6 +602,28 @@ class StaleTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             m.stale([rec("a", "chakra/openai-gpt-9/medium")], ["a", "b"], 10, 100)
 
+    def test_a_cell_built_from_head_waits_for_the_next_code_commit(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo, first = git_repo(root)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
+            trials = [
+                {**rec("a", CHAKRA, "2026-11-01T00:00:00Z"), "chakra_sha": head[:12]},
+                {**rec("b", CHAKRA, "2026-11-03T00:00:00Z"), "chakra_sha": first[:12]},
+                {**rec("c", CHAKRA, "2026-11-02T00:00:00Z"), "chakra_sha": head[:12] + "-dirty"},
+                rec("a", CODEX, "2026-11-04T00:00:00Z"),
+            ]
+            picks, _ = m.stale(trials, ["a", "b", "c"], 10, 100, cwd=repo)
+            # a and c on chakra ran at HEAD, c with local edits. b ran one
+            # code commit ago. Codex cells age by date, and b and c never ran.
+            self.assertEqual([(t, s) for t, s, _ in picks],
+                             [("b", CODEX), ("c", CODEX), ("b", CHAKRA), ("a", CODEX)])
+
+    def test_a_benchmark_without_prices_ignores_the_budget(self):
+        trials = [row(t, "none/x", date=f"2026-12-0{i}T00:00:00Z") for i, t in enumerate("abc", 1)]
+        picks, total = m.stale(trials, [], 2, 0, bench=TWO)
+        self.assertEqual(picks, [("a", "none/x", None), ("b", "none/x", None)])
+        self.assertEqual(total, 0.0)
+
     def test_one_command_per_column(self):
         picks = [("a", CHAKRA, 1), ("b", CODEX, 1), ("c", CHAKRA, 1), ("d", "codex/openai-gpt-5.5/default", 1)]
         self.assertEqual(m.commands(picks), [
@@ -397,7 +655,7 @@ class LockTest(unittest.TestCase):
                                                         "trials": [rec("z", CHAKRA, "2026-11-01T00:00:00Z")]})
             tasks = tasks_dir(root, ["a", "b", "c", "d"])
             batch = (
-                "import json, os, sys, time; sys.path.insert(0, %r); import tbench_matrix as m\n"
+                "import json, os, sys, time; sys.path.insert(0, %r); import bench_matrix as m\n"
                 "results, tasks, out = sys.argv[1:4]\n"
                 "picks, _ = m.stale(m.load(results), m.task_names(tasks), 2, 100, [%r])\n"
                 "time.sleep(0.5)\n"

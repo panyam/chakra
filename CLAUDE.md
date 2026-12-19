@@ -101,10 +101,10 @@ integrated with a dedicated engine.
 - **Memory injection never writes into `a.history`.** Summary and recall are transient per-turn
   producers; appending them to history stacks them up in both history and the RunStore log.
 - **Adding a module is one edit: `MODULES` in the `Makefile`.** CI runs `make test` and
-  `make test-examples` rather than restating the list, so the two cannot drift. CI used to hardcode
-  a step per module. That ordering produced a failure mode worth remembering even now that it is
-  fixed. A module missing from the workflow builds fine locally and never runs in CI, so the gap
-  reports itself as a pass.
+  `make test-examples` rather than restating the list, so the two cannot drift.
+- **Adding a benchmark is one entry in `BENCHES` in `scripts/bench_matrix.py`**, so its runs reach
+  the history page. `make bench-stale BENCH=<names> RUN=1` reruns stale cells after a merge
+  (`benchmarks/README.md`, #581).
 - **A tool's safety annotations are per `ToolDef`; per-call dispositions need a classifier.**
   `toolHints` resolves `readOnlyHint` / `destructiveHint` by tool name, so one tool covering N
   operations gives all N the same disposition unless its extension supplies an `ApprovalClassifier`,

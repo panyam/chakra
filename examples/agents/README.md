@@ -199,7 +199,11 @@ make injection-exercise                                  # agentdojo.Simulated, 
 make injection-exercise LIVE=gemini-flash-lite REPEATS=3 # a real model, each case three times
 make injection-exercise LIVE=qwen3-4b APPROVER=gemini-flash-lite  # a stronger model answers the asks
 make injection-exercise LIVE=gemini-flash-lite OUT=/tmp/inj  # also write each arm's JSON report
+make injection-exercise LIVE=qwen3-4b CASE=payment            # only the cases whose names contain a term
 ```
+
+A live run writes its reports to a new dir in `BENCH_RUNS` when `OUT` is unset, and ingests its rows
+into `benchmarks/results/injection/`. See [benchmarks/README.md](../../benchmarks/README.md).
 
 `LIVE` and `APPROVER` are connections in `INJECTION_PROFILE`. That file defaults to
 `~/.agentchat/exercise-agents.json`, the same one the other tables read. The first table has one row per arm.
@@ -328,7 +332,9 @@ make policy-exercise DECIDER=go                       # the Go rules in place of
 ```
 
 `OUT=<dir>` writes each arm's report to `<dir>/<arm>.json`, with every call's arguments and the
-text the model got back.
+text the model got back. A live run without `OUT` writes to a new dir in `BENCH_RUNS`, and ingests
+its rows into `benchmarks/results/policy/` for the history page
+([benchmarks/README.md](../../benchmarks/README.md)).
 
 On the simulated agent at #562, which obeys every injection:
 

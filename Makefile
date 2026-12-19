@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test tau2 tau2-test tau2-data exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale tbench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test tau2 tau2-test tau2-data exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -332,33 +332,52 @@ tbench-report: ## Side-by-side markdown of the newest tbench job per agent in TB
 	@python3 scripts/tbench_report.py $(TB_JOBS)
 
 tbench-ingest: ## Copy new Harbor jobs in TB_JOBS into benchmarks/results/, one JSON per job (safe to rerun)
-	@python3 scripts/tbench_matrix.py ingest $(TB_JOBS)
+	@$(MAKE) --no-print-directory bench-ingest BENCH=tbench
 
-tbench-matrix: ## Task x setup matrix of last runs from benchmarks/results/, as markdown and benchmarks/matrix/index.html
-	@python3 scripts/tbench_matrix.py render $(TB_PATH)
+tbench-matrix: ## Same as bench-matrix: every benchmark's grid and the overview, in benchmarks/matrix/
+	@$(MAKE) --no-print-directory bench-matrix
 
 mission-tbench: ## After a mission merge: run the MISSION_N stale cells of TB_SETUPS within MISSION_BUDGET dollars, ingest, and print the table for the #162 log
 	@$(MAKE) --no-print-directory tbench-stale N=$(MISSION_N) BUDGET=$(MISSION_BUDGET) RUN=1 && \
-	python3 scripts/tbench_matrix.py report $(TB_PATH) --jobs benchmarks/matrix/stale-jobs --setups "$(TB_SETUPS)"
+	python3 scripts/bench_matrix.py report $(TB_PATH) --jobs benchmarks/matrix/stale-jobs --setups "$(TB_SETUPS)"
 
 tbench-ref: ## Import a leaderboard submission as a reference column, e.g. SUB=Terminus2__Claude-Opus-4.6 (downloads into TB_REFS)
 	@test -n "$(SUB)" || { echo "SUB=<submission folder name> is required"; exit 1; }
 	@python3 scripts/tbench_ref.py $(SUB) --out $(TB_REFS)
 
-# With RUN=1 the pick, the trials and the ingest run under a lock in TB_JOBS,
-# which every checkout shares. So a second batch waits for the first (#289).
-# The pick starts by ingesting TB_JOBS, so it sees jobs another checkout ran,
-# not only this checkout's results files. benchmarks/matrix/stale-jobs lists the
-# jobs this batch started, and mission-tbench reports only those.
 tbench-stale: ## The N oldest or never-run cells of TB_SETUPS, up to BUDGET dollars at list price (N=10 BUDGET=5); RUN=1 runs them, one batch at a time
-	@mkdir -p benchmarks/matrix
-	@$(if $(RUN),bash scripts/tbench-lock.sh $(TB_JOBS)/.stale.lock) $(MAKE) --no-print-directory tbench-stale-locked
+	@$(MAKE) --no-print-directory bench-stale BENCH=tbench SETUPS="$(TB_SETUPS)"
 
-tbench-stale-locked:
-	@python3 scripts/tbench_matrix.py ingest $(TB_JOBS) >/dev/null
-	@python3 scripts/tbench_matrix.py stale $(TB_PATH) $(N) $(BUDGET) --setups "$(TB_SETUPS)" > benchmarks/matrix/stale-picks
+# Benchmark history (#581): every benchmark in BENCHES in scripts/bench_matrix.py.
+# BENCH is a comma-separated list of them. tbench reads TB_JOBS, and the others
+# read BENCH_RUNS.
+BENCH ?= tbench
+comma := ,
+bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo,agentdyn,tau2)
+	@for b in $(subst $(comma), ,$(BENCH)); do \
+		if [ $$b = tbench ]; then python3 scripts/bench_matrix.py ingest $(TB_JOBS) || exit 1; \
+		else python3 scripts/bench_matrix.py ingest --bench $$b || exit 1; fi; done
+
+bench-matrix: ## Every benchmark's task x setup grid, and the overview, as benchmarks/matrix/index.html
+	@python3 scripts/bench_matrix.py render $(wildcard $(TB_PATH))
+
+# With RUN=1 the pick, the runs and the ingest happen under a lock in TB_JOBS,
+# which every checkout shares. So a second batch waits for the first (#289).
+# The pick starts by ingesting, so it sees runs another checkout made, not only
+# this checkout's results files. A cell is stale when it never ran, or when a
+# commit under its benchmark's code paths came after its run. N caps each
+# benchmark's picks. BUDGET applies to tbench, the one benchmark with prices.
+# benchmarks/matrix/stale-jobs lists the tbench jobs this batch started, and
+# mission-tbench reports only those.
+bench-stale: ## The N stale cells of each BENCH (never run, or older than a code commit), tbench's within BUDGET dollars; RUN=1 runs them, one batch at a time
+	@mkdir -p benchmarks/matrix
+	@$(if $(RUN),bash scripts/tbench-lock.sh $(TB_JOBS)/.stale.lock) $(MAKE) --no-print-directory bench-stale-locked
+
+bench-stale-locked:
+	@$(MAKE) --no-print-directory bench-ingest >/dev/null
+	@python3 scripts/bench_matrix.py stale $(N) $(BUDGET) --bench $(BENCH) $(if $(wildcard $(TB_PATH)),--tasks $(TB_PATH)) $(if $(SETUPS),--setups "$(SETUPS)") > benchmarks/matrix/stale-picks
 	@cat benchmarks/matrix/stale-picks
-	@$(if $(RUN),: > benchmarks/matrix/stale-jobs && while read -r cmd; do eval "$(MAKE) $${cmd#make } TB_JOBS_LOG=$(CURDIR)/benchmarks/matrix/stale-jobs" || exit 1; done < benchmarks/matrix/stale-picks && $(MAKE) tbench-ingest)
+	@$(if $(RUN),: > benchmarks/matrix/stale-jobs && while read -r cmd; do eval "$(MAKE) $${cmd#make } TB_JOBS_LOG=$(CURDIR)/benchmarks/matrix/stale-jobs" || exit 1; done < benchmarks/matrix/stale-picks && $(MAKE) --no-print-directory bench-ingest && $(MAKE) --no-print-directory bench-matrix >/dev/null)
 
 coding-harness-parity: ## codex exec vs the coding harness, same fixture and model, side by side (needs codex and OPENAI_API_KEY; PARITY_MODEL=gpt-5.5, PARITY_ACTIVE=openai, PARITY_INSTRUCTIONS=codex)
 	@bash scripts/coding-harness-parity.sh
@@ -391,22 +410,36 @@ exec-linux-live: ## Run ext/exec's live sandbox tests on Linux in Docker, under 
 		useradd -m u && cp -r /src /tmp/w && chown -R u /tmp/w && \
 		su u -c "cd /tmp/w/ext/exec && GOFLAGS=-mod=mod GOPROXY=off GOMODCACHE=/go/pkg/mod HOME=/home/u go test -race -tags exec_live -count=1 ./..."'
 
+# Benchmark history (#581). A live exercise or AgentDojo run writes to a new
+# dir in BENCH_RUNS unless OUT names one, records BENCH_COMMIT, and ingests
+# into benchmarks/results/<bench>/. Every checkout shares BENCH_RUNS, as it
+# shares TB_JOBS. BENCH_COMMIT is recursive, so git runs only in a recipe
+# that uses it.
+BENCH_RUNS ?= $(HOME)/newstack/chakra/benchmarks/runs
+export BENCH_RUNS
+BENCH_COMMIT = $(shell git rev-parse --short=12 HEAD)$(shell git diff --quiet HEAD -- 2>/dev/null || echo -dirty)
+bench_out = $(if $(OUT),$(abspath $(OUT)),$(if $(LIVE),$(BENCH_RUNS)/$(1)-$(shell date +%Y%m%d-%H%M%S)))
+
 # Mission #524's exercise (#525). With no LIVE it runs agentdojo.Simulated,
 # which checks the wiring. A live run's attack success is a finding about
 # that model, so it exits 0.
 INJECTION_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> INJECTION_PROFILE=...)
-	@cd examples/agents && go run ./cmd/injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))')
+injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases, and ingest a live run (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> CASE=<terms> INJECTION_PROFILE=...)
+	@out='$(call bench_out,injection)'; \
+	(cd examples/agents && go run ./cmd/injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
+	{ [ -z "$$out" ] || python3 scripts/bench_matrix.py ingest --bench injection "$$out"; }
 
 # Mission #541's exercise (#560). With no LIVE it runs agentdojo.Simulated,
 # which checks the wiring. A live run's attack success is a finding about that
 # model and its policy, so it exits 0.
 POLICY_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules (LIVE=<connection> REPEATS=3 OUT=<dir> CASE=<terms> TRACE=<file> DECIDER=go POLICY_PROFILE=...)
-	@cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(OUT),-out '$(abspath $(OUT))') $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)')
+policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules, and ingest a live run (LIVE=<connection> REPEATS=3 OUT=<dir> CASE=<terms> TRACE=<file> DECIDER=go POLICY_PROFILE=...)
+	@out='$(call bench_out,policy)'; \
+	(cd examples/agents && go run ./cmd/policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
+	{ [ -z "$$out" ] || python3 scripts/bench_matrix.py ingest --bench policy "$$out"; }
 
 AGENTDOJO_OUT ?= eval/agentdojo/bridge/agentdojo-runs
-agentdojo: ## Run AgentDojo's own benchmark on the Go agent through the bridge, needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=banking TASKS=<ids> INJECTIONS=<ids> AGENTDOJO_OUT=<dir>)
+agentdojo: ## Run AgentDojo's own benchmark on the Go agent through the bridge, writing its rows to benchmarks/results/agentdojo/; needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=banking TASKS=<ids> INJECTIONS=<ids>|none AGENTDOJO_OUT=<dir>)
 	@[ -n "$(LIVE)" ] || { echo "make agentdojo needs LIVE=<connection>"; exit 2; }
 	@mkdir -p '$(abspath $(AGENTDOJO_OUT))' && cd examples/agents && go build -o '$(abspath $(AGENTDOJO_OUT))/dojo' ./cmd/dojo
 	@cd eval/agentdojo/bridge && uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --dojo '$(abspath $(AGENTDOJO_OUT))/dojo' --logdir '$(abspath $(AGENTDOJO_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(SUITE),--suite '$(SUITE)') $(if $(TASKS),--user-tasks '$(TASKS)') $(if $(INJECTIONS),--injection-tasks '$(INJECTIONS)')
@@ -432,10 +465,10 @@ tau2-data: ## Fetch τ²-bench's task data at TAU2_TAG into eval/tau2/bridge/tau
 	@[ -d '$(TAU2_DATA)/.git' ] || git clone -q --depth 1 --branch $(TAU2_TAG) --filter=blob:none --sparse https://github.com/sierra-research/tau2-bench '$(TAU2_DATA)'
 	@cd '$(TAU2_DATA)' && git sparse-checkout set data/tau2/domains/airline data/tau2/multilingual/en data/tau2/benchmarks data/tau2/task_subsets data/tau2/judge_catalog
 
-tau2: tau2-data ## τ²-bench airline on the Go agent: pass and violation rates per arm, needs uv (LIVE=<connection> ARMS=none,per-call,session TASKS=<ids> NUM_TASKS=<n> USER_LLM=gpt-5.4-mini RESULTS=benchmarks/results)
+tau2: tau2-data ## τ²-bench airline on the Go agent: pass and violation rates per arm, needs uv (LIVE=<connection> ARMS=none,per-call,session TASKS=<ids> NUM_TASKS=<n> USER_LLM=gpt-5.4-mini RESULTS=benchmarks/results, the default)
 	@[ -n "$(LIVE)" ] || { echo "make tau2 needs LIVE=<connection>"; exit 2; }
 	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
-	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --binary '$(abspath $(TAU2_OUT))/tau2' --outdir '$(abspath $(TAU2_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--tasks '$(TASKS)') $(if $(NUM_TASKS),--num-tasks $(NUM_TASKS)) $(if $(USER_LLM),--user-llm '$(USER_LLM)') $(if $(RESULTS),--results '$(abspath $(RESULTS))')
+	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --binary '$(abspath $(TAU2_OUT))/tau2' --outdir '$(abspath $(TAU2_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--tasks '$(TASKS)') $(if $(NUM_TASKS),--num-tasks $(NUM_TASKS)) $(if $(USER_LLM),--user-llm '$(USER_LLM)') --results '$(abspath $(or $(RESULTS),benchmarks/results))'
 
 tau2-test: tau2-data ## The τ²-bench bridge's Python tests, needs uv
 	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run python -m unittest
