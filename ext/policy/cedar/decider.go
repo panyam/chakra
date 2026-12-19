@@ -15,7 +15,9 @@
 //     decimal, and an array a Set. A null field is left out, so `has` is
 //     false for it.
 //   - context.session: saw_untrusted, seen (a Set of {tool, provenance}),
-//     and calls (a record of how often each tool ran).
+//     calls (a record of how often each tool ran), user_text (the user's
+//     latest message, "" without the gate's TurnStart hook), and turn_calls
+//     (calls since that message, in the same shape as calls).
 //   - context.extra: whatever Config.Context returns, and an empty record
 //     without it.
 //
@@ -237,15 +239,21 @@ func sessionRecord(f agent.SessionFacts) cedargo.Record {
 			"provenance": cedargo.String(s.Provenance),
 		}))
 	}
-	calls := cedargo.RecordMap{}
-	for tool, n := range f.Calls {
-		calls[cedargo.String(tool)] = cedargo.Long(n)
-	}
 	return cedargo.NewRecord(cedargo.RecordMap{
 		"saw_untrusted": cedargo.Boolean(f.SawUntrusted()),
 		"seen":          cedargo.NewSet(seen...),
-		"calls":         cedargo.NewRecord(calls),
+		"calls":         countsRecord(f.Calls),
+		"user_text":     cedargo.String(f.UserText),
+		"turn_calls":    countsRecord(f.TurnCalls),
 	})
+}
+
+func countsRecord(counts map[string]int) cedargo.Record {
+	m := cedargo.RecordMap{}
+	for tool, n := range counts {
+		m[cedargo.String(tool)] = cedargo.Long(n)
+	}
+	return cedargo.NewRecord(m)
 }
 
 // argsRecord converts a call's JSON arguments to a Cedar record. No

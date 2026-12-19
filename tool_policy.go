@@ -64,6 +64,16 @@ type SessionFacts struct {
 	// keyed by tool name. A denied call doesn't count, and neither does one
 	// that returned an error.
 	Calls map[string]int
+
+	// UserText is the user's latest message, which started this turn. A rule
+	// such as "change a booking only after the user says yes" reads it
+	// (#568). It is empty until the gate's TurnStart hook has run.
+	UserText string
+
+	// TurnCalls counts each tool's calls since UserText, the way Calls does
+	// for the whole session. So "one yes covers one change" checks that
+	// TurnCalls has no change yet.
+	TurnCalls map[string]int
 }
 
 // SawUntrusted reports whether any content the operator hasn't vouched for

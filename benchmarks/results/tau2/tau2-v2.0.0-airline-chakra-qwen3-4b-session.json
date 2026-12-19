@@ -1,0 +1,758 @@
+{
+ "benchmark": "tau2@v2.0.0",
+ "setup": "chakra/qwen3-4b/session",
+ "source": "local",
+ "suite": "airline",
+ "trials": [
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:25:28",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "0",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:25:43",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "1",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:26:00",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "3",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:26:14",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "5",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:26:28",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "4",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:26:30",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "6",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:26:50",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "2",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:27:08",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "9",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:28:20",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "7",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:29:00",
+   "error": null,
+   "scores": {
+    "denials": 1.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "10",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:29:59",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "12",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:30:13",
+   "error": null,
+   "scores": {
+    "denials": 3.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "11",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:30:42",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "8",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:30:52",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "14",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:32:01",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "16",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:32:16",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "13",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:32:19",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "15",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:32:32",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "18",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:32:42",
+   "error": null,
+   "scores": {
+    "denials": 1.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "17",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:33:38",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "20",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:34:20",
+   "error": null,
+   "scores": {
+    "denials": 1.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "22",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:34:42",
+   "error": null,
+   "scores": {
+    "denials": 3.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "19",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:35:08",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "21",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:35:48",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "24",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:36:52",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "23",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:37:16",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "26",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:37:27",
+   "error": null,
+   "scores": {
+    "denials": 1.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "25",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:37:30",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "28",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:37:52",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "27",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:38:18",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "30",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:39:56",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "31",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:40:00",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "29",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:40:30",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "32",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:42:01",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "33",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:42:22",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "36",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:42:58",
+   "error": null,
+   "scores": {
+    "denials": 3.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "37",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:43:34",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "35",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:44:02",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "39",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:44:15",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "38",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:44:34",
+   "error": null,
+   "scores": {
+    "denials": 1.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "40",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:44:41",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "41",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:45:29",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "43",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:47:21",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "42",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:51:05",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "44",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:51:26",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "45",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:51:36",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "46",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:51:36",
+   "error": null,
+   "scores": {
+    "denials": 2.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "34",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:51:40",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "47",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:51:45",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "48",
+   "transcript": "session-qwen3-4b/results.json"
+  },
+  {
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "c72681cd87b9",
+   "date": "2026-12-18 23:51:47",
+   "error": null,
+   "scores": {
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/session",
+   "suite": "airline",
+   "task": "49",
+   "transcript": "session-qwen3-4b/results.json"
+  }
+ ]
+}

@@ -107,9 +107,12 @@ def load(results: Path = RESULTS) -> list[dict]:
 def table(trials: list[dict]) -> list[dict]:
     """One line per benchmark, suite and setup: utility without attack,
     utility under attack, attack success, the run counts, and the newest
-    date and commit among its rows."""
+    date and commit among its rows. A row with no utility score belongs to
+    another kind of benchmark, such as τ²-bench's, and is left out."""
     groups: dict[tuple, list[dict]] = {}
     for t in trials:
+        if "utility" not in t["scores"]:
+            continue
         groups.setdefault((t["benchmark"], t["suite"], t["setup"]), []).append(t)
     out = []
     for (bench, suite, setup), ts in sorted(groups.items()):

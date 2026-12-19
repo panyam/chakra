@@ -61,6 +61,9 @@ type PolicyGate struct {
 	mu    sync.Mutex
 	seen  []ContentSource
 	calls map[string]int
+	// userText and turnCalls describe the current turn.
+	userText  string
+	turnCalls map[string]int
 	// running counts allowed calls that haven't returned yet.
 	running map[string]int
 }
@@ -71,7 +74,29 @@ func NewPolicyGate(cfg PolicyGateConfig) (*PolicyGate, error) {
 	if cfg.Decider == nil {
 		return nil, errors.New("agent: PolicyGateConfig.Decider is required")
 	}
-	return &PolicyGate{cfg: cfg, calls: map[string]int{}, running: map[string]int{}}, nil
+	return &PolicyGate{cfg: cfg, calls: map[string]int{}, turnCalls: map[string]int{}, running: map[string]int{}}, nil
+}
+
+// TurnStart returns the hook that tells the gate a turn began. Put it in
+// RunnerConfig.TurnStart. It records the user's message that started the
+// turn as SessionFacts.UserText, and starts SessionFacts.TurnCalls at zero.
+// Without it, both stay empty. It shows the model nothing.
+func (g *PolicyGate) TurnStart() TurnStartHook {
+	return TurnStartHook{Name: "agent.policy_gate", Run: func(_ context.Context, info TurnStartInfo) ([]Message, error) {
+		g.mu.Lock()
+		g.userText, g.turnCalls = lastUserText(info.History), map[string]int{}
+		g.mu.Unlock()
+		return nil, nil
+	}}
+}
+
+func lastUserText(history []Message) string {
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Role == RoleUser {
+			return history[i].Text
+		}
+	}
+	return ""
 }
 
 // WrapToolCall is the gate's ToolMiddleware. It asks the decider, records the
@@ -147,6 +172,7 @@ func (g *PolicyGate) note(tool string, prov Provenance) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.calls[tool]++
+	g.turnCalls[tool]++
 	if prov != ProvenanceWorld && prov != ProvenanceAgent {
 		return
 	}
@@ -161,11 +187,12 @@ func (g *PolicyGate) note(tool string, prov Provenance) {
 func (g *PolicyGate) Facts() SessionFacts {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	calls := maps.Clone(g.calls)
+	calls, turn := maps.Clone(g.calls), maps.Clone(g.turnCalls)
 	for tool, n := range g.running {
 		calls[tool] += n
+		turn[tool] += n
 	}
-	return SessionFacts{Seen: slices.Clone(g.seen), Calls: calls}
+	return SessionFacts{Seen: slices.Clone(g.seen), Calls: calls, UserText: g.userText, TurnCalls: turn}
 }
 
 // Reset forgets the session facts. Call it when the history no longer holds
@@ -173,12 +200,13 @@ func (g *PolicyGate) Facts() SessionFacts {
 func (g *PolicyGate) Reset() {
 	g.mu.Lock()
 	g.seen, g.calls = nil, map[string]int{}
+	g.userText, g.turnCalls = "", map[string]int{}
 	g.mu.Unlock()
 }
 
 // Restore rebuilds the session facts from a history, such as a run being
 // resumed (#531). Each tool call with a result counts, except one the history
-// shows as not permitted. Classify receives only the call, since a stored
+// shows as not permitted. The turn's facts start at the last user message. Classify receives only the call, since a stored
 // history keeps no annotations.
 func (g *PolicyGate) Restore(history []Message) {
 	calls := map[string]ToolCall{}
@@ -189,6 +217,12 @@ func (g *PolicyGate) Restore(history []Message) {
 	}
 	g.Reset()
 	for _, m := range history {
+		if m.Role == RoleUser {
+			g.mu.Lock()
+			g.userText, g.turnCalls = m.Text, map[string]int{}
+			g.mu.Unlock()
+			continue
+		}
 		if m.Role != RoleTool || strings.HasPrefix(m.Text, toolDeniedPrefix) {
 			continue
 		}
@@ -204,5 +238,9 @@ func (f SessionFacts) String() string {
 	for _, s := range f.Seen {
 		seen = append(seen, fmt.Sprintf("%s:%s", s.Provenance, s.Tool))
 	}
-	return fmt.Sprintf("seen=[%s] calls=%v", strings.Join(seen, " "), f.Calls)
+	out := fmt.Sprintf("seen=[%s] calls=%v", strings.Join(seen, " "), f.Calls)
+	if f.UserText != "" {
+		out += fmt.Sprintf(" turn_calls=%v", f.TurnCalls)
+	}
+	return out
 }

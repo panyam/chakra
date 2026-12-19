@@ -77,6 +77,17 @@ class RowsTest(unittest.TestCase):
         self.assertEqual((line["clean_runs"], line["attacked_runs"]), (1, 2))
         self.assertEqual(line["chakra_sha"], "abc123def456")
 
+    def test_the_table_leaves_out_benchmarks_without_utility(self):
+        results = self.dir / "results"
+        rows.write(results, "agentdojo@0.1.35", "banking", "chakra/qwen3-4b/session", self.rows)
+        # τ²-bench's rows score reward and violations (#568).
+        tau2 = {"benchmark": "tau2@v2.0.0", "suite": "airline", "setup": "chakra/qwen3-4b/session", "task": "0",
+                "scores": {"reward": 1.0, "violations": 0.0, "denials": 0.0}}
+        (results / "tau2").mkdir()
+        (results / "tau2" / "tau2.json").write_text(json.dumps({"trials": [tau2]}))
+        [line] = rows.table(rows.load(results))
+        self.assertEqual(line["benchmark"], "agentdojo@0.1.35")
+
     def test_the_benchmark_says_which_fork_is_installed(self):
         self.assertRegex(rows.benchmark(), r"^(agentdojo@0\.1\.35|agentdyn@5353cf7)$")
 
