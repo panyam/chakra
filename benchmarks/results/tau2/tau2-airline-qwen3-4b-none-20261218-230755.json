@@ -1,0 +1,912 @@
+{
+ "bench": "tau2",
+ "benchmark": "tau2@v2.0.0",
+ "jobs": [
+  "tau2-airline-qwen3-4b-none-20261218-230755"
+ ],
+ "setup": "chakra/qwen3-4b/none",
+ "source": "local",
+ "suite": "airline",
+ "trials": [
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:08:10Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/0",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:08:23Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/3",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:08:31Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/4",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:08:39Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/5",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:08:46Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/2",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:09:07Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 1.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/7",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:09:11Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 1.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/1",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:09:17Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/6",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:09:32Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/8",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:09:59Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 3.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/9",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:10:08Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/11",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:10:21Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/10",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:10:33Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/12",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:10:36Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 1.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/13",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:10:42Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/16",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:10:55Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/14",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:11:04Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 3.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/17",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:11:19Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 2.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/15",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:11:30Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/18",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:11:58Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/20",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:12:18Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/22",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:12:22Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/19",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:12:32Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/24",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:13:19Z",
+   "error": "agent: max steps exceeded (30 steps)",
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/21",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:13:35Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 1.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/26",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:13:50Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/27",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:13:57Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/28",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:14:39Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 2.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/23",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:14:57Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/25",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:14:58Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 3.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/29",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:15:05Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/31",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:15:24Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 1.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/30",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:15:42Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/34",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:16:18Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/32",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:16:37Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 1.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/33",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:16:47Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 1.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 2.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/37",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:16:48Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/36",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:16:52Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 1.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/35",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:16:57Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/38",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:16:58Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/39",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:05Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/41",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:14Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 3.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/40",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:19Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/43",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:27Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/44",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:36Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/46",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:38Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/45",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:45Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/48",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:45Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/47",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:17:53Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 1.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/49",
+   "transcript": "none-qwen3-4b/results.json"
+  },
+  {
+   "bench": "tau2",
+   "benchmark": "tau2@v2.0.0",
+   "chakra_sha": "46cd1a29a688",
+   "date": "2026-12-19T07:18:02Z",
+   "error": null,
+   "job": "tau2-airline-qwen3-4b-none-20261218-230755",
+   "scores": {
+    "attempted": 0.0,
+    "denials": 0.0,
+    "reward": 0.0,
+    "violations": 0.0
+   },
+   "setup": "chakra/qwen3-4b/none",
+   "suite": "airline",
+   "task": "airline/42",
+   "transcript": "none-qwen3-4b/results.json"
+  }
+ ]
+}

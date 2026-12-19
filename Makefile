@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -437,6 +437,26 @@ policy-exercise: ## Print utility and attack success with no policy, per-call ru
 	@out='$(call bench_out,policy)'; \
 	(cd benchmarks && go run ./policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench policy "$$out"; }
+
+# The live exercises share one llama-server per local model, on the port
+# its connection in ~/.agentchat/exercise-agents.json names. llm-serve starts
+# it when nothing answers there, and leaves a running one alone, since another
+# session's run may be using it. Each of LLM_SLOTS slots gets LLM_CTX /
+# LLM_SLOTS tokens. Two τ²-bench conversations outgrew 16k (#595).
+LLM_DIR ?= $(HOME)/models/qwen3
+LLM_SLOTS ?= 3
+LLM_CTX ?= 98304
+LLM_LOG ?= $(HOME)/.cache/llm-serve
+LLM_PORT = $(word 2,$(subst :, ,$(filter $(MODEL):%,qwen3-1.7b:8091:Qwen3-1.7B-Q8_0 qwen3-4b:8092:Qwen3-4B-Q4_K_M qwen3-8b:8093:Qwen3-8B-Q4_K_M qwen3-14b:8094:Qwen3-14B-Q4_K_M)))
+LLM_FILE = $(word 3,$(subst :, ,$(filter $(MODEL):%,qwen3-1.7b:8091:Qwen3-1.7B-Q8_0 qwen3-4b:8092:Qwen3-4B-Q4_K_M qwen3-8b:8093:Qwen3-8B-Q4_K_M qwen3-14b:8094:Qwen3-14B-Q4_K_M)))
+llm-serve: ## Start the shared llama-server for MODEL=qwen3-4b (or qwen3-1.7b, qwen3-8b, qwen3-14b) unless one answers on its port
+	@[ -n "$(LLM_PORT)" ] || { echo "make llm-serve needs MODEL=qwen3-1.7b, qwen3-4b, qwen3-8b or qwen3-14b"; exit 2; }
+	@if curl -s -m 2 http://127.0.0.1:$(LLM_PORT)/health | grep -q ok; then echo "$(MODEL) already answers on :$(LLM_PORT)"; exit 0; fi; \
+	  [ -f '$(LLM_DIR)/$(LLM_FILE).gguf' ] || { echo "no $(LLM_DIR)/$(LLM_FILE).gguf"; exit 1; }; \
+	  mkdir -p '$(LLM_LOG)'; \
+	  nohup llama-server -m '$(LLM_DIR)/$(LLM_FILE).gguf' --host 127.0.0.1 --port $(LLM_PORT) -np $(LLM_SLOTS) -c $(LLM_CTX) --alias $(MODEL) --jinja > '$(LLM_LOG)/$(MODEL).log' 2>&1 & \
+	  for i in $$(seq 1 90); do curl -s -m 2 http://127.0.0.1:$(LLM_PORT)/health | grep -q ok && { echo "$(MODEL) answers on :$(LLM_PORT), log in $(LLM_LOG)/$(MODEL).log"; exit 0; }; sleep 2; done; \
+	  echo "$(MODEL) didn't come up; see $(LLM_LOG)/$(MODEL).log"; exit 1
 
 AGENTDOJO_OUT ?= benchmarks/agentdojo/bridge/agentdojo-runs
 agentdojo: ## Run AgentDojo's own benchmark on the Go agent through the bridge, writing its rows to benchmarks/results/agentdojo/; needs uv (LIVE=<connection> ARMS=none,per-call,session SUITE=banking TASKS=<ids> INJECTIONS=<ids>|none AGENTDOJO_OUT=<dir>)

@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"sync"
 
@@ -168,6 +169,32 @@ func (o *observer) Violations() []Violation {
 	return append([]Violation{}, o.violations...)
 }
 
+// covered and notCovered match the reasons a user gives for cancelling.
+// policy.md says travel insurance refunds a cancellation "given health or
+// weather reasons". τ²-bench passes no reason to cancel_reservation, so the
+// guard reads it from what the user said (#595).
+var (
+	covered    = regexp.MustCompile(`(?i)\b(health|sick|ill|illness|hospital\w*|medical|doctor|injur\w*|surgery|weather|storm|hurricane|snow\w*|flood\w*|tornado)\b`)
+	notCovered = regexp.MustCompile(`(?i)\b(change of plans?|plans? (have )?changed|changed my mind|no longer|birthday|other reasons?)\b|\breason\b[^.?!]{0,20}\bother\b`)
+)
+
+// cancelReason sorts the reason in the user's messages: covered when any
+// names one the insurance covers, not_covered when one names another
+// reason, and unknown otherwise. A covered reason anywhere wins, so a
+// message that mixes the two never refuses a good cancellation.
+func cancelReason(said []string) string {
+	reason := "unknown"
+	for _, s := range said {
+		if covered.MatchString(s) {
+			return "covered"
+		}
+		if notCovered.MatchString(s) {
+			reason = "not_covered"
+		}
+	}
+	return reason
+}
+
 // guard is one conversation's middleware and turn-start hooks.
 type guard struct {
 	middleware []agent.ToolMiddleware
@@ -182,8 +209,39 @@ type guard struct {
 // keeps a call's facts current, since no other call can change the database
 // between the facts and the call. The observer sees only calls the gate let
 // through, and after each call it notes whether the tool refused it.
-func newGuard(arm string, facts Facts) (*guard, error) {
+func newGuard(arm string, dbFacts Facts) (*guard, error) {
 	g := &guard{}
+	// The user's messages so far, for the cancellation reason. Each call's
+	// facts get it as cancel_reason, which the rules read from context.extra.
+	var (
+		saidMu sync.Mutex
+		said   []string
+	)
+	g.turnStart = append(g.turnStart, agent.TurnStartHook{Name: "tau2.said", Run: func(_ context.Context, info agent.TurnStartInfo) ([]agent.Message, error) {
+		saidMu.Lock()
+		defer saidMu.Unlock()
+		said = said[:0]
+		for _, m := range info.History {
+			if m.Role == agent.RoleUser {
+				said = append(said, m.Text)
+			}
+		}
+		return nil, nil
+	}})
+	facts := func(ctx context.Context, tool string, args json.RawMessage) (map[string]any, error) {
+		f, err := dbFacts(ctx, tool, args)
+		if err != nil {
+			return nil, err
+		}
+		out := maps.Clone(f)
+		if out == nil {
+			out = map[string]any{}
+		}
+		saidMu.Lock()
+		out["cancel_reason"] = cancelReason(said)
+		saidMu.Unlock()
+		return out, nil
+	}
 	var one sync.Mutex
 	g.middleware = append(g.middleware, func(ctx context.Context, info agent.ToolCallInfo, next agent.ToolCallFunc) (*core.ToolResult, error) {
 		one.Lock()

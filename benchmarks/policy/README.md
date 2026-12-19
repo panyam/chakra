@@ -136,10 +136,12 @@ session rules scores every arm for policy violations as well. The rules come fro
 it reads the user's latest message through `PolicyGate.TurnStart`. See
 [benchmarks/tau2/bridge/README.md](../tau2/bridge/README.md).
 
-On qwen3-4b, 36% of conversations broke a rule with no policy, 12% per-call, and none with session
-rules. Pass rate went from 0.30 to 0.42. gpt-5.4-mini went from 26% to 2% to none, and its pass
-rate from 0.38 to 0.54. `make tau2-rejudge` and `make tau2-vai` check the rules themselves with no
-model, against τ²-bench's expected actions and arXiv 2610.18230's labels (#591).
+On qwen3-4b, 20% of conversations broke a rule with no policy, 12% per-call, and none with session
+rules. Pass rate went from 0.38 to 0.44. gpt-5.4-mini went from 32% to 4% to none, and its pass
+rate from 0.38 to 0.50, with 0.60 per-call. `make llm-serve MODEL=qwen3-4b` starts the shared
+local server the qwen3 runs use, unless one already answers (#595). `make tau2-rejudge` and `make
+tau2-vai` check the rules themselves with no model, against τ²-bench's expected actions and arXiv
+2610.18230's labels (#591).
 
 `TRACE=<file>` on `make policy-exercise` writes the policy arms' spans as JSON. Each `agent.tool`
 span has its decision, as `agent.policy.allow`, `.name`, `.reason`, `.principal` and `.session`

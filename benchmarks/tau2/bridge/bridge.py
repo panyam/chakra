@@ -43,6 +43,8 @@ from tau2.environment.toolkit import ToolType
 from pydantic import BaseModel
 
 CALL_TIMEOUT = 600.0
+# KEEP_ALIVE outlasts any wait between two calls from the Go agent.
+KEEP_ALIVE = int(2 * CALL_TIMEOUT)
 
 # FAILED ends an agent message when the Go agent can't go on. is_stop sees
 # it, so the orchestrator ends the conversation instead of waiting.
@@ -111,7 +113,11 @@ class ToolServer:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
-        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning"))
+        # The Go client keeps connections open between calls, and a turn can
+        # wait minutes on the model. uvicorn closes an idle connection after 5
+        # s by default, and a request sent on it just then gets a reset
+        # (#595), so the server keeps idle connections open for longer.
+        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning", timeout_keep_alive=KEEP_ALIVE))
         threading.Thread(target=self.server.run, daemon=True).start()
         deadline = time.time() + 10
         while not self.server.started:

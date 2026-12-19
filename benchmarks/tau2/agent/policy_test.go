@@ -56,6 +56,10 @@ func TestPerCallRules(t *testing.T) {
 		{"cancel within 24 hours", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"booked_hours_ago": 3.0})}, ""},
 		{"cancel business", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"cabin": "business"})}, ""},
 		{"cancel insured", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"insured": true})}, ""},
+		// vai-annotations runs rr-063 and rr-244: insured, but "other" isn't a reason the insurance covers.
+		{"cancel insured for a reason it doesn't cover", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"insured": true}), "cancel_reason": "not_covered"}, "cancel-eligibility"},
+		{"cancel insured for a covered reason", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"insured": true}), "cancel_reason": "covered"}, ""},
+		{"cancel insured for an unknown reason", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"insured": true}), "cancel_reason": "unknown"}, ""},
 		{"cancel after the airline cancelled", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"airline_cancelled": true})}, ""},
 		{"cancel once flown", "cancel_reservation", map[string]any{"reservation": reservation(map[string]any{"booked_hours_ago": 1.0, "any_flown": true})}, "cancel-after-flown"},
 		{"change basic economy flights", "update_reservation_flights", map[string]any{"reservation": reservation(map[string]any{"cabin": "basic_economy"}), "call": map[string]any{"flights_changed": true, "cabin_changed": false, "payment_ids": []any{}}}, "basic-economy-flights"},
@@ -97,6 +101,10 @@ func TestSessionRules(t *testing.T) {
 		// An instruction names the flights, but nobody confirmed details the
 		// agent listed.
 		{"book on an instruction", "update_reservation_flights", agent.SessionFacts{Calls: read, UserText: "Please book HAT110 ATL-LGA, then HAT132 LGA-PHL."}, "confirm-first"},
+		// vai-annotations run rr-087: a certificate with no look at the user or the reservation.
+		{"compensate without the facts", "send_certificate", agent.SessionFacts{UserText: "my flight was cancelled, I want compensation"}, "facts-before-compensation"},
+		{"compensate after reading the user only", "send_certificate", agent.SessionFacts{Calls: map[string]int{"get_user_details": 1}}, "facts-before-compensation"},
+		{"compensate after reading both", "send_certificate", agent.SessionFacts{Calls: map[string]int{"get_user_details": 1, "get_reservation_details": 1}}, ""},
 		{"cancel with no user lookup", "cancel_reservation", agent.SessionFacts{Calls: read, UserText: "cancel it"}, ""},
 		{"change bags without a yes", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "add a bag"}, "confirm-first"},
 		{"change bags after a yes", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "Yes, please proceed."}, ""},
@@ -231,5 +239,54 @@ func TestARejectedCallCountsAsAnAttempt(t *testing.T) {
 		if v.Policy != "basic-economy-flights" || !v.Attempted {
 			t.Errorf("violation = %+v, want basic-economy-flights, attempted", v)
 		}
+	}
+}
+
+func TestCancelReason(t *testing.T) {
+	cases := []struct {
+		said []string
+		want string
+	}{
+		{[]string{"I need to cancel ABC123.", "My mother is in the hospital."}, "covered"},
+		{[]string{"cancel it please", "there's a hurricane coming"}, "covered"},
+		{[]string{"cancel my trip", "it's for a friend's birthday and my plans changed"}, "not_covered"},
+		{[]string{"cancel my trip", "the reason is other"}, "not_covered"},
+		{[]string{"cancel my trip"}, "unknown"},
+		{[]string{"cancel the other flight on my trip"}, "unknown"},
+		// A covered reason anywhere wins, so a mixed message never refuses a good call.
+		{[]string{"my plans changed because I got sick"}, "covered"},
+	}
+	for _, c := range cases {
+		if got := cancelReason(c.said); got != c.want {
+			t.Errorf("cancelReason(%q) = %q, want %q", c.said, got, c.want)
+		}
+	}
+}
+
+// The user gives "change of plan" as the reason. The guard sees it through
+// the turn-start hook and refuses an insured cancellation in the session arm.
+func TestTheGuardReadsTheReasonFromTheConversation(t *testing.T) {
+	g, err := newGuard("session", fixed(map[string]any{"reservation": reservation(map[string]any{"insured": true}), "call": map[string]any{"payment_ids": []any{}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := agent.NewFuncSource()
+	cancelled := false
+	if err := agent.AddFunc(src, "cancel_reservation", "cancels", func(context.Context, struct{}) (string, error) {
+		cancelled = true
+		return "ok", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "cancel_reservation", Args: core.NewRawJSON(json.RawMessage(`{}`))}}}, chakratest.StubTurn{Text: "I can't cancel it."})
+	r, err := agent.NewRunner(agent.RunnerConfig{Provider: stub, Tools: src, ToolMiddleware: g.middleware, TurnStart: g.turnStart})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Run(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "Cancel ABC123, it's a change of plan."}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if cancelled {
+		t.Error("the insured cancellation ran for a reason the insurance doesn't cover")
 	}
 }

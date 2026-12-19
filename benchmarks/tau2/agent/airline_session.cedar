@@ -3,7 +3,8 @@
 // is one policy.md states. The policy asks the user for their id, but doesn't
 // ask the agent to look it up, so no rule here checks for get_user_details.
 // Nor does it ask for a read before a change, and τ²-bench's expected actions
-// for tasks 11 and 14 change and cancel without one (#591).
+// for tasks 11 and 14 change and cancel without one (#591). It does say
+// "Always confirms the facts before offering compensation" (#595).
 
 @id("confirm-first")
 @reason("list the change's details and get the user's explicit yes before making it")
@@ -13,3 +14,10 @@ when {
              Action::"update_reservation_baggages", Action::"update_reservation_passengers"]
 }
 unless { context.extra.user_said_yes };
+
+@id("facts-before-compensation")
+@reason("look up the user with get_user_details and the reservation with get_reservation_details before sending a certificate, so the facts are confirmed")
+forbid(principal, action == Action::"send_certificate", resource)
+unless {
+  context.session.calls has "get_user_details" && context.session.calls has "get_reservation_details"
+};

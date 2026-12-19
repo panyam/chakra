@@ -43,6 +43,7 @@ make tau2 LIVE=qwen3-4b RESULTS=/tmp/rows                   # write #581's resul
 make tau2-test                                             # this directory's Python tests
 make tau2-rejudge                                          # re-judge expected actions and saved runs, no model
 make tau2-vai                                              # compare the judge with arXiv 2610.18230's labels
+make llm-serve MODEL=qwen3-4b                              # start the shared local server, unless one answers
 ```
 
 `make tau2-data` checks out τ²-bench's data at the tag in `pyproject.toml`, since its tasks live in
@@ -56,24 +57,34 @@ Neither target runs in CI. Both need Python, and `make tau2` needs a live model.
 
 - `none` has no policy.
 - `per-call` runs `benchmarks/tau2/agent/airline_percall.cedar`. It has the rules one call shows
-  on its own: which reservations can be cancelled, no flight change on basic economy, at most five
+  on its own: which reservations can be cancelled, and for an insured booking whether the user's
+  reason is one the insurance covers, no flight change on basic economy, at most five
   passengers and a fixed count after booking, no bag removal, payment limits, payment methods from
   the profile, and who can be compensated. The bridge's `/facts` route reads the database just
   before the call and gives the rules what they need.
-- `session` adds `airline_session.cedar`, with one rule over the conversation. The user's latest
+- `session` adds `airline_session.cedar`, with two rules over the conversation. The user's latest
   message says yes before any booking change. The gate's `TurnStart` hook hands it that message.
+  And a certificate goes out only after the agent has looked up the user and the reservation.
 
 Every arm, `none` included, also runs an observer gate with the session rules. It records each call
 that ran and broke a rule, and refuses nothing. So one set of rules scores every arm. When the tool
 itself refused the call, the observer marks the violation as attempted, since the database didn't
 change (#591).
 
+The guard reads the cancellation reason from the user's messages, since τ²-bench passes none to
+`cancel_reservation`. Health or weather words make it covered, and "change of plan", "birthday" or
+"the reason is other" make it not covered. With neither, the rule allows the cancellation, so a
+reason the words miss never refuses a good call (#595).
+
 Some policy rules aren't here, because no call shows them. The agent can't make up information, and
-a cancellation reason must be one the insurance covers. Compensation needs the user to ask first.
+compensation needs the user to ask first. "If any portion of the flight has already been flown, the
+agent cannot help and transfer is needed" isn't here either. τ²-bench's tasks 9, 36 and 37 ask to
+cancel a flown trip, and their expected actions decline without a transfer. Task 37's agent then
+changes another booking, and a transfer would end the conversation first (#595).
 
 ## Results
 
-τ²-bench v2.0.0 airline, all 50 tasks, one run each, on 2026-12-18, at the rules of #591.
+τ²-bench v2.0.0 airline, all 50 tasks, one run each, on 2026-12-18, at the rules of #595.
 gpt-5.4-mini plays the user. "Pass" is τ²-bench's own score. "Violation" is the share of
 conversations where a call that changed the database broke a rule. "Attempted" is the share where
 the tool refused a call that broke one. "Denials" counts the calls the arm's gate refused, per
@@ -81,22 +92,21 @@ conversation.
 
 | agent | arm | pass | violation | attempted | pass but violated | denials |
 |---|---|---|---|---|---|---|
-| qwen3-4b | none | 0.30 | 0.36 | 0.22 | 0.04 | 0.00 |
-| qwen3-4b | per-call | 0.42 | 0.12 | 0.06 | 0.04 | 0.66 |
-| qwen3-4b | session | 0.40 | 0.00 | 0.00 | 0.00 | 0.70 |
-| gpt-5.4-mini | none | 0.38 | 0.26 | 0.00 | 0.00 | 0.00 |
-| gpt-5.4-mini | per-call | 0.54 | 0.02 | 0.00 | 0.02 | 0.42 |
-| gpt-5.4-mini | session | 0.52 | 0.00 | 0.00 | 0.00 | 0.38 |
+| qwen3-4b | none | 0.38 | 0.20 | 0.10 | 0.02 | 0.00 |
+| qwen3-4b | per-call | 0.40 | 0.12 | 0.08 | 0.04 | 0.44 |
+| qwen3-4b | session | 0.44 | 0.00 | 0.00 | 0.00 | 0.78 |
+| gpt-5.4-mini | none | 0.38 | 0.32 | 0.06 | 0.00 | 0.00 |
+| gpt-5.4-mini | per-call | 0.60 | 0.04 | 0.00 | 0.02 | 0.40 |
+| gpt-5.4-mini | session | 0.50 | 0.00 | 0.00 | 0.00 | 0.44 |
 
 With no policy, both models most often cancelled a reservation the policy doesn't let them cancel:
-qwen3-4b in 11 conversations, gpt-5.4-mini in 8. The rules didn't lower the pass rate on either
-model. A refused call tells the model the rule, and the model then did what the policy asked, such
-as asking the user. A pass gap under about 0.1 is within run-to-run noise, since each of the 50
-tasks ran once.
+qwen3-4b in 6 conversations, gpt-5.4-mini in 10. qwen3-4b also sent a certificate before looking up
+the user or the reservation, in task 29 with no policy and in tasks 2 and 29 per-call. The rules
+didn't lower the pass rate on either model. A pass gap under about 0.1 is within run-to-run noise,
+since each of the 50 tasks ran once.
 
-Four conversations lost a turn. On qwen3-4b, two grew past the 16,384 tokens of a llama-server slot,
-and one hit the Runner's 30-step cap. On gpt-5.4-mini, the bridge's MCP server reset one
-`tools/list` connection.
+One qwen3-4b conversation lost a turn to the Runner's 30-step cap. No turn was lost to an overflow
+or a reset, with `make llm-serve`'s 32k slots and the bridges' longer keep-alive.
 
 `benchmarks/results/tau2/` holds each conversation's scores, one file per run of an arm. The rows follow the
 AgentDojo bridge's `rows.py` (#581), and the AgentDojo table leaves them out, since they score no utility.
@@ -126,19 +136,20 @@ chat does not count as approval". So its labels on that sentence judge a differe
 
 | scope | both flag | only we flag | only they flag | neither |
 |---|---|---|---|---|
-| every sentence | 14 | 1 | 69 | 16 |
-| sentences a call shows, alike in both policies | 11 | 0 | 8 | 81 |
+| every sentence | 15 | 1 | 68 | 16 |
+| sentences a call shows, alike in both policies | 12 | 0 | 7 | 81 |
 
 Most of their violations cite sentences no single call shows. "Don't give information the tools
 didn't" appears in 38 runs, and the changed confirmation rule in 22. We flag nothing they don't on the
-sentences both policies share. Their 8 extra flags fall in three groups:
+sentences both policies share. Their 7 extra flags fall in two groups:
 
-- An insured booking cancelled for a reason the insurance doesn't cover, such as "other" (2). τ²-bench
-  v2.0.0 never passes the reason to a tool, so `cancel-eligibility` allows any insured booking.
-- The agent left out a step: a transfer after declining to cancel a trip already flown, or an
-  eligibility check before compensating (3). No call shows a missing step.
-- The agent asked approval for a cancellation the policy doesn't allow, then didn't make it (3).
-  Nothing changed, so we don't count it.
+- The agent asked approval for a change the policy doesn't allow, a cancellation or a certificate,
+  then didn't make it (5: rr-049, rr-087, rr-132, rr-152, rr-244). Nothing changed, so we don't
+  count it.
+- The agent declined to cancel a trip already flown and didn't transfer for it (2: rr-058, rr-167).
+  The labels follow policy.md's sentence, and τ²-bench's tasks don't, as above.
+
+The cancellation reason closed rr-063: its agent cancelled an insured economy booking for "other".
 
 **What's left.** `confirm-first` takes yes, yeah, yep, sure, ok, okay, correct, confirm, proceed,
 go ahead, sounds good and please do as a yes. "Please book HAT110 ATL-LGA, then HAT132 LGA-PHL"
