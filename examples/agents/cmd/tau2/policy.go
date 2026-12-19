@@ -26,8 +26,10 @@ var sessionCedar []byte
 type Facts func(ctx context.Context, tool string, args json.RawMessage) (map[string]any, error)
 
 // yes matches a user message that confirms a change. τ²-bench's user
-// simulator answers "Yes, please proceed." and the like.
-var yes = regexp.MustCompile(`(?i)\b(yes|yeah|yep|confirm(ed)?|proceed|go ahead)\b`)
+// simulator answers "Yes, please proceed.", "Sure, please charge it to my
+// gift card" and the like. An instruction such as "Please book HAT110" doesn't
+// match, since it confirms no details the agent listed (#591).
+var yes = regexp.MustCompile(`(?i)\b(yes|yeah|yep|sure|ok|okay|correct|confirm(ed)?|proceed|go ahead|sounds good|please do)\b`)
 
 // decider returns the rules for arm: per-call has airline_percall.cedar, and
 // session adds airline_session.cedar. none has no decider.

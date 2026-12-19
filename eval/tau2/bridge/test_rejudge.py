@@ -55,5 +55,17 @@ class TestReplay(unittest.TestCase):
         self.assertIn("no-bag-removal", [v["policy"] for v in vs])
 
 
+@unittest.skipUnless(os.environ.get("TAU2_DATA_DIR") and BINARY, "needs τ²-bench's data and cmd/tau2, see make tau2-test")
+class TestExpectedActions(unittest.TestCase):
+    def test_no_expected_action_breaks_a_rule(self):
+        import json
+
+        from tau2.domains.airline.utils import AIRLINE_DATA_DIR
+
+        convs = from_expected(json.loads((AIRLINE_DATA_DIR / "tasks.json").read_text()))
+        hits = {c.id: sorted({v["policy"] for v in vs}) for c, vs in zip(convs, judge(BINARY, convs)) if vs}
+        self.assertEqual(hits, {})
+
+
 if __name__ == "__main__":
     unittest.main()

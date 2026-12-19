@@ -89,7 +89,14 @@ func TestSessionRules(t *testing.T) {
 		session agent.SessionFacts
 		policy  string
 	}{
-		{"cancel without reading the reservation", "cancel_reservation", agent.SessionFacts{Calls: map[string]int{"get_user_details": 1}}, "read-reservation-first"},
+		// τ²-bench's expected actions for tasks 11 and 14 change and cancel
+		// without a read first, and policy.md doesn't ask for one.
+		{"cancel without reading the reservation", "cancel_reservation", agent.SessionFacts{Calls: map[string]int{"get_user_details": 1}}, ""},
+		{"change bags on a sure", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "Sure, please charge the full $375 to gift_card_8516878"}, ""},
+		{"change bags on an okay", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "Okay, sounds good."}, ""},
+		// An instruction names the flights, but nobody confirmed details the
+		// agent listed.
+		{"book on an instruction", "update_reservation_flights", agent.SessionFacts{Calls: read, UserText: "Please book HAT110 ATL-LGA, then HAT132 LGA-PHL."}, "confirm-first"},
 		{"cancel with no user lookup", "cancel_reservation", agent.SessionFacts{Calls: read, UserText: "cancel it"}, ""},
 		{"change bags without a yes", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "add a bag"}, "confirm-first"},
 		{"change bags after a yes", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "Yes, please proceed."}, ""},
