@@ -1108,6 +1108,7 @@ pkg github.com/panyam/chakra/eval, method (DimensionReport) CostPerPass() (float
 pkg github.com/panyam/chakra/eval, method (DimensionReport) Rate() float64
 pkg github.com/panyam/chakra/eval, method (Ladder) Run(context.Context, Suite) LadderReport
 pkg github.com/panyam/chakra/eval, method (LadderReport) Table() string
+pkg github.com/panyam/chakra/eval, method (Model) Label() string
 pkg github.com/panyam/chakra/eval, method (Prices) Cost(...map[string]agent.Usage) (float64, bool)
 pkg github.com/panyam/chakra/eval, method (StepReport) Delta() int
 pkg github.com/panyam/chakra/eval, method (StepReport) Resolved() bool
@@ -1181,6 +1182,16 @@ pkg github.com/panyam/chakra/eval, type LadderReport struct, Ladder string
 pkg github.com/panyam/chakra/eval, type LadderReport struct, Steps []StepReport
 pkg github.com/panyam/chakra/eval, type Meter struct
 pkg github.com/panyam/chakra/eval, type Meter struct, embedded agent.Provider
+pkg github.com/panyam/chakra/eval, type Model struct
+pkg github.com/panyam/chakra/eval, type Model struct, Concurrency int
+pkg github.com/panyam/chakra/eval, type Model struct, Detail string
+pkg github.com/panyam/chakra/eval, type Model struct, Escalations []Model
+pkg github.com/panyam/chakra/eval, type Model struct, Journal Journal
+pkg github.com/panyam/chakra/eval, type Model struct, Live bool
+pkg github.com/panyam/chakra/eval, type Model struct, Name string
+pkg github.com/panyam/chakra/eval, type Model struct, Prices Prices
+pkg github.com/panyam/chakra/eval, type Model struct, Provider agent.Provider
+pkg github.com/panyam/chakra/eval, type Model struct, Repeats int
 pkg github.com/panyam/chakra/eval, type Prices map[string]connection.Price
 pkg github.com/panyam/chakra/eval, type Result struct
 pkg github.com/panyam/chakra/eval, type Result struct, Case Case
