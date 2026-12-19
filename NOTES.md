@@ -1910,6 +1910,18 @@ against 12.0/20 at $0.05 run serially. All three set `Serial` now. A new agent w
 anything sets it too. When a live run's answers mention another case's question, suspect this
 first.
 
+### A policy judge holds only the rules the policy states (#568)
+
+Say the τ²-bench airline judge flags a conversation that τ²-bench scored a pass. Read it before
+believing the violation. The first full run had two such conversations, and both broke a rule I
+had added: "look the user up before any change". policy.md only asks the user for their id. A
+second rule wanted one yes per change, and users had said yes to two-change plans. The arms
+enforce the same rules the observer judges with, so an extra rule also refuses good calls.
+
+After any rules change, read the conversations that passed but were flagged, and drop a rule no
+sentence of the policy states. Then rerun every arm, since the refusals change too. The judge's
+remaining misses are #591.
+
 ## Tracking mcpkit main (PR 56, PR 62)
 
 This layout is gone. chakra now requires released mcpkit versions, and no go.mod replaces mcpkit.

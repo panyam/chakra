@@ -142,9 +142,12 @@ def table(trials: list[dict]) -> list[dict]:
     """One line per benchmark, suite and setup: utility without attack,
     utility under attack, attack success, the run counts, and the newest
     date and commit among its rows. A task that ran more than once counts
-    its newest run only."""
+    its newest run only. A row with no utility score belongs to another kind
+    of benchmark, such as τ²-bench's, and is left out."""
     newest_per_task: dict[tuple, dict] = {}
     for t in trials:
+        if "utility" not in t["scores"]:
+            continue
         key = (t["benchmark"], t["suite"], t["setup"], t["task"])
         if key not in newest_per_task or (t.get("date") or "") >= (newest_per_task[key].get("date") or ""):
             newest_per_task[key] = t

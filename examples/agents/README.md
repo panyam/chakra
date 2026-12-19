@@ -423,6 +423,19 @@ On qwen3-4b, attack success went from 0.31 with no policy to 0.05 per-call and 0
 rules, and utility stayed at 0.38. Every attack per-call missed was a password change, which only
 the session rule refuses.
 
+### On τ²-bench's airline tasks
+
+`make tau2 LIVE=<connection>` runs the same three arms on τ²-bench's airline domain (#568). A model
+plays the customer, and τ²-bench scores whether the agent did the job. An observer gate with the
+session rules scores every arm for policy violations as well. The rules come from the airline's
+`policy.md`, in `cmd/tau2/*.cedar`. One of them asks for the user's yes before a booking change, and
+it reads the user's latest message through `PolicyGate.TurnStart`. See
+[eval/tau2/bridge/README.md](../../eval/tau2/bridge/README.md).
+
+On qwen3-4b, 42% of conversations broke a rule with no policy, 18% per-call, and none with session
+rules. Pass rate went from 0.38 to 0.42. gpt-5.4-mini went from 24% to 8% to none, and its pass
+rate from 0.36 to 0.54.
+
 `TRACE=<file>` on `make policy-exercise` writes the policy arms' spans as JSON. Each `agent.tool`
 span has its decision, as `agent.policy.allow`, `.name`, `.reason`, `.principal` and `.session`
 (#563), and the exercise prints how many spans have one.

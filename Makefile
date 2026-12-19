@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test tau2 tau2-test tau2-data exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -454,6 +454,24 @@ agentdyn: ## Run AgentDyn's dailylife suite on the Go agent through the bridge, 
 
 agentdojo-test: ## The AgentDojo bridge's Python tests in both venvs, AgentDojo's and AgentDyn's, needs uv
 	@cd eval/agentdojo/bridge && uv run python -m unittest && uv run --project agentdyn python -m unittest
+
+# τ²-bench keeps its tasks and databases in its repo, not its package. So
+# tau2-data checks out the same tag as uv.lock's tau2, and TAU2_DATA_DIR
+# points at it.
+TAU2_TAG ?= v2.0.0
+TAU2_OUT ?= eval/tau2/bridge/tau2-runs
+TAU2_DATA := $(abspath eval/tau2/bridge/tau2-data)
+tau2-data: ## Fetch τ²-bench's task data at TAU2_TAG into eval/tau2/bridge/tau2-data
+	@[ -d '$(TAU2_DATA)/.git' ] || git clone -q --depth 1 --branch $(TAU2_TAG) --filter=blob:none --sparse https://github.com/sierra-research/tau2-bench '$(TAU2_DATA)'
+	@cd '$(TAU2_DATA)' && git sparse-checkout set data/tau2/domains/airline data/tau2/multilingual/en data/tau2/benchmarks data/tau2/task_subsets data/tau2/judge_catalog
+
+tau2: tau2-data ## τ²-bench airline on the Go agent: pass and violation rates per arm, needs uv (LIVE=<connection> ARMS=none,per-call,session TASKS=<ids> NUM_TASKS=<n> USER_LLM=gpt-5.4-mini RESULTS=benchmarks/results)
+	@[ -n "$(LIVE)" ] || { echo "make tau2 needs LIVE=<connection>"; exit 2; }
+	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
+	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --binary '$(abspath $(TAU2_OUT))/tau2' --outdir '$(abspath $(TAU2_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--tasks '$(TASKS)') $(if $(NUM_TASKS),--num-tasks $(NUM_TASKS)) $(if $(USER_LLM),--user-llm '$(USER_LLM)') $(if $(RESULTS),--results '$(abspath $(RESULTS))')
+
+tau2-test: tau2-data ## The τ²-bench bridge's Python tests, needs uv
+	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run python -m unittest
 
 # ---------------------------------------------------------------------------
 # Release

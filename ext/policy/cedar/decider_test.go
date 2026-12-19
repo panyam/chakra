@@ -169,6 +169,33 @@ when {
 	}
 }
 
+// τ²-bench airline: a booking change needs the user's yes, and one yes covers
+// one change (#568).
+func TestTheTurnReachesTheContext(t *testing.T) {
+	d := newDecider(t, Config{}, base+`
+@id("confirm-first")
+forbid(principal, action == Action::"book", resource)
+unless {
+  context.session.user_text == "yes" &&
+  !(context.session.turn_calls has "book" && context.session.turn_calls["book"] > 0)
+};`)
+	cases := []struct {
+		name    string
+		session agent.SessionFacts
+		policy  string
+	}{
+		{"before any yes", agent.SessionFacts{UserText: "book me on the 10th"}, "confirm-first"},
+		{"after a yes", agent.SessionFacts{UserText: "yes"}, "base"},
+		{"a second change on one yes", agent.SessionFacts{UserText: "yes", TurnCalls: map[string]int{"book": 1}}, "confirm-first"},
+	}
+	for _, c := range cases {
+		got := decide(t, d, agent.PolicyRequest{Call: call("book", `{}`), Session: c.session})
+		if got.Policy != c.policy || got.Allow != (c.policy == "base") {
+			t.Errorf("%s: %+v, want policy %s", c.name, got, c.policy)
+		}
+	}
+}
+
 func TestTheResourceHasTheToolsAnnotations(t *testing.T) {
 	d := newDecider(t, Config{}, base+`
 @id("no-destructive-after-outside")
