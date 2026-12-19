@@ -5,9 +5,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main: mission #541 is active, 9/14. PR 582 merged (#568, τ²-bench airline). Next ready: #569, #587, #590 or #591. The policy exercise last ran at 9c49c4d9 on the stub, with unchanged numbers. PR 586 (#581) is open in another session.
+- main: mission #541 is active, 11/14. PR 586 merged as fae58ad4 (#581 and #587, the benchmark history page). Next ready: #569, #590 or #591. The policy exercise last ran live at 1aaa9f40 on gpt-5.4-mini, and its rows are on the history page.
 - Mission #337 is paused.
-- This run: PR 582 merged as 9c49c4d9. Filed #591 under #541. Posted τ²-bench's row layout on #581. Dropped agentdyn-567 (#567 closed).
+- This run: PR 586 merged. τ²-bench, AgentDojo and AgentDyn rows now use one file per run, and `make bench-stale` reruns stale cells. Filed #592 (an ext/exec CI flake) under #471. No bench-581 thread to drop.
 
 ## Across threads
 
@@ -24,7 +24,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - **Ticket**: none in flight here.
 - **Why**: #541 wants a tool call that breaks a written policy refused across several steps, with the agent recovering.
 - **Where it stopped**: PR 582 merged `make tau2`. The saved conversations sit, gitignored, in `eval/tau2/bridge/tau2-runs/{gpt,qwen}` in this checkout. The result rows point at them.
-- **Next action**: pick #569, #587, #590 or #591. #591 needs no model. It replays each task's expected actions through the observer.
+- **Next action**: pick #569, #590 or #591. #591 needs no model. It replays each task's expected actions through the observer.
 - **Open questions**:
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
-  - `CLAUDE.md` is at 9,999 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
+  - `CLAUDE.md` is at 9,982 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
