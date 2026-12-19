@@ -7,7 +7,7 @@
 Each source becomes a list of steps: the user's messages and the tool calls
 in order. The script replays the calls on a fresh airline database, as
 τ²-bench's evaluator does, reads the facts just before each one, and sends
-the steps to `cmd/tau2 -judge`, which runs the same observer as a live arm.
+the steps to `tau2/agent -judge`, which runs the same observer as a live arm.
 
 - runs: τ²-bench's saved conversations. The table compares each arm's
   violations as the run recorded them with the violations now.
@@ -188,7 +188,7 @@ def judge_lines(conv: Conversation) -> Iterable[dict]:
 
 
 def judge(binary: str, convs: list[Conversation]) -> list[list[dict]]:
-    """Each conversation's violations, from `cmd/tau2 -judge`."""
+    """Each conversation's violations, from `tau2/agent -judge`."""
     lines = "".join(json.dumps(line) + "\n" for c in convs for line in judge_lines(c))
     done = subprocess.run([binary, "-judge"], input=lines, capture_output=True, text=True)
     if done.returncode != 0:
@@ -246,7 +246,7 @@ def expected(binary: str, tasks_path: Path) -> int:
 def main() -> None:
     logger.remove()  # τ²-bench logs each tool call it replays
     p = argparse.ArgumentParser()
-    p.add_argument("--binary", required=True, help="the built cmd/tau2")
+    p.add_argument("--binary", required=True, help="the built tau2/agent")
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("runs", help="re-judge saved τ²-bench runs")
     r.add_argument("dirs", nargs="+", type=Path, help="run folders, each with a results.json")

@@ -1,4 +1,4 @@
-"""A stand-in for cmd/tau2 in the bridge's tests. It speaks the same lines on
+"""A stand-in for tau2/agent in the bridge's tests. It speaks the same lines on
 stdin and stdout. For each user message it calls the tool the message names
 over MCP, then answers with the tool's result.
 

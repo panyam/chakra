@@ -5,7 +5,7 @@ its own environment, and scores the conversation. Its agent answers one
 message at a time: a reply to the user, or a tool call for the orchestrator
 to run.
 
-ChakraAgent is that agent. It starts the Go agent, examples/agents/cmd/tau2,
+ChakraAgent is that agent. It starts the Go agent, benchmarks/tau2/agent,
 and serves it the task's tools over MCP. Go's Runner owns the loop, so a tool
 call arrives as an MCP request. The request waits in a Rendezvous while the
 agent hands the call to the orchestrator, and the orchestrator's result

@@ -5,10 +5,8 @@ go 1.26.11
 toolchain go1.27.5
 
 require (
-	github.com/cedar-policy/cedar-go v1.9.4
 	github.com/mattn/go-sqlite3 v1.14.22
 	github.com/panyam/chakra v0.9.16
-	github.com/panyam/chakra/ext/policy/cedar v0.9.16
 	github.com/panyam/chakra/host v0.9.16
 	github.com/panyam/chakra/provider/anthropic v0.9.16
 	github.com/panyam/chakra/surfaces v0.9.16
@@ -23,7 +21,6 @@ require (
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/fernet/fernet-go v0.0.0-20240119011108-303da6aec611 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
-	github.com/go-json-experiment/json v1.27.2 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
@@ -62,7 +59,6 @@ require (
 	go.uber.org/atomic v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
-	golang.org/x/exp v0.0.0-20240719175910-8a7402abbf56 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
 	gorm.io/driver/postgres v1.6.2 // indirect
 	gorm.io/driver/sqlite v1.6.0 // indirect

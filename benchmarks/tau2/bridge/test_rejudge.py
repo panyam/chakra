@@ -72,7 +72,7 @@ class TestReplay(unittest.TestCase):
         self.assertEqual([c["facts"]["reservation"]["total_baggages"] for c in calls], [5, 6])
         self.assertEqual(lines[-1], {"end": True})
 
-    @unittest.skipUnless(BINARY, "needs the built cmd/tau2, see make tau2-test")
+    @unittest.skipUnless(BINARY, "needs the built tau2/agent, see make tau2-test")
     def test_judge_reports_each_conversation(self):
         remove = Step(id="c1", name="update_reservation_baggages", args={
             "reservation_id": "4WQ150", "total_baggages": 4, "nonfree_baggages": 0, "payment_id": "gift_card_3576581"})
@@ -80,7 +80,7 @@ class TestReplay(unittest.TestCase):
         self.assertIn("no-bag-removal", [v["policy"] for v in vs])
 
 
-@unittest.skipUnless(os.environ.get("TAU2_DATA_DIR") and BINARY, "needs τ²-bench's data and cmd/tau2, see make tau2-test")
+@unittest.skipUnless(os.environ.get("TAU2_DATA_DIR") and BINARY, "needs τ²-bench's data and tau2/agent, see make tau2-test")
 class TestExpectedActions(unittest.TestCase):
     def test_no_expected_action_breaks_a_rule(self):
         import json

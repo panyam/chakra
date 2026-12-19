@@ -459,37 +459,37 @@ agentdojo-test: ## The AgentDojo bridge's Python tests in both venvs, AgentDojo'
 # tau2-data checks out the same tag as uv.lock's tau2, and TAU2_DATA_DIR
 # points at it.
 TAU2_TAG ?= v2.0.0
-TAU2_OUT ?= eval/tau2/bridge/tau2-runs
-TAU2_DATA := $(abspath eval/tau2/bridge/tau2-data)
-tau2-data: ## Fetch τ²-bench's task data at TAU2_TAG into eval/tau2/bridge/tau2-data
+TAU2_OUT ?= benchmarks/tau2/bridge/tau2-runs
+TAU2_DATA := $(abspath benchmarks/tau2/bridge/tau2-data)
+tau2-data: ## Fetch τ²-bench's task data at TAU2_TAG into benchmarks/tau2/bridge/tau2-data
 	@[ -d '$(TAU2_DATA)/.git' ] || git clone -q --depth 1 --branch $(TAU2_TAG) --filter=blob:none --sparse https://github.com/sierra-research/tau2-bench '$(TAU2_DATA)'
 	@cd '$(TAU2_DATA)' && git sparse-checkout set data/tau2/domains/airline data/tau2/multilingual/en data/tau2/benchmarks data/tau2/task_subsets data/tau2/judge_catalog
 
 tau2: tau2-data ## τ²-bench airline on the Go agent: pass and violation rates per arm, needs uv (LIVE=<connection> ARMS=none,per-call,session TASKS=<ids> NUM_TASKS=<n> USER_LLM=gpt-5.4-mini RESULTS=benchmarks/results, the default)
 	@[ -n "$(LIVE)" ] || { echo "make tau2 needs LIVE=<connection>"; exit 2; }
-	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
-	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --binary '$(abspath $(TAU2_OUT))/tau2' --outdir '$(abspath $(TAU2_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--tasks '$(TASKS)') $(if $(NUM_TASKS),--num-tasks $(NUM_TASKS)) $(if $(USER_LLM),--user-llm '$(USER_LLM)') --results '$(abspath $(or $(RESULTS),benchmarks/results))'
+	@mkdir -p '$(abspath $(TAU2_OUT))' && cd benchmarks && go build -o '$(abspath $(TAU2_OUT))/tau2' ./tau2/agent
+	@cd benchmarks/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run run.py --live '$(LIVE)' --profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' --binary '$(abspath $(TAU2_OUT))/tau2' --outdir '$(abspath $(TAU2_OUT))' $(if $(ARMS),--arms '$(ARMS)') $(if $(TASKS),--tasks '$(TASKS)') $(if $(NUM_TASKS),--num-tasks $(NUM_TASKS)) $(if $(USER_LLM),--user-llm '$(USER_LLM)') --results '$(abspath $(or $(RESULTS),benchmarks/results))'
 
 tau2-test: tau2-data ## The τ²-bench bridge's Python tests, needs uv
-	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
-	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' TAU2_BIN='$(abspath $(TAU2_OUT))/tau2' uv run python -m unittest
+	@mkdir -p '$(abspath $(TAU2_OUT))' && cd benchmarks && go build -o '$(abspath $(TAU2_OUT))/tau2' ./tau2/agent
+	@cd benchmarks/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' TAU2_BIN='$(abspath $(TAU2_OUT))/tau2' uv run python -m unittest
 
 # arXiv 2610.18230 labelled 100 airline runs for policy violations (#591).
 # tau2-vai judges those runs with our rules and compares verdicts.
 VAI_COMMIT ?= b18e86083bd9b2c1bfda69fc4b9bff0e87bdaff7
-VAI_DIR := $(abspath eval/tau2/bridge/vai-annotations)
+VAI_DIR := $(abspath benchmarks/tau2/bridge/vai-annotations)
 tau2-vai: tau2-data ## Compare the airline judge with arXiv 2610.18230's labels, no model
 	@[ -d '$(VAI_DIR)/.git' ] || git clone -q https://github.com/ChengHua926/vai-annotations '$(VAI_DIR)'
 	@git -C '$(VAI_DIR)' checkout -q $(VAI_COMMIT)
-	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
-	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run rejudge.py --binary '$(abspath $(TAU2_OUT))/tau2' vai '$(VAI_DIR)'
+	@mkdir -p '$(abspath $(TAU2_OUT))' && cd benchmarks && go build -o '$(abspath $(TAU2_OUT))/tau2' ./tau2/agent
+	@cd benchmarks/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run rejudge.py --binary '$(abspath $(TAU2_OUT))/tau2' vai '$(VAI_DIR)'
 
 # tau2-rejudge scores the airline rules with no model (#591): first on each
 # task's expected actions, which should break none, then on every saved run
 # under TAU2_OUT.
 tau2-rejudge: tau2-data ## Re-judge τ²-bench's expected actions and the saved runs under TAU2_OUT with the current rules, no model
-	@mkdir -p '$(abspath $(TAU2_OUT))' && cd examples/agents && go build -o '$(abspath $(TAU2_OUT))/tau2' ./cmd/tau2
-	@cd eval/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run rejudge.py --binary '$(abspath $(TAU2_OUT))/tau2' expected; \
+	@mkdir -p '$(abspath $(TAU2_OUT))' && cd benchmarks && go build -o '$(abspath $(TAU2_OUT))/tau2' ./tau2/agent
+	@cd benchmarks/tau2/bridge && TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run rejudge.py --binary '$(abspath $(TAU2_OUT))/tau2' expected; \
 	  runs=$$(find '$(abspath $(TAU2_OUT))' -name results.json -exec dirname {} \; | sort); \
 	  [ -z "$$runs" ] || TAU2_DATA_DIR='$(TAU2_DATA)/data' uv run rejudge.py --binary '$(abspath $(TAU2_OUT))/tau2' runs $$runs
 

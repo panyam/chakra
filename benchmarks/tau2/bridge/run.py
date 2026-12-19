@@ -163,7 +163,7 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--live", required=True, help="the connection the Go agent runs")
     p.add_argument("--profile", required=True, help="the agentchat config holding --live")
-    p.add_argument("--binary", required=True, help="the built cmd/tau2")
+    p.add_argument("--binary", required=True, help="the built tau2/agent")
     p.add_argument("--outdir", type=Path, required=True)
     p.add_argument("--arms", default=",".join(ARMS))
     p.add_argument("--tasks", help="task ids, comma-separated; default all")
