@@ -5,7 +5,7 @@ go 1.26.11
 toolchain go1.27.5
 
 require (
-	github.com/panyam/chakra v0.9.15
+	github.com/panyam/chakra v0.9.16
 	github.com/panyam/gocurrent v0.1.7
 	github.com/panyam/mcpkit v0.8.36
 	github.com/panyam/mcpkit/experimental/ext/agents v0.8.36
