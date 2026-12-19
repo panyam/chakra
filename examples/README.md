@@ -7,7 +7,8 @@ Agent-focused examples grouped together, sharing a common demo harness.
 - **`critic`** has a second model watch the primary agent's turns and inject graded steering notes.
 - **`deep-agent-supervisor`** supervises a server-advertised roster of specialist agents.
 - **`kitchen-sink`** wires every agent feature at once.
-- **`mcp-matrix`** prints which MCP features each model can use (`make mcp-matrix`, mission #487).
+
+Benchmark runners, such as the policy exercise and `mcp-matrix`, live in `benchmarks/`.
 
 ## One config per example, shared across surfaces
 

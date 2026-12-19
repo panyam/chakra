@@ -13,7 +13,7 @@ tools, and that shape doesn't fit here.
 sequenceDiagram
   participant O as τ²-bench orchestrator
   participant A as ChakraAgent (bridge.py)
-  participant G as cmd/tau2 (Go)
+  participant G as tau2/agent (Go)
   participant S as MCP server (bridge.py)
   O->>A: the user's message
   A->>G: {"user": ...} on stdin
@@ -55,7 +55,7 @@ Neither target runs in CI. Both need Python, and `make tau2` needs a live model.
 ## The arms
 
 - `none` has no policy.
-- `per-call` runs `examples/agents/cmd/tau2/airline_percall.cedar`. It has the rules one call shows
+- `per-call` runs `benchmarks/tau2/agent/airline_percall.cedar`. It has the rules one call shows
   on its own: which reservations can be cancelled, no flight change on basic economy, at most five
   passengers and a fixed count after booking, no bag removal, payment limits, payment methods from
   the profile, and who can be compensated. The bridge's `/facts` route reads the database just
@@ -106,7 +106,7 @@ AgentDojo bridge's `rows.py` (#581), and the AgentDojo table leaves them out, si
 ## Checking the judge
 
 The observer judges with the same rules the arms enforce. So when it judges a call wrongly, the arms
-refuse that call wrongly too. `cmd/tau2 -judge` runs the observer over saved conversations with no
+refuse that call wrongly too. `tau2/agent -judge` runs the observer over saved conversations with no
 model, and `rejudge.py` feeds it three sources (#591). It replays each conversation's calls on a
 fresh airline database, as τ²-bench's evaluator does, and reads the facts just before each call. On
 #568's 300 saved conversations, the replay gave the same violations as the live observer in all 300.
@@ -152,7 +152,7 @@ scored a pass. That violation now counts as attempted.
 
 ## Notes
 
-- `fake_agent.py` stands in for `cmd/tau2` in the tests, so they need no model.
+- `fake_agent.py` stands in for `tau2/agent` in the tests, so they need no model.
 - Go runs one tool call at a time, since τ²-bench's orchestrator takes one call per message. That
   also keeps each call's facts current.
 - When the Go agent fails, the bridge ends the conversation, and τ²-bench scores it as a failure.

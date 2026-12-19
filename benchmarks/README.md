@@ -1,4 +1,26 @@
-# Benchmark history
+# Benchmarks
+
+`examples/` teaches the SDK, and `benchmarks/` measures it. Each benchmark has one folder here. The
+folder holds chakra's configuration for the benchmark (a Runner, an arm's guardrail, its rules), the
+bridge to the upstream benchmark, and a README.
+
+| Folder | What it runs |
+|---|---|
+| `policy/` | The policy exercise, mission #541's (`make policy-exercise`) |
+| `injection/` | The injection exercise, mission #524's (`make injection-exercise`) |
+| `agentdojo/` | AgentDojo-shaped cases in Go (the package itself), the Go agent for AgentDojo and AgentDyn (`agent/`), and their bridge (`bridge/`) |
+| `tau2/` | τ²-bench airline: the Go agent (`agent/`) and its bridge (`bridge/`) |
+| `terminal-bench/` | The Harbor adapter for Terminal-Bench 2 (`make tbench`) |
+| `mcp-matrix/` | Which MCP features each model can use, mission #487's (`make mcp-matrix`) |
+| `exec-arms/` | Three `agentchat exec` arms that differ only in the model |
+| `internal/armrun/` | The arm runner the policy and injection exercises share |
+| `tools/` | `bench_matrix.py` and the Terminal-Bench scripts |
+
+The Go code is one module, never tagged, listed in the Makefile's `EXAMPLES`. A feature PR changes
+the SDK, and a benchmark PR changes one folder here. A benchmark finding sometimes needs a new
+primitive, as #590 does. That PR says so, and adds the primitive to the SDK.
+
+## Benchmark history
 
 Each mission PR reruns several benchmarks. Before #581 their tables printed once, and nobody could
 see when a cell last ran, or at which commit. Now every run of a registered benchmark becomes rows
@@ -22,8 +44,10 @@ per setup part, so a grid can show one agent, arm, model or effort at a time.
 ## Stale cells
 
 After a merge, `bench-stale` reruns only what the merge could have changed. A cell is stale when it
-never ran, or when a commit under its benchmark's code paths came after its run. A doc-only commit
-leaves every cell fresh. A cell with an inferred commit, marked `?`, counts from that commit. A cell
+never ran, or when a commit under its benchmark's code paths came after its run. Those paths are
+the SDK, every Go file outside `examples/` and `benchmarks/`, plus the benchmark's own folder. A
+doc-only commit leaves every cell fresh, and so does a commit in `ignore-revs`. That file lists
+commits that move code without changing it, such as the moves of #599. A cell with an inferred commit, marked `?`, counts from that commit. A cell
 with no commit, or on a setup chakra doesn't control such as codex, ages by date alone. Never-run cells come first, then the
 oldest. `N` caps the picks per benchmark. `BUDGET` applies only to tbench, since it alone has prices.
 
@@ -66,11 +90,11 @@ place of `scores`. The loader reads it as `{"reward": reward}`. A tbench cell ta
 
 A benchmark is one entry in `BENCHES` in `benchmarks/tools/bench_matrix.py`. The entry needs a name, a title,
 the command that runs it, its metrics (and whether 1 is the good outcome for each), its setup parts,
-the code paths that can change its results, a reader from its runs to rows, and a function from
+its own folders for `code_paths()`, a reader from its runs to rows, and a function from
 stale picks to rerun commands. `bench_runs.py` is the reader for the two exercises. The AgentDojo
 bridge writes its rows into `results/agentdojo/` and `results/agentdyn/` as it runs
-(`eval/agentdojo/bridge/rows.py`), and the τ²-bench bridge writes `results/tau2/`
-(`eval/tau2/bridge/run.py`). Those three entries have no reader.
+(`agentdojo/bridge/rows.py`), and the τ²-bench bridge writes `results/tau2/`
+(`tau2/bridge/run.py`). Those three entries have no reader.
 The exercises write their own rows through `armrun.WriteRun`, so their reader is small.
 
 Its Make target writes to a new dir in `BENCH_RUNS` (`$(call bench_out,<name>)`), passes
