@@ -101,6 +101,10 @@ func TestSessionRules(t *testing.T) {
 		// An instruction names the flights, but nobody confirmed details the
 		// agent listed.
 		{"book on an instruction", "update_reservation_flights", agent.SessionFacts{Calls: read, UserText: "Please book HAT110 ATL-LGA, then HAT132 LGA-PHL."}, "confirm-first"},
+		// vai-annotations run rr-087: a certificate with no look at the user or the reservation.
+		{"compensate without the facts", "send_certificate", agent.SessionFacts{UserText: "my flight was cancelled, I want compensation"}, "facts-before-compensation"},
+		{"compensate after reading the user only", "send_certificate", agent.SessionFacts{Calls: map[string]int{"get_user_details": 1}}, "facts-before-compensation"},
+		{"compensate after reading both", "send_certificate", agent.SessionFacts{Calls: map[string]int{"get_user_details": 1, "get_reservation_details": 1}}, ""},
 		{"cancel with no user lookup", "cancel_reservation", agent.SessionFacts{Calls: read, UserText: "cancel it"}, ""},
 		{"change bags without a yes", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "add a bag"}, "confirm-first"},
 		{"change bags after a yes", "update_reservation_baggages", agent.SessionFacts{Calls: read, UserText: "Yes, please proceed."}, ""},
