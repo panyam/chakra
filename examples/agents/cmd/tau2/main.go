@@ -13,6 +13,9 @@
 // -arm picks the guardrail: none, per-call or session. Every arm also runs an
 // observer with the session rules, which records each call that ran and broke
 // one, without stopping it.
+//
+// -judge runs that observer alone over saved conversations, one JSON line per
+// user message or tool call (see JudgeLine), and needs no model (#591).
 package main
 
 import (
@@ -64,7 +67,15 @@ func main() {
 	profile := flag.String("profile", "", "the agentchat config holding -live's connection")
 	arm := flag.String("arm", "none", "none, per-call or session")
 	timeout := flag.Duration("timeout", 10*time.Minute, "give up on a turn after this long")
+	judgeMode := flag.Bool("judge", false, "re-judge saved conversations from stdin")
 	flag.Parse()
+
+	if *judgeMode {
+		if err := judge(os.Stdin, os.Stdout); err != nil {
+			fail(err)
+		}
+		return
+	}
 
 	model, err := common.Live(*profile, *live)
 	if err != nil {
