@@ -59,7 +59,9 @@ follow-up; this slice is the backend + wire + tests.
 
 Each `WebSession` carries a `title`, `created_at`, `updated_at` and `owner`.
 The title starts as the first line of the first user message, cut to 60
-characters. A host replaces it with `SessionManager.SetTitle`, for example
+characters. `SessionManager.Submit` sets it, and `HostService.Submit` calls
+that. A server that drives the Apps itself calls `SessionManager.Submit` too,
+instead of `App.Submit`, so its sessions get the same title (#653). A host replaces it with `SessionManager.SetTitle`, for example
 with a title a model wrote after the first turn. With a session store, the
 title and owner are labels on the session's run (`agent.CreateRunRequest.Labels`),
 and the times come from the run, so all four survive a restart.
