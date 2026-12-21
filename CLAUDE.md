@@ -31,8 +31,8 @@ the PR says so as its main decision and updates the page in the same PR.
 
 ## Issues and missions
 
-Work is ranked by which mission it serves, not by how recently it was filed. #604 (coding agent), #605 (UI builder), #606 (screen agent) and #623 (voice agent) are active. Benchmark tickets
-wait under #607 with the `benchmarks` label, and feature tickets take `feature`. Closed missions
+Work is ranked by which mission it serves, not by how recently it was filed. `queue.sh` (below) lists the active missions and their next tickets. Benchmark
+tickets wait under #607 with the `benchmarks` label, and feature tickets take `feature`. Closed missions
 keep their exercises running: #541 (`make policy-exercise LIVE=<connection>`, see
 `benchmarks/policy/README.md`),
 #524 (`make injection-exercise LIVE=<connection>`, see `benchmarks/injection/README.md`),
@@ -75,8 +75,8 @@ Full text in `CONSTRAINTS.md`. People violate these five by accident:
   the Runner in the root package, which consumes them. Do not create an interface-only package.
   The root's own tests can't import a sub-package, so they use `stub_test.go`, a copy of the stub.
 
-Also: **A8 rules out building a workflow engine here.** Orchestration is model-driven or
-integrated with a dedicated engine.
+Also: **A8 rules out building a workflow engine here.** #641 is rewriting it as a durable
+execution interface. Read #641 first.
 
 ## Traps
 
