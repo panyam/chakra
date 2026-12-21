@@ -1,7 +1,6 @@
 # Workflow patterns
 
-chakra has no workflow engine, and it won't get one (constraint A8 in
-[CONSTRAINTS.md](../CONSTRAINTS.md)). Each common workflow pattern already builds on things that
+Each common workflow pattern builds on things that
 ship: a `Runner` turn, a sub-agent as a tool, a `Team` handoff, a fan-out, a store and an event
 trigger. This page shows each pattern as a complete program. All of them run on
 `chakratest.NewStubProvider`, so you can run them with no key, and the docs build runs every one.
@@ -18,6 +17,7 @@ The patterns follow Anthropic's
 | [Orchestrator-workers](#orchestrator-workers) | the model | a `Runner` whose tools are `AgentSource` sub-agents |
 | [Evaluator-optimizer](#evaluator-optimizer) | a second model | a generator and a critic in a loop |
 | [Durable suspend](#durable-suspend) | an outside event | a `RunStore`, then a `TriggerPolicy` firing that resumes the run |
+| [Durable steps](#durable-steps) | your code, or a graph as data | `durable.Step`, `durable.Await` and `durable.RunGraph` over a journal |
 
 ## Prompt chaining
 
@@ -472,10 +472,124 @@ turn. In a `host.App`, events from MCP servers and from `App.Deliver` (a webhook
 consumer, a timer) pass through the trigger policy, and the host runs each firing as a turn. See
 [Hook points](HOOKS.md) for where events enter.
 
+## Durable steps
+
+Durable suspend resumes at a turn boundary. Some work needs finer resumes: a procedure that mixes
+code steps with model steps, or a set of tasks where the process might die halfway. The `durable`
+package records each step's result in a journal before the step returns. After a restart, the
+workflow runs again from the top, and finished steps return their recorded results without
+running. A step a model would run is the same, a function that calls a `Runner`.
+
+The program below plays two processes over one journal. The first checks eligibility and stops at
+the manager's approval. The second gets the approval, resumes, and issues the refund. It never
+runs the eligibility check again.
+
+```go run
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/panyam/chakra/durable"
+)
+
+type approval struct{ By string }
+
+func refund(ctx context.Context, x *durable.Exec) (any, error) {
+	ok, err := durable.Step(ctx, x, "eligible", func(ctx context.Context) (bool, error) {
+		fmt.Println("checking eligibility")
+		return true, nil
+	})
+	if err != nil || !ok {
+		return nil, err
+	}
+	ap, err := durable.Await[approval](x, "manager")
+	if err != nil {
+		return nil, err // durable.ErrWaiting: the run stops here and nothing stays in memory
+	}
+	return durable.Step(ctx, x, "refund", func(ctx context.Context) (string, error) {
+		// durable.Key(ctx) is "order-1182/refund". A payment API that drops a
+		// second call with the same key makes a rerun after a crash safe.
+		return "refunded $750, approved by " + ap.By, nil
+	})
+}
+
+func main() {
+	ctx := context.Background()
+	journal := durable.NewMemoryJournal() // a durable store survives a real restart
+
+	first := durable.New(journal)
+	first.Register("refund", "v1", refund)
+	st, err := first.Start(ctx, "order-1182", "refund", nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(st.State, st.Waiting)
+
+	// Later, in another process with the same code registered.
+	second := durable.New(journal)
+	second.Register("refund", "v1", refund)
+	if err := second.Signal(ctx, "order-1182", "manager", approval{By: "dana"}); err != nil {
+		log.Fatal(err)
+	}
+	st, err = second.Resume(ctx, "order-1182")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(st.State, string(st.Output))
+}
+```
+
+A graph can also arrive as data, from a model's plan or a config file. Each node refers to a kind
+registered at startup by name, and a node runs once the nodes in its `After` list finish, so independent
+nodes run in parallel. A node can add nodes while it runs. The journal records the additions, so a
+resume grows the same graph.
+
+```go run
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/panyam/chakra/durable"
+)
+
+func main() {
+	ctx := context.Background()
+	e := durable.New(durable.NewMemoryJournal())
+	e.RegisterKind("fix", func(ctx context.Context, in durable.NodeInput) (durable.Result, error) {
+		return durable.Result{Value: "fixed " + in.Node.ID}, nil
+	})
+	e.RegisterKind("plan", func(ctx context.Context, in durable.NodeInput) (durable.Result, error) {
+		// A planner agent would choose these. They run after the plan, in parallel.
+		return durable.Result{Value: "2 files", Add: []durable.Node{
+			{ID: "parse.go", Kind: "fix", After: []string{"plan"}},
+			{ID: "lex.go", Kind: "fix", After: []string{"plan"}},
+		}}, nil
+	})
+	e.Register("fix-all", "v1", func(ctx context.Context, x *durable.Exec) (any, error) {
+		return durable.RunGraph(ctx, x, []durable.Node{{ID: "plan", Kind: "plan"}})
+	})
+	st, err := e.Start(ctx, "pr-17", "fix-all", nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(st.State, string(st.Output))
+}
+```
+
+The journal holds names and results, never code. A resuming program registers the same
+workflow and kind names. `Start` records a version, and a resume after a deploy with changed steps
+is refused. Constraint A8 in [CONSTRAINTS.md](../CONSTRAINTS.md) sets the limits: no cycles,
+no conditional edges and no workflow language.
+
 ## When to use a real engine
 
-These patterns cover work that lives inside one agent session. A dedicated engine such as Temporal
-or Step Functions handles things this page doesn't: retries of side effects across machines,
-schedules that run for weeks, and an audit trail of every step. In those cases the engine owns the
-workflow and calls a chakra `Runner` for the steps that need a model. chakra won't grow its own
-engine, because the engine part has no model in it.
+A dedicated engine such as Temporal or Step Functions handles things `durable` doesn't: retry
+policies across machines, schedules that run for weeks, and an operations console for every run.
+In those cases the engine runs the workflow and calls a chakra `Runner` for the steps that need a
+model. A satellite module could hold an adapter to run `durable` workflows on such an engine.

@@ -63,13 +63,45 @@ A sub-agent receives only the task arguments and injected context, which cross t
 
 **Verify:** host personas are built over the server-only `serverTools`, never the memory-bearing aggregate. `TestSubAgentCannotReachParentMemory` in `host` guards this. In that test a persona calls `remember`, the call hits an unknown tool, and the parent store is still empty.
 
-## A8: No in-repo workflow engine; orchestration is model-driven or integrated
+## A8: Durable execution goes through `durable`, as Go steps or an acyclic graph
 
-mcpkit does not ship a code-driven workflow / state-machine engine. Orchestration is either **model-driven** or **delegated**. Model-driven orchestration uses the agent Runner loop, sub-agents, and the async control plane (triggers / injection / events). Delegated orchestration hands the work to a dedicated external engine, such as Temporal or Step Functions, and the application integrates that engine. A workflow engine has no AI in it. It is a commodity state machine, the dual of the agent loop rather than an extension of it. The canonical workflow patterns already build on shipped primitives. Those patterns are prompt chaining, routing, parallelization, orchestrator-workers and evaluator-optimizer, and the primitives are `AgentSource` / `Team` / `FanOut` + `TriggerPolicy` / injection. Parity is not a reason to build one, so do not accept "Mastra / LangGraph / Eino ships one". Require a concrete use case, and check that the shipped primitives cannot express it. Even then, prefer integration over reimplementation. The decision dates from 2026-08-04. Its full rationale is in the former Phase 4 epic, issue 928, which was closed not-planned, and in `docs/SDK_ROADMAP.md` § Phase 4.
+Some work has to survive a restart: a procedure that mixes code steps with model steps, an
+approval that waits overnight, a grid of research tasks. The `durable` package runs that work. A
+workflow is Go code that calls steps. Each step's result goes into a journal before the step
+returns. A resume runs the code again, and finished steps return their recorded results. A graph
+of steps may also arrive as data, from a model's plan for example. Its nodes name kinds registered
+at startup, and a running node may add nodes.
 
-Test-time compute sits on the other side of this line. `Consensus` votes over draws of one turn, and `Search` (#388) runs a bounded search whose expand and verify steps are model or checker calls. Code picks the next state, merges equal states and stops at a goal or a budget, the same way every time. MCTS (#392) adds rollouts, which are model calls too, and UCT arithmetic to pick the branch. Each node is one call, and there is no model-free step to orchestrate, so neither is a workflow engine. A search over steps that call no model is the shape this rule refuses.
+The package keeps four limits.
 
-**Verify:** no `workflow/` engine module exists. `grep -rn '^package workflow' --include='*.go' .` returns nothing.
+- **No cycles and no conditional edges.** The agent loop already loops, and a model already decides
+  branches. `RunGraph` refuses a cycle before any node runs.
+- **No workflow language.** Steps are Go, and nodes are data that name Go functions. The journal
+  never holds code, and nothing loads code at runtime. Code an agent writes runs outside the
+  process, through `ext/exec`.
+- **No automatic chain of compensations.** That is a saga orchestrator, and A11 keeps each
+  compensation in front of a human.
+- **No feature for parity.** "Temporal or LangGraph ships it" is not a reason. A mission that needs
+  it is.
+
+A heavier engine, such as Temporal, plugs in from a satellite module (A10), and this package stays
+small. The journal store is separate from the RunStore. A workflow writes a few entries, and each
+must be stored before its step returns. A run's event log holds every text delta and is flushed
+once per turn.
+
+The package has no model in it, so A6 would put it below chakra. It stays here until a consumer
+outside chakra wants it, and then it moves down.
+
+This rule replaced "no in-repo workflow engine" on 2026-12-21 (#641). The work agent, research
+agent and ambient agent missions (#632, #633, #634) each needed durable steps. The earlier decision
+is in issue 928 and `docs/SDK_ROADMAP.md` § Phase 4.
+
+Test-time compute is separate. `Consensus` votes over draws of one turn. `Search` (#388) runs a
+bounded search whose expand and verify steps are model or checker calls, and MCTS (#392) adds
+rollouts. Each runs in memory inside one turn and needs no journal.
+
+**Verify:** `grep -rn '^package workflow' --include='*.go' .` returns nothing, and
+`go test -run 'TestGraphRefusesBadStartingNodes/cycle' ./durable/` passes.
 
 ## A9: The provider seam exposes loop-visible capabilities; loop-invisible optimizations are left out
 
@@ -123,8 +155,8 @@ on an unverified offset. An approval path may key on reversibility. If it does, 
 rather than re-deriving the answer.
 
 Chaining compensations automatically would need ordering, partial-failure recovery and retries. That
-is a saga orchestrator, and **A8** already rules it out. This constraint is the operational edge of
-A8 rather than a separate policy.
+is a saga orchestrator, and **A8** keeps it out of `durable`. This constraint is the operational edge
+of A8 rather than a separate policy.
 
 One corollary is easy to lose. A reversal path must **report what it could not reverse**. Imagine a
 turn wrote 3 files and created an issue. The restore reports "3 files restored" and never mentions
