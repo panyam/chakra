@@ -5,6 +5,26 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.9.17] - 2026-12-19
+
+This release reaches Databricks' Responses wire and shares one Entra-signed provider across Apps. It moves the benchmarks into their own folder. It removes the `eval/agentdojo` package, and two providers no longer send a temperature their model refuses.
+
+## Added
+
+- `api: "openai-responses"` on a `databricks-unity-ai-gateway` connection goes to `/ai-gateway/openai/v1`, OpenAI's Responses API. A GPT reasoning model keeps its reasoning across tool steps there (PR 601, issue 598).
+- `provider.ResponsesConfig{NoStore: true}` asks for each reasoning item's encrypted content and sends the items back in front of the tool calls they led to. Databricks and an OpenAI org with zero data retention store no responses, and a reasoning model no longer loses its reasoning between steps there (PR 601).
+- `eval.Model` joins the root `eval` package. `surfaces.LiveModel` and `surfaces.Connections` read a connection from an agentchat profile (PR 600, issue 599).
+
+## Changed
+
+- `host.DefaultProviderBuilder` applies a connection's `entra` block before it builds. A server with one App per chat session builds one provider and gives it to every App through `WithProvider`, and the Apps share one Entra token (PR 601, issue 597).
+- The OpenAI provider with `NoTemperature`, and the Responses provider without `Temperature`, leave a request's temperature out of the body. Before, they reported that the model refuses one and sent it anyway. A connection's `temperature: false` now drops the field, and the Databricks `openai` wire reads that setting too (PR 601).
+- Each benchmark has one folder under `benchmarks/`, in an untagged module. A benchmark's matrix cells age on the SDK and on its own folder (PR 600).
+
+## Removed
+
+- The `eval/agentdojo` package. It moved to `benchmarks/agentdojo`, outside the tagged modules (PR 600).
+
 ## [v0.9.16] - 2026-12-18
 
 This release checks the τ²-bench airline judge and reruns it, and adds AgentDyn's qwen3-4b results. It changes no library API. The changes are in the examples, the bridges and the result rows.
