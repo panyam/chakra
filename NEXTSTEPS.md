@@ -5,9 +5,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- main: mission #541 is active, 14/16. PR 596 merged as 5b8bfa22 (#595: the cancellation reason, facts before compensating, `make llm-serve`). Next ready: #569 or #590. The stub policy exercise passed at 5b8bfa22, and the mission log is on #541.
+- Retriage on 2026-12-21: #541 closed with its done-when met. Three feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent. Benchmark tickets wait under #607. That mission is parked. Each mission's first ticket builds its exercise: #608, #611, #616.
+- An audio-agent mission is drafted but not filed. It waits on the user's call.
 - Mission #337 is paused.
-- This run: PR 596 merged after PR 600 (#599) moved the benchmarks into `benchmarks/`. A patch release follows. Dropped the #599 line, since it merged.
 
 ## Across threads
 
@@ -23,9 +23,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - **Last touched**: 2026-12-19 (local:~/newstack/chakra/main)
 - **Ticket**: none in flight here.
-- **Why**: #541 wants a tool call that breaks a written policy refused across several steps, with the agent recovering.
+- **Why**: the retriage moved work from benchmarks to three feature missions (#604, #605, #606).
 - **Where it stopped**: PR 596 merged. The saved τ²-bench conversations of #568 and #595 sit, gitignored, in `benchmarks/tau2/bridge/tau2-runs/{gpt,qwen,595-gpt,595-qwen}` here, and `make tau2-rejudge TAU2_OUT=<one of them>` re-judges them.
-- **Next action**: pick #569 or #590.
+- **Next action**: #608, #611 or #616, one per worktree.
 - **Open questions**:
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
   - `CLAUDE.md` is at 9,982 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
