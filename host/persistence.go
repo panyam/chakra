@@ -68,11 +68,10 @@ func WithProviderBuilder(b ProviderBuilder) AppOption {
 
 // RunID returns the active persisted run, or "" when persistence is off
 // or no run has been attached or created yet (the first turn creates
-// one lazily).
+// one lazily). It takes no lock, so an Observer may call it from On while a
+// turn runs.
 func (a *App) RunID() string {
-	a.turnMu.Lock()
-	defer a.turnMu.Unlock()
-	return a.session.runID
+	return a.session.currentRunID()
 }
 
 // AttachRun binds the session to runID, resuming the run or creating it. An
