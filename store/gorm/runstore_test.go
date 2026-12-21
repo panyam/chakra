@@ -529,3 +529,20 @@ func TestGormRunStore_Delete(t *testing.T) {
 		chakratest.CheckRunDeleter(t, s)
 	})
 }
+
+func TestGormRunStore_KeepsMessageIDs(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, s *RunStore) {
+		ctx := context.Background()
+		id := mustCreate(t, s, "")
+		if _, err := s.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: id, Messages: []agent.Message{
+			{ID: "c-1", Role: agent.RoleUser, Text: "hi"},
+			{ID: "c-1.1", Role: agent.RoleAssistant, Text: "hello"},
+		}}); err != nil {
+			t.Fatalf("AppendMessages: %v", err)
+		}
+		run := mustLoad(t, s, id)
+		if len(run.Messages) != 2 || run.Messages[0].ID != "c-1" || run.Messages[1].ID != "c-1.1" {
+			t.Fatalf("ids not kept: %+v", run.Messages)
+		}
+	})
+}

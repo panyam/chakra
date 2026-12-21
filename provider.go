@@ -33,6 +33,14 @@ const (
 // Message is one conversation entry in provider-neutral form. All fields are
 // JSON-tagged so histories can cross a wire unchanged (constraint A2).
 type Message struct {
+	// ID identifies the message within its run. Empty means it has none.
+	// RunStore implementations keep it as given. The Runner gives each
+	// message it creates an id built from TurnRequest.TurnID, and the host
+	// gives the user message the turn's id, so a surface that streamed a turn
+	// keys the stored messages by the ids its events had. Like Timestamp it
+	// is session metadata, and providers never send it to the model.
+	ID string `json:"id,omitempty"`
+
 	Role Role `json:"role"`
 
 	// Text is the message content. Empty is legal for assistant messages
