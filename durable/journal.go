@@ -21,6 +21,9 @@ const (
 	// EntrySignal records a signal sent to the workflow. Name is the signal,
 	// and Value is its payload.
 	EntrySignal EntryKind = "signal"
+	// EntryEnd closes a journal. Value is the workflow's output, or Error is
+	// its failure. A resume of an ended journal returns this outcome.
+	EntryEnd EntryKind = "end"
 )
 
 // Entry is one record in a workflow's journal. A journal is append-only, and
