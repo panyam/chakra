@@ -31,7 +31,7 @@ the PR says so as its main decision and updates the page in the same PR.
 
 ## Issues and missions
 
-Work is ranked by which mission it serves, not by how recently it was filed. #604 (coding agent), #605 (UI builder) and #606 (screen agent) are active. Benchmark tickets
+Work is ranked by which mission it serves, not by how recently it was filed. #604 (coding agent), #605 (UI builder), #606 (screen agent) and #623 (voice agent) are active. Benchmark tickets
 wait under #607 with the `benchmarks` label, and feature tickets take `feature`. Closed missions
 keep their exercises running: #541 (`make policy-exercise LIVE=<connection>`, see
 `benchmarks/policy/README.md`),

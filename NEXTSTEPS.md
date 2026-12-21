@@ -5,8 +5,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## At a glance
 
-- Retriage on 2026-12-21: #541 closed with its done-when met. Three feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent. Benchmark tickets wait under #607. That mission is parked. Each mission's first ticket builds its exercise: #608, #611, #616.
-- An audio-agent mission is drafted but not filed. It waits on the user's call.
+- Retriage on 2026-12-21: #541 closed with its done-when met. Four feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent. Each is worked in its own session and worktree. Benchmark tickets wait under #607. That mission is parked. Each mission's first ticket builds its exercise: #608, #611, #616, #624.
 - Mission #337 is paused.
 
 ## Across threads
@@ -23,9 +22,9 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - **Last touched**: 2026-12-19 (local:~/newstack/chakra/main)
 - **Ticket**: none in flight here.
-- **Why**: the retriage moved work from benchmarks to three feature missions (#604, #605, #606).
+- **Why**: the retriage moved work from benchmarks to three feature missions (#604, #605, #606, #623).
 - **Where it stopped**: PR 596 merged. The saved τ²-bench conversations of #568 and #595 sit, gitignored, in `benchmarks/tau2/bridge/tau2-runs/{gpt,qwen,595-gpt,595-qwen}` here, and `make tau2-rejudge TAU2_OUT=<one of them>` re-judges them.
-- **Next action**: #608, #611 or #616, one per worktree.
+- **Next action**: #608, #611, #616 or #624, one per worktree.
 - **Open questions**:
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
   - `CLAUDE.md` is at 9,982 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
