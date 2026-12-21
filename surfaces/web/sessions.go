@@ -544,6 +544,43 @@ func (m *SessionManager) SetTitle(ctx context.Context, id, title string) error {
 	return nil
 }
 
+// SubmitRequest is one user message for SessionManager.Submit. The
+// webv1.SubmitRequest proto is the wire form that HostService.Submit takes,
+// and this is the Go form that a server driving the manager itself builds.
+type SubmitRequest struct {
+	// SessionID names the session. Empty means the default session.
+	SessionID string
+	// Input is the user's message, as they typed it.
+	Input string
+	// Options are the turn's options, such as ClientMessageID and
+	// ResponseSchema, passed to App.Submit as they are.
+	Options host.TurnOptions
+}
+
+// SubmitResponse is what SessionManager.Submit returns.
+type SubmitResponse struct {
+	// Steered is App.Submit's steered: true when a turn was already running
+	// and the message joined it.
+	Steered bool
+}
+
+// Submit hands a user message to a session, as App.Submit does, and records
+// the turn in the roster. A session with no title gets one from the first
+// line of req.Input, and the session's UpdatedAt moves to now. It returns
+// when App.Submit does: at the end of the turn, or at once for a steer. A
+// session the manager doesn't know returns ErrSessionNotFound. A server that
+// drives sessions through Get and App.Submit gets no title, so it calls this
+// instead.
+func (m *SessionManager) Submit(ctx context.Context, req SubmitRequest) (SubmitResponse, error) {
+	app, ok := m.Get(ctx, req.SessionID)
+	if !ok {
+		return SubmitResponse{}, ErrSessionNotFound
+	}
+	m.noteTurn(ctx, req.SessionID, req.Input)
+	steered, err := app.Submit(ctx, req.Input, req.Options)
+	return SubmitResponse{Steered: steered}, err
+}
+
 // noteTurn records a turn starting on the session: it sets the default
 // title from input when the session has none, and moves UpdatedAt.
 func (m *SessionManager) noteTurn(ctx context.Context, id, input string) {

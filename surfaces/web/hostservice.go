@@ -335,8 +335,7 @@ func (s *HostService) Watch(ctx context.Context, req *connect.Request[webv1.Watc
 // The turn keeps running when the request ends early, and Submit returns
 // Canceled at once. Only Cancel and closing the session stop the turn.
 func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.SubmitRequest]) (*connect.Response[webv1.SubmitResponse], error) {
-	app, err := s.appFor(ctx, req.Msg.GetSessionId())
-	if err != nil {
+	if _, err := s.appFor(ctx, req.Msg.GetSessionId()); err != nil {
 		return nil, err
 	}
 	var opts host.TurnOptions
@@ -347,7 +346,6 @@ func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.Sub
 		opts.ResponseSchema = core.NewRawJSON(json.RawMessage(raw))
 	}
 	opts.ClientMessageID = req.Msg.GetClientMessageId()
-	s.sessions.noteTurn(ctx, req.Msg.GetSessionId(), req.Msg.GetInput())
 	// The turn runs past the request. A browser that drops the connection
 	// mid-turn hasn't asked to stop, and Cancel is how it would. The handler
 	// still returns when the request ends, so a server shutting down doesn't
@@ -359,8 +357,8 @@ func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.Sub
 	done := make(chan result, 1)
 	turnCtx := core.DetachForBackground(ctx)
 	go func() {
-		steered, err := app.Submit(turnCtx, req.Msg.GetInput(), opts)
-		done <- result{steered, err}
+		res, err := s.sessions.Submit(turnCtx, SubmitRequest{SessionID: req.Msg.GetSessionId(), Input: req.Msg.GetInput(), Options: opts})
+		done <- result{res.Steered, err}
 	}()
 	select {
 	case r := <-done:
