@@ -1078,7 +1078,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 		}
 		input = transformed
 	}
-	userMsg := agent.Message{Role: agent.RoleUser, Text: input}
+	userMsg := agent.Message{ID: turnID, Role: agent.RoleUser, Text: input}
 	a.history = a.context.runDurable(ctx, a.history, userMsg)
 
 	emit := func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}) }
@@ -1116,7 +1116,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			a.teamEventSink = pe.Emit
 		}
 		var active string
-		result, active, err = a.team.RunTurn(ctx, turnMsgs, "", a.activeTeamAgent, emit)
+		result, active, err = a.team.RunTurn(ctx, turnMsgs, turnID, a.activeTeamAgent, emit)
 		a.teamEventSink = nil
 		if err == nil {
 			a.activeTeamAgent = active
@@ -1135,6 +1135,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			Emit:           emit,
 			Control:        ctrl,
 			ResponseSchema: opts.ResponseSchema,
+			TurnID:         turnID,
 		})
 		a.ctrlMu.Lock()
 		a.ctrl = nil

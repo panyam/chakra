@@ -15,7 +15,13 @@ import (
 type steerQueue struct {
 	mu     sync.Mutex
 	active bool
-	queue  []string
+	queue  []steerMsg
+}
+
+// steerMsg is one queued steer. id is its ClientMessageID, and the steer's
+// message gets it as its ID. Empty leaves the Runner to give it one.
+type steerMsg struct {
+	text, id string
 }
 
 func (q *steerQueue) begin() {
@@ -25,17 +31,17 @@ func (q *steerQueue) begin() {
 }
 
 // offer queues input if a turn is running, and reports whether it did.
-func (q *steerQueue) offer(input string) bool {
+func (q *steerQueue) offer(input, id string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if !q.active {
 		return false
 	}
-	q.queue = append(q.queue, input)
+	q.queue = append(q.queue, steerMsg{input, id})
 	return true
 }
 
-func (q *steerQueue) take() []string {
+func (q *steerQueue) take() []steerMsg {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	out := q.queue
@@ -43,12 +49,17 @@ func (q *steerQueue) take() []string {
 	return out
 }
 
-// end marks the turn over and returns the input it never got to.
+// end marks the turn over and returns the input it never got to. Those
+// steers run together as the next turn, under that turn's id, so their own
+// ids are dropped.
 func (q *steerQueue) end() []string {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.active = false
-	out := q.queue
+	out := make([]string, len(q.queue))
+	for i, s := range q.queue {
+		out[i] = s.text
+	}
 	q.queue = nil
 	return out
 }
@@ -86,7 +97,7 @@ func (a *App) Submit(ctx context.Context, input string, opts TurnOptions) (steer
 
 // submit is Submit without the once-only check.
 func (a *App) submit(ctx context.Context, input string, opts TurnOptions) (steered bool, err error) {
-	if a.steer.offer(input) {
+	if a.steer.offer(input, opts.ClientMessageID) {
 		a.emit(HostEvent{Kind: HostUserInput, Message: input, Label: "steer",
 			TurnID: a.turns.current(), ClientMessageID: opts.ClientMessageID})
 		return true, nil
@@ -104,7 +115,7 @@ func (a *App) steerStage() agent.StepStage {
 		Scope: agent.ScopeSession,
 		Run: func(_ context.Context, _ agent.StepInfo, v agent.StepView) (agent.StepView, error) {
 			for _, s := range a.steer.take() {
-				v.Messages = append(v.Messages, agent.Message{Role: agent.RoleUser, Text: s})
+				v.Messages = append(v.Messages, agent.Message{ID: s.id, Role: agent.RoleUser, Text: s.text})
 			}
 			return v, nil
 		},
