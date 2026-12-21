@@ -1260,8 +1260,15 @@ func (a *App) SwitchProvider(name string) error {
 }
 
 // emit records a host event on the retained log and delivers it synchronously
-// to every local observer. See eventSpine.emit for the ordering contract.
-func (a *App) emit(ev HostEvent) (offset int) { return a.events.emit(ev) }
+// to every local observer. See eventSpine.emit for the ordering contract. An
+// event that names no run gets the session's current run. HostSessionChanged
+// is left alone, because there an empty RunID means the session has no run.
+func (a *App) emit(ev HostEvent) (offset int) {
+	if ev.RunID == "" && ev.Kind != HostSessionChanged {
+		ev.RunID = a.session.currentRunID()
+	}
+	return a.events.emit(ev)
+}
 
 // promptREPL draws the terminal REPL's input marker. The prompt is
 // surface chrome, not a host event. The REPL owns it because the REPL is

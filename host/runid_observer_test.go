@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -68,5 +69,51 @@ func TestAnObserverCanCallRunIDFromOn(t *testing.T) {
 	last := obs.ids[len(obs.ids)-1]
 	if last != string(HostTurnDone)+" "+runID {
 		t.Errorf("last event %q, want turn-done with run %q", last, runID)
+	}
+}
+
+func TestEveryEventCarriesTheRunID(t *testing.T) {
+	ts := startTestServer(t)
+	rec := &recordObserver{}
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "one"}, chakratest.StubTurn{Text: "two"})
+	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub),
+		WithRunStore(store.NewInMemoryRunStore()), WithObserver(rec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	for _, in := range []string{"first", "second"} {
+		if err := app.RunTurn(context.Background(), in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runID := app.RunID()
+	if runID == "" {
+		t.Fatal("no run was created")
+	}
+
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	// Server-state events can arrive before the first turn, with no run yet.
+	// The first turn's user input is emitted before the run exists too, and
+	// the session-changed event that follows announces the run.
+	first := slices.IndexFunc(rec.evs, func(ev HostEvent) bool { return ev.Kind == HostUserInput })
+	if first < 0 {
+		t.Fatal("no user-input event")
+	}
+	if id := rec.evs[first].RunID; id != "" {
+		t.Errorf("the first user-input event has run %q, want none", id)
+	}
+	sawChange := false
+	for _, ev := range rec.evs[first+1:] {
+		if ev.Kind == HostSessionChanged {
+			sawChange = true
+		}
+		if ev.RunID != runID {
+			t.Errorf("%s event has run %q, want %q", ev.Kind, ev.RunID, runID)
+		}
+	}
+	if !sawChange {
+		t.Error("no session-changed event announced the new run")
 	}
 }
