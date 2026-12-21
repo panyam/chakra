@@ -80,6 +80,7 @@ type Engine struct {
 
 	mu        sync.RWMutex
 	workflows map[string]registered
+	kinds     map[string]KindFunc
 }
 
 // Option configures an Engine.
@@ -200,10 +201,15 @@ func (e *Engine) run(ctx context.Context, id string, reg registered, entries []E
 	// A workflow may return before a step it started with Go finishes. Wait
 	// for it, so its result is recorded before the end entry.
 	x.wg.Wait()
-	if errors.Is(werr, ErrConflict) {
+	if errors.Is(werr, ErrConflict) || errors.Is(werr, ErrUnknownKind) {
+		// Another engine owns the run, or this program lacks a kind the
+		// journal needs. Neither is the workflow's outcome, so nothing is
+		// recorded, and a fixed deploy can resume.
 		return Status{}, werr
 	}
-	if werr == nil || !errors.Is(werr, ErrWaiting) {
+	if werr == nil || errors.Is(werr, ErrWaiting) {
+		// A failed run may stop before steps an earlier run recorded, so
+		// only a finished or waiting run is checked.
 		if missed := x.unreached(); len(missed) > 0 {
 			return Status{}, fmt.Errorf("%w: %v", ErrNondeterministic, missed)
 		}
