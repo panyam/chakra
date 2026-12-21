@@ -26,6 +26,7 @@
       { "name": "store/gorm",     "url": "packages/store-gorm/" },
       { "name": "memory",         "url": "packages/memory/" },
       { "name": "think",          "url": "packages/think/" },
+      { "name": "durable",        "url": "packages/durable/" },
       { "name": "chakratest",     "url": "packages/chakratest/" },
       { "name": "host",           "url": "packages/host/" },
       { "name": "surfaces",       "url": "packages/surfaces/" },

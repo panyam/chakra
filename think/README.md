@@ -19,8 +19,8 @@ work inside it as usual.
 Set `RunnerConfig.TreeBudget` on the runner to cap the steps and tokens across every call a
 strategy makes.
 
-These are strategies over turns, not a workflow engine. Orchestration in chakra stays with the
-model, or with a dedicated engine the application integrates.
+These are strategies over turns. Each runs in memory inside one turn. For work that has to survive a
+restart, use [`durable`](../durable/README.md).
 
 ## Example
 
