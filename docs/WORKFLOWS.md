@@ -585,7 +585,8 @@ func main() {
 The journal holds names and results, never code. A resuming program registers the same
 workflow and kind names. `Start` records a version, and a resume after a deploy with changed steps
 is refused. Constraint A8 in [CONSTRAINTS.md](../CONSTRAINTS.md) sets the limits: no cycles,
-no conditional edges and no workflow language.
+no conditional edges and no workflow language. The [`durable` package page](../durable/README.md) draws a workflow's states,
+which errors are recorded, and how a graph node runs.
 
 ## When to use a real engine
 
