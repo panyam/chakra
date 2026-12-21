@@ -1073,6 +1073,98 @@ pkg github.com/panyam/chakra/connection, type TokenSource interface
 pkg github.com/panyam/chakra/connection, type TokenSource interface, Token() (string, error)
 pkg github.com/panyam/chakra/connection, type Types map[string]Builder
 pkg github.com/panyam/chakra/connection, var GeminiEfforts
+pkg github.com/panyam/chakra/durable, const EntryEnd EntryKind
+pkg github.com/panyam/chakra/durable, const EntrySignal EntryKind
+pkg github.com/panyam/chakra/durable, const EntryStart EntryKind
+pkg github.com/panyam/chakra/durable, const EntryStep EntryKind
+pkg github.com/panyam/chakra/durable, const StateDone State
+pkg github.com/panyam/chakra/durable, const StateFailed State
+pkg github.com/panyam/chakra/durable, const StateWaiting State
+pkg github.com/panyam/chakra/durable, func All(context.Context, ...Waiter) error
+pkg github.com/panyam/chakra/durable, func Await[T any](*Exec, string) (T, error)
+pkg github.com/panyam/chakra/durable, func Go[T any](context.Context, *Exec, string, func(context.Context) (T, error)) *Future[T]
+pkg github.com/panyam/chakra/durable, func Key(context.Context) string
+pkg github.com/panyam/chakra/durable, func New(JournalStore, ...Option) *Engine
+pkg github.com/panyam/chakra/durable, func NewMemoryJournal() *MemoryJournal
+pkg github.com/panyam/chakra/durable, func Parallel(int) GraphOption
+pkg github.com/panyam/chakra/durable, func RunGraph(context.Context, *Exec, []Node, ...GraphOption) (map[string]json.RawMessage, error)
+pkg github.com/panyam/chakra/durable, func Step[T any](context.Context, *Exec, string, func(context.Context) (T, error)) (T, error)
+pkg github.com/panyam/chakra/durable, func WithClock(func() time.Time) Option
+pkg github.com/panyam/chakra/durable, method (*Engine) Register(string, string, Workflow)
+pkg github.com/panyam/chakra/durable, method (*Engine) RegisterKind(string, KindFunc)
+pkg github.com/panyam/chakra/durable, method (*Engine) Resume(context.Context, string) (Status, error)
+pkg github.com/panyam/chakra/durable, method (*Engine) Signal(context.Context, string, string, any) error
+pkg github.com/panyam/chakra/durable, method (*Engine) Start(context.Context, string, string, any) (Status, error)
+pkg github.com/panyam/chakra/durable, method (*Exec) ID() string
+pkg github.com/panyam/chakra/durable, method (*Exec) Input(any) error
+pkg github.com/panyam/chakra/durable, method (*Future[T]) Get(context.Context) (T, error)
+pkg github.com/panyam/chakra/durable, method (*MemoryJournal) Append(context.Context, AppendRequest) (AppendResponse, error)
+pkg github.com/panyam/chakra/durable, method (*MemoryJournal) Load(context.Context, LoadRequest) (LoadResponse, error)
+pkg github.com/panyam/chakra/durable, method (*StepError) Error() string
+pkg github.com/panyam/chakra/durable, type AppendRequest struct
+pkg github.com/panyam/chakra/durable, type AppendRequest struct, After int
+pkg github.com/panyam/chakra/durable, type AppendRequest struct, Entries []Entry
+pkg github.com/panyam/chakra/durable, type AppendRequest struct, ID string
+pkg github.com/panyam/chakra/durable, type AppendResponse struct
+pkg github.com/panyam/chakra/durable, type AppendResponse struct, Conflict bool
+pkg github.com/panyam/chakra/durable, type Engine struct
+pkg github.com/panyam/chakra/durable, type Entry struct
+pkg github.com/panyam/chakra/durable, type Entry struct, Error string
+pkg github.com/panyam/chakra/durable, type Entry struct, Kind EntryKind
+pkg github.com/panyam/chakra/durable, type Entry struct, Name string
+pkg github.com/panyam/chakra/durable, type Entry struct, Seq int
+pkg github.com/panyam/chakra/durable, type Entry struct, Time time.Time
+pkg github.com/panyam/chakra/durable, type Entry struct, Value json.RawMessage
+pkg github.com/panyam/chakra/durable, type Entry struct, Version string
+pkg github.com/panyam/chakra/durable, type EntryKind string
+pkg github.com/panyam/chakra/durable, type Exec struct
+pkg github.com/panyam/chakra/durable, type Future[T any] struct
+pkg github.com/panyam/chakra/durable, type GraphOption func(*graphConfig)
+pkg github.com/panyam/chakra/durable, type JournalStore interface
+pkg github.com/panyam/chakra/durable, type JournalStore interface, Append(context.Context, AppendRequest) (AppendResponse, error)
+pkg github.com/panyam/chakra/durable, type JournalStore interface, Load(context.Context, LoadRequest) (LoadResponse, error)
+pkg github.com/panyam/chakra/durable, type KindFunc func(context.Context, NodeInput) (Result, error)
+pkg github.com/panyam/chakra/durable, type LoadRequest struct
+pkg github.com/panyam/chakra/durable, type LoadRequest struct, ID string
+pkg github.com/panyam/chakra/durable, type LoadResponse struct
+pkg github.com/panyam/chakra/durable, type LoadResponse struct, Entries []Entry
+pkg github.com/panyam/chakra/durable, type LoadResponse struct, Found bool
+pkg github.com/panyam/chakra/durable, type MemoryJournal struct
+pkg github.com/panyam/chakra/durable, type Node struct
+pkg github.com/panyam/chakra/durable, type Node struct, After []string
+pkg github.com/panyam/chakra/durable, type Node struct, ID string
+pkg github.com/panyam/chakra/durable, type Node struct, Input json.RawMessage
+pkg github.com/panyam/chakra/durable, type Node struct, Kind string
+pkg github.com/panyam/chakra/durable, type NodeInput struct
+pkg github.com/panyam/chakra/durable, type NodeInput struct, Deps map[string]json.RawMessage
+pkg github.com/panyam/chakra/durable, type NodeInput struct, Node Node
+pkg github.com/panyam/chakra/durable, type Option func(*Engine)
+pkg github.com/panyam/chakra/durable, type Result struct
+pkg github.com/panyam/chakra/durable, type Result struct, Add []Node
+pkg github.com/panyam/chakra/durable, type Result struct, Value any
+pkg github.com/panyam/chakra/durable, type State string
+pkg github.com/panyam/chakra/durable, type Status struct
+pkg github.com/panyam/chakra/durable, type Status struct, Error string
+pkg github.com/panyam/chakra/durable, type Status struct, ID string
+pkg github.com/panyam/chakra/durable, type Status struct, Output json.RawMessage
+pkg github.com/panyam/chakra/durable, type Status struct, State State
+pkg github.com/panyam/chakra/durable, type Status struct, Waiting []string
+pkg github.com/panyam/chakra/durable, type StepError struct
+pkg github.com/panyam/chakra/durable, type StepError struct, Msg string
+pkg github.com/panyam/chakra/durable, type StepError struct, Step string
+pkg github.com/panyam/chakra/durable, type Waiter interface
+pkg github.com/panyam/chakra/durable, type Waiter interface, unexported methods
+pkg github.com/panyam/chakra/durable, type Workflow func(context.Context, *Exec) (any, error)
+pkg github.com/panyam/chakra/durable, var ErrBadGraph
+pkg github.com/panyam/chakra/durable, var ErrConflict
+pkg github.com/panyam/chakra/durable, var ErrDuplicateStep
+pkg github.com/panyam/chakra/durable, var ErrExists
+pkg github.com/panyam/chakra/durable, var ErrNondeterministic
+pkg github.com/panyam/chakra/durable, var ErrNotFound
+pkg github.com/panyam/chakra/durable, var ErrUnknownKind
+pkg github.com/panyam/chakra/durable, var ErrUnknownWorkflow
+pkg github.com/panyam/chakra/durable, var ErrVersion
+pkg github.com/panyam/chakra/durable, var ErrWaiting
 pkg github.com/panyam/chakra/eval, func Contains(string) Scorer
 pkg github.com/panyam/chakra/eval, func ExactMatch(string) Scorer
 pkg github.com/panyam/chakra/eval, func Final([]Result) Result
