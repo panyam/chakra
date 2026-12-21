@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 
 	"github.com/panyam/mcpkit/core"
@@ -184,7 +185,7 @@ func (t *Team) StartAgent() string { return t.start }
 // result) or the cap is hit (ErrMaxHandoffs). It is the convenience wrapper over
 // RunTurn for callers that do not thread history or persist the active agent.
 func (t *Team) Run(ctx context.Context, input string, emit func(Event)) (*TurnResult, error) {
-	result, _, err := t.RunTurn(ctx, []Message{{Role: RoleUser, Text: input}}, "", emit)
+	result, _, err := t.RunTurn(ctx, []Message{{Role: RoleUser, Text: input}}, "", "", emit)
 	return result, err
 }
 
@@ -205,7 +206,12 @@ func (t *Team) Run(ctx context.Context, input string, emit func(Event)) (*TurnRe
 // emit receives every agent's events, and OnHandoff marks the transitions. An
 // unknown active name is treated as Start, so the caller's persisted value can
 // lag a config change without erroring.
-func (t *Team) RunTurn(ctx context.Context, history []Message, active string, emit func(Event)) (*TurnResult, string, error) {
+//
+// turnID gives the turn's messages ids, as TurnRequest.TurnID does. The first
+// agent's run uses it as is. The run after the k-th handoff uses
+// "<turnID>.h<k+1>", so two agents' messages never share an id. Empty leaves
+// messages without ids.
+func (t *Team) RunTurn(ctx context.Context, history []Message, turnID, active string, emit func(Event)) (*TurnResult, string, error) {
 	if emit == nil {
 		emit = func(Event) {}
 	}
@@ -227,7 +233,11 @@ func (t *Team) RunTurn(ctx context.Context, history []Message, active string, em
 			name := current.name
 			memberEmit = func(e Event) { t.onEvent(SubAgentEvent{Scope: name, Depth: 1, Event: e}) }
 		}
-		result, err := current.runner.Run(ctx, work, memberEmit)
+		hopID := turnID
+		if turnID != "" && handoffs > 0 {
+			hopID = turnID + ".h" + strconv.Itoa(handoffs+1)
+		}
+		result, err := current.runner.RunTurn(ctx, TurnRequest{History: work, Emit: memberEmit, TurnID: hopID})
 		if err != nil {
 			return nil, current.name, err
 		}

@@ -1116,7 +1116,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			a.teamEventSink = pe.Emit
 		}
 		var active string
-		result, active, err = a.team.RunTurn(ctx, turnMsgs, a.activeTeamAgent, emit)
+		result, active, err = a.team.RunTurn(ctx, turnMsgs, "", a.activeTeamAgent, emit)
 		a.teamEventSink = nil
 		if err == nil {
 			a.activeTeamAgent = active

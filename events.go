@@ -99,8 +99,9 @@ const (
 // Constraint A2 makes it JSON-tagged, with a stable kind and no Go-only
 // fields. Events have no turn or session identity on purpose. In-process,
 // the emit closure is scoped to one Run call. Wire layers wrap events in
-// their own envelope with a session id, turn id and sequence. So the module
-// does not pre-commit to an ID scheme.
+// their own envelope with a session id, turn id and sequence. The one id an
+// event has is MessageID, and only when the caller gave the turn a
+// TurnRequest.TurnID.
 type Event struct {
 	Kind EventKind `json:"kind"`
 
@@ -158,6 +159,15 @@ type Event struct {
 
 	// Usage is one model call's token counts, on EventStep.
 	Usage *Usage `json:"usage,omitempty"`
+
+	// MessageID is the ID of the message the event belongs to, when the turn
+	// has a TurnRequest.TurnID. The thinking and text events of a step and
+	// its EventStep have the assistant message's id. Every tool event of a
+	// call has the id of the call's result message. EventTurnContinued has
+	// the continuation's id, and EventSignal the signal note's. A surface
+	// keys what it streams by this id, and the stored message has the same
+	// one.
+	MessageID string `json:"messageId,omitempty"`
 }
 
 // CompactionInfo reports the message count before and after a compaction
