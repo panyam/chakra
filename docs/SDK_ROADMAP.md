@@ -29,7 +29,9 @@ We evaluated ~~Phase 4, durable workflows (#928)~~ and **dropped it (2026-08-04,
 code-driven workflow engine has no AI in it, and it is a commodity (Temporal / Step Functions
 territory). It is the *dual* of the model-driven agent loop rather than an extension of it. The
 canonical workflow patterns already build on shipped primitives (§7). Constraint **A8** in
-`CONSTRAINTS.md` records the decision. The remaining phases are still open as epics. Constraint A9
+`CONSTRAINTS.md` records the decision. **Revised 2026-12-21 (#641):** the feature missions needed
+durable steps, so A8 now allows the `durable` package. It runs Go steps and acyclic graphs over a
+journal, and heavier engines plug in from satellite modules. The remaining phases are still open as epics. Constraint A9
 **re-scoped Phase 5**. Its Anthropic caching/thinking child #953 was dropped as loop-invisible,
 logprob #1053 is still a loop-visible agent capability, and grammar #1054 is a marginal deferred
 enhancement. The open phases are **Phase 5, provider control & decoding fidelity** (#1050: logprob
@@ -128,15 +130,15 @@ Legend: ✅ shipped · 🟡 partial/shipped-with-follow-ups · ⏳ tracked (open
 | **Sub-agents (agent-as-tool)** | ✅ #941,#942,#943,#1031,#1032,#1033,#1035,#1036,#1042 | `agent_source.go` (`AgentSource`, depth+budget caps, structured I/O), `async_agent_source.go` (`AsyncAgentSource` Task form, #1035), `fanout_source.go` (`FanOutSource`, #1033), `team.go` (`Team` handoff + host wiring + tagging, #1042), `tree_budget.go` (`TreeBudget` aggregate cap, #1032), `signal.go` + `agent_pool.go` (upward signals + runner-control pool + interruptible turn, #1036), `SubAgentEvent` nesting, declarative host personas | dynamic catalog #1038, nested config #1043, interaction mediator #1157, map-style fan-out (unfiled) |
 | **Host surface** | ✅ #984–#992 | slash-command registry, `connectionRegistry` + runtime `/provider`, `HostEvent`/`Observer` render seam, notebook renderer (#1001), interactive `/mcp` + `/sessions` overlay (#1095, `focusLayer`/`modalHost` seam + `client.Group.Reconnect`), per-server tool view (#1117) + oauth login action / authorization-code auth type (#1116, #907), dialog stack for nested-overlay back-nav (#1124), color accessibility (#1125), bubbletea TUI, playground | context-assembly pipeline **⏳ #1024,#1026**; remaining TUI-track items (dimmed-base compositing, grapheme width, `WindowSizeMsg` fan-out) **⏳ #1063** |
 | **Observability** | ✅ | SEP-414 tracing (`agent.turn/step/tool`, `agent.memory.recall`) + OTel **metrics** (#1023 — turn/step/token/tool counters + duration histograms via `RunnerConfig.MeterProvider`, `host.WithMeterProvider`, agentchat `SetupMeter`, `mcpkit-agent` Grafana dashboard) | — |
-| **Durable workflows / graphs (Phase 4)** | ❌ **dropped (not-planned, 2026-08-04)** | — | Not building an engine (constraint A8). Workflow patterns build on shipped primitives (§7); durable orchestration → integrate a dedicated engine. #928/#944/#945/#946 closed not-planned. |
+| **Durable workflows / graphs (Phase 4)** | 🟡 **reopened smaller, 2026-12-21 (#641)** | `durable`: Go steps over a journal, `Await` and `Signal` for waits, parallel steps, `RunGraph` over acyclic nodes as data that can grow at runtime | conditional edges and cycles stay out (A8); a Temporal adapter waits for a user; redis and gorm journal stores wait for the ambient mission (#634). Dropped first on 2026-08-04 (#928/#944/#945/#946). |
 | **Provider routing / cascades** | ⏳ #991 | only `provider.Failover` (failure+cooldown) today | per-turn/per-role routing **#991**, router presets **#1044**, confidence-gated cascade **#1057** (Phase 6), shipped as `Cascade` (chakra #21) |
 | **Provider control & decoding fidelity (Phase 5)** | ⏳ #1050 (re-scoped by A9) | structured output via finalizing `Generate`; generation parameters reachable from a turn via `RunnerConfig.Generation` / `TurnRequest.Generation` (#1239 — temperature, token cap, tool choice; before it, three of the four `ProviderRequest` parameters could not be set on a Runner at all); per-request seed and guided decoding for llama.cpp and vLLM **✅ #169 / #19**, with local-server presets and provider capabilities **✅ #180** | logprob/token-confidence **#1053**, shipped as `ProviderRequest.Logprobs` on the OpenAI wire (chakra #18), **loop-visible** (routing/abstention/cascade), kept as agent-SDK work; OpenAI-wire/local, not Anthropic. Guided decoding on SGLang: no dialect yet. Anthropic caching/thinking **dropped (#953, loop-invisible)**. |
 | **Test-time compute (Phase 6)** | ⏳ #1051 | `#1033` `FanOutSource` already gives N concurrent runs, member ordering, failure isolation, and a pluggable `Aggregate` hook | sampling/vote **#1056** — re-scoped down to two aggregators over that hook (see §5a); `provider.Failover` quality trigger **#1057**, blocked on #1053 |
 | **Safety & guardrails (Phase 7)** | 🟡 #1052 | approval ladder (#929) + reversibility as an axis distinct from `readOnlyHint` **✅ #1260** (`ModeReversibleAuto`); `ToolMiddleware` is the interception seam guardrails attach to; prompt-injection spotlighting **✅ #1058**, now provenance-labelled rather than a trusted bool **✅ #1262** (only `operator` exempts — trusting a relay is not trusting what it relayed); reversal seam + file checkpoints + model-proposed undo **✅ #1267** (constraint A11: only a true inverse runs unattended); provenance derived from a tool's source rather than restated in config **✅ #1268** (`operator` is a closed allowlist — an extension is never vouched for by derivation) | efficacy against a live model is unproven by unit tests — needs the AgentDojo suite **#1060**, which is also what would show whether differentiated fences beat one fence, and what would make **#1269** (provenance as an approval key) worth building; constitutional gate **#1061**; no label for in-process-but-unvouched output **#1273** |
 | **Coding surface (sandboxing, hooks, repo map, LSP)** | 🟡 **decided** — #1059 closed | Hooks shipped in `` as `ToolMiddleware` (#1248). The rest are an **extension** over the general harness, not a separate module: epic **#1252**. First child shipped: file checkpoint / rewind **✅ #1267** in `ext/checkpoint`, the first real `host.Extension`. Building it showed that the contract had no lifecycle hook, so `TurnStart` was added. Anchored edit primitive **✅ #1275** in `ext/files`: content anchors locate a hunk, a content hash detects the file changing underneath, and neither substitutes for the other. It is named `files` rather than `coding` because nothing in it is code-aware. That name splits the epic's children along a line worth keeping. **✅ #1284** completed the toolset with `write_file`, `list_files` and `search_files`, so an agent can find the files it edits. `write_file` has no create-or-overwrite mode, and `expect_hash` alone separates create from replace | LSP-in-loop **✅ #1301** shipped as `ext/lsp`. It is named after the mechanism rather than the use case, for the same reason #1275 is `files` rather than `coding`. It is the first `ContextStages` consumer and the first extension to own a subprocess, so it added `host.Extension.Close`. Building it showed that **`ContextStage` is per-turn while an edit-check-fix loop is per-step**, so diagnostics ship on two paths. #1240 records that gap and three smaller seam gaps. Repo map **✅ #1311** could not be its own module, because C4 blocks `ext/repomap` from importing `ext/lsp`. Working out why showed that the two would run two language servers over the same tree. So the map is a second contribution from `ext/lsp`, gated by `Config.RepoMap`. Command execution and its sandbox **✅ #1312** shipped as `ext/exec`. It moved ahead of the test loop because the epic shipped the dangerous half first. It also corrected the epic twice. First, sandboxing cannot live in a `ToolSource` wrapper, because most tools are in-process functions or MCP calls with no subprocess to confine. Second, the approval gate is the primary defense, not the sandbox. Only the darwin `sandbox-exec` backend ships, with Linux carved out to #1320. The remaining #1252 child is the test/build loop (#1313), now unblocked. Diff-level review (#1288) is still **blocked**. Host decomposition **#1251** runs in parallel |
 
-Phases 0–3 are effectively **done**. We evaluated Phase 4 (workflows) and **dropped** it. It is a
-deliberate non-goal (constraint A8), not a gap. Three structural phases are still open, and issues
+Phases 0–3 are effectively **done**. Phase 4 (workflows) was dropped, then reopened in a smaller
+form as the `durable` package (#641, constraint A8). Three structural phases are still open, and issues
 fully scope them. They are **Phases 5–7** (provider decoding control, test-time compute, safety).
 Those phases promote the former §5b "untracked" gaps into tracked epics. Everything else open is
 refinement of shipped primitives.
@@ -152,15 +154,15 @@ refinement of shipped primitives.
 | Eval / scorer framework | Mastra, Genkit *(rare in Go)* | ✅ **shipped** (#974) — a **differentiator vs the Go field**; external-suite adapter tracked (#1015) |
 | Native providers beyond OpenAI-compat | all | ✅ Anthropic (#930), kept minimal (A9); caching/thinking **dropped (#953)** — provider-agnostic is the thesis, OpenAI-wire is the common case |
 | Structured output *inside the loop* | Mastra, Genkit, Eino | ✅ **shipped** (#931) |
-| Durable suspend/resume workflows; branch/parallel | Mastra, Eino, agno-Go, Genkit | ❌ **deliberate non-goal** (A8) — not a parity gap; patterns build on shipped primitives (§7), durable orchestration is integrated, not reimplemented |
+| Durable suspend/resume workflows; branch/parallel | Mastra, Eino, agno-Go, Genkit | 🟡 `durable` (#641): suspend, resume, parallel steps and acyclic graphs; conditional branches stay out (A8) |
 | RAG pipeline (chunk/embed/retrieve/index) | Mastra, Eino, Genkit, agno-Go | 🟡 recall path shipped; standalone doc-RAG VectorStore tracked (#1021) |
 | Prompt versioning / templating | Genkit (Dotprompt) | ❌ still minimal (`Instructions` + skills) — no issue |
 | Voice (STT/TTS) | Mastra only | ❌ non-goal (no Go competitor either) |
 
 mcpkit has moved from "behind on memory/multi-agent/evals" to **at or ahead of the Go field** on
-those. Only Genkit matches its proper eval harness. Durable workflows are the only area where the
-TS/heavier frameworks still lead. We dropped Phase 4 under constraint A8, so we leave that gap open
-on purpose.
+those. Only Genkit matches its proper eval harness. Durable workflows were the area where the
+TS/heavier frameworks led. The `durable` package (#641) now covers suspend, resume, parallel steps
+and acyclic graphs, and leaves conditional graphs out on purpose.
 
 ## 4. Gap table B — coding-agent-loop UX (updated)
 
@@ -238,7 +240,8 @@ sufficient.
 ### 5a. Tracked (open issues — planned work)
 
 The structural phases are tracked as epics.
-- **Phase 4, durable workflows, was DROPPED (not-planned, 2026-08-04; constraint A8).**
+- **Phase 4, durable workflows, was DROPPED (not-planned, 2026-08-04; constraint A8).** It was
+  reopened in a smaller form on 2026-12-21 as the `durable` package (#641).
   #928/#944/#945/#946 are closed. A workflow engine is code-driven orchestration with no AI in it.
   It is the commodity dual of the model-driven agent loop, not an extension of it. The canonical
   workflow patterns already build on shipped primitives (§7). When real durable orchestration is

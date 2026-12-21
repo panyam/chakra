@@ -9,8 +9,8 @@ whoever touches this code next, not for someone learning to use it.
 - **Roadmap:** `docs/SDK_ROADMAP.md`
 - **Terminal surface lore:** `surfaces/chat/NOTES.md`
 
-Phases 0–3 of the SDK roadmap have shipped. Phase 4 (durable workflows) was dropped as a
-non-goal, recorded as constraint A8. Phases 5–7 remain open as epics 1050 / 1051 / 1052.
+Phases 0–3 of the SDK roadmap have shipped. Phase 4 (durable workflows) was dropped, then
+reopened in a smaller form as the `durable` package (#641, constraint A8). Phases 5–7 remain open as epics 1050 / 1051 / 1052.
 
 ---
 

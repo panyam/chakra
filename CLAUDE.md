@@ -74,8 +74,8 @@ Full text in `CONSTRAINTS.md`. People violate these five by accident:
   the Runner in the root package, which consumes them. Do not create an interface-only package.
   The root's own tests can't import a sub-package, so they use `stub_test.go`, a copy of the stub.
 
-Also: **A8 rules out building a workflow engine here.** Orchestration is model-driven or
-integrated with a dedicated engine.
+Also: **A8 limits durable execution to `durable`.** Steps are Go, a graph is acyclic data, and
+nothing loads code at runtime.
 
 ## Traps
 
