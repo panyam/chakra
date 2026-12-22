@@ -592,7 +592,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 			app.onServerEvents(serverByID[ch.ID])
 		}
 	}
-	app.servers.group = client.NewGroup(client.WithObserver(onState))
+	groupOpts := []client.GroupOption{client.WithObserver(onState)}
+	if d, ok := cfg.requiredTimeout(); ok {
+		groupOpts = append(groupOpts, client.WithRequiredTimeout(d))
+	}
+	app.servers.group = client.NewGroup(groupOpts...)
 	for _, sc := range cfg.Servers {
 		headers, missing := resolveHeaders(sc.Headers, os.Getenv)
 		if missing != "" {

@@ -116,6 +116,13 @@ type Config struct {
 	// inline forever.
 	TaskGraceSec int `json:"taskGraceSec,omitempty"`
 
+	// RequiredTimeoutSec is how long NewApp waits for the servers marked
+	// Required to connect. When it runs out, NewApp fails and names the
+	// servers that didn't connect. Zero uses the 30s default. Negative waits
+	// as long as it takes, for an agent that is useless until its server is
+	// up. Servers not marked Required never hold up boot.
+	RequiredTimeoutSec int `json:"requiredTimeoutSec,omitempty"`
+
 	// Sampling, when enabled, lets connected MCP servers ask the session's
 	// model for completions (sampling/createMessage). Each request is put to
 	// the user unless the approval mode runs everything. See SamplingConfig.
@@ -631,6 +638,20 @@ func (c *Config) taskGrace() time.Duration {
 		return client.DefaultTaskGrace
 	default:
 		return time.Duration(c.TaskGraceSec) * time.Second
+	}
+}
+
+// requiredTimeout resolves RequiredTimeoutSec into the group's wait. ok is
+// false for the default, so the group keeps its own. Zero tells the group to
+// wait indefinitely.
+func (c *Config) requiredTimeout() (d time.Duration, ok bool) {
+	switch {
+	case c.RequiredTimeoutSec < 0:
+		return 0, true
+	case c.RequiredTimeoutSec == 0:
+		return 0, false
+	default:
+		return time.Duration(c.RequiredTimeoutSec) * time.Second, true
 	}
 }
 

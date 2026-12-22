@@ -699,3 +699,26 @@ func TestAppContextBudgetKeepsHistory(t *testing.T) {
 		t.Fatalf("budget-capped turn kept %d messages, want user, call, result: %+v", len(app.history), app.history)
 	}
 }
+
+// TestRequiredTimeoutSecBoundsBoot checks that a configured RequiredTimeoutSec
+// reaches the server group. A required server that never connects fails boot
+// after one second, not the group's 30s default, and the error names it.
+func TestRequiredTimeoutSecBoundsBoot(t *testing.T) {
+	ts := startTestServer(t)
+	cfg := testConfig(ts.URL)
+	cfg.Servers = append(cfg.Servers, ServerConfig{ID: "down", URL: "http://127.0.0.1:1/mcp", Required: true})
+	cfg.RequiredTimeoutSec = 1
+
+	start := time.Now()
+	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
+	if err == nil {
+		app.Close()
+		t.Fatal("boot succeeded with an unreachable required server")
+	}
+	if took := time.Since(start); took > 10*time.Second {
+		t.Fatalf("boot took %v; RequiredTimeoutSec=1 should end it in about a second", took)
+	}
+	if !strings.Contains(err.Error(), "down") {
+		t.Fatalf("error should name the server that didn't connect: %v", err)
+	}
+}

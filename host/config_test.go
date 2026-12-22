@@ -2,6 +2,7 @@ package host
 
 import (
 	"testing"
+	"time"
 
 	"github.com/panyam/chakra"
 )
@@ -54,6 +55,23 @@ func TestApprovalModeNameRoundTrips(t *testing.T) {
 	} {
 		if got := parseApprovalMode(approvalModeName(m)); got != m {
 			t.Errorf("round-trip of %v via %q = %v", m, approvalModeName(m), got)
+		}
+	}
+}
+
+func TestRequiredTimeoutResolves(t *testing.T) {
+	for _, tc := range []struct {
+		sec    int
+		want   time.Duration
+		wantOK bool
+	}{
+		{0, 0, false},                // the group's own default
+		{45, 45 * time.Second, true}, // seconds
+		{-1, 0, true},                // zero tells the group to wait indefinitely
+	} {
+		d, ok := (&Config{RequiredTimeoutSec: tc.sec}).requiredTimeout()
+		if d != tc.want || ok != tc.wantOK {
+			t.Errorf("RequiredTimeoutSec=%d: got (%v, %v), want (%v, %v)", tc.sec, d, ok, tc.want, tc.wantOK)
 		}
 	}
 }

@@ -198,8 +198,9 @@ is `SystemPromptBuilder` (issue 1091).
 
 ## Resolved
 
-- **`WaitRequired` times out after 30s by default.** `0` waits indefinitely, for the "hang
-  until this server is up, however long it takes" case. A non-zero value fails and names
-  the required servers that didn't reach `Ready` in time.
+- **`WaitRequired` times out after 30s by default.** The host config's
+  `requiredTimeoutSec` sets it. A positive value is seconds, and a negative value waits
+  indefinitely, for the "hang until this server is up, however long it takes" case. When
+  the wait runs out, boot fails and names the required servers that didn't reach `Ready`.
 - **When a `Ready` server drops, it keeps its tool defs, and calls fail gracefully.** The
   tool set doesn't shrink mid-turn. The tool-call section above covers this.
