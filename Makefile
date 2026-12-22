@@ -173,6 +173,7 @@ docsite-serve: ## Serve the docs site on :8085/chakra/ with live rebuild
 # (docs/DEV_LOOP.md).
 dev: ## Run every demo with live reload, listed on http://localhost:8088/ (DEV_LIVE=<connection> for a real model)
 	@command -v devloop >/dev/null || { echo "make dev needs devloop: go install github.com/panyam/devloop@latest" >&2; exit 1; }
+	@$(DOCSITE_APIREF)
 	@scripts/dev/build.sh
 	@echo "make dev: the demos are listed on http://localhost:8088/$(if $(DEV_LIVE), and run on $(DEV_LIVE))"
 	@DEV_LIVE=$(DEV_LIVE) $(if $(DEV_PROFILE),DEV_PROFILE=$(DEV_PROFILE)) devloop -c .devloop.yaml
