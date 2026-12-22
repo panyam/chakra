@@ -2,7 +2,7 @@
 # Each line has a name, the URL a person opens, and a note. docs/DEV_LOOP.md
 # says how a mission adds its demo here and in .devloop.yaml.
 agentweb       http://localhost:8090/          agentweb on this repo, as make dogfood-web runs it
-coding         http://localhost:8091/code/     the coding agent on a fresh copy of the coding-harness fixture; chat at /
-copilot        http://localhost:8781/          the kanban board with copilot in its side panel; the agent answers on :8782
+coding         http://localhost:8096/code/     the coding agent on a fresh copy of the coding-harness fixture; chat at /
+copilot        http://localhost:8781/login?user=alice  the kanban board, signed in as alice, with copilot in its side panel; the agent answers on :8782
 host-exercise  http://localhost:8790/mcp       an MCP server and no page; connect with make host-exercise-live
 docs           http://localhost:8085/chakra/   the docs site, rebuilt as its content changes
