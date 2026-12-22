@@ -350,8 +350,10 @@ var Site = &s3.Site{
 	TemplateFolders: []string{
 		"./templates",
 	},
+	// Pairs of URL path and folder. The path is under PathPrefix, which
+	// the server strips before the site sees a request.
 	StaticFolders: []string{
-		"./static",
+		"/static/", "./static",
 	},
 	DefaultBaseTemplate: s3.BaseTemplate{
 		Name: "BasePage.html",
