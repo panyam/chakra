@@ -7,6 +7,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - Retriage on 2026-12-21: #541 closed with its done-when met. Five feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent. #633 research agent and #634 ambient agent are parked, and #634 took in #543. Each is worked in its own session and worktree. Benchmark tickets wait under #607. That mission is parked. Each mission's first ticket builds its exercise: #608, #611, #616, #624, #635. #641 rewrites A8 as a durable execution interface.
 - Mission #337 is paused.
+- #652 merged in PR 671. `make dev` runs every demo under devloop with live reload, and the index page is at http://localhost:8088/. Each mission adds its demo with the three edits in `docs/DEV_LOOP.md`. `make dev DEV_LIVE=<connection>` switches to a real model.
 - This run: the docsite rework merged and shipped in v0.9.23 and v0.9.24 (PRs 662–673). Concepts pages, generated API pages and slimmed package READMEs are live. `docs/site/README.md` has the rules, and the `docsite-diet` skill holds the process. Follow-ups: #674 (README gaps), goapplib#386 then s3gen#13 (move `apiref` and `autolink` into s3gen).
 
 ## Across threads
@@ -28,4 +29,4 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - **Next action**: #608, #611, #616, #624 or #635, one per worktree.
 - **Open questions**:
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
-  - `CLAUDE.md` is at 9,977 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
+  - `CLAUDE.md` is at 9,975 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
