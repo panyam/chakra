@@ -239,6 +239,31 @@ type appOptions struct {
 	browserOpener   func(string) error
 	extensions      []Extension
 	serverTokens    func(serverID string) core.TokenSource
+	toolSources     []namedToolSource
+}
+
+// namedToolSource is one WithToolSource call.
+type namedToolSource struct {
+	id  string
+	src agent.ToolSource
+}
+
+// WithToolSource adds a Go tool source, such as an agent.FuncSource, beside
+// the App's MCP servers (#657). A program with a few built-in tools, such as
+// the current date, can offer them without running an MCP server for them.
+//
+// The source joins the App's tools under id, as a server does. A name that
+// collides with another source's is offered in the qualified "id/name" form,
+// /tools lists the source's tools, and ServerTools(ctx, id) returns them.
+// Sub-agents, fan-out members and a team see them too, since those get the
+// servers' tools. The host records no provenance for the source, so spotlight
+// treats its output as world unless Config.Spotlight labels its tools.
+//
+// id must be non-empty, must not contain "/", and must differ from every
+// server id, skill folder label, extension name and other source id. NewApp
+// fails otherwise. Calling the option more than once adds more sources.
+func WithToolSource(id string, src agent.ToolSource) AppOption {
+	return func(o *appOptions) { o.toolSources = append(o.toolSources, namedToolSource{id: id, src: src}) }
 }
 
 // WithBrowserOpener overrides how the interactive (oauth) auth type opens the
@@ -301,6 +326,40 @@ func WithLogger(l *slog.Logger) AppOption {
 // command. The RunStore persistence contract works the same way.
 func WithConfigOverlay(configPath string) AppOption {
 	return func(o *appOptions) { o.configPath = configPath }
+}
+
+// addToolSources registers the WithToolSource sources in the aggregate and in
+// the persona view. It runs before any server connects, so a source's id
+// can't race a server's registration.
+func (a *App) addToolSources(srcs []namedToolSource) error {
+	taken := map[string]string{}
+	for _, sc := range a.cfg.Servers {
+		taken[sc.ID] = "server"
+	}
+	for _, d := range a.skillDirs {
+		taken[d.Label] = "skill folder"
+	}
+	for _, ns := range srcs {
+		if ns.id == "" {
+			return fmt.Errorf("host: tool source has no id")
+		}
+		if what, ok := taken[ns.id]; ok {
+			return fmt.Errorf("host: tool source id %q is already a %s", ns.id, what)
+		}
+		if ns.src == nil {
+			return fmt.Errorf("host: tool source %q is nil", ns.id)
+		}
+		if err := a.sources.Add(ns.id, ns.src); err != nil {
+			return fmt.Errorf("host: tool source: %w", err)
+		}
+		if a.servers.tools != nil {
+			if err := a.servers.tools.Add(ns.id, ns.src); err != nil {
+				return fmt.Errorf("host: tool source: %w", err)
+			}
+		}
+		taken[ns.id] = "tool source"
+	}
+	return nil
 }
 
 // registerServerTools wraps a now-ready server's client as a ToolSource (with
@@ -476,6 +535,9 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// recurse. Built only when personas are configured.
 	if len(cfg.SubAgents) > 0 || len(cfg.FanOut) > 0 || cfg.Team != nil {
 		app.servers.tools = agent.NewMultiSource()
+	}
+	if err := app.addToolSources(o.toolSources); err != nil {
+		return nil, err
 	}
 
 	// Build one client per server and hand it to the connection Group, which
