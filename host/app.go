@@ -423,6 +423,9 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
 		}
 		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return !denied[d.Name] })
 	}
+	if sc.ToolPrefix != "" {
+		src = &prefixSource{inner: src, prefix: sc.ToolPrefix}
+	}
 	// Outermost: map an unreachable-server transport error on any call to a
 	// non-fatal ErrNotAvailableNow miss (docs/SERVER_STATE.md).
 	src = newAvailabilitySource(src, sc.ID)
@@ -1013,7 +1016,8 @@ func (a *App) Close() {
 }
 
 // ServerTools returns the tools exposed by a single connected MCP server, in
-// that server's own (unqualified) naming. The /mcp overlay's per-server tool
+// that server's own unqualified naming, with its ToolPrefix in front. It also
+// returns a WithToolSource source's tools by that source's id. The /mcp overlay's per-server tool
 // view shows this data. found is false for an unknown or not-yet-ready server
 // id (app state, not an error). Each server's source is registered in the
 // aggregate under its own id, so looking it up by that id returns only that

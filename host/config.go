@@ -738,6 +738,17 @@ type ServerConfig struct {
 	// An empty list and "*" fail Validate.
 	Deny []string `json:"deny,omitempty"`
 
+	// ToolPrefix goes in front of every tool name this server lists (#659).
+	// With "booking_", the model sees the server's search_flights as
+	// booking_search_flights, and a call to that name reaches the server as
+	// search_flights. Approval rules, spotlight labels, a persona's Allow and
+	// tool events all use the prefixed name, since the model uses it. Allow
+	// and Deny above still take the server's own names. Two servers with the
+	// same tool and different prefixes need no collision qualification. The
+	// prefix holds letters, digits, "_", "-" and ".", up to 64 of them.
+	// Empty means the server's names as they are.
+	ToolPrefix string `json:"toolPrefix,omitempty"`
+
 	// Required makes boot block until this server is connected. NewApp waits
 	// for it, up to the required-timeout, instead of returning while it is
 	// still connecting. Use it when the agent is useless without the server.
@@ -1014,6 +1025,9 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("servers[%d] (%s): deny is empty; leave it out to deny none", i, s.ID)
 		case slices.Contains(s.Deny, allowAll):
 			return fmt.Errorf(`servers[%d] (%s): "*" in deny would hide every tool`, i, s.ID)
+		}
+		if s.ToolPrefix != "" && !toolPrefixPattern.MatchString(s.ToolPrefix) {
+			return fmt.Errorf("servers[%d] (%s): toolPrefix %q: use letters, digits, _, - and ., up to 64", i, s.ID, s.ToolPrefix)
 		}
 		if _, ok := client.ParseClientMode(s.Wire); s.Wire != "" && !ok {
 			return fmt.Errorf("servers[%d] (%s): wire %q: want legacy, adaptive or stateless", i, s.ID, s.Wire)
