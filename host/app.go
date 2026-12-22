@@ -46,6 +46,7 @@ type App struct {
 	teamEventSink func(agent.Event)
 
 	sources  *agent.MultiSource
+	owners   toolOwners
 	history  []agent.Message
 	replOut  io.Writer // terminal REPL draws its own prompt here
 	failover *provider.Failover
@@ -1359,6 +1360,7 @@ func (a *App) emit(ev HostEvent) (offset int) {
 	if ev.RunID == "" && ev.Kind != HostSessionChanged {
 		ev.RunID = a.session.currentRunID()
 	}
+	a.owners.stamp(&ev, a.ownerOf)
 	return a.events.emit(ev)
 }
 
