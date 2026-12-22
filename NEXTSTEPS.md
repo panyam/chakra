@@ -7,6 +7,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - Retriage on 2026-12-21: #541 closed with its done-when met. Five feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent. #633 research agent and #634 ambient agent are parked, and #634 took in #543. Each is worked in its own session and worktree. Benchmark tickets wait under #607. That mission is parked. Each mission's first ticket builds its exercise: #608, #611, #616, #624, #635. #641 rewrites A8 as a durable execution interface.
 - Mission #337 is paused.
+- This run: PR 656 merged #653, #654 and #655 (run ids on events, message ids, `SessionManager.Submit`). It served no mission. No thread was left open.
 
 ## Across threads
 
@@ -27,4 +28,4 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - **Next action**: #608, #611, #616, #624 or #635, one per worktree.
 - **Open questions**:
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
-  - `CLAUDE.md` is at 9,982 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
+  - `CLAUDE.md` is at 9,973 characters, against a cap of 10,000 and an aim of 6,000. Which sections should move to docs?
