@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/alecthomas/chroma v0.10.0
-	github.com/panyam/s3gen v0.1.13
+	github.com/panyam/s3gen v0.1.15
 	github.com/yuin/goldmark v1.8.2
 	github.com/yuin/goldmark-highlighting v0.0.0-20220208100518-594be1970594
 	go.abhg.dev/goldmark/anchor v0.2.0

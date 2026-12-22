@@ -93,15 +93,16 @@ func runExercise(w io.Writer) int {
 	return 0
 }
 
-// buildSite renders the site into dir and copies the static assets beside it.
-// s3gen logs a template error and carries on, so a page that fails to render
-// shows up here as a broken link rather than as an error. Rebuild copies the
-// static folders too, but drops the error, so the copy runs again here to
-// report one.
+// buildSite renders the site into dir. Rebuild also copies StaticFolders
+// beside the pages. s3gen logs a template error and carries on, so a page that
+// fails to render shows up here as a broken link rather than as an error.
 func buildSite(dir string) error {
 	Site.OutputDir = dir
 	Site.Rebuild(nil)
-	return Site.CopyStatic()
+	if _, err := os.Stat(filepath.Join(dir, "static", "css", "main.css")); err != nil {
+		return fmt.Errorf("static assets missing from the build: %w", err)
+	}
+	return nil
 }
 
 type brokenLink struct {

@@ -350,8 +350,8 @@ var Site = &s3.Site{
 	TemplateFolders: []string{
 		"./templates",
 	},
-	// Pairs of URL path and folder. The path is under PathPrefix, which
-	// the server strips before the site sees a request.
+	// Pairs of URL path and folder. Rebuild copies each folder into the
+	// output, and the dev server serves it at that path.
 	StaticFolders: []string{
 		"/static/", "./static",
 	},
