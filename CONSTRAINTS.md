@@ -25,7 +25,7 @@ stronger form of the same rule, and A10's requires recipe below checks it.
 
 The Runner emits events, and every event type carries JSON tags, a stable `kind` discriminator, and no Go-only payloads (channels, funcs, non-marshalable interfaces). Web surfaces use a wire projection of these events. That projection must be a 1:1 mapping, never a translation layer.
 
-**Verify:** the event round-trip test in this module marshals and unmarshals every event kind through encoding/json and compares.
+**Verify:** the event round-trip test in this module (`TestRunnerEventKindsJSONRoundTrip`) marshals and unmarshals every event kind through encoding/json and compares.
 
 ## A3: One vendor `_meta` prefix
 
@@ -45,7 +45,7 @@ The anchoring in the exclusion matters, and it only started to matter at the rep
 
 JSON-valued fields in this module's public types use `core.RawJSON`, never bare `json.RawMessage`. `core.RawJSON` is wire-transparent, parses once, and has a typed Bind. Deltas carry streamed argument pieces in JSON-fragment fields, and those fields are still strings. Fragments become a RawJSON value at the Accumulator's fold, which is the promotion boundary.
 
-**Verify:** `grep -n "json.RawMessage" *.go | grep -v _test | grep -v "NewRawJSON\|toolCallArgsFromJSON"` shows no field on an **exported** struct. Read the hits; four are expected and none is a violation. Three are conversion sites (`anthropic_provider.go:149`, `elicitation.go:67`, `stages.go:231`). The fourth is the field `anthropicContentBlock.Input` (`anthropic_provider.go:340`), but its struct is unexported. That struct is an internal DTO for Anthropic's wire format, and A5 governs the public surface.
+**Verify:** `grep -rn "json.RawMessage" --include='*.go' . | grep -v _test | grep -v "NewRawJSON\|toolCallArgsFromJSON"` shows no field on an **exported** struct. Read the hits; four are expected and none is a violation. Three are conversion sites (`provider/anthropic_provider.go`, `elicitation.go`, `stages.go`). The fourth is the field `anthropicContentBlock.Input` (`provider/anthropic_provider.go`), but its struct is unexported. That struct is an internal DTO for Anthropic's wire format, and A5 governs the public surface.
 
 The recipe is deliberately root-only. The host reads some config structs from a user's JSON file. Their fields keep `json.RawMessage`, and the host wraps them at the seam where it hands them to this module. `host/subagents.go` does this for both `InputSchema` and `ResponseSchema`. So a hit in `host/` would show the pattern working, not a violation.
 
@@ -107,7 +107,7 @@ rollouts. Each runs in memory inside one turn and needs no journal.
 
 To sort any provider-specific behavior, ask **does the agent loop act on it?**
 
-- **Loop-invisible optimizations** include prompt caching, sending signed thinking blocks back, fast mode, and task budgets. The Runner receives the same `Delta` stream either way. Caching only makes a call cheaper, and thinking is reasoning we already parse. So these change nothing above the seam. They are **not** SDK concerns. The no-SDK native providers do not implement them. Those providers are `agent/anthropic_provider.go` and `agent/openai_provider.go`. If a concrete need ever appears, wrap the vendor's **official SDK** behind the `Provider` seam. Hand-maintained no-SDK wire code would chase the vendor's API drift forever.
+- **Loop-invisible optimizations** include prompt caching, sending signed thinking blocks back, fast mode, and task budgets. The Runner receives the same `Delta` stream either way. Caching only makes a call cheaper, and thinking is reasoning we already parse. So these change nothing above the seam. They are **not** SDK concerns. The no-SDK native providers do not implement them. Those providers are `provider/anthropic_provider.go` and `provider/openai_provider.go`. If a concrete need ever appears, wrap the vendor's **official SDK** behind the `Provider` seam. Hand-maintained no-SDK wire code would chase the vendor's API drift forever.
 - **Loop-visible capabilities** include token-confidence / logprobs and grammar-constrained decoding. Logprobs feed routing, abstention, and confidence-gated cascades. Grammar-constrained decoding gives a stronger structured-output guarantee, and the loop consumes it. These feed agent decisions and **are** agent-relevant. Expose them **capability-optionally** through the `Provider` seam. A nil or zero value means the provider does not support the capability, and the loop degrades gracefully. Don't reimplement a vendor's full API surface to get them, and don't gate them on any single vendor. Logprobs, for instance, are an OpenAI-wire / local-inference capability, and Anthropic does not expose them. A provider that can't return them ignores `ProviderRequest.Logprobs` rather than refusing it (#18). A dropped seed changes what the model samples. A dropped logprob request changes only what comes back, and the empty `ProviderResponse.Logprobs` shows it. A per-request seed is on this side too, since a vote over drafts depends on it. So is a per-request thinking effort, `ProviderRequest.Effort` (#375). Picture a translator loop on a reasoning model. A first draft needs little thought, and a repair after a refused query needs more. A step stage chooses the effort for each call, so the loop acts on it. One effort for a whole connection, such as `connection.Config.ReasoningEffort`, stays a connection setting. Suppose a caller sets `ProviderRequest.Seed`, `ProviderRequest.Guided` or `ProviderRequest.Effort` explicitly, and the provider cannot honor it. The provider then refuses it with `ErrUnsupportedParam` before sending. A dropped seed or grammar would change what the loop gets back without saying so, which is worse than an error.
 - **Server-specific extras** go through `OpenAIConfig.ExtraBody` when the caller asks for them. The provider merges that body in without interpreting it. llama.cpp's `cache_prompt` is the standing case. It is a loop-invisible optimization, so chakra models no caching field of its own, and the caller turns it on.
 - **A provider says what it can send** through the optional `CapabilityReporter` (`CapabilitiesOf`). It reports which guided kinds it can send, whether it can send a seed, which effort levels it sends, and which `Part` types it sends in a tool result (`Media`, #489). A provider sends `PartNote` in place of a part it can't carry, so the model is told what it didn't get. It's loop-visible, since a caller decides from it whether to ask for a grammar, and it describes the wire, not the model's skill. A provider without it reports nothing. The caller then asks for no seed or grammar, so the provider has nothing to refuse. The local-server presets are configurations of `provider.OpenAI` and add no wire code. They are `provider.NewLlamaCpp` and `provider.NewOllama`.
@@ -193,14 +193,14 @@ It follows that extension-owned subprocesses run outside the exec extension's sa
 can spawn a process for itself, and a wrapper around a `ToolSource` never sees that process. A
 convention could ask every extension to route its spawns through a shared helper, but that would be
 enforcement in name only. Issue 1312 records the decision, and
-`experimental/agent/ext/exec/README.md` has the rationale.
+`ext/exec/README.md` has the rationale.
 
 The async graceful-degrade half of this constraint is a target and is not yet implemented. `NewApp` today still connects synchronously and fails fast. The enforced half says the host does not manage server *processes*.
 
 **Verify:** the host must not spawn or kill processes. This must print nothing:
 
 ```bash
-grep -rn 'os/exec\|exec\.Command\|\.Process\b\|syscall\.\(Kill\|Exec\)\|StartProcess' experimental/agent/host/ --include='*.go' | grep -v '_test.go'
+grep -rn 'os/exec\|exec\.Command\|\.Process\b\|syscall\.\(Kill\|Exec\)\|StartProcess' host/ --include='*.go' | grep -v '_test.go'
 ```
 
 *Carried over from mcpkit's project-wide `CONSTRAINTS.md` (C6) when the agent SDK was extracted. It
