@@ -163,14 +163,18 @@ type HostEvent struct {
 	ServerID    string
 	ServerState string // ConnState on HostServerStateChanged
 
-	// ToolSource is the source that serves the call, on a HostRunnerEvent
-	// with a ToolCall (#659). It is a server's id, a WithToolSource id, an
+	// ToolSource is the source that serves the call, on a HostRunnerEvent or
+	// a HostSubAgentEvent with a ToolCall (#659, #661). It is a server's id, a WithToolSource id, an
 	// extension's name, or a built-in source such as "host". So a surface
 	// can show "server / tool" without its own lookup. The host resolves it
 	// on tool-begin and repeats it on the call's later events. Subscribe's
 	// replay from the run store resolves it again, against today's sources.
-	// Empty when the name matches no source, such as a tool the model made
-	// up or one whose server has since left the config.
+	// A child's call resolves against the child's own tools: the server
+	// tools for a persona, fan-out or team member, the main tools for an
+	// extension's child, and the server itself for a server's agent. Empty
+	// when the name matches no source, such as a tool the model made up, one
+	// whose server has since left the config, or a control tool such as
+	// signal_parent or transfer_to_<name>.
 	ToolSource string
 	URI        string
 	EventName  string

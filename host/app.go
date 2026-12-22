@@ -1360,7 +1360,9 @@ func (a *App) emit(ev HostEvent) (offset int) {
 	if ev.RunID == "" && ev.Kind != HostSessionChanged {
 		ev.RunID = a.session.currentRunID()
 	}
-	a.owners.stamp(&ev, a.ownerOf)
+	if ev.Kind == HostRunnerEvent {
+		a.owners.stamp(&ev, a.ownerOf)
+	}
 	return a.events.emit(ev)
 }
 

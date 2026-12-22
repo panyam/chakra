@@ -23,6 +23,7 @@ func (a *App) buildTeam(serverTools *agent.MultiSource, provider agent.Provider,
 			HandoffTo: m.HandoffTo,
 		})
 	}
+	emit := a.subAgentEvents(a.personaOwner(serverTools))
 	return agent.NewTeam(agent.TeamConfig{
 		Members:     members,
 		Start:       tc.Start,
@@ -36,7 +37,7 @@ func (a *App) buildTeam(serverTools *agent.MultiSource, provider agent.Provider,
 			if a.teamEventSink != nil {
 				a.teamEventSink(e.Event)
 			}
-			a.emit(HostEvent{Kind: HostSubAgentEvent, SubAgent: e})
+			emit(e)
 		},
 	})
 }
