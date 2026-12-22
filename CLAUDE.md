@@ -3,9 +3,9 @@
 The agent SDK. It sits **above** the MCP protocol layer and consumes mcpkit as an ordinary
 dependency. Other agent protocols, such as A2A, live here too (`docs/DESIGN.md`).
 
-The tree lived in `panyam/mcpkit` under `chakra` and then `` before moving here.
-History came across, so `git log` and `git blame` reach back through both moves. Issue numbers in
-commit messages and docs below 1330 or so refer to `panyam/mcpkit`.
+The tree lived in `panyam/mcpkit` before moving here. History came across, so `git log` and
+`git blame` reach past the move. Issue numbers below 1330 or so in commits and docs refer to
+`panyam/mcpkit`.
 
 ## Where things are
 
@@ -19,12 +19,13 @@ commit messages and docs below 1330 or so refer to `panyam/mcpkit`.
 | How to use the host / the CLI | `host/README.md`, `surfaces/chat/README.md` |
 | Where a new behavior hooks in (turn, model call, tool call, events) | `docs/HOOKS.md` |
 | Docsite: site pages vs repo docs, prose budgets, API pages and links | `docs/site/README.md` |
+| Every demo with live reload (`make dev`), and adding one | `docs/DEV_LOOP.md` |
 
 `examples/` teaches the SDK, and `benchmarks/` measures it, one folder per benchmark. A new benchmark
 also needs an entry in `BENCHES` in `benchmarks/tools/bench_matrix.py` (`benchmarks/README.md`).
 
 Screenshots for a PR body go on the orphan `pr-assets` branch under `<PR number>/`, linked
-by their `raw.githubusercontent.com` URL (GitHub has no CLI upload, and PNG keeps them visible).
+by their `raw.githubusercontent.com` URL.
 
 **Every PR says at the top which hook it uses and why**, in a short `Hook:` line before the rest of
 the body, using the points in `docs/HOOKS.md`. If a change needs a hook point missing from the page,

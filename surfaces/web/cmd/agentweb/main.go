@@ -64,6 +64,7 @@ func main() {
 	flag.StringVar(&co.fixture, "coding-fixture", "", "with --coding, a directory copied into a fresh git repository for each coding session, instead of --coding-workspace")
 	flag.StringVar(&co.active, "coding-active", "", "with --coding, the connection in its config.json to use (default: that config's active)")
 	flag.StringVar(&co.model, "coding-model", "", "with --coding, override that connection's model")
+	flag.BoolVar(&co.demo, "coding-demo", false, "with --coding, run coding sessions on a scripted model that fixes examples/coding-harness's fixture, so /code/ needs no key (--coding-active and --coding-model are ignored)")
 	flag.StringVar(&co.instructions, "coding-instructions", "", "with --coding, how AGENTS.md and the like load for coding sessions (default: its workspace.json's)")
 	flag.StringVar(&co.stateDir, "coding-state", "", "with --coding, the directory that holds a folder per coding session, with its checkpoints and fixture copy (default: agentweb-coding in the system temp dir)")
 	flag.Parse()

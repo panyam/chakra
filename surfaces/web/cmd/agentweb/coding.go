@@ -26,6 +26,9 @@ type codingOptions struct {
 	// active and model pick the config's connection and its model.
 	active string
 	model  string
+	// demo runs every coding session on codingDemoProvider instead of a
+	// connection from the config, so /code/ needs no key.
+	demo bool
 	// instructions overrides the workspace file's agentsmd preset.
 	instructions string
 	// stateDir holds a folder per session. Empty uses the system temp dir.
@@ -33,6 +36,15 @@ type codingOptions struct {
 	// store is the server's session store, so coding sessions persist like
 	// chat ones. Nil keeps them in memory.
 	store agent.RunStore
+}
+
+// provider returns the scripted model under --coding-demo, and nil, which
+// builds the config's connection, otherwise.
+func (o codingOptions) provider() agent.Provider {
+	if o.demo {
+		return codingDemoProvider{}
+	}
+	return nil
 }
 
 // codingProfile checks the --coding flags and returns the profile agentweb
@@ -90,6 +102,7 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 		return coding.Profile{
 			Dir:             o.dir,
 			Root:            root,
+			Provider:        o.provider(),
 			Active:          o.active,
 			Model:           o.model,
 			Instructions:    o.instructions,

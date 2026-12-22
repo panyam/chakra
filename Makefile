@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -166,6 +166,17 @@ docsite-build: ## Build the docs site into docs/site/dist/docs
 docsite-serve: ## Serve the docs site on :8085/chakra/ with live rebuild
 	@$(DOCSITE_APIREF)
 	@cd docs/site && CHAKRA_DOCS_ENV=dev go run .
+
+# make dev (#652) runs every demo under devloop and lists them on :8088. A Go
+# edit rebuilds the demos it reaches and restarts them. Demos run on stubs,
+# and DEV_LIVE=<connection> from DEV_PROFILE runs them on a real model
+# (docs/DEV_LOOP.md).
+dev: ## Run every demo with live reload, listed on http://localhost:8088/ (DEV_LIVE=<connection> for a real model)
+	@command -v devloop >/dev/null || { echo "make dev needs devloop: go install github.com/panyam/devloop@latest" >&2; exit 1; }
+	@$(DOCSITE_APIREF)
+	@scripts/dev/build.sh
+	@echo "make dev: the demos are listed on http://localhost:8088/$(if $(DEV_LIVE), and run on $(DEV_LIVE))"
+	@DEV_LIVE=$(DEV_LIVE) $(if $(DEV_PROFILE),DEV_PROFILE=$(DEV_PROFILE)) devloop -c .devloop.yaml
 
 docsite-exercise: ## Mission #473: build the site, fail on broken links, compile every Go snippet
 	@$(DOCSITE_APIREF)
