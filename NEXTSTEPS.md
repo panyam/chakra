@@ -7,7 +7,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - Retriage on 2026-12-21: #541 closed with its done-when met. Five feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent. #633 research agent and #634 ambient agent are parked, and #634 took in #543. Each is worked in its own session and worktree. Benchmark tickets wait under #607. That mission is parked. Each mission's first ticket builds its exercise: #608, #611, #616, #624, #635. #641 rewrites A8 as a durable execution interface.
 - Mission #337 is paused.
-- This run: PR 669 closed #661. Child agents' tool events now have `ToolSource`, and a `stuck` config block adds the stuck detector to the main agent. It served no mission and is not released yet; v0.9.22 is the latest tag.
+- This run: PR 669 closed #661. Child agents' tool events now have `ToolSource`, and a `stuck` config block adds the stuck detector to the main agent. It served no mission. Released as v0.9.23.
 
 ## Across threads
 
