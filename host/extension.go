@@ -559,7 +559,7 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
 					ro, _ := d.Annotations["readOnlyHint"].(bool)
 					return ro
 				}),
-				OnEvent: func(e agent.SubAgentEvent) { a.emit(HostEvent{Kind: HostSubAgentEvent, SubAgent: e}) },
+				OnEvent: a.subAgentEvents(a.ownerOf),
 			})
 		}
 

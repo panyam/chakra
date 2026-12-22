@@ -240,6 +240,22 @@ func main() {
 
 `docs/HOOKS.md` lists other stuck policies, under "Before each model call".
 
+A config file can add a detector with the default key:
+
+```json
+"stuck": { "repeats": 3, "window": 6, "policy": "collapse" }
+```
+
+| `stuck` field | Detail |
+|---|---|
+| `repeats`, `alternations`, `errors` | as on `agent.StuckConfig`; zero takes the default |
+| `window`, `windowRepeats` | as on `agent.StuckConfig`; zero takes the default |
+| `policy` | `note` (default), `collapse`, `drop-tools` or `stop` |
+| other `policy` values | `LoadConfig` and `NewApp` refuse them |
+| runs for | the main agent only, after the step budget note |
+
+Set `stuck` or `WithStepStages`, not both. Two detectors would each send the model a note.
+
 ## Approval prompts
 
 ```mermaid
@@ -554,6 +570,15 @@ A ported program keeps its own tool names with `toolPrefix`.
 
 `HostEvent.ToolSource` names the server, Go source or extension behind a call. It is empty for a
 tool the model made up.
+
+A child agent's tool events carry it too, on `HostSubAgentEvent`:
+
+| Child | `ToolSource` resolved against |
+|---|---|
+| persona, fan-out member, team member, pooled agent | the servers' tools and `WithToolSource` sources |
+| an extension's child (`SubAgentUser`) | the main agent's tools |
+| an agent a server advertises | that server |
+| `signal_parent`, `transfer_to_<name>` | no source; empty |
 
 ### Servers over stdio
 

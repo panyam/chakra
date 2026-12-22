@@ -465,6 +465,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	if err := validateTeamExclusive(cfg); err != nil {
 		return nil, err
 	}
+	if cfg.Stuck != nil {
+		if _, err := cfg.Stuck.policy(); err != nil {
+			return nil, err
+		}
+	}
 	var o appOptions
 	for _, opt := range opts {
 		opt(&o)
@@ -1364,7 +1369,9 @@ func (a *App) emit(ev HostEvent) (offset int) {
 	if ev.RunID == "" && ev.Kind != HostSessionChanged {
 		ev.RunID = a.session.currentRunID()
 	}
-	a.owners.stamp(&ev, a.ownerOf)
+	if ev.Kind == HostRunnerEvent {
+		a.owners.stamp(&ev, a.ownerOf)
+	}
 	return a.events.emit(ev)
 }
 
@@ -1413,10 +1420,15 @@ func (a *App) REPL(ctx context.Context, in io.Reader, turnCtx func() (context.Co
 }
 
 // stepStages is the host's contribution to the Runner's step chain: the step
-// budget note, unless config turns it off.
+// budget note, unless config turns it off, then the stuck detector when
+// config adds one.
 func stepStages(cfg *Config) []agent.StepStage {
-	if cfg.StepBudgetWithin < 0 {
-		return nil
+	var out []agent.StepStage
+	if cfg.StepBudgetWithin >= 0 {
+		out = append(out, agent.StepBudgetStage(cfg.StepBudgetWithin))
 	}
-	return []agent.StepStage{agent.StepBudgetStage(cfg.StepBudgetWithin)}
+	if cfg.Stuck != nil {
+		out = append(out, cfg.Stuck.stage())
+	}
+	return out
 }

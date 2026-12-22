@@ -42,6 +42,15 @@ type Config struct {
 	MaxTreeSteps  int `json:"maxTreeSteps,omitempty"`
 	MaxTreeTokens int `json:"maxTreeTokens,omitempty"`
 
+	// Stuck adds a stuck detector to the main agent's step chain (#661).
+	// Imagine a model that calls the same tool with the same arguments, gets
+	// the same result, and runs out of steps. The detector sees the repeat
+	// before the next model call and runs its policy. Nil leaves it off.
+	// Personas and other children run without it. A program can add its own
+	// detector, with a custom key, through WithStepStages. Set one or the
+	// other, since two detectors both act on each finding.
+	Stuck *StuckDetectorConfig `json:"stuck,omitempty"`
+
 	// MaxEventLogRetention bounds the in-memory session event log. The log
 	// is a gocurrent.Queue, emit appends to it, and Subscribe replays it.
 	// Zero is the default and keeps the log unbounded, as it was before this
@@ -1016,6 +1025,11 @@ func (c *Config) Validate() error {
 	if c.Connections == nil {
 		if c.Model.BaseURL == "" || c.Model.Model == "" {
 			return fmt.Errorf("model.baseUrl and model.model are required (or set a connections block)")
+		}
+	}
+	if c.Stuck != nil {
+		if _, err := c.Stuck.policy(); err != nil {
+			return err
 		}
 	}
 	seen := map[string]bool{}

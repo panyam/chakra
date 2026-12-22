@@ -356,6 +356,26 @@ A refused image reads `[image/png, 12 KB: not sent, this connection takes no ima
 
 A routed turn prints a dim `↳ step 2 on mini` line after each step.
 
+### Catch a model that repeats itself
+
+A small model can call the same tool with the same arguments until it runs out of steps. A `stuck`
+block turns on the stuck detector for the main agent:
+
+```json
+"stuck": { "repeats": 3, "policy": "collapse" }
+```
+
+On a match agentchat prints a dim `⟲ stuck:` line, and the policy shapes the next call:
+
+| `policy` | The next call |
+|---|---|
+| `note` (default) | gets a system message about the repeat |
+| `collapse` | sees one copy of the repeated steps |
+| `drop-tools` | is offered the tools minus the repeated ones |
+| `stop` | never happens; the turn ends with an error |
+
+`alternations`, `errors`, `window` and `windowRepeats` set the other checks (`host/README.md`).
+
 ### Databricks Unity AI Gateway
 
 The gateway serves several model families from one Databricks workspace.
