@@ -18,7 +18,9 @@ func TestStoredMessagesHaveTheIDsTheirEventsHad(t *testing.T) {
 	rec := &recordObserver{}
 	st := store.NewInMemoryRunStore()
 	var app *App
-	ext := pokeExt{onCall: func() { _, _ = app.Submit(context.Background(), "also check Mean", TurnOptions{ClientMessageID: "s-1"}) }}
+	ext := pokeExt{onCall: func() {
+		_, _ = app.Submit(context.Background(), "also check Mean", TurnOptions{ClientMessageID: "s-1"})
+	}}
 	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub),
 		WithExtension(ext), WithRunStore(st), WithObserver(rec))
 	if err != nil {
