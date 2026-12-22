@@ -17,7 +17,8 @@ commit messages and docs below 1330 or so refer to `panyam/mcpkit`.
 | Design frames | `docs/DESIGN.md`, `docs/COMPOSITION.md`, `docs/MEMORY_FLOW.md` |
 | Roadmap and phase status | `docs/SDK_ROADMAP.md` |
 | How to use the host / the CLI | `host/README.md`, `surfaces/chat/README.md` |
-| Where a new behavior hooks in (turn start, each model call, each tool call, turn end, events) | `docs/HOOKS.md` |
+| Where a new behavior hooks in (turn, model call, tool call, events) | `docs/HOOKS.md` |
+| Docsite: site pages vs repo docs, prose budgets, API pages and links | `docs/site/README.md` |
 
 `examples/` teaches the SDK, and `benchmarks/` measures it, one folder per benchmark. A new benchmark
 also needs an entry in `BENCHES` in `benchmarks/tools/bench_matrix.py` (`benchmarks/README.md`).
@@ -41,9 +42,8 @@ keep their exercises running: #541 (`make policy-exercise LIVE=<connection>`, se
 exercise-agents`, `LIVE=<connection>` for a real model, and `make calibrate` in
 `examples/agents/wordprob`), #299 (the same Declaire exercise), #162 (`make coding-harness-exercise`, `make mission-tbench`, see
 `examples/coding-harness/README.md` and `benchmarks/terminal-bench/README.md`), #57 (`make dogfood`),
-#89 (`make host-exercise`). #172's exercise lives in jaala. #337 (14B translator loop against plain
-14B) is paused, and has `make exercise-translator ARMS="14b:loop 14b"` in panyam/declaire. #471
-holds parked work that fits no mission.
+#89 (`make host-exercise`). #172's exercise lives in jaala. #337 is paused (`make
+exercise-translator` in panyam/declaire). #471 holds parked work that fits no mission.
 
 A new issue gets one of `P0`–`P3` (P1 is capped at 5 per mission), plus either a `mission_<slug>`
 label with a blocked-by link from the mission, or `waiting` with its trigger named in the body.
