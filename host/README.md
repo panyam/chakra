@@ -169,6 +169,20 @@ func main() {
 The detector emits `EventStuck` on a match, and `CollapseStuckSteps` sends the next call one copy
 of the repeated step. `docs/HOOKS.md` lists the other policies, under "Before each model call".
 
+A config file can add a detector too, with the default key (#661):
+
+```json
+"stuck": { "repeats": 3, "window": 6, "policy": "collapse" }
+```
+
+- `repeats`, `alternations`, `errors`, `window` and `windowRepeats` mean what they mean on
+  `agent.StuckConfig`. Zero takes the default.
+- `policy` is `note` (the default), `collapse`, `drop-tools` or `stop`. `LoadConfig` and `NewApp`
+  refuse any other value.
+- The detector runs for the main agent only, after the step budget note.
+- Set `stuck` or `WithStepStages`, not both. Two detectors each act on the same finding, so the
+  model would get two notes.
+
 ## Approval prompts
 
 Before a gated tool call runs, the host renders a question for the user. By
@@ -525,6 +539,18 @@ them (#659):
 Every tool event also has `HostEvent.ToolSource`: the server id, `WithToolSource` id or
 extension name that serves the call. A surface can show "booking / search_flights" without its
 own lookup. It is empty for a name no source serves, such as a tool the model made up.
+
+A child agent's tool events have it too, on `HostSubAgentEvent` (#661). The host resolves a
+child's call against the child's own tools:
+
+| Child | Resolved against |
+|---|---|
+| a persona, fan-out member, team member or pooled agent | the servers' tools and `WithToolSource` sources |
+| an extension's child (`SubAgentUser`) | the main agent's tools |
+| an agent a server advertises | that server |
+
+A persona's `signal_parent` and a team member's `transfer_to_<name>` belong to no source, so
+their events have no `ToolSource`.
 
 ### Servers over stdio
 

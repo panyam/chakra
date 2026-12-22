@@ -95,7 +95,7 @@ func (a *App) registerServerAgents(multi *agent.MultiSource, models agentModels,
 			maxSteps:        a.cfg.MaxSteps,
 			tp:              tp,
 			mp:              mp,
-			onEvent:         func(e agent.SubAgentEvent) { a.emit(HostEvent{Kind: HostSubAgentEvent, SubAgent: e}) },
+			onEvent:         a.subAgentEvents(fixedOwner(sc.ID)),
 			onRosterChanged: multi.Invalidate,
 		})
 		if err := multi.Add("serveragents:"+sc.ID, src); err != nil {

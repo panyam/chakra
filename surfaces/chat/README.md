@@ -506,6 +506,30 @@ less than alternating. A routed step's tokens show up per connection on the
 turn's `usageByModel` and on a `step` event, and agentchat prints a dim
 `↳ step 2 on mini` line after each step of a routed turn.
 
+## Catching a model that repeats itself
+
+A small model sometimes calls the same tool with the same arguments, gets the
+same result, and calls it again until it runs out of steps. A `stuck` block
+turns on the stuck detector for the main agent:
+
+```json
+"stuck": { "repeats": 3, "policy": "collapse" }
+```
+
+Before each model call, the detector checks the turn's latest steps. Three
+steps in a row with the same calls and results trip it. agentchat prints a dim
+`⟲ stuck:` line, and the policy decides the next call:
+
+| `policy` | The next call |
+|---|---|
+| `note` (default) | gets a system message saying what repeated |
+| `collapse` | sees one copy of the repeated steps |
+| `drop-tools` | is offered the tools without the repeated ones |
+| `stop` | never happens; the turn ends with an error |
+
+`alternations`, `errors`, `window` and `windowRepeats` set the other checks
+(`host/README.md`, "Tools in Go, and your own step stages").
+
 ## Events, injected context, and triggers
 
 Configure event streams per server, and the host consumes them through two
