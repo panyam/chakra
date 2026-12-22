@@ -439,6 +439,11 @@ That PR also corrected three comments in `agent/multi_source.go`. They described
 form as `sourceID_name`, but the code has always joined with `/`. `Add` rejects `/` in a source id
 *because* it is the separator. We found the stale docs only through a red test.
 
+**`recordOrigin` runs on the connection Group's goroutines** (PR 660). Each server registers its
+tools from the Group's observer when it becomes ready, and two servers can become ready at once.
+So any `App` state that `registerServerTools` writes needs a lock, as `MultiSource.Add` has one.
+`toolOrigins` had none until a test booted two servers together under `-race`.
+
 ### Reversal: restore and compensate are different operations (#1267, PRs 1270/1271/1272)
 
 `ext/checkpoint` holds the seam. We rewrote it to avoid a design mistake. You can put undo in the
