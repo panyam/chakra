@@ -29,7 +29,7 @@ if [ -n "$range" ]; then
 fi
 
 # Docs-only pushes skip the test run. The gates still run: a binary can be
-# committed alongside a README, and check-no-binaries is the layer that catches
+# committed alongside a README, and check-binaries is the layer that catches
 # it regardless of what else is in the push.
 needs_tests=1
 if [ -n "$changed" ]; then
@@ -44,7 +44,7 @@ if [ -n "$changed" ]; then
 fi
 
 echo "pre-push: structural gates"
-sh scripts/check-no-binaries.sh
+scripts/local-ci check-binaries
 sh scripts/check-ext-isolation.sh
 python3 scripts/check_dep_consistency.py
 

@@ -46,7 +46,7 @@ Thumbs.db
 # Binaries from `go build .` in a main-package directory. The output takes
 # the directory's name and carries no extension, so `git add -A` sweeps it
 # into an unrelated commit. Nine accumulated that way in mcpkit before a
-# filter-repo purge took .git from 466 MB to 23 MB. scripts/check-no-binaries.sh
+# filter-repo purge took .git from 466 MB to 23 MB. `scripts/local-ci check-binaries`
 # is the real gate and detects by magic bytes rather than by name; these
 # entries just keep the common cases out of `git status`.
 surfaces/chat/chat

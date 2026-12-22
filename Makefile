@@ -189,8 +189,8 @@ vulncheck: ## govulncheck every tagged module, failing if any has a known vulner
 	done; \
 	exit $$fail
 
-check-no-binaries: ## Fail if a compiled executable is tracked
-	@sh scripts/check-no-binaries.sh
+check-no-binaries: ## Fail if an executable, an archive, or a binary over 1 MB is tracked
+	@scripts/local-ci check-binaries
 
 check-ext-isolation: ## Fail if one ext/ module directly requires another
 	@sh scripts/check-ext-isolation.sh
@@ -584,8 +584,7 @@ hooks: ## Install local-ci's pre-push hook, which runs make prepush, or make ci 
 prepush: ## What the pre-push hook runs while CI runs on GitHub: the structural gates and the module and example tests
 	@sh scripts/pre-push-hook.sh
 
-setup-hooks: hooks ## Install the local pre-commit hook and local-ci's pre-push hook
-	@cp scripts/pre-commit-hook.sh "$$(git rev-parse --git-path hooks)/pre-commit" && chmod +x "$$(git rev-parse --git-path hooks)/pre-commit"
+setup-hooks: hooks ## Install local-ci's pre-commit and pre-push hooks
 	@echo "pre-commit + pre-push hooks installed."
 
 # App Engine project agentweb deploys to (https://vibestitch.appspot.com).
