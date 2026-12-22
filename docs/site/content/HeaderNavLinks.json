@@ -4,7 +4,10 @@
     "name": "Concepts",
     "url": "concepts/",
     "children": [
-      { "name": "Hook points",  "url": "concepts/hooks/" }
+      { "name": "Design",       "url": "concepts/design/" },
+      { "name": "Hook points",  "url": "concepts/hooks/" },
+      { "name": "Composition",  "url": "concepts/composition/" },
+      { "name": "Constraints",  "url": "concepts/constraints/" }
     ]
   },
   {

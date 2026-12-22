@@ -188,8 +188,8 @@ No hook sees other runs of a turn. Loop around `Runner.RunTurn`.
 
 | Wrapper | Does |
 |---|---|
-| `Consensus` | runs N times, votes, reports a split |
-| `Cascade` | runs a cheap tier, escalates when a check fails |
+| `think.Consensus` | runs N times, votes, reports a split |
+| `think.Cascade` | runs a cheap tier, escalates when a check fails |
 
 ## See also
 
