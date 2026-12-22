@@ -5,6 +5,31 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.9.21] - 2026-12-21
+
+This release adds the `durable` package for work that has to survive a restart. A turn's messages now have ids, the same ones in the store and on the live events. Every host event has the session's run id. v0.9.18, v0.9.19 and v0.9.20 were tag-only patches, so this entry covers everything since v0.9.17.
+
+## Breaking
+
+- `Team.RunTurn` takes a turn id after the history: `RunTurn(ctx, history, turnID, active, emit)`. Pass `""` to keep the old behavior (PR 656).
+
+## Added
+
+- The `durable` package. Workflow code is Go that calls steps, and each step's result goes into a journal before the step returns. After a restart the code runs again, and finished steps return their recorded results. `Go` and `All` run steps in parallel. `Await` stops a run until a signal arrives. `RunGraph` runs a graph that arrives as data, such as a model's plan. A8 is rewritten to allow this (PR 650, issue 641).
+- `durable/README.md` draws a workflow's states, a step's path through the journal, a shared signal and a graph node's states. It lists every error and whether the journal records it (PR 651).
+- `agent.Message.ID`. With `TurnRequest.TurnID` set, the Runner gives the n-th message it adds the id `<turnID>.<n>`. It puts that id on the message's events as `Event.MessageID`. The host gives the user message the turn id, and a steer its own `ClientMessageID`. The memory, gorm and redis stores keep the field, so `LoadRun` returns the ids a surface saw while streaming (PR 656, issue 655).
+- `web.SessionManager.Submit(ctx, SubmitRequest)` sets a session's default title and moves its `UpdatedAt`, then calls `App.Submit`. A server that drives the Apps itself gets the same titles as `HostService` (PR 656, issue 653).
+- `make llm-serve MODEL=qwen3-4b` starts the shared llama-server with 32k-token slots, unless one already answers (PR 596).
+
+## Changed
+
+- Every `HostEvent` has the session's run in `RunID`. A new session's first user-input event has none, because the run is created after it (PR 656, issue 654).
+- The τ²-bench airline rules refuse an insured cancellation for a reason the insurance excludes, and refuse `send_certificate` until the agent has looked up the user and the reservation. Both bridges keep idle MCP connections open longer than any wait (PR 596, issue 595).
+
+## Fixed
+
+- `App.RunID` takes no lock. An `Observer` that called it from `On` used to hang the turn at its first event (PR 656, issue 654).
+
 ## [v0.9.17] - 2026-12-19
 
 This release reaches Databricks' Responses wire and shares one Entra-signed provider across Apps. It moves the benchmarks into their own folder. It removes the `eval/agentdojo` package, and two providers no longer send a temperature their model refuses.
