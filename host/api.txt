@@ -201,6 +201,7 @@ pkg github.com/panyam/chakra/host, type Config struct, Memory *MemoryConfig
 pkg github.com/panyam/chakra/host, type Config struct, MetaTools bool
 pkg github.com/panyam/chakra/host, type Config struct, Model ModelConfig
 pkg github.com/panyam/chakra/host, type Config struct, Offload *OffloadConfig
+pkg github.com/panyam/chakra/host, type Config struct, RequiredTimeoutSec int
 pkg github.com/panyam/chakra/host, type Config struct, Roots []string
 pkg github.com/panyam/chakra/host, type Config struct, RunnerControl bool
 pkg github.com/panyam/chakra/host, type Config struct, Sampling *SamplingConfig
