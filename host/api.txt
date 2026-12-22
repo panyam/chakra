@@ -210,6 +210,7 @@ pkg github.com/panyam/chakra/host, type Config struct, SignalPolicy string
 pkg github.com/panyam/chakra/host, type Config struct, SkillDirs []SkillDir
 pkg github.com/panyam/chakra/host, type Config struct, Spotlight *SpotlightConfig
 pkg github.com/panyam/chakra/host, type Config struct, StepBudgetWithin int
+pkg github.com/panyam/chakra/host, type Config struct, Stuck *StuckDetectorConfig
 pkg github.com/panyam/chakra/host, type Config struct, SubAgents []SubAgentConfig
 pkg github.com/panyam/chakra/host, type Config struct, TaskGraceSec int
 pkg github.com/panyam/chakra/host, type Config struct, Team *HostTeamConfig
@@ -385,6 +386,13 @@ pkg github.com/panyam/chakra/host, type StepRoute struct
 pkg github.com/panyam/chakra/host, type StepRoute struct, Connection string
 pkg github.com/panyam/chakra/host, type StepRoute struct, FromStep int
 pkg github.com/panyam/chakra/host, type StepRoute struct, ToStep int
+pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct
+pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Alternations int
+pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Errors int
+pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Policy string
+pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Repeats int
+pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Window int
+pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, WindowRepeats int
 pkg github.com/panyam/chakra/host, type SubAgentConfig struct
 pkg github.com/panyam/chakra/host, type SubAgentConfig struct, Allow []string
 pkg github.com/panyam/chakra/host, type SubAgentConfig struct, Async bool
