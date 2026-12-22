@@ -1,121 +1,186 @@
 # host
 
-The reusable host application core for the chakra agent SDK. It takes the
-pieces of `chakra` (Provider, Runner, ToolSource, elicitation, injection/trigger
-policies) and assembles them into a runnable host. It commits to no particular
-UI. A terminal CLI and a future web-chat surface both build on it, and they
-differ only in the reader/writer you hand it (stdin/stdout versus a socket).
+`host` turns chakra's parts into a runnable agent application. A surface hands it a reader and a
+writer, and it runs turns against a model, MCP servers and extensions.
 
-It is a nested Go module (`github.com/panyam/chakra/host`) under `chakra`. Its
-dependencies are heavier (ext/auth, ext/skills, ext/tasks, events client,
-gocurrent), and nesting keeps them out of the lean `chakra` module.
+```mermaid
+flowchart LR
+  S["surface<br/>terminal, web, desktop"] -->|reader, writer| A["host.App"]
+  A --> R["agent.Runner"]
+  A --> G["MCP servers<br/>client.Group"]
+  A --> X["extensions"]
+  A --> T["Go tool sources"]
+  R --> P["Provider"]
+  A -->|HostEvent| S
+```
 
-## What lives here
+It is its own Go module, `github.com/panyam/chakra/host`. Its dependencies stay out of the lean
+root module (A10).
 
-- **Config loading** (`config.go`): `Config`, `LoadConfig`, and the provider /
-  server / auth / event / trigger sub-configs. This is the bulk of the package.
-  It covers where and how to load providers, servers (with per-server auth),
-  tool allowlists, skills, events, and triggers.
-- **The App** (`app.go`): `NewApp(cfg, out, in, opts...)` builds the Runner, the
-  aggregated tool sources, the FanIn event consumption loop, the injection and
-  trigger policies, and background-task bookkeeping. `RunTurn` drives one turn;
-  `REPL` drives an interactive loop; `Close` tears down.
-- **Stopping a turn, and sending a message once** (`turnctl.go`,
-  `submitonce.go`). Every turn has an id. `HostUserInput` and the turn's end
-  event have it in `TurnID`. `App.CancelTurn(id)` ends that turn and does
-  nothing once it has ended. The turn rolls back and emits `HostTurnCancelled`
-  (#553). `Submit` with a `TurnOptions.ClientMessageID` runs that message once.
-  A resend waits for the first `Submit` and returns its result. The last 16 ids
-  are kept in the run's `client-messages` label, so this holds after `Resume`
-  too (#552). `Close` cancels the running turn and waits for it.
-- **Message ids and run ids** (#654, #655). The turn id is the id of the turn's
-  user message. The Runner gives each message after it the id `<turnID>.<n>`,
-  and puts that id on the message's events as `Event.MessageID`. A steer's
-  message has the steer's `ClientMessageID`. The RunStore keeps the ids, so
-  `LoadRun` returns the ids the live events had. Every `HostEvent` has the
-  session's run in `RunID`. A new session's first user-input event has none,
-  because the run is created after it and announced by `HostSessionChanged`.
-  An `Observer` may call `RunID` from `On`. It must not call anything that runs
-  a turn, swaps the session or emits an event (see `Observer`'s doc).
-- **Meta-tools** (`metatools.go`): host-local tools that let the model manage
-  its own async work (`subscribe_events`, `create_trigger`, `list_tasks`,
-  `cancel_task`, and friends), installed under source id `host`. Only
-  `metaTools: true` offers them. Configured events and triggers subscribe to
-  event streams without offering the model these tools (#383).
-- **Surface seams**: terminal elicitation UI (`elicit.go`) and rendering
-  (`render.go`). Swap these for a different surface.
-- **Subscriptions and background tasks** (`subscription.go`, `tasks_bg.go`):
-  event-stream lifecycle and detach-after-grace task execution.
+| File | Holds |
+|---|---|
+| `config.go` | `Config`, `LoadConfig`, provider, server, auth, event and trigger configs |
+| `app.go` | `NewApp`, `App.RunTurn`, `App.REPL`, `App.Close` |
+| `turnctl.go`, `submitonce.go` | cancelling a turn, sending a message once |
+| `metatools.go` | the model's async control tools, under source id `host` |
+| `elicit.go`, `render.go` | the terminal's elicitation UI and rendering |
+| `subscription.go`, `tasks_bg.go` | event-stream lifecycle, background tasks |
+
+A different surface swaps `elicit.go` and `render.go` for its own.
+
+## Boot
+
+```mermaid
+sequenceDiagram
+  participant C as caller
+  participant A as NewApp
+  participant G as client.Group
+  participant S as MCP servers
+  C->>A: Config, out, in, options
+  A->>G: Start
+  G->>S: connect, all in parallel
+  A->>G: WaitRequired
+  Note over A,G: required servers only, up to requiredTimeoutSec
+  S-->>G: Ready, Failed, NeedsLogin
+  G-->>A: observer registers tools, skills, events
+  A-->>C: App, ready for turns
+  S-->>G: late servers wire in after boot
+```
+
+| Server setting | Boot |
+|---|---|
+| default | doesn't wait; tools join when the server is `Ready` |
+| `required: true` | waits for it; fails if it never connects |
+| `Config.RequiredTimeoutSec` | 0 is 30s, positive is seconds, negative waits forever |
 
 ## Options
 
-- `WithProvider(p)` — supply the LLM Provider (e.g. `chakratest.StubProvider` for tests,
-  `provider.OpenAI` for a real model). Picture a server with one App per chat
-  session. It builds one provider with `DefaultProviderBuilder(conn)` and gives
-  it to every App. A connection's `entra` block applies there too, so the Apps
-  share one Entra token (#597).
-- `WithTracerProvider(tp)` — SEP-414 tracing.
-- `WithLogger(l)` — structured logging.
-- `WithRunStore(store)` — session persistence. When a turn completes, its
-  messages and event stream are appended to a run in the store.
-  `store.NewInMemoryRunStore` serves in-process resume/fork. For sessions that
-  survive a restart, use `store/redis` or `store/gorm` (Postgres, or a
-  serverless SQLite file). `App.AttachRun` names or resumes a session at
-  startup; `App.Resume` and `App.Fork` switch runs mid-session (`/resume <id>`,
-  `/fork [id]`, `/session` in the REPL). A failed or cancelled turn persists
-  nothing. If persisting fails, the host renders a warning and the turn still
-  succeeds.
-- `WithServerTokens(func(serverID string) core.TokenSource)`: this App's own
-  bearer token for a server, in place of the server's `auth` block (#498).
-  Picture a web app with one App per signed-in user, where each agent acts in
-  the same MCP server for its own user. The server reads each caller's subject
-  from the token's claims, so alice's App needs a token for alice. An `auth`
-  block reads one token from the environment, so every App would send the
-  same one. A nil source leaves that server to its `auth` block. The client
-  asks the source before each request, so a source can refresh. Mint the token
-  for the server as its audience, or exchange the user's own token for one
-  (RFC 8693). Don't forward the user's token, since MCP forbids token
-  passthrough. copilot's `web/` example mints one per user
-  (`examples/agents/copilot/README.md`, "The board in a browser").
-- `WithToolResultStore(store)` — backing store for tool-result offloading
-  (`Config.Offload`). A result over the threshold is stored out of band, and
-  the model gets a compact stub plus a `read_tool_result` tool. If you omit the
-  option, offloading uses an in-memory store. Pass a durable store if blobs
-  should survive restarts. The durable options are `store/redis`,
-  `store/gorm`, and the dependency-free `store.NewFileToolResultStore(dir)`.
-  The file store needs no server, and its blobs are files the agent can also
-  read directly. `Config.Offload` sets the byte threshold, preview length, and
-  per-tool overrides, and a nil `Config.Offload` turns offloading off.
-  Images, audio and embedded blobs have their own cutoff,
-  `mediaThresholdBytes`, which defaults to 1 MB per item. A vision model keeps
-  seeing a smaller screenshot inline. A bigger one becomes a stub line such as
-  `part 1: image/png, 3.0 MB`, and `read_tool_result(ref, part=1)` returns the
-  image itself (#2).
-- `WithToolSource(id, src)`: a Go tool source, such as an `agent.FuncSource`, beside the servers
-  (#657). See "Tools in Go, and your own step stages" below.
-- `WithStepStages(stages...)`: step stages for the main agent, such as a stuck detector with its
-  own key (#658). See the same section.
+| Option | Supplies |
+|---|---|
+| `WithProvider` | the model, such as `chakratest.StubProvider` or `provider.OpenAI` |
+| `WithProviderBuilder`, `WithConnectionTypes` | how connections become providers |
+| `WithRunStore` | session persistence: resume, fork, attach |
+| `WithServerTokens` | this App's own bearer token per server |
+| `WithToolResultStore` | where offloaded tool results live |
+| `WithToolSource` | a Go tool source beside the servers |
+| `WithStepStages` | step stages for the main agent |
+| `WithExtension` | extensions: tools, middleware, renderers, stages |
+| `WithMemoryStore` | the working-memory store; in memory by default |
+| `WithSkillDirs`, `WithRoots` | local skill folders, workspace roots |
+| `WithSystemPromptBuilder` | edits to the computed system prompt |
+| `WithObserver` | a `HostEvent` listener; replaces the terminal renderer |
+| `WithElicitationUI`, `WithBrowserOpener` | how the user is asked; how an OAuth URL opens |
+| `WithTracerProvider`, `WithMeterProvider`, `WithLogger` | tracing (SEP-414), metrics, structured logs |
+| `WithConfigOverlay` | saves runtime picks to `<config>.local.json` |
+
+### One provider for many Apps
+
+A server with one App per chat session builds one provider with `DefaultProviderBuilder` for
+all of them. A connection's `entra` block then shares one Entra token.
+
+### Sessions
+
+`WithRunStore` appends each finished turn's messages and events to a run.
+
+| Store | Survives restart |
+|---|---|
+| `store.NewInMemoryRunStore` | no |
+| `store/redis` | yes |
+| `store/gorm` | yes, Postgres or a SQLite file |
+
+| Call | REPL command | Does |
+|---|---|---|
+| `App.AttachRun` | | names or resumes a session at startup |
+| `App.Resume` | `/resume <id>` | switches to another run |
+| `App.Fork` | `/fork [id]` | branches a run |
+| | `/session` | shows the current run |
+
+A failed or cancelled turn persists nothing. A failed write shows a warning, and the turn still
+succeeds.
+
+### One token per user
+
+Say each signed-in user gets an App, and every App calls the same MCP server. An `auth` block
+sends one shared token, so `WithServerTokens` gives each App its own.
+
+| Rule | Why |
+|---|---|
+| nil source for a server | that server falls back to its `auth` block |
+| the client asks before each request | a source can refresh |
+| mint for the server's audience, or exchange (RFC 8693) | MCP forbids passing the user's token through |
+
+copilot's `web/` example mints one per user (`examples/agents/copilot/README.md`).
+
+### Offloading big tool results
+
+`Config.Offload` turns offloading on, and nil turns it off. A result over the threshold goes to
+the store. The model gets a stub plus a `read_tool_result` tool.
+
+| Setting | Sets |
+|---|---|
+| `thresholdBytes` | the text cutoff |
+| `previewLen` | how much of the text the stub shows |
+| `perTool` | cutoffs for single tools |
+| `mediaThresholdBytes` | the image, audio and blob cutoff; 1 MB per item |
+
+| Store | Needs |
+|---|---|
+| none given | nothing; in memory, lost on restart |
+| `store.NewFileToolResultStore(dir)` | nothing; blobs are files the agent can read |
+| `store/redis`, `store/gorm` | a server or a database |
+
+A big screenshot becomes a line such as `part 1: image/png, 3.0 MB`.
+`read_tool_result(ref, part=1)` returns the image itself.
+
+## A turn
+
+```mermaid
+flowchart LR
+  U([user input]) --> IT[input transforms] --> SC[screening] --> CS[context stages] --> R[Runner steps]
+  R -->|tool call| MW[middleware] --> PG[policy, taint] --> AP{approval} --> TL[tool]
+  TL --> R
+  R -->|answer| TE[turn-end hooks] --> PS[persist] --> D([HostTurnDone])
+  X([App.CancelTurn]) -.->|rolled back| C([HostTurnCancelled])
+```
+
+| Feature | How |
+|---|---|
+| turn id | `TurnOptions.ClientMessageID`, or generated; on `HostEvent.TurnID` |
+| cancel | `App.CancelTurn(id)`; a no-op once the turn ended |
+| send once | `App.Submit` with a `ClientMessageID`; a resend gets the first result |
+| dedupe across `App.Resume` | the run's `client-messages` label keeps the last 16 ids |
+| message ids | the turn id, then `<turnID>.<n>`, on `Event.MessageID` |
+| a steer's message | has the steer's `ClientMessageID` |
+| run id | `HostEvent.RunID`; empty on a new session's first input |
+| `App.Close` | cancels the running turn, then waits for it |
+
+| Also | Detail |
+|---|---|
+| `LoadRun` | returns the ids the live events carried |
+| a new session's run | announced by `HostSessionChanged` |
+| an `Observer`'s `On` | may call `App.RunID`; must not run a turn, swap sessions or emit |
+
+## Meta-tools
+
+`metaTools: true` offers the model `subscribe_events`, `unsubscribe`, `list_subscriptions`,
+`create_trigger`, `remove_trigger`, `list_triggers`, `list_tasks` and `cancel_task`. Configured
+events and triggers work without them.
 
 ## Tools in Go, and your own step stages
 
-Picture a server with three small tools of its own: the current date, the weather and a web
-search. It could run an MCP server for them on loopback and point a `ServerConfig` at itself.
-`WithToolSource` skips that. The source joins the App's tools under its id, as a server does
-(#657).
+Say a program has three small tools: the date, the weather and a web search. `WithToolSource`
+adds them as a source, with no loopback MCP server.
 
-- Say a source's tool and a server's tool share a name. The model gets both as `id/name`, as for
-  two servers.
-- `/tools` lists the source's tools, and `App.ServerTools(ctx, id)` returns them.
-- Sub-agents, fan-out members and a team see them, since those get the servers' tools.
-- `NewApp` fails when the id is empty, holds `/`, or is already a server id, a skill folder
-  label, an extension name or another source's id.
-- Spotlight treats the output as world, unless `spotlight` labels the tools.
+| Behavior | Rule |
+|---|---|
+| name clash with a server tool | both appear as `id/name` |
+| listing | `/tools` and `App.ServerTools(ctx, id)` |
+| sub-agents, fan-out, team | see the source's tools |
+| id | not empty, no `/`, not a server, skill label, extension or source |
+| spotlight | output counts as world unless `spotlight` labels it |
 
-Say a small model then calls `now` five times in a row. `agent.NewStuckDetector` catches a repeat,
-but its default key hashes each result, and the time moved between calls. So no two steps match.
-`WithStepStages` installs a detector whose key blanks the time (#658). Its stages run before every
-model call of the main agent, after the host's stages and the extensions' stages, ordered by
-scope. Sub-agents don't run them.
+A small model that calls `now` five times defeats `agent.NewStuckDetector`'s default key, since
+the time changes. `WithStepStages` installs a detector whose key blanks the clock.
 
 ```go
 package main
@@ -166,24 +231,46 @@ func main() {
 }
 ```
 
-The detector emits `EventStuck` on a match, and `CollapseStuckSteps` sends the next call one copy
-of the repeated step. `docs/HOOKS.md` lists the other policies, under "Before each model call".
+| Stage rule | Detail |
+|---|---|
+| runs | before each main-agent model call |
+| order | after the host's and the extensions' stages, by scope |
+| sub-agents | don't run them |
+| on a match | `EventStuck`; `agent.CollapseStuckSteps` sends one copy of the step |
+
+`docs/HOOKS.md` lists other stuck policies, under "Before each model call".
+
+A config file can add a detector with the default key:
+
+```json
+"stuck": { "repeats": 3, "window": 6, "policy": "collapse" }
+```
+
+| `stuck` field | Detail |
+|---|---|
+| `repeats`, `alternations`, `errors` | as on `agent.StuckConfig`; zero takes the default |
+| `window`, `windowRepeats` | as on `agent.StuckConfig`; zero takes the default |
+| `policy` | `note` (default), `collapse`, `drop-tools` or `stop` |
+| other `policy` values | `LoadConfig` and `NewApp` refuse them |
+| runs for | the main agent only, after the step budget note |
+
+Set `stuck` or `WithStepStages`, not both. Two detectors would each send the model a note.
 
 ## Approval prompts
 
-Before a gated tool call runs, the host renders a question for the user. By
-default it reads:
-
+```mermaid
+flowchart LR
+  C([call, args final]) --> CH{chooser claims?}
+  CH -->|yes| F[form: pick parts] --> R([agent.Choice])
+  CH -->|no| RE{renderer claims?}
+  RE -->|yes| Q1[its question]
+  RE -->|no| Q2[default: args cut to 200 chars]
+  Q1 --> Y([yes or no])
+  Q2 --> Y
 ```
-Allow tool call "edit_file" with {"path":"main.go","edits":[{"old":"func Old…?
-```
 
-That format suits a tool whose arguments are an opaque payload. It is wrong for
-a tool whose arguments *are* the thing under review. The default trims the
-arguments to 200 characters. A real edit doesn't fit in that, so the user can't
-review it and is answering a question they cannot evaluate.
-
-An extension supplies its own rendering for the tools it owns:
+The default question suits opaque arguments. It fails for an edit, since the arguments are the
+thing under review. So an extension renders its own tools.
 
 ```go
 package main
@@ -216,113 +303,95 @@ func main() {
 }
 ```
 
-The host consults renderers in registration order, and the first claim wins.
-If no renderer claims the call, the host falls back to the built-in format, so
-a renderer only has to handle the tools it knows. The renderer now decides
-whether to truncate, and moving that decision out of the host was the point.
+| Rule | Detail |
+|---|---|
+| order | registration order; the first claim wins |
+| arguments | as they will run, after every middleware |
+| empty string | counts as declining |
+| truncation | the renderer decides, not the host |
+| example | `ext/files` shows an edit as a diff, a write as a preview |
 
-`ext/files` is the worked example. It renders an edit as a diff and a
-whole-file write as a capped preview.
+An `ApprovalChooser` approves part of a call, such as some hunks of an edit.
 
-The `info` carries the call **as it will execute**. Every middleware has
-already rewritten the arguments by then, so the user approves exactly the call
-that runs. If a renderer returns an empty string, the host treats it as having
-declined, because an empty prompt would ask the user to confirm nothing.
-
-### Approving part of a call
-
-A renderer changes the question, but the answer is still yes or no. Some calls
-have parts worth judging separately, such as the hunks of an edit. For those,
-an extension can supply an `ApprovalChooser` instead. When a chooser claims a
-call, it replaces the yes/no ask. The host hands the chooser a `present` UI,
-which is the same serialized elicitation seam, so the chooser's form reaches
-every surface. The chooser shows its own form through `present` and returns an
-`agent.Choice`. The choice says whether to run the call and with what narrowed
-arguments, and it carries a note for the model about what was left out. The
-host consults choosers in registration order, the first claim wins, and the
-plain ask is the fallback.
-
-Some surfaces only show accept and decline. Such a surface answers the form
-with no fields, and a chooser should read that as approving the whole call.
+| Chooser rule | Detail |
+|---|---|
+| form | shown through its `present` UI, on every surface |
+| result | `agent.Choice`: run or not, narrowed arguments, a note |
+| accept-only surface | a form with no fields approves the whole call |
 
 ## Sampling requests from servers
 
-A connected MCP server can ask the host's model for a completion
-(`sampling/createMessage`). The host only advertises that it can when the config
-turns it on:
+A server can ask the host's model for a completion (`sampling/createMessage`). The host
+advertises that only when the config turns it on.
 
 ```json
 "sampling": {"enabled": true, "connection": "openai", "maxTokens": 1000, "reviewResponse": false}
 ```
 
-Unless the approval mode is `allow`, the host puts each request to the user
-through the same queue as approval asks. The ask names the server and shows the
-request's system prompt and messages. A headless `agentchat exec` answers no. A
-declined request comes back to the server as an error and never reaches the
-model.
+| Field | Does |
+|---|---|
+| `connection` | the model connection; empty uses the chat provider |
+| `maxTokens` | caps the reply, whatever the request asks |
+| `reviewResponse` | shows the reply before it goes back |
 
-- `connection` picks the model connection. Empty uses the session's chat
-  provider. The request's model preferences are hints and don't choose it.
-- `maxTokens` caps the reply, whatever the request asks for.
-- `reviewResponse` shows the reply before it goes back, so nothing the model
-  wrote reaches a server unseen.
-- Only text content is supported; a message with an image or audio is refused
-  with an error naming it.
+| Rule | Detail |
+|---|---|
+| model preferences | hints only; they don't pick the connection |
+| asking | through the approval queue, unless the mode is `allow` |
+| the ask shows | the server, the system prompt and the messages |
+| `agentchat exec` | answers no |
+| declined | the server gets an error; the model never sees it |
+| content | text only; images and audio are refused |
+| cost | a line per request; outside any turn's tree budget |
 
-Each answered request posts a line with its token use and the session's running
-total. The request isn't charged to a turn's tree budget. It arrives on the
-server's connection, outside any turn, so the host has no turn to attribute it
-to.
-
-Sampling is marked deprecated by SEP-2577 in mcpkit (removal deferred), so this
-covers servers that still use it.
+SEP-2577 marks sampling deprecated in mcpkit, with removal deferred.
 
 ## Screening
 
-`Config.Screening` checks what comes into the agent (#83). Say a user pastes a page that holds an
-instruction spelled in Unicode tag characters. They can't see it, and the model can. With the
-defaults, the host flags the message and tells the surfaces, and the turn runs. Tool output gets
-the same characters stripped, with a line telling the model how many it lost.
+`Config.Screening` checks what comes into the agent. Say a user pastes a page with an
+instruction in Unicode tag characters. The model reads it, and the user can't see it.
 
 ```json
 "screening": {"hidden": "block", "toolOutput": "strip", "judge": true, "allowOnError": false}
 ```
 
-- `hidden`: `flag` (default), `block` or `off`, for zero-width characters, bidi controls and tag
-  characters in the user's message.
-- `toolOutput`: `strip` (default) or `off`.
-- `judge`: asks the session's model whether each message is an injection or jailbreak attempt.
-  It makes one model call per message, so it is off by default. It fails closed: a judge
-  that can't answer blocks the message, unless `allowOnError` is set.
+| Field | Values | Covers |
+|---|---|---|
+| `hidden` | `flag` (default), `block`, `off` | zero-width, bidi and tag characters in input |
+| `toolOutput` | `strip` (default), `off` | the same characters in tool output |
+| `judge` | off by default | one model call per message: injection or jailbreak? |
+| `allowOnError` | off by default | lets a message through when the judge fails |
 
-A block fails the turn with `ErrMessageBlocked`. The message never joins the history and never
-reaches the model. Later screens still see it, so a judge can catch the second half of an attack
-split across turns. The blocked list resets when the session switches runs.
+| On a block | Detail |
+|---|---|
+| the turn | fails with `ErrMessageBlocked`; the message skips history |
+| later screens | still see it, to catch a split attack |
+| the blocked list | resets when the session switches runs |
 
 ## Taint gate
 
-Say the agent fetches a page under approval mode `allow`, and the page tells it to delete a file.
-Spotlight fences the page, but a model can still obey it. With the taint gate on, the host asks
-the user before the delete (#531).
+Say the agent fetches a page under mode `allow`, and the page asks it to delete a file. With the
+taint gate on, the host asks the user first.
 
 ```json
 "approval": {"mode": "allow", "taintGate": true}
 ```
 
-The gate uses `agent.Taint`. A tool's output taints the session when Spotlight's rules label it
-`world` or `agent`, including Spotlight's `tools` entries. Output from the operator or a connected
-server doesn't taint. Once some tainted output is in the session, every destructive call asks,
-under every mode, and the user's own requests ask too. So the gate is off by default.
+| Rule | Detail |
+|---|---|
+| taints | output Spotlight labels `world` or `agent` |
+| doesn't taint | the operator's output, a connected server's output |
+| once tainted | every destructive call asks, in every mode |
+| first say | extension classifiers, such as `ext/exec`'s for `git status` |
+| on refusal | the model learns why, and that the request stands |
+| new run | starts clean |
+| resumed run | taint rebuilt from history |
 
-Extension classifiers rule first. When `ext/exec` rules `git status` read-only, the gate leaves it
-alone. When the user refuses a flagged call, the model is told why the call was flagged, and that
-the rest of the request still stands. A new run starts with no taint, and a resumed run gets its
-taint back from its history.
+It is off by default, because it also asks before the user's own requests.
 
 ## Input transforms
 
-An extension can rewrite what the user typed before the turn is built. For
-example, a transform could expand `@main.go` to the file's contents:
+An extension rewrites the user's text before the turn starts, such as `@main.go` into the file.
 
 ```go
 package main
@@ -351,185 +420,167 @@ func main() {
 }
 ```
 
-Transforms run in registration order, each over the previous one's output, so
-when two extensions both claim `@` the earlier one sees it first. The expanded
-text becomes the user message. History keeps it, the session store persists it,
-and the model reads it. An error fails the turn before anything is touched. No
-history entry is written, no run is created and no model is called. The user
-asked for that reference and didn't get it, so the turn stops.
-
-Surfaces still show what the user typed rather than the expansion (#106).
+| Rule | Detail |
+|---|---|
+| order | registration order, each over the last one's output |
+| result | the user message; history, store and model see it |
+| error | fails the turn: no history, no run, no model call |
+| surfaces | show what the user typed |
 
 ## Resources and prompts
 
-The model can read a server's resources and use its prompts through four read-only tools:
-`list_resources`, `read_resource`, `list_prompts` and `get_prompt`. The host asks each server on
-every step whether it has resources or prompts, and offers a pair only when it does. A server's
-own tool with one of these names wins.
+Four read-only tools reach a server's resources and prompts: `list_resources`, `read_resource`,
+`list_prompts` and `get_prompt`.
 
-- With one such server, the model sees the bare names. With two, it sees `docs/read_resource` and
-  `wiki/read_resource`, as for any tool two servers share.
-- A server's `allow` list covers these tools too, so a server with `allow` set offers them only if
-  the list names them.
-- `read_resource` returns contents the way a tool result returns an embedded resource: text as
-  text, an image as an image the model sees, other binary data as a note.
-- `skill://` files are hidden and can't be read. A model reaches a skill through `load_skill`,
-  which asks for approval first (see "Skills trust model").
+| Rule | Detail |
+|---|---|
+| offered | per step, only for servers that have resources or prompts |
+| two such servers | `docs/read_resource`, `wiki/read_resource` |
+| a server's own tool of that name | wins |
+| `allow` list | must name them |
+| `read_resource` | text as text, images as images, other binary as a note |
+| `skill://` files | hidden; `load_skill` reaches skills, with approval |
 
-## Skills trust model
+## Skills
 
-Skills are data, not code (`ext/skills` is enforced no-exec). So a skills
-server can poison the context, but it can't cause side effects.
-`ServerConfig.SkillsMode` sets how far the host trusts a skills server.
+Skills are data, not code, so a skills server can poison context but can't act.
+`ServerConfig.SkillsMode` sets how far the host trusts it.
 
-The default is `"catalog"`. In that mode a skill enters context only when the
-model calls `load_skill`. `load_skill` is an ordinary tool, so it goes through
-the approval ladder. To confirm each activation, set
-`Approval.Rules["load_skill"] = "ask"`, and the prompt names the requested
-skill. The fetched body goes into tool history rather than the system prompt,
-so it has less authority.
+| Mode | A skill enters context |
+|---|---|
+| `catalog` (default) | on `load_skill`, through approval, into tool history |
+| `eager` | at connect, into the system prompt, with no gate |
 
-`"eager"` splices full skill bodies into the system prompt at connect time with
-no per-skill gate. SEP-2640 says a host MUST NOT fetch a skill ahead of need.
-Eager mode accepts breaking that rule, so it is opt-in, for servers you trust.
+`eager` breaks SEP-2640's rule against fetching a skill ahead of need. Use it only for servers you
+trust.
 
-`Approval.Remember` remembers a `load_skill` approval for that skill's exact
-files. When you approve, the server has listed a uri and digest for each file,
-and the remembered approval covers exactly that list. When the server changes a
-file it announces `resources/list_changed`, the host re-reads its skills, and
-the next load asks again. If a skill's files are `"dynamic"`, the host asks
-about it every time. See the `SkillsMode` godoc in `config.go`.
+| Setting | Effect |
+|---|---|
+| `ApprovalConfig.Rules` with `"load_skill": "ask"` | asks per activation, naming the skill |
+| `ApprovalConfig.Remember` | remembers an approval for the skill's exact file digests |
+| server changes a file | re-read on `resources/list_changed`; next load asks |
+| `"dynamic"` files | asks every time |
 
 ### Skills from local folders
 
-`Config.SkillDirs` (or `WithSkillDirs`) adds folders of skills to the same
-catalog. Each skill sits at `<folder>/<name>/SKILL.md`. Each folder has a
-label, and the label acts as a server id. It names the source in the catalog,
-and it goes in `load_skill`'s `server` argument when two sources share a skill
-name. It can't equal a configured server's id.
+`Config.SkillDirs` or `WithSkillDirs` add folders, one skill per `<folder>/<name>/SKILL.md`. A
+folder's label acts as a server id in `load_skill`, and can't equal a configured one.
 
-- If a skill's frontmatter is malformed (no description, or a name that isn't
-  hyphen-case or doesn't match its folder), the host skips it with a
-  `skill-skipped` event and loads the rest of the folder. A folder that doesn't
-  exist is skipped quietly.
-- Every file in a skill is listed with a `sha256:` digest, as a server would
-  list it, so a remembered approval covers exactly those files. An edited
-  SKILL.md is refused when loaded, the folder is re-read, and the next load
-  asks again.
-- A folder marked `Own` is introduced as the user's own. Any other folder is
-  repository content, followed for work there and ranked below the host's
-  instructions.
-- `allowed-tools` frontmatter grants tools for the rest of the turn once the
-  skill loads (#187). `Bash(git tag *)` grants `shell` calls whose argv starts
-  `git tag`. `Read`, `Write`, `Edit`, `Glob` and `Grep` grant chakra's file
-  tools, and a chakra tool name grants that tool. Other entries, path-scoped
-  ones included, are shown in the ask and ignored.
-- A project or server skill grants only after a person approves the load. The
-  ask lists the grants, and the load asks even where `load_skill` would
-  otherwise run unasked. A skill from an `Own` folder grants whenever it loads.
-  An approval covers the skill's exact files, so an edited skill asks again.
-- A grant only replaces an ask. A deny rule, a forbidden command and an
-  escalation out of the sandbox still win. Under `allow` mode a grant changes
-  nothing.
+| Rule | Detail |
+|---|---|
+| bad frontmatter | skipped with a `skill-skipped` event |
+| missing folder | skipped quietly |
+| files | listed with `sha256:` digests; an edited SKILL.md asks again |
+| `Own` folder | the user's own; others rank below the host's instructions |
+| `allowed-tools` | grants tools for the rest of the turn |
+| `Bash(git tag *)` | grants `shell` calls starting `git tag` |
+| `Read`, `Write`, `Edit`, `Glob`, `Grep` | grant chakra's file tools |
+| a chakra tool name | grants that tool |
+| other entries | shown in the ask, ignored |
+| grant needs | a person's approval, unless the folder is `Own` |
+| grant limits | deny rules, forbidden commands and sandbox escapes win |
+| mode `allow` | a grant changes nothing |
 
-Surfaces fill these in from the workspace; see `surfaces.WorkspaceSkillDirs`.
+Surfaces fill folders from the workspace with `surfaces.WorkspaceSkillDirs`.
 
-### Workspace roots
+## Roots and file inputs
 
-`Config.Roots` (or `WithRoots`) lists directories, and the host declares them
-to MCP servers as roots. With at least one root, every client advertises the
-`roots` capability and answers `roots/list` with `file://` URIs. A server can
-then find the project it works on, such as a language server behind MCP or a
-repo tool. With no roots, the capability isn't advertised at all.
+`Config.Roots` or `WithRoots` declare directories to servers as roots. With none, the host
+doesn't advertise the capability.
 
-- On the stateless wire a server asks inside a tool call (SEP-2322 input), and
-  the host answers like any other mid-call input. On the session wire it can
-  also ask on its own after `notifications/roots/list_changed`.
-- `App.SetRoots` swaps the list and sends that notification to every connected
-  session-wire server. The stateless wire has no such notification, and its
-  servers see the new list on their next ask. A host that started with no roots
-  can't add them later, since capabilities are fixed at initialize.
-- agentchat, agentweb and the coding harness confine `ext/files` and `ext/exec`
-  to a set of roots, and they pass those same roots here.
-- `App.AddRoot`, and the `/add-dir <path>` command, add one root for the rest
-  of the session (#506). The host first calls `AddRoot` on every `RootAdder`
-  extension, so `ext/files` and `ext/exec` accept the new directory too. Then
-  `SetRoots` declares it. If an extension refuses, the others undo the change
-  and nothing is declared. A relative path starts from the first root.
+| Behavior | Detail |
+|---|---|
+| stateless wire | the server asks inside a tool call (SEP-2322) |
+| session wire | also asks after `notifications/roots/list_changed` |
+| `App.SetRoots` | swaps the list, notifies session-wire servers |
+| `App.AddRoot`, `/add-dir <path>` | adds one root for the session |
+| no roots at start | can't add later; capabilities fix at initialize |
+| surfaces | agentchat, agentweb and the harness pass their file roots |
 
-With roots, the host also declares SEP-2356 file inputs. A server tool can then
-take a file argument (`x-mcp-file`), and the model fills it with a workspace
-path, such as `badge.txt`. The host reads the file and sends its contents as
-the data URI the server expects.
+```mermaid
+sequenceDiagram
+  participant U as user
+  participant A as App.AddRoot
+  participant E as RootAdder extensions
+  participant S as servers
+  U->>A: /add-dir ../sibling
+  A->>E: AddRoot, in order
+  alt one refuses
+    A->>E: RemoveRoot on the earlier ones
+  else all accept
+    A->>S: SetRoots
+  end
+```
 
-- A relative path starts from the first root. A path outside every root is
-  refused, after symlinks resolve.
-- The server's accepted types and size limit are checked before the call. A
-  file that fails, or a refused path, comes back to the model as an error, and
-  the server isn't called.
-- A root added with `SetRoots` counts from the next call. A host with no roots
-  declares no file inputs, so servers show their file arguments as plain
-  strings.
+With roots, the host fills SEP-2356 file arguments (`x-mcp-file`) from workspace paths.
 
-### Which wire a server gets
+| Rule | Detail |
+|---|---|
+| relative path | from the first root |
+| outside every root | refused, after symlinks resolve |
+| type or size wrong | an error to the model; the server isn't called |
+| no roots | file arguments stay plain strings |
 
-mcpkit's client speaks two MCP wires. The legacy wire runs `initialize` and
-keeps a session. The stateless wire (SEP-2575) skips `initialize` and sends a
-`_meta` envelope on every call. A server's `wire` setting picks one:
+## Servers
+
+### Wire
 
 ```json
 {"id": "notes", "url": "http://localhost:8080/mcp", "wire": "stateless"}
 ```
 
-- `legacy` and `stateless` speak that wire only.
-- `adaptive` sends `server/discover` first, and falls back to legacy when the
-  server doesn't answer it.
-- With no `wire`, mcpkit decides. It reads `MCPKIT_CLIENT_MODE` first, then
-  `client.DefaultClientMode`, which is legacy. A `wire` setting beats both.
+| `wire` | Speaks |
+|---|---|
+| `legacy` | `initialize`, then a session |
+| `stateless` | SEP-2575, a `_meta` envelope per call |
+| `adaptive` | `server/discover`, falling back to legacy |
+| unset | `MCPKIT_CLIENT_MODE`, then `client.DefaultClientMode` (legacy) |
 
-### Headers and tool lists
-
-A URL server can take HTTP headers, with values read from the environment (#545):
+### Headers, tool lists and prefixes
 
 ```json
 {"id": "acme", "url": "https://mcp.acme.example/mcp",
  "headers": {"X-Api-Key": "${ACME_KEY}"}, "deny": ["delete_project"]}
 ```
 
-- The host replaces each `${NAME}` when it builds the client, and substitutes no other form. Say
-  `ACME_KEY` is unset or empty. The host skips the server and warns with the variable's name.
-  A `required` server fails boot instead. A header value never goes to a log or an event.
-- An `auth` block's `Authorization` wins over a header of the same name. A command server takes
-  `env`, not `headers`.
-- `allow` offers only the listed tools, and `deny` hides the listed ones. Set one or the other.
-  `["*"]` allows every tool, and so does leaving `allow` out. An empty list fails validation,
-  since `"allow": []` reads as "none". `"*"` must be the only entry in `allow`, and `deny` can't
-  hold it.
-- After a server first lists its tools, the host warns once about any `allow` or `deny` entry
-  that matches no tool, such as a misspelled name.
+| Rule | Detail |
+|---|---|
+| `${NAME}` | the only substitution form |
+| unset or empty variable | server skipped with a warning; a required one fails boot |
+| header values | never logged or emitted |
+| `auth` vs header | `auth`'s `Authorization` wins |
+| command servers | take `env`, not `headers` |
+| `allow` or `deny` | one or the other; the server's own names |
+| `["*"]` | allows every tool; only in `allow`, and alone |
+| empty list | fails validation |
+| unmatched entry | one warning after the first tool list |
 
-A program ported from another stack often names server tools its own way, such as
-`booking_search_flights`, and its prompts and evals already use those names. `toolPrefix` keeps
-them (#659):
+A ported program keeps its own tool names with `toolPrefix`.
 
 ```json
 {"id": "booking", "url": "http://localhost:8081/mcp", "toolPrefix": "booking_", "deny": ["cancel_booking"]}
 ```
 
-- The model sees `booking_search_flights`, and the server gets a call to `search_flights`.
-- Approval rules, spotlight labels, a persona's `allow` and tool events use the prefixed name, as
-  the model does. `allow` and `deny` on the server take the server's own names, as above.
-- Two servers with the same tool and different prefixes need no `id/name` qualification.
-- A prefix holds letters, digits, `_`, `-` and `.`, up to 64 of them.
+| Rule | Detail |
+|---|---|
+| model sees | `booking_search_flights`; the server gets `search_flights` |
+| prefixed name used by | approval rules, spotlight, persona `allow`, tool events |
+| two servers, two prefixes | no `id/name` qualification |
+| prefix | letters, digits, `_`, `-`, `.`; up to 64 |
 
-Every tool event also has `HostEvent.ToolSource`: the server id, `WithToolSource` id or
-extension name that serves the call. A surface can show "booking / search_flights" without its
-own lookup. It is empty for a name no source serves, such as a tool the model made up.
+`HostEvent.ToolSource` names the server, Go source or extension behind a call. It is empty for a
+tool the model made up.
+
+A child agent's tool events carry it too, on `HostSubAgentEvent`:
+
+| Child | `ToolSource` resolved against |
+|---|---|
+| persona, fan-out member, team member, pooled agent | the servers' tools and `WithToolSource` sources |
+| an extension's child (`SubAgentUser`) | the main agent's tools |
+| an agent a server advertises | that server |
+| `signal_parent`, `transfer_to_<name>` | no source; empty |
 
 ### Servers over stdio
-
-Some servers ship only as a stdio binary. Configure one with a `command`
-instead of a `url`, in the `.mcp.json` shape:
 
 ```json
 {"id": "repo", "command": "npx", "args": ["-y", "some-mcp-server"],
@@ -537,38 +588,33 @@ instead of a `url`, in the `.mcp.json` shape:
  "startupTimeoutSec": 20, "callTimeoutSec": 60}
 ```
 
-It gets everything a URL server does (state in `/servers`, tools, skills,
-instructions, events, roots), with a few differences.
+| Rule | Detail |
+|---|---|
+| features | the same as a URL server |
+| environment | empty, plus `PATH`, `HOME`, set `envPass` names, `env` |
+| process | mcpkit's stdio transport owns it (A12's exception) |
+| stop | on `App.Close`: SIGTERM, then SIGKILL |
+| crash | in-flight call fails as not available; not re-sent |
+| next call | starts a fresh process |
+| `startupTimeoutSec` | bounds start and `initialize`; then retries in background |
+| `callTimeoutSec` | per call; URL servers too |
+| stderr | to the host logger, a line at a time |
+| `/servers` | shows a crash only after a reconnect fails |
 
-- The process starts with an empty environment rather than the agent's. It
-  gets `PATH` and `HOME`, the `envPass` names that the agent has set, and
-  `env`. A server sees no credential unless it was given one.
-- mcpkit's stdio transport owns the process (A12's sanctioned exception). It
-  starts on connect and ends when the App closes, with SIGTERM and then SIGKILL.
-- If the server crashes, the call in flight fails as not available now, and the
-  model can retry or route around it. That call isn't re-sent, since it may
-  have run already. The next call starts a fresh process.
-- `startupTimeoutSec` bounds the start and `initialize`. A server that never
-  answers fails and retries in the background, and boot goes on without it.
-  `callTimeoutSec` works on URL servers too.
-- Its stderr goes to the host logger a line at a time, tagged with the id.
-- A crash shows up in `/servers` only once a reconnect fails. mcpkit's
-  connection group doesn't notice a live drop yet.
+### Server instructions
 
-A server can return `instructions` in its initialize result. They go into the
-system prompt too, in their own section between `Config.Instructions` and the
-skill blocks, in config order. Each section has the same untrusted-origin
-header as a skill block. The header names the server by its config id, not by
-the name the server reports. A server's instructions are included even with
-`ServerConfig.Skills` off, since a server can send instructions without serving
-skills, and a server that sends none adds nothing.
+| Server `instructions` | Detail |
+|---|---|
+| placed | after `Config.Instructions`, before skill blocks, in config order |
+| header | untrusted-origin, naming the config id |
+| `ServerConfig.Skills` off | still included |
 
 ## Testing
 
-The tests run fully offline against real in-process mcpkit servers, a scripted
-`chakratest.StubProvider`, and a canned reader. See `examples/agent-async` for a
-golden-transcript scenario and `surfaces/chat` for the terminal CLI built on
-this package.
+Tests run offline against in-process mcpkit servers, `chakratest.StubProvider` and a canned
+reader. Run `cd host && go test -race ./...`, or `make test` from the root.
 
-Run the module's tests with `cd host && go test -race ./...`, or `make test` from the repo root
-to test every module.
+| See | For |
+|---|---|
+| `examples/agent-async` | a golden-transcript scenario |
+| `surfaces/chat` | the terminal CLI built on this package |

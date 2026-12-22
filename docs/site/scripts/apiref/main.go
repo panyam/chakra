@@ -27,6 +27,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -320,11 +321,15 @@ func render(p *pkgInfo, known map[string]*pkgInfo) []byte {
 		},
 	}
 	parse := p.doc.Parser()
+	lk := newDocLinker(p, known)
+	self := ""
 	text := func(s string) {
 		if strings.TrimSpace(s) == "" {
 			return
 		}
-		b.Write(pr.Markdown(parse.Parse(s)))
+		d := parse.Parse(s)
+		lk.link(d, self)
+		b.Write(pr.Markdown(d))
 		b.WriteString("\n")
 	}
 	anchors := func(names ...string) {
@@ -341,6 +346,7 @@ func render(p *pkgInfo, known map[string]*pkgInfo) []byte {
 	}
 	values := func(vs []*doc.Value) {
 		for _, v := range vs {
+			self = v.Names[0]
 			anchors(v.Names...)
 			decl(v.Decl)
 			text(v.Doc)
@@ -352,6 +358,7 @@ func render(p *pkgInfo, known map[string]*pkgInfo) []byte {
 			if recv != "" {
 				id = recv + "." + f.Name
 			}
+			self = id
 			anchors(id)
 			fmt.Fprintf(&b, "### func %s\n\n", id)
 			decl(f.Decl)
@@ -382,6 +389,7 @@ func render(p *pkgInfo, known map[string]*pkgInfo) []byte {
 		for _, m := range members(t) {
 			ids = append(ids, t.Name+"."+m)
 		}
+		self = t.Name
 		anchors(ids...)
 		fmt.Fprintf(&b, "### type %s\n\n", t.Name)
 		decl(t.Decl)
@@ -417,4 +425,140 @@ func writeWrapper(file, title, pkg, source string) {
 	if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// docLinker turns symbol names in doc comment text into links. Go doc comments
+// in this repo name symbols as bare words rather than [Name] links, so it
+// matches three shapes:
+//
+//	Type.Member   a method or field of a type in this package
+//	pkg.Name      a symbol of a documented package with a unique name
+//	Name          a symbol of this package, when the name is CamelCase or a
+//	              type of five letters or more, so plain English words stay text
+//
+// It links the first match of each name in a comment, and never the symbol
+// the comment documents.
+type docLinker struct {
+	syms  map[string]bool
+	types map[string]bool
+	pkgs  map[string]*pkgInfo // package name -> package, unique names only
+}
+
+var docWord = regexp.MustCompile(`\b(?:([a-z][a-z0-9]*)\.)?([A-Z][A-Za-z0-9_]*)(?:\.([A-Z][A-Za-z0-9_]*))?\b`)
+
+func newDocLinker(p *pkgInfo, known map[string]*pkgInfo) *docLinker {
+	lk := &docLinker{syms: map[string]bool{}, types: map[string]bool{}, pkgs: map[string]*pkgInfo{}}
+	for _, s := range p.Symbols {
+		lk.syms[s] = true
+	}
+	for _, t := range p.doc.Types {
+		lk.types[t.Name] = true
+	}
+	count := map[string]int{}
+	for _, k := range known {
+		count[k.Name]++
+	}
+	for _, k := range known {
+		if count[k.Name] == 1 && k.Path != p.Path {
+			lk.pkgs[k.Name] = k
+		}
+	}
+	return lk
+}
+
+func (lk *docLinker) link(d *comment.Doc, self string) {
+	seen := map[string]bool{self: true}
+	if i := strings.LastIndex(self, "."); i >= 0 {
+		seen[self[i+1:]] = true
+	}
+	var walk func(blocks []comment.Block)
+	walk = func(blocks []comment.Block) {
+		for _, blk := range blocks {
+			switch x := blk.(type) {
+			case *comment.Paragraph:
+				x.Text = lk.rewrite(x.Text, seen)
+			case *comment.List:
+				for _, it := range x.Items {
+					walk(it.Content)
+				}
+			}
+		}
+	}
+	walk(d.Content)
+}
+
+func (lk *docLinker) rewrite(in []comment.Text, seen map[string]bool) []comment.Text {
+	var out []comment.Text
+	for _, t := range in {
+		plain, ok := t.(comment.Plain)
+		if !ok {
+			out = append(out, t)
+			continue
+		}
+		str, last := string(plain), 0
+		for _, m := range docWord.FindAllStringSubmatchIndex(str, -1) {
+			word := str[m[0]:m[1]]
+			dl := lk.resolve(str, m)
+			if dl == nil || seen[word] {
+				continue
+			}
+			seen[word] = true
+			if m[0] > last {
+				out = append(out, comment.Plain(str[last:m[0]]))
+			}
+			dl.Text = []comment.Text{comment.Plain(word)}
+			out = append(out, dl)
+			last = m[1]
+		}
+		if last < len(str) {
+			out = append(out, comment.Plain(str[last:]))
+		}
+	}
+	return out
+}
+
+func (lk *docLinker) resolve(str string, m []int) *comment.DocLink {
+	part := func(i int) string {
+		if m[2*i] < 0 {
+			return ""
+		}
+		return str[m[2*i]:m[2*i+1]]
+	}
+	qual, a, b := part(1), part(2), part(3)
+	switch {
+	case qual != "":
+		k := lk.pkgs[qual]
+		sym := a
+		if b != "" {
+			sym = a + "." + b
+		}
+		if k == nil || !contains(k.Symbols, sym) {
+			return nil
+		}
+		if b != "" {
+			return &comment.DocLink{ImportPath: k.Path, Recv: a, Name: b}
+		}
+		return &comment.DocLink{ImportPath: k.Path, Name: a}
+	case b != "":
+		if lk.syms[a+"."+b] {
+			return &comment.DocLink{Recv: a, Name: b}
+		}
+		return nil
+	default:
+		upper := 0
+		for _, r := range a {
+			if r >= 'A' && r <= 'Z' {
+				upper++
+			}
+		}
+		if lk.syms[a] && (upper >= 2 || (lk.types[a] && len(a) >= 5)) {
+			return &comment.DocLink{Name: a}
+		}
+		return nil
+	}
+}
+
+func contains(sorted []string, s string) bool {
+	i := sort.SearchStrings(sorted, s)
+	return i < len(sorted) && sorted[i] == s
 }

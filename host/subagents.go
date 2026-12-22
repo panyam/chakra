@@ -83,7 +83,7 @@ func (a *App) buildAsyncPersonaSource(sub SubAgentConfig, serverTools *agent.Mul
 		Runner:      child,
 		MaxDepth:    sub.MaxDepth,
 		InputSchema: core.NewRawJSON(sub.InputSchema),
-		OnEvent:     func(e agent.SubAgentEvent) { a.emit(HostEvent{Kind: HostSubAgentEvent, SubAgent: e}) },
+		OnEvent:     a.subAgentEvents(a.personaOwner(serverTools)),
 		OnComplete:  a.onAsyncComplete,
 	})
 }
@@ -136,7 +136,7 @@ func (a *App) buildPersonaSource(sub SubAgentConfig, serverTools *agent.MultiSou
 		Runner:      child,
 		MaxDepth:    sub.MaxDepth,
 		InputSchema: core.NewRawJSON(sub.InputSchema),
-		OnEvent:     func(e agent.SubAgentEvent) { a.emit(HostEvent{Kind: HostSubAgentEvent, SubAgent: e}) },
+		OnEvent:     a.subAgentEvents(a.personaOwner(serverTools)),
 	})
 }
 

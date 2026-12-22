@@ -17,9 +17,7 @@ import (
 // forwards each background child's event stream as a HostSubAgentEvent, so
 // spawned activity renders the same way a blocking sub-agent's does.
 func (a *App) registerRunnerControl(multi, serverTools *agent.MultiSource, provider agent.Provider, tp core.TracerProvider, mp core.MeterProvider) error {
-	pool := agent.NewAgentPool(func(e agent.SubAgentEvent) {
-		a.emit(HostEvent{Kind: HostSubAgentEvent, SubAgent: e})
-	})
+	pool := agent.NewAgentPool(a.subAgentEvents(a.personaOwner(serverTools)))
 	for _, sub := range a.cfg.SubAgents {
 		child, err := agent.NewRunner(a.personaRunnerConfig(sub, serverTools, provider, tp, mp))
 		if err != nil {

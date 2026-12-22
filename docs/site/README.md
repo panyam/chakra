@@ -57,6 +57,11 @@ A name in several packages links to the page's own package first, then to the `-
 Makefile. Otherwise it stays plain, and the script lists it. `make docsite-exercise` fails on a stale
 name: a qualified name or `Type.Member` that no longer resolves. Code blocks never get links.
 
+On the API pages, apiref also links names in doc comments. It matches `Type.Member`, `pkg.Name` for a
+documented package, and a bare name from the same package when the name is CamelCase or a type of five
+letters or more. It skips the symbol a comment documents, and links each name once per comment.
+A package page's "API reference" header points at its API page, and keeps pkg.go.dev beside it.
+
 ## Go blocks
 
 The exercise compiles every fenced Go block on a published page. The block builds in its own
