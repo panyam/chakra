@@ -5,6 +5,22 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.9.24] - 2026-12-22
+
+This release rewrites the three longest package READMEs as reference tables with diagrams. It changes no code.
+
+## Changed
+
+- `host/README.md`, `surfaces/chat/README.md` and `ext/exec/README.md` now hold their options, flags and config fields in tables, with 14 diagrams between them. Prose falls from about 90% of each file to under 30% (PR 673).
+- The host README lists every `AppOption`. Ten were missing, such as `WithObserver` and `WithMemoryStore` (PR 673).
+- The agentchat README lists all 41 global flags, every slash command, every `exec.commands` field, and `maxTokens` on a connection (PR 673).
+
+## Fixed
+
+- The agentchat README said meta-tools turn on whenever events or triggers are configured. Only `metaTools` turns them on (PR 673).
+- The agentchat README called the exec `platform` sandbox darwin only. `ext/exec` also has a Linux backend with bwrap (PR 673).
+- The agentchat README named an `authTokenEnv` field that doesn't exist. The real form is `auth: {"type": "bearer", "tokenEnv": ...}` (PR 673).
+
 ## [v0.9.23] - 2026-12-22
 
 This release fills `HostEvent.ToolSource` on child agents' tool events, and lets a config file turn on the stuck detector. A host can also wait longer for its required servers at boot. The docsite gains Concepts pages and API pages generated from source.
