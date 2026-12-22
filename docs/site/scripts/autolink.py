@@ -42,6 +42,15 @@ def load(path, prefer):
     return pkgs, by_name, sym_pkgs, d.get("imports", {}), order
 
 
+def point_header_on_site(html, pkg):
+    """Point a package page's "API reference" link at the on-site API page,
+    and keep pkg.go.dev beside it."""
+    ext = 'href="https://pkg.go.dev/%s"><code>%s</code> on pkg.go.dev</a>' % (pkg["path"], pkg["path"])
+    site = 'href="%s"><code>%s</code></a> (also <a href="https://pkg.go.dev/%s">on pkg.go.dev</a>)' % (
+        pkg["url"], pkg["path"], pkg["path"])
+    return html.replace(ext, site, 1)
+
+
 class Linker:
     def __init__(self, pkgs, by_name, sym_pkgs, imports, order):
         self.pkgs, self.by_name, self.sym_pkgs, self.imports, self.order = pkgs, by_name, sym_pkgs, imports, order
@@ -134,6 +143,7 @@ def main():
             gp = GO_PACKAGE.search(html)  # a package page names its package
             if gp and gp.group(1) in path_pkg:
                 page_pkg = path_pkg[gp.group(1)]
+                html = point_header_on_site(html, page_pkg)
             new = lk.rewrite(html, page_pkg, os.path.relpath(path, a.dist))
             if new != html:
                 open(path, "w", encoding="utf-8").write(new)
