@@ -1,6 +1,6 @@
 # agent/ Design
 
-The `` sub-module is mcpkit's host layer. It sits above `core/`, `server/`, and `client/` and runs the agentic loop. An application embeds it to become an MCP host. The module then connects MCP servers, hands their tools to a model, dispatches the model's tool calls, routes elicitation to a user interface, and streams the whole turn as typed events.
+chakra is the host layer above mcpkit. It sits above mcpkit's `core/`, `server/`, and `client/` and runs the agentic loop. An application embeds it to become an MCP host. The module then connects MCP servers, hands their tools to a model, dispatches the model's tool calls, routes elicitation to a user interface, and streams the whole turn as typed events.
 
 The module's tickets build against this document as their contract. Their tracking epic is mcpkit issue 895. The document pins decisions for later milestones to inherit, and implementation details live with their tickets.
 
@@ -21,7 +21,7 @@ What the module is not (deliberately):
 - Not a memory or multi-agent framework. No episodic memory, no supervision trees. If a need for one comes up, it gets its own design pass.
 - Not a protocol extension. Nothing here changes what travels between host and server beyond spec-legal vendor `_meta` keys.
 
-`` depends on `core/` and `client/`, and may depend on other sub-modules such as `ext/ui`. Nothing in the root module or other sub-modules may depend on ``, and LLM-provider dependencies exist only here. `CONSTRAINTS.md` makes this dependency rule checkable.
+chakra depends on mcpkit's `core/` and `client/`, and may depend on mcpkit sub-modules such as `ext/ui`. mcpkit never depends on chakra, and LLM-provider dependencies exist only here. `CONSTRAINTS.md` makes this dependency rule checkable.
 
 mcpkit keeps to the MCP protocol, and anything about agents lives here. A2A is the
 first protocol of that kind. mcpkit dropped its own A2A client (panyam/mcpkit#1576), and chakra wraps the
@@ -67,7 +67,7 @@ The event kinds are turn-begin, thinking-begin/-delta/-end, text-delta, tool-beg
 // Sketch, finalized in the tool-source ticket (issue 886).
 type ToolSource interface {
     Tools(ctx context.Context) ([]ToolDef, error)
-    Call(ctx context.Context, name string, args json.RawMessage) (core.ToolResponse, error)
+    Call(ctx context.Context, name string, args map[string]any) (*core.ToolResult, error)
 }
 ```
 
@@ -140,7 +140,7 @@ The in-process contract is the canonical one. It consists of the Runner input AP
 Two rules keep that projection one-to-one:
 
 1. **Every Runner event type is wire-serializable from day one.** JSON tags, a stable `kind` discriminator, no Go-only payloads (channels, funcs, interfaces without concrete marshaling) in event fields. Enforced by a round-trip test (see `CONSTRAINTS.md`).
-2. **The module leaves out the wire layer until the wire layer has two consumers.** The first web host builds the WebSocket mapping in its own package. When a second application needs the mapping, it moves as-is into `` or a sibling package. This mirrors the way the fire-and-forget-then-subscribe chat shape should work. Submit returns an id immediately, and the event stream carries the turn.
+2. **The module leaves out the wire layer until the wire layer has two consumers.** The first web host builds the WebSocket mapping in its own package. When a second application needs the mapping, it moves as-is into chakra or a sibling package. This mirrors the way the fire-and-forget-then-subscribe chat shape should work. Submit returns an id immediately, and the event stream carries the turn.
 
 ## Elicitation: one UI seam, two protocol inlets
 

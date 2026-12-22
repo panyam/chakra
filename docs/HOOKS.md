@@ -32,13 +32,13 @@ it, then the session's provider answers (`host/sampling.go`).
 Some behavior wraps a whole turn rather than hooking into one. Say a caller
 runs the same question three times and keeps the answer most runs agree on.
 None of the five points sees the other runs, so the caller loops around
-`Runner.RunTurn` itself. `Consensus` is that loop (`consensus.go`). It runs
+`Runner.RunTurn` itself. `Consensus` is that loop (`think/consensus.go`). It runs
 the turn several times, votes on the answers, and reports a split vote. The
 caller decides what a split means, such as asking a bigger model. In an eval,
 the loop goes in a ladder step's `eval.Driver`. analyst's vote step and its
 frontier step work this way (`examples/agents/analyst`, #356).
 
-`Cascade` (`cascade.go`, #21) is the other loop of this kind. It runs a cheap
+`Cascade` (`think/cascade.go`, #21) is the other loop of this kind. It runs a cheap
 tier's turn, checks the answer, and runs the next tier only when the check
 fails. A tier can be a single turn or a `Consensus` vote. The check can read
 `TurnResult.Logprobs`, which a turn carries when its `Generation` asks for
