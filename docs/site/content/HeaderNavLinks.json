@@ -7,21 +7,10 @@
       { "name": "Design",       "url": "concepts/design/" },
       { "name": "Hook points",  "url": "concepts/hooks/" },
       { "name": "Composition",  "url": "concepts/composition/" },
+      { "name": "Memory flow",  "url": "concepts/memory-flow/" },
+      { "name": "Server state", "url": "concepts/server-state/" },
+      { "name": "Workflow patterns", "url": "concepts/workflows/" },
       { "name": "Constraints",  "url": "concepts/constraints/" }
-    ]
-  },
-  {
-    "name": "Design docs",
-    "url": "design/",
-    "children": [
-      { "name": "Design",       "url": "design/" },
-      { "name": "Hook points (full)", "url": "design/hooks/" },
-      { "name": "Composition",  "url": "design/composition/" },
-      { "name": "Memory flow",  "url": "design/memory-flow/" },
-      { "name": "Server state", "url": "design/server-state/" },
-      { "name": "Constraints",  "url": "design/constraints/" },
-      { "name": "Workflow patterns", "url": "design/workflows/" },
-      { "name": "Roadmap",      "url": "design/roadmap/" }
     ]
   },
   {

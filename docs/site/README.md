@@ -8,12 +8,13 @@ The site has two kinds of page.
 | Section | Source | Audience |
 |---|---|---|
 | Get started, Concepts | `docs/site/pages/`, written for the site | a reader learning chakra |
-| Design docs, Packages, Examples | repo markdown, rendered as is | a maintainer or API user |
+| Packages, Examples | repo markdown, rendered as is | a maintainer or API user |
+| Design docs, at `design/*` | repo markdown, rendered as is; out of the nav, linked from each Concepts page's "See also" | a reader who wants the full detail |
 | API | generated from Go source by `scripts/apiref` | anyone looking up a name |
 
 A site page states a few rules, each with a diagram, a table or a short example. Keep prose under 30%
 of its words and table cells under 12 words. History and ticket numbers go in the design docs, and a
-site page links there for detail.
+site page links there for detail. Once a topic has a Concepts page, its design doc leaves the nav.
 
 Each page under `content/` is a thin wrapper. Its front matter names the `source:` file and, for a
 package, the `pkg:` import path. Its body calls `renderMarkdownFile` on that file.

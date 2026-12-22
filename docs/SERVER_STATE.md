@@ -1,8 +1,8 @@
 # Agent server state: async, graceful-degrade connection
 
-Status: design agreed, phased implementation. Root `CONSTRAINTS.md` **C6** decouples the
+Status: design agreed, phased implementation. Root `CONSTRAINTS.md` **A12** decouples the
 MCP server lifecycle from the agent. This doc establishes the async graceful-degrade half
-of C6.
+of A12.
 
 ## Problem
 
@@ -60,7 +60,7 @@ differently.
 Each configured server gets a `serverConn`: `{id, cfg, client, state, lastErr, srcHandle, retry}`.
 
 ```
-Disabled                          (config off)
+Disabled                          (added, not yet started)
 Connecting → Ready                (connected + capabilities negotiated → register)
 Connecting → Failed               (connect/handshake error; backoff → Connecting)
 Connecting → NeedsLogin           (401/403; park, don't hammer)
@@ -142,8 +142,8 @@ func NewGroup(opts ...GroupOption) *Group
 func (g *Group) Add(id string, c *Client, required bool)
 func (g *Group) Start(ctx context.Context)             // kick off async connects
 func (g *Group) WaitRequired(ctx context.Context) error // block until all required are Ready (or timeout)
-func (g *Group) State(id string) (ConnState, error)     // per-server snapshot
-func (g *Group) Events() <-chan StateChange             // Ready/Failed/... transitions
+func (g *Group) State(id string) (ConnState, bool)      // per-server snapshot; false for an unknown id
+// Transitions arrive through the WithObserver(func(StateChange)) option.
 func (g *Group) Close() error
 ```
 
@@ -184,7 +184,7 @@ Ready-set changes, which is rare after startup. The host sets it to assemble
 ## Phasing
 
 1. **Async connect + state + `/servers` + graceful boot + per-server `required`.** SHIPPED
-   (`client.Group`). It moves C6's noted target toward done.
+   (`client.Group`). It moves A12's noted target toward done.
 2. **Seamless late integration.** SHIPPED. It added `RunnerConfig.InstructionsFunc`, and
    the host now recomputes eager/catalog blocks from the ready-set for skills. Events use a
    ready-observer subscription. A call to an unreachable server gets the reactive
