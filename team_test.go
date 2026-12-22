@@ -176,7 +176,7 @@ func TestTeam_RunTurnPersistsActiveAgent(t *testing.T) {
 
 	// turn 1: from Start. triage hands off to specialist, and specialist answers.
 	history := []Message{{Role: RoleUser, Text: "help"}}
-	res1, active1, err := team.RunTurn(ctx, history, "", nil)
+	res1, active1, err := team.RunTurn(ctx, history, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestTeam_RunTurnPersistsActiveAgent(t *testing.T) {
 
 	// turn 2: from the persisted specialist. triage is not consulted again.
 	history = append(history, Message{Role: RoleUser, Text: "follow up"})
-	res2, active2, err := team.RunTurn(ctx, history, active1, nil)
+	res2, active2, err := team.RunTurn(ctx, history, "", active1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

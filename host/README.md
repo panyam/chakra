@@ -28,6 +28,15 @@ gocurrent), and nesting keeps them out of the lean `chakra` module.
   A resend waits for the first `Submit` and returns its result. The last 16 ids
   are kept in the run's `client-messages` label, so this holds after `Resume`
   too (#552). `Close` cancels the running turn and waits for it.
+- **Message ids and run ids** (#654, #655). The turn id is the id of the turn's
+  user message. The Runner gives each message after it the id `<turnID>.<n>`,
+  and puts that id on the message's events as `Event.MessageID`. A steer's
+  message has the steer's `ClientMessageID`. The RunStore keeps the ids, so
+  `LoadRun` returns the ids the live events had. Every `HostEvent` has the
+  session's run in `RunID`. A new session's first user-input event has none,
+  because the run is created after it and announced by `HostSessionChanged`.
+  An `Observer` may call `RunID` from `On`. It must not call anything that runs
+  a turn, swaps the session or emits an event (see `Observer`'s doc).
 - **Meta-tools** (`metatools.go`): host-local tools that let the model manage
   its own async work (`subscribe_events`, `create_trigger`, `list_tasks`,
   `cancel_task`, and friends), installed under source id `host`. Only

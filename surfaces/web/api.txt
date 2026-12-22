@@ -41,6 +41,7 @@ pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) List(context
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Sessions(context.Context) []SessionInfo
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) SetDefault(*host.App)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) SetTitle(context.Context, string, string) error
+pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Submit(context.Context, SubmitRequest) (SubmitResponse, error)
 pkg github.com/panyam/chakra/surfaces/web, type HostService struct
 pkg github.com/panyam/chakra/surfaces/web, type HostService struct, embedded webv1connect.UnimplementedHostServiceHandler
 pkg github.com/panyam/chakra/surfaces/web, type Identity func(*http.Request) (string, error)
@@ -60,6 +61,12 @@ pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Owner string
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Title string
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, UpdatedAt time.Time
 pkg github.com/panyam/chakra/surfaces/web, type SessionManager struct
+pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct
+pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct, Input string
+pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct, Options host.TurnOptions
+pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct, SessionID string
+pkg github.com/panyam/chakra/surfaces/web, type SubmitResponse struct
+pkg github.com/panyam/chakra/surfaces/web, type SubmitResponse struct, Steered bool
 pkg github.com/panyam/chakra/surfaces/web, var ErrDefaultSession
 pkg github.com/panyam/chakra/surfaces/web, var ErrNoSessionFactory
 pkg github.com/panyam/chakra/surfaces/web, var ErrSessionNotFound

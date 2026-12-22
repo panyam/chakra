@@ -259,7 +259,7 @@ pkg github.com/panyam/chakra, method (*Taint) Restore([]Message)
 pkg github.com/panyam/chakra, method (*Taint) Tainted() []string
 pkg github.com/panyam/chakra, method (*Taint) Track() ToolMiddleware
 pkg github.com/panyam/chakra, method (*Team) Run(context.Context, string, func(Event)) (*TurnResult, error)
-pkg github.com/panyam/chakra, method (*Team) RunTurn(context.Context, []Message, string, func(Event)) (*TurnResult, string, error)
+pkg github.com/panyam/chakra, method (*Team) RunTurn(context.Context, []Message, string, string, func(Event)) (*TurnResult, string, error)
 pkg github.com/panyam/chakra, method (*Team) StartAgent() string
 pkg github.com/panyam/chakra, method (*Team) ToolDefs(context.Context) (map[string][]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*TieredApproval) DefaultMode() ApprovalMode
@@ -426,6 +426,7 @@ pkg github.com/panyam/chakra, type Event struct
 pkg github.com/panyam/chakra, type Event struct, Compaction *CompactionInfo
 pkg github.com/panyam/chakra, type Event struct, Error string
 pkg github.com/panyam/chakra, type Event struct, Kind EventKind
+pkg github.com/panyam/chakra, type Event struct, MessageID string
 pkg github.com/panyam/chakra, type Event struct, Model string
 pkg github.com/panyam/chakra, type Event struct, Plan *Plan
 pkg github.com/panyam/chakra, type Event struct, Reason string
@@ -545,6 +546,7 @@ pkg github.com/panyam/chakra, type MemoryStore interface, DeleteMemory(context.C
 pkg github.com/panyam/chakra, type MemoryStore interface, ListMemories(context.Context, ListMemoriesRequest) (ListMemoriesResponse, error)
 pkg github.com/panyam/chakra, type MemoryStore interface, PutMemory(context.Context, PutMemoryRequest) (PutMemoryResponse, error)
 pkg github.com/panyam/chakra, type Message struct
+pkg github.com/panyam/chakra, type Message struct, ID string
 pkg github.com/panyam/chakra, type Message struct, Parts []Part
 pkg github.com/panyam/chakra, type Message struct, Role Role
 pkg github.com/panyam/chakra, type Message struct, Text string
@@ -933,6 +935,7 @@ pkg github.com/panyam/chakra, type TurnRequest struct, Generation GenerationPara
 pkg github.com/panyam/chakra, type TurnRequest struct, History []Message
 pkg github.com/panyam/chakra, type TurnRequest struct, ResponseGuided *GuidedDecoding
 pkg github.com/panyam/chakra, type TurnRequest struct, ResponseSchema core.RawJSON
+pkg github.com/panyam/chakra, type TurnRequest struct, TurnID string
 pkg github.com/panyam/chakra, type TurnResult struct
 pkg github.com/panyam/chakra, type TurnResult struct, FinishReason string
 pkg github.com/panyam/chakra, type TurnResult struct, FreeRefusals int

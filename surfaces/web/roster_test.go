@@ -160,3 +160,32 @@ func TestTitleFrom(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionManagerSubmitSetsTheDefaultTitle(t *testing.T) {
+	ctx := context.Background()
+	turn := chakratest.StubTurn{Text: "ok", FinishReason: "stop"}
+	mgr := NewSessionManager(func(context.Context) (*host.App, error) { return stubApp(t, turn), nil })
+	t.Cleanup(mgr.CloseAll)
+	id, _, err := mgr.Create(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := mgr.Info(ctx, id)
+
+	time.Sleep(10 * time.Millisecond)
+	res, err := mgr.Submit(ctx, SubmitRequest{SessionID: id, Input: "Plan a trip to Lisbon\nwith a day in Sintra",
+		Options: host.TurnOptions{ClientMessageID: "c-1"}})
+	if err != nil || res.Steered {
+		t.Fatalf("Submit = %+v, %v; want a turn run", res, err)
+	}
+	after, _ := mgr.Info(ctx, id)
+	if after.Title != "Plan a trip to Lisbon" {
+		t.Errorf("title = %q, want the first line of the first message", after.Title)
+	}
+	if !after.UpdatedAt.After(before.UpdatedAt) {
+		t.Errorf("UpdatedAt %v did not move past %v", after.UpdatedAt, before.UpdatedAt)
+	}
+	if _, err := mgr.Submit(ctx, SubmitRequest{SessionID: "nope", Input: "hi"}); err != ErrSessionNotFound {
+		t.Errorf("Submit to an unknown session = %v, want ErrSessionNotFound", err)
+	}
+}

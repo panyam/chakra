@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -454,6 +455,13 @@ type TurnRequest struct {
 	// before any model call.
 	ResponseSchema core.RawJSON
 
+	// TurnID names the turn and gives each message the turn creates an id.
+	// The Runner gives the n-th message it adds the ID "<TurnID>.<n>",
+	// counting from 1, and puts that id on the message's events as
+	// Event.MessageID. A message that a step stage adds with an ID keeps it.
+	// Empty leaves messages and events without ids.
+	TurnID string
+
 	// ResponseGuided overrides RunnerConfig.ResponseGuided for this turn. It
 	// suits a caller whose grammar differs per request, for example a grammar
 	// built from the vocabulary of one query. Nil keeps the config's. A
@@ -560,6 +568,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 	}
 
 	msgs := slices.Clone(history)
+	ids := messageIDs{turn: req.TurnID}
 	chain := r.stepChain(emit)
 	if len(r.cfg.TurnStart) > 0 {
 		start, err := runTurnStart(ctx, r.cfg.TurnStart, TurnStartInfo{History: history, MaxSteps: r.cfg.MaxSteps})
@@ -631,6 +640,11 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			return nil, r.failSpan(emit, turnSpan, err)
 		}
 		msgs, tools = working, view.Tools
+		for i := range recorded {
+			if recorded[i].ID == "" {
+				recorded[i].ID = ids.next()
+			}
+		}
 		added = append(added, recorded...)
 		stepSpan.SetAttribute("agent.tools.offered", fmt.Sprint(len(tools)))
 
@@ -664,7 +678,8 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			stepSpan.End()
 			return nil, r.failSpan(emit, turnSpan, err)
 		}
-		resp, err := consumeStream(stream, step, emit)
+		assistantID := ids.next()
+		resp, err := consumeStream(stream, step, withMessageID(emit, assistantID))
 		stream.Close()
 		if err != nil {
 			stepSpan.RecordError(err)
@@ -676,9 +691,9 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			treeBudget.addTokens(resp.Usage.InputTokens + resp.Usage.OutputTokens)
 		}
 		byModel.add(view.ProviderName, resp.Usage)
-		emit(Event{Kind: EventStep, Step: step, Model: view.ProviderName, Usage: resp.Usage})
+		emit(Event{Kind: EventStep, Step: step, Model: view.ProviderName, Usage: resp.Usage, MessageID: assistantID})
 
-		assistant := Message{Role: RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls}
+		assistant := Message{ID: assistantID, Role: RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls}
 		msgs = append(msgs, assistant)
 		added = append(added, assistant)
 
@@ -733,10 +748,10 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 				if verdict.AsUser {
 					role = RoleUser
 				}
-				cont := Message{Role: role, Text: verdict.Continue}
+				cont := Message{ID: ids.next(), Role: role, Text: verdict.Continue}
 				msgs = append(msgs, cont)
 				added = append(added, cont)
-				emit(Event{Kind: EventTurnContinued, Step: step, Reason: verdict.Continue})
+				emit(Event{Kind: EventTurnContinued, Step: step, Reason: verdict.Continue, MessageID: cont.ID})
 				spend(step, verdict.Free, verdict.Continue)
 				continue
 			}
@@ -763,7 +778,11 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			return result, nil
 		}
 
-		toolMsgs, signals, freeReasons, endTurn := r.dispatch(stepCtx, step, resp.ToolCalls, tools, emit, reg)
+		callIDs := make([]string, len(resp.ToolCalls))
+		for i := range callIDs {
+			callIDs[i] = ids.next()
+		}
+		toolMsgs, signals, freeReasons, endTurn := r.dispatch(stepCtx, step, resp.ToolCalls, callIDs, tools, emit, reg)
 		stepSpan.End()
 		if err := ctx.Err(); err != nil {
 			return nil, r.failSpan(emit, turnSpan, err)
@@ -776,8 +795,9 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 		reason, allFree := freeStep(freeReasons)
 		spend(step, allFree, reason)
 		if len(signals) > 0 {
+			sigID := ids.next()
 			for i := range signals {
-				emit(Event{Kind: EventSignal, Step: step, Signal: &signals[i]})
+				emit(Event{Kind: EventSignal, Step: step, Signal: &signals[i], MessageID: sigID})
 			}
 			if r.cfg.SignalPolicy != nil {
 				if act := r.cfg.SignalPolicy(signals); act.AbortTurn {
@@ -792,7 +812,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			// them on the next step. The signals are drained once from the sink
 			// and appended once, so they don't stack up the way a re-derived
 			// transient snapshot would.
-			sigMsg := Message{Role: RoleSystem, Text: renderSignals(signals)}
+			sigMsg := Message{ID: sigID, Role: RoleSystem, Text: renderSignals(signals)}
 			msgs = append(msgs, sigMsg)
 			added = append(added, sigMsg)
 		}
@@ -900,6 +920,36 @@ func (r *Runner) failSpan(emit func(Event), span core.Span, err error) error {
 	span.RecordError(err)
 	emit(Event{Kind: EventError, Error: err.Error()})
 	return err
+}
+
+// messageIDs counts the messages a turn adds and names them "<turn>.<n>". With
+// no turn id it names nothing, so a turn without TurnRequest.TurnID leaves
+// messages and events as they were.
+type messageIDs struct {
+	turn string
+	n    int
+}
+
+func (m *messageIDs) next() string {
+	if m.turn == "" {
+		return ""
+	}
+	m.n++
+	return m.turn + "." + strconv.Itoa(m.n)
+}
+
+// withMessageID returns an emit that puts id on every event without a
+// MessageID. An empty id returns emit unchanged.
+func withMessageID(emit func(Event), id string) func(Event) {
+	if id == "" {
+		return emit
+	}
+	return func(ev Event) {
+		if ev.MessageID == "" {
+			ev.MessageID = id
+		}
+		emit(ev)
+	}
 }
 
 // consumeStream folds one model call, emitting deltas as they arrive.
@@ -1149,7 +1199,7 @@ func (r *Runner) shouldBreakOn(sig Signal) bool {
 // installed, and the calls run under a cancellable child of it. So a fan
 // cancel leaves parent live and reads as a per-call "cancelled by user",
 // never as a turn abort.
-func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools []core.ToolDef, emit func(Event), reg *callCancels) ([]Message, []Signal, []string, bool) {
+func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgIDs []string, tools []core.ToolDef, emit func(Event), reg *callCancels) ([]Message, []Signal, []string, bool) {
 	sink := &signalSink{}
 	parent := withDispatchSink(ctx, sink)
 	callBase := parent
@@ -1167,7 +1217,7 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools
 	// endTurns marks the calls answered with an EndTurn.
 	endTurns := make([]bool, len(calls))
 	var emitMu sync.Mutex
-	locked := func(ev Event) {
+	shared := func(ev Event) {
 		emitMu.Lock()
 		emit(ev)
 		emitMu.Unlock()
@@ -1178,6 +1228,7 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools
 		wg.Add(1)
 		go func(i int, call ToolCall) {
 			defer wg.Done()
+			locked := withMessageID(shared, msgIDs[i])
 			callCtx := callBase
 			if reg != nil {
 				var cancel context.CancelFunc
@@ -1198,7 +1249,7 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, tools
 			var parts []Part
 			text := r.callTool(toolCtx, parent, step, call, calls, tools, locked, toolSpan, &freeReasons[i], &endTurns[i], &parts)
 			toolSpan.End()
-			results[i] = Message{Role: RoleTool, ToolCallID: call.ID, Text: text, Parts: parts}
+			results[i] = Message{ID: msgIDs[i], Role: RoleTool, ToolCallID: call.ID, Text: text, Parts: parts}
 		}(i, call)
 	}
 

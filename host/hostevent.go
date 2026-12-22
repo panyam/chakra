@@ -150,9 +150,15 @@ type HostEvent struct {
 	Command     CmdResult
 	Result      *agent.TurnResult
 	Err         string
-	RunID       string
 	Label       string
 	Message     string
+
+	// RunID is the session's run when the event was emitted, on every kind.
+	// On HostSessionChanged it is the new run, and empty means none. It is
+	// empty before the session has a run, so the HostUserInput of a new
+	// session's first turn has none. The run is created after that event,
+	// and a HostSessionChanged then announces it.
+	RunID string
 
 	ServerID    string
 	ServerState string // ConnState on HostServerStateChanged
@@ -207,6 +213,16 @@ type HostEvent struct {
 // NOT the input path. A surface drives user input by calling
 // Dispatch/RunTurn. Mid-turn, input comes back through the 1→1 blocking
 // elicitation seam. Neither of those is an Observer.
+//
+// On runs while the host holds locks, so it must not call back into the App
+// for much. It may call RunID, which takes no lock, and every event already
+// has the run id in RunID. It must not call anything that runs a turn or
+// swaps the session: RunTurn, RunTurnWith, Submit, Dispatch, AttachRun,
+// Resume, Fork, ScopeRuns, Subscribe or Close. Each one waits for the turn
+// lock, and a turn may be what is calling On. It must not call anything that
+// emits an event either, such as RespondToAsk. The host delivers one event at
+// a time, so emitting from On waits on the delivery in progress. An observer
+// that needs one of these hands the work to another goroutine.
 type Observer interface {
 	On(HostEvent)
 }

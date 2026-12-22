@@ -173,7 +173,11 @@ func (a *App) runProactiveTurn(ctx context.Context, firing *agent.TriggerFiring)
 	}
 	a.history = a.context.runDurable(ctx, a.history,
 		agent.Message{Role: agent.RoleSystem, Text: firing.Binding.Instructions})
-	result, err := a.runner.Run(ctx, a.history, func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}) })
+	result, err := a.runner.RunTurn(ctx, agent.TurnRequest{
+		History: a.history,
+		Emit:    func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}) },
+		TurnID:  turnID,
+	})
 	if err != nil {
 		a.endExtensionTurns(ctx, nil, err)
 		a.failTurn(ctx, turnID, err)

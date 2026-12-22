@@ -1078,7 +1078,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 		}
 		input = transformed
 	}
-	userMsg := agent.Message{Role: agent.RoleUser, Text: input}
+	userMsg := agent.Message{ID: turnID, Role: agent.RoleUser, Text: input}
 	a.history = a.context.runDurable(ctx, a.history, userMsg)
 
 	emit := func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}) }
@@ -1116,7 +1116,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			a.teamEventSink = pe.Emit
 		}
 		var active string
-		result, active, err = a.team.RunTurn(ctx, turnMsgs, a.activeTeamAgent, emit)
+		result, active, err = a.team.RunTurn(ctx, turnMsgs, turnID, a.activeTeamAgent, emit)
 		a.teamEventSink = nil
 		if err == nil {
 			a.activeTeamAgent = active
@@ -1135,6 +1135,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			Emit:           emit,
 			Control:        ctrl,
 			ResponseSchema: opts.ResponseSchema,
+			TurnID:         turnID,
 		})
 		a.ctrlMu.Lock()
 		a.ctrl = nil
@@ -1260,8 +1261,15 @@ func (a *App) SwitchProvider(name string) error {
 }
 
 // emit records a host event on the retained log and delivers it synchronously
-// to every local observer. See eventSpine.emit for the ordering contract.
-func (a *App) emit(ev HostEvent) (offset int) { return a.events.emit(ev) }
+// to every local observer. See eventSpine.emit for the ordering contract. An
+// event that names no run gets the session's current run. HostSessionChanged
+// is left alone, because there an empty RunID means the session has no run.
+func (a *App) emit(ev HostEvent) (offset int) {
+	if ev.RunID == "" && ev.Kind != HostSessionChanged {
+		ev.RunID = a.session.currentRunID()
+	}
+	return a.events.emit(ev)
+}
 
 // promptREPL draws the terminal REPL's input marker. The prompt is
 // surface chrome, not a host event. The REPL owns it because the REPL is
