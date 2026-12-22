@@ -1,18 +1,31 @@
 # exec
 
-Running project commands from an agent, where the operator names the commands
-and the model chooses among them.
+The operator names the commands an agent may run, and the model chooses among them.
 
-## What the model may name
+```mermaid
+flowchart LR
+  M([model]) --> T["run_* / shell / exec_command"]
+  T --> G{approval gate}
+  G -->|allowed| S["sandbox<br/>Seatbelt or bwrap"]
+  G -->|denied| X([refused])
+  S --> P["process group<br/>argv, no shell"]
+  P -.->|network| PX["local proxy<br/>per-host allowlist"]
+  P --> R([result: exit code, output])
+  W([a file write]) --> C["formatters, then checks"]
+  C --> R2([report added to the write's result])
+```
 
-Nothing. That is the whole design.
+| Surface | Config | Tools | Judged by |
+|---|---|---|---|
+| Allowlisted commands | `Config.Commands` | one `run_<name>` each | the spec's annotations |
+| General shell | `Config.Shell` | `shell` | prefix rules, per call |
+| Long-running processes | `ShellConfig.Processes` | `exec_command`, `write_stdin`, `list_processes`, `kill_process` | prefix rules, per call |
+| Checks after writes | `Config.Checks`, `Config.Formatters`, `Config.Writes` | `set_checks`, with `CheckSwitch` | none; operator-written |
+| Network by host | `Config.Network` | none | the proxy, per host |
 
-The operator writes an allowlist in `Config.Commands`, and each entry becomes
-its own tool. The model picks a tool. No parameter anywhere carries a command, a
-binary, a flag string, or a path to a script. A model's instructions can come
-from content it read rather than from the user, and nobody can tell the two
-apart after the fact. `agent.Spotlight` exists for that reason. If an agent can
-name the process it starts, one injected instruction can make it start anything.
+## Item 1: Let the operator name commands, and the model only pick
+
+No tool parameter carries a command, binary, flag string or script path. Content the model read can carry instructions (see `agent.Spotlight`). If the model could name the process, one injected instruction could start anything.
 
 ```go
 package main
@@ -39,42 +52,34 @@ func main() {
 }
 ```
 
-That registers `run_test` and `run_build`. Nothing is passed to a shell, so an
-argument containing `;` or `$(` is an argument.
+That registers `run_test` and `run_build`. No shell runs, so `;` or `$(` in an argument stays literal.
 
-## One tool per command, not one tool taking a name
+| `CommandSpec` field | Meaning |
+|---|---|
+| `Name` | tool name after `run_`; must match `[a-z][a-z0-9_]*` |
+| `Argv` | command and fixed arguments; `argv[0]` resolved on PATH at construction |
+| `Dir` | working directory; empty means the first root |
+| `Description` | the tool description the model chooses by |
+| `Args` | trailing arguments the model may add; nil means none |
+| `AllowNetwork` | lets this command reach the network |
+| `ReadOnly`, `Reversible` | safety annotations; see Item 2 |
+| `Timeout` | overrides `Config.Timeout` |
 
-The obvious shape is a single `run_command` whose `name` parameter is an enum
-over the allowlist. It contains the model equally well, but it cannot express
-what an operator actually wants. An operator wants `go build` to run unattended
-while `terraform apply` asks first.
+## Item 2: Give each command its own tool
 
-Safety annotations are per tool. Collapsed into one tool, every command shares
-one `destructiveHint`, and `agent.ModeReversibleAuto` either prompts for all of
-them or none.
+Annotations are per tool. With one shared tool, `go build` couldn't run unattended while `terraform apply` asks.
 
-| Spec field | Annotation | Effect on the approval ladder |
+| Spec field | Annotation | Approval ladder |
 |---|---|---|
-| `ReadOnly` | `readOnlyHint: true` | auto-allowed from `ModeReadOnlyAuto` up |
-| `Reversible` | `destructiveHint: false` | auto-allowed from `ModeReversibleAuto` up |
-| neither | nothing declared | asked under every mode below `ModeAlwaysAllow` |
+| `ReadOnly` | `readOnlyHint: true` | auto-allowed from `agent.ModeReadOnlyAuto` up |
+| `Reversible` | `destructiveHint: false` | auto-allowed from `agent.ModeReversibleAuto` up |
+| neither | nothing declared | asks under every mode below `agent.ModeAlwaysAllow` |
 
-Declaring nothing means destructive, because the spec reads an absent
-`destructiveHint` as destructive. If nobody classified a command, the gate asks
-about it. The operator wrote the allowlist and knows which entries are safe to
-run unattended. A default that guessed for them would guess in the permissive
-direction.
+An unclassified command counts as destructive, so it asks.
 
-## The shell tool: one tool, judged per call (#154)
+## Item 3: Judge the shell tool per call, with prefix rules
 
-`Config.Shell` adds a single `shell` tool that takes an argv, as the alternative
-to listing every command. It gets around the per-tool annotation problem above
-with an `ApprovalClassifier` (#153). The gate asks the extension to judge each
-call from its arguments, so one tool can let `git status` run while asking about
-`git push`.
-
-Prefix rules decide. Each position of a prefix lists the words accepted there;
-the longest matching prefix wins, and the stricter decision wins a tie.
+`Config.Shell` adds one `shell` tool that takes an argv. A `host.ApprovalClassifier` judges each call, so `git status` runs while `git push` asks. The longest prefix wins; ties go to the stricter rule.
 
 | Rule decision | Gate disposition | Remembered as |
 |---|---|---|
@@ -84,132 +89,169 @@ the longest matching prefix wins, and the stricter decision wins a tie.
 | no rule | the tool's destructive default | the first two words |
 | `escalate: true` | always asks, under every mode, outside the sandbox | never |
 
-A rule's `match` and `notMatch` examples are checked at load. If a rule doesn't
-do what its author meant, it fails at startup.
+Construction tests each `PrefixRule` against its `Match` and `NotMatch` examples.
 
-`["bash", "-lc", script]` is split on `&&`, `||`, `;` and `|`, and every piece
-has to pass; a forbidden piece forbids the whole call. The splitter gives up on
-anything it doesn't fully understand (redirection, `$`, backticks, subshells,
-globs, `~`, environment assignments, comments, backslashes). When it gives up on
-a script, the script matches no rule, so the gate asks about it. That direction
-is deliberate. If the splitter misread a construct, no rule ever saw the command
-inside it.
+| Script handling for `["bash", "-lc", script]` | Result |
+|---|---|
+| split on `&&`, `\|\|`, `;`, `\|` | every piece must pass |
+| any piece `forbidden` | the whole call is forbidden |
+| redirection, `$`, backticks, subshells, globs | splitter gives up |
+| `~`, env assignments, comments, backslashes | splitter gives up |
+| splitter gave up | matches no rule, so the gate asks |
+| why give up | a misread construct would hide its command from rules |
 
-Commands run in the sandbox. When one fails with output that looks like a
-sandbox block (`Operation not permitted`, `Read-only file system`, or a
-network error while the network is off), the result says so and tells the model
-it can retry with `escalate` and a justification. The retry is a new call, so
-it goes through the gate again, always asks, and is never remembered. The
-escalated run skips the sandbox but keeps the workspace directory, timeout and
-output caps. A forbidden rule still refuses an escalated call.
+```mermaid
+sequenceDiagram
+  participant M as Model
+  participant G as Gate
+  participant S as Sandbox
+  M->>G: shell [cmd]
+  G->>S: run confined
+  S-->>M: "Operation not permitted": retry with escalate?
+  M->>G: shell [cmd], escalate, justification
+  G->>G: always asks, never remembered
+  G-->>M: runs unsandboxed: same dir, timeout, output caps
+```
 
-`argv[0]` is looked up on the launching process's PATH at call time, not at
-construction as for allowlisted commands.
+| Escalation fact | Value |
+|---|---|
+| sandbox-block signs | `Operation not permitted`, `Read-only file system`, network error with network off |
+| escalated run keeps | workspace directory, timeout, output caps |
+| escalated run drops | the sandbox |
+| `forbidden` rule | still refuses an escalated call |
+| under `exec.Unconfined()` | no escalation offered or treated differently |
+| `shell`'s `argv[0]` | looked up on the launching process's PATH per call |
 
-## Commands that keep running (#155)
+| `ShellConfig` field | Meaning |
+|---|---|
+| `Rules` | the prefix rules |
+| `Timeout` | one run's bound; zero uses `Config.Timeout`; the model may ask for less |
+| `AllowNetwork` | sandboxed runs may use the network |
+| `Processes` | turns on the four process tools; nil leaves them off |
 
-`ShellConfig.Processes` adds four tools for commands that outlive one call: dev servers,
-watchers, programs that wait for input. They're named as Codex names them, so a model trained
-on Codex calls them without being taught:
+## Item 4: Run long-lived commands as session processes
+
+`ShellConfig.Processes` adds four tools for dev servers, watchers and interactive programs. They carry Codex's names.
 
 | Tool | Does | Judged as |
 |---|---|---|
-| `exec_command {cmd, workdir, yield_ms, tty, detach}` | runs `cmd` through `bash -lc`; returns what it printed within `yield_ms`, or a `session_id` if it's still running | the shell's prefix rules, script by script |
-| `write_stdin {session_id, chars, yield_ms}` | types `chars`, or with none just collects new output | read-only when polling; otherwise asks (it types into a running program), remembered per process |
-| `list_processes` | what is running, and what finished but hasn't been read | read-only |
+| `exec_command {cmd, workdir, yield_ms, tty, detach}` | runs `cmd` via `bash -lc`; output or a `session_id` | prefix rules, per script |
+| `write_stdin {session_id, chars, yield_ms}` | types `chars`, or polls new output | read-only when polling; else asks, remembered per process |
+| `list_processes` | running, and finished but unread | read-only |
 | `kill_process {session_id}` | stops it and everything it started | reversible |
 
-Processes run under the same sandbox as `shell`, and `tty: true` gives one a pseudo-terminal
-(`github.com/creack/pty`) 120 columns by 30 rows. A process isn't reported done
-until its terminal's output has been read, for at most 2s after it exits (#218). Linux keeps what a
-process wrote after it exits, so closing the terminal at exit would lose the end. They belong to the session, not the turn, so a server started in one
-turn is still there in the next, and `Extension.Close` kills them all. Each call returns only the
-output since the last one, cut from the middle past 16 KiB. A process keeps at most `MaxOutput`
-bytes (1 MiB), and a read says how much older output it missed. At most `Max` (8) run at once.
+| `ProcessConfig` field | Default | Meaning |
+|---|---|---|
+| `Max` | 8 | processes running at once |
+| `MaxOutput` | 1 MiB | output kept per process; oldest dropped first |
+| `DefaultYield` | 10s | wait for output when the model doesn't say |
+| `MaxYield` | 30s | longest wait a model may ask for |
+| `StreamBudget` | 4 MiB | bytes streamed to surfaces per process; negative is unlimited |
+| `AllowDetach` | off | offers `exec_command`'s `detach` |
+| `StateDir` | `$XDG_STATE_HOME`, else `~/.local/state` | registry of detached processes |
 
-While a process runs, its output also streams to the surfaces as it prints (#214), so agentweb's
-Tools panel and agentchat show a dev server or a build between the model's polls. The extension
-implements `host.ProcessReporter`. It sends output in batches, every 250ms or at 8 KiB, and each
-batch becomes a `process-output` event keyed by the process's `session_id`. The last batch carries
-the exit code. A tty process's batches carry `TTY` and the terminal's size, and agentweb draws
-them in a terminal view (xterm.js), so colours and redrawn lines show as they would in a
-terminal. The extension also implements `host.ProcessController`. While a tty process runs, the
-view fits its panel and resizes the process's terminal to match, and what the user types there goes
-to the process's input. agentchat resizes each tty process to its own terminal, less the `[p1] `
-tag on each line. None of it reaches the model, whose results are the same with or without a surface
-watching. Streaming pauses after `StreamBudget` bytes per process (4 MiB; negative for no limit),
-because the host keeps every event in its log and a server left running would grow it without end.
-`MaxEventLogRetention` bounds the log by count across all kinds, so it can't protect a session's
-turns from a noisy process the way a per-process budget does.
+| Behavior | Detail |
+|---|---|
+| sandbox | same as `shell` |
+| `tty: true` | a pseudo-terminal (`creack/pty`), 120 columns by 30 rows |
+| done | after its terminal output is read, at most 2s past exit |
+| lifetime | the session, not the turn; `Extension.Close` kills them all |
+| each read | output since the last call, cut from the middle past 16 KiB |
+| missed output | a read says how much older output it lost |
 
-Some tasks want a server left running after the agent finishes, such as a check that
-connects to it later. A process killed by `Close` can't do that. So `AllowDetach` adds a
-`detach` argument to `exec_command` (#228). A detached command starts in its own session and
-reads stdin from `/dev/null`. It writes its output to a log file outside the workspace, so the
-log doesn't appear among the task's files. `Close` leaves the command running. It still runs
-under the sandbox. `write_stdin` with no chars reads the log, and `kill_process` stops the
-command. It doesn't stream to the surfaces.
+### Streaming to surfaces
 
-A later session on the same first root picks up where the earlier one left off (#239). Each
-detached start writes an entry to `$XDG_STATE_HOME/chakra/detached/<hash of the root>/`, or
-under `~/.local/state` when that variable is unset. `ProcessConfig.StateDir` moves it. The log
-sits beside the entry, with an exit file. A new session reads the directory at construction.
-It keeps each entry whose process is running and whose start time matches the entry, so a pid
-the OS gave to another process is dropped. `list_processes` shows the kept ones as "detached,
-from an earlier session", and the other process tools work on them as usual. The command runs
-under a small `sh` wrapper that writes the exit code to the exit file through a descriptor the
-parent opened, so the sandbox needs no write access outside the workspace. A process that
-exited between sessions is kept until its last output and exit code are read. An entry
-whose process is gone with no exit code is dropped. A session leaves alone the entries of a
-session that is still open, in this process or another. A later session can't type into a
-process an earlier one started, because its stdin is `/dev/null`. Every detached call asks for approval, whatever the prefix
-rules say, unless the rules forbid the command outright. The ask says the command keeps
-running after the session ends. The network proxy closes with the session, so a detached
-command loses network access through it at that point.
+The extension implements `host.ProcessReporter` and `host.ProcessController`. None of this reaches the model.
 
-In a workspace file: `"exec": {"shell": {"processes": true}}`, or an object with `max`,
-`maxOutput`, `defaultYield`, `maxYield`, `streamBudget` and `detach`.
+| Fact | Value |
+|---|---|
+| batches | every 250ms or at 8 KiB, as `process-output` events by `session_id` |
+| last batch | carries the exit code |
+| tty batches | carry `TTY` and the terminal size; agentweb draws them with xterm.js |
+| agentweb tty view | fits its panel, resizes the process, sends typed input |
+| agentchat | resizes each tty process to its terminal, less the `[p1] ` tag |
+| past `StreamBudget` | streaming pauses; the model still reads all output |
 
-## Network by host, through a local proxy (#158)
+`host.Config.MaxEventLogRetention` bounds the host's event log by count, not per process.
 
-`AllowNetwork` is all or nothing. `Config.Network` sits between. Commands can reach the hosts it
-lists, and nothing else beyond loopback.
+### Detached processes
+
+```mermaid
+stateDiagram-v2
+  [*] --> Running: exec_command detach (always asks)
+  Running --> Running: session closes, Close leaves it
+  Running --> Adopted: later session, same first root, start time matches
+  Adopted --> Exited: exit code written by sh wrapper
+  Running --> Exited
+  Exited --> [*]: last output and exit code read
+```
+
+| Detached fact | Value |
+|---|---|
+| starts | in its own session, stdin from `/dev/null` |
+| output | a log file beside its registry entry, outside the workspace |
+| `Close` | leaves it running |
+| sandbox | still applies |
+| `write_stdin` with no chars | reads the log |
+| `kill_process` | stops it |
+| surfaces | no streaming |
+| approval | every call asks, unless the rules forbid it outright |
+| the ask | says the command keeps running after the session ends |
+| network proxy | closes with the session, so proxied access ends then |
+| exit code | an `sh` wrapper writes it through a parent-opened descriptor |
+
+| Later session on the same first root | Does |
+|---|---|
+| reads | `<state>/chakra/detached/<hash of the root>/` at construction |
+| keeps | entries whose process runs and whose start time matches |
+| drops | a reused pid, and a gone process with no exit code |
+| keeps until read | a process that exited between sessions |
+| leaves alone | entries of a session still open, here or elsewhere |
+| `list_processes` | shows them as "detached, from an earlier session" |
+| typing | impossible; stdin is `/dev/null` |
+
+Workspace file keys: `max`, `maxOutput`, `defaultYield`, `maxYield`, `streamBudget`, `detach`.
+
+```json
+"exec": {"shell": {"processes": true}}
+```
+
+## Item 5: Allow network by host, through the local proxy
+
+`AllowNetwork` is all or nothing. `Config.Network` allows listed hosts only.
 
 ```json
 "exec": {"network": {"allow": ["proxy.golang.org", "sum.golang.org", "*.npmjs.org"], "ask": true}}
 ```
 
-The extension starts a proxy on `127.0.0.1`. It speaks HTTP, including `CONNECT` for HTTPS, and
-SOCKS5 on one port. Every command gets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY`, with `NO_PROXY`
-for loopback, and that covers `run_*`, `shell` and `exec_command` alike. The sandbox already
-confines a command's network to loopback, so the proxy is its only way out, and the proxy decides
-per host. `*.npmjs.org` covers subdomains, not the apex.
+```mermaid
+flowchart LR
+  C[command] -->|HTTP_PROXY, HTTPS_PROXY, ALL_PROXY| PX["proxy on 127.0.0.1<br/>HTTP, CONNECT, SOCKS5"]
+  C -.->|Linux: own netns| BR["bridge on netns loopback"] --> US[proxy Unix socket] --> PX
+  PX -->|listed host| NET([internet])
+  PX -->|unlisted, ask| U{user}
+  PX -->|unlisted, no ask| RF["refused; Announcer names the host"]
+```
 
-With `ask`, a connection to an unlisted host becomes a question for the user, through the same
-queue as approval asks (`host.Asker`), and the answer holds for the session. Without `ask`, or with
-nobody to answer (headless `exec`), it's refused, and the conversation gets a line naming the host
-(`host.Announcer`) so the user can see why a command failed.
+| Fact | Value |
+|---|---|
+| covers | `run_*`, `shell` and `exec_command` alike |
+| `NO_PROXY` | loopback |
+| `*.npmjs.org` | subdomains, not the apex |
+| `ask` answer | goes through `host.Asker`, holds for the session |
+| no `ask`, or headless | refused, and `host.Announcer` names the host |
 
-Limits:
+| Limit | Why |
+|---|---|
+| under `exec.Unconfined()` the allowlist is advice | commands can ignore proxy variables |
+| Linux needs `exec.HandleBridge()` first in `main` | the bridge is the host program re-run |
+| `Network` refused under bwrap without it | construction says so |
+| `Network` and `AllowNetwork` are exclusive | `AllowNetwork` already lets everything out |
+| no read-only GET/HEAD mode | the proxy can't see methods inside HTTPS |
 
-- Without a sandbox (`exec.Unconfined()`), commands can ignore the proxy variables, so the
-  allowlist is advice rather than enforcement there.
-- On Linux, bwrap gives each command a network namespace of its own, and the host's loopback is
-  out of reach. So the proxy also listens on a Unix socket, and bwrap starts a bridge in front of
-  the command (#533). The bridge listens on the namespace's loopback at the proxy's address and
-  forwards each connection to the socket. The bridge is the host program started again, so the
-  program calls `exec.HandleBridge()` first thing in `main`. agentchat and agentweb do. In a
-  program that doesn't, construction refuses `Network` under bwrap, and the error says so.
-- `Network` and `AllowNetwork` can't both be set; `AllowNetwork` already lets everything out.
-- A read-only mode (GET and HEAD only) isn't offered, because the proxy can't see methods inside an
-  HTTPS tunnel without decrypting it.
+## Item 6: Check after each write
 
-## Checks after a write (#371)
-
-A model edits `money.Max` to return two values, and `cart.go` stops
-compiling. Without a check, the model learns that at the next test run, or
-never if it answers first. A check runs a command after each write and adds
-its report to that write's result.
+A model changes `money.Max`, and `cart.go` stops compiling. A check reports that in the write's result.
 
 ```go
 package main
@@ -234,205 +276,151 @@ func main() {
 }
 ```
 
-The operator writes the checks, as with commands. The model can't call or
-name one. A check runs only after a write succeeds, and only when a written
-path ends in one of its `Extensions`. It runs under the same sandbox as a
-command. A passing check adds one line, so the model knows it ran.
+```mermaid
+flowchart LR
+  W[write succeeds] --> E{"path ends in<br/>a check's Extensions?"}
+  E -->|no| D([result as is])
+  E -->|yes| F["Formatters<br/>gofmt -w {file}"]
+  F --> K["Checks, once per step,<br/>after its last write"]
+  K --> N["only lines this write added"]
+  N --> D2([report in the write's result])
+```
 
-A failing check adds only the lines this write added. Each command line
-keeps what it reported last time, and the first write runs it once before
-writing to find out. A repo with 40 warnings already doesn't repeat all 40
-after every edit. The comparison leaves out line and column numbers, since
-an edit above a warning moves it.
+| Check behavior | Detail |
+|---|---|
+| who writes checks | the operator; the model can't call or name one |
+| runs when | a write succeeds and a path matches `Extensions` |
+| sandbox | same as commands |
+| passing | adds one line |
+| failing | adds only lines this write added, ignoring line and column |
+| baseline | the first write runs each check once before writing |
+| `{file}`, `{dir}` | e.g. `./money/money.go`, `./money`, relative to the check's `Dir` |
+| expansions | one run per distinct expansion |
+| parallel writes in one step | checks run once, after the last write |
+| step wait | a write waits at most 10s for the rest of its step |
+| other writes' results | say where the report is |
+| step's calls | read from `agent.ToolCallInfo.StepCalls` |
+| `go vet {dir}` | misses callers in other packages; `./...` sees them |
 
-An argument may name the written file. `{file}` becomes `./money/money.go`
-and `{dir}` becomes `./money`, both relative to the check's `Dir`, and the
-check runs once for each different expansion. `go vet {dir}` checks only the
-edited package. It misses a caller another package has, and `go vet ./...`
-sees that caller.
+| Piece | Role |
+|---|---|
+| `CheckSpec` | `Name`, `Argv`, `Dir`, `Extensions`, `Timeout` |
+| `WriteSpec` | `Tool` whose calls trigger checks, and `Paths` to read written files |
+| `Config.Formatters` | rewrite a file before checks, e.g. `prettier --write {file}` |
+| `Config.CheckSwitch` | offers `set_checks`; the model switches checks off and on by name |
+| `Source.CheckAfterWrite` | the tool middleware |
+| `Extension.Middleware` | hands it to a host |
 
-A model often sends several edits in one step, and they run in parallel.
-The checks then run once, after the step's last write, over every file the
-step wrote (#411). That write's result carries the report, and the others
-say where it is. The middleware reads the step's calls from
-`ToolCallInfo.StepCalls`. A write waits at most 10 seconds for the rest of
-its step. Past that, say while another edit waits for the user's approval,
-it checks what has been written so far.
+| Formatter outcome | Result says |
+|---|---|
+| changed the file | read the file again before editing |
+| failed, e.g. syntax error | the formatter's output |
+| check mode (`gofmt -l`) | belongs in `Checks` instead |
 
-`CheckSwitch: true` offers one tool, `set_checks`, so the model can switch
-a check off when its report isn't useful for now, and back on later. The
-model picks checks by name from the operator's list, and a check stays off
-until the model switches it on. Expensive checks, such as staticcheck or
-the integration tests, belong in `Commands` as tools the model calls.
+| Also | Detail |
+|---|---|
+| why re-read | a hash-checking edit tool refuses stale content |
+| expensive checks | belong in `Commands`, as tools |
+| checks, no commands | valid; no tools unless `CheckSwitch` |
+| `ext/lsp` | also reports problems after a write |
 
-`Source.CheckAfterWrite` returns the tool middleware, and
-`Extension.Middleware` hands it to a host. A config with checks and no
-commands is valid, and offers no tools unless `CheckSwitch` is on.
+## Item 7: Permit arguments only through an anchored pattern
 
-`ext/lsp` also reports problems after a write, in the files the write touched
-and in the files the server re-checked because of it (#430).
+`Args` is nil by default: no arguments. Free-form arguments weaken the allowlist.
 
-`Formatters` have a check's shape and run right after a write, before the
-checks, such as `gofmt -w {file}` or `prettier --write {file}`. When one
-changes the file, the write's result says so and asks the model to read the
-file again before it edits it. The file no longer matches what the model
-wrote, and an edit tool that checks a hash would refuse the next edit. A
-formatter that fails, say on a syntax error, adds its output to the result.
-A formatter in check mode, such as `gofmt -l` or `prettier --check`, belongs in
-`Checks` instead.
+| `ArgPolicy` field | Rule |
+|---|---|
+| `Max` | most arguments; must be positive |
+| `Match` | required; anchored end to end |
+| `Paths` | every argument must resolve inside a root, through symlinks |
 
-## Arguments, when they are permitted at all
+| Case | Outcome |
+|---|---|
+| unanchored `\./\w+` | would accept `./pkg;rm -rf ~` |
+| flags mixed with paths | can't use `Paths` |
+| `./agent/...` | passes; symlinks resolve on the longest existing prefix |
+| a link out of a root | fails |
 
-`Args` is nil by default and the tool then exposes no argument. If a command
-accepts free-form arguments, its allowlist entry promises less than it appears
-to.
+## Item 8: Never run unconfined by accident
 
-When set, `Match` is required and is anchored end to end. An unanchored pattern
-matches substrings. `\./\w+` would accept `./pkg;rm -rf ~` because of the
-`./pkg` inside it. `Paths` additionally requires every argument to resolve
-inside a root, through symlinks. It applies to every argument, not only to the
-ones that look like paths, so a command that mixes flags and paths cannot use
-it.
-
-Path checking resolves symlinks on the longest existing part of the path and
-keeps the rest. Requiring the whole path to exist would reject `./agent/...`,
-which names no file; skipping symlinks would accept a link inside a root
-pointing out of one.
-
-## The sandbox
-
-`Config.Sandbox` confines every command. Nil selects the platform's backend and
-**fails construction when there is none**, rather than running unconfined.
+`Config.Sandbox` confines every command. Nil selects the platform's backend and **fails construction when there is none**.
 
 | Platform | Backend |
 |---|---|
 | darwin | `sandbox-exec`, a generated Seatbelt profile |
-| linux | `bwrap` (bubblewrap), with the same write paths and denied reads (#32) |
+| linux | `bwrap` (bubblewrap), same write paths and denied reads |
 | everything else | none; construction refuses |
 
-`exec.Unconfined()` is the opt-out and has to be written in the config. It is
-the right setting when an operator already isolated the process, and that is the
-ordinary deployed case. The operator built a container, the container is the
-boundary, and a second fence inside it protects nothing. The design stops you
-selecting it by accident. It doesn't stop you selecting it on purpose.
+`exec.Unconfined()` is the explicit opt-out, for a process already isolated, such as in a container.
 
-On Linux, bwrap mounts the whole filesystem read-only, binds the write paths
-writable, and hides the denied paths behind an empty tmpfs or `/dev/null`. A
-command gets a network namespace of its own unless it declares `AllowNetwork`.
-That namespace differs from macOS in one way. A command can serve and dial on
-its own loopback, but not reach the host's. So a dev server one command starts
-can't be reached by the next. `Network`'s proxy is reached through the bridge.
+| Profile | Rule | Why |
+|---|---|---|
+| writes | denied, then opened on roots and `WritePaths` | a missing path fails loudly |
+| reads | open, then carved back by `DenyRead` | toolchains read all over the disk |
+| network | loopback only, unless `AllowNetwork` | egress could post the workspace |
+| darwin listen | can bind `0.0.0.0` | Seatbelt's `localhost` filter matches a wildcard bind |
+| linux | read-only root, writable binds, tmpfs or `/dev/null` over denied paths | |
+| linux network | own namespace, own loopback | a dev server isn't reachable by the next command |
 
-bwrap needs permission to create namespaces. Ubuntu 24.04's AppArmor rule on
-unprivileged user namespaces can deny it, and so can a container started without
-`SYS_ADMIN`, `NET_ADMIN` and `--security-opt seccomp=unconfined`. Construction
-fails then, and the error names the cause.
+With reads open, the remaining risk is credential theft. `DefaultDenyRead` covers well-known credential paths, not all.
 
-### What the profile does
+| Path setting | Value |
+|---|---|
+| `WritePaths` nil | `DefaultWritePaths`: temp dir, build and module caches |
+| `WritePaths: []string{}` | roots only |
+| so, by default | "outside every root" is not "denied" |
+| `DenyRead` nil | `DefaultDenyRead` |
+| `DenyRead: []string{}` | no read denied |
 
-- **Writes** are denied, then opened onto the roots and `WritePaths`. A path
-  missing from that list fails loudly, which is the direction to fail in.
-- **Reads** are open, then carved back by `DenyRead`. Confining reads to the
-  workspace breaks every toolchain, which reads compilers, SDKs, module caches
-  and system libraries from all over the disk, and the breakage reads as a bug
-  rather than as policy. With reads open, the remaining risk is credential
-  theft. The default denials address it directly, though not exhaustively.
-- **Network** is loopback only unless a command sets `AllowNetwork`. The
-  ordinary case is a test suite that starts a server on `127.0.0.1`. Egress
-  would let a build script post the workspace somewhere. Outbound connections
-  are limited to loopback. Listening is not quite limited, because Seatbelt's
-  `localhost` filter also matches a wildcard bind, so a command can listen on
-  `0.0.0.0`.
+| Gotcha | Handling |
+|---|---|
+| darwin `/tmp` is `/private/tmp` | paths emitted resolved and as written |
+| a rule naming only `/tmp` | would look in force and deny nothing |
+| Ubuntu 24.04 AppArmor | can deny bwrap's user namespaces |
+| container without `SYS_ADMIN`, `NET_ADMIN` | bwrap fails |
+| container without `seccomp=unconfined` | bwrap fails |
+| any of these | construction fails and names the cause |
 
-`DefaultWritePaths` covers the temp directory and the build and module caches,
-because a sandboxed `go build` fails on its build cache before it compiles
-anything. That widens confinement past the roots. So under the defaults,
-"outside every root" and "denied" are different statements.
-`WritePaths: []string{}` is the roots-only setting.
+## Item 9: Confine at the spawn, not around a ToolSource
 
-Paths in the profile are symlink-resolved and emitted in both spellings.
-Seatbelt matches the resolved path. On darwin `/tmp` links to `/private/tmp`, so
-a rule naming `/tmp` covers nothing there. Such a read denial looks in force but
-permits the read, and that is worse than having no denial at all.
+Only the spawning code can confine a process. Confining in-process tools means isolating the agent, a deployment decision.
 
-## Why the sandbox is here and not around a `ToolSource`
+**Extension-owned subprocesses are out of scope, deliberately.** `ServerSpec.Command` (`ext/lsp`) and `client.CommandTransport` take no tool argument. That makes them sanctioned exceptions under A12 in `CONSTRAINTS.md`.
 
-The coding epic routed sandboxed execution to a `ToolSource` wrapper. A wrapper
-has nothing to confine. Most tools in this tree are in-process Go functions or
-MCP calls with no subprocess in them, and isolating those would mean isolating
-the agent process, which is a deployment decision. Only the code that spawns
-can confine what it spawned.
+## Item 10: Treat the allowlist as intent, not a boundary
 
-**Extension-owned subprocesses are out of scope, deliberately.** `ext/lsp`
-spawns `gopls` from `ServerSpec.Command`, outside the tool path, where no
-wrapper reaches it. That command is operator-supplied, and no tool argument can
-reach it. `client.CommandTransport` has the same property, and that property
-makes it a sanctioned exception under C6. A convention could require every
-extension to route its spawns through a shared helper, but that would be
-enforcement in name only. Recorded on issue 1312.
+The approval gate is the primary defense. The sandbox matters most when commands run unattended.
 
-## What the sandbox is not
+**Most useful entries execute workspace code by design.** The allowlist constrains which program starts. The workspace files define what that program does.
 
-It is not the primary defense. The approval gate is. Under `ModeAlwaysAllow` and
-the auto modes these commands run unattended, so the sandbox is needed there. It
-also keeps the allowlist honest.
+| Entry | Runs |
+|---|---|
+| `make test` | whatever the Makefile says |
+| `go test` | test code compiled from the repo |
+| `npm run build` | the scripts in `package.json` |
 
-`sandbox-exec` has also been deprecated for years with an undocumented profile
-language. The golden test pins what we generate. It cannot pin whether Apple
-keeps honoring it. Only the live suite checks that half.
+Building a repository you didn't write runs its code. `ext/files` sharpens this: the agent can rewrite those files first.
 
-### The allowlist names commands, not capabilities
+**A generic binary with a loose `ArgPolicy` is close to a shell.** `git` with `Match: ".*"` reaches `-c core.pager=`, aliases and hooks, undetected. Keep patterns narrow; put the subcommand in `Argv`.
 
-Understand this part before trusting an allowlist. It goes deeper than a
-composition problem between two extensions.
+The allowlist states intent; the sandbox contains. `sandbox-exec` is deprecated and undocumented, and only the live suite checks Apple still honors it.
 
-**Most useful entries execute workspace code by design.** `make test` runs
-whatever the Makefile says. `go test` compiles and runs test code from the repo.
-`npm run build` runs the scripts in `package.json`. So the allowlist constrains
-which *program* starts. Files in the workspace define what that program does, so
-for any real build command the allowlist says almost nothing about its
-behaviour.
+## Item 11: Read a non-zero exit as a result, and a timeout as an error
 
-`ext/files` makes this sharper by letting the agent rewrite those files first,
-but the property holds without it. A repository is content. If you run a build
-in a repository you did not write, you run that repository's code. That is true
-of a cloned dependency and of a PR branch under review, with no model involved
-at all.
+| Outcome | Result |
+|---|---|
+| non-zero exit | a normal result with `exit_code` set: the build failed, the tool didn't |
+| timeout | a tool error; the whole process group is killed |
+| output over `InlineOutput` | cut from the middle; the result counts missing bytes |
 
-**A generic binary with a loose `ArgPolicy` is close to a shell.** `git` with
-`Match: ".*"` reaches `-c core.pager=`, aliases, and hooks. Nothing here
-detects that: `Match` is required to be non-empty and `.*` satisfies it. Keep
-patterns narrow, and prefer a specific subcommand in `Argv` over a bare binary
-plus permissive arguments.
+| Limit | Default | Caps |
+|---|---|---|
+| `Config.Timeout` | `DefaultTimeout`, 2 minutes | one command |
+| `Config.MaxOutput` | `DefaultMaxOutput`, 1 MiB a stream | memory per stream |
+| `Config.InlineOutput` | `DefaultInlineOutput`, 32 KiB a stream | what the result carries |
+| `InlineOutput` negative | all of `MaxOutput` | for a host that offloads |
 
-So for a test or build loop the allowlist states *intent*, useful for review and for the approval
-prompt. The sandbox does the containing. Don't treat the allowlist as the boundary. This section
-exists to prevent that mistake.
-
-## Reading the result
-
-A non-zero exit is a normal result with `exit_code` set, not a tool error. The
-point of running a build is to learn that it failed. If the tool flagged that as
-an error, the model would think the tool malfunctioned rather than the code.
-
-A timeout is a tool error, because the command did not finish and nothing it
-printed is a verdict. The command runs in its own process group and the whole
-group is killed, since a command is normally a launcher whose children do the
-work and outlive it.
-
-Output is cut from the **middle**, at two sizes. `MaxOutput` (1 MiB a stream)
-caps what a command may hold in memory, as a guard against a runaway process.
-`InlineOutput` (32 KiB a stream) caps what the result carries, because a failing
-build usually states the problem in the first lines or the last ones. A cut
-result says how many bytes went missing. Without that count, a model can't tell
-a truncated run from a complete one, and it reads a passing tail as a passing
-run.
-
-A failing assertion tends to sit in the middle of a long `go test` run (#59),
-and the 32 KiB view loses it there. A host that offloads large results
-sets `InlineOutput` negative, so the whole capture reaches the store and the
-model greps it with `read_tool_result`. A timed-out run keeps the short view
-either way, since offloading leaves error results inline.
+With `InlineOutput` negative, a long `go test` run reaches the offload store whole, and the model greps it with `read_tool_result`. Timed-out runs keep the short view.
 
 ## Wiring it into a host
 
@@ -472,10 +460,7 @@ func main() {
 }
 ```
 
-The approval prompt shows the resolved command line, the directory, and what is
-confining it. The host default renders the call's JSON trimmed to 200
-characters. For these tools that JSON is an argument array, and it shows no sign
-of which command it belongs to.
+The approval prompt shows the command line, directory and confinement, not raw argument JSON.
 
 ```
 Run test?
@@ -487,20 +472,14 @@ Run test?
 
 ## Tests
 
-`go test ./...` needs nothing installed. The commands are this test binary,
-re-executed, the way `ext/lsp` drives its stub server.
+| Command | Runs |
+|---|---|
+| `go test ./...` | needs nothing installed; commands re-execute the test binary |
+| `go test -tags exec_live ./...` | the real sandbox, on macOS |
+| `make exec-linux-live` (repo root) | bwrap on Linux, in Docker, as non-root |
 
-`go test -tags exec_live ./...` runs the platform's real sandbox on macOS.
-`make exec-linux-live` at the repo root runs it on Linux under bwrap, in Docker,
-as a non-root user. **Nothing in CI exercises a real sandbox**, since CI doesn't
-grant the permissions either backend needs. The live suite caught the
-symlink-resolution bug above. Run both before believing a change to a backend.
+**Nothing in CI exercises a real sandbox.** Run both live suites before trusting a backend change.
 
 ## Status
 
-Experimental, on the unreleased agent line. Issue 1312; child of the coding
-epic 1252. The Linux backend came with chakra #32. Issue 1313 is the test and build feedback
-loop, which consumes this. Two issues hold open questions about the tool set
-itself. Issue 1323 asks what happens when an allowlist gets large. Issue 1324
-asks whether the allowlist may change after construction, and who is allowed to
-widen it.
+Experimental. Open questions: large allowlists, and who may widen one after construction.

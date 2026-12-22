@@ -1,15 +1,27 @@
 # agentchat
 
-agentchat is a terminal chat harness over any set of MCP servers. Point it at a
-config (or a server URL) plus an OpenAI-compatible model, and converse with
-live tool calls, streamed output, and in-terminal elicitation prompts. It is
-the reference in-process surface for the `chakra` module (see
-`docs/DESIGN.md`, Surfaces).
+agentchat is a terminal chat harness over any set of MCP servers and an OpenAI-compatible model.
+It is the reference in-process surface for chakra's `host.App` (`docs/DESIGN.md`, Surfaces).
 
-## Quick start
+```mermaid
+flowchart LR
+  F["flags, AGENTCHAT_* env"] --> B[buildApp]
+  C["--config JSON"] --> B
+  W["--workspace,<br/>--workspace-config"] --> B
+  B --> A["host.App"]
+  A --> M["model connections"]
+  A --> S["MCP servers"]
+  A --> X["workspace tools:<br/>files, exec, lsp, git"]
+  A --> U{surface}
+  U --> T["tui / notebook / plain"]
+  U --> E["agentchat exec"]
+```
 
-Against a local model (lmstudio, vllm, any OpenAI-compatible endpoint) and
-one MCP server:
+## Run it
+
+### Quick start
+
+Against a local model (lmstudio, vllm, any OpenAI-compatible endpoint) and one MCP server:
 
 ```bash
 go run . --model qwen2.5-7b-instruct \
@@ -48,53 +60,417 @@ go run . --config agentchat.json
 }
 ```
 
-Secrets are env-indirected (`apiKeyEnv`, `tokenEnv`, `clientIdEnv`,
-`clientSecretEnv` name variables, never values), and validation fails at
-startup when a named variable is unset. A header value reads a variable with
-`${NAME}`, and an unset one skips that server with a warning. A per-server
-`allow` list is a capability boundary (a FilterSource). Tools outside it are
-neither offered to the model nor callable. `deny` hides the tools it lists
-instead, and `["*"]` allows every tool. See the host README, "Headers and tool
-lists", for the rules.
+A session looks like this:
 
-## Workspace file tools
+```
+agentchat: 1 server(s), model qwen2.5-7b-instruct. /tools /history /quit; Ctrl-C cancels a turn.
+> what tools do you have and what is 2+40?
+⚙ add({"a":2,"b":40})
+  ✓ add: 42
+I have an add tool available. 2 + 40 = 42.
+— 2 step(s), 812 in / 64 out tokens
+>
+```
 
-`--workspace <dir>` gives the model a confined file tool set (`read_file`,
-`edit_file`, `write_file`, `list_files`, `search_files`) plus the checkpoint
-that guards their writes:
+### Keep secrets in the environment
+
+| Config | Rule |
+|---|---|
+| `apiKeyEnv`, `tokenEnv`, `clientIdEnv`, `clientSecretEnv` | name a variable, never a value |
+| a named variable unset | startup fails validation |
+| header value `${NAME}` | reads the variable; unset skips the server, with a warning |
+| `allow` | a `FilterSource`: other tools are neither offered nor callable |
+| `deny` | hides the listed tools |
+| `allow: ["*"]` | allows every tool |
+
+The host README, "Headers and tool lists", has the full rules.
+
+### Pick a surface with `--ui`
+
+| `--ui` | Surface | Use when |
+|---|---|---|
+| `auto` (default) | `tui` on a terminal, else `plain` | you have no preference |
+| `tui` | inline; output commits to native scrollback | you want native scroll and copy |
+| `notebook` | alt-screen with collapsible cells | you want to fold tool calls |
+| `plain` | line REPL, no markdown | pipes and CI |
+
+| Behavior | `tui` | `notebook` |
+|---|---|---|
+| finished prose | formatted as markdown once it commits | same |
+| tool lines, turn footer | verbatim | verbatim |
+| `ctrl+o` | prints the last reply's raw markdown | toggles the whole transcript raw |
+| screen | inline, native scroll and copy | alt-screen; clears on exit |
+
+| Color input | Effect |
+|---|---|
+| `--no-color`, `NO_COLOR` (any value), `TERM=dumb` | no ANSI styling, no markdown |
+| otherwise | truecolor, degrading to 256, 16, then mono |
+
+Glyphs mark selections and status, so no meaning depends on color.
+
+### Run headless with `agentchat exec`
+
+`exec` runs one task with no UI and exits, for CI and scripts. It takes every flag below, plus its own.
+
+```
+agentchat exec --config agentchat.json --workspace . --approve reversible-auto \
+  --output-schema result.schema.json --output-last-message result.json --json \
+  -p "The tests fail. Make them pass." > events.jsonl
+```
+
+| Flag | Does |
+|---|---|
+| `-p`, `--prompt` | the task; also `--prompt-file`, the arguments, or stdin |
+| `--approve` | required: `ask`, `read-only-auto`, `reversible-auto` or `allow` |
+| `--json` | every event as a JSON line; without it, only the final message |
+| `--output-schema` | the final answer must be JSON valid against this schema |
+| `--output-last-message` | also writes the final message to this file |
+| `--session <id>` | continues a run; needs `--session-store` |
+| `--max-steps` | overrides the config's `maxSteps` |
+
+| Case | exec does |
+|---|---|
+| the mode would ask about a call | denies it and writes an `ask-denied` line |
+| `--output-schema` answer invalid | shows the model the error and retries once |
+| `--session-store` set | prints `agentchat exec: session <id>` to stderr |
+| a configured server is down at turn start | exits 5 |
+| no `--workspace` | reads nothing from your home directory |
+| `--workspace` with a skills preset | adds the preset's `~/` folders |
+| no `--config` | takes the model from flags |
+
+| Exit | Meaning |
+|---|---|
+| 0 | done |
+| 1 | the turn failed |
+| 2 | it hit `--max-steps` |
+| 3 | `--output-schema` was set and no answer matched |
+| 4 | a turn-end hook stopped the turn and refused its answer |
+| 5 | the model connection or an MCP server could not start |
+| 64 | bad usage: no `--approve`, no prompt, unreadable schema |
+
+With `--json`, each line is `{"kind", "ts", "payload"}`. `kind` and `payload` match agentweb's Watch frames. `ts` is UTC to the millisecond, such as `2026-11-30T09:00:01.500Z`.
+
+```mermaid
+sequenceDiagram
+  participant E as agentchat exec
+  participant O as stdout
+  E->>O: run-start
+  loop each model call
+    E->>O: runner events, then step
+    E->>O: cost
+  end
+  E->>O: summary, on every exit
+```
+
+| Frame | Fields |
+|---|---|
+| `run-start` | `version`, connection, model, servers, `maxSteps`, approval mode, `env` |
+| `cost` | `step`, `scope` (sub-agent; empty for main), `connection`, `usd` |
+| `summary` | `modelCalls`, `steps`, `toolCalls`, `toolCallsByName`, `toolCallsDenied` |
+| `summary`, continued | `usage`, `usageByConnection`, `usd`, `unpricedCalls`, `exitCode`, `durationMs` |
+
+| Field | Note |
+|---|---|
+| `env` | `AGENTCHAT_` variables set; empty in a reproducible run |
+| `usd` | null without a `price` or reported usage |
+| tokens | on the `step` event before each `cost` |
+| `summary` counts | include sub-agents and the schema finalize call |
+| `toolCallsDenied` | calls the approval mode refused |
+
+### Drive a benchmark with `exec`
+
+Each arm is a connection in one config, and `--active` picks it.
+[`benchmarks/exec-arms/agentchat.json`](../../benchmarks/exec-arms/agentchat.json) has gpt-5.5 at a reasoning effort, Sonnet, and a llama.cpp model:
+
+```
+agentchat exec --config benchmarks/exec-arms/agentchat.json --active gpt-5.5 \
+  --approve read-only-auto --max-steps 30 --json -p "..." > run.jsonl
+```
+
+| Concern | How |
+|---|---|
+| pin agentchat | `make install-agentchat VERSION=v0.4.0` from the repo root |
+| why not `go install ...@v0.4.0` | `surfaces/chat/go.mod` keeps relative `replace` lines at its tags |
+| what the target does | clones the tag and its mcpkit side by side, then builds |
+| `--version` | the tag; else `devel+<commit>`, with `-dirty` for a changed tree |
+| installed at a tag | `--version` reports the module version |
+| connection `price` | `{"input": 5, "cachedInput": 0.5, "output": 30}`, USD per million tokens |
+| no `cachedInput` | cached tokens bill at `input` |
+
+chakra keeps no price table, so a run's prices sit in its config. `usage` has no field for Anthropic's cache writes, which bill above the input rate. So a Sonnet run that writes the cache reports slightly less than it cost.
+
+## Configure it
+
+### Flags
+
+Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_URL`. An explicit flag beats the variable.
+
+| Flag | Default | Does |
+|---|---|---|
+| `--config` | | agentchat JSON config |
+| `--url` | | MCP server URL, repeatable, when no config |
+| `--base-url` | `http://localhost:1234/v1` | OpenAI-compatible endpoint, when no config |
+| `--model` | | model id, when no config |
+| `--api-key-env` | | variable holding the model API key |
+| `--instructions` | a helpful-assistant prompt | system prompt, when no config |
+| `--active` | the config's `active` | chat connection at startup |
+| `--persist-config` | off | saves `/provider`, `/approve` to `<config>.local.json` |
+| `--max-steps` | 0 (default cap) | model calls per turn; overrides the config |
+| `--max-tree-steps` | 0 (none) | steps across a turn's sub-agent tree; overrides the config |
+| `--max-tree-tokens` | 0 (none) | tokens across the sub-agent tree; overrides the config |
+| `--max-event-log` | 100000 | in-memory session event log cap; 0 is unbounded |
+| `--session-store` | off | `memory`, `sqlite://`, `redis://` or `postgres://` URL |
+| `--session` | | run id to create or resume; needs `--session-store` |
+| `--ui` | `auto` | `auto`, `tui`, `notebook` or `plain` |
+| `--notebook-max-lines` | 20 | rows the notebook prompt grows to |
+| `--context-window` | 0 | tokens; adds a `N% context left` gauge |
+| `--no-color` | off | no ANSI styling on any surface |
+| `--offload-threshold` | 0 (off) | offloads tool results at or over N bytes |
+| `--offload-dir` | | offloaded results as files; overrides `--session-store` for blobs |
+| `--compact-tokens` | 0 (off) | summarizes the history head past N tokens |
+| `--compact-keep-recent` | 6 | messages kept verbatim when compacting |
+| `--memory` | off | `remember`, `recall`, `forget` tools, in-memory store |
+| `--memory-inject-summary` | off | prepends a scratchpad summary each turn |
+| `--memory-summary-max-items` | 0 (all) | newest N notes in that summary |
+| `--memory-summary-max-chars` | 0 (no cap) | summary length cap |
+| `--memory-embed-model` | | semantic recall; empty uses substring match |
+| `--memory-embed-url` | `http://localhost:1234/v1` | `/embeddings` endpoint |
+| `--memory-embed-api-key-env` | | variable holding the embeddings key |
+| `--memory-embed-dim` | 1536 | pgvector width on a postgres store |
+| `--memory-inject-recall` | off | injects notes relevant to each message |
+| `--memory-recall-top-k` | 5 | notes that recall injects |
+| `--memory-recall-min-score` | 0 (no floor) | drops recalled notes below this score |
+| `--memory-session-scoped` | off | one scratchpad per session; needs `--session-store` |
+| `--workspace` | off | file tools in these roots; repeatable, first is primary |
+| `--workspace-exclude` | built-in list | directories `list_files` and `search_files` skip |
+| `--no-checkpoint` | off | no snapshot before writes, so no `/undo` |
+| `--checkpoint-store` | the first root | where snapshots live |
+| `--workspace-config` | | commands, language servers, repo map (below) |
+| `--exporter` | off | telemetry: `stdout`, `otlp` or `auto` |
+| `--otlp-endpoint` | `localhost:4317` | OTLP gRPC collector |
+
+| Feature | Behavior |
+|---|---|
+| telemetry spans | `agent.turn`, `agent.step`, `agent.tool`, in one trace with client and server |
+| telemetry logs | slog, to the same collector; the transcript always renders |
+| `model.backup` | retries a cleanly failed call once on the backup |
+| after a failover | the primary sits out a cooldown; `/health` shows it |
+| a stream with output | is never replayed |
+
+### Name every model as a connection
+
+```mermaid
+flowchart LR
+  A[active] --> big["big: openai gpt-5.5"]
+  R["agentRoles"] -->|large| big
+  R -->|small| mini["mini: openai gpt-5.4-mini"]
+  SR["stepRoutes, fromStep 2"] --> mini
+  EM[embedder] --> embed["embed: ollama"]
+```
+
+```json
+"connections": {
+  "active": "big",
+  "embedder": "embed",
+  "connections": {
+    "big":      { "type": "openai", "model": "gpt-5.5", "apiKeyEnv": "OPENAI_API_KEY", "temperature": false },
+    "mini":     { "type": "openai", "model": "gpt-5.4-mini", "apiKeyEnv": "OPENAI_API_KEY" },
+    "deepseek": { "baseUrl": "https://api.deepseek.com/v1", "model": "deepseek-chat", "apiKeyEnv": "DEEPSEEK_API_KEY", "responseSchema": false },
+    "local":    { "type": "llamacpp" },
+    "embed":    { "type": "ollama", "model": "nomic-embed-text", "dim": 768 }
+  },
+  "agentRoles": { "small": "mini", "large": "big" },
+  "stepRoutes": [{ "fromStep": 2, "connection": "mini" }]
+}
+```
+
+| Role field | Picks | Required |
+|---|---|---|
+| `active` | the chat connection; `/provider <name>` switches it | yes |
+| `connections` | name to endpoint | yes |
+| `embedder` | semantic memory's embedder; not `anthropic`; set `dim` | no |
+| `agentRoles` | a connection per agent hint: `small`, `medium`, `large` | no |
+| `stepRoutes` | step ranges on another connection (below) | no |
+
+| Agent | Runs on |
+|---|---|
+| hinted, role set | its role |
+| hinted, role unset or lacking `vision` it asks for | the next larger role |
+| no hint | `active`, which agentweb's header picker also switches |
+
+| Connection field | Does |
+|---|---|
+| `type` | a built-in endpoint; sets the base URL |
+| `baseUrl` | API root with version prefix; overrides `type` |
+| `model` | model id on every request; optional for `llamacpp` |
+| `apiKeyEnv` | variable holding the key; omit for local servers |
+| `maxTokens` | reply cap; without it most providers stop at 4096 |
+| `temperature` | `false` if the model refuses one; `true` to send on `openai-responses` |
+| `responseSchema` | `false` if the endpoint refuses the `json_schema` format |
+| `reasoningEffort` | `low`, `medium`, `high`; `gemini-native` adds `minimal`, `none` |
+| `thinkingHint` | `{"openTag", "closeTag"}` for inline reasoning |
+| `vision` | the model takes images; read only by `agentRoles` |
+| `images` | `false` sends images as a note line |
+| `audio` | `true` sends wav or mp3 as `input_audio` |
+| `dim` | embedding width, for the `embedder` |
+| `price` | USD per million tokens, for `exec --json` cost frames |
+| `api`, `entra` | `databricks-unity-ai-gateway` only (below) |
+
+| `type` | Wire |
+|---|---|
+| `openai`, `openrouter`, `litellm`, `lmstudio` | OpenAI chat completions |
+| `gemini` | Gemini's OpenAI-compatible endpoint |
+| `openai-responses` | OpenAI Responses API |
+| `anthropic` | Anthropic Messages |
+| `gemini-native` | Gemini's own API |
+| `llamacpp`, `vllm`, `ollama` | their own providers |
+| none, with `baseUrl` | OpenAI chat completions |
+
+| Setting | Suits | Then |
+|---|---|---|
+| `responseSchema: false` | DeepSeek | `json_object`, schema in the system message, Runner validates |
+| `images: false` | llama.cpp with no vision projector | images go as a note line |
+| default | most models | images sent; audio goes as a note line |
+| `temperature: false` | OpenAI reasoning models on `openai` | no temperature sent |
+| `reasoningEffort` | reasoning models on `openai-responses` | the effort level |
+| `reasoningEffort` on `gemini-native` | Gemini 3 | thinking level; `none` skips thought summaries |
+| `vllm` through iplane | iplane deployments | `baseUrl` is iplane, `model` the deployment's |
+
+A refused image reads `[image/png, 12 KB: not sent, this connection takes no images]`. `ConnectionsConfig` and `ConnectionConfig` in `host/connections.go` have the full contract.
+
+### Route steps to another model
+
+`/provider` switches whole turns. `stepRoutes` switches steps inside a turn, such as planning on the active model and continuing on a cheaper one.
+
+```json
+"stepRoutes": [{ "fromStep": 2, "toStep": 6, "connection": "mini" }]
+```
+
+| Rule | Effect |
+|---|---|
+| steps count from 1 each turn | `fromStep: 2` leaves the first call on `active` |
+| `toStep` | bounds a route; the first covering route wins |
+| no route covers a step | the step runs on `active` |
+| each switch | starts a cold prompt cache, so prefer a few long ranges |
+| reporting | per connection on `TurnResult.UsageByModel` and the `step` event |
+
+A routed turn prints a dim `↳ step 2 on mini` line after each step.
+
+### Catch a model that repeats itself
+
+A small model can call the same tool with the same arguments until it runs out of steps. A `stuck`
+block turns on the stuck detector for the main agent:
+
+```json
+"stuck": { "repeats": 3, "policy": "collapse" }
+```
+
+On a match agentchat prints a dim `⟲ stuck:` line, and the policy shapes the next call:
+
+| `policy` | The next call |
+|---|---|
+| `note` (default) | gets a system message about the repeat |
+| `collapse` | sees one copy of the repeated steps |
+| `drop-tools` | is offered the tools minus the repeated ones |
+| `stop` | never happens; the turn ends with an error |
+
+`alternations`, `errors`, `window` and `windowRepeats` set the other checks (`host/README.md`).
+
+### Databricks Unity AI Gateway
+
+The gateway serves several model families from one Databricks workspace.
+
+```json
+"dbx-claude": {
+  "type": "databricks-unity-ai-gateway",
+  "baseUrl": "https://adb-1234567890.12.azuredatabricks.net",
+  "api": "anthropic",
+  "model": "system.ai.claude-sonnet-4-5",
+  "maxTokens": 8192,
+  "entra": { "kind": "workload-identity" }
+}
+```
+
+| `api` | Path | Wire |
+|---|---|---|
+| `openai` | `/ai-gateway/mlflow/v1` | chat completions |
+| `openai-responses` | `/ai-gateway/openai/v1` | Responses API |
+| `anthropic` | `/ai-gateway/anthropic` | Messages |
+| `gemini` | `/ai-gateway/gemini/v1beta` | the `gemini-native` provider |
+
+| Credential | Source |
+|---|---|
+| `apiKeyEnv` | a personal access token |
+| `entra.kind` | `client-secret`, `certificate`, `workload-identity`, `managed-identity` |
+| `tenant`, `clientIdEnv`, `clientSecretEnv`, `tokenFileEnv` | fall back to the `AZURE_*` variables |
+| `certificateFile`, `certificateKeyFile` | for `certificate` |
+| managed identity endpoint | `IDENTITY_ENDPOINT`, `IDENTITY_HEADER`, else instance metadata |
+| `entra.resource` | defaults to Azure Databricks |
+| `entra.authority` | overrides `https://login.microsoftonline.com` |
+
+| Concern | Behavior |
+|---|---|
+| `AZURE_*` fallbacks | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_FEDERATED_TOKEN_FILE` |
+| managed identity endpoint | never read from the config |
+| credentials | a bearer token on every wire |
+| Entra refresh | before expiry, and once after a 401 |
+| GPT reasoning on `openai-responses` | kept across steps; history resent with encrypted reasoning |
+| temperature on `openai-responses` | sent only with `temperature: true` |
+| several Apps | share one `host.DefaultProviderBuilder` provider via `host.WithProvider` |
+
+The tests run against fakes, and Azure's docs show personal access tokens for the gateway. Check one call before relying on Entra.
+
+### Authenticate to servers
+
+| `auth.type` | Flow | Fields |
+|---|---|---|
+| `bearer` | static token | `tokenEnv` |
+| `client-credentials` | OAuth machine to machine | `clientIdEnv`, `clientSecretEnv`, `scopes` |
+| `oauth` | browser login with PKCE | `clientIdEnv` (optional), `clientSecretEnv`, `scopes` |
+
+| Concern | `client-credentials` | `oauth` |
+|---|---|---|
+| discovery | PRM and authorization server | same, plus PKCE |
+| tokens | cached and refreshed | cached and refreshed |
+| empty `scopes` | the server's PRM `scopes_supported` | follows the 401 challenge |
+| no `clientIdEnv` | | self-registers through DCR |
+| when it runs | at connect | on the first 401 |
+| unfinished login | | server waits at `needs-login` |
+| `allowInsecure: true` | permits an `http://` authorization server | same |
+
+### Load skills from servers
+
+| Server field | Effect |
+|---|---|
+| `"skillsMode": "catalog"` (default) | names and descriptions, plus a `load_skill(name)` tool |
+| `"skillsMode": "eager"` | full bodies in the system prompt |
+| `"skills": false` | no skills from this server |
+
+The host verifies each skill's digest. SEP-2640 forbids fetching a skill ahead of need, so `eager` is opt-in.
+
+## Give it a workspace
+
+`--workspace <dir>` adds file tools confined to that directory, plus a checkpoint before each write.
 
 ```bash
 go run . --config chat.json --workspace ~/code/project
 ```
 
-Edits render as a diff at the approval prompt rather than truncated JSON.
-`/undo` restores files to the start of the last turn, and repeating it steps
-back one turn at a time. `/checkpoints` lists restore points.
+| Tool or command | Does |
+|---|---|
+| `read_file`, `edit_file`, `write_file`, `list_files`, `search_files` | file tools inside the roots |
+| approval prompt | shows an edit as a diff |
+| `/undo` | restores files to the last turn's start; repeat to step back |
+| `/checkpoints` | lists restore points |
+| `/add-dir <path>` | adds a root for files, exec and `roots/list` |
 
-There is no default directory, and omitting the flag leaves the tools off
-entirely. That is deliberate rather than cautious. A model's instructions can
-arrive in content it read. Suppose the editor were rooted somewhere nobody
-named. Any injected instruction would then become a write under that root. So
-turning these tools on means naming a directory.
+**Name the directory.** There is no default root. A model can take instructions from content it reads, so an unnamed root would turn an injected instruction into a write there.
 
-`list_files` and `search_files` skip some directories, and `--workspace-exclude`
-overrides that list. `--no-checkpoint` drops the snapshot, and with it `/undo`.
+`/add-dir` resolves a relative path from the first root, needs a `--workspace` root, and lasts until exit.
 
-`/add-dir <path>` adds another root mid-session, such as a sibling repo the
-task turns out to need. From the next call, the file tools accept paths
-under it, and a shell command may run and write there. MCP servers get it
-in `roots/list`. A
-relative path starts from the first root. agentchat keeps the new root until
-it exits. `/add-dir` fails unless `--workspace` gave at least one root at
-startup.
+### Add commands, language servers and a repo map
 
-### `--workspace-config`: commands, language servers, repo map
-
-`--workspace-config <file.json>` adds an allowlist of commands for the model to
-run, language servers, and the repo map. No flag can express these. It only
-applies alongside `--workspace`. The file deliberately has no roots. The
-directory still comes from the flag, and the commands run in the same roots as
-the file tools and write to them.
+`--workspace-config <file.json>` adds what no flag can express. It applies only with `--workspace`, and it has no roots of its own.
 
 ```bash
 go run . --config chat.json --workspace ~/code/project \
@@ -123,418 +499,187 @@ go run . --config chat.json --workspace ~/code/project \
 }
 ```
 
-- **`exec.commands`**: each entry becomes one tool, named `run_<name>`. The
-  model picks a tool; it never composes a command line. `argv` is an argv, not
-  a shell string, and `argv[0]` resolves on PATH when agentchat starts, so
-  write `["sh", "scripts/foo.sh"]` rather than `["scripts/foo.sh"]`. `dir`
-  defaults to the first root.
-- **`args`**: without it, the tool takes no arguments. With it, the model may
-  pass up to `max` trailing arguments, each matching `match` end to end;
-  `paths` also requires each one to name a path inside a root.
-- **Approval**: `readOnly` makes a command auto-allowed under `read-only-auto`
-  and above. `reversible` makes it auto-allowed under `reversible-auto`. An
-  entry with neither is treated as destructive and always asked about.
-- **`exec.sandbox`**: `"platform"` (the default) confines every command, and
-  fails at startup where there is no backend. Today that is darwin only
-  (`sandbox-exec`). `"unconfined"` opts out, for a process already isolated
-  some other way, such as a container. Network is off per command unless
-  `allowNetwork` is set. `writePaths` and `denyRead` override the defaults
-  (build caches writable, credential directories unreadable); `[]` means none.
-- **Limits**: `timeout` (Go duration; default `2m`, per command or for all)
-  and `maxOutput` (bytes held per stream; default 1 MiB). The model gets 32
-  KiB of each stream. When offloading is on (`--offload-threshold`, or
-  `offload` in the config), the store holds the output, and the model gets all
-  of it. The store is `--offload-dir` when set, and otherwise `--session-store`'s
-  backend, so a resumed session can still read it.
-- **`languageServers`**: LSP in the loop. Diagnostics follow each edit, and the
-  model gets `goto_definition` and `find_references`.
-- **`repoMap`**: puts a ranked map of the repository in the system prompt.
-- **`exec.network`**: `{"allow": [...hosts], "ask": true}` lets sandboxed commands reach the
-  listed hosts through a local proxy, and asks about others; see `ext/exec/README.md`.
-- **`exec.shell.processes`**: `true` (or an object with limits) adds `exec_command`,
-  `write_stdin`, `list_processes` and `kill_process` for commands that keep running.
-  `{"detach": true}` also lets `exec_command` leave a command running after the session
-  ends. See `ext/exec/README.md`.
-- **`editTools`**: `["edit_file"]`, `["apply_patch"]`, or both (the default).
-  `apply_patch` takes a multi-file patch in the `*** Begin Patch` format. Some
-  models are trained on that format; see `ext/files/README.md`.
-- **`plan`**: `true` adds `update_plan`, a checklist. The model publishes it
-  and keeps it current. It shows in the conversation as it changes, and it is
-  still in the model's view after a compaction.
-- **`slots`**: named notes the model sees on every call, so they survive
-  compaction (#279). Each has a `name`, a `mode` (`replace`, the default, or
-  `append`, which adds a line per write and drops the oldest past the cap), a
-  `maxBytes` cap (default 2000) and a `description` the model reads. The model
-  writes them with `write_slot`. With `plan` on, a `plan` slot is added and
-  only `update_plan` writes it, so the plan shows on every call. A resumed
-  session gets its slots back from the run's event log.
+| Field | Adds |
+|---|---|
+| `exec.commands` | one `run_<name>` tool per entry |
+| `exec.sandbox` | `platform` (default) or `unconfined` |
+| `exec.network` | `{"allow": [hosts], "ask": true}` through a local proxy |
+| `exec.shell.processes` | `exec_command`, `write_stdin`, `list_processes`, `kill_process` |
+| `exec.timeout`, `exec.maxOutput` | defaults `2m` and 1 MiB per stream |
+| `exec.writePaths`, `exec.denyRead` | override the defaults; `[]` means none |
+| `languageServers` | diagnostics after each edit, `goto_definition`, `find_references` |
+| `repoMap` | a ranked repository map in the system prompt |
+| `editTools` | `["edit_file"]`, `["apply_patch"]`, or both (default) |
+| `plan` | `update_plan`, a checklist that survives compaction |
+| `slots` | named notes on every call (below) |
+| `git` | `git_status`, `git_diff`, `git_log`, and `/diff` |
+| `skills` | local skill folders (below) |
 
-  ```json
-  "slots": [{"name": "facts", "mode": "append", "maxBytes": 3000,
-             "description": "commands, paths and constraints you'll need again"}]
-  ```
-- **`git`**: adds `ext/git` over the first root. That gives `git_status`,
-  `git_diff` and `git_log`, plus a line after each turn saying what the turn
-  changed (`/diff` shows it). With `"review": true` it also adds a `review`
-  tool and `/review`. `"mutations": true` adds commit and branch tools, and
-  `"worktreeDir"` adds the worktree tools; see `ext/git/README.md`.
+| Command entry field | Rule |
+|---|---|
+| `argv` | an argv, not a shell string; `argv[0]` resolves on PATH at start |
+| `dir` | defaults to the first root |
+| `args.max`, `args.match` | trailing arguments, each matching `match` end to end |
+| `args.paths` | each argument must name a path inside a root |
+| no `args` | the tool takes no arguments |
+| `readOnly` | auto-allowed under `read-only-auto` and above |
+| `reversible` | auto-allowed under `reversible-auto` |
+| neither | treated as destructive; always asked |
+| `allowNetwork` | network on for this command |
+| `timeout` | Go duration; overrides `exec.timeout` |
 
-Unknown fields are an error, so a misspelt `readOnly` fails at startup instead
-of quietly making a command ask (or not ask). `examples/dogfood/workspace.json`
-is a working file for this repo.
+| Rule | Detail |
+|---|---|
+| the model picks a tool | it never composes a command line |
+| `argv[0]` resolves from agentchat's start directory | write `["sh", "scripts/foo.sh"]`, not `["scripts/foo.sh"]` |
+| `platform` sandbox | macOS `sandbox-exec`, Linux bwrap; no backend fails startup |
+| `unconfined` | for a process already isolated, such as a container |
+| sandbox defaults | network off, build caches writable, credentials unreadable |
+| output to the model | 32 KiB per stream |
+| with offloading | the store keeps all output; `--offload-dir`, else the session store |
+| `processes: {"detach": true}` | `exec_command` may outlive the session |
+| `apply_patch` | multi-file `*** Begin Patch` format (`ext/files/README.md`) |
+| `git: {"review": true}` | a `review` tool and `/review` |
+| `git: {"mutations": true}`, `"worktreeDir"` | commit, branch and worktree tools (`ext/git/README.md`) |
+| `git`, after each turn | a line saying what the turn changed |
+| unknown fields | fail at startup, so a misspelt `readOnly` can't slip by |
 
-### Skills from the workspace
+`examples/dogfood/workspace.json` is a working file for this repo.
 
-With `--workspace`, skills in `<folder>/<name>/SKILL.md` join the skill catalog
-beside any MCP server's. By default the folders are `.agents/skills` and
-`.claude/skills` in each workspace root, plus `~/.agents/skills`. The workspace
-file changes that:
+`ext/exec/README.md` covers the network proxy and processes in full.
+
+### Keep state in slots
+
+```json
+"slots": [{"name": "facts", "mode": "append", "maxBytes": 3000,
+           "description": "commands, paths and constraints you'll need again"}]
+```
+
+| Slot field | Meaning |
+|---|---|
+| `name` | the slot's name |
+| `mode` | `replace` (default), or `append`: a line per write, oldest dropped |
+| `maxBytes` | cap; default 2000 |
+| `description` | what the model reads about the slot |
+
+| Fact | Detail |
+|---|---|
+| writer | the model, with `write_slot` |
+| visibility | every call, so slots survive compaction |
+| with `plan` on | a `plan` slot that only `update_plan` writes |
+| on resume | restored from the run's event log |
+
+### Pick skill folders
+
+With `--workspace`, skills in `<folder>/<name>/SKILL.md` join the catalog beside each server's.
 
 ```json
 {"skills": {"dirs": [".agents/skills", "~/my-skills"]}}
 ```
 
-`dirs` replaces the defaults (an empty list reads none). `preset` picks a
-different starting list instead: `codex` (`.agents/skills`, `~/.agents/skills`)
-or `claude` (`.claude/skills`, `~/.claude/skills`). A relative folder is read
-under every workspace root.
-
-## Headless runs (`agentchat exec`)
-
-`exec` runs one task without a terminal UI and exits, for CI jobs and scripts. It takes every
-flag above (config, workspace, session store) plus its own:
-
-```
-agentchat exec --config agentchat.json --workspace . --approve reversible-auto \
-  --output-schema result.schema.json --output-last-message result.json --json \
-  -p "The tests fail. Make them pass." > events.jsonl
-```
-
-- The prompt comes from `-p`, `--prompt-file`, the arguments, or stdin.
-- `--json` writes every event to stdout as JSON lines, `{"kind": ..., "ts": ..., "payload": ...}`,
-  with the same kind and payload that agentweb's Watch sends. `ts` is when the line was written,
-  in UTC to the millisecond, such as `2026-11-30T09:00:01.500Z`, so a driver can time the steps.
-  Without `--json` only the final message is printed.
-- `--output-schema` asks for the final answer as JSON valid against the schema. The Runner
-  checks it, shows the model what was wrong, and retries once.
-- `--approve` is required, since nobody can answer an approval prompt. If the mode would ask
-  about a call, the call is denied, and the run writes an `ask-denied` line saying so.
-- With `--session-store`, the run id goes to stderr (`agentchat exec: session <id>`), and
-  `--session <id>` continues that run.
-- Every MCP server in the config must be connected when the turn starts. If one is down, exec
-  exits 5 rather than answering without that server's tools.
-
-| Exit | Meaning |
+| `skills` | Folders |
 |---|---|
-| 0 | done |
-| 1 | the turn failed |
-| 2 | it hit `--max-steps` |
-| 3 | `--output-schema` was set and no answer matched it |
-| 4 | a turn-end hook stopped the turn and refused its answer |
-| 5 | the model connection or an MCP server could not start |
-| 64 | bad usage: no `--approve`, no prompt, an unreadable schema |
+| absent | `.agents/skills` and `.claude/skills` in each root, plus `~/.agents/skills` |
+| `"preset": "codex"` | `.agents/skills`, `~/.agents/skills` |
+| `"preset": "claude"` | `.claude/skills`, `~/.claude/skills` |
+| `"dirs": [...]` | replaces the list; `[]` reads none |
 
-`--max-steps` overrides a config file's `maxSteps`, as the tree-budget flags do.
+A relative folder is read under every workspace root.
 
-### Driving a benchmark with `exec`
+## Use it
 
-A benchmark runs the same questions on several models and compares them. Each arm is a
-connection in one config, and `--active` picks it, so two arms differ only in the model.
-[`benchmarks/exec-arms/agentchat.json`](../../benchmarks/exec-arms/agentchat.json) has gpt-5.5 at a
-reasoning effort, Sonnet, and a llama.cpp model:
+### Slash commands
 
-```
-agentchat exec --config benchmarks/exec-arms/agentchat.json --active gpt-5.5 \
-  --approve read-only-auto --max-steps 30 --json -p "..." > run.jsonl
-```
+| Command | Does |
+|---|---|
+| `/tools` | lists the merged tool set |
+| `/history` | shows the conversation |
+| `/memory` | shows working memory |
+| `/health` | shows the failover state |
+| `/approve [mode]` | shows or sets `allow`, `reversible-auto`, `read-only-auto`, `ask` |
+| `/provider [name]` | lists or switches connections |
+| `/servers`, `/mcp` | server panel: `enter` reconnects, `t` lists tools, `l` logs in |
+| `/servers reconnect <name>` | retries one server |
+| `/servers tools <name>` | lists one server's tools |
+| `/servers login <name>` | reruns the OAuth flow |
+| `/tasks`, `/tasks cancel <id>` | lists or stops background tasks |
+| `/session` | shows the active session id |
+| `/sessions` | recent sessions, newest first |
+| `/sessions more`, `/sessions find <text>` | pages older sessions; searches by id |
+| `/sessions <id>`, `/resume <id>` | resumes a session |
+| `/fork [new-id]` | forks the current session |
+| `/add-dir <path>` | adds a workspace root |
+| `/undo`, `/checkpoints` | with `--workspace` |
+| `/diff`, `/review` | with `git` in the workspace file |
+| `/keys` | prints the key cheatsheet |
+| `/quit`, `/exit` | exits |
+| `/d`, `/c` | during elicitation: decline, cancel |
 
-With `--json`, exec adds three frames to the event stream:
+`ctrl+c` cancels the running turn. `/servers` opens as an overlay, except in `plain`. Sessions sort by recency, except on redis, which lists them in SCAN order.
 
-- `run-start` comes first. It names agentchat's `version`, the connection, the model, the servers, `maxSteps`, the
-  approval mode, and any `AGENTCHAT_` variable set in the environment. Those variables override
-  flags, so a reproducible run sets none, and `env` should be empty.
-- `cost` follows each model call: `{"step", "scope", "connection", "usd"}`. `scope` names the
-  sub-agent, and is empty for the main agent. `usd` is null when the connection has no `price`
-  or the provider reported no usage. The tokens are on the `step` runner event just before it.
-- `summary` comes last, on every exit after the usage check: `modelCalls`, `steps`,
-  `toolCalls`, `toolCallsByName`, `toolCallsDenied`, `usage`, `usageByConnection`, `usd`, `unpricedCalls`,
-  `exitCode` and `durationMs`, the run's wall time. It counts sub-agents, and the structured finalize call that `--output-schema`
-  makes. `usd` sums the priced calls, and is null when none was priced. `toolCalls` counts
-  every call the model made, and the approval mode refused `toolCallsDenied` of them.
+### Keys
 
-To pin the agentchat a benchmark runs, install a release with `make install-agentchat
-VERSION=v0.4.0` from the repo root. `go install ...@v0.4.0` doesn't work, because
-`surfaces/chat/go.mod` keeps relative `replace` lines at its tags. So the target clones the tag
-and the mcpkit version it requires, side by side, and builds there. The binary's `--version`
-reports the tag. Any other build reports `devel+<commit>`, with `-dirty` when the tree had
-changes, or the module version when installed at a tag (#335).
-
-A connection's `price` sets its cost, in US dollars per million tokens:
-`{"input": 5, "cachedInput": 0.5, "output": 30}`. Leave out `cachedInput` to bill cached
-tokens at `input`. chakra keeps no price table, so the prices a run used sit in its config.
-Anthropic bills cache writes above the input rate, and `usage` has no field for them, so a
-Sonnet run that writes the cache reports a little less than it cost.
-
-Without `--workspace`, exec reads nothing from your home directory. With no `--config` it takes
-the model from flags, and it keeps no session unless `--session-store` is set. `--workspace`
-with a skills preset adds the `~/` skill folders the preset names.
-
-## Status line
-
-Both TUI surfaces show a persistent status line that reads
-`model <active> · session <id> · ctx <in>↑ <out>↓ tok`. The token counts come
-from the last turn's streamed `Usage`. The line is kept in the managed live
-region and never committed to scrollback. Pass `--context-window <tokens>` to
-add a `N% context left` gauge, since context exhaustion is the top silent failure. This is the
-first slice of the TUI layout track (#1063 D1/D2); collapsible tool cells (B4)
-already shipped with `--ui notebook`.
-
-## Keys & help (TUI)
-
-Both surfaces show a one-line help bar under the status line (`enter send · tab
-complete · ↑↓ history · ? help · ctrl+c quit`). Press **`?`** on an empty prompt
-to expand the full key list (in the notebook's NAV mode, `?` always toggles).
-The bar, the `?` view, and the `/keys` cheatsheet are all generated from one
-`key.Binding` set, so they can't drift from what the surface actually handles
-(#1063 C2).
-
-The input line supports readline-style editing. `/keys` prints this cheatsheet
-in-session.
+A help bar sits under the status line. `?` on an empty prompt expands it, and in the notebook's NAV mode `?` always toggles it. One `key.Binding` set generates the bar, the `?` view and `/keys`, so they match what the surface handles.
 
 | Key | Action |
 |---|---|
 | `←` / `→` | char back / forward |
-| `ctrl+←` / `ctrl+→` | word back / forward |
-| `ctrl+a` / `ctrl+e` (or `Home` / `End`) | start / end of line |
-| `ctrl+w` | delete previous word |
+| `ctrl+←` / `ctrl+→`, `alt+←` / `alt+→`, `alt+b` / `alt+f` | word back / forward |
+| `ctrl+a` / `ctrl+e`, `Home` / `End` | start / end of line |
+| `ctrl+w` / `alt+d` | delete previous / next word |
 | `ctrl+k` / `ctrl+u` | delete to end / start of line |
-| `ctrl+home` / `ctrl+end` | start / end of input |
-| `↑` / `↓` | command history · `Tab` complete · `Enter` send · `ctrl+c` quit |
+| `ctrl+home` / `ctrl+end`, `alt+<` / `alt+>` | start / end of input |
+| `↑` / `↓` | command history |
+| `Tab` / `Enter` / `ctrl+c` | complete / send / quit |
+| `ctrl+o` | raw markdown |
 
-Word navigation is bound to both `ctrl+←/→` and `alt+←/→` (`alt+b`/`alt+f`).
-The `alt+*` bindings need your terminal to send Option as Meta, and so do
-`alt+d` (delete-word-forward) and `alt+<`/`alt+>` (input ends). The `ctrl+*`
-bindings work without it.
+`alt+*` keys need the terminal to send Option as Meta. The `ctrl+*` keys work without it.
 
-## Interfaces (`--ui`)
+| Notebook key | Mode | Action |
+|---|---|---|
+| `esc` | INS (default) | enter NAV |
+| `↑↓`, `jk` | NAV | move the cell cursor |
+| `space` | NAV | fold or unfold a cell |
+| `g` / `G` | NAV | jump to the ends |
+| `esc`, `i` | NAV | back to INS |
+| `pgup` / `pgdn`, wheel | both | scroll |
+| `↑` / `↓` | INS | prompt lines, then history, then scroll |
+| `ctrl+j`, `shift+enter`, `alt+enter` | INS | newline |
 
-`--ui` picks the surface. The default is `auto`, which picks the inline TUI
-when stdout is a terminal and `plain` otherwise. The other values are `tui`
-(inline), `notebook` (alt-screen), and `plain` (a scriptable line REPL for
-pipes/CI).
+Cells fold one by one: the assistant text, each tool call, and command lines. Parallel tool calls share one cell. The prompt box grows with its lines up to `--notebook-max-lines`, then shrinks back.
 
-- **`tui`** (inline): finished output commits to the terminal's own scrollback,
-  so native scroll, copy/paste, and a transcript that survives exit all work.
+### Status line
 
-Both interactive surfaces (`tui`, `notebook`) render the assistant's finished
-prose as **markdown**. A block streams raw, and when it commits, its headings,
-lists, and fenced code are formatted once. Tool lines and the turn footer pass
-through verbatim. `NO_COLOR` falls back to raw text, and so does `plain`, which
-never renders markdown. `ctrl+o` gives back the raw markdown for copying. In
-`notebook` it toggles the whole transcript rich↔raw in place. In `tui` it dumps
-the last reply's raw markdown to scrollback, because native scrollback can't
-re-render; use `notebook` for the in-place toggle.
-- **`notebook`** (alt-screen): a managed viewport with its own scroll and a
-  transcript of **collapsible cells**. The assistant text, each tool call, and
-  command / info lines each fold on their own, and parallel tool calls group
-  into one cell. There are two modes. **INS** (default) types into the input,
-  and `esc` enters **NAV**. In NAV, `↑↓`/`jk` move a cell cursor, `space`
-  folds/unfolds, `g`/`G` jump to ends, and `esc`/`i` return to INS.
-  `pgup`/`pgdn` and the mouse wheel scroll. In INS, `↑`/`↓` move within a
-  multi-line prompt first, then recall history, then scroll the transcript.
-  **Enter sends; `ctrl+j` inserts a newline** (also `shift+enter` /
-  `alt+enter` where the terminal supports them). The prompt box auto-grows with
-  its line count up to `--notebook-max-lines` (default 20) and shrinks back.
-  Alt-screen has a cost. It takes the whole screen, breaks native copy/paste
-  and shell scroll, and clears on exit. So the inline `tui` is still the
-  default.
+Both TUI surfaces show `model <active> · session <id> · ctx <in>↑ <out>↓ tok`. The counts come from the last turn's `Usage`, and the line never enters scrollback.
 
-One color decision covers every surface. `--no-color` disables ANSI styling,
-and so do `NO_COLOR` (any value) and `TERM=dumb`. Otherwise color is on and
-degrades truecolor→256→16→mono to the terminal's capability. Glyphs mark
-selections and status, so meaning never depends on color alone, and a
-no-color terminal is still legible.
+`--context-window` adds a `N% context left` gauge, since a full context fails silently.
 
-## Telemetry and failover
+### Elicitation
 
-`--exporter` selects telemetry (`stdout`, `otlp`, `auto`; empty = off, zero
-overhead), and `--otlp-endpoint` points at a collector (default
-localhost:4317). The repo's examples use the same contract. With an exporter
-on, every turn emits `agent.turn` / `agent.step` / `agent.tool` spans
-stitched to client dispatch and server spans (one trace end to end), and
-operational logs flow through slog to the same collector. The transcript is
-UI, not logging, so it always renders to the terminal regardless of exporter.
-
-`model.backup` in the config enables failover. If a call fails cleanly on the
-primary, it is retried once on the backup, the primary is benched for a
-cooldown, and the transitions are logged. A stream that already produced output
-is never silently replayed. `/health` shows the current snapshot.
-
-## Agent-managed events and tasks (meta-tools)
-
-With `metaTools` enabled (implied whenever events or triggers are configured),
-the model gets host-local tools to manage its own async: `subscribe_events` /
-`unsubscribe` / `list_subscriptions`, `create_trigger` / `remove_trigger` /
-`list_triggers`, and `list_tasks` / `cancel_task`. So a conversation can set up
-standing behavior:
+Prompts render inline from the schema. Enums become numbered choices, booleans y/n, and required fields re-prompt.
 
 ```
-> email me whenever a user is created
-⚙ subscribe_events({"server":"crm","name":"user.created"})
-⚙ create_trigger({"event":"user.created","instructions":"send a welcome email","label":"welcome"})
-Done — I'll email new users.
-  (later, a user is created)
-· trigger: welcome
-⚙ send_email({"to":"ada@example.com"})
-Sent a welcome email to ada@example.com.
+⚙ log_service({"car":"honda"})
+
+? What was the mileage at service time?
+  mileage (integer): 42000
+  ✓ log_service: recorded at 42000 miles
 ```
 
-`create_trigger` works for task completions too (they're `task.completed`
-events), so "notify me when the build finishes" is the same tool.
+## Automate it
 
-## Background tasks
+### Events, injection and triggers
 
-A task-backed tool call runs inline for a grace window (`taskGraceSec`,
-default 10s). If it is still running when the window expires, it detaches. The
-model gets a "moved to background" result and finishes its turn, you keep
-chatting, and the task keeps running (input pauses still prompt you). When the
-task completes, a `· task <id> completed: ...` line prints, and the outcome is
-injected as `task.completed` context on your next turn, so the model can react
-to it.
-Bind a trigger on `task.completed` to have the agent proactively tell you the
-moment a job finishes. `/tasks` lists running tasks; `/tasks cancel <id>`
-stops one. Set `taskGraceSec` negative to wait inline forever.
-
-## Connections
-
-The `connections` block in the config names every model endpoint that agentchat
-can use and says which one does which job. A connection is an endpoint plus a
-model, and the role fields (`active`, `embedder`, `agentRoles`, `stepRoutes`)
-point at connections by name.
-
-```json
-"connections": {
-  "active": "big",
-  "embedder": "embed",
-  "connections": {
-    "big":      { "type": "openai", "model": "gpt-5.5", "apiKeyEnv": "OPENAI_API_KEY", "temperature": false },
-    "mini":     { "type": "openai", "model": "gpt-5.4-mini", "apiKeyEnv": "OPENAI_API_KEY" },
-    "deepseek": { "baseUrl": "https://api.deepseek.com/v1", "model": "deepseek-chat", "apiKeyEnv": "DEEPSEEK_API_KEY", "responseSchema": false },
-    "local":    { "type": "llamacpp" },
-    "embed":    { "type": "ollama", "model": "nomic-embed-text", "dim": 768 }
-  },
-  "agentRoles": { "small": "mini", "large": "big" },
-  "stepRoutes": [{ "fromStep": 2, "connection": "mini" }]
-}
+```mermaid
+flowchart LR
+  S["server event stream"] --> P[injection policy]
+  D["App.Deliver"] --> P
+  P -->|next turn| I["system messages,<br/>priority-ordered"]
+  S --> T[trigger policy]
+  D --> T
+  T -->|match| PT["proactive turn,<br/>labelled"]
+  K["task completes"] --> D
 ```
-
-| Field | What it does |
-|---|---|
-| `active` | The chat connection at startup. `/provider <name>`, or agentweb's header picker, switches it for later turns. Required. |
-| `connections` | Name to endpoint, with the fields below. |
-| `embedder` | The connection that embeds for semantic memory. It must speak an embeddings API, so an `anthropic` connection is refused. Set `dim` on it. Optional. |
-| `agentRoles` | A server-advertised agent can send a `small`, `medium` or `large` hint, and this maps each hint to a connection. An agent runs on its hinted role, or on a larger one when that role is unset or lacks the `vision` the hint asks for. An agent with no hint runs on `active`. Optional. |
-| `stepRoutes` | Sends ranges of each turn's model calls to another connection. See [Routing steps to another model](#routing-steps-to-another-model). Optional. |
-
-One connection's fields:
-
-| Field | What it does |
-|---|---|
-| `type` | A built-in endpoint: `openai`, `openai-responses`, `anthropic`, `gemini`, `gemini-native`, `openrouter`, `litellm`, `lmstudio`, `llamacpp`, `vllm`, `ollama`. It sets the base URL. For `anthropic`, `openai-responses`, `gemini-native`, `llamacpp`, `vllm` and `ollama` it also sets the provider that talks to it. `gemini` reaches Gemini through its OpenAI-compatible endpoint, and `gemini-native` through Gemini's own API. A `vllm` connection through iplane sets `baseUrl` to iplane's address, and `model` to the deployment's model. Optional when `baseUrl` is set. |
-| `baseUrl` | The API root with its version prefix, such as `https://api.deepseek.com/v1`. Overrides `type`'s default. A connection with no `type` speaks the OpenAI chat-completions wire. |
-| `model` | The model id sent on every request. Required except for `llamacpp`. |
-| `apiKeyEnv` | The environment variable holding the key. Leave it out for local servers. |
-| `temperature` | `false` for a model that refuses a temperature (OpenAI's reasoning models on the `openai` type), `true` for one that takes it on `openai-responses`. The provider reports the answer, and leaves out a temperature the model refuses. |
-| `responseSchema` | `false` for an endpoint that refuses `response_format: json_schema`, such as DeepSeek. A structured answer (`agentchat exec --output-schema`) then asks for `json_object` with the schema in the system message, and the Runner's validate-and-retry checks the reply against it. |
-| `reasoningEffort` | `openai-responses` with a reasoning model only: `low`, `medium` or `high`. `gemini-native` sends it as Gemini 3's thinking level (`minimal`, `low`, `medium` or `high`), and `none` there asks for no thought summaries, for a model that doesn't think. |
-| `thinkingHint` | `{ "openTag": "<think>", "closeTag": "</think>" }` for a model that writes its reasoning inline, so surfaces show it as thinking. |
-| `vision` | Marks a model that takes images. Read only when `agentRoles` picks a connection. `images` sets what the wire sends. |
-| `images` | `false` for a model that can't read images on an OpenAI-wire type, such as a llama.cpp server without a vision projector, which answers an image with a 400. A tool result's image then goes as a note line, such as `[image/png, 12 KB: not sent, this connection takes no images]`. Images are sent by default (#489). |
-| `audio` | `true` for a model that reads wav or mp3 on an OpenAI-wire type. A tool result's audio then goes as `input_audio`. Off by default, so audio goes as a note line. |
-| `dim` | The embedding width, when the connection is the `embedder`. |
-| `api` | `databricks-unity-ai-gateway` only: `openai`, `openai-responses`, `anthropic` or `gemini`. See [Databricks Unity AI Gateway](#databricks-unity-ai-gateway). |
-| `entra` | `databricks-unity-ai-gateway` only: sign in with Microsoft Entra ID in place of `apiKeyEnv`. See [Databricks Unity AI Gateway](#databricks-unity-ai-gateway). |
-| `price` | `{"input", "cachedInput", "output"}` in US dollars per million tokens, for the cost frames `agentchat exec --json` writes. See [Driving a benchmark with `exec`](#driving-a-benchmark-with-exec). |
-
-The doc comments on `ConnectionsConfig` and `ConnectionConfig` in
-`host/connections.go` are the full contract.
-
-## Databricks Unity AI Gateway
-
-The gateway serves models of several families from one Databricks workspace (#546). Set `type` to `databricks-unity-ai-gateway`, `baseUrl` to the workspace URL, and `api` to the wire the model takes:
-
-```json
-"dbx-claude": {
-  "type": "databricks-unity-ai-gateway",
-  "baseUrl": "https://adb-1234567890.12.azuredatabricks.net",
-  "api": "anthropic",
-  "model": "system.ai.claude-sonnet-4-5",
-  "maxTokens": 8192,
-  "entra": { "kind": "workload-identity" }
-}
-```
-
-- `api`: `openai` goes to `/ai-gateway/mlflow/v1` (chat completions), `openai-responses` to `/ai-gateway/openai/v1` (the Responses API), `anthropic` to `/ai-gateway/anthropic`, and `gemini` to `/ai-gateway/gemini/v1beta` through the `gemini-native` provider.
-- A GPT reasoning model keeps its reasoning across tool steps on `openai-responses` (#598). The gateway stores no responses, so each call resends the history with the reasoning encrypted. That wire sends no temperature unless `temperature` is `true`. On `openai`, set `temperature: false` for a reasoning model.
-- Credentials go as a bearer token on every wire. `apiKeyEnv` takes a personal access token. An `entra` block signs in with Microsoft Entra ID, and the host refreshes the token before it expires and once after a 401.
-- `entra.kind` is `client-secret`, `certificate`, `workload-identity` or `managed-identity`. `tenant`, `clientIdEnv`, `clientSecretEnv` and `tokenFileEnv` fall back to `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` and `AZURE_FEDERATED_TOKEN_FILE`. A certificate takes `certificateFile` and `certificateKeyFile`. A managed identity reads its endpoint from the host's `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`, else Azure's instance metadata service, and never from the config.
-- `entra.resource` defaults to Azure Databricks. `entra.authority` overrides `https://login.microsoftonline.com` for a national cloud.
-
-A program that runs several Apps can share one provider between them, so they sign in once. `host.DefaultProviderBuilder` applies the `entra` block and builds the provider, and each App takes it through `host.WithProvider` (#597).
-
-The Azure Databricks docs show personal access tokens for the gateway. Entra tokens work for the Azure Databricks REST API in general. The tests run against fakes, so check one call against your workspace before relying on Entra.
-
-## Routing steps to another model
-
-`/provider <name>` switches the model for whole turns. `connections.stepRoutes`
-picks it step by step inside a turn, for instance planning on the active
-model and continuing on a cheaper one:
-
-```json
-"connections": {
-  "active": "big",
-  "connections": { "big": {...}, "mini": {...} },
-  "stepRoutes": [{ "fromStep": 2, "connection": "mini" }]
-}
-```
-
-Steps count from 1 in every turn. `toStep` bounds a route, and the first route
-that covers a step wins. If no route covers a step, the step runs on the active
-connection, so `/provider` still sets the default. After each switch, the next
-call starts with a cold prompt cache on the new model. So a few long ranges cost
-less than alternating. A routed step's tokens show up per connection on the
-turn's `usageByModel` and on a `step` event, and agentchat prints a dim
-`↳ step 2 on mini` line after each step of a routed turn.
-
-## Catching a model that repeats itself
-
-A small model sometimes calls the same tool with the same arguments, gets the
-same result, and calls it again until it runs out of steps. A `stuck` block
-turns on the stuck detector for the main agent:
-
-```json
-"stuck": { "repeats": 3, "policy": "collapse" }
-```
-
-Before each model call, the detector checks the turn's latest steps. Three
-steps in a row with the same calls and results trip it. agentchat prints a dim
-`⟲ stuck:` line, and the policy decides the next call:
-
-| `policy` | The next call |
-|---|---|
-| `note` (default) | gets a system message saying what repeated |
-| `collapse` | sees one copy of the repeated steps |
-| `drop-tools` | is offered the tools without the repeated ones |
-| `stop` | never happens; the turn ends with an error |
-
-`alternations`, `errors`, `window` and `windowRepeats` set the other checks
-(`host/README.md`, "Tools in Go, and your own step stages").
-
-## Events, injected context, and triggers
-
-Configure event streams per server, and the host consumes them through two
-policies. Both policies live in the agent module, and both are fully pluggable
-for embedders:
 
 ```json
 "servers": [{ "id": "grocery", "url": "...",
@@ -548,25 +693,25 @@ for embedders:
   "label": "recipe-pitch", "cooldownSec": 300 }]
 ```
 
-The injection policy buffers occurrences per hint (merge, last-wins, or
-debounce windows) and renders them via the template. At the next turn they join
-the conversation as system messages, priority-ordered under a budget. Sensitive
-events gate on consent. Host config hints override server-advertised ones (the
-vendor context-hint on events/list).
+| Policy | Rule |
+|---|---|
+| injection | buffers per hint: `merge`, last-wins or debounce windows |
+| injection | renders through `template`, joins the next turn under a budget |
+| injection | sensitive events wait for consent |
+| injection | config hints override server-advertised ones |
+| trigger | a binding fires once |
+| trigger | fires again only after the user engages and `cooldownSec` passes |
+| trigger | a session budget applies on top |
+| trigger | servers may suggest triggers; the host decides |
 
-An event type can declare subscription arguments in its `inputSchema`. Put
-them in `arguments`, and the server checks them. A refusal shows up as a
-startup warning. Two entries with the same name and different arguments open
-two subscriptions. Each one keeps its own aggregation window and its own
-session entry, and a `hint` on it applies to it alone.
+Both policies live in the agent module, and an embedder can replace either.
 
-Some servers deliver a stream only after the session calls a setup tool, such
-as one that attaches the session to a room. `onConnect` lists those calls.
-The host makes them in order after the server connects and before it opens
-any stream. If a call fails, the host warns and opens none of that server's
-streams. If a stream drops, the host makes the calls again and then reopens the
-stream at its last cursor. So each call has to be safe to repeat. The calls
-come from config, so they skip the approval gate.
+| Event field | Does |
+|---|---|
+| `arguments` | subscription arguments the event's `inputSchema` declares |
+| same name, other `arguments` | a second subscription, with its own window and `hint` |
+| a refused argument | shows as a startup warning |
+| server `onConnect` | setup tool calls, in order, before any stream opens |
 
 ```json
 "servers": [{ "id": "rooms", "url": "...",
@@ -574,117 +719,60 @@ come from config, so they skip the approval gate.
   "events": [{ "name": "room.event", "arguments": { "room": "lobby" } }] }]
 ```
 
-A Go program that embeds `host.App` can feed its own events in with
-`App.Deliver`. A webhook handler, a queue consumer or a timer would use it.
-A delivered event goes through the same filters, injection and triggers as a
-streamed one, and one goroutine consumes both. So the two sources cannot start
-proactive turns at the same time. A delivered event sets its own hint under
-`agent.MetaKeyContextHint` in its `Meta`, and a config `hint` for its name
-still wins. Background task completion uses `Deliver` to raise
-`task.completed`.
+| Case | Behavior |
+|---|---|
+| an `onConnect` call fails | none of the server's streams open; a warning prints |
+| a stream drops | the calls rerun, then the stream reopens at its cursor |
+| `onConnect` calls | must be safe to repeat; skip the approval gate |
+| `App.Deliver` | feeds a webhook, queue or timer event through the same policies |
+| streamed and delivered events | one goroutine consumes both, so no overlapping proactive turns |
+| a delivered event's hint | `agent.MetaKeyContextHint` in its `Meta`; config `hint` wins |
 
-Under the trigger policy, a matching event starts a proactive turn, marked with
-its label. The anti-nag policy mediates these turns. A binding fires once, and
-it can't fire again until the user engages AND the cooldown passes. A session
-budget applies on top of that. Servers can
-suggest triggers; the host decides.
+### Let the model manage its own events
 
-## Auth modes
-
-`auth.type` selects among the client auth modes that MCP supports:
-
-- **`bearer`**: static token from `tokenEnv`.
-- **`client-credentials`**: OAuth machine-to-machine via ext/auth. PRM and AS
-  discovery, token caching, and refresh are automatic; `scopes` is optional
-  (empty inherits the server's PRM scopes_supported); `allowInsecure: true`
-  permits an http:// AS for dev setups.
-- **`oauth`** (authorization-code browser flow): interactive login via ext/auth.
-  PRM and AS discovery + PKCE are automatic. With no `clientIdEnv` the client
-  self-registers via DCR; set `clientIdEnv` (and optional `clientSecretEnv`) to
-  pin a pre-registered client. `scopes` is optional (empty follows the server's
-  401 challenge). The PKCE flow runs on the first 401. If it does not complete,
-  the server is left at `needs-login`. The `/mcp` overlay then offers a login
-  action that re-runs the flow. `/servers login <name>` re-runs it too.
-  `allowInsecure: true` permits an http:// AS for dev.
-
-Every flag is env-overridable with the `AGENTCHAT_` prefix (dashes become
-underscores: `--base-url` is `AGENTCHAT_BASE_URL`); an explicit flag beats
-the env var.
-
-In the REPL, `/tools` lists the merged tool index, `/history` shows the
-conversation, `/health` shows the failover snapshot, and `/quit` exits. Ctrl-C
-cancels the in-flight turn. During an elicitation, `/d` declines and `/c`
-cancels.
-
-`/sessions` shows recent persisted sessions (newest-first), with `/sessions
-more` to page older ones, `/sessions find <text>` to search by id, and
-`/sessions <id>` to resume. (The gorm/sqlite and in-memory stores sort by
-recency for free. A redis store's SCAN order is unsorted; see the runstore
-docs.)
-
-`/mcp` (alias `/servers`) opens an interactive panel of the connected MCP
-servers and their state. On a selected row: `enter` reconnects a failed or
-needs-login server, `t` lists that server's own tools, and `l` starts an
-interactive login for a needs-login server that uses the `oauth` auth type. The
-same actions are available as commands: `/servers reconnect <name>`, `/servers
-tools <name>`, `/servers login <name>`. In the interactive surfaces these render
-as an overlay dialog; the plain REPL prints the result.
-
-## What a session looks like
+`metaTools: true` offers the model `subscribe_events`, `unsubscribe`, `list_subscriptions`, `create_trigger`, `remove_trigger`, `list_triggers`, `list_tasks` and `cancel_task`. Only that field offers them. Configured events and triggers subscribe without offering the tools.
 
 ```
-agentchat: 1 server(s), model qwen2.5-7b-instruct. /tools /history /quit; Ctrl-C cancels a turn.
-> what tools do you have and what is 2+40?
-⚙ add({"a":2,"b":40})
-  ✓ add: 42
-I have an add tool available. 2 + 40 = 42.
-— 2 step(s), 812 in / 64 out tokens
->
+> email me whenever a user is created
+⚙ subscribe_events({"server":"crm","name":"user.created"})
+⚙ create_trigger({"event":"user.created","instructions":"send a welcome email","label":"welcome"})
+Done — I'll email new users.
+  (later, a user is created)
+· trigger: welcome
+⚙ send_email({"to":"ada@example.com"})
+Sent a welcome email to ada@example.com.
 ```
 
-Elicitation renders inline, schema-driven (enums become numbered choices,
-booleans y/n, required fields re-prompt):
+Task completions are `task.completed` events, so "tell me when the build finishes" uses the same tool.
 
-```
-⚙ log_service({"car":"honda"})
+### Background tasks
 
-? What was the mileage at service time?
-  mileage (integer): 42000
-  ✓ log_service: recorded at 42000 miles
-```
+| `taskGraceSec` | A task-backed call |
+|---|---|
+| 0 (default) | runs inline 10s, then detaches |
+| positive | runs inline that long, then detaches |
+| negative | waits inline forever |
 
-## Walkthroughs against in-repo examples
+| Stage | What happens |
+|---|---|
+| detach | the model gets "moved to background", and the turn finishes |
+| input pause | still prompts you |
+| completion | prints `· task <id> completed: ...` |
+| next turn | the outcome joins as `task.completed` context |
+| a trigger on `task.completed` | the agent speaks up at once |
+
+## Try the in-repo examples
 
 Each assumes a local OpenAI-compatible model on `localhost:1234`.
 
-For the **skills server** (`examples/skills`, port 18099 per its README), start
-the fixture, then run `go run . --model <m> --url http://localhost:18099/mcp`.
-The host discovers the server's SKILL.md skills, verifies their digests, and
-puts them in the system prompt. A per-server `"skillsMode"` in the config picks
-how. `"eager"` injects full bodies. `"catalog"` is the default, and it injects
-only the name and description. It also exposes a `load_skill(name)` tool, which
-fetches a body on demand and verifies it. SEP-2640 forbids fetching a skill
-ahead of need, so `"eager"` is an explicit opt-in. `"skills": false` opts a
-server out entirely.
+| Example | Run | Shows |
+|---|---|---|
+| `examples/skills` (port 18099) | `go run . --model <m> --url http://localhost:18099/mcp` | skill discovery and digests |
+| `examples/auth` | `auth: {"type": "bearer", "tokenEnv": ...}` with its token | a bearer token on every call |
+| `examples/tasks-v2` | call `confirm_delete` or `multi_input` | task polling, status lines, input pauses |
 
-For the **auth example** (`examples/auth`), start its server, export the token
-that it mints, and connect with `authTokenEnv`. The bearer flows through
-`client.WithClientBearerToken`; OAuth token sources are wired the same way in
-config once a flow needs them.
+In `tasks-v2`, agentchat polls a task-backed call to its end and honors poll hints. Status changes print as dim `· task <id>: <status>` lines. Ephemeral MRTR and task pauses share the elicitation prompts.
 
-In the **Tasks v2** example (`examples/tasks-v2`), task-returning tools work end
-to end.
-agentchat negotiates the tasks extension, polls task-backed calls to a
-terminal state (honoring server poll hints), renders status transitions as
-dim `· task <id>: <status>` lines, and routes input_required pauses through
-the same terminal elicitation prompts as everything else. One InputHandler
-covers ephemeral MRTR and task-backed pauses alike. Try `confirm_delete` or
-`multi_input` from the example.
+## Test it
 
-## Testing
-
-The app core is fully testable offline. Every test drives real in-process
-mcpkit servers with a scripted `chakratest.StubProvider` (no network, no model), and
-scripted stdin exercises the terminal elicitation UI. The live-model
-session above is the manual interop check; run it against lmstudio before
-releases.
+Tests drive real in-process mcpkit servers with a scripted `chakratest.StubProvider`, with no network and no model. Scripted stdin exercises the elicitation UI. Before a release, run the session above against lmstudio by hand.
