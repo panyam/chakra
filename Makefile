@@ -156,7 +156,7 @@ api-report: ## Fail if any module's exported API differs from its api.txt
 DOCSITE_APIREF = cd docs/site && go run ./scripts/apiref -root ../.. -out gen/api -base /chakra/api/ \
 	-index gen/symbols.json -wrappers content/api -src docs/site/gen/api
 DOCSITE_AUTOLINK = python3 docs/site/scripts/autolink.py docs/site/dist/docs docs/site/gen/symbols.json \
-	--site-prefix /chakra --prefer github.com/panyam/chakra github.com/panyam/chakra/host --ignore design/roadmap/
+	--site-prefix /chakra --prefer github.com/panyam/chakra github.com/panyam/chakra/host
 
 docsite-build: ## Build the docs site into docs/site/dist/docs
 	@$(DOCSITE_APIREF)
