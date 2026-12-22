@@ -1,0 +1,67 @@
+# make dev (#652): every demo on this machine, rebuilt and restarted as you
+# edit. docs/DEV_LOOP.md is the guide, and says how a mission adds its demo.
+#
+#   build          a Go edit rebuilds the demo binaries in bin/dev
+#   index          the page on :8088 that lists the demos
+#   agentweb       agentweb on this repo, :8090
+#   coding         the coding agent at /code/, :8096
+#   copilot        the kanban board :8781 and its agent :8782
+#   host-exercise  the host exercise's MCP server, :8790/mcp
+#   docs           the docs site, :8085/chakra/
+#
+# Each demo watches its stamp in bin/dev, which build.sh touches only when the
+# binary changed. So a demo restarts only when the edit reached it.
+settings:
+  prefix_logs: true
+  prefix_max_length: 13
+  default_debounce_delay: 500ms
+
+rules:
+  - name: build
+    # make dev builds once before devloop starts, so the demos find their
+    # binaries. This rule runs again at start, finds nothing changed and
+    # restarts nothing.
+    watch:
+      - action: exclude
+        patterns: ["bin/**", "logs/**", ".git/**", "**/node_modules/**", "**/*_test.go", "**/testdata/**", "benchmarks/**", "docs/site/content/**"]
+      - action: include
+        patterns: ["**/*.go", "**/go.mod", "**/go.sum", "surfaces/web/static/**", "examples/agents/copilot/web/static/**"]
+    commands: ["scripts/dev/build.sh"]
+
+  - name: index
+    watch:
+      - action: include
+        patterns: ["scripts/devindex/*.go"]
+    commands: ["go run ./scripts/devindex"]
+
+  - name: agentweb
+    watch:
+      - action: include
+        patterns: ["bin/dev/agentweb.built", "scripts/dev/run.sh", "examples/dogfood/*.json"]
+    commands: ["scripts/dev/run.sh agentweb"]
+
+  - name: coding
+    watch:
+      - action: include
+        patterns: ["bin/dev/agentweb.built", "scripts/dev/run.sh", "examples/coding-harness/*.json"]
+    commands: ["scripts/dev/run.sh coding"]
+
+  - name: copilot
+    watch:
+      - action: include
+        patterns: ["bin/dev/copilot-web.built", "scripts/dev/run.sh"]
+    commands: ["scripts/dev/run.sh copilot"]
+
+  - name: host-exercise
+    watch:
+      - action: include
+        patterns: ["bin/dev/host-exercise.built", "scripts/dev/run.sh"]
+    commands: ["scripts/dev/run.sh host-exercise"]
+
+  - name: docs
+    # The site rebuilds its own pages as content changes, so this rule
+    # restarts it only for a Go or template change.
+    watch:
+      - action: include
+        patterns: ["bin/dev/docsite.built", "docs/site/templates/**", "scripts/dev/run.sh"]
+    commands: ["scripts/dev/run.sh docs"]

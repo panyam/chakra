@@ -80,3 +80,6 @@ examples/agents/.chat-*.json
 docs/site/dist/
 docs/site/gen/
 docs/site/content/api/
+
+# make dev: devloop writes one log per rule here (#652).
+/logs/
