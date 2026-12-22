@@ -5,6 +5,21 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.9.22] - 2026-12-22
+
+This release lets a program on `host.App` add its own Go tools and step stages, and keep its own names for a server's tools. Each tool event now holds the id of the server or source behind the call.
+
+## Added
+
+- `host.WithToolSource(id, src)` adds a Go tool source, such as an `agent.FuncSource`, beside the MCP servers. Its tools join the App's under `id`, and sub-agents see them too (PR 660, issue 657).
+- `host.WithStepStages(...)` installs step stages on the main agent after the host's and the extensions' stages. A stuck detector with its own key, such as one that blanks a clock tool's time, goes in this way (PR 660, issue 658).
+- `ServerConfig.ToolPrefix`. With `"toolPrefix": "booking_"`, the model sees `booking_search_flights`, and the server gets a call to `search_flights`. `allow` and `deny` still take the server's own names (PR 660, issue 659).
+- `HostEvent.ToolSource` holds the server id, `WithToolSource` id or extension name on each tool event of the main agent (PR 660, issue 659).
+
+## Fixed
+
+- The host's tool-origin map has a lock. Say two servers became ready at the same moment. Both wrote the map, and the race detector caught it (PR 660).
+
 ## [v0.9.21] - 2026-12-21
 
 This release adds the `durable` package for work that has to survive a restart. A turn's messages now have ids, the same ones in the store and on the live events. Every host event has the session's run id. v0.9.18, v0.9.19 and v0.9.20 were tag-only patches, so this entry covers everything since v0.9.17.
