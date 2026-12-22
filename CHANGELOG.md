@@ -5,6 +5,21 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.9.23] - 2026-12-22
+
+This release fills `HostEvent.ToolSource` on child agents' tool events, and lets a config file turn on the stuck detector. A host can also wait longer for its required servers at boot. The docsite gains Concepts pages and API pages generated from source.
+
+## Added
+
+- A `stuck` block in the host config adds the stuck detector to the main agent. With `"stuck": {"repeats": 3, "policy": "collapse"}`, three identical steps in a row trip it. The policy is `note` (the default), `collapse`, `drop-tools` or `stop`. `LoadConfig` and `NewApp` refuse any other value (PR 669, issue 661).
+- `requiredTimeoutSec` sets how long `NewApp` waits for the servers marked required. Zero keeps the 30s default, and a negative value waits with no limit (PR 667).
+- Docsite: Concepts pages for hook points, design, composition, constraints, memory flow, server state and workflow patterns. API pages come from the source, and inline code links to them (PRs 662, 663, 664, 666, 668, 672).
+
+## Changed
+
+- `HostEvent.ToolSource` is now set on `HostSubAgentEvent` too. A persona, fan-out member, team member or pooled agent resolves against the servers' tools. An extension's child resolves against the main agent's tools. A server's advertised agent resolves to that server. `signal_parent` and `transfer_to_<name>` have no source (PR 669, issue 661).
+- CI checks for committed build artifacts with `local-ci check-binaries`, in place of the old scripts (PRs 665, 670).
+
 ## [v0.9.22] - 2026-12-22
 
 This release lets a program on `host.App` add its own Go tools and step stages, and keep its own names for a server's tools. Each tool event now holds the id of the server or source behind the call.
