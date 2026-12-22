@@ -91,6 +91,83 @@ gocurrent), and nesting keeps them out of the lean `chakra` module.
   seeing a smaller screenshot inline. A bigger one becomes a stub line such as
   `part 1: image/png, 3.0 MB`, and `read_tool_result(ref, part=1)` returns the
   image itself (#2).
+- `WithToolSource(id, src)`: a Go tool source, such as an `agent.FuncSource`, beside the servers
+  (#657). See "Tools in Go, and your own step stages" below.
+- `WithStepStages(stages...)`: step stages for the main agent, such as a stuck detector with its
+  own key (#658). See the same section.
+
+## Tools in Go, and your own step stages
+
+Picture a server with three small tools of its own: the current date, the weather and a web
+search. It could run an MCP server for them on loopback and point a `ServerConfig` at itself.
+`WithToolSource` skips that. The source joins the App's tools under its id, as a server does
+(#657).
+
+- Say a source's tool and a server's tool share a name. The model gets both as `id/name`, as for
+  two servers.
+- `/tools` lists the source's tools, and `App.ServerTools(ctx, id)` returns them.
+- Sub-agents, fan-out members and a team see them, since those get the servers' tools.
+- `NewApp` fails when the id is empty, holds `/`, or is already a server id, a skill folder
+  label, an extension name or another source's id.
+- Spotlight treats the output as world, unless `spotlight` labels the tools.
+
+Say a small model then calls `now` five times in a row. `agent.NewStuckDetector` catches a repeat,
+but its default key hashes each result, and the time moved between calls. So no two steps match.
+`WithStepStages` installs a detector whose key blanks the time (#658). Its stages run before every
+model call of the main agent, after the host's stages and the extensions' stages, ordered by
+scope. Sub-agents don't run them.
+
+```go
+package main
+
+import (
+	"context"
+	"regexp"
+	"time"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/host"
+)
+
+type nowIn struct{}
+
+var clock = regexp.MustCompile(`\d\d:\d\d:\d\d`)
+
+// blankClock keys a step as DefaultStuckKey does, with clock times blanked.
+func blankClock(rec agent.StepRecord) (agent.StuckKey, bool) {
+	rec.Results = append([]agent.Message(nil), rec.Results...)
+	for i := range rec.Results {
+		rec.Results[i].Text = clock.ReplaceAllString(rec.Results[i].Text, "")
+	}
+	return agent.DefaultStuckKey(rec)
+}
+
+func options() ([]host.AppOption, error) {
+	tools := agent.NewFuncSource()
+	err := agent.AddFunc(tools, "now", "The current date and time.", func(context.Context, nowIn) (string, error) {
+		return time.Now().Format(time.DateTime), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return []host.AppOption{
+		host.WithToolSource("builtin", tools),
+		host.WithStepStages(agent.NewStuckDetector(agent.StuckConfig{
+			Key:    blankClock,
+			Policy: agent.CollapseStuckSteps(blankClock),
+		})),
+	}, nil
+}
+
+func main() {
+	if _, err := options(); err != nil {
+		panic(err)
+	}
+}
+```
+
+The detector emits `EventStuck` on a match, and `CollapseStuckSteps` sends the next call one copy
+of the repeated step. `docs/HOOKS.md` lists the other policies, under "Before each model call".
 
 ## Approval prompts
 
@@ -430,6 +507,24 @@ A URL server can take HTTP headers, with values read from the environment (#545)
   hold it.
 - After a server first lists its tools, the host warns once about any `allow` or `deny` entry
   that matches no tool, such as a misspelled name.
+
+A program ported from another stack often names server tools its own way, such as
+`booking_search_flights`, and its prompts and evals already use those names. `toolPrefix` keeps
+them (#659):
+
+```json
+{"id": "booking", "url": "http://localhost:8081/mcp", "toolPrefix": "booking_", "deny": ["cancel_booking"]}
+```
+
+- The model sees `booking_search_flights`, and the server gets a call to `search_flights`.
+- Approval rules, spotlight labels, a persona's `allow` and tool events use the prefixed name, as
+  the model does. `allow` and `deny` on the server take the server's own names, as above.
+- Two servers with the same tool and different prefixes need no `id/name` qualification.
+- A prefix holds letters, digits, `_`, `-` and `.`, up to 64 of them.
+
+Every tool event also has `HostEvent.ToolSource`: the server id, `WithToolSource` id or
+extension name that serves the call. A surface can show "booking / search_flights" without its
+own lookup. It is empty for a name no source serves, such as a tool the model made up.
 
 ### Servers over stdio
 

@@ -90,9 +90,12 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
 		defer sub.Close()
 
 		// (a) deep history from the RunStore: runner events, never asks.
+		var owners toolOwners
 		for _, e := range deep {
+			ev := HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}
+			owners.stamp(&ev, a.ownerOf)
 			select {
-			case out <- HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}:
+			case out <- ev:
 			case <-ctx.Done():
 				return
 			}

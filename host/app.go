@@ -46,6 +46,7 @@ type App struct {
 	teamEventSink func(agent.Event)
 
 	sources  *agent.MultiSource
+	owners   toolOwners
 	history  []agent.Message
 	replOut  io.Writer // terminal REPL draws its own prompt here
 	failover *provider.Failover
@@ -197,6 +198,9 @@ type App struct {
 	// arbitrary strings, and anything that reads them back can't tell them
 	// apart.
 	toolOrigins map[string]agent.Provenance
+	// originsMu guards toolOrigins. Servers that become ready together
+	// record their origins from separate Group goroutines.
+	originsMu sync.RWMutex
 
 	// commands is the slash-command registry every surface dispatches
 	// through (Dispatch / Commands). Built in NewApp.
@@ -239,6 +243,52 @@ type appOptions struct {
 	browserOpener   func(string) error
 	extensions      []Extension
 	serverTokens    func(serverID string) core.TokenSource
+	toolSources     []namedToolSource
+	stepStages      []agent.StepStage
+}
+
+// WithStepStages adds step stages to the main agent's Runner (#658). They run
+// before every model call, after the host's own stages and after the
+// extensions' stages, ordered by scope as agent.StepStage describes. Sub-agents
+// don't run them. Calling the option more than once adds more stages.
+//
+// Use it for a stage that needs no extension around it. Say a small model
+// calls a current-date tool five times in a row. Each result holds a new
+// timestamp, so the default stuck key sees five different steps. A detector
+// whose key blanks the timestamp catches the repeat:
+//
+//	host.WithStepStages(agent.NewStuckDetector(agent.StuckConfig{
+//		Key:    blankTimestamps,
+//		Policy: agent.CollapseStuckSteps(blankTimestamps),
+//	}))
+//
+// See docs/HOOKS.md, "Before each model call".
+func WithStepStages(stages ...agent.StepStage) AppOption {
+	return func(o *appOptions) { o.stepStages = append(o.stepStages, stages...) }
+}
+
+// namedToolSource is one WithToolSource call.
+type namedToolSource struct {
+	id  string
+	src agent.ToolSource
+}
+
+// WithToolSource adds a Go tool source, such as an agent.FuncSource, beside
+// the App's MCP servers (#657). A program with a few built-in tools, such as
+// the current date, can offer them without running an MCP server for them.
+//
+// The source joins the App's tools under id, as a server does. A name that
+// collides with another source's is offered in the qualified "id/name" form,
+// /tools lists the source's tools, and ServerTools(ctx, id) returns them.
+// Sub-agents, fan-out members and a team see them too, since those get the
+// servers' tools. The host records no provenance for the source, so spotlight
+// treats its output as world unless Config.Spotlight labels its tools.
+//
+// id must be non-empty, must not contain "/", and must differ from every
+// server id, skill folder label, extension name and other source id. NewApp
+// fails otherwise. Calling the option more than once adds more sources.
+func WithToolSource(id string, src agent.ToolSource) AppOption {
+	return func(o *appOptions) { o.toolSources = append(o.toolSources, namedToolSource{id: id, src: src}) }
 }
 
 // WithBrowserOpener overrides how the interactive (oauth) auth type opens the
@@ -303,6 +353,40 @@ func WithConfigOverlay(configPath string) AppOption {
 	return func(o *appOptions) { o.configPath = configPath }
 }
 
+// addToolSources registers the WithToolSource sources in the aggregate and in
+// the persona view. It runs before any server connects, so a source's id
+// can't race a server's registration.
+func (a *App) addToolSources(srcs []namedToolSource) error {
+	taken := map[string]string{}
+	for _, sc := range a.cfg.Servers {
+		taken[sc.ID] = "server"
+	}
+	for _, d := range a.skillDirs {
+		taken[d.Label] = "skill folder"
+	}
+	for _, ns := range srcs {
+		if ns.id == "" {
+			return fmt.Errorf("host: tool source has no id")
+		}
+		if what, ok := taken[ns.id]; ok {
+			return fmt.Errorf("host: tool source id %q is already a %s", ns.id, what)
+		}
+		if ns.src == nil {
+			return fmt.Errorf("host: tool source %q is nil", ns.id)
+		}
+		if err := a.sources.Add(ns.id, ns.src); err != nil {
+			return fmt.Errorf("host: tool source: %w", err)
+		}
+		if a.servers.tools != nil {
+			if err := a.servers.tools.Add(ns.id, ns.src); err != nil {
+				return fmt.Errorf("host: tool source: %w", err)
+			}
+		}
+		taken[ns.id] = "tool source"
+	}
+	return nil
+}
+
 // registerServerTools wraps a now-ready server's client as a ToolSource (with
 // its per-server allow filter) and adds it to the aggregate and, when
 // sub-agents are configured, the sub-agent view. The connection Group's
@@ -342,6 +426,9 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
 			denied[name] = true
 		}
 		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return !denied[d.Name] })
+	}
+	if sc.ToolPrefix != "" {
+		src = &prefixSource{inner: src, prefix: sc.ToolPrefix}
 	}
 	// Outermost: map an unreachable-server transport error on any call to a
 	// non-fatal ErrNotAvailableNow miss (docs/SERVER_STATE.md).
@@ -476,6 +563,9 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// recurse. Built only when personas are configured.
 	if len(cfg.SubAgents) > 0 || len(cfg.FanOut) > 0 || cfg.Team != nil {
 		app.servers.tools = agent.NewMultiSource()
+	}
+	if err := app.addToolSources(o.toolSources); err != nil {
+		return nil, err
 	}
 
 	// Build one client per server and hand it to the connection Group, which
@@ -820,6 +910,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	}
 	runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, extMW...)
 	runnerCfg.StepStages = append(runnerCfg.StepStages, app.stepStages...)
+	runnerCfg.StepStages = append(runnerCfg.StepStages, o.stepStages...)
 	runnerCfg.TurnEnd = app.turnEndHooks
 	if app.connections != nil && len(cfg.Connections.StepRoutes) > 0 {
 		runnerCfg.StepStages = append(runnerCfg.StepStages,
@@ -929,7 +1020,8 @@ func (a *App) Close() {
 }
 
 // ServerTools returns the tools exposed by a single connected MCP server, in
-// that server's own (unqualified) naming. The /mcp overlay's per-server tool
+// that server's own unqualified naming, with its ToolPrefix in front. It also
+// returns a WithToolSource source's tools by that source's id. The /mcp overlay's per-server tool
 // view shows this data. found is false for an unknown or not-yet-ready server
 // id (app state, not an error). Each server's source is registered in the
 // aggregate under its own id, so looking it up by that id returns only that
@@ -1268,6 +1360,7 @@ func (a *App) emit(ev HostEvent) (offset int) {
 	if ev.RunID == "" && ev.Kind != HostSessionChanged {
 		ev.RunID = a.session.currentRunID()
 	}
+	a.owners.stamp(&ev, a.ownerOf)
 	return a.events.emit(ev)
 }
 

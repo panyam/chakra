@@ -36,6 +36,8 @@ const ownerLookupTimeout = 2 * time.Second
 // where the source is added, since a server id and an extension name are
 // indistinguishable strings afterwards.
 func (a *App) recordOrigin(id string, p agent.Provenance) {
+	a.originsMu.Lock()
+	defer a.originsMu.Unlock()
 	if a.toolOrigins == nil {
 		a.toolOrigins = map[string]agent.Provenance{}
 	}
@@ -51,7 +53,10 @@ func (a *App) recordOrigin(id string, p agent.Provenance) {
 // an unknown source to marked is the safe direction. Otherwise a source
 // nobody classified would reach the model unfenced.
 func (a *App) derivedProvenance(id string) agent.Provenance {
-	if p, ok := a.toolOrigins[id]; ok {
+	a.originsMu.RLock()
+	p, ok := a.toolOrigins[id]
+	a.originsMu.RUnlock()
+	if ok {
 		return p
 	}
 	switch id {

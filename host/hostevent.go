@@ -162,10 +162,20 @@ type HostEvent struct {
 
 	ServerID    string
 	ServerState string // ConnState on HostServerStateChanged
-	URI         string
-	EventName   string
-	Loaded      int
-	Skipped     int
+
+	// ToolSource is the source that serves the call, on a HostRunnerEvent
+	// with a ToolCall (#659). It is a server's id, a WithToolSource id, an
+	// extension's name, or a built-in source such as "host". So a surface
+	// can show "server / tool" without its own lookup. The host resolves it
+	// on tool-begin and repeats it on the call's later events. Subscribe's
+	// replay from the run store resolves it again, against today's sources.
+	// Empty when the name matches no source, such as a tool the model made
+	// up or one whose server has since left the config.
+	ToolSource string
+	URI        string
+	EventName  string
+	Loaded     int
+	Skipped    int
 
 	TaskStatus *core.DetailedTask
 	Task       *client.BackgroundTask
