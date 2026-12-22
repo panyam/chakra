@@ -197,6 +197,9 @@ type App struct {
 	// arbitrary strings, and anything that reads them back can't tell them
 	// apart.
 	toolOrigins map[string]agent.Provenance
+	// originsMu guards toolOrigins. Servers that become ready together
+	// record their origins from separate Group goroutines.
+	originsMu sync.RWMutex
 
 	// commands is the slash-command registry every surface dispatches
 	// through (Dispatch / Commands). Built in NewApp.
