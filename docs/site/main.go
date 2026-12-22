@@ -1,10 +1,10 @@
 // Command site builds, serves and checks the chakra documentation website.
 //
-// The site renders markdown that already lives in the repository: the root
-// README, the package READMEs and the design docs. Wrappers under content/
-// stay thin. Each one carries page metadata as front matter and calls
-// renderMarkdownFile with a path relative to the repository root, so readers
-// and maintainers see the same file.
+// The site renders markdown from the repository. Pages under docs/site/pages/
+// are written for the site. The rest are repo docs rendered as they are: the
+// root README, the package READMEs and the design docs. Wrappers under
+// content/ stay thin. Each one carries page metadata as front matter and
+// calls renderMarkdownFile with a path relative to the repository root.
 //
 // Build:     go run . -build              (writes ./dist/docs/)
 // Serve:     CHAKRA_DOCS_ENV=dev go run . (live rebuild, http on :8085)

@@ -3,10 +3,19 @@
 The docs site at <https://panyam.github.io/chakra/>. The generator came from mcpkit's `docs/site`
 and is a copy, since the two sites will diverge.
 
-The site renders markdown that already lives in the repo: the root README, the package READMEs and
-the design docs. Each page under `content/` is a thin wrapper. Its front matter names the `source:`
-file and, for a package, the `pkg:` import path. Its body calls `renderMarkdownFile` on that file.
-A reader on the site and a maintainer on GitHub see the same file.
+The site has two kinds of page.
+
+| Section | Source | Audience |
+|---|---|---|
+| Get started, Concepts | `docs/site/pages/`, written for the site | a reader learning chakra |
+| Design docs, Packages, Examples | repo markdown, rendered as is | a maintainer or API user |
+
+A site page states a few rules, each with a diagram, a table or a short example. Keep prose under 30%
+of its words and table cells under 12 words. History and ticket numbers go in the design docs, and a
+site page links there for detail.
+
+Each page under `content/` is a thin wrapper. Its front matter names the `source:` file and, for a
+package, the `pkg:` import path. Its body calls `renderMarkdownFile` on that file.
 
 | Command | What it does |
 |---|---|
@@ -17,8 +26,8 @@ A reader on the site and a maintainer on GitHub see the same file.
 
 ## Adding a page
 
-Write the markdown where it belongs in the repo, then add a wrapper under `content/` and a link
-in `content/HeaderNavLinks.json`. A relative link between two markdown files that both have pages
+Write a site page under `pages/`, or a repo doc where it belongs in the repo. Then add a wrapper under
+`content/` and a link in `content/HeaderNavLinks.json`. A relative link between two markdown files that both have pages
 becomes a link between the pages. A link to any other file in the repo goes to GitHub.
 
 ## Go blocks
