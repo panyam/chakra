@@ -318,6 +318,11 @@ session, or stopping the server, removes its folder.
 and instruction preset. The header's model picker lists the other connections in the coding
 config, and switching takes effect on the next model call. `--coding` can't be
 used with `--byok`, because the coding config holds the server's own keys. It's meant for local use.
+
+`--coding-demo` runs every coding session on a scripted model instead of a connection, so `/code/`
+needs no key. The script knows one task, the coding-harness fixture's broken `Sum`. It reads
+`stats/stats.go`, runs the tests, patches the loop and runs them again, through the real tools and
+approval prompts. `make dev` runs the coding demo this way (`docs/DEV_LOOP.md`).
 Commands run with the full environment, and Linux has no exec sandbox yet (#32), so `/code/` is no
 place for a hosted deployment.
 
