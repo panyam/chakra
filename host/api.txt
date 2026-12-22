@@ -276,6 +276,7 @@ pkg github.com/panyam/chakra/host, type HostEvent struct, SubAgent agent.SubAgen
 pkg github.com/panyam/chakra/host, type HostEvent struct, Task *client.BackgroundTask
 pkg github.com/panyam/chakra/host, type HostEvent struct, TaskStatus *core.DetailedTask
 pkg github.com/panyam/chakra/host, type HostEvent struct, To string
+pkg github.com/panyam/chakra/host, type HostEvent struct, ToolSource string
 pkg github.com/panyam/chakra/host, type HostEvent struct, TurnID string
 pkg github.com/panyam/chakra/host, type HostEvent struct, URI string
 pkg github.com/panyam/chakra/host, type HostEventKind string
@@ -363,6 +364,7 @@ pkg github.com/panyam/chakra/host, type ServerConfig struct, Skills *bool
 pkg github.com/panyam/chakra/host, type ServerConfig struct, SkillsAllow []string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, SkillsMode string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, StartupTimeoutSec int
+pkg github.com/panyam/chakra/host, type ServerConfig struct, ToolPrefix string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, URL string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, Wire string
 pkg github.com/panyam/chakra/host, type ServerStatus struct
