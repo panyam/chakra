@@ -54,7 +54,7 @@ free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",
 # A split pin means the lower modules silently build against the higher version (MVS), so
 # dep-consistency catches it on the PR that introduces it.
 group_gates() {
-  step no-binaries sh scripts/check-no-binaries.sh
+  step no-binaries scripts/local-ci check-binaries
   step ext-isolation sh scripts/check-ext-isolation.sh
   step dep-consistency python3 scripts/check_dep_consistency.py
 }

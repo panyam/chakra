@@ -100,7 +100,7 @@ make test-examples     # the SDK examples
 make testall           # both, plus every gate below
 make ci                # everything CI runs, group by group (scripts/ci.sh)
 make tidy-all          # required after touching a shared import
-make setup-hooks       # install the pre-commit hook and local-ci's pre-push hook
+make setup-hooks       # install local-ci's pre-commit and pre-push hooks
 make pg                # playground: demo server + agentchat TUI
 ```
 
@@ -114,7 +114,7 @@ Three gates run in CI and in the pre-push hook:
 
 | Gate | Catches |
 |---|---|
-| `make check-no-binaries` | a compiled executable tracked in the repo, detected by magic bytes rather than filename |
+| `make check-no-binaries` | an executable, an archive, or a binary file over 1 MB tracked in the repo, detected by content rather than filename |
 | `make check-ext-isolation` | one `ext/` module directly requiring another |
 | `make check-dep-consistency` | a third-party dependency pinned at two versions across modules |
 
