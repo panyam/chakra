@@ -434,12 +434,12 @@ demos it as `deep_researcher`.
   shared counter through ctx. Exhaustion aborts with `ErrTreeBudget`. In a
   sub-agent, that error becomes a non-fatal `IsError` result. The other cost
   guards are the per-source depth cap, the call-count budget
-  (`WithAgentCallBudget`), and per-Runner `MaxSteps`/`Team.MaxHandoffs`.
+  (`WithAgentCallBudget`), and per-Runner `MaxSteps`/`TeamConfig.MaxHandoffs`.
   `TreeBudget` completes that set.
-  **1033 is closed.** It added `AgentSource.InputSchema`, `Structured` output
-  and `Team.OnEvent`. `AgentSource.InputSchema` takes a typed subtask in.
+  **1033 is closed.** It added `AgentSourceConfig.InputSchema`, `Structured` output
+  and `TeamConfig.OnEvent`. `AgentSourceConfig.InputSchema` takes a typed subtask in.
   With `Structured` output, a child with a `ResponseSchema` returns coerced
-  JSON. `Team.OnEvent` tags member events by active agent name, and they
+  JSON. `TeamConfig.OnEvent` tags member events by active agent name, and they
   render attributed as `HostSubAgentEvent`. 1033 did NOT include map-style
   fan-out, which distributes distinct subtasks. `FanOutSource` broadcasts one
   task to all members. A distinct-subtask variant would be a separate future

@@ -78,3 +78,5 @@ examples/agents/.chat-*.json
 
 # make docsite-build writes the site here.
 docs/site/dist/
+docs/site/gen/
+docs/site/content/api/

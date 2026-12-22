@@ -151,14 +151,27 @@ api-report: ## Fail if any module's exported API differs from its api.txt
 # The docs site (#473) lives in docs/site, its own module, so its generator's
 # dependencies stay out of the root go.mod (A10). It is not in MODULES: it is
 # a tool with no exported API, and docsite-exercise runs its tests.
+# apiref writes the API pages and the symbol index from source, and autolink
+# links inline code in the built site to them (docs/site/README.md, API pages).
+DOCSITE_APIREF = cd docs/site && go run ./scripts/apiref -root ../.. -out gen/api -base /chakra/api/ \
+	-index gen/symbols.json -wrappers content/api -src docs/site/gen/api
+DOCSITE_AUTOLINK = python3 docs/site/scripts/autolink.py docs/site/dist/docs docs/site/gen/symbols.json \
+	--site-prefix /chakra --prefer github.com/panyam/chakra github.com/panyam/chakra/host --ignore design/roadmap/
+
 docsite-build: ## Build the docs site into docs/site/dist/docs
+	@$(DOCSITE_APIREF)
 	@cd docs/site && go run . -build
+	@$(DOCSITE_AUTOLINK)
 
 docsite-serve: ## Serve the docs site on :8085/chakra/ with live rebuild
+	@$(DOCSITE_APIREF)
 	@cd docs/site && CHAKRA_DOCS_ENV=dev go run .
 
 docsite-exercise: ## Mission #473: build the site, fail on broken links, compile every Go snippet
+	@$(DOCSITE_APIREF)
 	@cd docs/site && go test -race -count=1 ./... && go run . -exercise
+	@cd docs/site && go run . -build
+	@$(DOCSITE_AUTOLINK) --check
 
 docsite-quickstart: ## Follow the quickstart in an empty temp module against the latest tag (needs the network)
 	@sh scripts/docsite-quickstart.sh

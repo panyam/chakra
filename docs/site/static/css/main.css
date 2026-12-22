@@ -88,6 +88,16 @@ pre code {
     padding: 0;
 }
 
+/* Inline code that autolink.py linked to its API page: the code keeps its
+   colour, and a dotted underline marks it as a link. */
+a.apilink { color: inherit; }
+/* apiref's symbol anchors sit just above each heading; keep the heading clear
+   of the sticky header when a link lands on one. */
+.content-body a[id], .content-body h2[id], .content-body h3[id] { scroll-margin-top: 4.5rem; }
+a.apilink code { border-bottom: 1px dotted var(--link); }
+a.apilink:hover { text-decoration: none; }
+a.apilink:hover code { color: var(--link-hover); border-bottom-style: solid; }
+
 /* Copy button (added by the copy-button script in BasePage.html) */
 pre.has-copy {
     position: relative;

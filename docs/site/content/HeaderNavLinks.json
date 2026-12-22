@@ -50,6 +50,7 @@
       { "name": "ext/lsp",        "url": "packages/ext-lsp/" }
     ]
   },
+  { "name": "API", "url": "api/" },
   { "name": "Examples", "url": "examples/" },
   { "name": "Benchmarks", "url": "benchmarks/" }
 ]
