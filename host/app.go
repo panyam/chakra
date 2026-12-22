@@ -240,6 +240,27 @@ type appOptions struct {
 	extensions      []Extension
 	serverTokens    func(serverID string) core.TokenSource
 	toolSources     []namedToolSource
+	stepStages      []agent.StepStage
+}
+
+// WithStepStages adds step stages to the main agent's Runner (#658). They run
+// before every model call, after the host's own stages and after the
+// extensions' stages, ordered by scope as agent.StepStage describes. Sub-agents
+// don't run them. Calling the option more than once adds more stages.
+//
+// Use it for a stage that needs no extension around it. Say a small model
+// calls a current-date tool five times in a row. Each result holds a new
+// timestamp, so the default stuck key sees five different steps. A detector
+// whose key blanks the timestamp catches the repeat:
+//
+//	host.WithStepStages(agent.NewStuckDetector(agent.StuckConfig{
+//		Key:    blankTimestamps,
+//		Policy: agent.CollapseStuckSteps(blankTimestamps),
+//	}))
+//
+// See docs/HOOKS.md, "Before each model call".
+func WithStepStages(stages ...agent.StepStage) AppOption {
+	return func(o *appOptions) { o.stepStages = append(o.stepStages, stages...) }
 }
 
 // namedToolSource is one WithToolSource call.
@@ -882,6 +903,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	}
 	runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, extMW...)
 	runnerCfg.StepStages = append(runnerCfg.StepStages, app.stepStages...)
+	runnerCfg.StepStages = append(runnerCfg.StepStages, o.stepStages...)
 	runnerCfg.TurnEnd = app.turnEndHooks
 	if app.connections != nil && len(cfg.Connections.StepRoutes) > 0 {
 		runnerCfg.StepStages = append(runnerCfg.StepStages,
