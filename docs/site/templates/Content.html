@@ -12,7 +12,7 @@
         </p>
         {{ end }}
         {{ if .FrontMatter.pkg }}
-        <p class="source-link">
+        <p class="source-link" data-go-package="{{ .FrontMatter.pkg }}">
             API reference: <a href="https://pkg.go.dev/{{ .FrontMatter.pkg }}"><code>{{ .FrontMatter.pkg }}</code> on pkg.go.dev</a>
         </p>
         {{ end }}

@@ -9,6 +9,7 @@ The site has two kinds of page.
 |---|---|---|
 | Get started, Concepts | `docs/site/pages/`, written for the site | a reader learning chakra |
 | Design docs, Packages, Examples | repo markdown, rendered as is | a maintainer or API user |
+| API | generated from Go source by `scripts/apiref` | anyone looking up a name |
 
 A site page states a few rules, each with a diagram, a table or a short example. Keep prose under 30%
 of its words and table cells under 12 words. History and ticket numbers go in the design docs, and a
@@ -29,6 +30,31 @@ package, the `pkg:` import path. Its body calls `renderMarkdownFile` on that fil
 Write a site page under `pages/`, or a repo doc where it belongs in the repo. Then add a wrapper under
 `content/` and a link in `content/HeaderNavLinks.json`. A relative link between two markdown files that both have pages
 becomes a link between the pages. A link to any other file in the repo goes to GitHub.
+
+## API pages and links
+
+`make docsite-build` runs two scripts around the generator.
+
+| Step | Script | Output |
+|---|---|---|
+| before | `scripts/apiref` | one page per package in `gen/api/`, wrappers in `content/api/`, `gen/symbols.json` |
+| after | `scripts/autolink.py` | each inline code span that names a symbol links to its anchor |
+
+Both outputs are gitignored. apiref reads build constraints as linux/amd64, so the pages come out the
+same on every machine.
+
+Write an API name as inline code and the build links it:
+
+| Written | Links to |
+|---|---|
+| `StepStage` | its one documented package |
+| `think.Consensus` | the package named by the qualifier |
+| `Runner.RunTurn`, `StepView.Tools` | the method or field |
+| `core.ToolResult` | pkg.go.dev, for an imported package this site doesn't document |
+
+A name in several packages links to the page's own package first, then to the `--prefer` order in the
+Makefile. Otherwise it stays plain, and the script lists it. `make docsite-exercise` fails on a stale
+name: a qualified name or `Type.Member` that no longer resolves. Code blocks never get links.
 
 ## Go blocks
 
