@@ -28,9 +28,11 @@ await session.submit({ input: "hello" });
 - `hostClient(token, baseUrl)` sends `token` in `X-Agentweb-Token` and as a bearer token, so it
   works with agentweb's `--access-token` and with a server's `WithIdentity` function.
 - `scoped(client, sessionId)` fills in `session_id` on every call that acts on one session.
-- `WatchStream` replays the session's retained events, then streams live ones. When the stream
-  drops, it reconnects with capped backoff and sends how many events it already applied as
-  `resume_after`, so a reconnect neither repeats nor skips an event.
+- `WatchStream` replays the session's events, then streams live ones. When the stream drops, it
+  reconnects with capped backoff and sends the `Cursor` of the last event it applied as
+  `resume_cursor`, so a reconnect neither repeats nor skips an event, also after the host
+  restarts. If the server can't resume from the cursor, the stream calls `onReset` and replays
+  from the start.
 - `onState` reports `connecting`, `open`, `reconnecting` (with the attempt number and the wait),
   and `closed`.
 

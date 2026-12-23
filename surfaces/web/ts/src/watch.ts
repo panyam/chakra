@@ -1,4 +1,4 @@
-import type { Client } from "@connectrpc/connect";
+import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import type { HostService } from "./gen/chakra/web/v1/host_pb.js";
 import type { HostEvent } from "./hostevent.js";
 
@@ -45,17 +45,25 @@ export interface WatchOptions {
   // onState runs on every change of WatchState, so a page can show a
   // "reconnecting" banner and clear it on "open".
   onState?: (state: WatchState) => void;
+  // onReset runs when the server can't resume from the stream's cursor, for
+  // example after the session switched runs. The stream then replays the
+  // session from the start, so a page clears what it shows before the replay
+  // arrives.
+  onReset?: () => void;
 }
 
 // WatchStream subscribes to the host event log (HostService.Watch): the
-// retained backlog replayed from offset 0, then live events. It decodes each
-// Frame to a HostEvent and hands it to onEvent. When the stream ends or
-// errors, it subscribes again with capped exponential backoff, passing how
-// many events it has applied as resume_after, so the server skips the replay
-// it already saw. A page's stores are usually not idempotent (a replayed
-// turn-done pushes another assistant cell), and a server with a watch window
-// ends every stream on purpose, so the count keeps a reconnect from doubling
-// the transcript.
+// session replayed from the start, then live events. It decodes each Frame
+// to a HostEvent and hands it to onEvent. When the stream ends or errors, it
+// subscribes again with capped exponential backoff. It passes the Cursor of
+// the last event it applied as resume_cursor, so the server sends only what
+// came after, also after a restart. It also passes its count as
+// resume_after, for a server older than resume_cursor. A page's stores are
+// usually not idempotent (a replayed turn-done pushes another assistant
+// cell), and a server with a watch window ends every stream on purpose, so
+// the cursor keeps a reconnect from doubling the transcript. When the server
+// can't resume from the cursor (OUT_OF_RANGE), the stream calls onReset and
+// replays from the start.
 //
 // The third argument is either an onOpen callback, as before, or WatchOptions.
 export class WatchStream {
@@ -64,6 +72,9 @@ export class WatchStream {
   private retry = 0;
   // applied counts kinded frames handed to onEvent, the server's resume_after.
   private applied = 0;
+  // cursor is the Cursor of the last event handed to onEvent, the server's
+  // resume_cursor.
+  private cursor = "";
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly opts: WatchOptions;
 
@@ -81,6 +92,13 @@ export class WatchStream {
     return this.applied;
   }
 
+  // lastCursor is the Cursor of the last event the stream handed to onEvent.
+  // It is the resume_cursor the next reconnect sends, and empty before the
+  // first event.
+  get lastCursor(): string {
+    return this.cursor;
+  }
+
   start(): void {
     void this.run();
   }
@@ -90,7 +108,10 @@ export class WatchStream {
     this.controller = new AbortController();
     this.opts.onState?.({ kind: "connecting" });
     try {
-      const iter = this.client.watch({ resumeAfter: BigInt(this.applied) }, { signal: this.controller.signal });
+      const iter = this.client.watch(
+        { resumeAfter: BigInt(this.applied), resumeCursor: this.cursor },
+        { signal: this.controller.signal },
+      );
       let first = true;
       for await (const frame of iter) {
         if (first) {
@@ -104,11 +125,18 @@ export class WatchStream {
         if (!frame.kind) continue;
         this.applied++;
         const ev = decodeFrame(frame);
+        if (ev?.Cursor) this.cursor = ev.Cursor;
         if (ev) this.onEvent(ev);
       }
-    } catch {
+    } catch (err) {
       // A drop, a network error, or an abort all land here. The stream
-      // reconnects unless it was stopped.
+      // reconnects unless it was stopped. A cursor the server can't resume
+      // from starts the session over.
+      if (ConnectError.from(err).code === Code.OutOfRange) {
+        this.cursor = "";
+        this.applied = 0;
+        this.opts.onReset?.();
+      }
     }
     this.scheduleReconnect();
   }

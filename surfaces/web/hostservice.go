@@ -292,9 +292,9 @@ func (s *HostService) appFor(ctx context.Context, sessionID string) (*host.App, 
 	return app, nil
 }
 
-// Watch streams the selected session's event log. It replays the retained
-// backlog from offset 0 (App.Subscribe), then sends live events until the
-// client disconnects. Watch cancels the derived ctx on return. So the drain
+// Watch streams the selected session's event log. It replays the session
+// from the start (App.Subscribe), or from after the request's resume_cursor
+// (App.SubscribeFrom), then sends live events until the client disconnects. Watch cancels the derived ctx on return. So the drain
 // goroutine and its Subscription exit even when Send fails before the request
 // ctx is observed.
 func (s *HostService) Watch(ctx context.Context, req *connect.Request[webv1.WatchRequest], stream *connect.ServerStream[webv1.Frame]) error {
@@ -314,8 +314,11 @@ func (s *HostService) Watch(ctx context.Context, req *connect.Request[webv1.Watc
 	if err := stream.Send(&webv1.Frame{}); err != nil {
 		return err
 	}
-	skip := req.Msg.GetResumeAfter()
-	for ev := range app.Subscribe(ctx) {
+	events, skip, err := watchEvents(ctx, app, req.Msg)
+	if err != nil {
+		return err
+	}
+	for ev := range events {
 		if skip > 0 {
 			skip--
 			continue
@@ -325,6 +328,23 @@ func (s *HostService) Watch(ctx context.Context, req *connect.Request[webv1.Watc
 		}
 	}
 	return nil
+}
+
+// watchEvents opens the event stream a Watch request asks for. A
+// resume_cursor resumes after that cursor (App.SubscribeFrom). A cursor the
+// session can't resume from is OUT_OF_RANGE, so the client starts over
+// with an empty cursor. Without one, the stream replays from the start, and
+// skip says how many events the deprecated resume_after count skips.
+func watchEvents(ctx context.Context, app *host.App, req *webv1.WatchRequest) (<-chan host.HostEvent, uint64, error) {
+	if c := req.GetResumeCursor(); c != "" {
+		events, err := app.SubscribeFrom(ctx, c)
+		if errors.Is(err, host.ErrCursorExpired) {
+			return nil, 0, connect.NewError(connect.CodeOutOfRange, err)
+		}
+		return events, 0, err
+	}
+	//lint:ignore SA1019 resume_after stays for clients that predate resume_cursor.
+	return app.Subscribe(ctx), req.GetResumeAfter(), nil
 }
 
 // Submit runs one conversational turn on the selected session. The turn's events
