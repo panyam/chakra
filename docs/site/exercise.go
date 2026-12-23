@@ -40,6 +40,15 @@ func runExercise(w io.Writer) int {
 		fmt.Fprintln(w, "exercise: build:", err)
 		return 1
 	}
+	if apiLinks != nil {
+		fmt.Fprintf(w, "api links: %d, ambiguous names: %d, stale names: %d\n", apiLinks.Linked, len(apiLinks.Ambiguous), len(apiLinks.Stale))
+		for _, st := range apiLinks.Stale {
+			fmt.Fprintf(w, "  stale  %s  on %s\n", st.Name, st.Page)
+		}
+		if len(apiLinks.Stale) > 0 {
+			return 1
+		}
+	}
 
 	pages, broken, err := checkLinks(out, sitePathPrefix)
 	if err != nil {

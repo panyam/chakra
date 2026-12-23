@@ -88,9 +88,11 @@ pre code {
     padding: 0;
 }
 
-/* Inline code that autolink.py linked to its API page: the code keeps its
+/* Inline code that goapi linked to its API page: the code keeps its
    colour, and a dotted underline marks it as a link. */
 a.apilink { color: inherit; }
+.apiref-tag { font-size: .75em; font-weight: normal; padding: .1rem .4rem; margin-left: .5rem; border: 1px solid var(--border); border-radius: 4px; color: var(--fg-muted); }
+.apiref-guide { font-size: .9em; color: var(--fg-muted); }
 /* apiref's symbol anchors sit just above each heading; keep the heading clear
    of the sticky header when a link lands on one. */
 .content-body a[id], .content-body h2[id], .content-body h3[id] { scroll-margin-top: 4.5rem; }

@@ -366,11 +366,16 @@ var Site = &s3.Site{
 		"renderMarkdownFile": renderMarkdownFile,
 		"gitfile":            gitfile,
 		"codeThemeCSS":       codeThemeCSS,
+		"apiref":             apiref,
+		"apipage":            apipage,
 	},
 }
 
 func main() {
 	flag.Parse()
+	if err := setupAPI(); err != nil {
+		log.Fatalf("docs/site: API pages: %v", err)
+	}
 	if *exercise {
 		os.Exit(runExercise(os.Stdout))
 	}
