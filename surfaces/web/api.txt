@@ -30,6 +30,7 @@ pkg github.com/panyam/chakra/surfaces/web, method (*HostService) RespondToAsk(co
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) Submit(context.Context, *connect.Request[webv1.SubmitRequest]) (*connect.Response[webv1.SubmitResponse], error)
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) Watch(context.Context, *connect.Request[webv1.WatchRequest], *connect.ServerStream[webv1.Frame]) error
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) WriteProcess(context.Context, *connect.Request[webv1.WriteProcessRequest]) (*connect.Response[webv1.WriteProcessResponse], error)
+pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Accept(context.Context, SubmitRequest) (host.AcceptResult, error)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Adopt(context.Context, *host.App) (string, error)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Close(string) bool
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CloseAll()
