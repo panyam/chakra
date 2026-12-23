@@ -78,7 +78,6 @@ examples/agents/.chat-*.json
 
 # make docsite-build writes the site here.
 docs/site/dist/
-docs/site/gen/
 docs/site/content/api/
 
 # make dev: devloop writes one log per rule here (#652).
