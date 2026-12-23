@@ -8,7 +8,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - Retriage on 2026-12-21: #541 closed with its done-when met. Five feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent. #633 research agent and #634 ambient agent are parked, and #634 took in #543. Each is worked in its own session and worktree. Benchmark tickets wait under #607. That mission is parked. Each mission's first ticket builds its exercise: #608, #611, #616, #624, #635. #641 rewrites A8 as a durable execution interface.
 - Mission #337 is paused.
 - #652 merged in PR 671. `make dev` runs every demo under devloop with live reload, and the index page is at http://localhost:8088/. Each mission adds its demo with the three edits in `docs/DEV_LOOP.md`. `make dev DEV_LIVE=<connection>` switches to a real model.
-- This run: the docsite rework merged and shipped in v0.9.23 and v0.9.24 (PRs 662–673). Concepts pages, generated API pages and slimmed package READMEs are live. `docs/site/README.md` has the rules, and the `docsite-diet` skill holds the process. Follow-ups: #674 (README gaps), goapplib#386 then s3gen#13 (move `apiref` and `autolink` into s3gen).
+- The docsite rework shipped in v0.9.23 and v0.9.24. `docs/site/README.md` has the rules. Follow-ups: #674, then goapplib#386 and s3gen#13.
+- This run: PR 680 merged #676–#679, which a team building a per-scenario chat server asked for. It adds `NewSessionManagerFor` and `CreateWith`, `Accept`, `turnWaitServersSec` and `ServersFromMCPJSON`. Follow-up: panyam/mcpkit#1816 (`Group.Close` hangs on an HTTP connect in flight). #608 is next.
 
 ## Across threads
 
