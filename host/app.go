@@ -104,6 +104,9 @@ type App struct {
 	metaTools  bool
 	eventPlane bool
 	turnMu     sync.Mutex
+	// acceptMu makes Accept calls take turns, so a second Accept sees the
+	// turn the first one started and steers into it.
+	acceptMu sync.Mutex
 
 	// ctrl is the in-flight turn's mid-turn control channel, non-nil only
 	// while a single-agent turn is running. InterruptToolCalls sends on it;
@@ -1146,6 +1149,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	defer a.turns.stop()
 	a.steer.begin()
 	defer func() { late = a.steer.end() }()
+	signalTurnStarted(ctx)
 	a.grants.endTurn()
 	defer a.grants.endTurn()
 	a.triggers.NotifyEngagement()

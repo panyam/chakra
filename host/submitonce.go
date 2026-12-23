@@ -109,6 +109,13 @@ func (s *sentMessages) finish(m *sentMessage, steered bool, err error) []sentMes
 	return s.finishedLocked()
 }
 
+// steered returns what m's first run reported, or false while it runs.
+func (s *sentMessages) steered(m *sentMessage) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return m.Steered
+}
+
 func (s *sentMessages) finishedLocked() []sentMessage {
 	out := make([]sentMessage, 0, len(s.order))
 	for _, id := range s.order {
