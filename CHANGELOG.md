@@ -5,6 +5,19 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Every module in the repo is tagged at
 the same version.
 
+## [v0.9.25] - 2026-12-22
+
+This release adds `make dev`, which runs every demo with live reload, and a scripted model for agentweb's coding sessions. The docsite builds its API pages with s3gen's `goapi`.
+
+## Added
+
+- `make dev` runs the five current demos under devloop. A Go edit rebuilds them, and only the demos whose binary changed restart. An index page on :8088 lists each demo and whether it answers (PR 671, issue 652).
+- `agentweb --coding-demo` runs `/code/` sessions on a scripted model, so a coding turn needs no API key (PR 671).
+
+## Changed
+
+- The docsite builds its API pages and inline links with s3gen's `goapi`, in place of two scripts. A symbol defined per platform shows each declaration with its build label. Standard library and dependency names link to pkg.go.dev at the version `go.mod` requires (PR 675).
+
 ## [v0.9.24] - 2026-12-22
 
 This release rewrites the three longest package READMEs as reference tables with diagrams. It changes no code.
