@@ -10,7 +10,7 @@ The site has two kinds of page.
 | Get started, Concepts | `docs/site/pages/`, written for the site | a reader learning chakra |
 | Packages, Examples | repo markdown, rendered as is | a maintainer or API user |
 | Design docs, at `design/*` | repo markdown, rendered as is; out of the nav, linked from each Concepts page's "See also" | a reader who wants the full detail |
-| API | generated from Go source by `scripts/apiref` | anyone looking up a name |
+| API | generated from Go source by s3gen's `goapi` | anyone looking up a name |
 
 A site page states a few rules, each with a diagram, a table or a short example. Keep prose under 30%
 of its words and table cells under 12 words. History and ticket numbers go in the design docs, and a
@@ -34,15 +34,17 @@ becomes a link between the pages. A link to any other file in the repo goes to G
 
 ## API pages and links
 
-`make docsite-build` runs two scripts around the generator.
+s3gen's `goapi` package builds the API pages and the links to them (s3gen's
+`docs/10-go-api-pages.md`). `apiref.go` wires it in.
 
-| Step | Script | Output |
-|---|---|---|
-| before | `scripts/apiref` | one page per package in `gen/api/`, wrappers in `content/api/`, `gen/symbols.json` |
-| after | `scripts/autolink.py` | each inline code span that names a symbol links to its anchor |
+| When | Does |
+|---|---|
+| startup | `goapi.Load` reads every library package; `setupAPI` writes a wrapper per package into `content/api/` (gitignored) |
+| build | each wrapper calls `{{ apiref "<import path>" }}`, which renders that package's API |
+| end of build | `goapi.Attach` links each inline code span that names a symbol |
 
-Both outputs are gitignored. apiref reads build constraints as linux/amd64, so the pages come out the
-same on every machine.
+A declaration from a file with a build constraint shows its label, such as `build: darwin`. A symbol
+defined for several platforms shows each declaration under one anchor.
 
 Write an API name as inline code and the build links it:
 
@@ -51,16 +53,13 @@ Write an API name as inline code and the build links it:
 | `StepStage` | its one documented package |
 | `think.Consensus` | the package named by the qualifier |
 | `Runner.RunTurn`, `StepView.Tools` | the method or field |
-| `core.ToolResult` | pkg.go.dev, for an imported package this site doesn't document |
+| `core.ToolResult`, `context.Context` | pkg.go.dev, at the version `go.mod` requires |
 
-A name in several packages links to the page's own package first, then to the `--prefer` order in the
-Makefile. Otherwise it stays plain, and the script lists it. `make docsite-exercise` fails on a stale
-name: a qualified name or `Type.Member` that no longer resolves. Code blocks never get links.
+A name in several packages links to the page's own package first, then to the root package, then to
+`host`. Otherwise the build leaves it unlinked. `make docsite-exercise` fails on a stale name: a
+qualified name or `Type.Member` that no longer resolves. Code blocks never get links.
 
-On the API pages, apiref also links names in doc comments. It matches `Type.Member`, `pkg.Name` for a
-documented package, and a bare name from the same package when the name is CamelCase or a type of five
-letters or more. It skips the symbol a comment documents, and links each name once per comment.
-A package page's "API reference" header points at its API page, and keeps pkg.go.dev beside it.
+API pages also link names in doc comments, and a package page's header links to its API page.
 
 ## Go blocks
 
