@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/panyam/chakra"
 )
@@ -75,22 +76,50 @@ const subscribeBuffer = 64
 // barrier. Deep-history events are runner events, never asks, so only the
 // Queue tail and live events are stamped.
 func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
-	// Snapshot under persistMu so a flush cannot advance persistedOffset or
-	// the RunStore between the reads below. Subscribe first, so any Append
-	// after this point wakes the subscription. The tail read may also pick up
-	// that Append, and the extra signal is harmless. Any Append before this
-	// point is already in the tail.
+	ch, _ := a.SubscribeFrom(ctx, "")
+	return ch
+}
+
+// SubscribeFrom is Subscribe from a cursor: it sends the events strictly
+// after the one whose HostEvent.Cursor is from, then follows the session
+// live. An empty from replays the whole session, like Subscribe. Say a web
+// client saw cursor C, lost its connection, and reconnects, maybe to a host
+// that restarted since. SubscribeFrom(C) sends it exactly what it missed:
+// no event twice and no persisted event left out.
+//
+// The replay comes from the Queue while the Queue still holds the event at
+// from, so ephemeral events (server state, skills) come back too. Otherwise
+// it comes from the RunStore and then the Queue, as in Subscribe, and the
+// ephemeral events since from are gone. A replayed HostTurnDone whose turn
+// began before from has no Result.
+//
+// A cursor this session can't resume from returns ErrCursorExpired: one
+// from another run, one past every event the session has, a malformed one,
+// or one whose events the RunStore no longer holds. The caller falls back to
+// a full replay. A RunStore read that fails returns its error.
+func (a *App) SubscribeFrom(ctx context.Context, from string) (<-chan HostEvent, error) {
+	var c *cursor
+	if from != "" {
+		parsed, err := parseCursor(from)
+		if err != nil {
+			return nil, err
+		}
+		c = &parsed
+	}
+	// Snapshot under persistMu so a flush or a run switch cannot change the
+	// RunStore, persistedOffset or the run between the reads below.
+	// Subscribe to the Queue first, so any Append after this point wakes the
+	// subscription. The tail read may also pick up that Append, and the
+	// extra signal is harmless. Any Append before this point is already in
+	// the tail.
 	a.events.persistMu.Lock()
 	sub := a.events.log.Subscribe()
-	p := int(a.events.persisted.Load())
-	var deep []agent.Event
-	if runID, n := a.session.currentRunID(), a.events.stored; a.session.store != nil && runID != "" && n > 0 {
-		if resp, err := a.session.store.LoadRun(ctx, agent.LoadRunRequest{RunID: runID}); err == nil && resp.Found {
-			deep = resp.Run.Events[:min(n, len(resp.Run.Events))]
-		}
-	}
-	tail, next := a.events.log.ReadFrom(p)
+	plan, err := a.replayPlanLocked(ctx, c)
 	a.events.persistMu.Unlock()
+	if err != nil {
+		sub.Close()
+		return nil, err
+	}
 
 	out := make(chan HostEvent, subscribeBuffer)
 	go func() {
@@ -98,10 +127,11 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
 		defer sub.Close()
 
 		// (a) deep history from the RunStore: runner events and the records
-		// that frame each turn, never asks.
+		// that frame each turn, never asks. deep[i] is stored event
+		// deepBase+i+1, which is its seq.
 		var owners toolOwners
 		var rp replayer
-		for _, e := range deep {
+		for i, e := range plan.deep {
 			ev, ok := rp.next(e)
 			if !ok {
 				continue
@@ -109,16 +139,18 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
 			if ev.Kind == HostRunnerEvent {
 				owners.stamp(&ev, a.ownerOf)
 			}
+			ev.RunID = plan.runID
+			ev.Cursor = cursor{run: plan.runID, seq: plan.deepBase + i + 1}.String()
 			select {
 			case out <- ev:
 			case <-ctx.Done():
 				return
 			}
 		}
-		// (b) the unpersisted Queue tail captured in the snapshot. tail[i] is at
-		// log offset p+i.
-		for i, e := range tail {
-			stampAskID(&e, p+i)
+		// (b) the Queue tail captured in the snapshot. tail[i] is at log
+		// offset tailStart+i.
+		for i, e := range plan.tail {
+			stampAskID(&e, plan.tailStart+i)
 			select {
 			case out <- e:
 			case <-ctx.Done():
@@ -126,15 +158,16 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
 			}
 		}
 		// (c) live: follow the Queue from where the tail ended.
-		off := next
+		off := plan.next
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-sub.Notify():
 				evs, n := a.events.log.ReadFrom(off)
+				start := n - len(evs)
 				for i, e := range evs {
-					stampAskID(&e, off+i)
+					stampAskID(&e, start+i)
 					select {
 					case out <- e:
 					case <-ctx.Done():
@@ -145,7 +178,87 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
 			}
 		}
 	}()
-	return out
+	return out, nil
+}
+
+// replay is what one subscription sends before it goes live: deep, the
+// RunStore's events after stored event deepBase, then tail, the Queue's
+// events from log offset tailStart. next is the log offset to follow from.
+type replay struct {
+	runID     string
+	deep      []agent.Event
+	deepBase  int
+	tail      []HostEvent
+	tailStart int
+	next      int
+}
+
+// replayPlanLocked works out what a subscription from c replays. A nil c
+// replays the whole session. Caller holds persistMu.
+func (a *App) replayPlanLocked(ctx context.Context, c *cursor) (replay, error) {
+	s := a.events
+	plan := replay{runID: a.session.currentRunID()}
+	p := int(s.persisted.Load())
+	s.appendMu.Lock()
+	last, seg := s.last, s.segStart
+	s.appendMu.Unlock()
+
+	from := 0
+	if c != nil {
+		if c.run != "" && c.run != plan.runID {
+			return replay{}, fmt.Errorf("%w: cursor is from run %q, the session is on %q", ErrCursorExpired, c.run, plan.runID)
+		}
+		if c.seq > last.seq {
+			return replay{}, fmt.Errorf("%w: cursor %s is past the session's last event", ErrCursorExpired, c)
+		}
+		if c.k > 0 && c.epoch != last.epoch {
+			// An ephemeral event from before a restart or a run switch. It is
+			// gone, so resume after the stored event before it.
+			c.k, c.epoch = 0, ""
+		}
+		// While the Queue still holds the run's events up to c, it alone
+		// covers the replay, ephemeral events included.
+		evs, next := s.log.ReadFrom(seg)
+		if len(evs) > 0 && !mustParseCursor(evs[0].Cursor).after(*c) {
+			i := 0
+			for i < len(evs) && !mustParseCursor(evs[i].Cursor).after(*c) {
+				i++
+			}
+			plan.tail, plan.tailStart, plan.next = evs[i:], next-len(evs)+i, next
+			return plan, nil
+		}
+		from = c.seq
+	}
+
+	if n := s.stored; a.session.store != nil && plan.runID != "" && n > from {
+		resp, err := a.session.store.LoadRun(ctx, agent.LoadRunRequest{RunID: plan.runID})
+		if err != nil {
+			return replay{}, fmt.Errorf("host: loading run %q for replay: %w", plan.runID, err)
+		}
+		if !resp.Found || len(resp.Run.Events) < n {
+			if c != nil {
+				return replay{}, fmt.Errorf("%w: the store no longer holds run %q's events", ErrCursorExpired, plan.runID)
+			}
+		} else {
+			plan.deep, plan.deepBase = resp.Run.Events[from:n], from
+		}
+	}
+	tail, next := s.log.ReadFrom(p)
+	start := next - len(tail)
+	if c != nil {
+		for len(tail) > 0 && !mustParseCursor(tail[0].Cursor).after(*c) {
+			tail, start = tail[1:], start+1
+		}
+	}
+	plan.tail, plan.tailStart, plan.next = tail, start, next
+	return plan, nil
+}
+
+// mustParseCursor parses a cursor the spine wrote. Those always parse, so a
+// failure yields the zero cursor rather than an error.
+func mustParseCursor(s string) cursor {
+	c, _ := parseCursor(s)
+	return c
 }
 
 // stampAskID stamps the event-log offset as the ask id on a HostElicitRequest,

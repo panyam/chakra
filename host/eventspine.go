@@ -42,6 +42,11 @@ type eventSpine struct {
 	// in log order. flush writes them. A failed write keeps them for the
 	// next flush.
 	pending []agent.Event
+	// last is the cursor of the newest event in the log. A persisted event
+	// takes the next seq, and an ephemeral one the next k after it. segStart
+	// is the log offset where the session's current run began.
+	last     cursor
+	segStart int
 
 	// persistMu serializes flush, switchRun and Subscribe's snapshot, so a
 	// snapshot never sees the RunStore, stored and persisted from two
@@ -73,11 +78,22 @@ func (s *eventSpine) emit(ev HostEvent) (offset int) {
 	persist := ev.persist
 	ev.persist = false
 	s.appendMu.Lock()
-	if persist {
-		if stored, ok := storedEvent(ev); ok {
-			s.pending = append(s.pending, stored)
-		}
+	if s.last.epoch == "" {
+		s.last.epoch = newEpoch()
 	}
+	var stored agent.Event
+	if persist {
+		stored, persist = storedEvent(ev)
+	}
+	if persist {
+		s.pending = append(s.pending, stored)
+		s.last.seq++
+		s.last.k = 0
+	} else {
+		s.last.k++
+	}
+	s.last.run = ev.RunID
+	ev.Cursor = s.last.String()
 	offset = s.log.Append(ev)
 	s.appendMu.Unlock()
 	s.mu.Lock()
@@ -138,6 +154,8 @@ func (s *eventSpine) switchRun(stored int, set func()) {
 	s.appendMu.Lock()
 	s.pending = nil
 	s.persisted.Store(int64(s.log.Len()))
+	s.segStart = s.log.Len()
+	s.last = cursor{seq: stored, epoch: newEpoch()}
 	s.appendMu.Unlock()
 	s.stored = stored
 }

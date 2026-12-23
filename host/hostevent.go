@@ -212,6 +212,13 @@ type HostEvent struct {
 	// (TurnOptions.ClientMessageID). Empty when the client gave none.
 	ClientMessageID string
 
+	// Cursor is the event's position in the session's event log. Pass it to
+	// App.SubscribeFrom to get the events after this one. A persisted event
+	// has the same cursor live and when replayed from the RunStore after a
+	// restart. The cursor is opaque, so a surface stores it and passes it
+	// back without parsing it.
+	Cursor string
+
 	// persist asks emit to keep the event in the RunStore too. The spine
 	// clears it before the event reaches the log or an observer.
 	persist bool
