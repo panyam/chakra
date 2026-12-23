@@ -610,7 +610,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	}
 	app.servers.group = client.NewGroup(groupOpts...)
 	for _, sc := range cfg.Servers {
-		headers, missing := resolveHeaders(sc.Headers, os.Getenv)
+		headers, missing := resolveRefs(sc.Headers, os.Getenv)
 		if missing != "" {
 			msg := fmt.Sprintf("server %s: header needs $%s, which is unset or empty", sc.ID, missing)
 			if sc.Required {

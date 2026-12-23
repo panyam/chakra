@@ -115,7 +115,7 @@ func TestRequiredServerWithAMissingHeaderVariableFailsBoot(t *testing.T) {
 
 func TestResolveHeadersSubstitutesOnlyTheBracedForm(t *testing.T) {
 	env := map[string]string{"A": "1", "B": "2"}
-	got, missing := resolveHeaders(map[string]string{"H": "x-${A}-$B-${B}"}, func(k string) string { return env[k] })
+	got, missing := resolveRefs(map[string]string{"H": "x-${A}-$B-${B}"}, func(k string) string { return env[k] })
 	if missing != "" || got["H"] != "x-1-$B-2" {
 		t.Fatalf("got %q (missing %q), want x-1-$B-2", got["H"], missing)
 	}
