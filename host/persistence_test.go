@@ -333,14 +333,14 @@ func TestEventSpineFlush(t *testing.T) {
 		t.Fatalf("observer saw %d events, want 2", n)
 	}
 
-	if err := s.flush(ctx, st, created.RunID); err != nil {
+	if err := s.flush(ctx, st, func() string { return created.RunID }); err != nil {
 		t.Fatal(err)
 	}
 	resp, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
 	if len(resp.Run.Events) != 2 {
 		t.Fatalf("flushed %d events, want 2", len(resp.Run.Events))
 	}
-	if err := s.flush(ctx, st, created.RunID); err != nil {
+	if err := s.flush(ctx, st, func() string { return created.RunID }); err != nil {
 		t.Fatalf("empty re-flush: %v", err)
 	}
 	resp, _ = st.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
@@ -350,7 +350,7 @@ func TestEventSpineFlush(t *testing.T) {
 
 	missing := &eventSpine{log: gocurrent.NewQueue[HostEvent]()}
 	missing.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: agent.Event{Kind: agent.EventTurnBegin}, persist: true})
-	if err := missing.flush(ctx, st, "gone"); err == nil {
+	if err := missing.flush(ctx, st, func() string { return "gone" }); err == nil {
 		t.Fatal("flush against a missing run succeeded, want error")
 	}
 }
@@ -424,7 +424,7 @@ func TestEventSpineRedactsTurnEndMessages(t *testing.T) {
 	}
 	s.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: agent.Event{Kind: agent.EventTurnBegin}, persist: true})
 	s.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: agent.Event{Kind: agent.EventTurnEnd, Result: result}, persist: true})
-	if err := s.flush(ctx, st, created.RunID); err != nil {
+	if err := s.flush(ctx, st, func() string { return created.RunID }); err != nil {
 		t.Fatal(err)
 	}
 
@@ -484,7 +484,13 @@ func TestAppFailedTurnPersistsItsEvents(t *testing.T) {
 	for _, e := range added {
 		kinds = append(kinds, e.Kind)
 	}
-	if len(kinds) == 0 || kinds[0] != agent.EventTurnBegin || !slices.Contains(kinds, agent.EventError) {
-		t.Fatalf("failed turn's events = %v, want its turn-begin and the error persisted", kinds)
+	if len(kinds) < 3 || kinds[1] != agent.EventTurnBegin || !slices.Contains(kinds, agent.EventError) {
+		t.Fatalf("failed turn's events = %v, want its input, its turn-begin and the error persisted", kinds)
+	}
+	if r := added[0].Record; r == nil || r.Kind != recordUserInput || r.TurnID == "" {
+		t.Fatalf("failed turn's first stored event = %+v, want its user-input record", added[0])
+	}
+	if r := added[len(added)-1].Record; r == nil || r.Kind != recordTurnFailed {
+		t.Fatalf("failed turn's last stored event = %+v, want its turn-failed record", added[len(added)-1])
 	}
 }

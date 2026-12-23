@@ -28,12 +28,15 @@ const subscribeBuffer = 64
 // even when the event log is bounded and evicts old events.
 //
 //   - Deep history from the RunStore. It holds the turns already written to
-//     the store, and the in-memory Queue may have evicted them since. When a
-//     RunStore is configured and the run has persisted events, each stored
-//     agent.Event is replayed wrapped as HostEvent{Kind: HostRunnerEvent}.
-//     Non-runner HostEvents (server-state, skills) from those turns are
-//     ephemeral and intentionally not replayed, because the RunStore only
-//     holds the runner stream.
+//     the store, and the in-memory Queue may have evicted them since. After a
+//     restart or a Resume it holds every turn of the run. When a RunStore is
+//     configured and the run has persisted events, each stored runner event
+//     is replayed as HostEvent{Kind: HostRunnerEvent}. The records that frame
+//     each turn come back as the host events they were: HostUserInput,
+//     HostTurnDone, HostTurnFailed and HostTurnCancelled (#681). A replayed
+//     HostTurnDone has the TurnResult of the turn's runner turn-end event,
+//     without its Messages. Other HostEvents (server-state, skills) are
+//     ephemeral and not replayed, because the RunStore doesn't hold them.
 //   - The unpersisted tail from the Queue, drained from persistedOffset. It
 //     holds the in-progress turn plus any recent events not yet written to the
 //     store. With a generous retention window, the Queue still retains this
@@ -62,6 +65,9 @@ const subscribeBuffer = 64
 //
 // When no RunStore is configured, persistedOffset is always 0, so the replay
 // is simply the whole retained Queue window (ReadFrom(0)) followed by live.
+// A switch to another run (AttachRun, Resume, Fork) moves persistedOffset to
+// the end of the log. Replay then starts from the new run's stored events,
+// and the old run's events in the Queue are left out.
 //
 // HostElicitRequest is appended without an ask id. So Subscribe stamps its
 // event-log offset onto the delivered copy here (stampAskID). That offset
@@ -78,9 +84,9 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
 	sub := a.events.log.Subscribe()
 	p := int(a.events.persisted.Load())
 	var deep []agent.Event
-	if runID := a.session.currentRunID(); a.session.store != nil && runID != "" && p > 0 {
+	if runID, n := a.session.currentRunID(), a.events.stored; a.session.store != nil && runID != "" && n > 0 {
 		if resp, err := a.session.store.LoadRun(ctx, agent.LoadRunRequest{RunID: runID}); err == nil && resp.Found {
-			deep = resp.Run.Events
+			deep = resp.Run.Events[:min(n, len(resp.Run.Events))]
 		}
 	}
 	tail, next := a.events.log.ReadFrom(p)
@@ -91,11 +97,18 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
 		defer close(out)
 		defer sub.Close()
 
-		// (a) deep history from the RunStore: runner events, never asks.
+		// (a) deep history from the RunStore: runner events and the records
+		// that frame each turn, never asks.
 		var owners toolOwners
+		var rp replayer
 		for _, e := range deep {
-			ev := HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}
-			owners.stamp(&ev, a.ownerOf)
+			ev, ok := rp.next(e)
+			if !ok {
+				continue
+			}
+			if ev.Kind == HostRunnerEvent {
+				owners.stamp(&ev, a.ownerOf)
+			}
 			select {
 			case out <- ev:
 			case <-ctx.Done():

@@ -90,7 +90,8 @@ func (a *App) AttachRun(ctx context.Context, runID string) error {
 		return fmt.Errorf("host: attaching run %q: %w", runID, err)
 	}
 	if resp.Created {
-		a.session.setRunID(resp.RunID)
+		a.flushEventsLocked(ctx)
+		a.events.switchRun(0, func() { a.session.setRunID(resp.RunID) })
 		a.history = nil
 		a.restoreRunLocked(agent.Run{ID: resp.RunID})
 		return nil
@@ -206,7 +207,8 @@ func (a *App) resumeLocked(ctx context.Context, runID string) error {
 		return fmt.Errorf("host: run %q not found", runID)
 	}
 	a.history = resp.Run.Messages
-	a.session.setRunID(runID)
+	a.flushEventsLocked(ctx)
+	a.events.switchRun(len(resp.Run.Events), func() { a.session.setRunID(runID) })
 	a.sent.restore(resp.Run.Labels[LabelClientMessages])
 	a.restoreRunLocked(resp.Run)
 	return nil
@@ -248,6 +250,8 @@ func (a *App) Fork(ctx context.Context, newRunID string, atMessage int) (string,
 	if a.session.runID == "" {
 		return "", fmt.Errorf("host: no active run to fork (run at least one turn first)")
 	}
+	// The fork copies the run's events, so the ones still waiting go in first.
+	a.flushEventsLocked(ctx)
 	resp, err := a.session.store.ForkRun(ctx, agent.ForkRunRequest{RunID: a.session.runID, NewRunID: newRunID, AtMessage: atMessage})
 	if err != nil {
 		return "", fmt.Errorf("host: forking run %q: %w", a.session.runID, err)
@@ -261,7 +265,11 @@ func (a *App) Fork(ctx context.Context, newRunID string, atMessage int) (string,
 	if atMessage > 0 {
 		return resp.RunID, a.resumeLocked(ctx, resp.RunID)
 	}
-	a.session.setRunID(resp.RunID)
+	loaded, err := a.session.store.LoadRun(ctx, agent.LoadRunRequest{RunID: resp.RunID})
+	if err != nil {
+		return "", fmt.Errorf("host: loading fork %q: %w", resp.RunID, err)
+	}
+	a.events.switchRun(len(loaded.Run.Events), func() { a.session.setRunID(resp.RunID) })
 	return resp.RunID, nil
 }
 
@@ -280,10 +288,14 @@ func (a *App) ensureRunLocked(ctx context.Context) error {
 	return nil
 }
 
-// persistTurnLocked appends the completed turn (user message + appended
-// messages) and flushes the turn's events. A persistence failure renders as a
-// warning, not a turn failure. The turn already succeeded and the in-memory
-// session is still usable. Only durability degraded. Caller holds turnMu.
+// persistTurnLocked appends the completed turn's messages (user message +
+// appended messages). The turn's events reach the RunStore in the flush at
+// the end of runOneTurn. A persistence failure renders as a warning, not a
+// turn failure. The turn already succeeded and the in-memory session is still
+// usable. Only durability degraded. A failed turn appends no messages,
+// because RunTurn rolled the history back and the message log has to match
+// it. Its events are still flushed, so a restart keeps the record of what it
+// did (issue 71). Caller holds turnMu.
 func (a *App) persistTurnLocked(ctx context.Context, msgs []agent.Message) {
 	resp, err := a.session.store.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: a.session.runID, Messages: msgs})
 	if err != nil {
@@ -291,20 +303,6 @@ func (a *App) persistTurnLocked(ctx context.Context, msgs []agent.Message) {
 	} else if !resp.Found {
 		a.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("run %q disappeared from the store", a.session.runID)})
 	}
-	a.flushEventsLocked(ctx)
-}
-
-// persistFailedTurnLocked keeps the record of a turn that failed: its tool
-// calls, any writes they made, and the error, in the event log. It appends no
-// messages, because RunTurn rolled the history back and the message log has to
-// match it. Without this a failed turn left no trace in the store, so a restart
-// lost the only record of edits the turn had made (issue 71). The flush runs
-// detached from ctx. Imagine the user cancels a turn. It fails with ctx
-// already done, and that turn is exactly the one worth keeping. A
-// step-limited turn doesn't take this path. It keeps its messages and goes
-// through persistTurnLocked instead (issue 109). Caller holds turnMu.
-func (a *App) persistFailedTurnLocked(ctx context.Context) {
-	a.flushEventsLocked(context.WithoutCancel(ctx))
 }
 
 // flushEventsLocked writes the events waiting in the spine to the RunStore
@@ -312,7 +310,7 @@ func (a *App) persistFailedTurnLocked(ctx context.Context) {
 // that offset forward, and a failed write leaves the offset alone, so the
 // replay has no gap. A failure renders a warning. Caller holds turnMu.
 func (a *App) flushEventsLocked(ctx context.Context) {
-	if err := a.events.flush(ctx, a.session.store, a.session.runID); err != nil {
+	if err := a.events.flush(ctx, a.session.store, a.session.currentRunID); err != nil {
 		a.emit(HostEvent{Kind: HostSessionWarn, Err: err.Error()})
 	}
 }

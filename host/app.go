@@ -47,6 +47,11 @@ type App struct {
 	// RunStore.
 	teamPersist atomic.Bool
 
+	// framing says a turn that persists is running. While it is set, emit
+	// marks the events that frame the turn (its input, steers, and how it
+	// ended) for the RunStore.
+	framing atomic.Bool
+
 	sources  *agent.MultiSource
 	owners   toolOwners
 	history  []agent.Message
@@ -1161,6 +1166,18 @@ func (a *App) RunTurnWith(ctx context.Context, input string, opts TurnOptions) e
 func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOptions, announced bool) (late []string, _ error) {
 	a.turnMu.Lock()
 	defer a.turnMu.Unlock()
+	if a.session.store != nil {
+		// The turn's input, its steers and how it ended join the RunStore with
+		// its runner events. One flush at the very end writes them all, after
+		// the turn's last event. It runs detached from ctx. Imagine the user
+		// cancels a turn. It fails with ctx already done, and that turn is
+		// exactly the one worth keeping (issue 71).
+		a.framing.Store(true)
+		defer func() {
+			a.flushEventsLocked(context.WithoutCancel(ctx))
+			a.framing.Store(false)
+		}()
+	}
 	// The turn's id is set before steering opens, and cleared after it
 	// closes, so a steer always finds the id of the turn it joins.
 	ctx = a.turns.start(ctx, turnID)
@@ -1270,9 +1287,6 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			return nil, a.failTurn(ctx, turnID, err)
 		}
 		a.history = a.history[:len(a.history)-1]
-		if persist {
-			a.persistFailedTurnLocked(ctx)
-		}
 		a.endExtensionTurns(ctx, nil, err)
 		return nil, a.failTurn(ctx, turnID, err)
 	}
@@ -1382,6 +1396,9 @@ func (a *App) emit(ev HostEvent) (offset int) {
 	}
 	if ev.Kind == HostRunnerEvent {
 		a.owners.stamp(&ev, a.ownerOf)
+	}
+	if isFraming(ev.Kind) && a.framing.Load() {
+		ev.persist = true
 	}
 	return a.events.emit(ev)
 }

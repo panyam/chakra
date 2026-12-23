@@ -43,9 +43,15 @@ type eventSpine struct {
 	// next flush.
 	pending []agent.Event
 
-	// persistMu serializes flush with Subscribe's snapshot, so a snapshot
-	// never sees the RunStore and persisted from two different flushes.
+	// persistMu serializes flush, switchRun and Subscribe's snapshot, so a
+	// snapshot never sees the RunStore, stored and persisted from two
+	// different flushes or two different runs.
 	persistMu sync.Mutex
+
+	// stored counts the events the RunStore holds for the session's current
+	// run. switchRun sets it from the run it loads, and flush adds what it
+	// writes. persistMu guards it.
+	stored int
 
 	// persisted is the log offset through which this run's events have been
 	// written to the RunStore. flush advances it once AppendEvents succeeds.
@@ -82,34 +88,58 @@ func (s *eventSpine) emit(ev HostEvent) (offset int) {
 	return offset
 }
 
-// flush writes pending to runID and advances persisted past every event
-// emitted before the write began. It does nothing without a store or a run,
-// so events emitted before the session's first run wait for it. If the write
-// fails, the events go back to the front of pending, and persisted stays.
-func (s *eventSpine) flush(ctx context.Context, st agent.RunStore, runID string) error {
-	if st == nil || runID == "" {
+// flush writes pending to the session's run and advances persisted past
+// every event emitted before the write began. runID reads the run under
+// persistMu, so a flush never writes to a run that switchRun just left. It
+// does nothing without a store or a run, so events emitted before the
+// session's first run wait for it. If the write fails, the events go back to
+// the front of pending, and persisted stays.
+func (s *eventSpine) flush(ctx context.Context, st agent.RunStore, runID func() string) error {
+	if st == nil {
 		return nil
 	}
 	s.persistMu.Lock()
 	defer s.persistMu.Unlock()
+	id := runID()
+	if id == "" {
+		return nil
+	}
 	s.appendMu.Lock()
 	batch := s.pending
 	s.pending = nil
 	mark := s.log.Len()
 	s.appendMu.Unlock()
 	if len(batch) > 0 {
-		err := appendStored(ctx, st, runID, batch)
+		err := appendStored(ctx, st, id, batch)
 		if err != nil {
 			s.appendMu.Lock()
 			s.pending = append(batch, s.pending...)
 			s.appendMu.Unlock()
 			return err
 		}
+		s.stored += len(batch)
 	}
 	// mark is in the log's absolute offset space, so this holds under a
 	// bounded (evicting) log too.
 	s.persisted.Store(int64(mark))
 	return nil
+}
+
+// switchRun moves the spine to another run that already holds stored events.
+// set changes the session's run, and it runs under persistMu, so a flush or a
+// snapshot sees the old run or the new one, never a mix. Events still pending
+// belonged to the old run, so they are dropped. The caller flushes first.
+// Replay of the new run starts from its RunStore events, followed by the
+// events emitted after the switch.
+func (s *eventSpine) switchRun(stored int, set func()) {
+	s.persistMu.Lock()
+	defer s.persistMu.Unlock()
+	set()
+	s.appendMu.Lock()
+	s.pending = nil
+	s.persisted.Store(int64(s.log.Len()))
+	s.appendMu.Unlock()
+	s.stored = stored
 }
 
 // appendStored appends events to runID. A missing run is an error here,
@@ -127,8 +157,8 @@ func appendStored(ctx context.Context, st agent.RunStore, runID string, events [
 }
 
 // storedEvent is the RunStore's copy of a persisted host event. A runner
-// event is stored as itself, and a team member's event as the member's
-// runner event. The second result is false for a kind the RunStore doesn't
+// event is stored as itself, a team member's event as the member's runner
+// event, and an event that frames a turn as a record (framingEvent). The second result is false for a kind the RunStore doesn't
 // hold.
 func storedEvent(ev HostEvent) (agent.Event, bool) {
 	switch ev.Kind {
@@ -137,7 +167,7 @@ func storedEvent(ev HostEvent) (agent.Event, bool) {
 	case HostSubAgentEvent:
 		return redactForPersist(ev.SubAgent.Event), true
 	}
-	return agent.Event{}, false
+	return framingEvent(ev)
 }
 
 // redactForPersist strips TurnResult.Messages from a turn-end event
