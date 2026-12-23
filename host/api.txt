@@ -32,6 +32,7 @@ pkg github.com/panyam/chakra/host, const HostTurnCancelled HostEventKind
 pkg github.com/panyam/chakra/host, const HostTurnDone HostEventKind
 pkg github.com/panyam/chakra/host, const HostTurnFailed HostEventKind
 pkg github.com/panyam/chakra/host, const HostUserInput HostEventKind
+pkg github.com/panyam/chakra/host, const LabelClientMessages
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)
 pkg github.com/panyam/chakra/host, func LoadConfig(string) (*Config, error)
