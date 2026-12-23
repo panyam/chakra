@@ -17,7 +17,7 @@ Connect under `gen/go/`.
 
 | RPC | App method | Shape |
 |-----|-----------|-------|
-| `Watch` (server stream) | `App.Subscribe` | the retained event log replayed from offset 0, then live |
+| `Watch` (server stream) | `App.Subscribe`, `App.SubscribeFrom` | the session replayed from the start or after `resume_cursor`, then live |
 | `Submit` | `App.Submit` | run one turn, or steer the running one; a `client_message_id` runs once |
 | `Cancel` | `App.CancelTurn` | stop the running turn; Watch shows `turn-cancelled` |
 | `Dispatch` | `App.Dispatch` | run a slash command → `CmdResult` |
@@ -291,7 +291,7 @@ pnpm add @panyam/chakra-web
 
 It holds the generated `chakra.web.v1` client, `hostClient` and `scoped`,
 `WatchStream`, and the `HostEvent` types. `WatchStream` reconnects after a drop
-and sends `resume_after`, so the page neither repeats nor skips an event, and
+and sends `resume_cursor`, so the page neither repeats nor skips an event, and
 its `onState` callback reports `connecting`, `open`, `reconnecting` and
 `closed`. agentweb and `<chakra-chat>` build on the same package. Its source is
 in `ts/`, and its README has an example. Each chakra release publishes it at
@@ -376,7 +376,7 @@ The first deploy writes a random access token to `surfaces/web/.agentweb-token`
 - **`AGENTWEB_WATCH_WINDOW=3s`.** App Engine standard buffers each response
   until it ends, so an open `Watch` never reaches the browser. With a window the
   server ends each `Watch` after 3s and the client reconnects, passing
-  `resume_after` (the number of events it has applied) so the replay isn't
+  `resume_cursor` (the cursor of the last event it applied) so the replay isn't
   applied twice. Replies arrive in batches up to a few seconds late. The
   Conversation panel shows a waiting cell from submit until the turn's done
   event arrives. Live streaming is #165.

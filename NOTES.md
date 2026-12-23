@@ -1704,8 +1704,8 @@ another.
 method that takes `turnMu` while a turn runs. The call waits for the whole turn. So anything
 that reaches a running turn uses state with its own lock. `CancelTurn` reads `turnControl`
 (`host/turnctl.go`), a steer goes on `steerQueue`, and the run id comes from
-`sessionState.currentRunID`. `App.Subscribe` and `App.RunID` still take `turnMu`, so a Watch or a
-GetStatus mid-turn waits for the turn to end (#559).
+`sessionState.currentRunID`. `App.Subscribe` snapshots under the spine's `persistMu`. A flush
+holds that lock only while it writes, so a Watch mid-turn gets its replay at once (#559, #681).
 
 `App.Close` cancels the running turn, then takes `turnMu` once and releases it. The empty critical
 section waits for the turn to unwind. Without it, Close closed extensions while the turn's
@@ -2140,3 +2140,20 @@ so it runs through a `CONFIG` parameter.
    and mcpkit's per-connection SSE logging, clobber the inline TUI's input region.
 
 **Never commit compiled binaries.** The root `CLAUDE.md` says so, and CI now enforces it.
+
+### Event log cursors (#681, #682)
+
+A persisted event's cursor is `<seq>:<run>`, its 1-based position in `LoadRun`'s `Events`. The
+spine gives each event its seq in the same lock step as the log append, and buffers the stored
+copy, so the store's order and the live order can't differ. An ephemeral event's cursor is
+`<seq>.<epoch>.<k>:<run>`. A new process or a run switch mints a new epoch, so an older ephemeral
+cursor resumes after stored event `seq`.
+
+- **A new session's first input has a cursor with an empty run.** It is emitted before the turn
+  creates the run. Its replay after a restart has the run in the cursor. `SubscribeFrom` reads an
+  empty run as the current one, so a resume still works.
+- **Trigger turns aren't persisted**, messages or events, so their events are ephemeral.
+- **A team member's events replay as `HostRunnerEvent`.** Live they are `HostSubAgentEvent`. The
+  store keeps the flat runner event.
+- **`RunStore` has no range read.** `SubscribeFrom` loads the whole run when the Queue no longer
+  holds the cursor. A ranged `LoadRun` belongs with eventkit (panyam/mcpkit#1817).

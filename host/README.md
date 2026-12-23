@@ -95,8 +95,18 @@ all of them. A connection's `entra` block then shares one Entra token.
 | `App.Fork` | `/fork [id]` | branches a run |
 | | `/session` | shows the current run |
 
-A failed or cancelled turn persists nothing. A failed write shows a warning, and the turn still
-succeeds.
+A failed or cancelled turn appends no messages, but its events and how it ended are kept. A
+failed write shows a warning, and the turn still succeeds.
+
+The run's event log holds the runner events, each turn's input and how it ended (as
+`agent.EventRecord` entries with `chakra.*` kinds), and the app's own records.
+
+| Call | Does |
+|---|---|
+| `App.Subscribe` | replays the session, then streams live events |
+| `App.SubscribeFrom(cursor)` | sends the events after `HostEvent.Cursor`, also after a restart; `ErrCursorExpired` when it can't (#681) |
+| `HostEvent.TurnStart` | on a turn's events; `SubscribeFrom(TurnStart)` replays the turn from its input |
+| `App.Record(ctx, agent.Record)` | appends an app record, delivered as `HostRecord` and returned by `LoadRun` (#682) |
 
 ### One token per user
 
