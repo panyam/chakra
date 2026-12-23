@@ -710,6 +710,11 @@ type ServerConfig struct {
 	// Command.
 	URL string `json:"url,omitempty"`
 
+	// Description says what the server is for, in the caller's words, such
+	// as an mcp.json entry's description. The host doesn't read it. A caller
+	// puts it in its own system prompt.
+	Description string `json:"description,omitempty"`
+
 	// Command launches the server as a subprocess that speaks MCP on stdin
 	// and stdout, the shape .mcp.json files use. The client's stdio transport
 	// owns the process, as A12 allows. The process starts when the server
