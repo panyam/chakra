@@ -32,6 +32,7 @@ pkg github.com/panyam/chakra/host, const HostTurnCancelled HostEventKind
 pkg github.com/panyam/chakra/host, const HostTurnDone HostEventKind
 pkg github.com/panyam/chakra/host, const HostTurnFailed HostEventKind
 pkg github.com/panyam/chakra/host, const HostUserInput HostEventKind
+pkg github.com/panyam/chakra/host, const LabelClientMessages
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)
 pkg github.com/panyam/chakra/host, func LoadConfig(string) (*Config, error)
@@ -42,6 +43,7 @@ pkg github.com/panyam/chakra/host, func NewPlanSlotExtension(*agent.Slots, strin
 pkg github.com/panyam/chakra/host, func NewSlotsExtension(*agent.Slots, ...string) *SlotsExtension
 pkg github.com/panyam/chakra/host, func NewTerminalRenderer(io.Writer) Observer
 pkg github.com/panyam/chakra/host, func NewTerminalRendererColor(io.Writer, bool) Observer
+pkg github.com/panyam/chakra/host, func ServersFromMCPJSON([]byte) ([]ServerConfig, error)
 pkg github.com/panyam/chakra/host, func StepRouteStage([]StepRoute, func(string) (agent.Provider, error), func() string) agent.StepStage
 pkg github.com/panyam/chakra/host, func WithBrowserOpener(func(string) error) AppOption
 pkg github.com/panyam/chakra/host, func WithConfigOverlay(string) AppOption
@@ -63,6 +65,7 @@ pkg github.com/panyam/chakra/host, func WithSystemPromptBuilder(func(*SystemProm
 pkg github.com/panyam/chakra/host, func WithToolResultStore(agent.ToolResultStore) AppOption
 pkg github.com/panyam/chakra/host, func WithToolSource(string, agent.ToolSource) AppOption
 pkg github.com/panyam/chakra/host, func WithTracerProvider(core.TracerProvider) AppOption
+pkg github.com/panyam/chakra/host, method (*App) Accept(context.Context, string, TurnOptions) (AcceptResult, error)
 pkg github.com/panyam/chakra/host, method (*App) AddRoot(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) AttachRun(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) CancelTurn(string) bool
@@ -131,6 +134,9 @@ pkg github.com/panyam/chakra/host, method (BaseExtension) Tools() (agent.ToolSou
 pkg github.com/panyam/chakra/host, method (BaseExtension) TurnEndHooks() []agent.TurnEndHook
 pkg github.com/panyam/chakra/host, method (BaseExtension) TurnStart(context.Context) error
 pkg github.com/panyam/chakra/host, method (PromptSectionFunc) Section(context.Context) string
+pkg github.com/panyam/chakra/host, type AcceptResult struct
+pkg github.com/panyam/chakra/host, type AcceptResult struct, Resent bool
+pkg github.com/panyam/chakra/host, type AcceptResult struct, Steered bool
 pkg github.com/panyam/chakra/host, type Announcer interface
 pkg github.com/panyam/chakra/host, type Announcer interface, SetAnnounce(func(string))
 pkg github.com/panyam/chakra/host, type App struct
@@ -216,6 +222,7 @@ pkg github.com/panyam/chakra/host, type Config struct, SubAgents []SubAgentConfi
 pkg github.com/panyam/chakra/host, type Config struct, TaskGraceSec int
 pkg github.com/panyam/chakra/host, type Config struct, Team *HostTeamConfig
 pkg github.com/panyam/chakra/host, type Config struct, Triggers []TriggerConfig
+pkg github.com/panyam/chakra/host, type Config struct, TurnWaitServersSec int
 pkg github.com/panyam/chakra/host, type ConnectionConfig = connection.Config
 pkg github.com/panyam/chakra/host, type ConnectionTypes = connection.Types
 pkg github.com/panyam/chakra/host, type ConnectionsConfig struct
@@ -354,6 +361,7 @@ pkg github.com/panyam/chakra/host, type ServerConfig struct, Auth *AuthConfig
 pkg github.com/panyam/chakra/host, type ServerConfig struct, CallTimeoutSec int
 pkg github.com/panyam/chakra/host, type ServerConfig struct, Command string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, Deny []string
+pkg github.com/panyam/chakra/host, type ServerConfig struct, Description string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, Dir string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, Env map[string]string
 pkg github.com/panyam/chakra/host, type ServerConfig struct, EnvPass []string

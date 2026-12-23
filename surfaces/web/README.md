@@ -66,6 +66,19 @@ with a title a model wrote after the first turn. With a session store, the
 title and owner are labels on the session's run (`agent.CreateRunRequest.Labels`),
 and the times come from the run, so all four survive a restart.
 
+Say each session runs its own scenario, with its own prompt, tools and
+servers. `NewSessionManagerFor` takes a factory that gets a `SessionSpec`
+with the session's id and labels (#676). `CreateWith` writes the labels on
+the run when it creates it. After a restart, `Get` passes the factory the
+labels stored on the run, so the session gets the same App back. The names
+`owner`, `title`, `session` and `client-messages` are reserved.
+
+`SessionManager.Accept` hands a session a message and returns once the
+session accepts it, for a POST that answers at once while the turn streams
+elsewhere (#677). It reports `Resent` for a `ClientMessageID` the session
+already has, also after a restart, and `Steered` for a message that joined
+a running turn.
+
 `DeleteSession` removes a conversation for good. It closes the App, deletes
 the run from the store, and removes a coding session's files. Under
 `WithIdentity` only the owner can delete. The default session can't be

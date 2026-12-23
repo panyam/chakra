@@ -96,6 +96,19 @@ func (a *App) CancelTurn(turnID string) bool {
 	return a.turns.end(turnID, ErrTurnCancelled)
 }
 
+// waitForServers waits up to turnWaitServers for servers still on their
+// first connect. A server that becomes ready in time registers its tools
+// from the ready-observer, and the turn's first model call lists them. It
+// waits on the turn's context, so CancelTurn ends the wait too.
+func (a *App) waitForServers(ctx context.Context) {
+	if a.turnWaitServers <= 0 || a.servers.group == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, a.turnWaitServers)
+	defer cancel()
+	_ = a.servers.group.WaitSettled(ctx)
+}
+
 // mintTurnID makes an id for a turn the caller gave none.
 func mintTurnID() string {
 	var b [8]byte

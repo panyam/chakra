@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	agent "github.com/panyam/chakra"
 
@@ -104,6 +105,12 @@ type App struct {
 	metaTools  bool
 	eventPlane bool
 	turnMu     sync.Mutex
+	// acceptMu makes Accept calls take turns, so a second Accept sees the
+	// turn the first one started and steers into it.
+	acceptMu sync.Mutex
+	// turnWaitServers is Config.TurnWaitServersSec. Zero means NewApp
+	// already waited for the first connect round.
+	turnWaitServers time.Duration
 
 	// ctrl is the in-flight turn's mid-turn control channel, non-nil only
 	// while a single-agent turn is running. InterruptToolCalls sends on it;
@@ -603,9 +610,14 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	}
 	app.servers.group = client.NewGroup(groupOpts...)
 	for _, sc := range cfg.Servers {
-		headers, missing := resolveHeaders(sc.Headers, os.Getenv)
+		headers, missing := resolveRefs(sc.Headers, os.Getenv)
+		what := "header"
+		env, missingEnv := resolveRefs(sc.Env, os.Getenv)
+		if missing == "" && missingEnv != "" {
+			missing, what = missingEnv, "env"
+		}
 		if missing != "" {
-			msg := fmt.Sprintf("server %s: header needs $%s, which is unset or empty", sc.ID, missing)
+			msg := fmt.Sprintf("server %s: %s needs $%s, which is unset or empty", sc.ID, what, missing)
 			if sc.Required {
 				app.Close()
 				return nil, fmt.Errorf("agentchat: %s", msg)
@@ -631,7 +643,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 			copts = append(copts, client.WithClientMode(mode))
 		}
 		if sc.Command != "" {
-			copts = append(copts, commandOptions(sc, o.logger)...)
+			// The resolved values go to the child only. serverByID keeps the
+			// config as written, so no secret reaches a listing or an event.
+			run := sc
+			run.Env = env
+			copts = append(copts, commandOptions(run, o.logger)...)
 		}
 		if headers != nil {
 			copts = append(copts, headerOption(headers))
@@ -698,7 +714,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// The dynamic system prompt (buildInstructions) and load_skill read that
 	// state live. So a server that connects after boot contributes its skills
 	// on the next turn.
-	_ = app.servers.group.WaitSettled(context.Background())
+	if cfg.TurnWaitServersSec > 0 {
+		app.turnWaitServers = time.Duration(cfg.TurnWaitServersSec) * time.Second
+	} else {
+		_ = app.servers.group.WaitSettled(context.Background())
+	}
 	app.loadLocalSkills()
 
 	prov := o.provider
@@ -1146,6 +1166,8 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	defer a.turns.stop()
 	a.steer.begin()
 	defer func() { late = a.steer.end() }()
+	signalTurnStarted(ctx)
+	a.waitForServers(ctx)
 	a.grants.endTurn()
 	defer a.grants.endTurn()
 	a.triggers.NotifyEngagement()

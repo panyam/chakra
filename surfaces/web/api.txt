@@ -8,6 +8,7 @@ pkg github.com/panyam/chakra/surfaces/web, func IdentityFromValidator(core.AuthV
 pkg github.com/panyam/chakra/surfaces/web, func NewHostService(*host.App) *HostService
 pkg github.com/panyam/chakra/surfaces/web, func NewHostServiceWithSessions(*SessionManager, ...Option) *HostService
 pkg github.com/panyam/chakra/surfaces/web, func NewSessionManager(func(context.Context) (*host.App, error)) *SessionManager
+pkg github.com/panyam/chakra/surfaces/web, func NewSessionManagerFor(func(context.Context, SessionSpec) (*host.App, error), agent.RunStore) *SessionManager
 pkg github.com/panyam/chakra/surfaces/web, func NewSessionManagerWithStore(func(context.Context) (*host.App, error), agent.RunStore) *SessionManager
 pkg github.com/panyam/chakra/surfaces/web, func SubjectFrom(context.Context) (string, bool)
 pkg github.com/panyam/chakra/surfaces/web, func WithIdentity(Identity) Option
@@ -29,11 +30,13 @@ pkg github.com/panyam/chakra/surfaces/web, method (*HostService) RespondToAsk(co
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) Submit(context.Context, *connect.Request[webv1.SubmitRequest]) (*connect.Response[webv1.SubmitResponse], error)
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) Watch(context.Context, *connect.Request[webv1.WatchRequest], *connect.ServerStream[webv1.Frame]) error
 pkg github.com/panyam/chakra/surfaces/web, method (*HostService) WriteProcess(context.Context, *connect.Request[webv1.WriteProcessRequest]) (*connect.Response[webv1.WriteProcessResponse], error)
+pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Accept(context.Context, SubmitRequest) (host.AcceptResult, error)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Adopt(context.Context, *host.App) (string, error)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Close(string) bool
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CloseAll()
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Create(context.Context) (string, *host.App, error)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CreateProfile(context.Context, string) (string, error)
+pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CreateWith(context.Context, CreateRequest) (string, *host.App, error)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Delete(context.Context, string) error
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Get(context.Context, string) (*host.App, bool)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Info(context.Context, string) (SessionInfo, bool)
@@ -42,6 +45,8 @@ pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Sessions(con
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) SetDefault(*host.App)
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) SetTitle(context.Context, string, string) error
 pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Submit(context.Context, SubmitRequest) (SubmitResponse, error)
+pkg github.com/panyam/chakra/surfaces/web, type CreateRequest struct
+pkg github.com/panyam/chakra/surfaces/web, type CreateRequest struct, Labels map[string]string
 pkg github.com/panyam/chakra/surfaces/web, type HostService struct
 pkg github.com/panyam/chakra/surfaces/web, type HostService struct, embedded webv1connect.UnimplementedHostServiceHandler
 pkg github.com/panyam/chakra/surfaces/web, type Identity func(*http.Request) (string, error)
@@ -57,10 +62,14 @@ pkg github.com/panyam/chakra/surfaces/web, type SessionBuilder func(context.Cont
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, CreatedAt time.Time
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, ID string
+pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Labels map[string]string
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Owner string
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Title string
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, UpdatedAt time.Time
 pkg github.com/panyam/chakra/surfaces/web, type SessionManager struct
+pkg github.com/panyam/chakra/surfaces/web, type SessionSpec struct
+pkg github.com/panyam/chakra/surfaces/web, type SessionSpec struct, ID string
+pkg github.com/panyam/chakra/surfaces/web, type SessionSpec struct, Labels map[string]string
 pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct
 pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct, Input string
 pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct, Options host.TurnOptions
@@ -69,6 +78,7 @@ pkg github.com/panyam/chakra/surfaces/web, type SubmitResponse struct
 pkg github.com/panyam/chakra/surfaces/web, type SubmitResponse struct, Steered bool
 pkg github.com/panyam/chakra/surfaces/web, var ErrDefaultSession
 pkg github.com/panyam/chakra/surfaces/web, var ErrNoSessionFactory
+pkg github.com/panyam/chakra/surfaces/web, var ErrReservedLabel
 pkg github.com/panyam/chakra/surfaces/web, var ErrSessionNotFound
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*CancelRequest) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*CancelRequest) GetSessionId() string

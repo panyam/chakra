@@ -97,12 +97,21 @@ func (a *App) Submit(ctx context.Context, input string, opts TurnOptions) (steer
 
 // submit is Submit without the once-only check.
 func (a *App) submit(ctx context.Context, input string, opts TurnOptions) (steered bool, err error) {
-	if a.steer.offer(input, opts.ClientMessageID) {
-		a.emit(HostEvent{Kind: HostUserInput, Message: input, Label: "steer",
-			TurnID: a.turns.current(), ClientMessageID: opts.ClientMessageID})
+	if a.trySteer(input, opts) {
 		return true, nil
 	}
 	return false, a.RunTurnWith(ctx, input, opts)
+}
+
+// trySteer queues input into the running turn and announces it. It reports
+// false when no turn is running.
+func (a *App) trySteer(input string, opts TurnOptions) bool {
+	if !a.steer.offer(input, opts.ClientMessageID) {
+		return false
+	}
+	a.emit(HostEvent{Kind: HostUserInput, Message: input, Label: "steer",
+		TurnID: a.turns.current(), ClientMessageID: opts.ClientMessageID})
+	return true
 }
 
 // steerStage drains queued steers into the turn's record before each model

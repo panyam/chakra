@@ -150,6 +150,16 @@ func (g *Group) Close() error
 `NewApp` blocks on `WaitRequired` for required servers. Optional servers keep connecting in
 the background while the agent is already usable.
 
+`NewApp` then calls `WaitSettled`. It waits up to 10s for every server's first connect
+attempt to end. So one hanging server delays boot by 10s. With `turnWaitServersSec`
+set, `NewApp` skips `WaitSettled`. Each turn calls it instead, before the first model call,
+bounded by that many seconds and by the turn's context (#678). After the first round
+settles, the call returns at once. A server retrying after a drop has already settled, so
+it adds no wait to any turn.
+
+`Group.Close` can't abort a first connect still in flight on an HTTP server, so an App
+closed while a server hangs waits for that request to end (panyam/mcpkit#1816).
+
 ## Dynamic system prompt (`RunnerConfig.InstructionsFunc`)
 
 ```go sketch

@@ -148,6 +148,8 @@ flowchart LR
 | turn id | `TurnOptions.ClientMessageID`, or generated; on `HostEvent.TurnID` |
 | cancel | `App.CancelTurn(id)`; a no-op once the turn ended |
 | send once | `App.Submit` with a `ClientMessageID`; a resend gets the first result |
+| accept and return | `App.Accept` returns once the message is accepted, with `Resent` and `Steered`; the turn runs in the background and reports to the observers (#677) |
+| servers still connecting | `turnWaitServersSec` moves the first-connect wait from `NewApp` to the turn (#678) |
 | dedupe across `App.Resume` | the run's `client-messages` label keeps the last 16 ids |
 | message ids | the turn id, then `<turnID>.<n>`, on `Event.MessageID` |
 | a steer's message | has the steer's `ClientMessageID` |
@@ -549,11 +551,16 @@ With roots, the host fills SEP-2356 file arguments (`x-mcp-file`) from workspace
 | unset or empty variable | server skipped with a warning; a required one fails boot |
 | header values | never logged or emitted |
 | `auth` vs header | `auth`'s `Authorization` wins |
-| command servers | take `env`, not `headers` |
+| command servers | take `env`, not `headers`; `${NAME}` works in `env` with the same rules (#679) |
 | `allow` or `deny` | one or the other; the server's own names |
 | `["*"]` | allows every tool; only in `allow`, and alone |
 | empty list | fails validation |
 | unmatched entry | one warning after the first tool list |
+
+`host.ServersFromMCPJSON(data)` loads an existing `mcp.json` file (#679). Each `mcpServers` entry becomes a
+`ServerConfig` named by its key. `allowedTools` and `excludedTools` become
+`allow` and `deny`, and `description` goes on `ServerConfig.Description`
+for the caller's own prompt. A `type` of `sse` is refused.
 
 A ported program keeps its own tool names with `toolPrefix`.
 
