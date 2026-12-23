@@ -246,10 +246,19 @@ type WatchRequest struct {
 	// default session.
 	SessionId string `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// resume_after is how many events this client has already applied. The
-	// replay always starts at offset 0 in the same order, so the server skips
-	// that many and sends only what the client hasn't seen. A reconnecting client
-	// passes its count so it doesn't apply the backlog twice.
-	ResumeAfter   uint64 `protobuf:"varint,2,opt,name=resume_after,json=resumeAfter,proto3" json:"resume_after,omitempty"`
+	// server skips that many from the start of the replay. A restart changes
+	// what the replay holds, so a count from before it points at the wrong
+	// event. Deprecated: send resume_cursor. The server ignores resume_after
+	// when resume_cursor is set.
+	//
+	// Deprecated: Marked as deprecated in chakra/web/v1/host.proto.
+	ResumeAfter uint64 `protobuf:"varint,2,opt,name=resume_after,json=resumeAfter,proto3" json:"resume_after,omitempty"`
+	// resume_cursor is the Cursor of the last event this client applied (the
+	// HostEvent.Cursor in each frame's payload). The server sends only the
+	// events after it, also after a restart. A cursor the session can't resume
+	// from fails Watch with OUT_OF_RANGE, and the client starts over with an
+	// empty cursor.
+	ResumeCursor  string `protobuf:"bytes,3,opt,name=resume_cursor,json=resumeCursor,proto3" json:"resume_cursor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -291,11 +300,19 @@ func (x *WatchRequest) GetSessionId() string {
 	return ""
 }
 
+// Deprecated: Marked as deprecated in chakra/web/v1/host.proto.
 func (x *WatchRequest) GetResumeAfter() uint64 {
 	if x != nil {
 		return x.ResumeAfter
 	}
 	return 0
+}
+
+func (x *WatchRequest) GetResumeCursor() string {
+	if x != nil {
+		return x.ResumeCursor
+	}
+	return ""
 }
 
 // Frame is one host event on the wire. kind is the HostEvent.Kind
@@ -1760,11 +1777,12 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\n" +
 	"process_id\x18\x03 \x01(\tR\tprocessId\x12\x12\n" +
 	"\x04data\x18\x04 \x01(\tR\x04data\"\x16\n" +
-	"\x14WriteProcessResponse\"P\n" +
+	"\x14WriteProcessResponse\"y\n" +
 	"\fWatchRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\x12!\n" +
-	"\fresume_after\x18\x02 \x01(\x04R\vresumeAfter\"5\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12%\n" +
+	"\fresume_after\x18\x02 \x01(\x04B\x02\x18\x01R\vresumeAfter\x12#\n" +
+	"\rresume_cursor\x18\x03 \x01(\tR\fresumeCursor\"5\n" +
 	"\x05Frame\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x18\n" +
 	"\apayload\x18\x02 \x01(\fR\apayload\"\x99\x01\n" +

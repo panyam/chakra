@@ -74,9 +74,10 @@ const (
 
 // HostServiceClient is a client for the chakra.web.v1.HostService service.
 type HostServiceClient interface {
-	// Watch streams host events: the retained backlog replayed from offset 0,
-	// then live events, until the client disconnects. It drains App.Subscribe;
-	// a TUI Observer and a Watch client on one App see the same stream.
+	// Watch streams host events: the session replayed from the start, or from
+	// after resume_cursor, then live events, until the client disconnects. It
+	// drains App.Subscribe or App.SubscribeFrom; a TUI Observer and a Watch
+	// client on one App see the same stream.
 	Watch(context.Context, *connect.Request[v1.WatchRequest]) (*connect.ServerStreamForClient[v1.Frame], error)
 	// Submit runs one conversational turn (App.Submit). The turn's events arrive
 	// on Watch; this returns when the turn finishes (an error if it failed).
@@ -326,9 +327,10 @@ func (c *hostServiceClient) WriteProcess(ctx context.Context, req *connect.Reque
 
 // HostServiceHandler is an implementation of the chakra.web.v1.HostService service.
 type HostServiceHandler interface {
-	// Watch streams host events: the retained backlog replayed from offset 0,
-	// then live events, until the client disconnects. It drains App.Subscribe;
-	// a TUI Observer and a Watch client on one App see the same stream.
+	// Watch streams host events: the session replayed from the start, or from
+	// after resume_cursor, then live events, until the client disconnects. It
+	// drains App.Subscribe or App.SubscribeFrom; a TUI Observer and a Watch
+	// client on one App see the same stream.
 	Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.Frame]) error
 	// Submit runs one conversational turn (App.Submit). The turn's events arrive
 	// on Watch; this returns when the turn finishes (an error if it failed).
