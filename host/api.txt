@@ -64,6 +64,7 @@ pkg github.com/panyam/chakra/host, func WithSystemPromptBuilder(func(*SystemProm
 pkg github.com/panyam/chakra/host, func WithToolResultStore(agent.ToolResultStore) AppOption
 pkg github.com/panyam/chakra/host, func WithToolSource(string, agent.ToolSource) AppOption
 pkg github.com/panyam/chakra/host, func WithTracerProvider(core.TracerProvider) AppOption
+pkg github.com/panyam/chakra/host, method (*App) Accept(context.Context, string, TurnOptions) (AcceptResult, error)
 pkg github.com/panyam/chakra/host, method (*App) AddRoot(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) AttachRun(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) CancelTurn(string) bool
@@ -132,6 +133,9 @@ pkg github.com/panyam/chakra/host, method (BaseExtension) Tools() (agent.ToolSou
 pkg github.com/panyam/chakra/host, method (BaseExtension) TurnEndHooks() []agent.TurnEndHook
 pkg github.com/panyam/chakra/host, method (BaseExtension) TurnStart(context.Context) error
 pkg github.com/panyam/chakra/host, method (PromptSectionFunc) Section(context.Context) string
+pkg github.com/panyam/chakra/host, type AcceptResult struct
+pkg github.com/panyam/chakra/host, type AcceptResult struct, Resent bool
+pkg github.com/panyam/chakra/host, type AcceptResult struct, Steered bool
 pkg github.com/panyam/chakra/host, type Announcer interface
 pkg github.com/panyam/chakra/host, type Announcer interface, SetAnnounce(func(string))
 pkg github.com/panyam/chakra/host, type App struct
