@@ -61,6 +61,28 @@ func framingEvent(ev HostEvent) (agent.Event, bool) {
 // of the runner turn-end event before it.
 type replayer struct {
 	lastResult *agent.TurnResult
+	// turnStart is the TurnStart of the turn being replayed, and empty
+	// between turns.
+	turnStart string
+}
+
+// at returns the host event for stored event seq of run, with its TurnStart,
+// and false for a record it doesn't know. A turn opens at its user-input
+// record, or at its runner turn-begin when it has none, as a turn that runs
+// a late steer does. That matches the TurnStart the live event had, because
+// the stored event before the turn is the same either way.
+func (r *replayer) at(run string, seq int, e agent.Event) (HostEvent, bool) {
+	opens := r.turnStart == "" && (e.Kind == agent.EventTurnBegin ||
+		e.Kind == agent.EventRecord && e.Record != nil && e.Record.Kind == recordUserInput)
+	if opens {
+		r.turnStart = cursor{run: run, seq: seq - 1}.String()
+	}
+	ev, ok := r.next(e)
+	ev.TurnStart = r.turnStart
+	if ok && (ev.Kind == HostTurnDone || ev.Kind == HostTurnFailed || ev.Kind == HostTurnCancelled) {
+		r.turnStart = ""
+	}
+	return ev, ok
 }
 
 // next returns the host event for one stored event, and false for a record

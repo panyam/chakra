@@ -47,6 +47,10 @@ type eventSpine struct {
 	// is the log offset where the session's current run began.
 	last     cursor
 	segStart int
+	// turnStart is the TurnStart of the events of the running turn, and
+	// empty between turns. startNext says the next event opens a turn.
+	turnStart string
+	startNext bool
 
 	// persistMu serializes flush, switchRun and Subscribe's snapshot, so a
 	// snapshot never sees the RunStore, stored and persisted from two
@@ -81,6 +85,10 @@ func (s *eventSpine) emit(ev HostEvent) (offset int) {
 	if s.last.epoch == "" {
 		s.last.epoch = newEpoch()
 	}
+	if s.startNext {
+		s.turnStart = cursor{run: ev.RunID, seq: s.last.seq}.String()
+		s.startNext = false
+	}
 	var stored agent.Event
 	if persist {
 		stored, persist = storedEvent(ev)
@@ -92,6 +100,7 @@ func (s *eventSpine) emit(ev HostEvent) (offset int) {
 	} else {
 		s.last.k++
 	}
+	ev.TurnStart = s.turnStart
 	s.last.run = ev.RunID
 	ev.Cursor = s.last.String()
 	offset = s.log.Append(ev)
@@ -102,6 +111,22 @@ func (s *eventSpine) emit(ev HostEvent) (offset int) {
 		o.On(ev)
 	}
 	return offset
+}
+
+// beginTurn says the next event opens a turn. That event and every event
+// until endTurn get its TurnStart.
+func (s *eventSpine) beginTurn() {
+	s.appendMu.Lock()
+	s.startNext = true
+	s.appendMu.Unlock()
+}
+
+// endTurn closes the turn beginTurn opened, after its last event.
+func (s *eventSpine) endTurn() {
+	s.appendMu.Lock()
+	s.startNext = false
+	s.turnStart = ""
+	s.appendMu.Unlock()
 }
 
 // flush writes pending to the session's run and advances persisted past

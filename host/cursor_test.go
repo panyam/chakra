@@ -220,3 +220,74 @@ func TestSubscribeFrom_CursorItCannotResumeIsExpired(t *testing.T) {
 		t.Fatalf("SubscribeFrom(%q) after a fork error = %v, want ErrCursorExpired", seen, err)
 	}
 }
+
+// A client resumes in the middle of a turn, after a restart. The first event
+// it gets says where the turn began, and a subscription from there replays
+// the whole turn from its input. Live and replayed events agree on it.
+func TestSubscribeFrom_MidTurnEventsCarryTheTurnStart(t *testing.T) {
+	ctx := context.Background()
+	ts := startTestServer(t)
+	st := store.NewInMemoryRunStore()
+	rec := &recordObserver{}
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "t1"}, chakratest.StubTurn{Text: "t2"})
+	first, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub), WithRunStore(st), WithObserver(rec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []string{"a", "b"} {
+		if err := first.RunTurn(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runID := first.RunID()
+	first.Close()
+	rec.mu.Lock()
+	live := slices.Clone(rec.evs)
+	rec.mu.Unlock()
+
+	// The second turn's text delta is mid-turn.
+	mid := -1
+	for i, ev := range live {
+		if ev.Kind == HostRunnerEvent && ev.RunnerEvent.Text == "t2" {
+			mid = i
+		}
+		if ev.Kind == HostUserInput && ev.TurnStart == "" {
+			t.Fatalf("live user input %d has no TurnStart", i)
+		}
+	}
+	if mid < 0 || live[mid].TurnStart == "" {
+		t.Fatalf("live mid-turn event = %+v, want a TurnStart", live[mid])
+	}
+
+	second, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()), WithRunStore(st))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(second.Close)
+	if err := second.AttachRun(ctx, runID); err != nil {
+		t.Fatal(err)
+	}
+	subCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ch, err := second.SubscribeFrom(subCtx, live[mid].Cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := drain(t, ch, HostTurnDone, 1)
+	if after[0].TurnStart != live[mid].TurnStart {
+		t.Fatalf("replayed TurnStart = %q, live = %q", after[0].TurnStart, live[mid].TurnStart)
+	}
+	ch, err = second.SubscribeFrom(subCtx, after[0].TurnStart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn := drain(t, ch, HostTurnDone, 1)
+	if turn[0].Kind != HostUserInput || turn[0].Message != "b" {
+		t.Fatalf("replay from TurnStart began with %s, want the turn's input", eventSig(turn[0]))
+	}
+	for _, ev := range turn {
+		if ev.TurnStart != after[0].TurnStart {
+			t.Fatalf("event %s in the turn has TurnStart %q, want %q", eventSig(ev), ev.TurnStart, after[0].TurnStart)
+		}
+	}
+}

@@ -1166,6 +1166,8 @@ func (a *App) RunTurnWith(ctx context.Context, input string, opts TurnOptions) e
 func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOptions, announced bool) (late []string, _ error) {
 	a.turnMu.Lock()
 	defer a.turnMu.Unlock()
+	a.events.beginTurn()
+	defer a.events.endTurn()
 	if a.session.store != nil {
 		// The turn's input, its steers and how it ended join the RunStore with
 		// its runner events. One flush at the very end writes them all, after

@@ -131,8 +131,15 @@ func (a *App) SubscribeFrom(ctx context.Context, from string) (<-chan HostEvent,
 		// deepBase+i+1, which is its seq.
 		var owners toolOwners
 		var rp replayer
+		// The stored events up to the cursor aren't sent. They give the
+		// replayer the turn the cursor is in, for TurnStart and a
+		// turn-done's Result.
+		for i, e := range plan.prefix {
+			rp.at(plan.runID, i+1, e)
+		}
 		for i, e := range plan.deep {
-			ev, ok := rp.next(e)
+			seq := plan.deepBase + i + 1
+			ev, ok := rp.at(plan.runID, seq, e)
 			if !ok {
 				continue
 			}
@@ -140,7 +147,7 @@ func (a *App) SubscribeFrom(ctx context.Context, from string) (<-chan HostEvent,
 				owners.stamp(&ev, a.ownerOf)
 			}
 			ev.RunID = plan.runID
-			ev.Cursor = cursor{run: plan.runID, seq: plan.deepBase + i + 1}.String()
+			ev.Cursor = cursor{run: plan.runID, seq: seq}.String()
 			select {
 			case out <- ev:
 			case <-ctx.Done():
@@ -184,8 +191,10 @@ func (a *App) SubscribeFrom(ctx context.Context, from string) (<-chan HostEvent,
 // replay is what one subscription sends before it goes live: deep, the
 // RunStore's events after stored event deepBase, then tail, the Queue's
 // events from log offset tailStart. next is the log offset to follow from.
+// prefix holds the stored events up to deepBase, which seed the replayer.
 type replay struct {
 	runID     string
+	prefix    []agent.Event
 	deep      []agent.Event
 	deepBase  int
 	tail      []HostEvent
@@ -240,7 +249,7 @@ func (a *App) replayPlanLocked(ctx context.Context, c *cursor) (replay, error) {
 				return replay{}, fmt.Errorf("%w: the store no longer holds run %q's events", ErrCursorExpired, plan.runID)
 			}
 		} else {
-			plan.deep, plan.deepBase = resp.Run.Events[from:n], from
+			plan.prefix, plan.deep, plan.deepBase = resp.Run.Events[:from], resp.Run.Events[from:n], from
 		}
 	}
 	tail, next := s.log.ReadFrom(p)

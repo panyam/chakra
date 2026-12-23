@@ -219,6 +219,17 @@ type HostEvent struct {
 	// back without parsing it.
 	Cursor string
 
+	// TurnStart is set on the events of a turn, from the turn's first event
+	// (usually its HostUserInput) through how it ended. It is the cursor of
+	// the stored event before the turn, so SubscribeFrom(TurnStart) replays
+	// the whole turn. Say a client resumes in the middle of a turn and needs
+	// the turn's text so far. It reads TurnStart off the first event it gets
+	// and subscribes again from there. The replay may begin with a few
+	// ephemeral events from just before the turn. Events that other
+	// goroutines emit while the turn runs, such as a server's state change,
+	// get it too. Empty between turns.
+	TurnStart string
+
 	// persist asks emit to keep the event in the RunStore too. The spine
 	// clears it before the event reaches the log or an observer.
 	persist bool
