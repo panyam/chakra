@@ -16,9 +16,10 @@ import (
 // ClientMessageID that this session already ran with different input.
 var ErrClientMessageIDReused = errors.New("host: client message id already used for a different message")
 
-// labelSentMessages is the run label that keeps the last keepSent client
-// message ids, so a resend after a restart still runs no turn.
-const labelSentMessages = "client-messages"
+// LabelClientMessages is the run label where a session keeps its last
+// client message ids, so a resend after a restart still runs no turn. The
+// host owns it. A caller that writes its own run labels leaves it alone.
+const LabelClientMessages = "client-messages"
 
 // keepSent is how many client message ids a session remembers. A client
 // resends only the messages it hasn't seen confirmed, which are the last few.
@@ -197,7 +198,7 @@ func (a *App) persistSent(ctx context.Context, list []sentMessage) {
 		return
 	}
 	_, err = a.session.store.SetRunLabels(context.WithoutCancel(ctx), agent.SetRunLabelsRequest{
-		RunID: runID, Labels: map[string]string{labelSentMessages: string(body)},
+		RunID: runID, Labels: map[string]string{LabelClientMessages: string(body)},
 	})
 	if err != nil {
 		a.emit(HostEvent{Kind: HostSessionWarn, Err: err.Error()})

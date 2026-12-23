@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -26,6 +27,11 @@ const DefaultSessionID = "default"
 // built without a factory. Such a manager can only serve its pre-built default
 // session, which is the single-App back-compat path.
 var ErrNoSessionFactory = errors.New("web: session manager has no factory; cannot create sessions")
+
+// ErrReservedLabel is CreateWith refusing a label the manager or the host
+// keeps on a session's run itself: LabelOwner, LabelTitle, LabelSession
+// and host.LabelClientMessages.
+var ErrReservedLabel = errors.New("web: label is reserved")
 
 // ErrSessionNotFound is returned by SetTitle and Delete for a session the
 // manager neither holds nor finds in its store.
@@ -64,6 +70,55 @@ type SessionInfo struct {
 	// UpdatedAt is when the session last had a turn, and CreatedAt before
 	// its first one.
 	UpdatedAt time.Time
+	// Labels are the caller's labels from CreateWith, without the ones the
+	// manager and the host keep (see ErrReservedLabel). With a store they
+	// come from the run, so they survive a restart. Nil when there are none.
+	Labels map[string]string
+}
+
+// SessionSpec says which session a factory is building an App for. A server
+// whose Apps differ per session, such as one where each session runs its
+// own scenario, picks the prompt, tools and servers from it.
+type SessionSpec struct {
+	// ID is the session id, which is also the run id when there is a store.
+	ID string
+	// Labels are the labels the session was created with (CreateRequest).
+	// When Get rebuilds a session after a restart, they come from the stored
+	// run, so the factory sees the same labels it saw at Create.
+	Labels map[string]string
+}
+
+// CreateRequest is what SessionManager.CreateWith takes.
+type CreateRequest struct {
+	// Labels go on the session's run when it is created, before the factory
+	// runs, and the factory gets them in SessionSpec. A reserved name fails
+	// the call with ErrReservedLabel. Without a store they live in memory.
+	Labels map[string]string
+}
+
+// reservedLabel reports whether the manager or the host writes the label.
+func reservedLabel(name string) bool {
+	switch name {
+	case LabelOwner, LabelTitle, LabelSession, host.LabelClientMessages:
+		return true
+	}
+	return false
+}
+
+// callerLabels returns labels without the reserved ones, or nil if none
+// are left.
+func callerLabels(labels map[string]string) map[string]string {
+	var out map[string]string
+	for k, v := range labels {
+		if reservedLabel(k) {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // SessionManager owns the live host.Apps of a single agentweb server. It holds
@@ -84,7 +139,7 @@ type SessionInfo struct {
 type SessionManager struct {
 	mu       sync.Mutex
 	sessions map[string]*host.App
-	factory  func(context.Context) (*host.App, error)
+	factory  func(context.Context, SessionSpec) (*host.App, error)
 	// store, when non-nil, holds the durable roster, and the manager caches
 	// live Apps over it. The factory attaches the SAME store to each App. So
 	// Create attaches a run under the session id, and Get rehydrates a dropped
@@ -109,7 +164,7 @@ type SessionManager struct {
 // memory and do not survive a process restart. Use NewSessionManagerWithStore
 // for persistence.
 func NewSessionManager(factory func(context.Context) (*host.App, error)) *SessionManager {
-	return &SessionManager{sessions: map[string]*host.App{}, factory: factory, infos: map[string]*SessionInfo{}}
+	return NewSessionManagerFor(ignoreSpec(factory), nil)
 }
 
 // NewSessionManagerWithStore returns a manager that caches live Apps over the
@@ -120,7 +175,26 @@ func NewSessionManager(factory func(context.Context) (*host.App, error)) *Sessio
 // (via host.WithRunStore), or a rehydrated App will not persist. A nil store
 // is equivalent to NewSessionManager.
 func NewSessionManagerWithStore(factory func(context.Context) (*host.App, error), store agent.RunStore) *SessionManager {
+	return NewSessionManagerFor(ignoreSpec(factory), store)
+}
+
+// NewSessionManagerFor is NewSessionManagerWithStore with a factory that
+// gets the session it builds for. Create and CreateWith call it with the
+// new session's id and labels. After a restart, Get calls it with the id
+// and the labels stored on the run, so a session comes back with the App it
+// started with. A nil store keeps sessions in memory only, as
+// NewSessionManager does, and a nil factory serves only the default
+// session.
+func NewSessionManagerFor(factory func(context.Context, SessionSpec) (*host.App, error), store agent.RunStore) *SessionManager {
 	return &SessionManager{sessions: map[string]*host.App{}, factory: factory, store: store, infos: map[string]*SessionInfo{}}
+}
+
+// ignoreSpec adapts a factory that doesn't need the session. Nil stays nil.
+func ignoreSpec(f func(context.Context) (*host.App, error)) func(context.Context, SessionSpec) (*host.App, error) {
+	if f == nil {
+		return nil
+	}
+	return func(ctx context.Context, _ SessionSpec) (*host.App, error) { return f(ctx) }
 }
 
 // resolve maps an empty id to the default session id, so an empty session_id on
@@ -152,19 +226,32 @@ func (m *SessionManager) SetDefault(app *host.App) {
 // roster and survives a restart. An AttachRun error is propagated and nothing is
 // stored. Without a store the id is just an in-memory key and no run is created.
 func (m *SessionManager) Create(ctx context.Context) (string, *host.App, error) {
-	return m.create(ctx, "")
+	return m.create(ctx, "", nil)
 }
 
-func (m *SessionManager) create(ctx context.Context, owner string) (string, *host.App, error) {
+// CreateWith is Create with labels. The labels are on the session's run
+// from the moment it exists, so the caller needs no SetRunLabels call
+// afterwards, and the factory gets them with the id. A label the manager or
+// the host keeps itself returns ErrReservedLabel, and nothing is built.
+func (m *SessionManager) CreateWith(ctx context.Context, req CreateRequest) (string, *host.App, error) {
+	for k := range req.Labels {
+		if reservedLabel(k) {
+			return "", nil, fmt.Errorf("%w: %s", ErrReservedLabel, k)
+		}
+	}
+	return m.create(ctx, "", maps.Clone(req.Labels))
+}
+
+func (m *SessionManager) create(ctx context.Context, owner string, labels map[string]string) (string, *host.App, error) {
 	if m.factory == nil {
 		return "", nil, ErrNoSessionFactory
 	}
-	app, err := m.factory(ctx)
+	id := m.mintID()
+	app, err := m.factory(ctx, SessionSpec{ID: id, Labels: maps.Clone(labels)})
 	if err != nil {
 		return "", nil, err
 	}
-	id, err := m.adopt(ctx, app, owner)
-	if err != nil {
+	if err := m.adoptAs(ctx, id, app, owner, labels); err != nil {
 		return "", nil, err
 	}
 	return id, app, nil
@@ -180,20 +267,21 @@ func (m *SessionManager) Adopt(ctx context.Context, app *host.App) (string, erro
 
 func (m *SessionManager) adopt(ctx context.Context, app *host.App, owner string) (string, error) {
 	id := m.mintID()
-	if err := m.adoptAs(ctx, id, app, owner); err != nil {
+	if err := m.adoptAs(ctx, id, app, owner, nil); err != nil {
 		return "", err
 	}
 	return id, nil
 }
 
 // adoptAs stores app under id, attaching a run first when there is a store.
-// owner, when set, goes on the run as LabelOwner.
-func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App, owner string) error {
+// owner, when set, goes on the run as LabelOwner. extra are the caller's
+// labels, already checked against the reserved names.
+func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App, owner string, extra map[string]string) error {
 	if m.store != nil {
 		// session_id == run id. The manager creates the run itself, so its
 		// labels are written with it, and AttachRun then resumes it. A later
 		// Get can rehydrate it from the durable roster.
-		labels := m.scopeFor(id, owner)
+		labels := agent.MergeLabels(maps.Clone(extra), m.scopeFor(id, owner))
 		if owner != "" {
 			labels = agent.MergeLabels(labels, map[string]string{LabelOwner: owner})
 		}
@@ -212,7 +300,7 @@ func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App, 
 	now := time.Now()
 	m.mu.Lock()
 	m.sessions[id] = app
-	m.infos[id] = &SessionInfo{ID: id, Owner: owner, CreatedAt: now, UpdatedAt: now}
+	m.infos[id] = &SessionInfo{ID: id, Owner: owner, CreatedAt: now, UpdatedAt: now, Labels: extra}
 	m.mu.Unlock()
 	return nil
 }
@@ -257,7 +345,7 @@ func (m *SessionManager) Get(ctx context.Context, id string) (*host.App, bool) {
 	}
 	// The id says which kind of session to rebuild. A profile builds on the
 	// folders it used before the restart, which it finds by the id.
-	build := m.factory
+	var build func(context.Context) (*host.App, error)
 	if name := profileOf(rid); name != "" {
 		m.mu.Lock()
 		p, ok := m.profiles[name]
@@ -266,6 +354,16 @@ func (m *SessionManager) Get(ctx context.Context, id string) (*host.App, bool) {
 			return nil, false
 		}
 		build = func(ctx context.Context) (*host.App, error) { return p.Build(ctx, rid) }
+	} else if m.factory != nil {
+		// The factory gets the labels the session was created with, so it
+		// rebuilds the App it built at Create.
+		build = func(ctx context.Context) (*host.App, error) {
+			info, ok := m.Info(ctx, rid)
+			if !ok {
+				return nil, ErrSessionNotFound
+			}
+			return m.factory(ctx, SessionSpec{ID: rid, Labels: info.Labels})
+		}
 	}
 	if build == nil {
 		return nil, false
@@ -440,7 +538,7 @@ func (m *SessionManager) createProfile(ctx context.Context, name, owner string) 
 	id := name + "-" + m.mintID()
 	app, err := p.Build(ctx, id)
 	if err == nil {
-		err = m.adoptAs(ctx, id, app, owner)
+		err = m.adoptAs(ctx, id, app, owner, nil)
 	}
 	if err != nil {
 		if p.Close != nil {
@@ -485,6 +583,7 @@ func (m *SessionManager) Info(ctx context.Context, id string) (SessionInfo, bool
 	m.mu.Lock()
 	if i, ok := m.infos[rid]; ok {
 		c := *i
+		c.Labels = maps.Clone(c.Labels)
 		m.mu.Unlock()
 		return c, true
 	}
@@ -500,10 +599,14 @@ func (m *SessionManager) Info(ctx context.Context, id string) (SessionInfo, bool
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if i, ok := m.infos[rid]; ok {
-		return *i, true
+		c := *i
+		c.Labels = maps.Clone(c.Labels)
+		return c, true
 	}
 	m.infos[rid] = &info
-	return info, true
+	c := info
+	c.Labels = maps.Clone(c.Labels)
+	return c, true
 }
 
 func infoFromRun(r agent.Run) SessionInfo {
@@ -511,11 +614,11 @@ func infoFromRun(r agent.Run) SessionInfo {
 	if n := len(r.Messages); n > 0 && !r.Messages[n-1].Timestamp.IsZero() {
 		updated = r.Messages[n-1].Timestamp
 	}
-	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: updated}
+	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: updated, Labels: callerLabels(r.Labels)}
 }
 
 func infoFromRunInfo(r agent.RunInfo) SessionInfo {
-	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Labels: callerLabels(r.Labels)}
 }
 
 // SetTitle replaces the session's title, for example with one a model wrote

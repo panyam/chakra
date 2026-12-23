@@ -516,7 +516,7 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 		}
 		return connect.NewResponse(&webv1.CreateSessionResponse{SessionId: id}), nil
 	}
-	id, _, err := s.sessions.create(ctx, owner)
+	id, _, err := s.sessions.create(ctx, owner, nil)
 	if errors.Is(err, ErrNoSessionFactory) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
