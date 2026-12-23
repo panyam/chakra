@@ -67,11 +67,16 @@ func (o *toolOwners) stamp(ev *HostEvent, lookup ownerLookup) {
 // view: a persona from the server tools, an extension's child from the main
 // aggregate, a server's agent from that server alone.
 func (a *App) subAgentEvents(lookup ownerLookup) func(agent.SubAgentEvent) {
-	return func(e agent.SubAgentEvent) {
-		ev := HostEvent{Kind: HostSubAgentEvent, SubAgent: e}
-		a.owners.stamp(&ev, lookup)
-		a.emit(ev)
-	}
+	return func(e agent.SubAgentEvent) { a.emitSubAgent(e, lookup, false) }
+}
+
+// emitSubAgent emits a child's event with its tool call's source resolved by
+// lookup. persist says the RunStore gets the child's runner event too, which
+// only a team member's events do.
+func (a *App) emitSubAgent(e agent.SubAgentEvent, lookup ownerLookup, persist bool) {
+	ev := HostEvent{Kind: HostSubAgentEvent, SubAgent: e, persist: persist}
+	a.owners.stamp(&ev, lookup)
+	a.emit(ev)
 }
 
 // personaOwner resolves a persona's call against the server tools. A

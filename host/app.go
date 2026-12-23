@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	agent "github.com/panyam/chakra"
@@ -39,12 +40,12 @@ type App struct {
 	team            *agent.Team
 	activeTeamAgent string
 
-	// teamEventSink is the per-turn persistence tap for team member events. The
-	// Team forwards each event tagged, and HostSubAgentEvent renders the
-	// attribution. This sink buffers the flat Event into the turn's
-	// persistingEmit, so the event log is unchanged. It is set under turnMu for
-	// the duration of a team turn, and nil otherwise.
-	teamEventSink func(agent.Event)
+	// teamPersist says the running team turn persists its members' events.
+	// The Team forwards each event tagged, and HostSubAgentEvent renders the
+	// attribution. With teamPersist set, the RunStore also gets the member's
+	// flat runner event. It is set for the duration of a team turn that has a
+	// RunStore.
+	teamPersist atomic.Bool
 
 	sources  *agent.MultiSource
 	owners   toolOwners
@@ -1204,23 +1205,14 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	userMsg := agent.Message{ID: turnID, Role: agent.RoleUser, Text: input}
 	a.history = a.context.runDurable(ctx, a.history, userMsg)
 
-	emit := func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}) }
-	var pe *persistingEmit
-	if a.session.store != nil {
+	persist := a.session.store != nil
+	if persist {
 		if err := a.ensureRunLocked(ctx); err != nil {
 			a.history = a.history[:len(a.history)-1]
 			return nil, a.failTurn(ctx, turnID, err)
 		}
-		if a.team != nil {
-			// Team member events render attributed via OnEvent. If the persisting
-			// tap also rendered them, they would render twice. A nil next makes pe
-			// buffer-only, and teamEventSink feeds it below.
-			pe = newPersistingEmit(a.session.store, a.session.runID, nil)
-		} else {
-			pe = newPersistingEmit(a.session.store, a.session.runID, emit)
-			emit = pe.Emit
-		}
 	}
+	emit := func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e, persist: persist}) }
 
 	// Transient producers run here, after ensureRunLocked, because
 	// session-scoped recall derives its namespace from the run id that call
@@ -1234,13 +1226,10 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 		// events flow through the Team's OnEvent (attributed render + persist via
 		// the sink), so the emit passed here is unused. Persist the ending active
 		// agent so it still has control on the next turn.
-		a.teamEventSink = func(agent.Event) {}
-		if pe != nil {
-			a.teamEventSink = pe.Emit
-		}
+		a.teamPersist.Store(persist)
 		var active string
 		result, active, err = a.team.RunTurn(ctx, turnMsgs, turnID, a.activeTeamAgent, emit)
-		a.teamEventSink = nil
+		a.teamPersist.Store(false)
 		if err == nil {
 			a.activeTeamAgent = active
 		}
@@ -1274,22 +1263,22 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			errors.Is(err, agent.ErrTurnStopped)) {
 			kept := agent.DropUnansweredToolCalls(result.Messages)
 			a.history = append(a.history, kept...)
-			if pe != nil {
-				a.persistTurnLocked(ctx, append([]agent.Message{userMsg}, kept...), pe)
+			if persist {
+				a.persistTurnLocked(ctx, append([]agent.Message{userMsg}, kept...))
 			}
 			a.endExtensionTurns(ctx, result, err)
 			return nil, a.failTurn(ctx, turnID, err)
 		}
 		a.history = a.history[:len(a.history)-1]
-		if pe != nil {
-			a.persistFailedTurnLocked(ctx, pe)
+		if persist {
+			a.persistFailedTurnLocked(ctx)
 		}
 		a.endExtensionTurns(ctx, nil, err)
 		return nil, a.failTurn(ctx, turnID, err)
 	}
 	a.history = append(a.history, result.Messages...)
-	if pe != nil {
-		a.persistTurnLocked(ctx, append([]agent.Message{userMsg}, result.Messages...), pe)
+	if persist {
+		a.persistTurnLocked(ctx, append([]agent.Message{userMsg}, result.Messages...))
 	}
 	a.endExtensionTurns(ctx, result, nil)
 	a.emit(HostEvent{Kind: HostTurnDone, Result: result, TurnID: turnID})

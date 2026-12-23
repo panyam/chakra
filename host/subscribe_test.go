@@ -270,3 +270,45 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
+
+// A surface that attaches while a turn waits on the model gets its replay at
+// once. Subscribe used to take the turn lock, so it waited for the whole turn.
+func TestSubscribe_DuringATurnReplaysWithoutWaiting(t *testing.T) {
+	ts := startTestServer(t)
+	st := store.NewInMemoryRunStore()
+	prov := gatedProvider{chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"}), make(chan struct{})}
+	rec := &recordObserver{}
+	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(prov), WithRunStore(st), WithObserver(rec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+
+	done := make(chan error, 1)
+	go func() { done <- app.RunTurn(context.Background(), "hello") }()
+	t.Cleanup(func() { close(prov.release); <-done })
+	deadline := time.Now().Add(2 * time.Second)
+	for !rec.has(HostUserInput) {
+		if time.Now().After(deadline) {
+			t.Fatal("the turn never started")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	subCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sawInput := make(chan struct{})
+	go func() {
+		for ev := range app.Subscribe(subCtx) {
+			if ev.Kind == HostUserInput {
+				close(sawInput)
+				return
+			}
+		}
+	}()
+	select {
+	case <-sawInput:
+	case <-time.After(time.Second):
+		t.Fatal("Subscribe waited for the running turn to finish")
+	}
+}

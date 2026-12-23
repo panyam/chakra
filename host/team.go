@@ -23,22 +23,17 @@ func (a *App) buildTeam(serverTools *agent.MultiSource, provider agent.Provider,
 			HandoffTo: m.HandoffTo,
 		})
 	}
-	emit := a.subAgentEvents(a.personaOwner(serverTools))
+	owner := a.personaOwner(serverTools)
 	return agent.NewTeam(agent.TeamConfig{
 		Members:     members,
 		Start:       tc.Start,
 		MaxHandoffs: tc.MaxHandoffs,
 		OnHandoff:   func(from, to string) { a.emit(HostEvent{Kind: HostHandoff, From: from, To: to}) },
 		// Each member's events render attributed by agent name
-		// (HostSubAgentEvent). The per-turn sink buffers them for persistence.
-		// The event log is unchanged, and the surface can tell which agent is
-		// speaking.
-		OnEvent: func(e agent.SubAgentEvent) {
-			if a.teamEventSink != nil {
-				a.teamEventSink(e.Event)
-			}
-			emit(e)
-		},
+		// (HostSubAgentEvent), so the surface can tell which agent is
+		// speaking. In a persisted turn the RunStore gets the member's flat
+		// runner event.
+		OnEvent: func(e agent.SubAgentEvent) { a.emitSubAgent(e, owner, a.teamPersist.Load()) },
 	})
 }
 

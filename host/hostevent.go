@@ -211,6 +211,10 @@ type HostEvent struct {
 	// ClientMessageID is the id the client gave the message, on HostUserInput
 	// (TurnOptions.ClientMessageID). Empty when the client gave none.
 	ClientMessageID string
+
+	// persist asks emit to keep the event in the RunStore too. The spine
+	// clears it before the event reaches the log or an observer.
+	persist bool
 }
 
 // Observer receives the host's HostEvent stream and does whatever it
@@ -232,7 +236,7 @@ type HostEvent struct {
 // for much. It may call RunID, which takes no lock, and every event already
 // has the run id in RunID. It must not call anything that runs a turn or
 // swaps the session: RunTurn, RunTurnWith, Submit, Dispatch, AttachRun,
-// Resume, Fork, ScopeRuns, Subscribe or Close. Each one waits for the turn
+// Resume, Fork, ScopeRuns or Close. Each one waits for the turn
 // lock, and a turn may be what is calling On. It must not call anything that
 // emits an event either, such as RespondToAsk. The host delivers one event at
 // a time, so emitting from On waits on the delivery in progress. An observer

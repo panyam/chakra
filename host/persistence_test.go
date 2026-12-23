@@ -10,6 +10,7 @@ import (
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/store"
+	gocurrent "github.com/panyam/gocurrent"
 )
 
 func newPersistedApp(t *testing.T, st agent.RunStore, stub *chakratest.StubProvider, out *strings.Builder) *App {
@@ -316,7 +317,7 @@ func TestAppWithoutStoreSessionMethodsError(t *testing.T) {
 	}
 }
 
-func TestPersistingEmitFlush(t *testing.T) {
+func TestEventSpineFlush(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
 	created, err := st.CreateRun(ctx, agent.CreateRunRequest{})
@@ -324,33 +325,33 @@ func TestPersistingEmitFlush(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var forwarded []agent.Event
-	pe := newPersistingEmit(st, created.RunID, func(e agent.Event) { forwarded = append(forwarded, e) })
-	pe.Emit(agent.Event{Kind: agent.EventTurnBegin})
-	pe.Emit(agent.Event{Kind: agent.EventTextDelta, Step: 1, Text: "hi"})
-	if len(forwarded) != 2 {
-		t.Fatalf("wrapped handler saw %d events, want 2", len(forwarded))
+	rec := &recordObserver{}
+	s := &eventSpine{log: gocurrent.NewQueue[HostEvent](), observers: []Observer{rec}}
+	s.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: agent.Event{Kind: agent.EventTurnBegin}, persist: true})
+	s.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: agent.Event{Kind: agent.EventTextDelta, Step: 1, Text: "hi"}, persist: true})
+	if n := len(rec.kinds()); n != 2 {
+		t.Fatalf("observer saw %d events, want 2", n)
 	}
 
-	if err := pe.Flush(ctx); err != nil {
+	if err := s.flush(ctx, st, created.RunID); err != nil {
 		t.Fatal(err)
 	}
 	resp, _ := st.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
 	if len(resp.Run.Events) != 2 {
 		t.Fatalf("flushed %d events, want 2", len(resp.Run.Events))
 	}
-	if err := pe.Flush(ctx); err != nil {
-		t.Fatalf("empty re-Flush: %v", err)
+	if err := s.flush(ctx, st, created.RunID); err != nil {
+		t.Fatalf("empty re-flush: %v", err)
 	}
 	resp, _ = st.LoadRun(ctx, agent.LoadRunRequest{RunID: created.RunID})
 	if len(resp.Run.Events) != 2 {
-		t.Fatalf("re-Flush duplicated events: %d", len(resp.Run.Events))
+		t.Fatalf("re-flush duplicated events: %d", len(resp.Run.Events))
 	}
 
-	missing := newPersistingEmit(st, "gone", nil)
-	missing.Emit(agent.Event{Kind: agent.EventTurnBegin})
-	if err := missing.Flush(ctx); err == nil {
-		t.Fatal("Flush against a missing run succeeded, want error")
+	missing := &eventSpine{log: gocurrent.NewQueue[HostEvent]()}
+	missing.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: agent.Event{Kind: agent.EventTurnBegin}, persist: true})
+	if err := missing.flush(ctx, st, "gone"); err == nil {
+		t.Fatal("flush against a missing run succeeded, want error")
 	}
 }
 
@@ -401,7 +402,7 @@ func TestAppForkAtRewindsHistory(t *testing.T) {
 	}
 }
 
-func TestPersistingEmitRedactsTurnEndMessages(t *testing.T) {
+func TestEventSpineRedactsTurnEndMessages(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
 	created, err := st.CreateRun(ctx, agent.CreateRunRequest{})
@@ -409,8 +410,8 @@ func TestPersistingEmitRedactsTurnEndMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var seen []agent.Event
-	pe := newPersistingEmit(st, created.RunID, func(e agent.Event) { seen = append(seen, e) })
+	rec := &recordObserver{}
+	s := &eventSpine{log: gocurrent.NewQueue[HostEvent](), observers: []Observer{rec}}
 
 	result := &agent.TurnResult{
 		Text:         "done",
@@ -421,17 +422,17 @@ func TestPersistingEmitRedactsTurnEndMessages(t *testing.T) {
 			{Role: agent.RoleAssistant, Text: "done"},
 		},
 	}
-	pe.Emit(agent.Event{Kind: agent.EventTurnBegin})
-	pe.Emit(agent.Event{Kind: agent.EventTurnEnd, Result: result})
-	if err := pe.Flush(ctx); err != nil {
+	s.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: agent.Event{Kind: agent.EventTurnBegin}, persist: true})
+	s.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: agent.Event{Kind: agent.EventTurnEnd, Result: result}, persist: true})
+	if err := s.flush(ctx, st, created.RunID); err != nil {
 		t.Fatal(err)
 	}
 
 	// live consumer saw the full event, and the caller's TurnResult was
 	// not mutated
-	live := seen[len(seen)-1]
+	live := rec.evs[len(rec.evs)-1].RunnerEvent
 	if live.Result == nil || len(live.Result.Messages) != 2 {
-		t.Fatalf("live handler did not see full messages: %+v", live.Result)
+		t.Fatalf("live observer did not see full messages: %+v", live.Result)
 	}
 	if len(result.Messages) != 2 {
 		t.Fatalf("redaction mutated the caller's TurnResult: %+v", result.Messages)

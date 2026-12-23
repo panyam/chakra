@@ -46,17 +46,19 @@ const subscribeBuffer = 64
 //
 // Consistency works as snapshot-then-stream. The snapshot is three steps:
 // subscribe to the Queue, read persistedOffset, and read the RunStore.
-// Subscribe takes all three under turnMu. The turn-end persist site also holds
-// turnMu while it advances persistedOffset and writes AppendEvents together.
-// So a persist cannot interleave the snapshot, and the RunStore contents and
+// Subscribe takes all three under the spine's persistMu. The flush also holds
+// persistMu while it writes AppendEvents and advances persistedOffset. So a
+// flush cannot interleave the snapshot, and the RunStore contents and
 // persistedOffset are always read as one consistent pair. Imagine a two-step
-// read without the lock instead. A persist could run between the two reads. If
+// read without the lock instead. A flush could run between the two reads. If
 // the RunStore got ahead of persistedOffset, replay would duplicate events. If
 // persistedOffset got ahead of the RunStore, replay would leave a gap.
-// Subscribe also subscribes to the Queue before it releases turnMu, so it
+// Subscribe also subscribes to the Queue before it releases persistMu, so it
 // misses no live Append between the tail read and going live. Once the
 // snapshot is captured the lock is released and all delivery happens off-lock,
-// so a slow consumer never blocks a turn.
+// so a slow consumer never blocks a turn. persistMu is held only while a flush
+// writes, never for a whole turn, so a surface attaching mid-turn gets its
+// replay at once.
 //
 // When no RunStore is configured, persistedOffset is always 0, so the replay
 // is simply the whole retained Queue window (ReadFrom(0)) followed by live.
@@ -67,22 +69,22 @@ const subscribeBuffer = 64
 // barrier. Deep-history events are runner events, never asks, so only the
 // Queue tail and live events are stamped.
 func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
-	// Snapshot under turnMu so the persist site cannot advance persistedOffset
-	// or the RunStore between the reads below. Subscribe first, so any Append
+	// Snapshot under persistMu so a flush cannot advance persistedOffset or
+	// the RunStore between the reads below. Subscribe first, so any Append
 	// after this point wakes the subscription. The tail read may also pick up
 	// that Append, and the extra signal is harmless. Any Append before this
 	// point is already in the tail.
-	a.turnMu.Lock()
+	a.events.persistMu.Lock()
 	sub := a.events.log.Subscribe()
 	p := int(a.events.persisted.Load())
 	var deep []agent.Event
-	if a.session.store != nil && a.session.runID != "" && p > 0 {
-		if resp, err := a.session.store.LoadRun(ctx, agent.LoadRunRequest{RunID: a.session.runID}); err == nil && resp.Found {
+	if runID := a.session.currentRunID(); a.session.store != nil && runID != "" && p > 0 {
+		if resp, err := a.session.store.LoadRun(ctx, agent.LoadRunRequest{RunID: runID}); err == nil && resp.Found {
 			deep = resp.Run.Events
 		}
 	}
 	tail, next := a.events.log.ReadFrom(p)
-	a.turnMu.Unlock()
+	a.events.persistMu.Unlock()
 
 	out := make(chan HostEvent, subscribeBuffer)
 	go func() {

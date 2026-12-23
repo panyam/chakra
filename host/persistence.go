@@ -281,18 +281,17 @@ func (a *App) ensureRunLocked(ctx context.Context) error {
 }
 
 // persistTurnLocked appends the completed turn (user message + appended
-// messages) and flushes the teed event stream. A persistence failure renders
-// as a warning, not a turn failure. The turn already succeeded and the
-// in-memory session is still usable. Only durability degraded.
-// Caller holds turnMu.
-func (a *App) persistTurnLocked(ctx context.Context, msgs []agent.Message, pe *persistingEmit) {
+// messages) and flushes the turn's events. A persistence failure renders as a
+// warning, not a turn failure. The turn already succeeded and the in-memory
+// session is still usable. Only durability degraded. Caller holds turnMu.
+func (a *App) persistTurnLocked(ctx context.Context, msgs []agent.Message) {
 	resp, err := a.session.store.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: a.session.runID, Messages: msgs})
 	if err != nil {
 		a.emit(HostEvent{Kind: HostSessionWarn, Err: err.Error()})
 	} else if !resp.Found {
 		a.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("run %q disappeared from the store", a.session.runID)})
 	}
-	a.flushEventsLocked(ctx, pe)
+	a.flushEventsLocked(ctx)
 }
 
 // persistFailedTurnLocked keeps the record of a turn that failed: its tool
@@ -304,93 +303,16 @@ func (a *App) persistTurnLocked(ctx context.Context, msgs []agent.Message, pe *p
 // already done, and that turn is exactly the one worth keeping. A
 // step-limited turn doesn't take this path. It keeps its messages and goes
 // through persistTurnLocked instead (issue 109). Caller holds turnMu.
-func (a *App) persistFailedTurnLocked(ctx context.Context, pe *persistingEmit) {
-	a.flushEventsLocked(context.WithoutCancel(ctx), pe)
+func (a *App) persistFailedTurnLocked(ctx context.Context) {
+	a.flushEventsLocked(context.WithoutCancel(ctx))
 }
 
-// flushEventsLocked writes the turn's buffered events to the RunStore and
-// advances the persisted offset. A failure renders a warning. Caller holds
-// turnMu.
-func (a *App) flushEventsLocked(ctx context.Context, pe *persistingEmit) {
-	if err := pe.Flush(ctx); err != nil {
+// flushEventsLocked writes the events waiting in the spine to the RunStore
+// and advances the persisted offset. Subscribe drains the Queue only from
+// that offset forward, and a failed write leaves the offset alone, so the
+// replay has no gap. A failure renders a warning. Caller holds turnMu.
+func (a *App) flushEventsLocked(ctx context.Context) {
+	if err := a.events.flush(ctx, a.session.store, a.session.runID); err != nil {
 		a.emit(HostEvent{Kind: HostSessionWarn, Err: err.Error()})
-		return
 	}
-	// The turn's events are now in the RunStore, so mark the event log as
-	// persisted through its current length. The store now covers everything
-	// appended up to here, including this turn's runner events. Subscribe
-	// drains the Queue only from this offset forward. Advancing only on a
-	// successful Flush keeps unpersisted events in the Queue-tail half of the
-	// replay, so the replay has no gap. eventLog.Len() is in the absolute
-	// offset space, so this is still correct under a bounded (evicting) log.
-	a.events.persisted.Store(int64(a.events.log.Len()))
-}
-
-// persistingEmit tees a Runner event stream into a RunStore event log. Use its
-// Emit as the emit argument to Runner.Run (wrapping the surface's own handler),
-// then Flush once the turn completes. Events buffer in memory and reach the
-// store in one AppendEvents call per turn, rather than one store round-trip per
-// text delta, so durability is per turn. Not safe for concurrent use, which
-// matches the Runner's guarantee that emit is never called concurrently.
-type persistingEmit struct {
-	store agent.RunStore
-	runID string
-	next  func(agent.Event)
-	buf   []agent.Event
-}
-
-// newPersistingEmit wraps next (nil is allowed) for the given run.
-func newPersistingEmit(store agent.RunStore, runID string, next func(agent.Event)) *persistingEmit {
-	if next == nil {
-		next = func(agent.Event) {}
-	}
-	return &persistingEmit{store: store, runID: runID, next: next}
-}
-
-// Emit forwards the event to the wrapped handler verbatim and buffers a
-// persistence copy. The two differ only for turn-end: the buffered copy
-// drops TurnResult.Messages (see redactForPersist). Live consumers such as
-// renderers still see the whole event, and the event log doesn't duplicate
-// what the message log already holds.
-func (p *persistingEmit) Emit(e agent.Event) {
-	p.buf = append(p.buf, redactForPersist(e))
-	p.next(e)
-}
-
-// redactForPersist strips TurnResult.Messages from a turn-end event
-// before it goes into the persisted event log. The RunStore message log
-// is the authoritative copy of those messages. Re-storing them inside
-// the turn-end event doubles the payload (and, with large tool results,
-// the offloaded stubs). The rest of the TurnResult (Text, Usage, Steps,
-// FinishReason, Structured) is kept for replay and audit. Non turn-end
-// events pass through unchanged. The original event and its TurnResult
-// are never mutated. The copy is shallow with Messages nilled, so the
-// live handler's view is untouched.
-func redactForPersist(e agent.Event) agent.Event {
-	if e.Kind != agent.EventTurnEnd || e.Result == nil {
-		return e
-	}
-	trimmed := *e.Result
-	trimmed.Messages = nil
-	e.Result = &trimmed
-	return e
-}
-
-// Flush appends the buffered events to the run and clears the buffer.
-// If the store doesn't know the run, Flush returns an error, where the raw
-// AppendEvents only reports Found=false. By construction, the caller created
-// the run before the turn began, so a missing run is an error here.
-func (p *persistingEmit) Flush(ctx context.Context) error {
-	if len(p.buf) == 0 {
-		return nil
-	}
-	resp, err := p.store.AppendEvents(ctx, agent.AppendEventsRequest{RunID: p.runID, Events: p.buf})
-	if err != nil {
-		return err
-	}
-	if !resp.Found {
-		return fmt.Errorf("host: run %q disappeared from the store", p.runID)
-	}
-	p.buf = nil
-	return nil
 }

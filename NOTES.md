@@ -610,8 +610,9 @@ never map it into request bodies. The stamp is inside the stored JSON body, so t
 column and forks copy it for free.
 
 Host wiring is `agent/host/persistence.go`: `WithRunStore` plus `AttachRun` (create-or-resume),
-`Resume` (must-exist), and `Fork`. It persists at the `RunTurn` append site, and `persistingEmit`
-buffers the event stream into one `AppendEvents` per turn. A failed turn persists its events
+`Resume` (must-exist), and `Fork`. It persists at the `RunTurn` append site. The event spine
+buffers each persisted event when it is emitted, in the same step as the log append, and writes
+the buffer in one `AppendEvents` per turn. A failed write keeps the buffer for the next flush. A failed turn persists its events
 (tool calls, the error) but no messages. `RunTurn` rolls the history back, and the message log has
 to match it. Before #71 a failed turn persisted nothing. If it had made edits, a restart lost the
 record of them. Persistence failures render a warning and never fail the turn.
@@ -745,9 +746,8 @@ tagged `{Scope: activeAgentName, Depth: 1}`. It **replaces** the raw emit, so no
 The raw emit is the fallback when OnEvent is nil.
 
 **The persistence gotcha.** If attributed events tee back through the render path, they render
-twice. So team mode builds a buffer-only `persistingEmit` with `newPersistingEmit(store, id, nil)`.
-The nil next means persist without rendering. A per-turn `a.teamEventSink` exposes it, and the
-`OnEvent` closure feeds that sink.
+twice. So team mode emits each member event once, as a `HostSubAgentEvent`, with `persist` set
+while `a.teamPersist` is on. The spine stores the member's flat runner event.
 
 ### AgentPool and runner-control meta-tools (#1166, PR 1169)
 
