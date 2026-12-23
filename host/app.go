@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	agent "github.com/panyam/chakra"
 
@@ -107,6 +108,9 @@ type App struct {
 	// acceptMu makes Accept calls take turns, so a second Accept sees the
 	// turn the first one started and steers into it.
 	acceptMu sync.Mutex
+	// turnWaitServers is Config.TurnWaitServersSec. Zero means NewApp
+	// already waited for the first connect round.
+	turnWaitServers time.Duration
 
 	// ctrl is the in-flight turn's mid-turn control channel, non-nil only
 	// while a single-agent turn is running. InterruptToolCalls sends on it;
@@ -701,7 +705,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// The dynamic system prompt (buildInstructions) and load_skill read that
 	// state live. So a server that connects after boot contributes its skills
 	// on the next turn.
-	_ = app.servers.group.WaitSettled(context.Background())
+	if cfg.TurnWaitServersSec > 0 {
+		app.turnWaitServers = time.Duration(cfg.TurnWaitServersSec) * time.Second
+	} else {
+		_ = app.servers.group.WaitSettled(context.Background())
+	}
 	app.loadLocalSkills()
 
 	prov := o.provider
@@ -1150,6 +1158,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	a.steer.begin()
 	defer func() { late = a.steer.end() }()
 	signalTurnStarted(ctx)
+	a.waitForServers(ctx)
 	a.grants.endTurn()
 	defer a.grants.endTurn()
 	a.triggers.NotifyEngagement()

@@ -132,6 +132,17 @@ type Config struct {
 	// up. Servers not marked Required never hold up boot.
 	RequiredTimeoutSec int `json:"requiredTimeoutSec,omitempty"`
 
+	// TurnWaitServersSec moves the wait for servers still on their first
+	// connect from NewApp to the turn. NewApp normally blocks until every
+	// server's first attempt ends, up to 10s, so a server that hangs holds up
+	// boot. With this set, NewApp returns without that wait. Each turn then
+	// waits up to this many seconds, before its first model call, for servers
+	// still on their first attempt, and runs with whatever is ready. A server
+	// that is ready, failed or retrying after a drop adds no wait, so turns
+	// after the first round pay nothing. Zero keeps the wait in NewApp.
+	// Required servers block NewApp either way.
+	TurnWaitServersSec int `json:"turnWaitServersSec,omitempty"`
+
 	// Sampling, when enabled, lets connected MCP servers ask the session's
 	// model for completions (sampling/createMessage). Each request is put to
 	// the user unless the approval mode runs everything. See SamplingConfig.
@@ -1026,6 +1037,9 @@ func (c *Config) Validate() error {
 		if c.Model.BaseURL == "" || c.Model.Model == "" {
 			return fmt.Errorf("model.baseUrl and model.model are required (or set a connections block)")
 		}
+	}
+	if c.TurnWaitServersSec < 0 {
+		return fmt.Errorf("turnWaitServersSec %d: want zero or more", c.TurnWaitServersSec)
 	}
 	if c.Stuck != nil {
 		if _, err := c.Stuck.policy(); err != nil {
