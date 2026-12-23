@@ -248,3 +248,45 @@ func TestServerConfigNeedsURLOrCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestStdioServerEnvReadsTheAgentsEnvironment(t *testing.T) {
+	t.Setenv("CHAKRA_TEST_MY_TOKEN", "tok")
+	app := stdioApp(t, ServerConfig{Env: map[string]string{"TOKEN": "${CHAKRA_TEST_MY_TOKEN}", "PLAIN": "x-$CHAKRA_TEST_MY_TOKEN"}})
+	defer app.Close()
+	for name, want := range map[string]string{
+		"TOKEN":                "tok",
+		"PLAIN":                "x-$CHAKRA_TEST_MY_TOKEN",
+		"CHAKRA_TEST_MY_TOKEN": "<unset>",
+	} {
+		got, err := callText(t, app, "getenv", map[string]any{"name": name})
+		if err != nil || got != want {
+			t.Errorf("%s = %q (err %v), want %q", name, got, err, want)
+		}
+	}
+}
+
+func TestStdioServerWithAMissingEnvVariableIsSkipped(t *testing.T) {
+	t.Setenv("CHAKRA_TEST_MY_TOKEN", "")
+	warn := &warnings{}
+	app, err := NewApp(stdioConfig(t, ServerConfig{Env: map[string]string{"TOKEN": "${CHAKRA_TEST_MY_TOKEN}"}}),
+		&strings.Builder{}, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()), WithObserver(warn))
+	if err != nil {
+		t.Fatalf("a skipped optional server failed boot: %v", err)
+	}
+	defer app.Close()
+	if _, ok := app.servers.group.State("demo"); ok {
+		t.Fatal("the server joined the group; want it skipped")
+	}
+	if msg := warn.all(); !strings.Contains(msg, "demo") || !strings.Contains(msg, "env needs $CHAKRA_TEST_MY_TOKEN") {
+		t.Fatalf("warning %q, want one naming the server and the variable", msg)
+	}
+}
+
+func TestRequiredStdioServerWithAMissingEnvVariableFailsBoot(t *testing.T) {
+	t.Setenv("CHAKRA_TEST_MY_TOKEN", "")
+	cfg := stdioConfig(t, ServerConfig{Required: true, Env: map[string]string{"TOKEN": "${CHAKRA_TEST_MY_TOKEN}"}})
+	_, err := NewApp(cfg, &strings.Builder{}, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()))
+	if err == nil || !strings.Contains(err.Error(), "CHAKRA_TEST_MY_TOKEN") {
+		t.Fatalf("err = %v, want a boot failure naming CHAKRA_TEST_MY_TOKEN", err)
+	}
+}

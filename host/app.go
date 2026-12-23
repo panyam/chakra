@@ -611,8 +611,13 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	app.servers.group = client.NewGroup(groupOpts...)
 	for _, sc := range cfg.Servers {
 		headers, missing := resolveRefs(sc.Headers, os.Getenv)
+		what := "header"
+		env, missingEnv := resolveRefs(sc.Env, os.Getenv)
+		if missing == "" && missingEnv != "" {
+			missing, what = missingEnv, "env"
+		}
 		if missing != "" {
-			msg := fmt.Sprintf("server %s: header needs $%s, which is unset or empty", sc.ID, missing)
+			msg := fmt.Sprintf("server %s: %s needs $%s, which is unset or empty", sc.ID, what, missing)
 			if sc.Required {
 				app.Close()
 				return nil, fmt.Errorf("agentchat: %s", msg)
@@ -638,7 +643,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 			copts = append(copts, client.WithClientMode(mode))
 		}
 		if sc.Command != "" {
-			copts = append(copts, commandOptions(sc, o.logger)...)
+			// The resolved values go to the child only. serverByID keeps the
+			// config as written, so no secret reaches a listing or an event.
+			run := sc
+			run.Env = env
+			copts = append(copts, commandOptions(run, o.logger)...)
 		}
 		if headers != nil {
 			copts = append(copts, headerOption(headers))

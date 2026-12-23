@@ -729,6 +729,11 @@ type ServerConfig struct {
 	// environment rather than the agent's, so it sees only PATH and HOME
 	// (copied from the agent, since launchers like npx and uvx need them),
 	// the names in EnvPass, and these. A key here wins over a passed one.
+	// A value can read the agent's environment with ${NAME}, as in
+	// {"TOKEN": "${GITHUB_TOKEN}"}, with the same rules as Headers: the host
+	// reads it once, when it builds the client, and never logs it. When a
+	// named variable is unset or empty, the host skips the server and warns
+	// with the variable's name. A required server fails boot instead.
 	Env map[string]string `json:"env,omitempty"`
 
 	// EnvPass names variables copied from the agent's environment into
