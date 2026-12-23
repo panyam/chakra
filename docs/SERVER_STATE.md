@@ -158,7 +158,7 @@ settles, the call returns at once. A server retrying after a drop has already se
 it adds no wait to any turn.
 
 `Group.Close` can't abort a first connect still in flight on an HTTP server, so an App
-closed while a server hangs waits for that request to end (mcpkit follow-up).
+closed while a server hangs waits for that request to end (panyam/mcpkit#1816).
 
 ## Dynamic system prompt (`RunnerConfig.InstructionsFunc`)
 
