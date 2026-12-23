@@ -201,7 +201,8 @@ func appendStored(ctx context.Context, st agent.RunStore, runID string, events [
 
 // storedEvent is the RunStore's copy of a persisted host event. A runner
 // event is stored as itself, a team member's event as the member's runner
-// event, and an event that frames a turn as a record (framingEvent). The second result is false for a kind the RunStore doesn't
+// event, an app's record as itself, and an event that frames a turn as a
+// record (framingEvent). The second result is false for a kind the RunStore doesn't
 // hold.
 func storedEvent(ev HostEvent) (agent.Event, bool) {
 	switch ev.Kind {
@@ -209,6 +210,12 @@ func storedEvent(ev HostEvent) (agent.Event, bool) {
 		return redactForPersist(ev.RunnerEvent), true
 	case HostSubAgentEvent:
 		return redactForPersist(ev.SubAgent.Event), true
+	case HostRecord:
+		if ev.Record == nil {
+			return agent.Event{}, false
+		}
+		rec := *ev.Record
+		return agent.Event{Kind: agent.EventRecord, Record: &rec}, true
 	}
 	return framingEvent(ev)
 }

@@ -1,7 +1,10 @@
 package host
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/mcpkit/core"
@@ -16,6 +19,42 @@ const (
 	recordTurnFailed    = "chakra.turn-failed"
 	recordTurnCancelled = "chakra.turn-cancelled"
 )
+
+// ErrReservedRecordKind is App.Record's answer to a record whose kind is
+// empty or starts with "chakra.", the prefix the host keeps for its own
+// records.
+var ErrReservedRecordKind = errors.New(`host: a record's kind must be non-empty and not start with "chakra."`)
+
+// Record appends an app-defined record to the session's event log, in order
+// with the agent's events, and returns its cursor. Say a server accepts a
+// user's message, or its input policy refuses one, or it sends a fixed reply
+// without a model call. Record keeps that entry in the session's log, where
+// every Subscribe and SubscribeFrom reader gets it as a HostRecord, and a
+// replay after a restart gets it at the same position with the same cursor.
+// LoadRun returns it as an agent.EventRecord among the run's events.
+//
+// The kind is the app's namespace, and chakra doesn't interpret it. A record
+// may name the turn it belongs to in TurnID. Data may be empty.
+//
+// With a RunStore, Record writes the record before it returns, together
+// with any of the running turn's events still waiting. Before the session's
+// first run exists, the record waits for the run that the next turn
+// creates. A failed write returns its error with the cursor, and the record
+// stays queued for the next write. Without a RunStore the record is live
+// only, like the session itself. Record may be called while a turn runs,
+// from any goroutine, but not from an Observer's On.
+func (a *App) Record(ctx context.Context, r agent.Record) (string, error) {
+	if r.Kind == "" || strings.HasPrefix(r.Kind, "chakra.") {
+		return "", ErrReservedRecordKind
+	}
+	off := a.emit(HostEvent{Kind: HostRecord, Record: &r, TurnID: r.TurnID, persist: a.session.store != nil})
+	ev, _ := a.events.log.ReadAt(off)
+	cur := ev.Cursor
+	if err := a.events.flush(ctx, a.session.store, a.session.currentRunID); err != nil {
+		return cur, err
+	}
+	return cur, nil
+}
 
 // framingRecord is the Data of a framing record. Each field is set for the
 // kinds its HostEvent field is set for.
@@ -96,6 +135,10 @@ func (r *replayer) next(e agent.Event) (HostEvent, bool) {
 	}
 	if e.Record == nil {
 		return HostEvent{}, false
+	}
+	if !strings.HasPrefix(e.Record.Kind, "chakra.") {
+		rec := *e.Record
+		return HostEvent{Kind: HostRecord, Record: &rec, TurnID: rec.TurnID}, true
 	}
 	var kind HostEventKind
 	for k, rk := range framingKinds {

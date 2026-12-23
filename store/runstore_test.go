@@ -134,6 +134,7 @@ func TestInMemoryRunStore_AppendEvents(t *testing.T) {
 		{Kind: agent.EventTurnBegin},
 		{Kind: agent.EventTextDelta, Step: 1, Text: "hel"},
 		{Kind: agent.EventTextDelta, Step: 1, Text: "lo"},
+		{Kind: agent.EventRecord, Record: &agent.Record{Kind: "app.receipt", TurnID: "m1"}},
 	}
 	resp, err := s.AppendEvents(ctx, agent.AppendEventsRequest{RunID: id, Events: events})
 	if err != nil || !resp.Found {

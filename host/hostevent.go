@@ -88,6 +88,11 @@ const (
 	// the user only. The model's tool results are unchanged, and the RunStore
 	// does not keep it.
 	HostProcessOutput HostEventKind = "process-output"
+	// HostRecord carries a record the app wrote with App.Record, in Record,
+	// and the record's turn, if it named one, in TurnID (#682). A replay from
+	// the RunStore delivers it again, at the same position with the same
+	// Cursor.
+	HostRecord HostEventKind = "record"
 )
 
 // ProcessOutput is one stretch of a process's output, from an extension that
@@ -211,6 +216,9 @@ type HostEvent struct {
 	// ClientMessageID is the id the client gave the message, on HostUserInput
 	// (TurnOptions.ClientMessageID). Empty when the client gave none.
 	ClientMessageID string
+
+	// Record is the app's record on HostRecord.
+	Record *agent.Record
 
 	// Cursor is the event's position in the session's event log. Pass it to
 	// App.SubscribeFrom to get the events after this one. A persisted event
