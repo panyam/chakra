@@ -684,6 +684,24 @@ func (m *SessionManager) Submit(ctx context.Context, req SubmitRequest) (SubmitR
 	return SubmitResponse{Steered: steered}, err
 }
 
+// Accept hands a user message to a session as host.App.Accept does, and
+// records it in the roster as Submit does. It returns once the session has
+// accepted the message, and the turn's events reach the session's
+// observers. A resend (Resent) leaves the roster alone. A session the
+// manager doesn't know returns ErrSessionNotFound, and a reused
+// ClientMessageID with other input returns host.ErrClientMessageIDReused.
+func (m *SessionManager) Accept(ctx context.Context, req SubmitRequest) (host.AcceptResult, error) {
+	app, ok := m.Get(ctx, req.SessionID)
+	if !ok {
+		return host.AcceptResult{}, ErrSessionNotFound
+	}
+	res, err := app.Accept(ctx, req.Input, req.Options)
+	if err == nil && !res.Resent {
+		m.noteTurn(ctx, req.SessionID, req.Input)
+	}
+	return res, err
+}
+
 // noteTurn records a turn starting on the session: it sets the default
 // title from input when the session has none, and moves UpdatedAt.
 func (m *SessionManager) noteTurn(ctx context.Context, id, input string) {
