@@ -9,7 +9,7 @@ replace github.com/panyam/chakra => ../..
 require (
 	github.com/a2aproject/a2a-go/v2 v2.9.0
 	github.com/panyam/chakra v0.9.25
-	github.com/panyam/mcpkit v0.8.36
+	github.com/panyam/mcpkit v0.8.38
 )
 
 require (
@@ -18,8 +18,8 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
-	github.com/panyam/gocurrent v0.1.7 // indirect
-	github.com/panyam/goutils v0.1.20 // indirect
+	github.com/panyam/gocurrent v0.1.8 // indirect
+	github.com/panyam/goutils v0.1.21 // indirect
 	github.com/panyam/servicekit v0.2.17 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect

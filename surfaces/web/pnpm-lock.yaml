@@ -195,14 +195,14 @@ importers:
         specifier: workspace:*
         version: link:../ts
       '@panyam/mcpkit-rooms':
-        specifier: ^0.8.36
-        version: 0.8.36
+        specifier: ^0.8.38
+        version: 0.8.38
       '@panyam/tsappkit':
-        specifier: ^0.8.46
-        version: 0.8.46
+        specifier: ^0.8.48
+        version: 0.8.48
       '@panyam/tsappkit-solid':
-        specifier: ^0.8.46
-        version: 0.8.46(@panyam/tsappkit@0.8.46)(solid-js@1.9.17)
+        specifier: ^0.8.48
+        version: 0.8.48(@panyam/tsappkit@0.8.48)(solid-js@1.9.17)
       '@xterm/addon-fit':
         specifier: 0.11.0
         version: 0.11.0
@@ -581,21 +581,21 @@ packages:
       '@bufbuild/protobuf': ^2.0.0
       '@panyam/servicekit-client': ^0.2.10
 
-  '@panyam/mcpkit-rooms@0.8.36':
-    resolution: {integrity: sha512-sXT8Tv3INeL2p05YKeHUm+475P70A+5rOfkV2wXDbrpnp51yMts01e6AQX+auDnGG1ja+K0FE8JceBDyyGHsvw==}
+  '@panyam/mcpkit-rooms@0.8.38':
+    resolution: {integrity: sha512-xjb7VBaxqHwpGqB68Ii/qAzTuTkcj6wYILeErd9mEyHIbW/1aa0Dn0XMeErzBpgq64c25Uz6VD1xIt4k1sFcjw==}
 
   '@panyam/servicekit-client@0.2.10':
     resolution: {integrity: sha512-UmjpCiDJim8NJXVrEl4mDR0uHCmUEX3880h7oHIih8vBdc3i9Xq9YhaUgcdkMxqG4wvRjsJ1hHP2Svw/W3S7Xg==}
     engines: {node: '>=16.0.0'}
 
-  '@panyam/tsappkit-solid@0.8.46':
-    resolution: {integrity: sha512-bdl6nVjy2I74faMUsEQfrlpXtZp6Y4UILAStWKhu5T3NHJOFtyOUZGK6Ubg32JxbbaPAPPxoHFGgRqwTb/DEfQ==}
+  '@panyam/tsappkit-solid@0.8.48':
+    resolution: {integrity: sha512-J4b2DmXGguV4iIvNaaTd0A/e+YQjo9RTvg/t/mObwP3StbjGtSCmQmT46hKE6ej9ijKauRWHRoiQN0OKP0WdVg==}
     peerDependencies:
       '@panyam/tsappkit': '>=0.0.5 <1.0.0'
       solid-js: ^1.9.0
 
-  '@panyam/tsappkit@0.8.46':
-    resolution: {integrity: sha512-Mcn+m1eF5Nf+eokraAPi9R/6vyF5Sx0j9JQudpdwOCKdJyqh1XZG6Pg9Bc5F8sz4ydZCIaTXA+vQJhhpq5BiMg==}
+  '@panyam/tsappkit@0.8.48':
+    resolution: {integrity: sha512-XAv4pqP1Q7M+I87eC2XqER+uiNgNQDdU+4wFvcdt+AJ/EFRB5DnT8gVIfl1pTGDIc5rP+HyEKqpHLpSgZOXX1A==}
     peerDependencies:
       ace-builds: ^1.0.0
     peerDependenciesMeta:
@@ -1598,7 +1598,7 @@ snapshots:
       '@bufbuild/protobuf': 2.14.0
       '@panyam/servicekit-client': 0.2.10
 
-  '@panyam/mcpkit-rooms@0.8.36':
+  '@panyam/mcpkit-rooms@0.8.38':
     dependencies:
       '@bufbuild/protobuf': 2.14.0
       '@panyam/massrelay': 0.3.14(@bufbuild/protobuf@2.14.0)(@panyam/servicekit-client@0.2.10)
@@ -1606,12 +1606,12 @@ snapshots:
 
   '@panyam/servicekit-client@0.2.10': {}
 
-  '@panyam/tsappkit-solid@0.8.46(@panyam/tsappkit@0.8.46)(solid-js@1.9.17)':
+  '@panyam/tsappkit-solid@0.8.48(@panyam/tsappkit@0.8.48)(solid-js@1.9.17)':
     dependencies:
-      '@panyam/tsappkit': 0.8.46
+      '@panyam/tsappkit': 0.8.48
       solid-js: 1.9.17
 
-  '@panyam/tsappkit@0.8.46': {}
+  '@panyam/tsappkit@0.8.48': {}
 
   '@playwright/test@1.64.1':
     dependencies:

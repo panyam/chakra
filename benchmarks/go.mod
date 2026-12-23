@@ -9,9 +9,9 @@ require (
 	github.com/panyam/chakra v0.9.25
 	github.com/panyam/chakra/ext/policy/cedar v0.9.25
 	github.com/panyam/chakra/surfaces v0.9.25
-	github.com/panyam/mcpkit v0.8.36
-	github.com/panyam/mcpkit/ext/otel v0.8.36
-	github.com/panyam/mcpkit/ext/tasks v0.8.36
+	github.com/panyam/mcpkit v0.8.38
+	github.com/panyam/mcpkit/ext/otel v0.8.38
+	github.com/panyam/mcpkit/ext/tasks v0.8.38
 	go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 )
@@ -43,13 +43,13 @@ require (
 	github.com/panyam/chakra/provider/anthropic v0.9.25 // indirect
 	github.com/panyam/chakra/store/gorm v0.9.25 // indirect
 	github.com/panyam/chakra/store/redis v0.9.25 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.36 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.36 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.36 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.36 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.36 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.36
-	github.com/panyam/oneauth v0.4.7 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.38 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.38 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.38 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.38 // indirect
+	github.com/panyam/mcpkit/ext/auth v0.8.38 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.38
+	github.com/panyam/oneauth v0.4.8 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/redis/go-redis/v9 v9.21.0 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
@@ -80,8 +80,8 @@ require (
 	github.com/invopop/jsonschema v0.14.0 // indirect
 	github.com/panyam/chakra/ext/exec v0.9.25 // indirect
 	github.com/panyam/chakra/ext/files v0.9.25 // indirect
-	github.com/panyam/gocurrent v0.1.7 // indirect
-	github.com/panyam/goutils v0.1.20 // indirect
+	github.com/panyam/gocurrent v0.1.8 // indirect
+	github.com/panyam/goutils v0.1.21 // indirect
 	github.com/panyam/servicekit v0.2.17 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
