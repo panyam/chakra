@@ -88,6 +88,11 @@ const (
 	// the user only. The model's tool results are unchanged, and the RunStore
 	// does not keep it.
 	HostProcessOutput HostEventKind = "process-output"
+	// HostRecord carries a record the app wrote with App.Record, in Record,
+	// and the record's turn, if it named one, in TurnID (#682). A replay from
+	// the RunStore delivers it again, at the same position with the same
+	// Cursor.
+	HostRecord HostEventKind = "record"
 )
 
 // ProcessOutput is one stretch of a process's output, from an extension that
@@ -211,6 +216,31 @@ type HostEvent struct {
 	// ClientMessageID is the id the client gave the message, on HostUserInput
 	// (TurnOptions.ClientMessageID). Empty when the client gave none.
 	ClientMessageID string
+
+	// Record is the app's record on HostRecord.
+	Record *agent.Record
+
+	// Cursor is the event's position in the session's event log. Pass it to
+	// App.SubscribeFrom to get the events after this one. A persisted event
+	// has the same cursor live and when replayed from the RunStore after a
+	// restart. The cursor is opaque, so a surface stores it and passes it
+	// back without parsing it.
+	Cursor string
+
+	// TurnStart is set on the events of a turn, from the turn's first event
+	// (usually its HostUserInput) through how it ended. It is the cursor of
+	// the stored event before the turn, so SubscribeFrom(TurnStart) replays
+	// the whole turn. Say a client resumes in the middle of a turn and needs
+	// the turn's text so far. It reads TurnStart off the first event it gets
+	// and subscribes again from there. The replay may begin with a few
+	// ephemeral events from just before the turn. Events that other
+	// goroutines emit while the turn runs, such as a server's state change,
+	// get it too. Empty between turns.
+	TurnStart string
+
+	// persist asks emit to keep the event in the RunStore too. The spine
+	// clears it before the event reaches the log or an observer.
+	persist bool
 }
 
 // Observer receives the host's HostEvent stream and does whatever it
@@ -232,7 +262,7 @@ type HostEvent struct {
 // for much. It may call RunID, which takes no lock, and every event already
 // has the run id in RunID. It must not call anything that runs a turn or
 // swaps the session: RunTurn, RunTurnWith, Submit, Dispatch, AttachRun,
-// Resume, Fork, ScopeRuns, Subscribe or Close. Each one waits for the turn
+// Resume, Fork, ScopeRuns or Close. Each one waits for the turn
 // lock, and a turn may be what is calling On. It must not call anything that
 // emits an event either, such as RespondToAsk. The host delivers one event at
 // a time, so emitting from On waits on the delivery in progress. An observer

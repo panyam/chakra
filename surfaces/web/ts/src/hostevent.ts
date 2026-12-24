@@ -156,4 +156,12 @@ export interface HostEvent {
   TurnID?: string;
   // ClientMessageID is the submit's clientMessageId, on user-input.
   ClientMessageID?: string;
+  // Record is the app's record on a record event (App.Record).
+  Record?: { kind: string; data?: unknown; turnId?: string };
+  // Cursor is the event's position in the session's log. A reconnect sends
+  // the last one as resume_cursor. It is opaque.
+  Cursor?: string;
+  // TurnStart is set on the events of a turn. Watching again with it as
+  // resume_cursor replays the whole turn from its input.
+  TurnStart?: string;
 }

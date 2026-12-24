@@ -55,6 +55,17 @@ approval gate, and what is typed doesn't enter the model's context. It's the
 reverse of `ProcessReporter`, which sends output from the extension to the
 surfaces (`host/process.go`).
 
+A surface can also read and write the session's event log outside any turn.
+Say a web client loses its connection and the host restarts before it comes
+back. `App.SubscribeFrom(cursor)` sends the events after the last
+`HostEvent.Cursor` the client saw, from the RunStore and then live, and
+`HostEvent.TurnStart` lets it replay the turn it came back into (#681). A
+server on the host keeps its own entries, such as a receipt for a message or
+a refusal, with `App.Record`. The record joins the log in order with the
+agent's events and replays like them (#682). Neither reaches the model,
+since both act on the log and not on a turn (`host/subscribe.go`,
+`host/records.go`).
+
 A user command can also widen what an extension's tools may touch. Say the
 user types `/add-dir ../sibling` mid-session. `App.AddRoot` calls `AddRoot`
 on every extension that implements `RootAdder`, in registration order. Then

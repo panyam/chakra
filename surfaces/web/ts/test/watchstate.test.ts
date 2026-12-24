@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Client } from "@connectrpc/connect";
+import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import type { HostService } from "../src/gen/chakra/web/v1/host_pb.js";
 import type { HostEvent } from "../src/hostevent.js";
 import { WatchStream, type WatchState } from "../src/watch.js";
@@ -14,15 +14,19 @@ class FakeStream {
     signal.addEventListener("abort", () => this.finish("fail"));
   }
 
-  push(kind: string): void {
-    this.frames.push({ kind, payload: new Uint8Array() });
+  push(kind: string, cursor = ""): void {
+    const payload = cursor ? new TextEncoder().encode(JSON.stringify({ Kind: kind, Cursor: cursor })) : new Uint8Array();
+    this.frames.push({ kind, payload });
     this.wake?.();
   }
 
-  finish(how: "end" | "fail"): void {
+  finish(how: "end" | "fail", err?: Error): void {
     this.done = how;
+    this.err = err;
     this.wake?.();
   }
+
+  private err: Error | undefined;
 
   async *iter() {
     for (;;) {
@@ -31,7 +35,7 @@ class FakeStream {
         continue;
       }
       if (this.done === "end") return;
-      if (this.done === "fail") throw new Error("dropped");
+      if (this.done === "fail") throw this.err ?? new Error("dropped");
       await new Promise<void>((r) => (this.wake = r));
       this.wake = null;
     }
@@ -41,15 +45,17 @@ class FakeStream {
 function fakeClient() {
   const streams: FakeStream[] = [];
   const resumes: bigint[] = [];
+  const cursors: string[] = [];
   const client = {
-    watch(req: { resumeAfter: bigint }, opts: { signal: AbortSignal }) {
+    watch(req: { resumeAfter: bigint; resumeCursor: string }, opts: { signal: AbortSignal }) {
       resumes.push(req.resumeAfter);
+      cursors.push(req.resumeCursor);
       const s = new FakeStream(opts.signal);
       streams.push(s);
       return s.iter();
     },
   } as unknown as Client<typeof HostService>;
-  return { client, streams, resumes };
+  return { client, streams, resumes, cursors };
 }
 
 describe("WatchStream states", () => {
@@ -115,6 +121,31 @@ describe("WatchStream states", () => {
     expect(w.eventsApplied).toBe(2);
     expect(got.map((e) => e.Kind)).toEqual(["user-input", "turn-done"]);
     expect(opens).toBe(2);
+    w.stop();
+  });
+
+  it("resumes from the last event's cursor, and starts over when the server can't resume from it", async () => {
+    const { client, streams, cursors, resumes } = fakeClient();
+    const got: string[] = [];
+    let resets = 0;
+    const w = new WatchStream(client, (ev) => got.push(ev.Kind), { onReset: () => resets++ });
+    w.start();
+    await vi.advanceTimersByTimeAsync(0);
+    streams[0].push("");
+    streams[0].push("user-input", "1:run-1");
+    streams[0].push("turn-done", "6:run-1");
+    await vi.advanceTimersByTimeAsync(0);
+    streams[0].finish("end");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(cursors).toEqual(["", "6:run-1"]);
+    expect(w.lastCursor).toBe("6:run-1");
+
+    streams[1].finish("fail", new ConnectError("cursor expired", Code.OutOfRange));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(resets).toBe(1);
+    expect(cursors.at(-1)).toBe("");
+    expect(resumes.at(-1)).toBe(0n);
+    expect(got).toEqual(["user-input", "turn-done"]);
     w.stop();
   });
 });

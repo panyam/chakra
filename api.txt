@@ -21,6 +21,7 @@ pkg github.com/panyam/chakra, const EffortNone
 pkg github.com/panyam/chakra, const EventCompaction EventKind
 pkg github.com/panyam/chakra, const EventError EventKind
 pkg github.com/panyam/chakra, const EventPlan EventKind
+pkg github.com/panyam/chakra, const EventRecord EventKind
 pkg github.com/panyam/chakra, const EventRefusalFree EventKind
 pkg github.com/panyam/chakra, const EventRetrieved EventKind
 pkg github.com/panyam/chakra, const EventSignal EventKind
@@ -430,6 +431,7 @@ pkg github.com/panyam/chakra, type Event struct, MessageID string
 pkg github.com/panyam/chakra, type Event struct, Model string
 pkg github.com/panyam/chakra, type Event struct, Plan *Plan
 pkg github.com/panyam/chakra, type Event struct, Reason string
+pkg github.com/panyam/chakra, type Event struct, Record *Record
 pkg github.com/panyam/chakra, type Event struct, Result *TurnResult
 pkg github.com/panyam/chakra, type Event struct, Retrieval *RetrievalInfo
 pkg github.com/panyam/chakra, type Event struct, Signal *Signal
@@ -622,6 +624,10 @@ pkg github.com/panyam/chakra, type PutToolResultRequest struct
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Ref string
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Result core.ToolResult
 pkg github.com/panyam/chakra, type PutToolResultResponse struct
+pkg github.com/panyam/chakra, type Record struct
+pkg github.com/panyam/chakra, type Record struct, Data core.RawJSON
+pkg github.com/panyam/chakra, type Record struct, Kind string
+pkg github.com/panyam/chakra, type Record struct, TurnID string
 pkg github.com/panyam/chakra, type Recorders []DecisionRecorder
 pkg github.com/panyam/chakra, type RegisteredAgent struct
 pkg github.com/panyam/chakra, type RegisteredAgent struct, Description string

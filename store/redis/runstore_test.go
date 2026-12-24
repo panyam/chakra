@@ -172,6 +172,7 @@ func TestRedisRunStore_AppendEvents(t *testing.T) {
 		{Kind: agent.EventTurnBegin},
 		{Kind: agent.EventToolBegin, Step: 1, ToolCall: &agent.ToolCall{ID: "c1", Name: "ls"}},
 		{Kind: agent.EventTextDelta, Step: 1, Text: "hello"},
+		{Kind: agent.EventRecord, Record: &agent.Record{Kind: "app.receipt", Data: core.NewRawJSON(json.RawMessage(`{"id":"m1"}`)), TurnID: "m1"}},
 	}
 	resp, err := s.AppendEvents(ctx, agent.AppendEventsRequest{RunID: id, Events: events})
 	if err != nil || !resp.Found {

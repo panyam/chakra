@@ -268,6 +268,7 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*SubmitR
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*SubmitResponse) String() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WatchRequest) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WatchRequest) GetResumeAfter() uint64
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WatchRequest) GetResumeCursor() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WatchRequest) GetSessionId() string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WatchRequest) ProtoMessage()
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, method (*WatchRequest) ProtoReflect() protoreflect.Message
@@ -379,6 +380,7 @@ pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type SubmitRespo
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type SubmitResponse struct, Steered bool
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WatchRequest struct
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WatchRequest struct, ResumeAfter uint64
+pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WatchRequest struct, ResumeCursor string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WatchRequest struct, SessionId string
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct
 pkg github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1, type WebSession struct, CreatedAt *timestamppb.Timestamp

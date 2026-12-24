@@ -93,6 +93,12 @@ const (
 	EventStep    EventKind = "step"
 	EventTurnEnd EventKind = "turn-end"
 	EventError   EventKind = "error"
+	// EventRecord holds a record that the code around the Runner wrote into a
+	// run's event log, in Record. The Runner never emits it. A host writes
+	// one to keep its own entries in order with the runner's, such as the
+	// user's input that started a turn, or an app's receipt for a message
+	// (#681, #682). A surface skips a record whose kind it doesn't know.
+	EventRecord EventKind = "record"
 )
 
 // Event is one increment of a running turn, and surfaces consume it.
@@ -160,6 +166,9 @@ type Event struct {
 	// Usage is one model call's token counts, on EventStep.
 	Usage *Usage `json:"usage,omitempty"`
 
+	// Record is the record on EventRecord.
+	Record *Record `json:"record,omitempty"`
+
 	// MessageID is the ID of the message the event belongs to, when the turn
 	// has a TurnRequest.TurnID. The thinking and text events of a step and
 	// its EventStep have the assistant message's id. Every tool event of a
@@ -168,6 +177,18 @@ type Event struct {
 	// keys what it streams by this id, and the stored message has the same
 	// one.
 	MessageID string `json:"messageId,omitempty"`
+}
+
+// Record is one entry that the code around the Runner wrote into a run's
+// event log (EventRecord). Kind names what the record is, and the writer
+// chooses it. chakra interprets no kind, except that the host reserves kinds
+// that start with "chakra." for its own entries. Data is the writer's
+// payload, and it may be empty. TurnID names the turn the record belongs to,
+// and it is empty for a record written between turns.
+type Record struct {
+	Kind   string       `json:"kind"`
+	Data   core.RawJSON `json:"data,omitzero"`
+	TurnID string       `json:"turnId,omitempty"`
 }
 
 // CompactionInfo reports the message count before and after a compaction

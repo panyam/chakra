@@ -610,8 +610,9 @@ never map it into request bodies. The stamp is inside the stored JSON body, so t
 column and forks copy it for free.
 
 Host wiring is `agent/host/persistence.go`: `WithRunStore` plus `AttachRun` (create-or-resume),
-`Resume` (must-exist), and `Fork`. It persists at the `RunTurn` append site, and `persistingEmit`
-buffers the event stream into one `AppendEvents` per turn. A failed turn persists its events
+`Resume` (must-exist), and `Fork`. It persists at the `RunTurn` append site. The event spine
+buffers each persisted event when it is emitted, in the same step as the log append, and writes
+the buffer in one `AppendEvents` per turn. A failed write keeps the buffer for the next flush. A failed turn persists its events
 (tool calls, the error) but no messages. `RunTurn` rolls the history back, and the message log has
 to match it. Before #71 a failed turn persisted nothing. If it had made edits, a restart lost the
 record of them. Persistence failures render a warning and never fail the turn.
@@ -745,9 +746,8 @@ tagged `{Scope: activeAgentName, Depth: 1}`. It **replaces** the raw emit, so no
 The raw emit is the fallback when OnEvent is nil.
 
 **The persistence gotcha.** If attributed events tee back through the render path, they render
-twice. So team mode builds a buffer-only `persistingEmit` with `newPersistingEmit(store, id, nil)`.
-The nil next means persist without rendering. A per-turn `a.teamEventSink` exposes it, and the
-`OnEvent` closure feeds that sink.
+twice. So team mode emits each member event once, as a `HostSubAgentEvent`, with `persist` set
+while `a.teamPersist` is on. The spine stores the member's flat runner event.
 
 ### AgentPool and runner-control meta-tools (#1166, PR 1169)
 
@@ -1704,8 +1704,8 @@ another.
 method that takes `turnMu` while a turn runs. The call waits for the whole turn. So anything
 that reaches a running turn uses state with its own lock. `CancelTurn` reads `turnControl`
 (`host/turnctl.go`), a steer goes on `steerQueue`, and the run id comes from
-`sessionState.currentRunID`. `App.Subscribe` and `App.RunID` still take `turnMu`, so a Watch or a
-GetStatus mid-turn waits for the turn to end (#559).
+`sessionState.currentRunID`. `App.Subscribe` snapshots under the spine's `persistMu`. A flush
+holds that lock only while it writes, so a Watch mid-turn gets its replay at once (#559, #681).
 
 `App.Close` cancels the running turn, then takes `turnMu` once and releases it. The empty critical
 section waits for the turn to unwind. Without it, Close closed extensions while the turn's
@@ -2140,3 +2140,20 @@ so it runs through a `CONFIG` parameter.
    and mcpkit's per-connection SSE logging, clobber the inline TUI's input region.
 
 **Never commit compiled binaries.** The root `CLAUDE.md` says so, and CI now enforces it.
+
+### Event log cursors (#681, #682)
+
+A persisted event's cursor is `<seq>:<run>`, its 1-based position in `LoadRun`'s `Events`. The
+spine gives each event its seq in the same lock step as the log append, and buffers the stored
+copy, so the store's order and the live order can't differ. An ephemeral event's cursor is
+`<seq>.<epoch>.<k>:<run>`. A new process or a run switch mints a new epoch, so an older ephemeral
+cursor resumes after stored event `seq`.
+
+- **A new session's first input has a cursor with an empty run.** It is emitted before the turn
+  creates the run. Its replay after a restart has the run in the cursor. `SubscribeFrom` reads an
+  empty run as the current one, so a resume still works.
+- **Trigger turns aren't persisted**, messages or events, so their events are ephemeral.
+- **A team member's events replay as `HostRunnerEvent`.** Live they are `HostSubAgentEvent`. The
+  store keeps the flat runner event.
+- **`RunStore` has no range read.** `SubscribeFrom` loads the whole run when the Queue no longer
+  holds the cursor. A ranged `LoadRun` belongs with eventkit (panyam/mcpkit#1817).

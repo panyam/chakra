@@ -17,6 +17,7 @@ pkg github.com/panyam/chakra/host, const HostEventDropped HostEventKind
 pkg github.com/panyam/chakra/host, const HostHandoff HostEventKind
 pkg github.com/panyam/chakra/host, const HostMessage HostEventKind
 pkg github.com/panyam/chakra/host, const HostProcessOutput HostEventKind
+pkg github.com/panyam/chakra/host, const HostRecord HostEventKind
 pkg github.com/panyam/chakra/host, const HostRunnerEvent HostEventKind
 pkg github.com/panyam/chakra/host, const HostServerStateChanged HostEventKind
 pkg github.com/panyam/chakra/host, const HostSessionChanged HostEventKind
@@ -81,6 +82,7 @@ pkg github.com/panyam/chakra/host, method (*App) PageMore(context.Context) (Sess
 pkg github.com/panyam/chakra/host, method (*App) Providers() ([]string, string)
 pkg github.com/panyam/chakra/host, method (*App) REPL(context.Context, io.Reader, func() (context.Context, context.CancelFunc)) error
 pkg github.com/panyam/chakra/host, method (*App) ReconnectServer(string)
+pkg github.com/panyam/chakra/host, method (*App) Record(context.Context, agent.Record) (string, error)
 pkg github.com/panyam/chakra/host, method (*App) ResizeProcess(string, string, int, int) error
 pkg github.com/panyam/chakra/host, method (*App) RespondToAsk(int, core.ElicitationResult, string) error
 pkg github.com/panyam/chakra/host, method (*App) Resume(context.Context, string) error
@@ -97,6 +99,7 @@ pkg github.com/panyam/chakra/host, method (*App) SetRoots(context.Context, ...st
 pkg github.com/panyam/chakra/host, method (*App) Settle(context.Context) error
 pkg github.com/panyam/chakra/host, method (*App) Submit(context.Context, string, TurnOptions) (bool, error)
 pkg github.com/panyam/chakra/host, method (*App) Subscribe(context.Context) <-chan HostEvent
+pkg github.com/panyam/chakra/host, method (*App) SubscribeFrom(context.Context, string) (<-chan HostEvent, error)
 pkg github.com/panyam/chakra/host, method (*App) SwitchProvider(string) error
 pkg github.com/panyam/chakra/host, method (*App) Tools(context.Context) error
 pkg github.com/panyam/chakra/host, method (*App) WriteProcess(string, string, string) error
@@ -266,6 +269,7 @@ pkg github.com/panyam/chakra/host, type HostEvent struct, AskID int64
 pkg github.com/panyam/chakra/host, type HostEvent struct, By string
 pkg github.com/panyam/chakra/host, type HostEvent struct, ClientMessageID string
 pkg github.com/panyam/chakra/host, type HostEvent struct, Command CmdResult
+pkg github.com/panyam/chakra/host, type HostEvent struct, Cursor string
 pkg github.com/panyam/chakra/host, type HostEvent struct, Elicit *core.ElicitationRequest
 pkg github.com/panyam/chakra/host, type HostEvent struct, Err string
 pkg github.com/panyam/chakra/host, type HostEvent struct, EventName string
@@ -275,6 +279,7 @@ pkg github.com/panyam/chakra/host, type HostEvent struct, Label string
 pkg github.com/panyam/chakra/host, type HostEvent struct, Loaded int
 pkg github.com/panyam/chakra/host, type HostEvent struct, Message string
 pkg github.com/panyam/chakra/host, type HostEvent struct, ProcessOutput *ProcessOutput
+pkg github.com/panyam/chakra/host, type HostEvent struct, Record *agent.Record
 pkg github.com/panyam/chakra/host, type HostEvent struct, Result *agent.TurnResult
 pkg github.com/panyam/chakra/host, type HostEvent struct, RunID string
 pkg github.com/panyam/chakra/host, type HostEvent struct, RunnerEvent agent.Event
@@ -287,6 +292,7 @@ pkg github.com/panyam/chakra/host, type HostEvent struct, TaskStatus *core.Detai
 pkg github.com/panyam/chakra/host, type HostEvent struct, To string
 pkg github.com/panyam/chakra/host, type HostEvent struct, ToolSource string
 pkg github.com/panyam/chakra/host, type HostEvent struct, TurnID string
+pkg github.com/panyam/chakra/host, type HostEvent struct, TurnStart string
 pkg github.com/panyam/chakra/host, type HostEvent struct, URI string
 pkg github.com/panyam/chakra/host, type HostEventKind string
 pkg github.com/panyam/chakra/host, type HostTeamConfig struct
@@ -440,7 +446,9 @@ pkg github.com/panyam/chakra/host, type TurnOptions struct
 pkg github.com/panyam/chakra/host, type TurnOptions struct, ClientMessageID string
 pkg github.com/panyam/chakra/host, type TurnOptions struct, ResponseSchema core.RawJSON
 pkg github.com/panyam/chakra/host, var ErrClientMessageIDReused
+pkg github.com/panyam/chakra/host, var ErrCursorExpired
 pkg github.com/panyam/chakra/host, var ErrMessageBlocked
 pkg github.com/panyam/chakra/host, var ErrNoProcessControl
+pkg github.com/panyam/chakra/host, var ErrReservedRecordKind
 pkg github.com/panyam/chakra/host, var ErrTurnCancelled
 pkg github.com/panyam/chakra/host, var ErrUnknownCommand

@@ -163,6 +163,8 @@ func (a *App) consumeEvents(ctx context.Context) {
 func (a *App) runProactiveTurn(ctx context.Context, firing *agent.TriggerFiring) {
 	a.turnMu.Lock()
 	defer a.turnMu.Unlock()
+	a.events.beginTurn()
+	defer a.events.endTurn()
 	turnID := mintTurnID()
 	ctx = a.turns.start(ctx, turnID)
 	defer a.turns.stop()

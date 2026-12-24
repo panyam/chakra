@@ -26,9 +26,10 @@ option go_package = "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1;
 // Note session_id is a routing field on each request, never part of an event
 // payload — the Frame stays event-flat (agent/CONSTRAINTS A2).
 service HostService {
-  // Watch streams host events: the retained backlog replayed from offset 0,
-  // then live events, until the client disconnects. It drains App.Subscribe;
-  // a TUI Observer and a Watch client on one App see the same stream.
+  // Watch streams host events: the session replayed from the start, or from
+  // after resume_cursor, then live events, until the client disconnects. It
+  // drains App.Subscribe or App.SubscribeFrom; a TUI Observer and a Watch
+  // client on one App see the same stream.
   rpc Watch(WatchRequest) returns (stream Frame);
 
   // Submit runs one conversational turn (App.Submit). The turn's events arrive
@@ -127,10 +128,17 @@ message WatchRequest {
   // default session.
   string session_id = 1;
   // resume_after is how many events this client has already applied. The
-  // replay always starts at offset 0 in the same order, so the server skips
-  // that many and sends only what the client hasn't seen. A reconnecting client
-  // passes its count so it doesn't apply the backlog twice.
-  uint64 resume_after = 2;
+  // server skips that many from the start of the replay. A restart changes
+  // what the replay holds, so a count from before it points at the wrong
+  // event. Deprecated: send resume_cursor. The server ignores resume_after
+  // when resume_cursor is set.
+  uint64 resume_after = 2 [deprecated = true];
+  // resume_cursor is the Cursor of the last event this client applied (the
+  // HostEvent.Cursor in each frame's payload). The server sends only the
+  // events after it, also after a restart. A cursor the session can't resume
+  // from fails Watch with OUT_OF_RANGE, and the client starts over with an
+  // empty cursor.
+  string resume_cursor = 3;
 }
 
 // Frame is one host event on the wire. kind is the HostEvent.Kind

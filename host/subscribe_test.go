@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -269,4 +270,128 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// A surface that attaches while a turn waits on the model gets its replay at
+// once. Subscribe used to take the turn lock, so it waited for the whole turn.
+func TestSubscribe_DuringATurnReplaysWithoutWaiting(t *testing.T) {
+	ts := startTestServer(t)
+	st := store.NewInMemoryRunStore()
+	prov := gatedProvider{chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"}), make(chan struct{})}
+	rec := &recordObserver{}
+	app, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(prov), WithRunStore(st), WithObserver(rec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(app.Close)
+
+	done := make(chan error, 1)
+	go func() { done <- app.RunTurn(context.Background(), "hello") }()
+	t.Cleanup(func() { close(prov.release); <-done })
+	deadline := time.Now().Add(2 * time.Second)
+	for !rec.has(HostUserInput) {
+		if time.Now().After(deadline) {
+			t.Fatal("the turn never started")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	subCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sawInput := make(chan struct{})
+	go func() {
+		for ev := range app.Subscribe(subCtx) {
+			if ev.Kind == HostUserInput {
+				close(sawInput)
+				return
+			}
+		}
+	}()
+	select {
+	case <-sawInput:
+	case <-time.After(time.Second):
+		t.Fatal("Subscribe waited for the running turn to finish")
+	}
+}
+
+// eventSig is the part of a host event a replay must reproduce: its kind, the
+// runner event's kind, and the turn and message ids that frame a turn.
+func eventSig(ev HostEvent) string {
+	switch ev.Kind {
+	case HostRunnerEvent:
+		return string(ev.Kind) + ":" + string(ev.RunnerEvent.Kind)
+	case HostUserInput:
+		return string(ev.Kind) + ":" + ev.TurnID + ":" + ev.ClientMessageID + ":" + ev.Message
+	default:
+		return string(ev.Kind) + ":" + ev.TurnID
+	}
+}
+
+// persistedSigs keeps the events a run's log persists, in order.
+func persistedSigs(evs []HostEvent) []string {
+	var out []string
+	for _, ev := range evs {
+		switch ev.Kind {
+		case HostRunnerEvent, HostUserInput, HostTurnDone, HostTurnFailed, HostTurnCancelled:
+			out = append(out, eventSig(ev))
+		}
+	}
+	return out
+}
+
+// A Watch client reconnects after the host restarted. The replay from the
+// RunStore holds each turn's user input and turn done in the same order as
+// the live stream, not only the runner events.
+func TestSubscribe_ReplayAfterRestartKeepsTurnFraming(t *testing.T) {
+	ctx := context.Background()
+	ts := startTestServer(t)
+	st := store.NewInMemoryRunStore()
+	rec := &recordObserver{}
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "t1"}, chakratest.StubTurn{Text: "t2"})
+	first, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(stub), WithRunStore(st), WithObserver(rec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.RunTurnWith(ctx, "a", TurnOptions{ClientMessageID: "m1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.RunTurn(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	runID := first.RunID()
+	first.Close()
+	rec.mu.Lock()
+	live := persistedSigs(rec.evs)
+	rec.mu.Unlock()
+
+	second, err := NewApp(testConfig(ts.URL), io.Discard, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()), WithRunStore(st))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(second.Close)
+	if err := second.AttachRun(ctx, runID); err != nil {
+		t.Fatal(err)
+	}
+	subCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var replayed []HostEvent
+	ch := second.Subscribe(subCtx)
+	deadline := time.After(2 * time.Second)
+	for done := 0; done < 2; {
+		select {
+		case ev := <-ch:
+			replayed = append(replayed, ev)
+			if ev.Kind == HostTurnDone {
+				done++
+				if want := []string{"t1", "t2"}[done-1]; ev.Result == nil || ev.Result.Text != want {
+					t.Fatalf("replayed turn-done %d result = %+v, want text %q", done, ev.Result, want)
+				}
+			}
+		case <-deadline:
+			t.Fatalf("replay after restart = %v, want two turns", persistedSigs(replayed))
+		}
+	}
+	if got := persistedSigs(replayed); !slices.Equal(got, live) {
+		t.Fatalf("replay after restart differs from the live stream\n got %v\nwant %v", got, live)
+	}
 }
