@@ -1,7 +1,7 @@
 {
   "repo": "../../..",
   "config": "../../dogfood/config.json",
-  "workspace": "../../dogfood/workspace.json",
+  "workspace": "../workspace.json",
   "testPrefix": [
     "sh",
     "scripts/test-pkg.sh"
