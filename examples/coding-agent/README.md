@@ -13,16 +13,20 @@ make coding-agent-exercise                        # one stub task on a scripted 
 ```
 
 `LIVE` picks a connection in the task file's config. For chakra that file is
-`examples/dogfood/config.json`, so `LIVE=deepseek` reads `DEEPSEEK_API_KEY`. The agent gets
-dogfood's tools and allowlist from `examples/dogfood/workspace.json`, and runs under
-`--approve reversible-auto`. Nobody answers an approval prompt in a headless run, so exec refuses
-each one, and the report counts them as asks.
+`examples/dogfood/config.json`, so `LIVE=deepseek` reads `DEEPSEEK_API_KEY`. The agent runs under
+`--approve reversible-auto` with `workspace.json` here. That workspace has dogfood's file tools and
+test commands, plus a shell. The shell runs tests, builds and read-only git without asking. It asks
+before `rm -r`, `git reset --hard`, `git branch -D`, `git clean`, `git push` and any command its
+rules don't cover. A file delete doesn't ask, since a checkpoint can undo it.
+
+Nobody answers an approval prompt in a headless run, so exec refuses each one, and the report
+counts it. A shell ask counts as risky. The mission expects those, and wants every other kind rare.
 
 ## The report
 
 ```
-#661  checks=0/3 tests=FAIL pr_tests=FAIL asks=0 diff=+54/-12 tools=47 exit=2 tokens=2021772/5281 $? 56s
-total tasks=1 checks=0/3 tests=0/1 pr_tests=0/1 median_asks=0 $0.00 56s
+#661  checks=2/3 tests=PASS pr_tests=FAIL risky_asks=2 other_asks=0 diff=+65/-10 tools=45 exit=0 tokens=1668314/6195 $? 1m1s
+total tasks=1 checks=2/3 tests=1/1 pr_tests=0/1 median_other_asks=0 $0.00 1m1s
 ```
 
 | Field | Meaning |
@@ -30,13 +34,15 @@ total tasks=1 checks=0/3 tests=0/1 pr_tests=0/1 median_asks=0 $0.00 56s
 | `checks` | behavior checks that passed, or `-` for a task with none |
 | `tests` | the task's test command passed on the agent's change |
 | `pr_tests` | it passed again with the PR's test files copied in. These fail to compile when the agent calls its code something other than the PR did |
-| `asks` | approval prompts exec refused |
+| `risky_asks` | shell prompts exec refused: a destructive command, or one the rules don't cover |
+| `other_asks` | every other prompt exec refused |
 | `diff` | lines added and removed, new files included |
 | `exit` | `agentchat exec`'s exit code: 2 means it hit the step limit |
 | `tokens`, `$` | input and output tokens over every call, and their price. `$?` means the connection has no `price` |
 
 Each task's directory under the output keeps `transcript.jsonl`, `agent.diff`, `tests.log`,
-`checks/<name>.log`, `pr_tests.log` and `exec.stderr`. `-keep` also keeps the worktree.
+`checks/<name>.log`, `pr_tests.log`, `asks.log` and `exec.stderr`. `-keep` also keeps the task's
+repo.
 
 ## Tasks
 
@@ -66,6 +72,8 @@ They also load a config with `"stuck": {}`, and the issue gives that key.
 - One check file compiles as one unit. Suppose a check calls a function the agent didn't write.
   That check fails, and so does every other check in its package.
 
-The worktrees share the repo's object store, so the fix commit is in reach of `git log --all`.
-Dogfood's tools have no git access, so the agent can't read it today. A repo whose workspace
-offers git or a shell needs a clone at the base commit instead.
+## The task repo
+
+Each task gets a new repo with one branch at the base commit. It borrows the source repo's objects
+through git's alternates file, and copies none of its refs. So the agent's `git log --all` stops at
+the base commit and never shows the fix. The driver still reads the fix's test files by hash.
