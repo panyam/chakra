@@ -87,6 +87,51 @@
         "sh",
         "scripts/test-pkg.sh",
         "./host"
+      ],
+      "checkFiles": {
+        "testdata/checks/545/check_test.go": "host/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "header-reaches-server",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckHeaderReachesServer$"
+          ]
+        },
+        {
+          "name": "header-missing-var-skips",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckHeaderMissingVarSkipsServer$"
+          ]
+        },
+        {
+          "name": "deny-hides-tools",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckDenyHidesTools$"
+          ]
+        },
+        {
+          "name": "allow-deny-validation",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckAllowDenyValidation$"
+          ]
+        },
+        {
+          "name": "unknown-tool-name-logged",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckUnknownToolNameLogged$"
+          ]
+        }
       ]
     },
     {
@@ -106,6 +151,27 @@
         "scripts/test-pkg.sh",
         "./connection",
         "./host"
+      ],
+      "checkFiles": {
+        "testdata/checks/546/check_test.go": "connection/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "gateway-turns",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./connection:^TestCheckGatewayTurns$"
+          ]
+        },
+        {
+          "name": "gateway-unknown-api",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./connection:^TestCheckGatewayUnknownAPI$"
+          ]
+        }
       ]
     },
     {
@@ -130,6 +196,62 @@
         "./store/redis",
         "./store",
         "./surfaces/web"
+      ],
+      "checkFiles": {
+        "testdata/checks/544/store_test.go": "store/coding_agent_check_test.go",
+        "testdata/checks/544/gorm_test.go": "store/gorm/coding_agent_check_test.go",
+        "testdata/checks/544/redis_test.go": "store/redis/coding_agent_check_test.go",
+        "testdata/checks/544/web_test.go": "surfaces/web/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "memory-store-delete-run",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./store:^TestCheckInMemoryDeleteRun$"
+          ]
+        },
+        {
+          "name": "gorm-store-delete-run",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./store/gorm:^TestCheckGormDeleteRun$"
+          ]
+        },
+        {
+          "name": "redis-store-delete-run",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./store/redis:^TestCheckRedisDeleteRun$"
+          ]
+        },
+        {
+          "name": "delete-session-removes-it",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces/web:^TestCheckDeleteSessionRemovesIt$"
+          ]
+        },
+        {
+          "name": "delete-session-owner-only",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces/web:^TestCheckDeleteSessionOwnerOnly$"
+          ]
+        },
+        {
+          "name": "delete-unsupported-store",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces/web:^TestCheckDeleteUnsupportedStore$"
+          ]
+        }
       ]
     },
     {
@@ -148,6 +270,43 @@
         "scripts/test-pkg.sh",
         "./scripts/devindex",
         "./surfaces/web/cmd/agentweb"
+      ],
+      "checkFiles": {
+        "testdata/checks/652/check.sh": "scripts/coding_agent_check.sh"
+      },
+      "checks": [
+        {
+          "name": "make-dev-needs-devloop",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "needs-devloop"
+          ]
+        },
+        {
+          "name": "make-dev-runs-devloop-config",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "runs-devloop"
+          ]
+        },
+        {
+          "name": "devloop-config-rules",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "config-rules"
+          ]
+        },
+        {
+          "name": "docs-page-linked",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "docs-page"
+          ]
+        }
       ]
     },
     {
@@ -166,6 +325,27 @@
         "scripts/test-pkg.sh",
         "./examples/agents/cmd/policy",
         "./ext/policy/cedar"
+      ],
+      "checkFiles": {
+        "testdata/checks/561/check.sh": "scripts/coding_agent_check.sh"
+      },
+      "checks": [
+        {
+          "name": "cedar-arms-go-verdicts",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "cedar-arms"
+          ]
+        },
+        {
+          "name": "cedar-satellite-module",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "satellite-module"
+          ]
+        }
       ]
     },
     {
@@ -186,6 +366,44 @@
         "scripts/test-pkg.sh",
         "./.",
         "./host"
+      ],
+      "checkFiles": {
+        "testdata/checks/531/host_check_test.go": "host/coding_agent_check_test.go",
+        "testdata/checks/531/root_check_test.go": "coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "taint-gate-asks",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckTaintGateAsksAfterUntrustedRead$"
+          ]
+        },
+        {
+          "name": "new-session-clears-taint",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckNewSessionClearsTaint$"
+          ]
+        },
+        {
+          "name": "taint-gate-with-extension-classifier",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckTaintGateWithExtensionClassifier$"
+          ]
+        },
+        {
+          "name": "refusal-keeps-request",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./.:^TestCheckTaintRefusalKeepsRequest$"
+          ]
+        }
       ]
     },
     {
@@ -209,6 +427,36 @@
         "./ext/files",
         "./host",
         "./surfaces"
+      ],
+      "checkFiles": {
+        "testdata/checks/506/host_check_test.go": "host/coding_agent_check_test.go",
+        "testdata/checks/506/surfaces_check_test.go": "surfaces/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "add-dir-declares-root",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckAddDirDeclaresRootToServers$"
+          ]
+        },
+        {
+          "name": "add-dir-widens-files",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces:^TestCheckAddDirWidensFileTools$"
+          ]
+        },
+        {
+          "name": "add-dir-widens-exec",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces:^TestCheckAddDirWidensExec$"
+          ]
+        }
       ]
     },
     {
@@ -229,6 +477,35 @@
         "./examples/agents/copilot/web",
         "./host",
         "./surfaces/web"
+      ],
+      "checkFiles": {
+        "testdata/checks/498/copilot_check_test.go": "examples/agents/copilot/web/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "dev-login-page-token",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./examples/agents/copilot/web:^TestCheckDevLoginGivesThePageAToken$"
+          ]
+        },
+        {
+          "name": "room-join-reads-login",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./examples/agents/copilot/web:^TestCheckRoomJoinReadsTheLogin$"
+          ]
+        },
+        {
+          "name": "agent-acts-for-its-user",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./examples/agents/copilot/web:^TestCheckAgentActsForItsOwnUser$"
+          ]
+        }
       ]
     }
   ]
