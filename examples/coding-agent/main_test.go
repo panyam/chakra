@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"go/format"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,5 +180,35 @@ func TestCheckoutHidesTheFix(t *testing.T) {
 	}
 	if _, err := run(wt, "git", "cat-file", "-e", task.Fix); err != nil {
 		t.Errorf("the driver can't read the fix by hash: %v", err)
+	}
+}
+
+// TestCheckFilesAreGofmtClean holds the check files to gofmt. Go's build
+// skips testdata, so nothing else in this module reads them, but the
+// repo's make check-fmt does.
+func TestCheckFilesAreGofmtClean(t *testing.T) {
+	n := 0
+	err := filepath.WalkDir(filepath.Join("tasks", "testdata"), func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return err
+		}
+		n++
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		out, err := format.Source(src)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+		} else if !bytes.Equal(src, out) {
+			t.Errorf("%s is not gofmt-clean; run gofmt -w on it", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Fatal("found no check files under tasks/testdata")
 	}
 }
