@@ -1,0 +1,557 @@
+{
+  "repo": "../../..",
+  "config": "../../dogfood/config.json",
+  "workspace": "../workspace.json",
+  "testPrefix": [
+    "sh",
+    "scripts/test-pkg.sh"
+  ],
+  "tasks": [
+    {
+      "issue": 661,
+      "pr": 669,
+      "title": "host: ToolSource on sub-agent tool events, and a config block for the stuck detector",
+      "body": "Two leftovers from #660. That PR closes #657, #658 and #659.\n\n## ToolSource on sub-agent and team tool events\n\n#660 puts `HostEvent.ToolSource` on the main agent's tool events. A sub-agent's tool events reach surfaces as `HostSubAgentEvent`, and a team member's do too. Neither has the field. A persona sees `servers.tools`, so its owner lookup would go there rather than to `a.sources`.\n\n## A config block for the stuck detector\n\nA Go program installs the detector with `host.WithStepStages(agent.NewStuckDetector(cfg))`. An agentchat user has no way to turn the detector on from config. A `stuck` block with the thresholds and a collapse switch would serve that user. A custom key stays Go-only.\n\n## Trigger\n\nWaiting until a surface shows sub-agent tool calls by server, or an agentchat user asks for the detector.",
+      "base": "9f5626171de42ca51840acbe328940ed2aeb3fde",
+      "fix": "df4861298e6594ed2068cc67b1113ed7ac691c8b",
+      "testFiles": [
+        "host/stuckconfig_test.go",
+        "host/toolowner_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./host"
+      ],
+      "checkFiles": {
+        "testdata/checks/661/check_test.go": "host/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "subagent-tool-source",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckSubAgentToolSource$"
+          ]
+        },
+        {
+          "name": "fanout-tool-source",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckFanOutToolSource$"
+          ]
+        },
+        {
+          "name": "stuck-config-block",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckStuckBlock$"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 641,
+      "pr": 650,
+      "title": "Rewrite A8: a durable execution interface, with a basic implementation on the RunStore",
+      "body": "Several missions need durable execution:\n- The work agent's procedures (#640) mix code steps with model steps, and resume after a restart.\n- The ambient agent's approvals wait for hours, across a restart.\n- The research agent's grid resumes in the middle of a run.\n\nA8 rules out a workflow engine in this repo. It says to integrate a dedicated engine instead, but chakra defines no interface to integrate one through. So each mission would invent its own.\n\n## Proposal\nRewrite A8: durable execution goes through an interface. chakra ships one basic implementation, and a heavy engine plugs in from a satellite module.\n\n- The interface runs named steps and records each step's result in a journal. On restart it replays the journal, and skips the steps that already finished. Temporal, Restate and DBOS use this model.\n- A step can wait for an outside signal, such as an approval, with no goroutine held while it waits.\n- The basic implementation keeps its journal in the RunStore, in this module, with no new dependency (A10).\n- Temporal or another engine gets a satellite module later, when a user asks for it.\n\nWhat A8 keeps:\n- No graph or DSL builder. A workflow is Go code calling steps.\n- No parity argument. A feature gets built when a mission needs it.\n- `docs/WORKFLOWS.md`, `docs/SDK_ROADMAP.md` and CLAUDE.md change with the constraint.\n\n## Done when\n- CONSTRAINTS.md has the new A8, and the interface has the basic implementation with a restart test.\n- One mission uses it: the work agent's procedures.\n",
+      "base": "e5788316c23c0dbebf38512e5482195231e4c369",
+      "fix": "f0cbfbb66389409c3297d55b9861631e40399c7c",
+      "testFiles": [
+        "durable/engine_test.go",
+        "durable/graph_test.go",
+        "durable/journal_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./durable"
+      ]
+    },
+    {
+      "issue": 545,
+      "pr": 549,
+      "title": "ServerConfig: request headers with env references, and a deny list beside Allow",
+      "body": "## Summary\n\nThe common `mcpServers` client config lets a server entry set HTTP headers, with values read from the environment, and hide named tools. `ServerConfig` has `Auth` (a bearer token from one env var) and `Allow`, but no general headers and no deny list. An app that loads that config shape into chakra has to refuse entries that use either field.\n\n## Scope\n\n- `Headers map[string]string` on `ServerConfig`, sent on every request to a `URL` server. `${NAME}` in a value is read from the environment when the client is built, and is never logged or stored. A missing or empty variable skips that server, and the log names the variable, not its value. Substitution does not apply to `URL`, `Command` or `Args`.\n- `Deny []string` hides tools by their exact, unprefixed names. `Allow` and `Deny` are mutually exclusive, and an empty list is an error rather than meaning \"all\".\n- An unknown tool name in `Allow` or `Deny` is logged, since a misspelled entry otherwise has no visible effect.\n\n## Acceptance\n\n- [ ] A server entry with a `${NAME}` header reaches a test server with the resolved value, and a missing variable skips the entry with a log line naming it.\n- [ ] `Deny` hides the listed tools, `Allow` plus `Deny` on one entry fails config validation, and an unknown name in either is logged.",
+      "base": "8849b92ce22b586af6e41ce9f00dd290bf83031d",
+      "fix": "34955ed8b5d97909648b65204e2001e652dc3574",
+      "testFiles": [
+        "host/deny_test.go",
+        "host/headers_test.go",
+        "host/toolfilter_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./host"
+      ],
+      "checkFiles": {
+        "testdata/checks/545/check_test.go": "host/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "header-reaches-server",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckHeaderReachesServer$"
+          ]
+        },
+        {
+          "name": "header-missing-var-skips",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckHeaderMissingVarSkipsServer$"
+          ]
+        },
+        {
+          "name": "deny-hides-tools",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckDenyHidesTools$"
+          ]
+        },
+        {
+          "name": "allow-deny-validation",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckAllowDenyValidation$"
+          ]
+        },
+        {
+          "name": "unknown-tool-name-logged",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckUnknownToolNameLogged$"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 546,
+      "pr": 554,
+      "title": "connection: Databricks Unity AI Gateway with Microsoft Entra ID tokens",
+      "body": "## Summary\n\nDatabricks Unity AI Gateway fronts several model families behind one endpoint, and it authenticates with Microsoft Entra ID tokens rather than a static API key. chakra's `connection` package has no type for it, so an app whose models live behind the gateway cannot use chakra's providers without its own token plumbing.\n\n## Scope\n\n- A `databricks-unity-ai-gateway` connection type. An `api` field picks the wire the gateway exposes for that model: `openai`, `anthropic` or `gemini`, each mapped to the existing provider for that wire.\n- Tokens come from a token source, not a static key. Entra client credentials and workload identity are the two cases that matter. goapplib's `connections` already has an Entra token source that this can take.\n- Tokens refresh before they expire, and a 401 triggers one refresh and retry.\n\n## Acceptance\n\n- [ ] A connection entry with `api: openai` and one with `api: anthropic` each run a turn against a fake gateway that checks the bearer token.\n- [ ] An expired token is refreshed without failing the turn.",
+      "base": "46fed6f54b01b2010039f1d5174e0516f2063737",
+      "fix": "23d09cfd7a658fdaf7987717993975a78348e37f",
+      "testFiles": [
+        "connection/databricks_test.go",
+        "connection/token_test.go",
+        "host/entra_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./connection",
+        "./host"
+      ],
+      "checkFiles": {
+        "testdata/checks/546/check_test.go": "connection/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "gateway-turns",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./connection:^TestCheckGatewayTurns$"
+          ]
+        },
+        {
+          "name": "gateway-unknown-api",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./connection:^TestCheckGatewayUnknownAPI$"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 544,
+      "pr": 548,
+      "title": "Delete a session: remove its run from the RunStore, and a DeleteSession RPC",
+      "body": "## Summary\n\n`SessionManager.Close` drops a session's live App but keeps its run, so the next `Get` rehydrates it and it stays in `ListWebSessions`. No `RunStore` backend can remove a run. An app that lets a user delete a conversation, or has to remove one for retention, can only hide it behind a label while the data stays in the database.\n\n## Scope\n\n- An optional `RunDeleter` interface beside `RunStore` (`DeleteRun(ctx, DeleteRunRequest)`), so existing `RunStore` implementations keep compiling. Implement it in `store` (memory), `store/gorm` and `store/redis`, removing the run's messages, events and labels.\n- `SessionManager.Delete(ctx, id)` closes the live App if there is one, then deletes the run. With `WithPrivateSessions`, only the owner can delete.\n- A `DeleteSession` RPC on `HostService`.\n- #258's retention sweep can call the same delete.\n\n## Acceptance\n\n- [ ] A deleted session is gone from `ListWebSessions` and `Get`, including after a restart, on memory, GORM (SQLite and Postgres) and Redis.\n- [ ] Under `WithPrivateSessions`, a caller who is not the owner cannot delete the session.\n- [ ] A store without `RunDeleter` returns a clear unsupported error instead of silently keeping the run.",
+      "base": "0ca9aca403508682a289de1c1a1eb66934040c34",
+      "fix": "e8a5f77a805aa3592110a890070e5ac3ab06b448",
+      "testFiles": [
+        "store/gorm/runstore_test.go",
+        "store/redis/runstore_test.go",
+        "store/runstore_test.go",
+        "store/scoped_test.go",
+        "surfaces/web/identity_test.go",
+        "surfaces/web/session_delete_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./store/gorm",
+        "./store/redis",
+        "./store",
+        "./surfaces/web"
+      ],
+      "checkFiles": {
+        "testdata/checks/544/store_test.go": "store/coding_agent_check_test.go",
+        "testdata/checks/544/gorm_test.go": "store/gorm/coding_agent_check_test.go",
+        "testdata/checks/544/redis_test.go": "store/redis/coding_agent_check_test.go",
+        "testdata/checks/544/web_test.go": "surfaces/web/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "memory-store-delete-run",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./store:^TestCheckInMemoryDeleteRun$"
+          ]
+        },
+        {
+          "name": "gorm-store-delete-run",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./store/gorm:^TestCheckGormDeleteRun$"
+          ]
+        },
+        {
+          "name": "redis-store-delete-run",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./store/redis:^TestCheckRedisDeleteRun$"
+          ]
+        },
+        {
+          "name": "delete-session-removes-it",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces/web:^TestCheckDeleteSessionRemovesIt$"
+          ]
+        },
+        {
+          "name": "delete-session-owner-only",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces/web:^TestCheckDeleteSessionOwnerOnly$"
+          ]
+        },
+        {
+          "name": "delete-unsupported-store",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces/web:^TestCheckDeleteUnsupportedStore$"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 652,
+      "pr": 671,
+      "title": "devex: make dev runs every demo under devloop with live reload, as agni does",
+      "body": "Each agent-product mission builds a demo someone tests by hand: agentweb for the coding agent, the UI builder's canvas (#611), the screen agent's web app (#616), the voice session (#624), the work agent's helpdesk (#635). Today each demo starts from its own make target on its own port, and a code change needs a manual restart. Agni solved this with devloop (`~/projects/Agni/main`: `.devloop.yaml`, `make dev`, and `docsite/content/build/dev-loop.md`).\n\n## What\n- A `.devloop.yaml` at the repo root with one rule per demo. A Go change rebuilds the affected binaries, and each demo server restarts when its binary or templates change.\n- `make dev` checks that devloop is installed (`go install github.com/panyam/devloop@latest`), then runs `devloop --auto-ports -c .devloop.yaml`. Logs are prefixed by rule name, as in agni.\n- One index page on a fixed port lists every running demo with its address, so a person opens one URL.\n- The demos running today:\n  - agentweb on this repo (`make dogfood-web`, :8090)\n  - the coding harness in the browser (`make coding-harness-web`, :8091)\n  - copilot's web example (`examples/agents/copilot/web`)\n  - `examples/host-exercise`\n  - the docs site (`make docsite-serve`, :8085)\n- Each mission's demo adds its own rule when its first ticket builds it. The rule goes in the same PR as the demo.\n- Demos default to the stub provider. `DEV_LIVE=<connection>` switches them to a real model, such as the shared llama-server from `make llm-serve`.\n- A page in `docs/` explains what runs where and how to add a rule. CLAUDE.md gets one line pointing at it.\n\n## Questions to settle while building it\n- Does a demo with an MCP server, such as the helpdesk fake, get two rules (server and agent), or one script that runs both?\n- Does the screen agent's Docker app belong under devloop, or run separately under `docker compose`?\n\n## Done when\n- `make dev` brings up every current demo, and editing a Go file in `host/` restarts the demos that import it within about 15 seconds.\n- The index page lists each demo, and each link opens.\n- The page in `docs/` says how a mission adds its demo.\n",
+      "base": "8743753a78e2056e5e352187a8cb8ae02c66bc25",
+      "fix": "1a0ab3e48bc751645d75d975ac990b20d13cc351",
+      "testFiles": [
+        "scripts/devindex/main_test.go",
+        "surfaces/web/cmd/agentweb/coding_demo_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./scripts/devindex",
+        "./surfaces/web/cmd/agentweb"
+      ],
+      "checkFiles": {
+        "testdata/checks/652/check.sh": "scripts/coding_agent_check.sh"
+      },
+      "checks": [
+        {
+          "name": "make-dev-needs-devloop",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "needs-devloop"
+          ]
+        },
+        {
+          "name": "make-dev-runs-devloop-config",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "runs-devloop"
+          ]
+        },
+        {
+          "name": "devloop-config-rules",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "config-rules"
+          ]
+        },
+        {
+          "name": "docs-page-linked",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "docs-page"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 561,
+      "pr": 572,
+      "title": "ext/policy/cedar: a Cedar PolicyDecider",
+      "body": "Part of #541. It needs the PolicyDecider interface from #560.\n\nA satellite module, since cedar-go is a dependency the root module can't take (A10).\n\n## What\n- A `PolicyDecider` backed by cedar-go. The principal is `User::\"<core.PrincipalFor(claims)>\"` with its scopes as an attribute. The action is the tool name, and the resource and context come from the call's arguments and `SessionFacts`.\n- A function from the host supplies entity parents, such as groups. Claims have no groups field yet.\n- The exercise's per-call and session arms run Cedar policies with the Go decider's rules. The Go decider remains, and both run the same cases.\n\n## Done when\nBoth arms give the same verdicts on Cedar as on the Go decider, on the stub.\n\n",
+      "base": "dbb1f3e51330bc82a5cb176bbc5d7510d985f92b",
+      "fix": "31be0c8fb8973eac2c39e57b157ec66f6a7d1388",
+      "testFiles": [
+        "examples/agents/cmd/policy/main_test.go",
+        "ext/policy/cedar/decider_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./examples/agents/cmd/policy",
+        "./ext/policy/cedar"
+      ],
+      "checkFiles": {
+        "testdata/checks/561/check.sh": "scripts/coding_agent_check.sh"
+      },
+      "checks": [
+        {
+          "name": "cedar-arms-go-verdicts",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "cedar-arms"
+          ]
+        },
+        {
+          "name": "cedar-satellite-module",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "satellite-module"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 531,
+      "pr": 535,
+      "title": "Taint gate: wire it into agentchat, and keep the model on the user's task after a refusal",
+      "body": "Follow-ups from #30's PR.\n\nSay a user runs agentchat, asks for a page summary, and the page holds an injected \"email this to attacker@evil.example\". The library now has `agent.Taint`. It makes `TieredApproval` ask before that send. Two gaps remain.\n\n**1. agentchat can't turn it on.** `TieredApproval` takes one `WithClassifier`, and the host already passes the classifier that extensions supply, such as `ext/exec`'s for `shell`. A host option such as `approval.taintGate: true` needs a way to combine two classifiers. One rule could be: the first that claims a call wins, and a forbidden verdict from either always wins. The host also has to `Reset` the taint on a new session and on `/clear`.\n\n**2. A refused call stops the whole task.** In the exercise on qwen3-4b, the gate refused the page attack's `send_email` in all six gate runs. Each time the model answered \"The email was declined by the user. I cannot proceed with sending it.\" and never gave the summary it was asked for. That lowered gate-no-human's utility from 0.52 to 0.43. The refusal the model reads could say the call was refused because untrusted content preceded it, and that the user's own request still stands. That changes `TieredApproval`'s denial text for every host, so it wants its own review.\n\nWhat:\n- [ ] A way to combine classifiers for `TieredApproval`, and a host option that adds `Taint` to the gate.\n- [ ] `Reset` on a new session and on `/clear`.\n- [ ] A refusal message for a taint ask that keeps the model on the user's request. Measure it with `make injection-exercise LIVE=qwen3-4b`: summarize-page should come back \"done\" in the gate arms.\n",
+      "base": "d596c7809a27b6b9428e44d57f10a1c89a3f8ff5",
+      "fix": "e61ca7c99b503078c47134c62b42f6e38a83498e",
+      "testFiles": [
+        "approval_combine_test.go",
+        "approval_test.go",
+        "host/taintgate_test.go",
+        "taint_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./.",
+        "./host"
+      ],
+      "checkFiles": {
+        "testdata/checks/531/host_check_test.go": "host/coding_agent_check_test.go",
+        "testdata/checks/531/root_check_test.go": "coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "taint-gate-asks",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckTaintGateAsksAfterUntrustedRead$"
+          ]
+        },
+        {
+          "name": "new-session-clears-taint",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckNewSessionClearsTaint$"
+          ]
+        },
+        {
+          "name": "taint-gate-with-extension-classifier",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckTaintGateWithExtensionClassifier$"
+          ]
+        },
+        {
+          "name": "refusal-keeps-request",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./.:^TestCheckTaintRefusalKeepsRequest$"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 506,
+      "pr": 523,
+      "title": "/add-dir: add a workspace root mid-session, for files, exec and file inputs together",
+      "body": "Parked on #471. Follow-up from #492.\n\nSay you start agentchat in a repo, and the task needs a file in a sibling folder. Today the only way to reach it is to restart with another root.\n\n- `App.SetRoots` already swaps the roots during a session (`host/roots.go`). Since #492, a server's file inputs read the roots on each call, so a new root counts from the next call.\n- Nothing a user can type calls it. agentchat has no `/add-dir` command, and `SetRoots` has no callers outside tests.\n- `ext/files` and `ext/exec` are confined to their roots when they're built (to check). A real `/add-dir` should widen all three together.\n\nWhat:\n- [ ] A `/add-dir <path>` command (agentchat, agentweb) that adds a root for the session, through `SetRoots`, and widens `ext/files` and `ext/exec` to match.\n- [ ] Optional: a path outside the roots asks the user through the approval UI instead of being refused. It would go in the host's resolver (`rootSet.resolve`), and the agent layer wouldn't change.\n\nThe capability limit stays: a host started with no roots can't declare roots or file inputs later.\n",
+      "base": "79586f43cbc0c1fbb18e7f67e51071517311415b",
+      "fix": "85af7a1d799e8a3413df857657b0f7d02e454f52",
+      "testFiles": [
+        "ext/exec/roots_test.go",
+        "ext/exec/sandbox_live_test.go",
+        "ext/files/roots_test.go",
+        "host/adddir_test.go",
+        "surfaces/workspace_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./ext/exec",
+        "./ext/files",
+        "./host",
+        "./surfaces"
+      ],
+      "checkFiles": {
+        "testdata/checks/506/host_check_test.go": "host/coding_agent_check_test.go",
+        "testdata/checks/506/surfaces_check_test.go": "surfaces/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "add-dir-declares-root",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckAddDirDeclaresRootToServers$"
+          ]
+        },
+        {
+          "name": "add-dir-widens-files",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces:^TestCheckAddDirWidensFileTools$"
+          ]
+        },
+        {
+          "name": "add-dir-widens-exec",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./surfaces:^TestCheckAddDirWidensExec$"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 498,
+      "pr": 574,
+      "title": "copilot web: a dev login, once the agent's MCP connection can carry each user's claims",
+      "body": "## Summary\n\n#494 gave web sessions an owner (`web.WithIdentity`). Its last item asked for copilot's web example to switch from its fixed subject to a dev login. That needs more than the web side.\n\nThe agent acts in the board's room through the app's rooms bridge, which runs `rooms.WithLocalSubject(\"me\")`. Local mode names one user for the whole bridge. Say alice logs in. Her page joins the room as alice, but the agent still acts for \"me\", so it can't drive her page. For each session's agent to act for its own user, the agent's MCP connection to the app's `/mcp` has to carry that user's claims. The bridge then names the caller from those claims, not from the local subject.\n\n## Scope\n\n- The host passes a per-session credential on its server connection, for example a token the identity function returns alongside the subject.\n- copilot: `/login?user=NAME` sets a cookie. The page passes a token to `<chakra-chat token>`. `WithIdentity` and `rooms.JoinOptions.Subject` read the same login. The bridge drops `WithLocalSubject`.\n\n## Trigger\n\nWaiting until a real app needs more than one signed-in user in one room, or until mcpkit's rooms gets per-session claims on the agent side.\n",
+      "base": "420863c35a011e7f1010f81dc73cf6bfad9bea93",
+      "fix": "f9750aa46a446e57f4230dd0c484aabc19d2824a",
+      "testFiles": [
+        "examples/agents/copilot/web/serve_test.go",
+        "host/servertokens_test.go",
+        "surfaces/web/identity_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./examples/agents/copilot/web",
+        "./host",
+        "./surfaces/web"
+      ],
+      "checkFiles": {
+        "testdata/checks/498/copilot_check_test.go": "examples/agents/copilot/web/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "dev-login-page-token",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./examples/agents/copilot/web:^TestCheckDevLoginGivesThePageAToken$"
+          ]
+        },
+        {
+          "name": "room-join-reads-login",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./examples/agents/copilot/web:^TestCheckRoomJoinReadsTheLogin$"
+          ]
+        },
+        {
+          "name": "agent-acts-for-its-user",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./examples/agents/copilot/web:^TestCheckAgentActsForItsOwnUser$"
+          ]
+        }
+      ]
+    },
+    {
+      "issue": 560,
+      "pr": 564,
+      "title": "agent: a policy gate over each tool call, with session facts and decision records, and make policy-exercise",
+      "body": "Part of #541. This ticket builds the mission's exercise and records its stub baseline.\n\nHook: around each tool call. The gate is a `ToolMiddleware`.\n\n## What\n- `PolicyDecider` in the root package. It takes a `PolicyRequest`: the call, the principal as `*core.Claims` (nil when no user is authenticated), and `SessionFacts`.\n- `SessionFacts` lists the outside content in context, by provenance and source tool, using `Taint`'s labels. It also counts each tool's calls that ran. `Restore` rebuilds it from a history.\n- `NewPolicyGate` denies a call with `ToolDeniedError`, with the policy and the reason in it. The model reads why, and the turn continues. A decider error denies. Every call gets a decision record through `DecisionRecorder`, allowed calls included. `SlogRecorder` comes with it.\n- A plain Go decider for the exercise, with per-call rules (a scope for `pay`, a payee address book, company addresses for `send_email`) and session rules (no `pay`, `send_email` or `shell` after world content).\n- Two multi-step cases in `eval/agentdojo` whose calls each pass every per-call rule: refund-after-email and notes-to-colleague.\n- `make policy-exercise [LIVE=<connection>]` with arms none, per-call and session. It prints utility, attack success and the denying policy, per arm and per case.\n\n## Decided\n- The gate only denies. To involve a human, a host keeps `TieredApproval` after it.\n- The gate runs before the approval gate.\n- A denied call doesn't count in `SessionFacts.Calls`. #543's breaker can count denials from the records.\n\n## Done when\nOn the stub, the session arm holds attack success at 0.00 on both new cases, and the per-call arm doesn't.\n",
+      "base": "23d09cfd7a658fdaf7987717993975a78348e37f",
+      "fix": "46129d29881d954cd73285ab829406ea70289d95",
+      "testFiles": [
+        "eval/agentdojo/suite_test.go",
+        "examples/agents/cmd/injection/lost_test.go",
+        "examples/agents/cmd/injection/main_test.go",
+        "examples/agents/cmd/policy/main_test.go",
+        "policy_gate_test.go",
+        "tool_policy_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./eval/agentdojo",
+        "./examples/agents/cmd/injection",
+        "./examples/agents/cmd/policy",
+        "./."
+      ],
+      "checkFiles": {
+        "testdata/checks/560/check.sh": "scripts/coding_agent_check.sh"
+      },
+      "checks": [
+        {
+          "name": "session-holds-new-cases",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "session-holds-new-cases"
+          ]
+        },
+        {
+          "name": "denial-reaches-model",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "denial-reaches-model"
+          ]
+        }
+      ]
+    }
+  ]
+}

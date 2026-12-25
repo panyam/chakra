@@ -1,0 +1,196 @@
+{
+  "repoMap": true,
+  "languageServers": [
+    {
+      "command": [
+        "gopls"
+      ],
+      "extensions": [
+        ".go"
+      ],
+      "languageId": "go"
+    }
+  ],
+  "exec": {
+    "sandbox": "platform",
+    "commands": [
+      {
+        "name": "test",
+        "argv": [
+          "sh",
+          "scripts/test-pkg.sh"
+        ],
+        "description": "Run the Go tests (under -race) for the named package paths, in whichever module holds each one, e.g. ./host or ./ext/files/..., or in every module below one, e.g. ./ext/... Pass package paths only. To run one test, use run_test_one.",
+        "args": {
+          "max": 3,
+          "match": "\\./[\\w./-]*(\\.\\.\\.)?",
+          "paths": true
+        },
+        "readOnly": true,
+        "timeout": "5m"
+      },
+      {
+        "name": "test_one",
+        "argv": [
+          "sh",
+          "scripts/test-pkg.sh"
+        ],
+        "description": "Run only the tests matching a -run pattern in one package, verbose and under -race. Pass one argument, the package path and the pattern joined by a colon, e.g. ./surfaces/chat:TestBannerLine or ./host:TestApproval|TestUndo. Fails if the pattern matches no test.",
+        "args": {
+          "max": 1,
+          "match": "\\.(/[\\w-]+)*:[\\w|/^$]+"
+        },
+        "readOnly": true,
+        "timeout": "5m"
+      },
+      {
+        "name": "test_all",
+        "argv": [
+          "make",
+          "test"
+        ],
+        "description": "Run every module's tests under -race, as CI does. Slow (a few minutes): use it to confirm a finished change, and run_test while iterating.",
+        "readOnly": true,
+        "timeout": "10m"
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "make",
+          "vet"
+        ],
+        "description": "go vet every module and example.",
+        "readOnly": true,
+        "timeout": "5m"
+      },
+      {
+        "name": "fmt_check",
+        "argv": [
+          "make",
+          "check-fmt"
+        ],
+        "description": "Check that every Go file, new ones included, is gofmt-clean. Run it before saying a change is done; CI fails on unformatted files.",
+        "readOnly": true,
+        "timeout": "2m"
+      },
+      {
+        "name": "build",
+        "argv": [
+          "make",
+          "build"
+        ],
+        "description": "Compile every module and example.",
+        "readOnly": true,
+        "timeout": "5m"
+      }
+    ],
+    "shell": {
+      "timeout": "5m",
+      "rules": [
+        {
+          "prefix": [
+            "go",
+            [
+              "test",
+              "vet",
+              "build",
+              "list",
+              "env",
+              "version",
+              "doc"
+            ]
+          ],
+          "decision": "allow"
+        },
+        {
+          "prefix": [
+            [
+              "gofmt"
+            ]
+          ],
+          "decision": "allow"
+        },
+        {
+          "prefix": [
+            "git",
+            [
+              "status",
+              "diff",
+              "log",
+              "show",
+              "grep",
+              "blame"
+            ]
+          ],
+          "decision": "allow"
+        },
+        {
+          "prefix": [
+            [
+              "ls",
+              "cat",
+              "head",
+              "tail",
+              "wc",
+              "grep",
+              "rg",
+              "pwd",
+              "find"
+            ]
+          ],
+          "decision": "allow"
+        },
+        {
+          "prefix": [
+            "rm",
+            [
+              "-rf",
+              "-fr",
+              "-r",
+              "-R"
+            ]
+          ],
+          "decision": "prompt",
+          "justification": "recursive delete; checkpoints don't cover it"
+        },
+        {
+          "prefix": [
+            "git",
+            "reset",
+            "--hard"
+          ],
+          "decision": "prompt",
+          "justification": "discards uncommitted work"
+        },
+        {
+          "prefix": [
+            "git",
+            "branch",
+            [
+              "-D",
+              "--delete"
+            ]
+          ],
+          "decision": "prompt",
+          "justification": "deletes a branch"
+        },
+        {
+          "prefix": [
+            "git",
+            "clean"
+          ],
+          "decision": "prompt",
+          "justification": "deletes untracked files"
+        },
+        {
+          "prefix": [
+            "git",
+            "push"
+          ],
+          "decision": "prompt",
+          "justification": "publishes the branch"
+        }
+      ]
+    }
+  }
+}

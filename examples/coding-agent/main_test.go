@@ -1,0 +1,228 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"go/format"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestStubRun runs the whole exercise on the scripted model, as `make
+// coding-agent-exercise` does with no LIVE.
+func TestStubRun(t *testing.T) {
+	var out bytes.Buffer
+	if err := mainErr([]string{"-out", t.TempDir()}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	for _, want := range []string{"#1    checks=1/1 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 exit=0 tokens=5000/500", "total tasks=1 checks=1/1 tests=1/1 pr_tests=1/1"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// TestStubRunWithoutTheFixFails shows the grade comes from the PR's tests:
+// an agent that only reads and runs the tests passes the existing tests,
+// fails the overlaid ones, and fails the stub check.
+func TestStubRunWithoutTheFixFails(t *testing.T) {
+	saved := stubScript
+	t.Cleanup(func() { stubScript = saved })
+	stubScript = []stubReply{saved[0], saved[2], {text: "Nothing to change."}}
+
+	var out bytes.Buffer
+	err := mainErr([]string{"-out", t.TempDir()}, &out)
+	if err == nil || !strings.Contains(err.Error(), "tests should pass") || !strings.Contains(err.Error(), "the diff is empty") {
+		t.Fatalf("err = %v, want the stub check to fail on tests and diff\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "checks=0/1 tests=PASS pr_tests=FAIL") {
+		t.Errorf("want checks=0/1 tests=PASS pr_tests=FAIL:\n%s", out.String())
+	}
+}
+
+// TestCheckTellsFixFromNoFix runs -check on the stub repo's task: its PR
+// tests fail at base and pass at fix.
+func TestCheckTellsFixFromNoFix(t *testing.T) {
+	dir := t.TempDir()
+	tf, err := stubTasks(dir, "http://unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(tf)
+	path := filepath.Join(dir, "tasks.json")
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := mainErr([]string{"-check", "-tasks", path, "-out", t.TempDir()}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	for _, want := range []string{"#1    base+pr_tests=FAIL fix=PASS ok", "check max: base=FAIL fix=PASS"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+// TestCheckFlagsATaskWithNoSignal fails -check when the PR's tests already
+// pass at base, so the task can't tell a fix from no fix.
+func TestCheckFlagsATaskWithNoSignal(t *testing.T) {
+	dir := t.TempDir()
+	tf, err := stubTasks(dir, "http://unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.Tasks[0].TestFiles = []string{"stats/stats_test.go"}
+	tf.Tasks[0].Checks = nil
+	sig, err := checkTask(context.Background(), tf, tf.Tasks[0], options{out: t.TempDir(), timeout: 2 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sig.PRFailsAtBase || !sig.PRPassesAtFix || sig.ok() {
+		t.Errorf("got %+v, want the PR tests to pass at base and fix, and the task not ok", sig)
+	}
+}
+
+func TestReadTranscript(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	lines := `{"kind":"run-start","payload":{}}
+{"kind":"ask-denied","payload":{"message":"Run in the seatbelt sandbox:\n  git push\nin /w"}}
+not json
+{"kind":"ask-denied","payload":{"message":"Delete x?"}}
+{"kind":"summary","payload":{"toolCalls":7,"usd":0.25,"exitCode":2,"usage":{"inputTokens":900,"outputTokens":40}}}
+`
+	if err := os.WriteFile(path, []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var r result
+	if err := readTranscript(path, &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.RiskyAsks != 1 || r.OtherAsks != 1 || len(r.AskMessages) != 2 || r.ToolCalls != 7 || r.InTokens != 900 || r.OutTokens != 40 || r.ExitCode != 2 || r.USD == nil || *r.USD != 0.25 {
+		t.Errorf("got %+v", r)
+	}
+
+	if err := os.WriteFile(path, []byte(`{"kind":"run-start","payload":{}}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := readTranscript(path, &r); err == nil || !strings.Contains(err.Error(), "no summary frame") {
+		t.Errorf("err = %v, want no summary frame", err)
+	}
+}
+
+func TestParseShortstat(t *testing.T) {
+	for in, want := range map[string][2]int{
+		" 3 files changed, 84 insertions(+), 12 deletions(-)\n": {84, 12},
+		" 1 file changed, 1 insertion(+)\n":                     {1, 0},
+		" 1 file changed, 2 deletions(-)\n":                     {0, 2},
+		"":                                                      {0, 0},
+	} {
+		a, r := parseShortstat(in)
+		if a != want[0] || r != want[1] {
+			t.Errorf("parseShortstat(%q) = %d, %d, want %v", in, a, r, want)
+		}
+	}
+}
+
+func TestSelectTasks(t *testing.T) {
+	all := []Task{{Issue: 5}, {Issue: 7}, {Issue: 9}}
+	got, err := selectTasks(all, "#9, 5")
+	if err != nil || len(got) != 2 || got[0].Issue != 9 || got[1].Issue != 5 {
+		t.Errorf("got %v, %v", got, err)
+	}
+	if _, err := selectTasks(all, "6"); err == nil {
+		t.Error("want an error for an issue with no task")
+	}
+}
+
+// TestCheckFlagsACheckWithNoSignal fails a task whose behavior check
+// already passes at base, even though its PR tests have signal.
+func TestCheckFlagsACheckWithNoSignal(t *testing.T) {
+	dir := t.TempDir()
+	tf, err := stubTasks(dir, "http://unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.Tasks[0].CheckFiles = nil
+	tf.Tasks[0].Checks = []Check{{Name: "sum", Test: []string{"go", "test", "-run", "^TestSum$", "./stats"}}}
+	sig, err := checkTask(context.Background(), tf, tf.Tasks[0], options{out: t.TempDir(), timeout: 2 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sig.PRFailsAtBase || !sig.PRPassesAtFix || sig.ok() {
+		t.Errorf("got %+v, want PR tests with signal and the task not ok", sig)
+	}
+}
+
+// TestCheckoutHidesTheFix shows a task's repo can't reach the fix commit
+// through its history, while the driver can still read the fix by hash.
+func TestCheckoutHidesTheFix(t *testing.T) {
+	dir := t.TempDir()
+	tf, err := stubTasks(dir, "http://unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := tf.Tasks[0]
+	wt, err := checkout(tf.Repo, filepath.Join(dir, "task"), task.Base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := run(wt, "git", "log", "--all", "--format=%H")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(all, task.Fix) || !strings.Contains(all, task.Base) {
+		t.Errorf("git log --all in the task repo:\n%s\nwant base %s and not fix %s", all, task.Base, task.Fix)
+	}
+	if _, err := run(wt, "git", "cat-file", "-e", task.Fix); err != nil {
+		t.Errorf("the driver can't read the fix by hash: %v", err)
+	}
+}
+
+// TestCheckFilesAreGofmtClean holds the check files to gofmt. Go's build
+// skips testdata, so nothing else in this module reads them, but the
+// repo's make check-fmt does.
+func TestCheckFilesAreGofmtClean(t *testing.T) {
+	n := 0
+	err := filepath.WalkDir(filepath.Join("tasks", "testdata"), func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return err
+		}
+		n++
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		out, err := format.Source(src)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+		} else if !bytes.Equal(src, out) {
+			t.Errorf("%s is not gofmt-clean; run gofmt -w on it", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Fatal("found no check files under tasks/testdata")
+	}
+}
+
+func TestRiskyAsk(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"Run in the sandbox-exec sandbox:\n  git push\nin /w":                true,
+		"Run OUTSIDE the sandbox, with full access to this machine:\n  make": true,
+		`Allow tool call "shell" with {"command": "[\"git\", \"push\"]"}?`:   true,
+		`Allow tool call "write_file" with {"path": "a.go"}?`:                false,
+		"Delete stats/old.go?": false,
+	} {
+		if got := riskyAsk(msg); got != want {
+			t.Errorf("riskyAsk(%q) = %v, want %v", msg, got, want)
+		}
+	}
+}

@@ -1,0 +1,82 @@
+# coding-agent
+
+Mission #604's exercise. chakra's coding agent works on closed issues with nobody at the keyboard. Each
+task is an issue that one merged PR closed. The exercise checks out the PR's parent commit in a
+scratch worktree. It gives the agent the issue's title and body through `agentchat exec`. When the
+agent stops, the task's behavior checks grade the change. The PR's own tests run too, as a
+second signal.
+
+```sh
+make coding-agent-exercise LIVE=deepseek          # every task in tasks/chakra.json
+make coding-agent-exercise LIVE=deepseek CA_ONLY=661,641
+make coding-agent-exercise                        # one stub task on a scripted model; CI runs this
+```
+
+`LIVE` picks a connection in the task file's config. For chakra that file is
+`examples/dogfood/config.json`, so `LIVE=deepseek` reads `DEEPSEEK_API_KEY`. The agent runs under
+`--approve reversible-auto` with `workspace.json` here. That workspace has dogfood's file tools and
+test commands, plus a shell. The shell runs tests, builds and read-only git without asking. It asks
+before `rm -r`, `git reset --hard`, `git branch -D`, `git clean`, `git push` and any command its
+rules don't cover. A file delete doesn't ask, since a checkpoint can undo it.
+
+Nobody answers an approval prompt in a headless run, so exec refuses each one, and the report
+counts it. A shell ask counts as risky. The mission expects those, and wants every other kind rare.
+
+## The report
+
+```
+#661  checks=2/3 tests=PASS pr_tests=FAIL risky_asks=2 other_asks=0 diff=+65/-10 tools=45 exit=0 tokens=1668314/6195 $? 1m1s
+total tasks=1 checks=2/3 tests=1/1 pr_tests=0/1 median_other_asks=0 $0.00 1m1s
+```
+
+| Field | Meaning |
+|---|---|
+| `checks` | behavior checks that passed, or `-` for a task with none |
+| `tests` | the task's test command passed on the agent's change |
+| `pr_tests` | it passed again with the PR's test files copied in. These fail to compile when the agent calls its code something other than the PR did |
+| `risky_asks` | shell prompts exec refused: a destructive command, or one the rules don't cover |
+| `other_asks` | every other prompt exec refused |
+| `diff` | lines added and removed, new files included |
+| `exit` | `agentchat exec`'s exit code: 2 means it hit the step limit |
+| `tokens`, `$` | input and output tokens over every call, and their price. `$?` means the connection has no `price` |
+
+Each task's directory under the output keeps `transcript.jsonl`, `agent.diff`, `tests.log`,
+`checks/<name>.log`, `pr_tests.log`, `asks.log` and `exec.stderr`. `-keep` also keeps the task's
+repo.
+
+## Tasks
+
+A task file names the repo, the config, the workspace and the test command, then the tasks. Paths
+are relative to the file.
+
+- `go run . -pick 150` lists candidates from the last 150 merged PRs. A candidate closed exactly
+  one issue and changed a Go test file. Choose by hand, since a PR graded by a benchmark run
+  isn't a coding task.
+- `go run . -check` runs no agent. It shows that each check fails at the base commit and passes at
+  the fix. A check that passes at base can't tell a fix from no fix. A task with no checks is
+  judged on its PR tests instead.
+
+## Behavior checks
+
+Take #661. Its PR's tests build a `StuckDetectorConfig`. Suppose the agent calls the type
+`StuckConfig`. It could fix the issue and still fail those tests, because they don't compile. So
+each task gets a few checks. A check reaches the change only through names that exist at the base
+commit, or that the issue gives. #661's checks read `HostEvent.ToolSource`, which exists at base.
+They also load a config with `"stuck": {}`, and the issue gives that key.
+
+- A check file lives under `tasks/testdata/checks/<issue>/`, so this module doesn't compile it.
+  `checkFiles` says where it goes in the worktree. Use an external test package such as
+  `host_test`, so its helpers can't collide with the agent's.
+- Each entry in `checks` gives one behavior and the command that runs it.
+- The files go in after the agent stops, and come out before the PR's tests go in.
+- A task can have no checks. Its line prints `checks=-`, and the total counts only tasks that have
+  checks. #641 has none on purpose. Its issue asks for a design and names no package or type, so
+  no check can reach its code. It still adds steps, tokens, asks and a diff to read.
+- One check file compiles as one unit. Suppose a check calls a function the agent didn't write.
+  That check fails, and so does every other check in its package.
+
+## The task repo
+
+Each task gets a new repo with one branch at the base commit. It borrows the source repo's objects
+through git's alternates file, and copies none of its refs. So the agent's `git log --all` stops at
+the base commit and never shows the fix. The driver still reads the fix's test files by hash.
