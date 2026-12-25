@@ -7,8 +7,8 @@ toolchain go1.27.5
 replace github.com/panyam/chakra => ../..
 
 require (
-	github.com/panyam/chakra v0.10.0
-	github.com/panyam/chakra/host v0.10.0
+	github.com/panyam/chakra v0.10.1
+	github.com/panyam/chakra/host v0.10.1
 	github.com/panyam/mcpkit v0.8.38
 )
 

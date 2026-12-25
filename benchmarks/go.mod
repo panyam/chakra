@@ -6,9 +6,9 @@ toolchain go1.27.5
 
 require (
 	github.com/cedar-policy/cedar-go v1.9.4
-	github.com/panyam/chakra v0.10.0
-	github.com/panyam/chakra/ext/policy/cedar v0.10.0
-	github.com/panyam/chakra/surfaces v0.10.0
+	github.com/panyam/chakra v0.10.1
+	github.com/panyam/chakra/ext/policy/cedar v0.10.1
+	github.com/panyam/chakra/surfaces v0.10.1
 	github.com/panyam/mcpkit v0.8.38
 	github.com/panyam/mcpkit/ext/otel v0.8.38
 	github.com/panyam/mcpkit/ext/tasks v0.8.38
@@ -35,14 +35,14 @@ require (
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
 	github.com/mattn/go-sqlite3 v1.14.22 // indirect
-	github.com/panyam/chakra/ext/agentsmd v0.10.0 // indirect
-	github.com/panyam/chakra/ext/checkpoint v0.10.0 // indirect
-	github.com/panyam/chakra/ext/git v0.10.0 // indirect
-	github.com/panyam/chakra/ext/lsp v0.10.0 // indirect
-	github.com/panyam/chakra/host v0.10.0
-	github.com/panyam/chakra/provider/anthropic v0.10.0 // indirect
-	github.com/panyam/chakra/store/gorm v0.10.0 // indirect
-	github.com/panyam/chakra/store/redis v0.10.0 // indirect
+	github.com/panyam/chakra/ext/agentsmd v0.10.1 // indirect
+	github.com/panyam/chakra/ext/checkpoint v0.10.1 // indirect
+	github.com/panyam/chakra/ext/git v0.10.1 // indirect
+	github.com/panyam/chakra/ext/lsp v0.10.1 // indirect
+	github.com/panyam/chakra/host v0.10.1
+	github.com/panyam/chakra/provider/anthropic v0.10.1 // indirect
+	github.com/panyam/chakra/store/gorm v0.10.1 // indirect
+	github.com/panyam/chakra/store/redis v0.10.1 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents v0.8.38 // indirect
 	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.38 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.38 // indirect
@@ -78,8 +78,8 @@ require (
 	github.com/buger/jsonparser v1.6.1 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
-	github.com/panyam/chakra/ext/exec v0.10.0 // indirect
-	github.com/panyam/chakra/ext/files v0.10.0 // indirect
+	github.com/panyam/chakra/ext/exec v0.10.1 // indirect
+	github.com/panyam/chakra/ext/files v0.10.1 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
 	github.com/panyam/servicekit v0.2.17 // indirect
