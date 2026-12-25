@@ -69,6 +69,9 @@ They also load a config with `"stuck": {}`, and the issue gives that key.
   `host_test`, so its helpers can't collide with the agent's.
 - Each entry in `checks` gives one behavior and the command that runs it.
 - The files go in after the agent stops, and come out before the PR's tests go in.
+- A task can have no checks. Its line prints `checks=-`, and the total counts only tasks that have
+  checks. #641 has none on purpose. Its issue asks for a design and names no package or type, so
+  no check can reach its code. It still adds steps, tokens, asks and a diff to read.
 - One check file compiles as one unit. Suppose a check calls a function the agent didn't write.
   That check fails, and so does every other check in its package.
 
