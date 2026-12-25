@@ -72,7 +72,6 @@ func checkListed(t *testing.T, s agent.RunStore, id string) bool {
 	return false
 }
 
-
 // checkDeleteAcrossRestart fills two runs in open(), deletes one, and checks
 // it is gone and the other kept, in that store and in a second open() over
 // the same data, as after a restart.
