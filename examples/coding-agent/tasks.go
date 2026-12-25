@@ -49,6 +49,24 @@ type Task struct {
 	// Test is the command that grades the task, run in the worktree once
 	// before the overlay and once after.
 	Test []string `json:"test"`
+
+	// CheckFiles maps a file beside the task file to where it goes in the
+	// worktree. They hold the behavior checks, and are copied in after the
+	// agent stops and removed before the PR's tests go in.
+	CheckFiles map[string]string `json:"checkFiles,omitempty"`
+
+	// Checks are the task's behavior checks. Each one reaches the change
+	// only through names that exist at Base or that the issue gives, so a
+	// fix passes however it names its own code. Every run is graded on the
+	// same checks.
+	Checks []Check `json:"checks,omitempty"`
+}
+
+// Check is one behavior, and the command that shows it, run in the
+// worktree.
+type Check struct {
+	Name string   `json:"name"`
+	Test []string `json:"test"`
 }
 
 func loadTasks(path string) (*TaskFile, error) {

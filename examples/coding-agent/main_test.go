@@ -18,7 +18,7 @@ func TestStubRun(t *testing.T) {
 	if err := mainErr([]string{"-out", t.TempDir()}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, want := range []string{"#1    tests=PASS pr_tests=PASS asks=0 diff=+15/-0 tools=3 exit=0 tokens=4000/400", "total tasks=1 tests=1/1 pr_tests=1/1"} {
+	for _, want := range []string{"#1    checks=1/1 tests=PASS pr_tests=PASS asks=0 diff=+15/-0 tools=3 exit=0 tokens=4000/400", "total tasks=1 checks=1/1 tests=1/1 pr_tests=1/1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
@@ -38,8 +38,8 @@ func TestStubRunWithoutTheFixFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "tests should pass") || !strings.Contains(err.Error(), "the diff is empty") {
 		t.Fatalf("err = %v, want the stub check to fail on tests and diff\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "tests=PASS pr_tests=FAIL") {
-		t.Errorf("want tests=PASS pr_tests=FAIL:\n%s", out.String())
+	if !strings.Contains(out.String(), "checks=0/1 tests=PASS pr_tests=FAIL") {
+		t.Errorf("want checks=0/1 tests=PASS pr_tests=FAIL:\n%s", out.String())
 	}
 }
 
@@ -60,8 +60,10 @@ func TestCheckTellsFixFromNoFix(t *testing.T) {
 	if err := mainErr([]string{"-check", "-tasks", path, "-out", t.TempDir()}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if want := "#1    base+pr_tests=FAIL fix=PASS ok"; !strings.Contains(out.String(), want) {
-		t.Errorf("output lacks %q:\n%s", want, out.String())
+	for _, want := range []string{"#1    base+pr_tests=FAIL fix=PASS ok", "check max: base=FAIL fix=PASS"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
 	}
 }
 
@@ -74,12 +76,13 @@ func TestCheckFlagsATaskWithNoSignal(t *testing.T) {
 		t.Fatal(err)
 	}
 	tf.Tasks[0].TestFiles = []string{"stats/stats_test.go"}
-	fails, passes, err := checkTask(context.Background(), tf, tf.Tasks[0], options{out: t.TempDir(), timeout: 2 * time.Minute})
+	tf.Tasks[0].Checks = nil
+	sig, err := checkTask(context.Background(), tf, tf.Tasks[0], options{out: t.TempDir(), timeout: 2 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fails || !passes {
-		t.Errorf("failsAtBase=%v passesAtFix=%v, want false, true", fails, passes)
+	if sig.PRFailsAtBase || !sig.PRPassesAtFix || sig.ok() {
+		t.Errorf("got %+v, want the PR tests to pass at base and fix, and the task not ok", sig)
 	}
 }
 
@@ -132,5 +135,24 @@ func TestSelectTasks(t *testing.T) {
 	}
 	if _, err := selectTasks(all, "6"); err == nil {
 		t.Error("want an error for an issue with no task")
+	}
+}
+
+// TestCheckFlagsACheckWithNoSignal fails a task whose behavior check
+// already passes at base, even though its PR tests have signal.
+func TestCheckFlagsACheckWithNoSignal(t *testing.T) {
+	dir := t.TempDir()
+	tf, err := stubTasks(dir, "http://unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tf.Tasks[0].CheckFiles = nil
+	tf.Tasks[0].Checks = []Check{{Name: "sum", Test: []string{"go", "test", "-run", "^TestSum$", "./stats"}}}
+	sig, err := checkTask(context.Background(), tf, tf.Tasks[0], options{out: t.TempDir(), timeout: 2 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sig.PRFailsAtBase || !sig.PRPassesAtFix || sig.ok() {
+		t.Errorf("got %+v, want PR tests with signal and the task not ok", sig)
 	}
 }

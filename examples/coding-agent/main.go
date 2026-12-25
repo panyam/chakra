@@ -76,16 +76,19 @@ func mainErr(argv []string, stdout io.Writer) error {
 	if *check {
 		bad := 0
 		for _, t := range tasks {
-			fails, passes, err := checkTask(ctx, tf, t, o)
+			sig, err := checkTask(ctx, tf, t, o)
 			if err != nil {
 				return fmt.Errorf("#%d: %w", t.Issue, err)
 			}
 			verdict := "ok"
-			if !fails || !passes {
+			if !sig.ok() {
 				verdict = "BAD"
 				bad++
 			}
-			fmt.Fprintf(stdout, "#%-4d base+pr_tests=%s fix=%s %s\n", t.Issue, passFail(!fails), passFail(passes), verdict)
+			fmt.Fprintf(stdout, "#%-4d base+pr_tests=%s fix=%s %s\n", t.Issue, passFail(!sig.PRFailsAtBase), passFail(sig.PRPassesAtFix), verdict)
+			for _, c := range sig.Checks {
+				fmt.Fprintf(stdout, "      check %s: base=%s fix=%s\n", c.Name, passFail(!c.FailsAtBase), passFail(c.PassesAtFix))
+			}
 		}
 		if bad > 0 {
 			return fmt.Errorf("%d task(s) can't tell a fix from no fix; logs in %s", bad, filepath.Join(*out, "check"))
@@ -116,12 +119,15 @@ func mainErr(argv []string, stdout io.Writer) error {
 }
 
 // checkStub fails the stub run when the scripted agent's task didn't come
-// out as its script makes it: both test runs pass, no asks, one new file,
+// out as its script makes it: its check and both test runs pass, no asks, one new file,
 // and a price on every call.
 func checkStub(r result) error {
 	var why []string
 	if !r.Tests || !r.PRTests {
 		why = append(why, "tests should pass before and after the overlay")
+	}
+	if r.checks() != "1/1" {
+		why = append(why, fmt.Sprintf("checks=%s, want 1/1", r.checks()))
 	}
 	if r.Asks != 0 {
 		why = append(why, fmt.Sprintf("asks=%d, want 0", r.Asks))

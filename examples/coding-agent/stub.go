@@ -79,6 +79,19 @@ func TestMax(t *testing.T) {
 `,
 }
 
+// stubCheck is the stub task's behavior check. It reaches the change only
+// through Max, the name the issue gives.
+const stubCheck = `package stats
+
+import "testing"
+
+func TestCheckMax(t *testing.T) {
+	if Max(nil) != 0 || Max([]int{-3, -1, -2}) != -1 || Max([]int{4, 9, 2}) != 9 {
+		t.Error("Max is wrong")
+	}
+}
+`
+
 const stubWorkspace = `{
   "exec": {
     "sandbox": "unconfined",
@@ -140,6 +153,9 @@ func stubTasks(dir, modelURL string) (*TaskFile, error) {
 	if err := os.WriteFile(filepath.Join(dir, "workspace.json"), []byte(stubWorkspace), 0o644); err != nil {
 		return nil, err
 	}
+	if err := os.WriteFile(filepath.Join(dir, "check_test.go"), []byte(stubCheck), 0o644); err != nil {
+		return nil, err
+	}
 	return &TaskFile{
 		Repo: repo, Config: filepath.Join(dir, "config.json"), Workspace: filepath.Join(dir, "workspace.json"),
 		dir: dir,
@@ -147,8 +163,10 @@ func stubTasks(dir, modelURL string) (*TaskFile, error) {
 			Issue: 1, PR: 2, Title: "stats: add Max",
 			Body: "stats has Sum but no Max. Add `Max(xs []int) int`, returning 0 for an empty slice.",
 			Base: strings.TrimSpace(base), Fix: strings.TrimSpace(fix),
-			TestFiles: []string{"stats/max_test.go"},
-			Test:      []string{"go", "test", "./..."},
+			TestFiles:  []string{"stats/max_test.go"},
+			Test:       []string{"go", "test", "./..."},
+			CheckFiles: map[string]string{"check_test.go": "stats/coding_agent_check_test.go"},
+			Checks:     []Check{{Name: "max", Test: []string{"go", "test", "-run", "^TestCheckMax$", "./stats"}}},
 		}},
 	}, nil
 }

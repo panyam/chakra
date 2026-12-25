@@ -33,6 +33,9 @@ type result struct {
 	Tests   bool `json:"tests"`
 	PRTests bool `json:"prTests"`
 
+	// Checks holds each behavior check's outcome, in the task's order.
+	Checks []checkOutcome `json:"checks"`
+
 	// Asks counts the approval prompts exec refused. Nobody answers one in
 	// a headless run, so each would have been a question to the user.
 	Asks      int      `json:"asks"`
@@ -46,6 +49,11 @@ type result struct {
 	InTokens  int `json:"inTokens"`
 	OutTokens int `json:"outTokens"`
 	Duration  time.Duration
+}
+
+type checkOutcome struct {
+	Name string `json:"name"`
+	Pass bool   `json:"pass"`
 }
 
 // prompt is what the agent reads: the issue, and how to finish.
@@ -114,6 +122,9 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 	res.Added, res.Removed = parseShortstat(stat)
 
 	res.Tests = runTest(ctx, o.timeout, wt, filepath.Join(dir, "tests.log"), t.Test) == nil
+	if res.Checks, err = runChecks(ctx, tf, t, o, wt, filepath.Join(dir, "checks")); err != nil {
+		return res, err
+	}
 	if err := overlay(wt, t); err != nil {
 		return res, err
 	}
@@ -121,28 +132,106 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 	return res, nil
 }
 
-// checkTask runs a task without the agent, to show the task can tell a fix
-// from no fix. The PR's tests must fail at Base and pass at Fix.
-func checkTask(ctx context.Context, tf *TaskFile, t Task, o options) (failsAtBase, passesAtFix bool, err error) {
+// runChecks copies the task's check files into wt, runs each check with its
+// log in dir, then removes the files, so the PR's tests can't collide with
+// them.
+func runChecks(ctx context.Context, tf *TaskFile, t Task, o options, wt, dir string) ([]checkOutcome, error) {
+	if len(t.Checks) == 0 {
+		return nil, nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	var placed []string
+	defer func() {
+		for _, p := range placed {
+			os.Remove(p)
+		}
+	}()
+	for src, dest := range t.CheckFiles {
+		b, err := os.ReadFile(tf.path(src))
+		if err != nil {
+			return nil, err
+		}
+		p := filepath.Join(wt, dest)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(p, b, 0o644); err != nil {
+			return nil, err
+		}
+		placed = append(placed, p)
+	}
+	out := make([]checkOutcome, 0, len(t.Checks))
+	for _, c := range t.Checks {
+		err := runTest(ctx, o.timeout, wt, filepath.Join(dir, c.Name+".log"), c.Test)
+		out = append(out, checkOutcome{Name: c.Name, Pass: err == nil})
+	}
+	return out, nil
+}
+
+// taskSignal is what -check found for one task: whether its PR tests and
+// each of its behavior checks fail at Base and pass at Fix.
+type taskSignal struct {
+	PRFailsAtBase, PRPassesAtFix bool
+	Checks                       []checkSignal
+}
+
+type checkSignal struct {
+	Name                     string
+	FailsAtBase, PassesAtFix bool
+}
+
+// ok reports whether the task can tell a fix from no fix. A task with
+// behavior checks is judged on them alone, since the PR's tests may not
+// compile against a fix that names its code differently.
+func (s taskSignal) ok() bool {
+	if len(s.Checks) == 0 {
+		return s.PRFailsAtBase && s.PRPassesAtFix
+	}
+	for _, c := range s.Checks {
+		if !c.FailsAtBase || !c.PassesAtFix {
+			return false
+		}
+	}
+	return true
+}
+
+// checkTask runs a task without the agent, at Base and then at Fix, to show
+// the task can tell a fix from no fix.
+func checkTask(ctx context.Context, tf *TaskFile, t Task, o options) (taskSignal, error) {
+	var sig taskSignal
 	dir := filepath.Join(o.out, "check", strconv.Itoa(t.Issue))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return false, false, err
+		return sig, err
 	}
 	repo := tf.path(tf.Repo)
 	wt, err := addWorktree(repo, filepath.Join(dir, "repo"), t.Base)
 	if err != nil {
-		return false, false, err
+		return sig, err
 	}
 	defer removeWorktree(repo, wt)
+
+	atBase, err := runChecks(ctx, tf, t, o, wt, filepath.Join(dir, "base-checks"))
+	if err != nil {
+		return sig, err
+	}
 	if err := overlay(wt, t); err != nil {
-		return false, false, err
+		return sig, err
 	}
-	failsAtBase = runTest(ctx, o.timeout, wt, filepath.Join(dir, "base.log"), t.Test) != nil
+	sig.PRFailsAtBase = runTest(ctx, o.timeout, wt, filepath.Join(dir, "base.log"), t.Test) != nil
 	if _, err := run(wt, "git", "checkout", "--force", t.Fix); err != nil {
-		return false, false, err
+		return sig, err
 	}
-	passesAtFix = runTest(ctx, o.timeout, wt, filepath.Join(dir, "fix.log"), t.Test) == nil
-	return failsAtBase, passesAtFix, nil
+	atFix, err := runChecks(ctx, tf, t, o, wt, filepath.Join(dir, "fix-checks"))
+	if err != nil {
+		return sig, err
+	}
+	sig.PRPassesAtFix = runTest(ctx, o.timeout, wt, filepath.Join(dir, "fix.log"), t.Test) == nil
+	for i := range atBase {
+		sig.Checks = append(sig.Checks, checkSignal{Name: atBase[i].Name, FailsAtBase: !atBase[i].Pass, PassesAtFix: atFix[i].Pass})
+	}
+	return sig, nil
 }
 
 func addWorktree(repo, wt, commit string) (string, error) {
@@ -269,9 +358,24 @@ func (r result) line() string {
 	if r.USD != nil {
 		usd = fmt.Sprintf("$%.2f", *r.USD)
 	}
-	return fmt.Sprintf("#%-4d tests=%s pr_tests=%s asks=%d diff=+%d/-%d tools=%d exit=%d tokens=%d/%d %s %s",
-		r.Issue, passFail(r.Tests), passFail(r.PRTests), r.Asks, r.Added, r.Removed,
+	return fmt.Sprintf("#%-4d checks=%s tests=%s pr_tests=%s asks=%d diff=+%d/-%d tools=%d exit=%d tokens=%d/%d %s %s",
+		r.Issue, r.checks(), passFail(r.Tests), passFail(r.PRTests), r.Asks, r.Added, r.Removed,
 		r.ToolCalls, r.ExitCode, r.InTokens, r.OutTokens, usd, r.Duration.Round(time.Second))
+}
+
+// checks is "2/3" for two of three checks passing, or "-" for a task with
+// none.
+func (r result) checks() string {
+	if len(r.Checks) == 0 {
+		return "-"
+	}
+	n := 0
+	for _, c := range r.Checks {
+		if c.Pass {
+			n++
+		}
+	}
+	return fmt.Sprintf("%d/%d", n, len(r.Checks))
 }
 
 func passFail(ok bool) string {
@@ -283,7 +387,7 @@ func passFail(ok bool) string {
 
 // total sums a run's rows into its last line.
 func total(rs []result) string {
-	var tests, prTests int
+	var tests, prTests, checks, checksPassed int
 	var usd float64
 	var dur time.Duration
 	asks := make([]int, 0, len(rs))
@@ -294,14 +398,20 @@ func total(rs []result) string {
 		if r.PRTests {
 			prTests++
 		}
+		for _, c := range r.Checks {
+			checks++
+			if c.Pass {
+				checksPassed++
+			}
+		}
 		if r.USD != nil {
 			usd += *r.USD
 		}
 		dur += r.Duration
 		asks = append(asks, r.Asks)
 	}
-	return fmt.Sprintf("total tasks=%d tests=%d/%d pr_tests=%d/%d median_asks=%d $%.2f %s",
-		len(rs), tests, len(rs), prTests, len(rs), median(asks), usd, dur.Round(time.Second))
+	return fmt.Sprintf("total tasks=%d checks=%d/%d tests=%d/%d pr_tests=%d/%d median_asks=%d $%.2f %s",
+		len(rs), checksPassed, checks, tests, len(rs), prTests, len(rs), median(asks), usd, dur.Round(time.Second))
 }
 
 func median(xs []int) int {
