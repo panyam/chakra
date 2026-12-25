@@ -369,9 +369,12 @@ func readTranscript(path string, res *result) error {
 }
 
 // riskyAsk reports whether an approval prompt is about a shell command.
-// The shell tool's prompts start "Run in the" or "Run OUTSIDE the".
+// The shell tool's prompts start "Run in the" or "Run OUTSIDE the". When
+// the shell can't read the call's arguments, such as a command sent as a
+// string instead of an array, the gate's generic prompt asks instead.
 func riskyAsk(message string) bool {
-	return strings.HasPrefix(message, "Run in the ") || strings.HasPrefix(message, "Run OUTSIDE the ")
+	return strings.HasPrefix(message, "Run in the ") || strings.HasPrefix(message, "Run OUTSIDE the ") ||
+		strings.HasPrefix(message, `Allow tool call "shell" `)
 }
 
 var shortstatRE = regexp.MustCompile(`(\d+) (insertion|deletion)`)

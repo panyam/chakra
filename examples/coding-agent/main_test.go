@@ -212,3 +212,17 @@ func TestCheckFilesAreGofmtClean(t *testing.T) {
 		t.Fatal("found no check files under tasks/testdata")
 	}
 }
+
+func TestRiskyAsk(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"Run in the sandbox-exec sandbox:\n  git push\nin /w":                true,
+		"Run OUTSIDE the sandbox, with full access to this machine:\n  make": true,
+		`Allow tool call "shell" with {"command": "[\"git\", \"push\"]"}?`:   true,
+		`Allow tool call "write_file" with {"path": "a.go"}?`:                false,
+		"Delete stats/old.go?": false,
+	} {
+		if got := riskyAsk(msg); got != want {
+			t.Errorf("riskyAsk(%q) = %v, want %v", msg, got, want)
+		}
+	}
+}
