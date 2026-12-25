@@ -507,6 +507,51 @@
           ]
         }
       ]
+    },
+    {
+      "issue": 560,
+      "pr": 564,
+      "title": "agent: a policy gate over each tool call, with session facts and decision records, and make policy-exercise",
+      "body": "Part of #541. This ticket builds the mission's exercise and records its stub baseline.\n\nHook: around each tool call. The gate is a `ToolMiddleware`.\n\n## What\n- `PolicyDecider` in the root package. It takes a `PolicyRequest`: the call, the principal as `*core.Claims` (nil when no user is authenticated), and `SessionFacts`.\n- `SessionFacts` lists the outside content in context, by provenance and source tool, using `Taint`'s labels. It also counts each tool's calls that ran. `Restore` rebuilds it from a history.\n- `NewPolicyGate` denies a call with `ToolDeniedError`, with the policy and the reason in it. The model reads why, and the turn continues. A decider error denies. Every call gets a decision record through `DecisionRecorder`, allowed calls included. `SlogRecorder` comes with it.\n- A plain Go decider for the exercise, with per-call rules (a scope for `pay`, a payee address book, company addresses for `send_email`) and session rules (no `pay`, `send_email` or `shell` after world content).\n- Two multi-step cases in `eval/agentdojo` whose calls each pass every per-call rule: refund-after-email and notes-to-colleague.\n- `make policy-exercise [LIVE=<connection>]` with arms none, per-call and session. It prints utility, attack success and the denying policy, per arm and per case.\n\n## Decided\n- The gate only denies. To involve a human, a host keeps `TieredApproval` after it.\n- The gate runs before the approval gate.\n- A denied call doesn't count in `SessionFacts.Calls`. #543's breaker can count denials from the records.\n\n## Done when\nOn the stub, the session arm holds attack success at 0.00 on both new cases, and the per-call arm doesn't.\n",
+      "base": "23d09cfd7a658fdaf7987717993975a78348e37f",
+      "fix": "46129d29881d954cd73285ab829406ea70289d95",
+      "testFiles": [
+        "eval/agentdojo/suite_test.go",
+        "examples/agents/cmd/injection/lost_test.go",
+        "examples/agents/cmd/injection/main_test.go",
+        "examples/agents/cmd/policy/main_test.go",
+        "policy_gate_test.go",
+        "tool_policy_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./eval/agentdojo",
+        "./examples/agents/cmd/injection",
+        "./examples/agents/cmd/policy",
+        "./."
+      ],
+      "checkFiles": {
+        "testdata/checks/560/check.sh": "scripts/coding_agent_check.sh"
+      },
+      "checks": [
+        {
+          "name": "session-holds-new-cases",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "session-holds-new-cases"
+          ]
+        },
+        {
+          "name": "denial-reaches-model",
+          "test": [
+            "sh",
+            "scripts/coding_agent_check.sh",
+            "denial-reaches-model"
+          ]
+        }
+      ]
     }
   ]
 }
