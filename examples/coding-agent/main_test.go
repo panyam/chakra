@@ -18,7 +18,7 @@ func TestStubRun(t *testing.T) {
 	if err := mainErr([]string{"-out", t.TempDir()}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, want := range []string{"#1    checks=1/1 tests=PASS pr_tests=PASS asks=0 diff=+15/-0 tools=3 exit=0 tokens=4000/400", "total tasks=1 checks=1/1 tests=1/1 pr_tests=1/1"} {
+	for _, want := range []string{"#1    checks=1/1 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 exit=0 tokens=5000/500", "total tasks=1 checks=1/1 tests=1/1 pr_tests=1/1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
@@ -89,7 +89,7 @@ func TestCheckFlagsATaskWithNoSignal(t *testing.T) {
 func TestReadTranscript(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "t.jsonl")
 	lines := `{"kind":"run-start","payload":{}}
-{"kind":"ask-denied","payload":{"message":"Run git push?"}}
+{"kind":"ask-denied","payload":{"message":"Run in the seatbelt sandbox:\n  git push\nin /w"}}
 not json
 {"kind":"ask-denied","payload":{"message":"Delete x?"}}
 {"kind":"summary","payload":{"toolCalls":7,"usd":0.25,"exitCode":2,"usage":{"inputTokens":900,"outputTokens":40}}}
@@ -101,7 +101,7 @@ not json
 	if err := readTranscript(path, &r); err != nil {
 		t.Fatal(err)
 	}
-	if r.Asks != 2 || r.ToolCalls != 7 || r.InTokens != 900 || r.OutTokens != 40 || r.ExitCode != 2 || r.USD == nil || *r.USD != 0.25 {
+	if r.RiskyAsks != 1 || r.OtherAsks != 1 || len(r.AskMessages) != 2 || r.ToolCalls != 7 || r.InTokens != 900 || r.OutTokens != 40 || r.ExitCode != 2 || r.USD == nil || *r.USD != 0.25 {
 		t.Errorf("got %+v", r)
 	}
 
@@ -154,5 +154,30 @@ func TestCheckFlagsACheckWithNoSignal(t *testing.T) {
 	}
 	if !sig.PRFailsAtBase || !sig.PRPassesAtFix || sig.ok() {
 		t.Errorf("got %+v, want PR tests with signal and the task not ok", sig)
+	}
+}
+
+// TestCheckoutHidesTheFix shows a task's repo can't reach the fix commit
+// through its history, while the driver can still read the fix by hash.
+func TestCheckoutHidesTheFix(t *testing.T) {
+	dir := t.TempDir()
+	tf, err := stubTasks(dir, "http://unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := tf.Tasks[0]
+	wt, err := checkout(tf.Repo, filepath.Join(dir, "task"), task.Base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := run(wt, "git", "log", "--all", "--format=%H")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(all, task.Fix) || !strings.Contains(all, task.Base) {
+		t.Errorf("git log --all in the task repo:\n%s\nwant base %s and not fix %s", all, task.Base, task.Fix)
+	}
+	if _, err := run(wt, "git", "cat-file", "-e", task.Fix); err != nil {
+		t.Errorf("the driver can't read the fix by hash: %v", err)
 	}
 }

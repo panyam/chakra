@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -36,14 +37,19 @@ type result struct {
 	// Checks holds each behavior check's outcome, in the task's order.
 	Checks []checkOutcome `json:"checks"`
 
-	// Asks counts the approval prompts exec refused. Nobody answers one in
-	// a headless run, so each would have been a question to the user.
-	Asks      int      `json:"asks"`
-	Added     int      `json:"added"`
-	Removed   int      `json:"removed"`
-	USD       *float64 `json:"usd"`
-	ToolCalls int      `json:"toolCalls"`
-	ExitCode  int      `json:"exitCode"`
+	// RiskyAsks and OtherAsks count the approval prompts exec refused.
+	// Nobody answers one in a headless run, so each would have been a
+	// question to the user. A risky ask is about a shell command: one the
+	// rules mark as destructive, or one they don't cover. Every other ask
+	// is one the mission wants rare. AskMessages keeps each prompt's text.
+	RiskyAsks   int      `json:"riskyAsks"`
+	OtherAsks   int      `json:"otherAsks"`
+	AskMessages []string `json:"-"`
+	Added       int      `json:"added"`
+	Removed     int      `json:"removed"`
+	USD         *float64 `json:"usd"`
+	ToolCalls   int      `json:"toolCalls"`
+	ExitCode    int      `json:"exitCode"`
 	// InTokens and OutTokens sum every model call's usage, so a run on an
 	// unpriced connection can still be priced later.
 	InTokens  int `json:"inTokens"`
@@ -72,12 +78,12 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return res, err
 	}
-	wt, err := addWorktree(tf.path(tf.Repo), filepath.Join(dir, "repo"), t.Base)
+	wt, err := checkout(tf.path(tf.Repo), filepath.Join(dir, "repo"), t.Base)
 	if err != nil {
 		return res, err
 	}
 	if !o.keep {
-		defer removeWorktree(tf.path(tf.Repo), wt)
+		defer os.RemoveAll(wt)
 	}
 
 	args := []string{"exec",
@@ -102,6 +108,9 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 	}
 	res.Duration = time.Since(start)
 	if err := readTranscript(transcript, &res); err != nil {
+		return res, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "asks.log"), []byte(strings.Join(res.AskMessages, "\n---\n")), 0o644); err != nil {
 		return res, err
 	}
 
@@ -206,11 +215,11 @@ func checkTask(ctx context.Context, tf *TaskFile, t Task, o options) (taskSignal
 		return sig, err
 	}
 	repo := tf.path(tf.Repo)
-	wt, err := addWorktree(repo, filepath.Join(dir, "repo"), t.Base)
+	wt, err := checkout(repo, filepath.Join(dir, "repo"), t.Base)
 	if err != nil {
 		return sig, err
 	}
-	defer removeWorktree(repo, wt)
+	defer os.RemoveAll(wt)
 
 	atBase, err := runChecks(ctx, tf, t, o, wt, filepath.Join(dir, "base-checks"))
 	if err != nil {
@@ -234,23 +243,34 @@ func checkTask(ctx context.Context, tf *TaskFile, t Task, o options) (taskSignal
 	return sig, nil
 }
 
-func addWorktree(repo, wt, commit string) (string, error) {
-	abs, err := filepath.Abs(wt)
+// checkout makes a new repo at dir with one branch, work, at commit. It
+// borrows repo's objects through git's alternates instead of copying them,
+// and takes none of repo's refs. So the agent's git log, even with --all,
+// stops at commit, and the fix commit is out of its reach. The driver can
+// still check the fix's files out by hash.
+func checkout(repo, dir, commit string) (string, error) {
+	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(abs); err == nil {
-		removeWorktree(repo, abs)
+	if err := os.RemoveAll(abs); err != nil {
+		return "", err
 	}
-	if _, err := run(repo, "git", "worktree", "add", "--detach", abs, commit); err != nil {
+	objects, err := run(repo, "git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return "", err
+	}
+	if _, err := run(filepath.Dir(abs), "git", "init", "-q", "-b", "work", abs); err != nil {
+		return "", err
+	}
+	alt := filepath.Join(abs, ".git", "objects", "info", "alternates")
+	if err := os.WriteFile(alt, []byte(filepath.Join(strings.TrimSpace(objects), "objects")+"\n"), 0o644); err != nil {
+		return "", err
+	}
+	if _, err := run(abs, "git", "reset", "-q", "--hard", commit); err != nil {
 		return "", err
 	}
 	return abs, nil
-}
-
-func removeWorktree(repo, wt string) {
-	run(repo, "git", "worktree", "remove", "--force", wt)
-	os.RemoveAll(wt)
 }
 
 // overlay copies the PR's test files from Fix over the worktree.
@@ -311,7 +331,16 @@ func readTranscript(path string, res *result) error {
 		}
 		switch fr.Kind {
 		case "ask-denied":
-			res.Asks++
+			var a struct {
+				Message string `json:"message"`
+			}
+			json.Unmarshal(fr.Payload, &a)
+			res.AskMessages = append(res.AskMessages, a.Message)
+			if riskyAsk(a.Message) {
+				res.RiskyAsks++
+			} else {
+				res.OtherAsks++
+			}
 		case "summary":
 			var s struct {
 				ToolCalls int      `json:"toolCalls"`
@@ -339,6 +368,12 @@ func readTranscript(path string, res *result) error {
 	return nil
 }
 
+// riskyAsk reports whether an approval prompt is about a shell command.
+// The shell tool's prompts start "Run in the" or "Run OUTSIDE the".
+func riskyAsk(message string) bool {
+	return strings.HasPrefix(message, "Run in the ") || strings.HasPrefix(message, "Run OUTSIDE the ")
+}
+
 var shortstatRE = regexp.MustCompile(`(\d+) (insertion|deletion)`)
 
 func parseShortstat(s string) (added, removed int) {
@@ -358,8 +393,8 @@ func (r result) line() string {
 	if r.USD != nil {
 		usd = fmt.Sprintf("$%.2f", *r.USD)
 	}
-	return fmt.Sprintf("#%-4d checks=%s tests=%s pr_tests=%s asks=%d diff=+%d/-%d tools=%d exit=%d tokens=%d/%d %s %s",
-		r.Issue, r.checks(), passFail(r.Tests), passFail(r.PRTests), r.Asks, r.Added, r.Removed,
+	return fmt.Sprintf("#%-4d checks=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d exit=%d tokens=%d/%d %s %s",
+		r.Issue, r.checks(), passFail(r.Tests), passFail(r.PRTests), r.RiskyAsks, r.OtherAsks, r.Added, r.Removed,
 		r.ToolCalls, r.ExitCode, r.InTokens, r.OutTokens, usd, r.Duration.Round(time.Second))
 }
 
@@ -408,9 +443,9 @@ func total(rs []result) string {
 			usd += *r.USD
 		}
 		dur += r.Duration
-		asks = append(asks, r.Asks)
+		asks = append(asks, r.OtherAsks)
 	}
-	return fmt.Sprintf("total tasks=%d checks=%d/%d tests=%d/%d pr_tests=%d/%d median_asks=%d $%.2f %s",
+	return fmt.Sprintf("total tasks=%d checks=%d/%d tests=%d/%d pr_tests=%d/%d median_other_asks=%d $%.2f %s",
 		len(rs), checksPassed, checks, tests, len(rs), prTests, len(rs), median(asks), usd, dur.Round(time.Second))
 }
 

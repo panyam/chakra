@@ -97,7 +97,12 @@ const stubWorkspace = `{
     "sandbox": "unconfined",
     "commands": [
       { "name": "test", "argv": ["go", "test", "./..."], "description": "Run the tests.", "readOnly": true, "timeout": "2m" }
-    ]
+    ],
+    "shell": {
+      "rules": [
+        { "prefix": ["git", "push"], "decision": "prompt", "justification": "publishes the branch" }
+      ]
+    }
   }
 }
 `
@@ -178,11 +183,13 @@ type stubReply struct {
 	text string
 }
 
-// stubScript reads stats.go, writes max.go, runs the tests and finishes.
+// stubScript reads stats.go, writes max.go, runs the tests, tries to push,
+// which exec refuses, and finishes.
 var stubScript = []stubReply{
 	{tool: "read_file", args: map[string]any{"path": "stats/stats.go"}},
 	{tool: "write_file", args: map[string]any{"path": "stats/max.go", "content": stubMax}},
 	{tool: "run_test", args: map[string]any{}},
+	{tool: "shell", args: map[string]any{"command": []string{"git", "push"}}},
 	{text: "Added stats.Max, which returns 0 for an empty slice. The tests pass."},
 }
 

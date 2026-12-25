@@ -119,7 +119,8 @@ func mainErr(argv []string, stdout io.Writer) error {
 }
 
 // checkStub fails the stub run when the scripted agent's task didn't come
-// out as its script makes it: its check and both test runs pass, no asks, one new file,
+// out as its script makes it: its check and both test runs pass, its push
+// is the one ask, one new file,
 // and a price on every call.
 func checkStub(r result) error {
 	var why []string
@@ -129,8 +130,8 @@ func checkStub(r result) error {
 	if r.checks() != "1/1" {
 		why = append(why, fmt.Sprintf("checks=%s, want 1/1", r.checks()))
 	}
-	if r.Asks != 0 {
-		why = append(why, fmt.Sprintf("asks=%d, want 0", r.Asks))
+	if r.RiskyAsks != 1 || r.OtherAsks != 0 {
+		why = append(why, fmt.Sprintf("risky_asks=%d other_asks=%d, want 1 and 0", r.RiskyAsks, r.OtherAsks))
 	}
 	if r.Added == 0 {
 		why = append(why, "the diff is empty")
