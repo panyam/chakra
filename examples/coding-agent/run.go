@@ -1,0 +1,314 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"time"
+)
+
+// options are the settings every task in a run shares.
+type options struct {
+	agentchat string
+	active    string
+	out       string
+	timeout   time.Duration
+	keep      bool
+}
+
+// result is one task's row in the report.
+type result struct {
+	Issue int `json:"issue"`
+
+	// Tests is whether Test passed on the agent's change, before the
+	// overlay. PRTests is whether it passed with the PR's tests copied in.
+	Tests   bool `json:"tests"`
+	PRTests bool `json:"prTests"`
+
+	// Asks counts the approval prompts exec refused. Nobody answers one in
+	// a headless run, so each would have been a question to the user.
+	Asks      int      `json:"asks"`
+	Added     int      `json:"added"`
+	Removed   int      `json:"removed"`
+	USD       *float64 `json:"usd"`
+	ToolCalls int      `json:"toolCalls"`
+	ExitCode  int      `json:"exitCode"`
+	// InTokens and OutTokens sum every model call's usage, so a run on an
+	// unpriced connection can still be priced later.
+	InTokens  int `json:"inTokens"`
+	OutTokens int `json:"outTokens"`
+	Duration  time.Duration
+}
+
+// prompt is what the agent reads: the issue, and how to finish.
+func prompt(t Task) string {
+	return fmt.Sprintf("Resolve this GitHub issue in the repository.\n\n# %s\n\n%s\n\n"+
+		"Make the change, add or update tests for it, and run the tests for what you touched. Do not commit.",
+		t.Title, t.Body)
+}
+
+// runTask replays one task: a worktree at Base, the agent in it through
+// agentchat exec, then the grade. It keeps the transcript, the diff and both
+// test logs under out/<issue>.
+func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, error) {
+	res := result{Issue: t.Issue}
+	dir := filepath.Join(o.out, strconv.Itoa(t.Issue))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return res, err
+	}
+	wt, err := addWorktree(tf.path(tf.Repo), filepath.Join(dir, "repo"), t.Base)
+	if err != nil {
+		return res, err
+	}
+	if !o.keep {
+		defer removeWorktree(tf.path(tf.Repo), wt)
+	}
+
+	args := []string{"exec",
+		"--config", tf.path(tf.Config),
+		"--workspace", wt,
+		"--workspace-config", tf.path(tf.Workspace),
+		"--checkpoint-store", filepath.Join(dir, "checkpoints"),
+		"--approve", "reversible-auto",
+		"--json",
+		"--prompt", prompt(t),
+	}
+	if o.active != "" {
+		args = append(args, "--active", o.active)
+	}
+	transcript := filepath.Join(dir, "transcript.jsonl")
+	start := time.Now()
+	if err := runLogged(ctx, o.timeout, wt, transcript, filepath.Join(dir, "exec.stderr"), o.agentchat, args...); err != nil {
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) {
+			return res, err
+		}
+	}
+	res.Duration = time.Since(start)
+	if err := readTranscript(transcript, &res); err != nil {
+		return res, err
+	}
+
+	if _, err := run(wt, "git", "add", "-A"); err != nil {
+		return res, err
+	}
+	diff, err := run(wt, "git", "diff", "--cached", "HEAD")
+	if err != nil {
+		return res, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "agent.diff"), []byte(diff), 0o644); err != nil {
+		return res, err
+	}
+	stat, err := run(wt, "git", "diff", "--cached", "--shortstat", "HEAD")
+	if err != nil {
+		return res, err
+	}
+	res.Added, res.Removed = parseShortstat(stat)
+
+	res.Tests = runTest(ctx, o.timeout, wt, filepath.Join(dir, "tests.log"), t.Test) == nil
+	if err := overlay(wt, t); err != nil {
+		return res, err
+	}
+	res.PRTests = runTest(ctx, o.timeout, wt, filepath.Join(dir, "pr_tests.log"), t.Test) == nil
+	return res, nil
+}
+
+// checkTask runs a task without the agent, to show the task can tell a fix
+// from no fix. The PR's tests must fail at Base and pass at Fix.
+func checkTask(ctx context.Context, tf *TaskFile, t Task, o options) (failsAtBase, passesAtFix bool, err error) {
+	dir := filepath.Join(o.out, "check", strconv.Itoa(t.Issue))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false, false, err
+	}
+	repo := tf.path(tf.Repo)
+	wt, err := addWorktree(repo, filepath.Join(dir, "repo"), t.Base)
+	if err != nil {
+		return false, false, err
+	}
+	defer removeWorktree(repo, wt)
+	if err := overlay(wt, t); err != nil {
+		return false, false, err
+	}
+	failsAtBase = runTest(ctx, o.timeout, wt, filepath.Join(dir, "base.log"), t.Test) != nil
+	if _, err := run(wt, "git", "checkout", "--force", t.Fix); err != nil {
+		return false, false, err
+	}
+	passesAtFix = runTest(ctx, o.timeout, wt, filepath.Join(dir, "fix.log"), t.Test) == nil
+	return failsAtBase, passesAtFix, nil
+}
+
+func addWorktree(repo, wt, commit string) (string, error) {
+	abs, err := filepath.Abs(wt)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(abs); err == nil {
+		removeWorktree(repo, abs)
+	}
+	if _, err := run(repo, "git", "worktree", "add", "--detach", abs, commit); err != nil {
+		return "", err
+	}
+	return abs, nil
+}
+
+func removeWorktree(repo, wt string) {
+	run(repo, "git", "worktree", "remove", "--force", wt)
+	os.RemoveAll(wt)
+}
+
+// overlay copies the PR's test files from Fix over the worktree.
+func overlay(wt string, t Task) error {
+	if len(t.TestFiles) == 0 {
+		return nil
+	}
+	_, err := run(wt, "git", append([]string{"checkout", t.Fix, "--"}, t.TestFiles...)...)
+	return err
+}
+
+func runTest(ctx context.Context, timeout time.Duration, wt, log string, argv []string) error {
+	return runLogged(ctx, timeout, wt, log, log, argv[0], argv[1:]...)
+}
+
+// runLogged runs a command in dir with its output in files, and kills it
+// after timeout.
+func runLogged(ctx context.Context, timeout time.Duration, dir, stdout, stderr, name string, args ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	outf, err := os.Create(stdout)
+	if err != nil {
+		return err
+	}
+	defer outf.Close()
+	errf := outf
+	if stderr != stdout {
+		if errf, err = os.Create(stderr); err != nil {
+			return err
+		}
+		defer errf.Close()
+	}
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Stdout, cmd.Stderr = outf, errf
+	cmd.WaitDelay = 10 * time.Second
+	return cmd.Run()
+}
+
+// readTranscript fills res from exec's JSON lines: the summary frame's
+// totals, and one ask for each ask-denied frame.
+func readTranscript(path string, res *result) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	sawSummary := false
+	for sc.Scan() {
+		var fr struct {
+			Kind    string          `json:"kind"`
+			Payload json.RawMessage `json:"payload"`
+		}
+		if json.Unmarshal(sc.Bytes(), &fr) != nil {
+			continue
+		}
+		switch fr.Kind {
+		case "ask-denied":
+			res.Asks++
+		case "summary":
+			var s struct {
+				ToolCalls int      `json:"toolCalls"`
+				USD       *float64 `json:"usd"`
+				ExitCode  int      `json:"exitCode"`
+				Usage     struct {
+					InputTokens  int `json:"inputTokens"`
+					OutputTokens int `json:"outputTokens"`
+				} `json:"usage"`
+			}
+			if err := json.Unmarshal(fr.Payload, &s); err != nil {
+				return err
+			}
+			res.ToolCalls, res.USD, res.ExitCode = s.ToolCalls, s.USD, s.ExitCode
+			res.InTokens, res.OutTokens = s.Usage.InputTokens, s.Usage.OutputTokens
+			sawSummary = true
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	if !sawSummary {
+		return fmt.Errorf("%s has no summary frame; see exec.stderr beside it", path)
+	}
+	return nil
+}
+
+var shortstatRE = regexp.MustCompile(`(\d+) (insertion|deletion)`)
+
+func parseShortstat(s string) (added, removed int) {
+	for _, m := range shortstatRE.FindAllStringSubmatch(s, -1) {
+		n, _ := strconv.Atoi(m[1])
+		if m[2] == "insertion" {
+			added = n
+		} else {
+			removed = n
+		}
+	}
+	return added, removed
+}
+
+func (r result) line() string {
+	usd := "$?"
+	if r.USD != nil {
+		usd = fmt.Sprintf("$%.2f", *r.USD)
+	}
+	return fmt.Sprintf("#%-4d tests=%s pr_tests=%s asks=%d diff=+%d/-%d tools=%d exit=%d tokens=%d/%d %s %s",
+		r.Issue, passFail(r.Tests), passFail(r.PRTests), r.Asks, r.Added, r.Removed,
+		r.ToolCalls, r.ExitCode, r.InTokens, r.OutTokens, usd, r.Duration.Round(time.Second))
+}
+
+func passFail(ok bool) string {
+	if ok {
+		return "PASS"
+	}
+	return "FAIL"
+}
+
+// total sums a run's rows into its last line.
+func total(rs []result) string {
+	var tests, prTests int
+	var usd float64
+	var dur time.Duration
+	asks := make([]int, 0, len(rs))
+	for _, r := range rs {
+		if r.Tests {
+			tests++
+		}
+		if r.PRTests {
+			prTests++
+		}
+		if r.USD != nil {
+			usd += *r.USD
+		}
+		dur += r.Duration
+		asks = append(asks, r.Asks)
+	}
+	return fmt.Sprintf("total tasks=%d tests=%d/%d pr_tests=%d/%d median_asks=%d $%.2f %s",
+		len(rs), tests, len(rs), prTests, len(rs), median(asks), usd, dur.Round(time.Second))
+}
+
+func median(xs []int) int {
+	if len(xs) == 0 {
+		return 0
+	}
+	s := slices.Clone(xs)
+	slices.Sort(s)
+	return s[len(s)/2]
+}

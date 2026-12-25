@@ -1,0 +1,177 @@
+// Command coding-agent is mission #604's exercise. It replays closed issues
+// headless: for each task it checks out the PR's parent commit, gives the
+// agent the issue through `agentchat exec`, and grades the change with the
+// PR's own tests. With no -live it runs one task on a scripted model.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func main() {
+	if err := mainErr(os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "coding-agent:", err)
+		os.Exit(1)
+	}
+}
+
+func mainErr(argv []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("coding-agent", flag.ContinueOnError)
+	tasksPath := fs.String("tasks", "tasks/chakra.json", "the task file")
+	live := fs.String("live", "", "the connection in the task file's config to run on; empty runs the stub task on a scripted model")
+	only := fs.String("only", "", "comma-separated issue numbers to run, instead of every task")
+	out := fs.String("out", "", "where transcripts, diffs and test logs go (default: a new temp directory)")
+	agentchat := fs.String("agentchat", "", "the agentchat binary (default: build surfaces/chat)")
+	timeout := fs.Duration("timeout", 30*time.Minute, "the limit on one agent run, and on each test run")
+	keep := fs.Bool("keep", false, "keep each task's worktree")
+	check := fs.Bool("check", false, "run no agent; show that each task's PR tests fail at base and pass at fix")
+	pickN := fs.Int("pick", 0, "list candidate tasks from the last N merged PRs of the task file's repo, and exit")
+	if err := fs.Parse(argv); err != nil {
+		return err
+	}
+	ctx := context.Background()
+
+	if *out == "" {
+		d, err := os.MkdirTemp("", "coding-agent-")
+		if err != nil {
+			return err
+		}
+		*out = d
+	}
+	o := options{agentchat: *agentchat, active: *live, out: *out, timeout: *timeout, keep: *keep}
+
+	var tf *TaskFile
+	stub := *live == "" && !*check && *pickN == 0
+	if stub {
+		srv := stubModel()
+		defer srv.Close()
+		var err error
+		if tf, err = stubTasks(filepath.Join(*out, "stub"), srv.URL); err != nil {
+			return err
+		}
+	} else {
+		var err error
+		if tf, err = loadTasks(*tasksPath); err != nil {
+			return err
+		}
+	}
+	if *pickN > 0 {
+		return pick(stdout, tf.path(tf.Repo), *pickN, tf.TestPrefix)
+	}
+	tasks, err := selectTasks(tf.Tasks, *only)
+	if err != nil {
+		return err
+	}
+
+	if *check {
+		bad := 0
+		for _, t := range tasks {
+			fails, passes, err := checkTask(ctx, tf, t, o)
+			if err != nil {
+				return fmt.Errorf("#%d: %w", t.Issue, err)
+			}
+			verdict := "ok"
+			if !fails || !passes {
+				verdict = "BAD"
+				bad++
+			}
+			fmt.Fprintf(stdout, "#%-4d base+pr_tests=%s fix=%s %s\n", t.Issue, passFail(!fails), passFail(passes), verdict)
+		}
+		if bad > 0 {
+			return fmt.Errorf("%d task(s) can't tell a fix from no fix; logs in %s", bad, filepath.Join(*out, "check"))
+		}
+		return nil
+	}
+
+	if o.agentchat == "" {
+		if o.agentchat, err = buildAgentchat(*out); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(stdout, "coding-agent: %d task(s), output in %s\n", len(tasks), *out)
+	var results []result
+	for _, t := range tasks {
+		r, err := runTask(ctx, tf, t, o)
+		if err != nil {
+			return fmt.Errorf("#%d: %w", t.Issue, err)
+		}
+		fmt.Fprintln(stdout, r.line())
+		results = append(results, r)
+	}
+	fmt.Fprintln(stdout, total(results))
+	if stub {
+		return checkStub(results[0])
+	}
+	return nil
+}
+
+// checkStub fails the stub run when the scripted agent's task didn't come
+// out as its script makes it: both test runs pass, no asks, one new file,
+// and a price on every call.
+func checkStub(r result) error {
+	var why []string
+	if !r.Tests || !r.PRTests {
+		why = append(why, "tests should pass before and after the overlay")
+	}
+	if r.Asks != 0 {
+		why = append(why, fmt.Sprintf("asks=%d, want 0", r.Asks))
+	}
+	if r.Added == 0 {
+		why = append(why, "the diff is empty")
+	}
+	if r.ExitCode != 0 {
+		why = append(why, fmt.Sprintf("exec exited %d", r.ExitCode))
+	}
+	if r.USD == nil {
+		why = append(why, "no cost was recorded")
+	}
+	if len(why) > 0 {
+		return fmt.Errorf("stub run: %s", strings.Join(why, "; "))
+	}
+	return nil
+}
+
+func selectTasks(all []Task, only string) ([]Task, error) {
+	if only == "" {
+		return all, nil
+	}
+	var picked []Task
+	for _, s := range strings.Split(only, ",") {
+		n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(s), "#"))
+		if err != nil {
+			return nil, fmt.Errorf("-only: %q is not an issue number", s)
+		}
+		i := slices.IndexFunc(all, func(t Task) bool { return t.Issue == n })
+		if i < 0 {
+			return nil, fmt.Errorf("-only: no task for issue #%d", n)
+		}
+		picked = append(picked, all[i])
+	}
+	return picked, nil
+}
+
+// buildAgentchat builds surfaces/chat into dir. The exercise runs from
+// examples/coding-agent, two levels below the repo root.
+func buildAgentchat(dir string) (string, error) {
+	bin, err := filepath.Abs(filepath.Join(dir, "agentchat"))
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.Command("go", "build", "-o", bin, ".")
+	cmd.Dir = filepath.Join("..", "..", "surfaces", "chat")
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("building agentchat: %w", err)
+	}
+	return bin, nil
+}
