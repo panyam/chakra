@@ -22,6 +22,35 @@
         "sh",
         "scripts/test-pkg.sh",
         "./host"
+      ],
+      "checkFiles": {
+        "testdata/checks/661/check_test.go": "host/coding_agent_check_test.go"
+      },
+      "checks": [
+        {
+          "name": "subagent-tool-source",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckSubAgentToolSource$"
+          ]
+        },
+        {
+          "name": "fanout-tool-source",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckFanOutToolSource$"
+          ]
+        },
+        {
+          "name": "stuck-config-block",
+          "test": [
+            "sh",
+            "scripts/test-pkg.sh",
+            "./host:^TestCheckStuckBlock$"
+          ]
+        }
       ]
     },
     {
