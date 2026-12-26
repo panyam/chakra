@@ -75,6 +75,41 @@ They also load a config with `"stuck": {}`, and the issue gives that key.
 - One check file compiles as one unit. Suppose a check calls a function the agent didn't write.
   That check fails, and so does every other check in its package.
 
+## Specs
+
+deepseek scored checks 3/3 on #661, and its change still broke something. Suppose a child reuses its
+parent's call id. Then the main agent loses its `ToolSource`. No check looked there. A spec grades the PR's
+fix and the agent's change against the issue on the same terms, so neither is the answer key.
+
+```sh
+go run . -spec -only 661 -diffs deepseek=tasks/testdata/runs/deepseek
+```
+
+```
+#661 spec (10 cases)
+  case                               source    base      fix       deepseek
+  subagent-tool-source               issue     FAIL      PASS      PASS
+  main-subagent-source-ids-repeat    guard     PASS      PASS      FAIL
+  stuck-collapse-switch              issue*    FAIL      PASS      FAIL
+  ...
+  total                                        4/10      10/10     8/10
+```
+
+- A spec file lives under `tasks/testdata/specs/`, and a task's `spec` points at it.
+- Each case gives a config, a script for the model, and expectations on the JSON frames that
+  `agentchat exec --json` prints. It runs against a stub MCP server with one tool, `echo`. No case
+  uses a Go identifier, so a rename can't fail one.
+- The scripted model records each request it gets, as a `model-request` frame. A case can check
+  what the host sent, such as how many tool results reach the model after a collapse.
+- Each case says where it comes from. An `issue` case quotes its sentence. A `guard` case checks
+  something base already does. An `extension` case says who decided it belongs. The loader
+  refuses a case that does neither.
+- Sometimes a case needs a name that neither base nor the issue gives. It says so in `assumes`,
+  and the report marks it with `*`. deepseek fails `stuck-collapse-switch` over the key alone. It wrote
+  `"collapse": true`, and the case assumes the PR's `"policy": "collapse"`.
+- `-diffs label=dir` grades each `<dir>/<issue>/agent.diff`, applied at base, beside base and fix.
+  Frames and stderr for every run go under `<out>/spec-<issue>/runs/`.
+
 ## The task repo
 
 Each task gets a new repo with one branch at the base commit. It borrows the source repo's objects
