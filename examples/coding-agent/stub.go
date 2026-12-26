@@ -211,26 +211,11 @@ func stubModel() *httptest.Server {
 		next++
 		mu.Unlock()
 
-		w.Header().Set("Content-Type", "text/event-stream")
-		send := func(v any) {
-			b, _ := json.Marshal(v)
-			fmt.Fprintf(w, "data: %s\n\n", b)
-		}
-		choice := func(delta map[string]any, finish any) map[string]any {
-			return map[string]any{"choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}}
-		}
+		var calls []sseCall
 		if rep.tool != "" {
 			args, _ := json.Marshal(rep.args)
-			send(choice(map[string]any{"tool_calls": []any{map[string]any{
-				"index": 0, "id": fmt.Sprintf("call_%d", next), "type": "function",
-				"function": map[string]any{"name": rep.tool, "arguments": string(args)},
-			}}}, nil))
-			send(choice(map[string]any{}, "tool_calls"))
-		} else {
-			send(choice(map[string]any{"content": rep.text}, nil))
-			send(choice(map[string]any{}, "stop"))
+			calls = []sseCall{{id: fmt.Sprintf("call_%d", next), name: rep.tool, args: string(args)}}
 		}
-		send(map[string]any{"choices": []any{}, "usage": map[string]any{"prompt_tokens": 1000, "completion_tokens": 100}})
-		fmt.Fprint(w, "data: [DONE]\n\n")
+		writeSSE(w, calls, rep.text)
 	}))
 }

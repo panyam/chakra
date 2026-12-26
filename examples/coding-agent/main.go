@@ -35,6 +35,9 @@ func mainErr(argv []string, stdout io.Writer) error {
 	timeout := fs.Duration("timeout", 30*time.Minute, "the limit on one agent run, and on each test run")
 	keep := fs.Bool("keep", false, "keep each task's worktree")
 	check := fs.Bool("check", false, "run no agent; show that each task's PR tests fail at base and pass at fix")
+	spec := fs.Bool("spec", false, "run no agent; grade base, fix and each -diffs tree against each task's spec")
+	seeds := fs.Int("seeds", 30, "with -spec, how many seeds each fuzzer runs on each tree")
+	diffs := fs.String("diffs", "", "with -spec, comma-separated label=dir pairs: an exercise output dir whose <issue>/agent.diff is graded too")
 	pickN := fs.Int("pick", 0, "list candidate tasks from the last N merged PRs of the task file's repo, and exit")
 	if err := fs.Parse(argv); err != nil {
 		return err
@@ -51,7 +54,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	o := options{agentchat: *agentchat, active: *live, out: *out, timeout: *timeout, keep: *keep}
 
 	var tf *TaskFile
-	stub := *live == "" && !*check && *pickN == 0
+	stub := *live == "" && !*check && !*spec && *pickN == 0
 	if stub {
 		srv := stubModel()
 		defer srv.Close()
@@ -71,6 +74,10 @@ func mainErr(argv []string, stdout io.Writer) error {
 	tasks, err := selectTasks(tf.Tasks, *only)
 	if err != nil {
 		return err
+	}
+
+	if *spec {
+		return specTasks(ctx, tf, tasks, *diffs, *seeds, *out, stdout)
 	}
 
 	if *check {
@@ -181,4 +188,41 @@ func buildAgentchat(dir string) (string, error) {
 		return "", fmt.Errorf("building agentchat: %w", err)
 	}
 	return bin, nil
+}
+
+// specTasks grades every selected task that has a spec.
+func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, seeds int, out string, w io.Writer) error {
+	var dirs []candidate
+	for _, pair := range strings.Split(diffs, ",") {
+		if pair == "" {
+			continue
+		}
+		label, dir, ok := strings.Cut(pair, "=")
+		if !ok {
+			return fmt.Errorf("-diffs %q: want label=dir", pair)
+		}
+		dirs = append(dirs, candidate{Label: label, Diff: dir})
+	}
+	ran := 0
+	for _, t := range tasks {
+		spec := specs[t.Issue]
+		if spec == nil {
+			continue
+		}
+		var cands []candidate
+		for _, d := range dirs {
+			p := filepath.Join(d.Diff, strconv.Itoa(t.Issue), "agent.diff")
+			if st, err := os.Stat(p); err == nil && st.Size() > 0 {
+				cands = append(cands, candidate{Label: d.Label, Diff: p})
+			}
+		}
+		if err := runSpec(ctx, tf, t, spec, cands, seeds, out, w); err != nil {
+			return fmt.Errorf("#%d: %w", t.Issue, err)
+		}
+		ran++
+	}
+	if ran == 0 {
+		return fmt.Errorf("no selected task has a spec")
+	}
+	return nil
 }
