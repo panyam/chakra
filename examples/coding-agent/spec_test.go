@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,5 +85,66 @@ func TestLoadSpecRefusesUnsourcedCases(t *testing.T) {
 		if _, err := loadSpec(p); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", c, err, want)
 		}
+	}
+}
+
+func TestSpecFilesLoad(t *testing.T) {
+	tf, err := loadTasks("tasks/chakra.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, task := range tf.Tasks {
+		if task.Spec == "" {
+			continue
+		}
+		s, err := loadSpec(tf.path(task.Spec))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if s.Issue != task.Issue {
+			t.Errorf("%s: issue %d, want %d", task.Spec, s.Issue, task.Issue)
+		}
+		n++
+	}
+	if n == 0 {
+		t.Error("no task has a spec")
+	}
+}
+
+// This checkout includes #661's fix, so its spec cases pass on an agentchat
+// built here, and a case that expects the opposite fails with the reason.
+func TestSpecRunsOnThisCheckout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds agentchat")
+	}
+	bin, err := buildAgentchat(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := &tree{Label: "here", Agentchat: bin}
+	spec, err := loadSpec("tasks/testdata/specs/661.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]SpecCase{}
+	for _, c := range spec.Cases {
+		byID[c.ID] = c
+	}
+	for _, id := range []string{"subagent-tool-source", "main-subagent-source-ids-repeat", "stuck-collapse-switch"} {
+		c, ok := byID[id]
+		if !ok {
+			t.Fatalf("661.json has no case %s", id)
+		}
+		if r := runCase(context.Background(), tr, c, t.TempDir()); r.Fail != "" {
+			t.Errorf("%s: %s (frames in %s)", id, r.Fail, r.Log)
+		}
+	}
+	wrong := byID["subagent-tool-source"]
+	wrong.Expect = []Expect{{Desc: "wrong on purpose", Where: wrong.Expect[0].Where, All: map[string]string{"payload.ToolSource": "nobody"}}}
+	r := runCase(context.Background(), tr, wrong, t.TempDir())
+	if !strings.Contains(r.Fail, `payload.ToolSource "test", want "nobody"`) {
+		t.Errorf("a wrong expectation: Fail = %q", r.Fail)
 	}
 }
