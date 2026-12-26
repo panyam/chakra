@@ -86,29 +86,39 @@ go run . -spec -only 661 -diffs deepseek=tasks/testdata/runs/deepseek
 ```
 
 ```
-#661 spec (10 cases)
+#661 spec: 10 cases, 2 fuzzers x 30 seeds
   case                               source    base      fix       deepseek
   subagent-tool-source               issue     FAIL      PASS      PASS
   main-subagent-source-ids-repeat    guard     PASS      PASS      FAIL
   stuck-collapse-switch              issue*    FAIL      PASS      FAIL
   ...
   total                                        4/10      10/10     8/10
+  fuzz tool-source                   model     4/30      30/30     15/30
+  fuzz stuck-repeats                 model*    11/30     30/30     30/30
 ```
 
-- A spec file lives under `tasks/testdata/specs/`, and a task's `spec` points at it.
-- Each case gives a config, a script for the model, and expectations on the JSON frames that
-  `agentchat exec --json` prints. It runs against a stub MCP server with one tool, `echo`. No case
-  uses a Go identifier, so a rename can't fail one.
-- The scripted model records each request it gets, as a `model-request` frame. A case can check
-  what the host sent, such as how many tool results reach the model after a collapse.
-- Each case says where it comes from. An `issue` case quotes its sentence. A `guard` case checks
-  something base already does. An `extension` case says who decided it belongs. The loader
-  refuses a case that does neither.
-- Sometimes a case needs a name that neither base nor the issue gives. It says so in `assumes`,
-  and the report marks it with `*`. deepseek fails `stuck-collapse-switch` over the key alone. It wrote
-  `"collapse": true`, and the case assumes the PR's `"policy": "collapse"`.
+A spec is Go in this module, such as `spec661.go`, and `specs` maps an issue to it. Nothing in it
+imports the agent's code, so a rename can't fail it. Every run goes through `agentchat exec --json`,
+against a scripted model and a stub MCP server with one tool, `echo`. The same inputs give the same
+frames, so a verdict repeats.
+
+- **Cases.** A case gives a config, the model's replies in order, and a `Check` on the decoded run.
+  `Run` holds each tool event's agent, tool and `ToolSource`, the stuck findings, and the requests
+  the model got.
+- **Sources.** An `Issue` case quotes its issue, and `TestSpecQuotesTheIssue` fails unless the
+  quote appears in the task's body word for word. A `Guard` checks something base already does. An
+  `Extension` says who decided it belongs.
+- **Reference models.** `wantSource` and `wantStuckEnds` state #661's rules once, as functions of
+  the config and the script. A reviewer argues with those few lines, not with scattered values.
+- **Fuzzers.** A fuzzer generates a config and a script from a seed, and checks the run against a
+  model. Its report gives the first failing seed and its script. The tool-source fuzzer
+  found deepseek's lost source on a fan-out call too, and no case covers that.
+- **Assumptions.** Sometimes a case needs a name that neither base nor the issue gives. It says so
+  in `Assumes`, and the report marks it with `*`. deepseek fails `stuck-collapse-switch` over the
+  key alone. It wrote `"collapse": true`, and the case assumes the PR's `"policy": "collapse"`.
 - `-diffs label=dir` grades each `<dir>/<issue>/agent.diff`, applied at base, beside base and fix.
-  Frames and stderr for every run go under `<out>/spec-<issue>/runs/`.
+  `-seeds` sets how many seeds each fuzzer runs. Frames for every run go under
+  `<out>/spec-<issue>/runs/`.
 
 ## The task repo
 
