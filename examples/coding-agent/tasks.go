@@ -60,6 +60,9 @@ type Task struct {
 	// fix passes however it names its own code. Every run is graded on the
 	// same checks.
 	Checks []Check `json:"checks,omitempty"`
+	// Spec is a spec file beside the task file: cases written from the issue
+	// that grade any tree through agentchat's JSON frames (spec.go).
+	Spec string `json:"spec,omitempty"`
 }
 
 // Check is one behavior, and the command that shows it, run in the
