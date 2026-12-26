@@ -150,7 +150,7 @@ func scriptedModel(script []SpecReply) *scripted {
 		s.mu.Unlock()
 		var calls []sseCall
 		for i, c := range rep.Calls {
-			args := string(c.Args)
+			args := c.Args
 			if args == "" {
 				args = "{}"
 			}

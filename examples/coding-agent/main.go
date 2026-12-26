@@ -36,6 +36,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	keep := fs.Bool("keep", false, "keep each task's worktree")
 	check := fs.Bool("check", false, "run no agent; show that each task's PR tests fail at base and pass at fix")
 	spec := fs.Bool("spec", false, "run no agent; grade base, fix and each -diffs tree against each task's spec")
+	seeds := fs.Int("seeds", 30, "with -spec, how many seeds each fuzzer runs on each tree")
 	diffs := fs.String("diffs", "", "with -spec, comma-separated label=dir pairs: an exercise output dir whose <issue>/agent.diff is graded too")
 	pickN := fs.Int("pick", 0, "list candidate tasks from the last N merged PRs of the task file's repo, and exit")
 	if err := fs.Parse(argv); err != nil {
@@ -76,7 +77,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	}
 
 	if *spec {
-		return specTasks(ctx, tf, tasks, *diffs, *out, stdout)
+		return specTasks(ctx, tf, tasks, *diffs, *seeds, *out, stdout)
 	}
 
 	if *check {
@@ -190,7 +191,7 @@ func buildAgentchat(dir string) (string, error) {
 }
 
 // specTasks grades every selected task that has a spec.
-func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs, out string, w io.Writer) error {
+func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, seeds int, out string, w io.Writer) error {
 	var dirs []candidate
 	for _, pair := range strings.Split(diffs, ",") {
 		if pair == "" {
@@ -204,12 +205,9 @@ func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs, out strin
 	}
 	ran := 0
 	for _, t := range tasks {
-		if t.Spec == "" {
+		spec := specs[t.Issue]
+		if spec == nil {
 			continue
-		}
-		spec, err := loadSpec(tf.path(t.Spec))
-		if err != nil {
-			return err
 		}
 		var cands []candidate
 		for _, d := range dirs {
@@ -218,7 +216,7 @@ func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs, out strin
 				cands = append(cands, candidate{Label: d.Label, Diff: p})
 			}
 		}
-		if err := runSpec(ctx, tf, t, spec, cands, out, w); err != nil {
+		if err := runSpec(ctx, tf, t, spec, cands, seeds, out, w); err != nil {
 			return fmt.Errorf("#%d: %w", t.Issue, err)
 		}
 		ran++

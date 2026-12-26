@@ -51,8 +51,7 @@
             "./host:^TestCheckStuckBlock$"
           ]
         }
-      ],
-      "spec": "testdata/specs/661.json"
+      ]
     },
     {
       "issue": 641,
