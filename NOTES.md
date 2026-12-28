@@ -1958,6 +1958,12 @@ it.
 
 ## Testing
 
+- **Rerun local CI through the server, so both of its results update.** A run posts two results
+  on the head: the `ci/local` status and the `local-ci` check. `scripts/local-ci local-ci
+  --branch <b>` updates only `ci/local`, and the PR keeps showing the old `local-ci` failure.
+  `curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:7317/runs/<id>/rerun`
+  queues a run that updates both. The run's page at `http://127.0.0.1:7317/runs/<id>` has the step
+  logs. Timing tests in `ext/exec` can flake while a live exercise shares the machine (#592).
 - **Run agent tests with `-race`.** The concurrency-shaped tests (`signal_test.go`,
   `agent_pool_test.go`, `interruptible_test.go`) exist to catch races. `-race` is the default in
   `GOTESTFLAGS` rather than a per-module opt-in. Those three tests are in the root module, and the
