@@ -88,14 +88,18 @@ An unclassified command counts as destructive, so it asks.
 | `forbidden` | refused under every mode, with the justification | never |
 | no rule | the tool's destructive default | the first two words |
 | `escalate: true` | always asks, under every mode, outside the sandbox | never |
+| arguments that don't parse | read-only, so the tool refuses them and the model reads why | never |
 
 Construction tests each `PrefixRule` against its `Match` and `NotMatch` examples.
+
+Models often send `command` as a string. A string holding a JSON array of strings, such as `"[\"git\", \"status\"]"`, is that array. Any other string is a script, run as `exec_command` runs one, so `"go test ./... | tail"` becomes `["bash", "-lc", "go test ./... | tail"]` and the rules judge each piece.
 
 | Script handling for `["bash", "-lc", script]` | Result |
 |---|---|
 | split on `&&`, `\|\|`, `;`, `\|` | every piece must pass |
 | any piece `forbidden` | the whole call is forbidden |
-| redirection, `$`, backticks, subshells, globs | splitter gives up |
+| `2>&1`, or `>`, `>>`, `1>`, `2>`, `&>` to `/dev/null` | dropped, since they write nowhere |
+| any other redirection, `$`, backticks, subshells, globs | splitter gives up |
 | `~`, env assignments, comments, backslashes | splitter gives up |
 | splitter gave up | matches no rule, so the gate asks |
 | why give up | a misread construct would hide its command from rules |
