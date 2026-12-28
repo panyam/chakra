@@ -160,9 +160,9 @@ func commandsOf(argv []string) (cmds [][]string, ok bool) {
 
 // splitScript tokenizes a shell script conservatively. It accepts plain words,
 // single-quoted strings, and double-quoted strings without $, ` or \ in them,
-// separated into commands by the four list operators. Anything else makes it
-// give up, because a construct it misread could hide a command from the
-// rules.
+// separated into commands by the four list operators. It drops redirects
+// that write nowhere (discardRedirect). Anything else makes it give up,
+// because a construct it misread could hide a command from the rules.
 func splitScript(script string) ([][]string, bool) {
 	var cmds [][]string
 	var cur []string
@@ -188,6 +188,11 @@ func splitScript(script string) ([][]string, bool) {
 
 	for i := 0; i < len(script); i++ {
 		c := script[i]
+		if n := discardRedirect(script[i:], inWord); n > 0 {
+			endWord()
+			i += n - 1
+			continue
+		}
 		switch {
 		case c == ' ' || c == '\t':
 			endWord()
@@ -243,4 +248,39 @@ func splitScript(script string) ([][]string, bool) {
 		}
 	}
 	return cmds, true
+}
+
+// discardRedirect returns the length of a redirect at the start of s that
+// writes nowhere: 2>&1, or >, >>, 1>, 2> or &> to /dev/null. It returns 0
+// for anything else. A command is judged the same with or without such a
+// redirect (#686). A digit counts as a file descriptor only where a word
+// would start, as in the shell.
+func discardRedirect(s string, inWord bool) int {
+	end := func(n int) int {
+		if n == len(s) || strings.IndexByte(" \t;&|", s[n]) >= 0 {
+			return n
+		}
+		return 0
+	}
+	if !inWord && strings.HasPrefix(s, "2>&1") {
+		return end(4)
+	}
+	n := 0
+	switch {
+	case !inWord && len(s) > 1 && (s[0] == '1' || s[0] == '2' || s[0] == '&') && s[1] == '>':
+		n = 1
+	case s[0] != '>':
+		return 0
+	}
+	n++
+	if n < len(s) && s[n] == '>' {
+		n++
+	}
+	for n < len(s) && (s[n] == ' ' || s[n] == '\t') {
+		n++
+	}
+	if !strings.HasPrefix(s[n:], "/dev/null") {
+		return 0
+	}
+	return end(n + len("/dev/null"))
 }

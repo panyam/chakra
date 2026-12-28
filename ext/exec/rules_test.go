@@ -74,6 +74,15 @@ func TestCommandsOfSplitsPlainScripts(t *testing.T) {
 		"make lint || true":             {"make lint", "true"},
 		`grep -n 'a b' "file one.go"`:   {"grep -n a b file one.go"},
 		"go test -run=TestX ./pkg":      {"go test -run=TestX ./pkg"},
+		// Redirects that write nowhere drop out (#686).
+		"ls docs 2>/dev/null | head -50":   {"ls docs", "head -50"},
+		"go build ./... 2>&1 | tail":       {"go build ./...", "tail"},
+		"go vet ./... >/dev/null 2>&1":     {"go vet ./..."},
+		"git status > /dev/null; git diff": {"git status", "git diff"},
+		"go test >> /dev/null":             {"go test"},
+		"echo hi>/dev/null":                {"echo hi"},
+		"go vet &>/dev/null && ls":         {"go vet", "ls"},
+		"head -n 2 1>/dev/null":            {"head -n 2"},
 	}
 	for script, want := range cases {
 		cmds, ok := commandsOf([]string{"bash", "-lc", script})
@@ -123,6 +132,14 @@ rm -rf ~`,
 		"echo hi # rm -rf ~",
 		`echo "a\"b"`,
 		"rm -rf ~",
+		// Only /dev/null and 2>&1 count as writing nowhere.
+		"go test 2>out.log",
+		"go test > /dev/nullx",
+		"go test >/dev/null/x",
+		"go test 2>&3",
+		"go test 1>&2",
+		"echo hi2>&1",
+		"go test >/tmp/x",
 	} {
 		if cmds, ok := commandsOf([]string{"bash", "-c", script}); ok {
 			t.Errorf("%q: accepted as %q", script, cmds)
