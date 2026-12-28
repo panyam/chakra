@@ -218,8 +218,10 @@ func (s *Source) classifyShell(_ context.Context, info agent.ToolCallInfo) (agen
 	}
 	a, err := parseShellArgs(info.Call.Args.Raw(), s.sandboxed())
 	if err != nil {
-		// The tool rejects it without running anything, so no opinion.
-		return agent.CallClass{}, true
+		// The tool rejects it without running anything. Asking would only
+		// hide the tool's error from the model, and a headless run would
+		// refuse the ask with no hint what to fix (#686).
+		return agent.CallClass{Disposition: agent.DispositionReadOnly, Reason: "the tool rejects these arguments without running anything"}, true
 	}
 	class := s.shell.classify(a.Command)
 	if class.Disposition == agent.DispositionForbidden || !a.Escalate {

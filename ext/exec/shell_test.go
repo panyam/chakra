@@ -97,6 +97,29 @@ func TestShellClassifierMapsRulesToDispositions(t *testing.T) {
 	}
 }
 
+// A call whose arguments don't parse runs nothing, because the tool rejects
+// it. So the classifier lets it through, and the model reads the tool's
+// error instead of a refused ask (#686).
+func TestShellClassifierPassesUnparsableArgumentsToTheTool(t *testing.T) {
+	src := shellSource(t, nil)
+	for _, raw := range []string{
+		`{}`,
+		`{"command": 42}`,
+		`{"__invalid_arguments": "{\"command\": sh\", \"-c\", \"cat main.go}"}`,
+	} {
+		info := agent.ToolCallInfo{Call: agent.ToolCall{Name: ShellTool, Args: core.NewRawJSON(json.RawMessage(raw))}}
+		got, ok := src.classifyShell(context.Background(), info)
+		if !ok || got.Disposition != agent.DispositionReadOnly {
+			t.Errorf("%s: got %+v, %v; want read-only, so the tool can refuse it", raw, got, ok)
+		}
+		var args map[string]any
+		json.Unmarshal([]byte(raw), &args)
+		if _, res := callAll(t, src, args); !res.IsError {
+			t.Errorf("%s: the tool ran it", raw)
+		}
+	}
+}
+
 func TestShellRunsInsideTheSandboxUnlessEscalated(t *testing.T) {
 	n := 0
 	src := shellSource(t, recordingSandbox{&n})
