@@ -1,0 +1,211 @@
+diff --git a/host/app.go b/host/app.go
+index c56229f6..28a71718 100644
+--- a/host/app.go
++++ b/host/app.go
+@@ -1364,7 +1364,14 @@ func (a *App) emit(ev HostEvent) (offset int) {
+ 	if ev.RunID == "" && ev.Kind != HostSessionChanged {
+ 		ev.RunID = a.session.currentRunID()
+ 	}
+-	a.owners.stamp(&ev, a.ownerOf)
++	// A child's tool events are named in the persona view, which is the only
++	// tool set a sub-agent or team member has. The main agent's resolve in the
++	// aggregate, which also holds the meta-tools and sub-agent tools.
++	if ev.Kind == HostSubAgentEvent {
++		a.owners.stamp(&ev, a.childOwnerOf)
++	} else {
++		a.owners.stamp(&ev, a.ownerOf)
++	}
+ 	return a.events.emit(ev)
+ }
+ 
+@@ -1413,10 +1420,13 @@ func (a *App) REPL(ctx context.Context, in io.Reader, turnCtx func() (context.Co
+ }
+ 
+ // stepStages is the host's contribution to the Runner's step chain: the step
+-// budget note, unless config turns it off.
++// budget note, unless config turns it off, and the stuck detector when
++// Config.Stuck sets one. Both are the host's own, so they run before an
++// extension's and before a caller's WithStepStages.
+ func stepStages(cfg *Config) []agent.StepStage {
+-	if cfg.StepBudgetWithin < 0 {
+-		return nil
++	var out []agent.StepStage
++	if cfg.StepBudgetWithin >= 0 {
++		out = append(out, agent.StepBudgetStage(cfg.StepBudgetWithin))
+ 	}
+-	return []agent.StepStage{agent.StepBudgetStage(cfg.StepBudgetWithin)}
++	return append(out, stuckStages(cfg)...)
+ }
+diff --git a/host/config.go b/host/config.go
+index 43c94aab..2155f715 100644
+--- a/host/config.go
++++ b/host/config.go
+@@ -34,6 +34,12 @@ type Config struct {
+ 	// quarter of MaxSteps and at least 3. Negative turns the note off.
+ 	StepBudgetWithin int `json:"stepBudgetWithin,omitempty"`
+ 
++	// Stuck installs agent.NewStuckDetector on the main agent's Runner, so a
++	// turn that repeats itself is noticed before the next model call. Nil
++	// leaves the detector off, as it was before this existed. A custom key is
++	// Go-only, since a key is a function: use host.WithStepStages for that.
++	Stuck *StuckConfig `json:"stuck,omitempty"`
++
+ 	// MaxTreeSteps and MaxTreeTokens cap the AGGREGATE model steps / tokens
+ 	// across a turn's whole sub-agent tree. The tree counts the parent, its
+ 	// sub-agents, fan-out members and handoff rounds, so these caps reach
+@@ -319,6 +325,71 @@ type TeamMemberConfig struct {
+ 	HandoffTo []string `json:"handoffTo,omitempty"`
+ }
+ 
++// StuckConfig is the host's view of the stuck detector. Its presence installs
++// agent.NewStuckDetector on the main agent's Runner (Config.Stuck).
++//
++// The thresholds map straight onto agent.StuckConfig, where zero means the
++// agent's own default and a negative value turns that pattern off. A custom
++// StuckKeyFunc is Go-only: pass agent.NewStuckDetector to host.WithStepStages
++// for that, instead of this block.
++type StuckConfig struct {
++	// Repeats is how many steps in a row with the same key trip
++	// StuckRepeat. Zero means 3, and a negative value turns it off.
++	Repeats int `json:"repeats,omitempty"`
++
++	// Alternations is how many A B pairs in a row trip StuckAlternate. Zero
++	// means 3, and a negative value turns it off.
++	Alternations int `json:"alternations,omitempty"`
++
++	// Errors is how many failed steps in a row with the same Result trip
++	// StuckSameError. Zero means 3, and a negative value turns it off.
++	Errors int `json:"errors,omitempty"`
++
++	// Window is how many recent steps StuckWindow looks at. Zero leaves that
++	// pattern off.
++	Window int `json:"window,omitempty"`
++
++	// WindowRepeats is how many times the latest step's key has to come up
++	// within Window to trip StuckWindow. Zero means 3.
++	WindowRepeats int `json:"windowRepeats,omitempty"`
++
++	// Collapse, when true, drops the repeated steps from the model's view
++	// (agent.CollapseStuckSteps) beside the default note. The record, the
++	// TurnResult and the RunStore keep every step.
++	Collapse bool `json:"collapse,omitempty"`
++}
++
++// toAgent maps the host config onto the agent-layer StuckConfig. The key stays
++// nil here, so the detector's own default applies unless a policy needs one.
++func (c *StuckConfig) toAgent() agent.StuckConfig {
++	if c == nil {
++		return agent.StuckConfig{}
++	}
++	out := agent.StuckConfig{
++		Repeats:       c.Repeats,
++		Alternations:  c.Alternations,
++		Errors:        c.Errors,
++		Window:        c.Window,
++		WindowRepeats: c.WindowRepeats,
++	}
++	if c.Collapse {
++		// Collapse takes the detector's key, so "the same" means the same to
++		// both. A nil key there means agent.DefaultStuckKey, which is what
++		// the detector uses too.
++		out.Policy = agent.StuckAll(agent.StuckNote(), agent.CollapseStuckSteps(nil))
++	}
++	return out
++}
++
++// stuckStages returns the configured detector, or nothing when Config.Stuck is
++// unset.
++func stuckStages(cfg *Config) []agent.StepStage {
++	if cfg.Stuck == nil {
++		return nil
++	}
++	return []agent.StepStage{agent.NewStuckDetector(cfg.Stuck.toAgent())}
++}
++
+ // CompactionConfig is the host's view of history compaction; it maps to an
+ // agent.SummarizingCompactor over the chat provider. Its presence enables
+ // compaction.
+diff --git a/host/toolowner.go b/host/toolowner.go
+index cd5a39e9..826ef380 100644
+--- a/host/toolowner.go
++++ b/host/toolowner.go
+@@ -11,18 +11,44 @@ import (
+ // the owner up once, on tool-begin, and keeps it by call id for the call's
+ // later events. tool-begin always comes first, so a call's later events never
+ // look the name up again.
++//
++// A sub-agent's or a team member's tool events reach surfaces as
++// HostSubAgentEvent, with the child's flat Event inside SubAgent. Those
++// resolve the name the same way, since a persona sees the servers' (and
++// WithToolSource's) tools and never a.sources' main aggregate.
+ type toolOwners struct {
+ 	byCall sync.Map // call id -> source id
+ }
+ 
+-// stamp sets ev.ToolSource when ev is a runner tool event whose owner is
+-// known. lookup resolves a name to its source on tool-begin.
++// callOf returns the tool call an event is about, for either the main
++// agent's events (on RunnerEvent) or a child's (inside SubAgent).
++func callOf(ev HostEvent) *agent.ToolCall {
++	switch ev.Kind {
++	case HostRunnerEvent:
++		return ev.RunnerEvent.ToolCall
++	case HostSubAgentEvent:
++		return ev.SubAgent.Event.ToolCall
++	}
++	return nil
++}
++
++// kindOf is the event's own kind, for a main-agent event or a child's.
++func kindOf(ev HostEvent) agent.EventKind {
++	if ev.Kind == HostSubAgentEvent {
++		return ev.SubAgent.Event.Kind
++	}
++	return ev.RunnerEvent.Kind
++}
++
++// stamp sets ev.ToolSource when ev is a tool event whose owner is known. It
++// covers the main agent's runner events and a sub-agent's or team member's
++// events. lookup resolves a name to its source on tool-begin.
+ func (o *toolOwners) stamp(ev *HostEvent, lookup func(agent.ToolCall) (string, bool)) {
+-	if ev.Kind != HostRunnerEvent || ev.RunnerEvent.ToolCall == nil || ev.ToolSource != "" {
++	call := callOf(*ev)
++	if call == nil || ev.ToolSource != "" {
+ 		return
+ 	}
+-	call := ev.RunnerEvent.ToolCall
+-	switch ev.RunnerEvent.Kind {
++	switch kindOf(*ev) {
+ 	case agent.EventToolBegin:
+ 		if id, ok := lookup(*call); ok {
+ 			ev.ToolSource = id
+@@ -43,7 +69,21 @@ func (o *toolOwners) stamp(ev *HostEvent, lookup func(agent.ToolCall) (string, b
+ // timeout classifyTool uses. An unknown name makes MultiSource list every
+ // source again, and an unreachable server must not stall the turn.
+ func (a *App) ownerOf(call agent.ToolCall) (string, bool) {
+-	if a.sources == nil {
++	return a.ownerIn(a.sources, call)
++}
++
++// childOwnerOf is ownerOf for a sub-agent's or team member's call. A persona is
++// built over a.servers.tools, the server-and-tool-source view, not over the
++// main aggregate, so a name in a child's event has to be resolved there or a
++// WithToolSource's tool comes back unnamed.
++func (a *App) childOwnerOf(call agent.ToolCall) (string, bool) {
++	return a.ownerIn(a.servers.tools, call)
++}
++
++// ownerIn resolves a call's name through one MultiSource. The main aggregate
++// and the persona view register the same ids under the same names.
++func (a *App) ownerIn(sources *agent.MultiSource, call agent.ToolCall) (string, bool) {
++	if sources == nil {
+ 		return "", false
+ 	}
+ 	args := map[string]any{}
+@@ -52,5 +92,5 @@ func (a *App) ownerOf(call agent.ToolCall) (string, bool) {
+ 	}
+ 	ctx, cancel := context.WithTimeout(context.Background(), ownerLookupTimeout)
+ 	defer cancel()
+-	return a.sources.OwnerOf(ctx, call.Name, args)
++	return sources.OwnerOf(ctx, call.Name, args)
+ }
