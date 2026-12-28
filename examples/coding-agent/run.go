@@ -157,6 +157,12 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 // runChecks copies the task's check files into wt, runs each check with its
 // log in dir, then removes the files, so the PR's tests can't collide with
 // them.
+// checkTimeout caps one behavior check. A check runs one test or script,
+// so it needs seconds. An agent's change can make one hang, as a `make dev`
+// that serves a page in the foreground did on #652, and the check then
+// fails after this long rather than after the whole -timeout.
+const checkTimeout = 5 * time.Minute
+
 func runChecks(ctx context.Context, tf *TaskFile, t Task, o options, wt, dir string) ([]checkOutcome, error) {
 	if len(t.Checks) == 0 {
 		return nil, nil
@@ -186,7 +192,7 @@ func runChecks(ctx context.Context, tf *TaskFile, t Task, o options, wt, dir str
 	}
 	out := make([]checkOutcome, 0, len(t.Checks))
 	for _, c := range t.Checks {
-		err := runTest(ctx, o.timeout, wt, filepath.Join(dir, c.Name+".log"), c.Test)
+		err := runTest(ctx, min(o.timeout, checkTimeout), wt, filepath.Join(dir, c.Name+".log"), c.Test)
 		out = append(out, checkOutcome{Name: c.Name, Pass: err == nil})
 	}
 	return out, nil
@@ -320,6 +326,7 @@ func runLogged(ctx context.Context, timeout time.Duration, dir, stdout, stderr, 
 	cmd.Dir = dir
 	cmd.Stdout, cmd.Stderr = outf, errf
 	cmd.WaitDelay = 10 * time.Second
+	ownGroup(cmd)
 	return cmd.Run()
 }
 
