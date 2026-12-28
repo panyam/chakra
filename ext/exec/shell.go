@@ -50,11 +50,41 @@ type shell struct {
 
 // shellArgs is the tool's input.
 type shellArgs struct {
-	Command       []string `json:"command"`
-	Workdir       string   `json:"workdir"`
-	TimeoutMS     int      `json:"timeout_ms"`
-	Escalate      bool     `json:"escalate"`
-	Justification string   `json:"justification"`
+	Command       commandArg `json:"command"`
+	Workdir       string     `json:"workdir"`
+	TimeoutMS     int        `json:"timeout_ms"`
+	Escalate      bool       `json:"escalate"`
+	Justification string     `json:"justification"`
+}
+
+// commandArg is the command a shell call runs. The schema asks for an array of
+// strings, and models often send a string instead (#686). A string holding
+// a JSON array of strings is that array. Any other string is a script, run
+// the way exec_command runs a cmd string (shellArgv), so the rules still
+// judge each of its commands.
+type commandArg []string
+
+func (a *commandArg) UnmarshalJSON(b []byte) error {
+	var words []string
+	if err := json.Unmarshal(b, &words); err == nil {
+		*a = words
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("command must be an array of strings, such as [\"go\", \"test\", \"./...\"]")
+	}
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "[") && json.Unmarshal([]byte(s), &words) == nil {
+		*a = words
+		return nil
+	}
+	if s == "" {
+		*a = nil
+		return nil
+	}
+	*a = shellArgv(s)
+	return nil
 }
 
 // sandboxed reports whether commands run confined. With no sandbox there is
