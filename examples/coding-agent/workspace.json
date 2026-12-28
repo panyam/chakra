@@ -135,10 +135,20 @@
               "grep",
               "rg",
               "pwd",
-              "find"
+              "find",
+              "which",
+              "echo"
             ]
           ],
           "decision": "allow"
+        },
+        {
+          "prefix": [
+            "sed",
+            "-n"
+          ],
+          "decision": "allow",
+          "justification": "prints line ranges, often of module sources outside the workspace; the sandbox confines a w command's write to the workspace"
         },
         {
           "prefix": [
