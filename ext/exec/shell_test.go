@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	osexec "os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,6 +95,73 @@ func TestShellClassifierMapsRulesToDispositions(t *testing.T) {
 	}
 	if _, ok := src.classifyShell(context.Background(), agent.ToolCallInfo{Call: agent.ToolCall{Name: "run_test"}}); ok {
 		t.Error("the shell classifier claimed another tool's call")
+	}
+}
+
+// A call whose arguments don't parse runs nothing, because the tool rejects
+// it. So the classifier lets it through, and the model reads the tool's
+// error instead of a refused ask (#686).
+func TestShellClassifierPassesUnparsableArgumentsToTheTool(t *testing.T) {
+	src := shellSource(t, nil)
+	for _, raw := range []string{
+		`{}`,
+		`{"command": 42}`,
+		`{"__invalid_arguments": "{\"command\": sh\", \"-c\", \"cat main.go}"}`,
+	} {
+		info := agent.ToolCallInfo{Call: agent.ToolCall{Name: ShellTool, Args: core.NewRawJSON(json.RawMessage(raw))}}
+		got, ok := src.classifyShell(context.Background(), info)
+		if !ok || got.Disposition != agent.DispositionReadOnly {
+			t.Errorf("%s: got %+v, %v; want read-only, so the tool can refuse it", raw, got, ok)
+		}
+		var args map[string]any
+		json.Unmarshal([]byte(raw), &args)
+		if _, res := callAll(t, src, args); !res.IsError {
+			t.Errorf("%s: the tool ran it", raw)
+		}
+	}
+}
+
+// Models often send the command as a string (#686). A JSON array in a string
+// is that array, and any other string is a script judged command by
+// command, as an argv with sh -c would be.
+func TestShellAcceptsACommandSentAsAString(t *testing.T) {
+	src := shellSource(t, nil)
+	script := func(s string) []string { return append(shellArgv("")[:2:2], s) }
+	cases := []struct {
+		command string
+		want    []string
+		disp    agent.CallDisposition
+		key     string
+	}{
+		{`["git", "status", "-s"]`, words("git status -s"), agent.DispositionReadOnly, "git status"},
+		{` ["rm", "-rf", "build"] `, words("rm -rf build"), agent.DispositionDestructive, "rm -rf"},
+		{"git status && go test ./...", script("git status && go test ./..."), agent.DispositionReadOnly, ""},
+		{"rm -rf build", script("rm -rf build"), agent.DispositionDestructive, "rm -rf"},
+		{"git push --force", script("git push --force"), agent.DispositionForbidden, ""},
+		{"[not json", script("[not json"), agent.DispositionUnknown, ""},
+	}
+	for _, c := range cases {
+		raw, _ := json.Marshal(map[string]any{"command": c.command})
+		a, err := parseShellArgs(raw, true)
+		if err != nil {
+			t.Errorf("%q: %v", c.command, err)
+			continue
+		}
+		if !slices.Equal(a.Command, c.want) {
+			t.Errorf("%q: argv %q, want %q", c.command, a.Command, c.want)
+		}
+		info := agent.ToolCallInfo{Call: agent.ToolCall{Name: ShellTool, Args: core.NewRawJSON(raw)}}
+		got, _ := src.classifyShell(context.Background(), info)
+		if got.Disposition != c.disp || got.Key != c.key {
+			t.Errorf("%q: got %+v, want {%d %q}", c.command, got, c.disp, c.key)
+		}
+	}
+	if _, err := parseShellArgs([]byte(`{"command": "  "}`), true); err == nil {
+		t.Error("a blank command string parsed")
+	}
+	out, res := callAll(t, src, map[string]any{"command": "echo hi && echo there"})
+	if res.IsError || !strings.Contains(out, "hi") || !strings.Contains(out, "there") {
+		t.Errorf("a script sent as a string: %q", out)
 	}
 }
 

@@ -19,7 +19,7 @@ func TestStubRun(t *testing.T) {
 	if err := mainErr([]string{"-out", t.TempDir()}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, want := range []string{"#1    checks=1/1 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 exit=0 tokens=5000/500", "total tasks=1 checks=1/1 tests=1/1 pr_tests=1/1"} {
+	for _, want := range []string{"#1    checks=1/1 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 exit=0 tokens=5000/500", "total tasks=1 checks=1/1 tests=1/1 pr_tests=1/1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
@@ -93,7 +93,15 @@ func TestReadTranscript(t *testing.T) {
 {"kind":"ask-denied","payload":{"message":"Run in the seatbelt sandbox:\n  git push\nin /w"}}
 not json
 {"kind":"ask-denied","payload":{"message":"Delete x?"}}
-{"kind":"summary","payload":{"toolCalls":7,"usd":0.25,"exitCode":2,"usage":{"inputTokens":900,"outputTokens":40}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":1,"toolCall":{"name":"read_file","args":{"path":"a.go"}}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-end","step":1,"toolCall":{"name":"read_file","args":{"path":"a.go"}}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":2,"toolCall":{"name":"read_file","args":{"path":"b.go","start_line":1,"end_line":50}}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":2,"toolCall":{"name":"read_file","args":{"path":"b.go","start_line":51,"end_line":90}}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":3,"toolCall":{"name":"read_file","args":{"path":"a.go"}}}}}
+{"kind":"sub-agent-event","payload":{"SubAgent":{"Event":{"kind":"tool-begin","step":1,"toolCall":{"name":"write_file","args":{"path":"x"}}}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":4,"toolCall":{"name":"edit_file","args":{"path":"a.go"}}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":5,"toolCall":{"name":"write_file","args":{"path":"c.go"}}}}}
+{"kind":"summary","payload":{"toolCalls":7,"steps":0,"usd":0.25,"exitCode":2,"usage":{"inputTokens":900,"outputTokens":40}}}
 `
 	if err := os.WriteFile(path, []byte(lines), 0o644); err != nil {
 		t.Fatal(err)
@@ -104,6 +112,11 @@ not json
 	}
 	if r.RiskyAsks != 1 || r.OtherAsks != 1 || len(r.AskMessages) != 2 || r.ToolCalls != 7 || r.InTokens != 900 || r.OutTokens != 40 || r.ExitCode != 2 || r.USD == nil || *r.USD != 0.25 {
 		t.Errorf("got %+v", r)
+	}
+	// The run hit the step limit, so the summary says 0 steps, and the
+	// events say 5.
+	if r.Steps != 5 || r.FirstEdit != 4 || r.Rereads != 1 {
+		t.Errorf("steps=%d first_edit=%d rereads=%d, want 5, 4 and 1", r.Steps, r.FirstEdit, r.Rereads)
 	}
 
 	if err := os.WriteFile(path, []byte(`{"kind":"run-start","payload":{}}`+"\n"), 0o644); err != nil {
@@ -223,6 +236,28 @@ func TestRiskyAsk(t *testing.T) {
 	} {
 		if got := riskyAsk(msg); got != want {
 			t.Errorf("riskyAsk(%q) = %v, want %v", msg, got, want)
+		}
+	}
+}
+
+// Reading the next range of a file is paging, not a re-read (#686).
+func TestLineSetCountsOnlyCoveredReads(t *testing.T) {
+	var l lineSet
+	steps := []struct {
+		start, end int
+		covered    bool
+	}{
+		{1, 50, false},
+		{51, 100, false},
+		{20, 80, true},
+		{90, 120, false},
+		{1, 120, true},
+		{0, 0, false},
+		{500, 600, true},
+	}
+	for _, s := range steps {
+		if got := l.add(s.start, s.end); got != s.covered {
+			t.Errorf("add(%d, %d) = %v, want %v", s.start, s.end, got, s.covered)
 		}
 	}
 }
