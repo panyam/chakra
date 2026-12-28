@@ -31,13 +31,17 @@ you want a terminal anyway.
 ## What is in the files
 
 - `config.json` holds the host settings. Those are the instructions, the
-  connections, a step budget, offloading, and `read-only-auto` approval.
+  connections, a step limit, the stuck detector, offloading, and `read-only-auto` approval.
   Offloading stores any result over 16 KiB and hands the model a stub. So when
   a long test run fails, the model still sees all of it, by grepping the stored
   copy with `read_tool_result`. The store is in memory, so a resumed session's
   stubs point at nothing. A coding turn reads, edits, runs a test, reads the
   failure and fixes it. The agent's default of 8 steps ran out halfway through
-  that on the first run, so `maxSteps` is 40. Under `read-only-auto`, reads,
+  that on the first run. At 40, both deepseek and gpt-5.5 made their first
+  edit only when the steps-left note appeared, at step 31. So `maxSteps` is
+  150, as a safety net, and `stuck` ends a run that repeats itself. On the
+  coding-agent exercise, 150 steps raised gpt-5.5 from 17/34 checks to 28/34
+  and deepseek from 9/34 to 21/34 (#686). Under `read-only-auto`, reads,
   searches and the test, vet and build commands run without asking. Edits and
   writes ask.
 - `workspace.json` holds what the CLI flags cannot express. That is the exec

@@ -188,9 +188,10 @@ func TestDogfoodWorkspaceFileBuilds(t *testing.T) {
 
 // TestDogfoodFilesLoad checks that the mission exercise's two files still
 // load. A field typo in either fails here, not at the start of a dogfood run.
-// The test also pins two settings. One is the step budget, because run 1
+// The test also pins three settings. One is the step limit, because run 1
 // (issue 70) hit the agent's default of 8 steps halfway through writing a
-// test. The other is that offloading is on.
+// test. Another is the stuck detector, which ends a run that repeats itself
+// before it reaches that limit (#686). The third is that offloading is on.
 func TestDogfoodFilesLoad(t *testing.T) {
 	cfg, err := host.LoadConfig("../examples/dogfood/config.json")
 	if err != nil {
@@ -198,6 +199,9 @@ func TestDogfoodFilesLoad(t *testing.T) {
 	}
 	if cfg.MaxSteps < 30 {
 		t.Errorf("dogfood maxSteps = %d; a read-edit-test-fix turn needs room, want at least 30", cfg.MaxSteps)
+	}
+	if cfg.Stuck == nil {
+		t.Error("dogfood must set stuck: maxSteps is a safety net, and the detector ends a looping run long before it (#686)")
 	}
 	if cfg.Offload == nil {
 		t.Error("dogfood must offload: check 3 needs the whole test transcript in the store, where read_tool_result can grep it (#59)")
