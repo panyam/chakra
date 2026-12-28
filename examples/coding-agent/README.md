@@ -25,8 +25,8 @@ counts it. A shell ask counts as risky. The mission expects those, and wants eve
 ## The report
 
 ```
-#661  checks=2/3 tests=PASS pr_tests=FAIL risky_asks=2 other_asks=0 diff=+65/-10 tools=45 exit=0 tokens=1668314/6195 $? 1m1s
-total tasks=1 checks=2/3 tests=1/1 pr_tests=0/1 median_other_asks=0 $0.00 1m1s
+#661  checks=3/3 tests=PASS pr_tests=FAIL risky_asks=1 other_asks=0 diff=+133/-12 tools=47 steps=40 first_edit=32 rereads=9 exit=2 tokens=1523348/6048 $? 1m43s
+total tasks=1 checks=3/3 tests=1/1 pr_tests=0/1 edited=1/1 median_other_asks=0 $0.00 1m43s
 ```
 
 | Field | Meaning |
@@ -37,6 +37,9 @@ total tasks=1 checks=2/3 tests=1/1 pr_tests=0/1 median_other_asks=0 $0.00 1m1s
 | `risky_asks` | shell prompts exec refused: a destructive command, or one the rules don't cover |
 | `other_asks` | every other prompt exec refused |
 | `diff` | lines added and removed, new files included |
+| `steps` | steps the main agent used |
+| `first_edit` | the step of its first call to `write_file`, `edit_file`, `apply_patch` or `delete_file`, or `-` for none. `edited` in the total counts tasks with one |
+| `rereads` | `read_file` calls on a path it had read already, often after compaction dropped the first read |
 | `exit` | `agentchat exec`'s exit code: 2 means it hit the step limit |
 | `tokens`, `$` | input and output tokens over every call, and their price. `$?` means the connection has no `price` |
 

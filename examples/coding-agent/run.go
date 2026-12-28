@@ -55,7 +55,17 @@ type result struct {
 	InTokens  int `json:"inTokens"`
 	OutTokens int `json:"outTokens"`
 	Duration  time.Duration
+	// Steps is how many steps the main agent used. FirstEdit is the step of
+	// its first call to a tool that changes a file, or 0 when it never made
+	// one. Rereads counts read_file calls on a path it had read already. The
+	// three say where a run's steps went (#686).
+	Steps     int `json:"steps"`
+	FirstEdit int `json:"firstEdit"`
+	Rereads   int `json:"rereads"`
 }
+
+// editTools change a file.
+var editTools = map[string]bool{"write_file": true, "edit_file": true, "apply_patch": true, "delete_file": true}
 
 type checkOutcome struct {
 	Name string `json:"name"`
@@ -321,6 +331,7 @@ func readTranscript(path string, res *result) error {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	sawSummary := false
+	read := map[string]bool{}
 	for sc.Scan() {
 		var fr struct {
 			Kind    string          `json:"kind"`
@@ -330,6 +341,36 @@ func readTranscript(path string, res *result) error {
 			continue
 		}
 		switch fr.Kind {
+		case "runner-event":
+			var p struct {
+				RunnerEvent struct {
+					Kind     string `json:"kind"`
+					Step     int    `json:"step"`
+					ToolCall *struct {
+						Name string `json:"name"`
+						Args struct {
+							Path string `json:"path"`
+						} `json:"args"`
+					} `json:"toolCall"`
+				}
+			}
+			json.Unmarshal(fr.Payload, &p)
+			ev := p.RunnerEvent
+			// A run that hits the step limit has no TurnResult, so its
+			// summary says 0 steps. The events still say how far it got.
+			res.Steps = max(res.Steps, ev.Step)
+			if ev.Kind != "tool-begin" || ev.ToolCall == nil {
+				continue
+			}
+			switch name := ev.ToolCall.Name; {
+			case editTools[name] && res.FirstEdit == 0:
+				res.FirstEdit = ev.Step
+			case name == "read_file":
+				if read[ev.ToolCall.Args.Path] {
+					res.Rereads++
+				}
+				read[ev.ToolCall.Args.Path] = true
+			}
 		case "ask-denied":
 			var a struct {
 				Message string `json:"message"`
@@ -344,6 +385,7 @@ func readTranscript(path string, res *result) error {
 		case "summary":
 			var s struct {
 				ToolCalls int      `json:"toolCalls"`
+				Steps     int      `json:"steps"`
 				USD       *float64 `json:"usd"`
 				ExitCode  int      `json:"exitCode"`
 				Usage     struct {
@@ -355,6 +397,7 @@ func readTranscript(path string, res *result) error {
 				return err
 			}
 			res.ToolCalls, res.USD, res.ExitCode = s.ToolCalls, s.USD, s.ExitCode
+			res.Steps = max(res.Steps, s.Steps)
 			res.InTokens, res.OutTokens = s.Usage.InputTokens, s.Usage.OutputTokens
 			sawSummary = true
 		}
@@ -396,9 +439,13 @@ func (r result) line() string {
 	if r.USD != nil {
 		usd = fmt.Sprintf("$%.2f", *r.USD)
 	}
-	return fmt.Sprintf("#%-4d checks=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d exit=%d tokens=%d/%d %s %s",
+	firstEdit := "-"
+	if r.FirstEdit > 0 {
+		firstEdit = fmt.Sprint(r.FirstEdit)
+	}
+	return fmt.Sprintf("#%-4d checks=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d steps=%d first_edit=%s rereads=%d exit=%d tokens=%d/%d %s %s",
 		r.Issue, r.checks(), passFail(r.Tests), passFail(r.PRTests), r.RiskyAsks, r.OtherAsks, r.Added, r.Removed,
-		r.ToolCalls, r.ExitCode, r.InTokens, r.OutTokens, usd, r.Duration.Round(time.Second))
+		r.ToolCalls, r.Steps, firstEdit, r.Rereads, r.ExitCode, r.InTokens, r.OutTokens, usd, r.Duration.Round(time.Second))
 }
 
 // checks is "2/3" for two of three checks passing, or "-" for a task with
@@ -425,7 +472,7 @@ func passFail(ok bool) string {
 
 // total sums a run's rows into its last line.
 func total(rs []result) string {
-	var tests, prTests, checks, checksPassed int
+	var tests, prTests, checks, checksPassed, edited int
 	var usd float64
 	var dur time.Duration
 	asks := make([]int, 0, len(rs))
@@ -447,9 +494,12 @@ func total(rs []result) string {
 		}
 		dur += r.Duration
 		asks = append(asks, r.OtherAsks)
+		if r.FirstEdit > 0 {
+			edited++
+		}
 	}
-	return fmt.Sprintf("total tasks=%d checks=%d/%d tests=%d/%d pr_tests=%d/%d median_other_asks=%d $%.2f %s",
-		len(rs), checksPassed, checks, tests, len(rs), prTests, len(rs), median(asks), usd, dur.Round(time.Second))
+	return fmt.Sprintf("total tasks=%d checks=%d/%d tests=%d/%d pr_tests=%d/%d edited=%d/%d median_other_asks=%d $%.2f %s",
+		len(rs), checksPassed, checks, tests, len(rs), prTests, len(rs), edited, len(rs), median(asks), usd, dur.Round(time.Second))
 }
 
 func median(xs []int) int {
