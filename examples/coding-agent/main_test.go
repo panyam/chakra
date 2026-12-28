@@ -95,7 +95,8 @@ not json
 {"kind":"ask-denied","payload":{"message":"Delete x?"}}
 {"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":1,"toolCall":{"name":"read_file","args":{"path":"a.go"}}}}}
 {"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-end","step":1,"toolCall":{"name":"read_file","args":{"path":"a.go"}}}}}
-{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":2,"toolCall":{"name":"read_file","args":{"path":"b.go"}}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":2,"toolCall":{"name":"read_file","args":{"path":"b.go","start_line":1,"end_line":50}}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":2,"toolCall":{"name":"read_file","args":{"path":"b.go","start_line":51,"end_line":90}}}}}
 {"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":3,"toolCall":{"name":"read_file","args":{"path":"a.go"}}}}}
 {"kind":"sub-agent-event","payload":{"SubAgent":{"Event":{"kind":"tool-begin","step":1,"toolCall":{"name":"write_file","args":{"path":"x"}}}}}}
 {"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":4,"toolCall":{"name":"edit_file","args":{"path":"a.go"}}}}}
@@ -235,6 +236,28 @@ func TestRiskyAsk(t *testing.T) {
 	} {
 		if got := riskyAsk(msg); got != want {
 			t.Errorf("riskyAsk(%q) = %v, want %v", msg, got, want)
+		}
+	}
+}
+
+// Reading the next range of a file is paging, not a re-read (#686).
+func TestLineSetCountsOnlyCoveredReads(t *testing.T) {
+	var l lineSet
+	steps := []struct {
+		start, end int
+		covered    bool
+	}{
+		{1, 50, false},
+		{51, 100, false},
+		{20, 80, true},
+		{90, 120, false},
+		{1, 120, true},
+		{0, 0, false},
+		{500, 600, true},
+	}
+	for _, s := range steps {
+		if got := l.add(s.start, s.end); got != s.covered {
+			t.Errorf("add(%d, %d) = %v, want %v", s.start, s.end, got, s.covered)
 		}
 	}
 }

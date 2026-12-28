@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,7 +58,9 @@ type result struct {
 	Duration  time.Duration
 	// Steps is how many steps the main agent used. FirstEdit is the step of
 	// its first call to a tool that changes a file, or 0 when it never made
-	// one. Rereads counts read_file calls on a path it had read already. The
+	// one. Rereads counts read_file calls whose lines earlier reads of the
+	// same path already covered. Reading the next range of a file is not a
+	// re-read. The
 	// three say where a run's steps went (#686).
 	Steps     int `json:"steps"`
 	FirstEdit int `json:"firstEdit"`
@@ -331,7 +334,7 @@ func readTranscript(path string, res *result) error {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	sawSummary := false
-	read := map[string]bool{}
+	read := map[string]*lineSet{}
 	for sc.Scan() {
 		var fr struct {
 			Kind    string          `json:"kind"`
@@ -349,7 +352,9 @@ func readTranscript(path string, res *result) error {
 					ToolCall *struct {
 						Name string `json:"name"`
 						Args struct {
-							Path string `json:"path"`
+							Path      string `json:"path"`
+							StartLine int    `json:"start_line"`
+							EndLine   int    `json:"end_line"`
 						} `json:"args"`
 					} `json:"toolCall"`
 				}
@@ -366,10 +371,15 @@ func readTranscript(path string, res *result) error {
 			case editTools[name] && res.FirstEdit == 0:
 				res.FirstEdit = ev.Step
 			case name == "read_file":
-				if read[ev.ToolCall.Args.Path] {
+				a := ev.ToolCall.Args
+				seen := read[a.Path]
+				if seen == nil {
+					seen = &lineSet{}
+					read[a.Path] = seen
+				}
+				if seen.add(a.StartLine, a.EndLine) {
 					res.Rereads++
 				}
-				read[ev.ToolCall.Args.Path] = true
 			}
 		case "ask-denied":
 			var a struct {
@@ -509,4 +519,38 @@ func median(xs []int) int {
 	s := slices.Clone(xs)
 	slices.Sort(s)
 	return s[len(s)/2]
+}
+
+// lineSet is the lines of one file an agent has read, as closed ranges. A
+// zero start means line 1, and a zero end means the end of the file.
+type lineSet struct{ ranges [][2]int }
+
+// add records the range start..end, and reports whether earlier ranges
+// already covered all of it.
+func (l *lineSet) add(start, end int) bool {
+	if start < 1 {
+		start = 1
+	}
+	if end < 1 {
+		end = math.MaxInt
+	}
+	covered := l.covers(start, end)
+	l.ranges = append(l.ranges, [2]int{start, end})
+	return covered
+}
+
+func (l *lineSet) covers(start, end int) bool {
+	rs := slices.Clone(l.ranges)
+	slices.SortFunc(rs, func(a, b [2]int) int { return a[0] - b[0] })
+	next := start
+	for _, r := range rs {
+		if r[0] > next {
+			break
+		}
+		if r[1] >= end {
+			return true
+		}
+		next = max(next, r[1]+1)
+	}
+	return false
 }
