@@ -1,30 +1,6 @@
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import type { HostService } from "./gen/chakra/web/v1/host_pb.js";
-import type { HostEvent } from "./hostevent.js";
-
-// FrameLike is the minimal Frame shape decodeFrame needs, so the decoder is
-// unit-testable without a Connect stream (kind + the payload bytes).
-export interface FrameLike {
-  kind: string;
-  payload: Uint8Array;
-}
-
-// decodeFrame turns one Watch Frame into a HostEvent, or null for the ready
-// sentinel (empty kind, emitted so a client attaching to an idle session does
-// not block on the first Send) and for any frame whose payload does not decode.
-// The stream must never fail on one malformed frame, so it skips it.
-export function decodeFrame(frame: FrameLike): HostEvent | null {
-  if (!frame.kind) return null;
-  if (!frame.payload || frame.payload.length === 0) {
-    // A kinded frame with no payload still tells the client the event happened.
-    return { Kind: frame.kind };
-  }
-  try {
-    return JSON.parse(new TextDecoder().decode(frame.payload)) as HostEvent;
-  } catch {
-    return { Kind: frame.kind };
-  }
-}
+import type { Frame } from "./gen/chakra/web/v1/events_pb.js";
 
 // WatchState is where a WatchStream's connection is. A stream starts
 // connecting, is open once the server's first frame arrives, goes to
@@ -53,9 +29,9 @@ export interface WatchOptions {
 }
 
 // WatchStream subscribes to the host event log (HostService.Watch): the
-// session replayed from the start, then live events. It decodes each Frame
-// to a HostEvent and hands it to onEvent. When the stream ends or errors, it
-// subscribes again with capped exponential backoff. It passes the Cursor of
+// session replayed from the start, then live events. It hands each Frame to
+// onEvent. When the stream ends or errors, it
+// subscribes again with capped exponential backoff. It passes the cursor of
 // the last event it applied as resume_cursor, so the server sends only what
 // came after, also after a restart. It also passes its count as
 // resume_after, for a server older than resume_cursor. A page's stores are
@@ -72,7 +48,7 @@ export class WatchStream {
   private retry = 0;
   // applied counts kinded frames handed to onEvent, the server's resume_after.
   private applied = 0;
-  // cursor is the Cursor of the last event handed to onEvent, the server's
+  // cursor is the cursor of the last event handed to onEvent, the server's
   // resume_cursor.
   private cursor = "";
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -80,7 +56,7 @@ export class WatchStream {
 
   constructor(
     private readonly client: Client<typeof HostService>,
-    private readonly onEvent: (ev: HostEvent) => void,
+    private readonly onEvent: (ev: Frame) => void,
     opts: (() => void) | WatchOptions = {},
   ) {
     this.opts = typeof opts === "function" ? { onOpen: opts } : opts;
@@ -92,7 +68,7 @@ export class WatchStream {
     return this.applied;
   }
 
-  // lastCursor is the Cursor of the last event the stream handed to onEvent.
+  // lastCursor is the cursor of the last event the stream handed to onEvent.
   // It is the resume_cursor the next reconnect sends, and empty before the
   // first event.
   get lastCursor(): string {
@@ -120,13 +96,12 @@ export class WatchStream {
           this.opts.onOpen?.();
           first = false;
         }
-        // Every kinded frame is one event in the server's count, decodable or
-        // not, so count it before decoding. The ready sentinel isn't an event.
+        // The first frame has no kind and isn't an event. A frame with an
+        // event newer than this client still counts.
         if (!frame.kind) continue;
         this.applied++;
-        const ev = decodeFrame(frame);
-        if (ev?.Cursor) this.cursor = ev.Cursor;
-        if (ev) this.onEvent(ev);
+        if (frame.cursor) this.cursor = frame.cursor;
+        this.onEvent(frame);
       }
     } catch (err) {
       // A drop, a network error, or an abort all land here. The stream

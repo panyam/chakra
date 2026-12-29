@@ -1,10 +1,10 @@
 import { createSignal, type Accessor } from "solid-js";
-import { EventKind, HostEventKind, type AgentEvent, type HostEvent } from "@panyam/chakra-web";
+import type { Frame, RunnerEvent } from "@panyam/chakra-web";
 
-// subagents.ts projects the HostSubAgentEvent stream into a tree of nested
-// sub-agent activity. Each sub-agent event carries a slash-joined Scope
-// ("researcher" or "researcher/summarizer") and a Depth on the envelope; the
-// inner agent.Event is the child's own turn-lifecycle event. This reduce mirrors
+// subagents.ts projects the sub-agent events into a tree of nested
+// sub-agent activity. Each sub-agent event carries a slash-joined scope
+// ("researcher" or "researcher/summarizer") and a depth on the envelope; the
+// inner RunnerEvent is the child's own turn-lifecycle event. This reduce mirrors
 // conversation.ts: a framework-light store with an ingest(ev) sink and Solid
 // accessors, so it unit-tests without a DOM (the assembly is the tricky part).
 
@@ -32,7 +32,7 @@ export interface SubAgentNode {
 export interface SubAgentStore {
   tree: Accessor<SubAgentNode[]>;
   count: Accessor<number>;
-  ingest: (ev: HostEvent) => void;
+  ingest: (ev: Frame) => void;
   reset: () => void;
 }
 
@@ -48,23 +48,23 @@ function lastSegment(scope: string): string {
   return i < 0 ? scope : scope.slice(i + 1);
 }
 
-// activityFor maps an inner agent.Event to a node's status + one-line activity.
+// activityFor maps an inner RunnerEvent to a node's status + one-line activity.
 // It returns undefined for kinds a node does not react to (thinking deltas), so
 // the caller leaves the prior state untouched.
-function activityFor(e: AgentEvent): { status: SubAgentStatus; activity: string } | undefined {
-  switch (e.kind) {
-    case EventKind.TurnBegin:
+function activityFor({ event: e }: RunnerEvent): { status: SubAgentStatus; activity: string } | undefined {
+  switch (e.case) {
+    case "turnBegin":
       return { status: "running", activity: "started" };
-    case EventKind.TextDelta:
+    case "textDelta":
       return { status: "running", activity: "responding…" };
-    case EventKind.ToolBegin:
-      return { status: "running", activity: `calling ${e.toolCall?.name ?? "tool"}…` };
-    case EventKind.ToolEnd:
-      return { status: "running", activity: `${e.toolCall?.name ?? "tool"} returned` };
-    case EventKind.TurnEnd:
+    case "toolBegin":
+      return { status: "running", activity: `calling ${e.value.call?.name ?? "tool"}…` };
+    case "toolEnd":
+      return { status: "running", activity: `${e.value.call?.name ?? "tool"} returned` };
+    case "turnEnd":
       return { status: "done", activity: "done" };
-    case EventKind.Error:
-      return { status: "error", activity: e.error ?? "error" };
+    case "error":
+      return { status: "error", activity: e.value.error || "error" };
     default:
       return undefined;
   }
@@ -121,13 +121,13 @@ export function createSubAgentStore(): SubAgentStore {
     return out;
   };
 
-  const ingest = (ev: HostEvent): void => {
-    if (ev.Kind !== HostEventKind.SubAgentEvent || !ev.SubAgent) return;
-    const { Scope: scope, Depth: depth, Event: inner } = ev.SubAgent;
+  const ingest = (ev: Frame): void => {
+    if (ev.event.case !== "subAgentEvent") return;
+    const { scope, depth, event: inner } = ev.event.value;
     if (!scope || !inner) return;
     const node = ensure(scope, depth);
-    if (inner.kind === EventKind.ToolBegin) node.toolCalls += 1;
-    if (inner.kind === EventKind.TurnEnd && inner.result?.text) node.resultText = inner.result.text;
+    if (inner.event.case === "toolBegin") node.toolCalls += 1;
+    if (inner.event.case === "turnEnd" && inner.event.value.result?.text) node.resultText = inner.event.value.result.text;
     const a = activityFor(inner);
     if (a) {
       node.status = a.status;

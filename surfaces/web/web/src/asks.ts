@@ -19,6 +19,16 @@ interface Schema {
   properties?: Record<string, { type?: string; title?: string; default?: unknown }>;
 }
 
+// parseSchema reads an ask's requested_schema_json. A schema it can't read
+// gives undefined, and the ask then shows without checkboxes.
+export function parseSchema(json: string | undefined): unknown {
+  try {
+    return json ? JSON.parse(json) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // askFields lists the checkboxes to show for an ask, in name order, which is
 // the order the terminal prompts them in. Only booleans are rendered; a form
 // with other field types is outside what the web surface can answer yet.
@@ -34,7 +44,7 @@ export function askFields(schema: unknown): AskField[] {
     }));
 }
 
-// askResult is the core.ElicitationResult to send. Accept carries confirm when
+// askResult is the action and content to send. Accept carries confirm when
 // the form has it, plus the current value of every checkbox; decline and
 // cancel carry nothing.
 export function askResult(

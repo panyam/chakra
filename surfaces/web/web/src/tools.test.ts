@@ -1,19 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { createRoot } from "solid-js";
 import { createToolStore, detectOffload, outputView } from "./tools.js";
-import type { HostEvent, ToolResult } from "@panyam/chakra-web";
+import { create, fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { ValueSchema } from "@bufbuild/protobuf/wkt";
+import { ToolResultSchema, type Frame, type ProcessOutput, type ToolResult } from "@panyam/chakra-web";
+import { frame, runner } from "./testframes.js";
 
-function begin(id: string, name: string, args?: unknown): HostEvent {
-  return { Kind: "runner-event", RunnerEvent: { kind: "tool-begin", toolCall: { id, name, args } } };
+function begin(id: string, name: string, args?: unknown): Frame {
+  return runner({ case: "toolBegin", value: { call: { id, name, argsJson: args ? JSON.stringify(args) : "" } } });
 }
-function end(id: string, name: string, result: ToolResult): HostEvent {
-  return { Kind: "runner-event", RunnerEvent: { kind: "tool-end", toolCall: { id, name }, toolResult: result } };
+function end(id: string, name: string, result: ToolResult): Frame {
+  return runner({ case: "toolEnd", value: { call: { id, name }, result } });
 }
-function text(t: string): ToolResult {
-  return { content: [{ type: "text", text: t }] };
+function text(t: string, structured?: JsonValue): ToolResult {
+  return create(ToolResultSchema, {
+    content: [{ type: "text", text: t }],
+    structuredContent: structured === undefined ? undefined : fromJson(ValueSchema, structured),
+  });
 }
 
-function run(events: HostEvent[]) {
+function run(events: Frame[]) {
   return createRoot((dispose) => {
     const store = createToolStore();
     for (const ev of events) store.ingest(ev);
@@ -43,6 +49,11 @@ describe("ToolStore projection", () => {
     expect(both.calls[0]).toMatchObject({ status: "ok", preview: "found 3 rows" });
   });
 
+  it("shows arguments that aren't JSON as the model wrote them", () => {
+    const broken = runner({ case: "toolBegin", value: { call: { id: "c1", name: "read", argsJson: '{"path": "a.go' } } });
+    expect(run([broken]).calls[0]).toMatchObject({ args: '{"path": "a.go' });
+  });
+
   it("flags an offloaded result and surfaces its ref", () => {
     const out = run([
       begin("c2", "report"),
@@ -55,9 +66,9 @@ describe("ToolStore projection", () => {
   it("maps each terminal kind to its status", () => {
     const out = run([
       begin("a", "t1"),
-      { Kind: "runner-event", RunnerEvent: { kind: "tool-error", toolCall: { id: "a", name: "t1" }, error: "boom" } },
+      runner({ case: "toolError", value: { call: { id: "a", name: "t1" }, error: "boom" } }),
       begin("b", "t2"),
-      { Kind: "runner-event", RunnerEvent: { kind: "tool-denied", toolCall: { id: "b", name: "t2" }, reason: "no" } },
+      runner({ case: "toolDenied", value: { call: { id: "b", name: "t2" }, reason: "no" } }),
     ]);
     expect(out.calls.map((c) => c.status)).toEqual(["error", "denied"]);
     expect(out.calls[0].preview).toBe("boom");
@@ -65,12 +76,10 @@ describe("ToolStore projection", () => {
 });
 
 describe("process output", () => {
-  const out = (id: string, t: string, extra: object = {}): HostEvent => ({
-    Kind: "process-output",
-    ProcessOutput: { Source: "exec", ID: id, Command: "npm run dev", Text: t, ...extra },
-  });
-  const started = (callId: string, procId: string): HostEvent =>
-    end(callId, "exec_command", { content: [{ type: "text", text: "$ npm run dev\nready" }], structuredContent: { session_id: procId, running: true } });
+  const out = (id: string, t: string, extra: Partial<Omit<ProcessOutput, "$typeName" | "$unknown">> = {}): Frame =>
+    frame({ case: "processOutput", value: { source: "exec", processId: id, command: "npm run dev", text: t, ...extra } });
+  const started = (callId: string, procId: string): Frame =>
+    end(callId, "exec_command", text("$ npm run dev\nready", { session_id: procId, running: true }));
 
   it("attaches output that arrived before the result, then keeps appending", () => {
     const res = run([
@@ -87,17 +96,17 @@ describe("process output", () => {
       begin("c1", "exec_command"),
       started("c1", "p1"),
       begin("c2", "write_stdin"),
-      end("c2", "write_stdin", { content: [{ type: "text", text: "" }], structuredContent: { session_id: "p1", running: true } }),
-      out("p1", "\x1b[32mok\x1b[0m\n", { Dropped: 10 }),
-      out("p1", "", { Paused: true }),
-      out("p1", "", { Exited: true, ExitCode: 1 }),
+      end("c2", "write_stdin", text("", { session_id: "p1", running: true })),
+      out("p1", "\x1b[32mok\x1b[0m\n", { dropped: 10n }),
+      out("p1", "", { paused: true }),
+      out("p1", "", { exited: true, exitCode: 1 }),
     ]);
     expect(res.calls[0]).toMatchObject({ output: "… 10 bytes dropped …\nok\n", streamPaused: true, exitCode: 1 });
     expect(res.calls[1]).toMatchObject({ process: "", output: "" });
   });
 
   it("keeps a tty process's escape sequences for the terminal view, and picks the view (#218)", () => {
-    const tty = { TTY: true, Cols: 120, Rows: 30 };
+    const tty = { tty: true, cols: 120, rows: 30 };
     const res = run([
       begin("c1", "exec_command"),
       started("c1", "p1"),
@@ -117,7 +126,7 @@ describe("process output", () => {
   });
 
   it("counts every tty byte even once the kept tail is cut", () => {
-    const tty = { TTY: true, Cols: 120, Rows: 30 };
+    const tty = { tty: true, cols: 120, rows: 30 };
     const big = "x".repeat(70_000);
     const c = run([begin("c1", "exec_command"), started("c1", "p1"), out("p1", big, tty), out("p1", "END", tty)]).calls[0];
     expect(c.rawTotal).toBe(70_003);

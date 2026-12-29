@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { fold } from "./budget.js";
-import type { HostEvent } from "@panyam/chakra-web";
+import type { Frame } from "@panyam/chakra-web";
+import { frame } from "./testframes.js";
 
-const turn = (input: number, output: number, steps: number): HostEvent => ({
-  Kind: "turn-done",
-  Result: { usage: { inputTokens: input, outputTokens: output }, steps },
-});
+const turn = (input: number, output: number, steps: number): Frame =>
+  frame({ case: "turnDone", value: { result: { usage: { inputTokens: input, outputTokens: output }, steps } } });
 
 describe("budget fold", () => {
   it("accumulates usage across turns and tracks the last turn", () => {
@@ -23,9 +22,9 @@ describe("budget fold", () => {
 
   it("ignores non-turn-done events and missing usage", () => {
     const zero = undefinedZero();
-    expect(fold(zero, { Kind: "message", Message: "hi" })).toBe(zero);
+    expect(fold(zero, frame({ case: "message", value: { text: "hi" } }))).toBe(zero);
     // A turn-done with no usage still counts the turn, adds zero tokens.
-    expect(fold(zero, { Kind: "turn-done", Result: { steps: 1 } })).toMatchObject({ turns: 1, inputTokens: 0, steps: 1 });
+    expect(fold(zero, frame({ case: "turnDone", value: { result: { steps: 1 } } }))).toMatchObject({ turns: 1, inputTokens: 0, steps: 1 });
   });
 });
 

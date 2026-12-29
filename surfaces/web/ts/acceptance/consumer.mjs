@@ -8,7 +8,7 @@
 // then has to show the same events in the same order: none missed in the gap,
 // none repeated by the resume.
 import net from "node:net";
-import { HostEventKind, WatchStream, hostClient, scoped } from "@panyam/chakra-web";
+import { AskAction, WatchStream, hostClient, scoped } from "@panyam/chakra-web";
 
 const server = new URL(process.env.SERVER_URL);
 
@@ -46,8 +46,8 @@ async function until(ok, what, ms = 20_000) {
   }
 }
 
-const kinds = (evs) => evs.map((e) => e.Kind);
-const count = (evs, kind) => evs.filter((e) => e.Kind === kind).length;
+const kinds = (evs) => evs.map((e) => e.kind);
+const count = (evs, kind) => evs.filter((e) => e.event.case === kind).length;
 
 const direct = hostClient("", server.href);
 const { sessionId } = await direct.createSession({ profile: "element" });
@@ -63,12 +63,11 @@ await until(() => states.includes("open"), "the stream to open");
 
 // Turn one asks to run a tool, and the ask is answered from the stream.
 const first = session.submit({ input: "what is the answer?" });
-await until(() => count(seen, HostEventKind.ElicitRequest) === 1, "the approval ask");
-const ask = seen.find((e) => e.Kind === HostEventKind.ElicitRequest);
-const accept = new TextEncoder().encode(JSON.stringify({ action: "accept", content: { confirm: true } }));
-await session.respondToAsk({ askId: BigInt(ask.AskID), result: accept, by: "acceptance" });
+await until(() => count(seen, "elicitRequest") === 1, "the approval ask");
+const ask = seen.find((e) => e.event.case === "elicitRequest");
+await session.respondToAsk({ askId: ask.event.value.askId, action: AskAction.ACCEPT, content: { confirm: true }, by: "acceptance" });
 await first;
-await until(() => count(seen, HostEventKind.TurnDone) === 1, "turn one on the stream");
+await until(() => count(seen, "turnDone") === 1, "turn one on the stream");
 const beforeDrop = seen.length;
 
 // The connection drops, and turn two runs while nothing can reconnect.
@@ -78,7 +77,7 @@ await until(() => states.at(-1) === "reconnecting", "the stream to notice the dr
 await session.submit({ input: "and now?" });
 if (seen.length !== beforeDrop) throw new Error("events arrived while the proxy refused every connection");
 refusing = false;
-await until(() => count(seen, HostEventKind.TurnDone) >= 2, "turn two after the resume");
+await until(() => count(seen, "turnDone") >= 2, "turn two after the resume");
 
 // The replay reads the raw stream rather than a WatchStream, so a bug in
 // WatchStream's count can't hide by showing up on both sides.

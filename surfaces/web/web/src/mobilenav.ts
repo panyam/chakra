@@ -1,4 +1,4 @@
-import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
+import type { Frame, RunnerEvent } from "@panyam/chakra-web";
 
 // MobileNavController is the framework-neutral brain of the phone layout, after
 // diffpp's mobilenav.ts. The chat is the hero: it is the home tab and stays
@@ -27,29 +27,29 @@ export interface MobileNavState {
 }
 
 // TOOL_KINDS are the runner events the Tools panel lists.
-const TOOL_KINDS: ReadonlySet<string> = new Set([
-  EventKind.ToolBegin,
-  EventKind.ToolEnd,
-  EventKind.ToolError,
-  EventKind.ToolDenied,
-  EventKind.ToolCancelled,
-  EventKind.ToolUnavailable,
-]);
+const TOOL_KINDS: ReadonlySet<RunnerEvent["event"]["case"]> = new Set([
+  "toolBegin",
+  "toolEnd",
+  "toolError",
+  "toolDenied",
+  "toolCancelled",
+  "toolUnavailable",
+] as const);
 
 // panelsFor says which panels an event changes, for the unread dots. Activity
 // gets no dot: every event lands there, so it would never be clear. Chat gets
 // one for a finished turn and for an approval ask, the two things that need the
 // user back in the conversation.
-export function panelsFor(ev: HostEvent): MobilePanel[] {
-  switch (ev.Kind) {
-    case HostEventKind.SubAgentEvent:
+export function panelsFor(ev: Frame): MobilePanel[] {
+  switch (ev.event.case) {
+    case "subAgentEvent":
       return ["agents"];
-    case HostEventKind.RunnerEvent:
-      return ev.RunnerEvent && TOOL_KINDS.has(ev.RunnerEvent.kind) ? ["tools"] : [];
-    case HostEventKind.TurnDone:
-    case HostEventKind.TurnFailed:
-    case HostEventKind.TurnCancelled:
-    case HostEventKind.ElicitRequest:
+    case "runnerEvent":
+      return TOOL_KINDS.has(ev.event.value.event.case) ? ["tools"] : [];
+    case "turnDone":
+    case "turnFailed":
+    case "turnCancelled":
+    case "elicitRequest":
       return ["chat"];
     default:
       return [];
@@ -94,7 +94,7 @@ export class MobileNavController {
   }
 
   // note marks the panels an event changed as unread, unless one is on screen.
-  note(ev: HostEvent): void {
+  note(ev: Frame): void {
     const visible = this.visible();
     const fresh = panelsFor(ev).filter((p) => p !== visible && !this.state.unread.has(p));
     if (fresh.length === 0) return;

@@ -1,5 +1,7 @@
 import { createSignal, type Accessor } from "solid-js";
-import { EventKind, HostEventKind, type HostEvent, type ToolResult } from "@panyam/chakra-web";
+import { toJson } from "@bufbuild/protobuf";
+import { ValueSchema } from "@bufbuild/protobuf/wkt";
+import type { Frame, ProcessOutput, ToolResult } from "@panyam/chakra-web";
 
 // tools.ts projects the tool-call lifecycle off the runner stream into an
 // inspector: one row per call, matched begin→end by the provider call id, with
@@ -42,7 +44,7 @@ export interface ToolCallEntry {
   rawTotal: number;
   cols: number;
   rows: number;
-  // source is the reporting extension (ProcessOutput.Source), which the
+  // source is the reporting extension (ProcessOutput.source), which the
   // process controls below address together with the process id.
   source: string;
 }
@@ -94,7 +96,7 @@ export interface ToolStore {
   // page has no server to send to.
   control?: ProcessControl;
   offloadedCount: Accessor<number>;
-  ingest: (ev: HostEvent) => void;
+  ingest: (ev: Frame) => void;
   reset: () => void;
 }
 
@@ -110,9 +112,15 @@ export function detectOffload(text: string): string {
 
 // resultText returns the first text content item of a tool result, or "".
 function resultText(r: ToolResult | undefined): string {
-  if (!r?.content) return "";
-  for (const c of r.content) if (c.type === "text" && c.text) return c.text;
+  for (const c of r?.content ?? []) if (c.type === "text" && c.text) return c.text;
   return "";
+}
+
+// startedProcess returns the session_id in a tool's structured content, or "".
+function startedProcess(r: ToolResult | undefined): string {
+  const sc = r?.structuredContent && toJson(ValueSchema, r.structuredContent);
+  if (!sc || typeof sc !== "object" || Array.isArray(sc)) return "";
+  return typeof sc.session_id === "string" ? sc.session_id : "";
 }
 
 function snippet(s: string, n = 160): string {
@@ -163,75 +171,74 @@ export function createToolStore(control?: ProcessControl): ToolStore {
     });
   };
 
-  const ingestOutput = (o: NonNullable<HostEvent["ProcessOutput"]>): void => {
-    if (!o.ID) return;
-    const st = procs.get(o.ID) ?? newProc();
-    if (o.Source) st.source = o.Source;
+  const ingestOutput = (o: ProcessOutput): void => {
+    if (!o.processId) return;
+    const st = procs.get(o.processId) ?? newProc();
+    if (o.source) st.source = o.source;
     let add = "";
-    if (o.Dropped) add += `… ${o.Dropped} bytes dropped …\n`;
-    add += (o.Text ?? "").replace(ANSI, "");
+    if (o.dropped) add += `… ${o.dropped} bytes dropped …\n`;
+    add += o.text.replace(ANSI, "");
     st.output = keepTail(st.output + add);
-    if (o.TTY) {
+    if (o.tty) {
       st.tty = true;
-      st.cols = o.Cols ?? 0;
-      st.rows = o.Rows ?? 0;
-      let raw = o.Text ?? "";
-      if (o.Dropped) raw = `\r\n… ${o.Dropped} bytes dropped …\r\n` + raw;
+      st.cols = o.cols;
+      st.rows = o.rows;
+      let raw = o.text;
+      if (o.dropped) raw = `\r\n… ${o.dropped} bytes dropped …\r\n` + raw;
       st.raw = keepTail(st.raw + raw);
       st.rawTotal += raw.length;
     }
-    if (o.Paused) st.paused = true;
-    if (o.Exited) st.exitCode = o.ExitCode ?? 0;
-    procs.set(o.ID, st);
-    showProcess(o.ID);
+    if (o.paused) st.paused = true;
+    if (o.exited) st.exitCode = o.exitCode;
+    procs.set(o.processId, st);
+    showProcess(o.processId);
   };
 
-  const ingest = (ev: HostEvent): void => {
-    if (ev.Kind === HostEventKind.ProcessOutput) {
-      if (ev.ProcessOutput) ingestOutput(ev.ProcessOutput);
+  const ingest = (ev: Frame): void => {
+    if (ev.event.case === "processOutput") {
+      ingestOutput(ev.event.value);
       return;
     }
-    if (ev.Kind !== HostEventKind.RunnerEvent) return;
-    const re = ev.RunnerEvent;
-    if (!re) return;
-    const tc = re.toolCall;
-    const id = tc?.id ?? "";
-    const name = tc?.name ?? "tool";
-    switch (re.kind) {
-      case EventKind.ToolBegin:
-        if (id) update(id, name, { args: tc?.args === undefined ? "" : snippet(JSON.stringify(tc.args), 200) });
+    if (ev.event.case !== "runnerEvent") return;
+    const re = ev.event.value.event;
+    switch (re.case) {
+      case "toolBegin": {
+        const tc = re.value.call;
+        if (tc?.id) update(tc.id, tc.name, { args: snippet(tc.argsJson, 200) });
         break;
-      case EventKind.ToolEnd: {
-        if (!id) return;
-        const text = resultText(re.toolResult);
+      }
+      case "toolEnd": {
+        const { call: tc, result } = re.value;
+        if (!tc?.id) return;
+        const text = resultText(result);
         const ref = detectOffload(text);
-        update(id, name, {
-          status: re.toolResult?.isError ? "error" : "ok",
+        update(tc.id, tc.name, {
+          status: result?.isError ? "error" : "ok",
           preview: snippet(text),
           offloaded: ref !== "",
           ref,
         });
         // The first call naming a process started it; write_stdin and
         // kill_process name it too, and leave it where it is.
-        const procId = re.toolResult?.structuredContent?.session_id;
-        if (typeof procId === "string" && procId && !owner.has(procId)) {
-          owner.set(procId, id);
+        const procId = startedProcess(result);
+        if (procId && !owner.has(procId)) {
+          owner.set(procId, tc.id);
           if (!procs.has(procId)) procs.set(procId, newProc());
           showProcess(procId);
         }
         break;
       }
-      case EventKind.ToolError:
-        if (id) update(id, name, { status: "error", preview: snippet(re.error ?? "") });
+      case "toolError":
+        if (re.value.call?.id) update(re.value.call.id, re.value.call.name, { status: "error", preview: snippet(re.value.error) });
         break;
-      case EventKind.ToolDenied:
-        if (id) update(id, name, { status: "denied", preview: snippet(re.reason ?? "") });
+      case "toolDenied":
+        if (re.value.call?.id) update(re.value.call.id, re.value.call.name, { status: "denied", preview: snippet(re.value.reason) });
         break;
-      case EventKind.ToolCancelled:
-        if (id) update(id, name, { status: "cancelled", preview: snippet(re.reason ?? "") });
+      case "toolCancelled":
+        if (re.value.call?.id) update(re.value.call.id, re.value.call.name, { status: "cancelled", preview: snippet(re.value.reason) });
         break;
-      case EventKind.ToolUnavailable:
-        if (id) update(id, name, { status: "unavailable", preview: snippet(re.reason ?? "") });
+      case "toolUnavailable":
+        if (re.value.call?.id) update(re.value.call.id, re.value.call.name, { status: "unavailable", preview: snippet(re.value.reason) });
         break;
     }
   };

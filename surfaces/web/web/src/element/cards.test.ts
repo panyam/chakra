@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { EventKind, HostEventKind, type AgentEvent, type HostEvent } from "@panyam/chakra-web";
+import { fromJson } from "@bufbuild/protobuf";
+import { ToolResultSchema, type ToolResultJson } from "@panyam/chakra-web";
+import { frame, runner as re } from "../testframes.js";
 import { foldCards, renderCard, type ToolCard, type ToolRenderer } from "./cards.js";
 
-const re = (e: AgentEvent): HostEvent => ({ Kind: HostEventKind.RunnerEvent, RunnerEvent: e });
-const cars = { structuredContent: { cars: ["Civic", "Corolla"] }, content: [{ type: "text", text: "2 cars" }] };
-const end = (name: string, result: AgentEvent["toolResult"] = cars) =>
-  re({ kind: EventKind.ToolEnd, toolCall: { id: "c1", name, args: { make: "any" } }, toolResult: result });
+const cars: ToolResultJson = { structuredContent: { cars: ["Civic", "Corolla"] }, content: [{ type: "text", text: "2 cars" }] };
+const end = (name: string, result: ToolResultJson = cars) =>
+  re({ case: "toolEnd", value: { call: { id: "c1", name, argsJson: `{"make": "any"}` }, result: fromJson(ToolResultSchema, result) } });
 const only = (...names: string[]) => (n: string) => names.includes(n);
 
 describe("foldCards", () => {
@@ -14,14 +15,19 @@ describe("foldCards", () => {
     expect(cards).toEqual([{ call: { id: "c1", name: "search_cars", args: { make: "any" } }, result: cars, anchor: 2 }]);
   });
 
+  it("keeps a card whose arguments aren't JSON, without them", () => {
+    const ev = re({ case: "toolEnd", value: { call: { id: "c1", name: "search_cars", argsJson: "{" }, result: fromJson(ToolResultSchema, cars) } });
+    expect(foldCards([], ev, 0, only("search_cars"))[0].call).toEqual({ id: "c1", name: "search_cars", args: undefined });
+  });
+
   it("holds nothing for a tool without a renderer, a failed call, or another event", () => {
     const none: ToolCard[] = [];
     const wants = only("search_cars");
     expect(foldCards(none, end("weather"), 0, wants)).toBe(none);
     expect(foldCards(none, end("search_cars", { isError: true, content: [{ type: "text", text: "boom" }] }), 0, wants)).toBe(none);
-    expect(foldCards(none, re({ kind: EventKind.ToolDenied, toolCall: { id: "c1", name: "search_cars" } }), 0, wants)).toBe(none);
-    expect(foldCards(none, re({ kind: EventKind.TurnBegin }), 0, wants)).toBe(none);
-    expect(foldCards(none, { Kind: HostEventKind.Message, Message: "hi" }, 0, wants)).toBe(none);
+    expect(foldCards(none, re({ case: "toolDenied", value: { call: { id: "c1", name: "search_cars" } } }), 0, wants)).toBe(none);
+    expect(foldCards(none, re({ case: "turnBegin", value: {} }), 0, wants)).toBe(none);
+    expect(foldCards(none, frame({ case: "message", value: { text: "hi" } }), 0, wants)).toBe(none);
   });
 
   it("keeps earlier cards when the next turn begins", () => {

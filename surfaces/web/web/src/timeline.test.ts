@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createRoot } from "solid-js";
 import { createTimelineStore, summarize, MAX_ENTRIES } from "./timeline.js";
-import type { HostEvent } from "@panyam/chakra-web";
+import type { Frame } from "@panyam/chakra-web";
+import { frame, runner } from "./testframes.js";
 
-function run(events: HostEvent[], filter?: string) {
+function run(events: Frame[], filter?: string) {
   return createRoot((dispose) => {
     const store = createTimelineStore();
     for (const ev of events) store.ingest(ev);
@@ -16,21 +17,21 @@ function run(events: HostEvent[], filter?: string) {
 
 describe("timeline summarize", () => {
   it("unwraps a runner event to its inner agent.Event kind", () => {
-    expect(summarize({ Kind: "runner-event", RunnerEvent: { kind: "tool-begin", toolCall: { id: "1", name: "search" } } })).toEqual({
+    expect(summarize(runner({ case: "toolBegin", value: { call: { id: "1", name: "search" } } }))).toEqual({
       kind: "tool-begin",
       summary: "→ search",
     });
-    expect(summarize({ Kind: "turn-done", Result: { steps: 3 } })).toEqual({ kind: "turn-done", summary: "turn done (3 steps)" });
-    expect(summarize({ Kind: "handoff", From: "triage", To: "billing" })).toEqual({ kind: "handoff", summary: "triage → billing" });
+    expect(summarize(frame({ case: "turnDone", value: { result: { steps: 3 } } }))).toEqual({ kind: "turn-done", summary: "turn done (3 steps)" });
+    expect(summarize(frame({ case: "handoff", value: { from: "triage", to: "billing" } }))).toEqual({ kind: "handoff", summary: "triage → billing" });
   });
   it("names the connection a routed step ran on and what it spent", () => {
     expect(
-      summarize({ Kind: "runner-event", RunnerEvent: { kind: "step", step: 2, model: "mini", usage: { inputTokens: 1200, outputTokens: 40 } } }),
+      summarize(runner({ case: "stepDone", value: { model: "mini", usage: { inputTokens: 1200, outputTokens: 40 } } }, 2)),
     ).toEqual({ kind: "step", summary: "step 2 on mini (1200 in / 40 out)" });
   });
   it("summarizes an unrouted step by its usage alone", () => {
     expect(
-      summarize({ Kind: "runner-event", RunnerEvent: { kind: "step", step: 1, usage: { inputTokens: 900, outputTokens: 30 } } }),
+      summarize(runner({ case: "stepDone", value: { usage: { inputTokens: 900, outputTokens: 30 } } }, 1)),
     ).toEqual({ kind: "step", summary: "step 1 (900 in / 30 out)" });
   });
 });
@@ -38,10 +39,10 @@ describe("timeline summarize", () => {
 describe("TimelineStore reduce", () => {
   it("records every event in order and collects the distinct kinds seen", () => {
     const out = run([
-      { Kind: "session-changed", RunID: "r1" },
-      { Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "hi" } },
-      { Kind: "runner-event", RunnerEvent: { kind: "tool-begin", toolCall: { id: "1", name: "search" } } },
-      { Kind: "turn-done", Result: { steps: 1 } },
+      frame({ case: "sessionChanged", value: {} }, { runId: "r1" }),
+      runner({ case: "textDelta", value: { text: "hi" } }),
+      runner({ case: "toolBegin", value: { call: { id: "1", name: "search" } } }),
+      frame({ case: "turnDone", value: { result: { steps: 1 } } }),
     ]);
     expect(out.entries.map((e) => e.kind)).toEqual(["session-changed", "text-delta", "tool-begin", "turn-done"]);
     // kinds is sorted and deduped for the filter dropdown.
@@ -51,9 +52,9 @@ describe("TimelineStore reduce", () => {
   it("applies a kind filter to the projected entries", () => {
     const out = run(
       [
-        { Kind: "runner-event", RunnerEvent: { kind: "tool-begin", toolCall: { id: "1", name: "a" } } },
-        { Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "x" } },
-        { Kind: "runner-event", RunnerEvent: { kind: "tool-begin", toolCall: { id: "2", name: "b" } } },
+        runner({ case: "toolBegin", value: { call: { id: "1", name: "a" } } }),
+        runner({ case: "textDelta", value: { text: "x" } }),
+        runner({ case: "toolBegin", value: { call: { id: "2", name: "b" } } }),
       ],
       "tool-begin",
     );
@@ -61,10 +62,7 @@ describe("TimelineStore reduce", () => {
   });
 
   it("bounds the ledger to the most recent MAX_ENTRIES", () => {
-    const many: HostEvent[] = Array.from({ length: MAX_ENTRIES + 50 }, (_, i) => ({
-      Kind: "message",
-      Message: `m${i}`,
-    }));
+    const many: Frame[] = Array.from({ length: MAX_ENTRIES + 50 }, (_, i) => frame({ case: "message", value: { text: `m${i}` } }));
     const out = run(many);
     expect(out.entries).toHaveLength(MAX_ENTRIES);
     // The oldest 50 were dropped; the newest is last.
