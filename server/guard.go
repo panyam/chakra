@@ -2,7 +2,9 @@ package server
 
 import (
 	"crypto/subtle"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
@@ -19,8 +21,9 @@ type GuardOptions struct {
 	// origin check, so set it whenever others can reach the server.
 	Token string
 	// AllowOrigins are the origins, besides localhost, whose pages may call
-	// the API, such as 192.168.1.5 or *.example.com. An empty string or a
-	// bare * is ignored.
+	// the API, such as mymac.local or *.example.com. A page this server
+	// served at an IP address needs no entry. An empty string or a bare * is
+	// ignored.
 	AllowOrigins []string
 }
 
@@ -29,7 +32,7 @@ type GuardOptions struct {
 // site gets 403, and a call with a missing or wrong token gets 401. Both
 // checks cover only the API, so pages and static files stay public. A
 // command-line client sends no Origin, and passes when the Host it calls is
-// localhost or an allowed origin.
+// localhost, an IP address or an allowed origin.
 func Guard(next http.Handler, o GuardOptions) http.Handler {
 	checker := newOriginChecker(o.AllowOrigins...)
 	return corsFor(checker, originGuard(checker, tokenGuard(o.Token, next)))
@@ -73,20 +76,38 @@ func hasToken(r *http.Request, want []byte) bool {
 // originGuard rejects HostService calls from a browser page on another site.
 // Without it, any page the user visits could drive the agent through
 // localhost, and so run its tools. servicekit's RequireOrigin has the rule,
-// which also stops DNS rebinding. The guard covers only the Connect API. The
-// shell and its static assets are public and change nothing. So a phone can
-// load the page, and it needs --allow-origin only for the calls.
+// which also stops DNS rebinding. sameAddress adds the pages opened by IP
+// address, so a phone on the same network needs no --allow-origin. The guard
+// covers only the Connect API. The shell and its static assets are public and
+// change nothing.
 func originGuard(checker *middleware.OriginChecker, next http.Handler) http.Handler {
 	api := middleware.RequireOrigin(checker, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "origin not allowed; start agentweb with --allow-origin to permit it", http.StatusForbidden)
 	}))(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, connectPrefix) {
+		if strings.HasPrefix(r.URL.Path, connectPrefix) && !sameAddress(r) {
 			api.ServeHTTP(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// sameAddress reports whether r calls an IP address, from a page at that same
+// address and port or from a client that sends no Origin. DNS rebinding points
+// an attacker's hostname at this server, so Host then has the hostname and
+// never an IP address.
+func sameAddress(r *http.Request) bool {
+	host := (&url.URL{Host: r.Host}).Hostname()
+	if net.ParseIP(host) == nil {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	return err == nil && u.Host == r.Host
 }
 
 // corsFor lets a page on an allowed origin call the API and load the static
