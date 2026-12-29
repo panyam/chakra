@@ -5,15 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"text/tabwriter"
 	"time"
 
-	"connectrpc.com/connect"
-
 	"github.com/panyam/chakra/host"
-	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
-	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/hostclient"
 )
 
 // setup is what a run varies.
@@ -36,7 +32,7 @@ func run(ctx context.Context, s setup) []result {
 	d := newDemo(s.noApproval, s.noWait)
 	defer d.close()
 	var session string
-	var a client
+	var a participant
 	var b *goClient
 	defer func() {
 		if a != nil {
@@ -52,12 +48,11 @@ func run(ctx context.Context, s setup) []result {
 		do   func() error
 	}{
 		{"1 a server starts with one session", func() error {
-			rpc := webv1connect.NewHostServiceClient(http.DefaultClient, d.url)
-			created, err := rpc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{}))
+			created, err := hostclient.New(d.url, hostclient.Options{}).CreateSession(ctx, hostclient.CreateOptions{})
 			if err != nil {
 				return err
 			}
-			session = created.Msg.GetSessionId()
+			session = created.ID()
 			// B only watches until step 3. Its events show what A did.
 			b, err = attach(ctx, d.url, session)
 			return err

@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,12 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
-	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
-	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/hostclient"
 	"github.com/panyam/chakra/surfaces/web"
+	"github.com/panyam/mcpkit/core"
 )
 
 // prompt is the task. The parity script gives codex exec the same one.
@@ -32,10 +29,8 @@ const steerText = "Also: when you finish, say in one line which function you cha
 
 // runResult holds the run's outcomes, and every check reads from it.
 type runResult struct {
-	// events are the Watch frames' HostEvents in arrival order.
+	// events are the session's events in arrival order.
 	events []host.HostEvent
-	// frames are the raw frames, for the JSONL file.
-	frames []*webv1.Frame
 	// requests are the model requests, as the recorder saw them.
 	requests []recordedRequest
 	// turn is the first turn's result, nil if it failed.
@@ -55,13 +50,12 @@ type runResult struct {
 	review string
 }
 
-// drive runs the task over agentweb's Connect API against an in-process
-// server, the way the browser does: Watch first, then Submit, then the steer.
+// drive runs the task through server/hostclient against an in-process server, the
+// way the browser does: Events first, then Submit, then the steer.
 func drive(ctx context.Context, p profile) (*runResult, error) {
 	mgr := web.NewSessionManager(p.build)
-	srv := httptest.NewServer(web.HandlerWithSessions(mgr))
-	defer srv.Close()
-	client := webv1connect.NewHostServiceClient(http.DefaultClient, srv.URL)
+	c, stop := hostclient.InProcess(web.HandlerWithSessions(mgr), hostclient.Options{})
+	defer stop()
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -72,26 +66,17 @@ func drive(ctx context.Context, p profile) (*runResult, error) {
 	var firstToolOnce sync.Once
 	turnsDone := make(chan struct{}, 4)
 
-	created, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{}))
+	session, err := c.CreateSession(ctx, hostclient.CreateOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
-	sid := created.Msg.GetSessionId()
 	defer mgr.CloseAll()
 
-	stream, err := client.Watch(ctx, connect.NewRequest(&webv1.WatchRequest{SessionId: sid}))
-	if err != nil {
-		return nil, fmt.Errorf("watch: %w", err)
-	}
 	watchDone := make(chan struct{})
 	go func() {
 		defer close(watchDone)
-		for stream.Receive() {
-			f := stream.Msg()
-			var ev host.HostEvent
-			_ = json.Unmarshal(f.GetPayload(), &ev)
+		_ = session.Events(ctx, hostclient.EventOptions{Event: func(ev host.HostEvent) {
 			mu.Lock()
-			res.frames = append(res.frames, f)
 			res.events = append(res.events, ev)
 			mu.Unlock()
 			switch ev.Kind {
@@ -102,11 +87,13 @@ func drive(ctx context.Context, p profile) (*runResult, error) {
 			case host.HostElicitRequest:
 				// Headless, like codex exec with approvals off: decline, and
 				// the JSONL keeps the ask for the escalation check.
-				go respond(ctx, client, sid, ev.AskID)
+				go func() {
+					_ = session.RespondToAsk(ctx, ev.AskID, core.ElicitationResult{Action: "decline"}, "coding-harness")
+				}()
 			case host.HostTurnDone, host.HostTurnFailed:
 				turnsDone <- struct{}{}
 			}
-		}
+		}})
 	}()
 
 	// The task asks for the result in result.schema.json's shape, as the
@@ -118,7 +105,7 @@ func drive(ctx context.Context, p profile) (*runResult, error) {
 	start := time.Now()
 	submitErr := make(chan error, 1)
 	go func() {
-		_, err := client.Submit(ctx, connect.NewRequest(&webv1.SubmitRequest{Input: prompt, SessionId: sid, ResponseSchema: string(schema)}))
+		_, err := session.Submit(ctx, prompt, hostclient.SubmitOptions{ResponseSchema: string(schema)})
 		submitErr <- err
 	}()
 
@@ -130,7 +117,7 @@ func drive(ctx context.Context, p profile) (*runResult, error) {
 	select {
 	case <-firstToolEnd:
 		go func() {
-			_, err := client.Submit(ctx, connect.NewRequest(&webv1.SubmitRequest{Input: steerText, SessionId: sid}))
+			_, err := session.Submit(ctx, steerText, hostclient.SubmitOptions{})
 			steerErr <- err
 		}()
 		if err := <-submitErr; err != nil {
@@ -172,23 +159,21 @@ func drive(ctx context.Context, p profile) (*runResult, error) {
 	// Then ask for a review of the uncommitted changes, as a person would
 	// before committing (#152). It runs outside any turn, and its
 	// sub-agent's events arrive on the same Watch.
-	review, err := client.Dispatch(ctx, connect.NewRequest(&webv1.DispatchRequest{Line: "/review", SessionId: sid}))
+	review, err := session.Dispatch(ctx, "/review")
 	if err != nil {
 		return nil, fmt.Errorf("review: %w", err)
 	}
-	res.review = string(review.Msg.GetPayload())
+	payload, err := json.Marshal(review)
+	if err != nil {
+		return nil, fmt.Errorf("review: %w", err)
+	}
+	res.review = string(payload)
 	time.Sleep(300 * time.Millisecond) // let the Watch deliver the reviewer's last events
 	cancel()
 	<-watchDone
 
 	res.summarizeTurns()
 	return res, nil
-}
-
-// respond declines an ask.
-func respond(ctx context.Context, client webv1connect.HostServiceClient, sid string, askID int64) {
-	body, _ := json.Marshal(map[string]string{"action": "decline"})
-	_, _ = client.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{AskId: askID, Result: body, By: "coding-harness", SessionId: sid}))
 }
 
 // summarizeTurns picks the first turn's result out of the events and notes
@@ -257,14 +242,14 @@ func (r *runResult) finish(root, fixture string) {
 	})
 }
 
-// writeJSONL writes one {kind, payload} line per frame.
+// writeJSONL writes one {kind, payload} line per event.
 func (r *runResult) writeJSONL(w io.Writer) error {
 	enc := json.NewEncoder(w)
-	for _, f := range r.frames {
+	for _, ev := range r.events {
 		if err := enc.Encode(struct {
-			Kind    string          `json:"kind"`
-			Payload json.RawMessage `json:"payload"`
-		}{f.GetKind(), json.RawMessage(f.GetPayload())}); err != nil {
+			Kind    host.HostEventKind `json:"kind"`
+			Payload host.HostEvent     `json:"payload"`
+		}{ev.Kind, ev}); err != nil {
 			return err
 		}
 	}

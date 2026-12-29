@@ -5,7 +5,6 @@ go 1.26.11
 toolchain go1.27.5
 
 require (
-	connectrpc.com/connect v1.19.2
 	github.com/panyam/chakra v0.10.1
 	github.com/panyam/chakra/host v0.10.1
 	github.com/panyam/chakra/surfaces v0.10.1
@@ -14,6 +13,7 @@ require (
 )
 
 require (
+	connectrpc.com/connect v1.19.2 // indirect
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect

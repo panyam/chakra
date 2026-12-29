@@ -49,6 +49,50 @@ Connect under `gen/go/`.
 | `ResizeProcess` | `App.ResizeProcess` | fit a tty process's terminal to the Tools panel's terminal view (#218) |
 | `WriteProcess` | `App.WriteProcess` | send what the user types in a terminal view to the process; not gated, not shown to the model |
 
+### The Go client
+
+A Go program attaches with `server/hostclient`:
+
+```go
+// attach sends one message to a session on a running server, and prints the
+// answer as it streams.
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/server/hostclient"
+)
+
+func main() {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := hostclient.New("http://localhost:8090", hostclient.Options{Token: os.Getenv("TOKEN")})
+	s := c.Session(os.Args[1])
+	go s.Events(ctx, hostclient.EventOptions{Event: func(ev host.HostEvent) {
+		fmt.Print(ev.RunnerEvent.Text)
+	}})
+	if _, err := s.Submit(ctx, "fix the failing test", hostclient.SubmitOptions{}); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+`Events` gives `host.HostEvent` values, the same type an in-process observer gets. When the
+connection drops, it connects again and continues after the last event. If the server can't continue
+from there, it calls `Reset` and sends every event again. It returns early only when the server
+refuses the request, for example over a wrong token.
+
+`Submit` sends its message again after a drop, under the same id, and the server runs it once.
+`Dispatch` returns the error instead, since a slash command could run twice.
+
+`hostclient.InProcess(handler, opts)` serves a handler in memory and opens no port. A program with its
+own server can then use the same client code as one that attaches to a remote server.
+
 ### Stopping work: tools first, then the turn
 
 Say the model runs three tools at once and one hangs. `InterruptToolCalls` with that call's id stops
@@ -62,7 +106,7 @@ escalate this way:
 1. Call `InterruptToolCalls`.
 2. If `call_ids` is empty, call `Cancel`.
 
-Send `turn_id` with both. A press that arrives late then can't stop the next turn's work. To stop a
+Send `turn_id` with both. Then a late press can't stop the next turn's work. To stop a
 sub-agent's tool, stop the call that started the sub-agent.
 
 ### Multi-session (epic 1193)

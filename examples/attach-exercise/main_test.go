@@ -56,7 +56,7 @@ func TestStepsCanFail(t *testing.T) {
 // as a client that replays events it already applied would show.
 func secondTimeDoubled() newClient {
 	n := 0
-	return func(ctx context.Context, url, session string) (client, error) {
+	return func(ctx context.Context, url, session string) (participant, error) {
 		c, err := attach(ctx, url, session)
 		if n++; err != nil || n == 1 {
 			return c, err
