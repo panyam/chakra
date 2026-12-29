@@ -43,8 +43,8 @@ func (runRow) TableName() string { return "agent_runs" }
 // runMessageRow is one agent.Message, JSON-encoded. Seq is a global
 // autoincrement. Per-run order is "ORDER BY seq", and concurrent appends
 // to different runs never contend on a per-run counter. The index on
-// (run_id, seq) holds a run's rows in order, so a page needs no sort. A database made before #717 also has an index on run_id
-// alone, which nothing needs now and an operator can drop.
+// (run_id, seq) lets loadPage find where a page starts without reading any
+// body. A database made before #717 also keeps its index on run_id alone.
 type runMessageRow struct {
 	Seq   int64  `gorm:"primaryKey;autoIncrement;index:idx_agent_run_messages_run_seq,priority:2"`
 	RunID string `gorm:"not null;index:idx_agent_run_messages_run_seq,priority:1"`
@@ -236,8 +236,23 @@ func loadBodies[T any](tx *gorm.DB, table, runID string) ([]T, error) {
 // agent.ListRunEventsRequest rules.
 func loadPage[T any](tx *gorm.DB, table, runID string, after, limit int) (page []T, next int, more bool, err error) {
 	after, limit = agent.RunPageBounds(after, limit)
+	log := func() *gorm.DB { return tx.Table(table).Where("run_id = ?", runID).Order("seq") }
+	q := log()
+	if after > 0 {
+		// Find the last entry before the page from the index, then read on
+		// from it. Offset on the query for the bodies would make Postgres
+		// read and sort the whole run to return its last page.
+		var before []int64
+		if err := log().Offset(after-1).Limit(1).Pluck("seq", &before).Error; err != nil {
+			return nil, after, false, err
+		}
+		if len(before) == 0 {
+			return nil, after, false, nil
+		}
+		q = q.Where("seq > ?", before[0])
+	}
 	// One entry past the page says whether there are more.
-	page, err = decodeBodies[T](tx.Table(table).Where("run_id = ?", runID).Order("seq").Offset(after).Limit(limit+1), table, runID)
+	page, err = decodeBodies[T](q.Limit(limit+1), table, runID)
 	if err != nil {
 		return nil, after, false, err
 	}
