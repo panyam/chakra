@@ -263,6 +263,7 @@ A config file can add a detector with the default key:
 | `repeats`, `alternations`, `errors` | as on `agent.StuckConfig`; zero takes the default |
 | `window`, `windowRepeats` | as on `agent.StuckConfig`; zero takes the default |
 | `policy` | `note` (default), `collapse`, `drop-tools` or `stop` |
+| `ignoreTimings` | `true` compares results with durations such as `0.214s` left out, so two failing test runs match |
 | other `policy` values | `LoadConfig` and `NewApp` refuse them |
 | runs for | the main agent only, after the step budget note |
 
