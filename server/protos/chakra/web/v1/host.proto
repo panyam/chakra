@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package chakra.web.v1;
 
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1";
@@ -99,6 +100,12 @@ service HostService {
   // newest updated_at first. Every surface can offer them in a picker. On a
   // server with an identity function it returns only the caller's.
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+
+  // UpdateSession changes the session fields named in update_mask and
+  // returns the session. Only title can change. Another field, or an empty
+  // mask, is InvalidArgument, and an unknown session_id is NotFound. Under
+  // WithIdentity only the owner can update.
+  rpc UpdateSession(UpdateSessionRequest) returns (UpdateSessionResponse);
 
   // ListProfiles returns the kinds of session CreateSession can build, so a
   // page can offer a "new session" picker without hardcoding names. The
@@ -391,12 +398,47 @@ message ProviderSpec {
 message ListSessionsRequest {
   // Until v0.10.1 this name was ListRuns, with these fields.
   reserved 1, 2;
+  // page_size is the most sessions to return. Zero returns all of them.
+  int32 page_size = 3;
+  // page_token is the last reply's next_page_token, and empty for the first
+  // page. One the server can't read is InvalidArgument.
+  string page_token = 4;
 }
 message ListSessionsResponse {
   // Until v0.10.1 this name was ListRuns, with these fields. A client from
   // then reads an empty reply here, not a wrong one.
   reserved 1 to 3;
   repeated Session sessions = 4;
+  // next_page_token gets the next page, and is empty on the last one. A
+  // session used between two calls moves to the front of the list, so later
+  // pages leave it out. A client that lists from the start again finds it.
+  string next_page_token = 5;
+}
+
+message UpdateSessionRequest {
+  string session_id = 1;
+  // session has the new values. The server reads only the fields that
+  // update_mask names.
+  Session session = 2;
+  // update_mask names the fields to change, such as "title". A field named
+  // here with no value in session is cleared. A session with no title gets
+  // one from its next message.
+  google.protobuf.FieldMask update_mask = 3;
+}
+message UpdateSessionResponse {
+  Session session = 1;
+}
+
+// SessionStatus is what a session is doing right now (App.Activity).
+enum SessionStatus {
+  SESSION_STATUS_UNSPECIFIED = 0;
+  // No turn is running, and nothing waits for an answer.
+  SESSION_STATUS_IDLE = 1;
+  // A turn is running.
+  SESSION_STATUS_RUNNING = 2;
+  // The session asked something, such as to approve a tool call, and nobody
+  // has answered (RespondToAsk).
+  SESSION_STATUS_WAITING = 3;
 }
 
 // Session is one entry in the server's roster.
@@ -409,8 +451,8 @@ message Session {
   // profile's page, such as "/code/".
   string path = 3;
   // title is what a list shows for the session. It starts as the beginning
-  // of the first user message, and the host can replace it. Empty until the
-  // first message.
+  // of the first user message. UpdateSession and the host can replace it.
+  // Empty until the first message.
   string title = 4;
   google.protobuf.Timestamp created_at = 5;
   // updated_at is when the session last had a turn, and created_at before
@@ -419,6 +461,7 @@ message Session {
   // owner is the subject that created the session, on a server with an
   // identity function, and empty otherwise.
   string owner = 7;
+  SessionStatus status = 8;
 }
 
 message ListProfilesRequest {}
