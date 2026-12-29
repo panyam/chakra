@@ -2,13 +2,13 @@ package hostclient
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/internal/wire"
 )
 
 // EventOptions says what Events does with the session's events. All the
@@ -104,7 +104,7 @@ func (s *Session) stream(ctx context.Context, cursor *string, o EventOptions) (o
 		if st.Msg().GetKind() == "" {
 			continue
 		}
-		ev := decode(st.Msg())
+		ev := wire.EventFromProto(st.Msg())
 		if ev.Cursor != "" {
 			*cursor = ev.Cursor
 		}
@@ -116,18 +116,4 @@ func (s *Session) stream(ctx context.Context, cursor *string, o EventOptions) (o
 		return opened, err
 	}
 	return opened, io.EOF
-}
-
-// decode reads a frame's event. A payload this build can't read, for example
-// from a newer server, still gives an event with its kind, so one bad frame
-// doesn't end the stream.
-func decode(f *webv1.Frame) host.HostEvent {
-	var ev host.HostEvent
-	if err := json.Unmarshal(f.GetPayload(), &ev); err != nil {
-		// The cursor may be readable even when another field isn't.
-		var c struct{ Cursor string }
-		_ = json.Unmarshal(f.GetPayload(), &c)
-		return host.HostEvent{Kind: host.HostEventKind(f.GetKind()), Cursor: c.Cursor}
-	}
-	return ev
 }

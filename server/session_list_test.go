@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http/httptest"
@@ -17,8 +16,8 @@ import (
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/chakra/store"
-	"github.com/panyam/mcpkit/core"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
@@ -128,12 +127,8 @@ func TestListSessionsShowsWhatEachSessionIsDoing(t *testing.T) {
 	}()
 	ask := w.waitForKind(t, string(host.HostElicitRequest))
 	check("while it asks", webv1.SessionStatus_SESSION_STATUS_WAITING)
-	var ev host.HostEvent
-	if err := json.Unmarshal(ask.GetPayload(), &ev); err != nil {
-		t.Fatal(err)
-	}
-	yes, _ := json.Marshal(core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}})
-	if _, err := c.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{AskId: ev.AskID, Result: yes, By: "test"})); err != nil {
+	ev := wire.EventFromProto(ask)
+	if _, err := c.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{AskId: ev.AskID, Action: webv1.AskAction_ASK_ACTION_ACCEPT, Content: confirmed, By: "test"})); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {

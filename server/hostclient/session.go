@@ -3,7 +3,6 @@ package hostclient
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -11,8 +10,10 @@ import (
 	"connectrpc.com/connect"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/mcpkit/core"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // Session is one conversation on the server. It is safe for concurrent use,
@@ -157,11 +158,7 @@ func (s *Session) Dispatch(ctx context.Context, line string) (host.CmdResult, er
 	if err != nil {
 		return host.CmdResult{}, unknownCommand(err)
 	}
-	var res host.CmdResult
-	if err := json.Unmarshal(resp.Msg.GetPayload(), &res); err != nil {
-		return host.CmdResult{}, fmt.Errorf("hostclient: decoding the result of %q: %w", line, err)
-	}
-	return res, nil
+	return wire.CommandFromProto(resp.Msg.GetResult()), nil
 }
 
 func unknownCommand(err error) error {
@@ -195,16 +192,29 @@ func (s *Session) CompleteCommand(ctx context.Context, name, prefix string) ([]s
 // because another client answered it first.
 var ErrAskClosed = errors.New("hostclient: the question is already answered")
 
+var askActions = map[string]webv1.AskAction{
+	"accept":  webv1.AskAction_ASK_ACTION_ACCEPT,
+	"decline": webv1.AskAction_ASK_ACTION_DECLINE,
+	"cancel":  webv1.AskAction_ASK_ACTION_CANCEL,
+}
+
 // RespondToAsk answers the approval or question that a HostElicitRequest event
 // announced, by its AskID. by names this client to the others, such as
 // "terminal". The first answer wins, and a later one returns an error that
 // matches ErrAskClosed.
 func (s *Session) RespondToAsk(ctx context.Context, askID int64, result core.ElicitationResult, by string) error {
-	body, err := json.Marshal(result)
-	if err != nil {
-		return err
+	action, ok := askActions[result.Action]
+	if !ok {
+		return fmt.Errorf("hostclient: %q isn't an action: use accept, decline or cancel", result.Action)
 	}
-	_, err = s.c.rpc.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{SessionId: s.id, AskId: askID, Result: body, By: by}))
+	req := &webv1.RespondToAskRequest{SessionId: s.id, AskId: askID, Action: action, By: by}
+	if len(result.Content) > 0 {
+		var err error
+		if req.Content, err = structpb.NewStruct(result.Content); err != nil {
+			return fmt.Errorf("hostclient: the answer's content: %w", err)
+		}
+	}
+	_, err := s.c.rpc.RespondToAsk(ctx, connect.NewRequest(req))
 	if connect.CodeOf(err) == connect.CodeFailedPrecondition {
 		return fmt.Errorf("%w: %w", ErrAskClosed, err)
 	}

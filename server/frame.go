@@ -5,6 +5,7 @@ import (
 
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/internal/wire"
 )
 
 // eventToFrame projects a HostEvent onto its wire Frame. The frame's kind is
@@ -19,9 +20,13 @@ import (
 // so one bad event never stalls the stream. The client still learns from the
 // kind that the event happened.
 func eventToFrame(ev host.HostEvent) *webv1.Frame {
-	payload := marshalOrMinimal(ev, ev.Kind)
-	return &webv1.Frame{Kind: string(ev.Kind), Payload: payload}
+	f := encodeEvent(ev)
+	f.Payload = marshalOrMinimal(ev, ev.Kind)
+	return f
 }
+
+// encodeEvent is a variable so that the tests can check every event they send.
+var encodeEvent = wire.EventToProto
 
 // marshalOrMinimal returns json.Marshal(v), or a minimal {kind, _note} document
 // when v doesn't marshal. It never returns an error, so the stream and command

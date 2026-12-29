@@ -30,6 +30,7 @@ import (
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/mcpkit/core"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -474,7 +475,7 @@ func (s *HostService) GetToolResult(ctx context.Context, req *connect.Request[we
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&webv1.GetToolResultResponse{Result: body}), nil
+	return connect.NewResponse(&webv1.GetToolResultResponse{Result: body, ToolResult: wire.ToolResultToProto(res)}), nil
 }
 
 // InterruptToolCalls stops running tool calls of the selected session, and
@@ -547,24 +548,35 @@ func (s *HostService) Dispatch(ctx context.Context, req *connect.Request[webv1.D
 		Kind:    string(res.Kind),
 		Payload: marshalOrMinimal(res, host.HostEventKind(res.Kind)),
 		Quit:    res.Quit,
+		Result:  wire.CommandToProto(res),
 	}), nil
+}
+
+// askActions are MCP's names for the actions.
+var askActions = map[webv1.AskAction]string{
+	webv1.AskAction_ASK_ACTION_ACCEPT:  "accept",
+	webv1.AskAction_ASK_ACTION_DECLINE: "decline",
+	webv1.AskAction_ASK_ACTION_CANCEL:  "cancel",
 }
 
 // RespondToAsk answers a pending elicitation on the selected session. A client
 // reads the AskID off a Frame and passes it here. First responder wins. An
 // unknown or already-answered ask is CodeFailedPrecondition, because it is app
-// state and not a transport failure. An empty By defaults to "web" so the
+// state and not a transport failure. An answer with no action is
+// CodeInvalidArgument. An empty By defaults to "web" so the
 // resolved frame names the surface.
 func (s *HostService) RespondToAsk(ctx context.Context, req *connect.Request[webv1.RespondToAskRequest]) (*connect.Response[webv1.RespondToAskResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
 	if err != nil {
 		return nil, err
 	}
-	var result core.ElicitationResult
-	if raw := req.Msg.GetResult(); len(raw) > 0 {
-		if err := json.Unmarshal(raw, &result); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
+	action, ok := askActions[req.Msg.GetAction()]
+	if !ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("an answer needs an action: accept, decline or cancel"))
+	}
+	result := core.ElicitationResult{Action: action}
+	if c := req.Msg.GetContent(); c != nil {
+		result.Content = c.AsMap()
 	}
 	by := req.Msg.GetBy()
 	if by == "" {
@@ -596,15 +608,7 @@ func (s *HostService) ListRuns(ctx context.Context, req *connect.Request[webv1.L
 	}
 	resp := &webv1.ListRunsResponse{NextCursor: page.NextCursor, ActiveRunId: app.RunID()}
 	for _, r := range page.Runs {
-		resp.Runs = append(resp.Runs, &webv1.RunInfo{
-			RunId:        r.ID,
-			ParentId:     r.ParentID,
-			ForkPoint:    int32(r.ForkPoint),
-			CreatedAt:    timestampOf(r.CreatedAt),
-			UpdatedAt:    timestampOf(r.UpdatedAt),
-			MessageCount: int32(r.MessageCount),
-			Labels:       r.Labels,
-		})
+		resp.Runs = append(resp.Runs, wire.RunToProto(r))
 	}
 	return connect.NewResponse(resp), nil
 }

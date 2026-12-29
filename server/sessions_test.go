@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http/httptest"
 	"sort"
@@ -18,6 +17,7 @@ import (
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -130,12 +130,9 @@ func TestBridge_RespondToAskTargetsSession(t *testing.T) {
 	}()
 
 	frame := wAsk.waitForKind(t, string(host.HostElicitRequest))
-	var reqEv host.HostEvent
-	if err := json.Unmarshal(frame.GetPayload(), &reqEv); err != nil {
-		t.Fatalf("decode elicit-request frame: %v", err)
-	}
+	reqEv := wire.EventFromProto(frame)
 	if reqEv.AskID == 0 {
-		t.Fatalf("elicit-request frame carried no AskID: %s", frame.GetPayload())
+		t.Fatalf("elicit-request frame carried no AskID: %s", frame)
 	}
 
 	// The idle session's stream never saw the ask.
@@ -145,9 +142,8 @@ func TestBridge_RespondToAskTargetsSession(t *testing.T) {
 
 	// A RespondToAsk aimed at the wrong session is refused (the offset is not a
 	// pending ask in the idle session's log).
-	result, _ := json.Marshal(core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}})
 	_, err := client.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{
-		AskId: reqEv.AskID, Result: result, By: "web", SessionId: idIdle,
+		AskId: reqEv.AskID, Action: webv1.AskAction_ASK_ACTION_ACCEPT, Content: confirmed, By: "web", SessionId: idIdle,
 	}))
 	if err == nil {
 		t.Fatalf("RespondToAsk aimed at the idle session should have failed")
@@ -158,15 +154,12 @@ func TestBridge_RespondToAskTargetsSession(t *testing.T) {
 
 	// The correctly targeted respond wins the ask.
 	if _, err := client.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{
-		AskId: reqEv.AskID, Result: result, By: "web", SessionId: idAsk,
+		AskId: reqEv.AskID, Action: webv1.AskAction_ASK_ACTION_ACCEPT, Content: confirmed, By: "web", SessionId: idAsk,
 	})); err != nil {
 		t.Fatalf("RespondToAsk on the ask session: %v", err)
 	}
 	resolved := wAsk.waitForKind(t, string(host.HostElicitResolved))
-	var resEv host.HostEvent
-	if err := json.Unmarshal(resolved.GetPayload(), &resEv); err != nil {
-		t.Fatalf("decode elicit-resolved frame: %v", err)
-	}
+	resEv := wire.EventFromProto(resolved)
 	if resEv.By != "web" {
 		t.Fatalf("ask resolved By = %q, want web", resEv.By)
 	}
