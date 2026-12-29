@@ -13,7 +13,7 @@ require (
 	github.com/panyam/chakra/host v0.10.1
 	github.com/panyam/chakra/surfaces v0.10.1
 	github.com/panyam/mcpkit v0.8.38
-	github.com/panyam/servicekit v0.2.17
+	github.com/panyam/servicekit v0.2.20
 )
 
 require (

@@ -120,7 +120,7 @@ require (
 	github.com/panyam/mcpkit/ext/auth v0.8.38 // indirect
 	github.com/panyam/mcpkit/ext/skills v0.8.38 // indirect
 	github.com/panyam/oneauth v0.4.8 // indirect
-	github.com/panyam/servicekit v0.2.17 // indirect
+	github.com/panyam/servicekit v0.2.20 // indirect
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
 	github.com/sagikazarmark/locafero v0.11.0 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
