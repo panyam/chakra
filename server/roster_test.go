@@ -33,7 +33,7 @@ func TestListProfiles(t *testing.T) {
 		got = append(got, row{p.GetName(), p.GetPath(), p.GetTitle(), p.GetDescription()})
 	}
 	want := []row{
-		{"chat", "/", "", ""},
+		{"chat", "/chat/", "Chat", ""},
 		{"coding", "/code/", "Coding agent", "Edits files in a workspace"},
 		{"copilot", "", "", ""},
 	}

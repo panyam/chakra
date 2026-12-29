@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -69,9 +70,9 @@ type Profile struct {
 	Title       string
 	Description string
 
-	// Path is where the page for this profile is served, such as "/code/".
-	// The page is the same shell, marked with the profile, and it creates a
-	// session of this profile when the browser has none. Empty serves no page.
+	// Path is where this profile's pages are served, such as "/code/". The
+	// list of its sessions is at sessions under it, and each session is at
+	// sessions/{id}. Empty serves no pages. It can't be ChatPath.
 	Path string
 
 	// Build makes the App for session id. Its error goes back to the caller
@@ -88,6 +89,9 @@ type Profile struct {
 	// leaves everything in place.
 	Close func(id string)
 }
+
+// ChatPath is where the default profile's pages are served.
+const ChatPath = "/chat/"
 
 // WithProfile adds a kind of session CreateSession can build by name. Its
 // sessions' ids start with the name and a dash, so the name can't hold a dash.
@@ -753,21 +757,31 @@ func (s *HostService) ListSessions(ctx context.Context, req *connect.Request[web
 	return connect.NewResponse(resp), nil
 }
 
-// sessionProto is a session as the RPCs return it.
-func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
-	profile, path := profileOf(info.ID), "/"
-	if profile != "" {
-		path = ""
+// SessionPath is the page that shows session id, such as
+// "/code/sessions/coding-1a2b". It is empty when the session's profile has no
+// pages. It goes by the id alone, so the session needn't exist.
+func (s *HostService) SessionPath(id string) string {
+	base := ChatPath
+	if name := profileOf(id); name != "" {
+		base = ""
 		for _, p := range s.profiles {
-			if p.Name == profile {
-				path = p.Path
+			if p.Name == name {
+				base = p.Path
 			}
 		}
 	}
+	if base == "" {
+		return ""
+	}
+	return strings.TrimSuffix(base, "/") + "/sessions/" + url.PathEscape(id)
+}
+
+// sessionProto is a session as the RPCs return it.
+func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
 	return &webv1.Session{
 		SessionId: info.ID,
-		Profile:   profile,
-		Path:      path,
+		Profile:   profileOf(info.ID),
+		Path:      s.SessionPath(info.ID),
 		Title:     info.Title,
 		CreatedAt: timestampOf(info.CreatedAt),
 		UpdatedAt: timestampOf(info.UpdatedAt),
@@ -793,7 +807,7 @@ func timestampOf(t time.Time) *timestamppb.Timestamp {
 // profile in the order WithProfile added them. It needs no session and no
 // signed-in user, so a page can show the picker before anything else.
 func (s *HostService) ListProfiles(context.Context, *connect.Request[webv1.ListProfilesRequest]) (*connect.Response[webv1.ListProfilesResponse], error) {
-	resp := &webv1.ListProfilesResponse{Profiles: []*webv1.ProfileInfo{{Name: "chat", Path: "/"}}}
+	resp := &webv1.ListProfilesResponse{Profiles: []*webv1.ProfileInfo{{Name: "chat", Path: ChatPath, Title: "Chat"}}}
 	for _, p := range s.profiles {
 		resp.Profiles = append(resp.Profiles, &webv1.ProfileInfo{Name: p.Name, Path: p.Path, Title: p.Title, Description: p.Description})
 	}
