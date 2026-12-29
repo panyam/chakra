@@ -16,10 +16,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"slices"
 	"strings"
-	"syscall"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/ext/exec"
@@ -97,6 +95,9 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 		Version:      agentchatVersion(),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkConnectFlags(cmd.Flags(), v); err != nil {
+				return err
+			}
 			return runChat(v)
 		},
 	}
@@ -117,7 +118,9 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.String("active", "", "override the active chat connection at startup (a name in the config's connections; default = the config's active)")
 	fl.Bool("persist-config", false, "persist runtime picks (/provider, /approve) to a sibling <config>.local.json overlay, merged over the base config on the next start (needs --config)")
 	fl.String("session-store", "", "session persistence backend: memory | sqlite://path.db | redis://host:port | postgres://user:pass@host:port/db (empty = off)")
-	fl.String("session", "", "session run ID to create or resume at startup (needs --session-store)")
+	fl.String("connect", "", "attach to a running server, such as http://localhost:8090, instead of starting one in this process. Leaving doesn't stop the session")
+	fl.String("token", "", "with --connect, the server's access token (AGENTCHAT_TOKEN keeps it out of the shell history)")
+	fl.String("session", "", "the session to resume: with --connect one of the server's (empty = pick one, or a new one in plain mode), otherwise one in --session-store")
 	fl.String("ui", "auto", "interface: auto (TUI when interactive) | tui (inline) | notebook (alt-screen, foldable cells) | plain")
 	fl.Int("notebook-max-lines", 20, "with --ui notebook, max rows the auto-growing prompt expands to")
 	fl.Int("context-window", 0, "model context window in tokens; enables a 'N% context left' gauge in the status line (0 = show token counts only)")
@@ -326,38 +329,18 @@ func compaction(v *viper.Viper) *host.CompactionConfig {
 }
 
 func runChat(v *viper.Viper) error {
-	ctx := context.Background()
-	mode := uiMode(v.GetString("ui"))
-	// One color decision (flag → NO_COLOR → TERM=dumb) drives every surface. It
-	// sets the lipgloss profile for the overlay/status/notebook chrome, and it
-	// reaches the host's ANSI renderer and glamour through the observers below
-	// (issue 1063 E1/E2).
-	colorEnabled := resolveColorEnabled(v.GetBool("no-color"), os.LookupEnv)
-	applyLipglossProfile(colorEnabled)
-	sizer := newTTYSizer()
-	surfaceOpts := []host.AppOption{host.WithObserver(sizer)}
-	var surface *tuiObserver
-	var nbSurface *nbObserver
-	switch mode {
-	case "tui":
-		surface = newTUIObserver(colorEnabled)
-		surfaceOpts = append(surfaceOpts, host.WithObserver(surface))
-	case "notebook":
-		nbSurface = newNBObserver(colorEnabled)
-		surfaceOpts = append(surfaceOpts, host.WithObserver(nbSurface))
-	default:
-		// The plain REPL uses the host's auto-created renderer; register a
-		// color-resolved one explicitly so --no-color reaches it too (the
-		// auto default follows only the environment).
-		surfaceOpts = append(surfaceOpts, host.WithObserver(host.NewTerminalRendererColor(os.Stdout, colorEnabled)))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if v.GetString("connect") != "" {
+		return runConnected(ctx, v)
 	}
-	setup, err := buildApp(ctx, v, surfaceOpts, nil, os.Stdout, os.Stdin)
+	// The App prints nothing and reads nothing. The modes do both.
+	setup, err := buildApp(ctx, v, []host.AppOption{host.WithElicitationUI(surfaceAnswers)}, nil, io.Discard, strings.NewReader(""))
 	if err != nil {
 		return err
 	}
 	defer setup.close()
 	app, cfg, st := setup.app, setup.cfg, setup.store
-	sizer.attach(app)
 
 	if session := v.GetString("session"); session != "" {
 		if st == nil {
@@ -369,49 +352,14 @@ func runChat(v *viper.Viper) error {
 		fmt.Printf("agentchat: session %s\n", session)
 	}
 
-	window := v.GetInt("context-window")
-	switch mode {
-	case "tui":
-		return runTUI(app, surface, window)
-	case "notebook":
-		return runNotebook(app, nbSurface, v.GetInt("notebook-max-lines"), window)
+	session, stop := serveInProcess(app)
+	defer stop()
+	m := newModeRunner(ctx, v)
+	if m.mode == "plain" {
+		fmt.Print(startupBanner(app, &cfg.Servers))
 	}
-
-	fmt.Print(startupBanner(app, &cfg.Servers))
-
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, syscall.SIGINT)
-	// Ctrl-C escalates. The first press cancels whatever tool calls are in
-	// flight and lets the turn continue, so the model sees "cancelled by user"
-	// and can react; the second aborts the turn outright. Escalating matters
-	// because the common case is one wedged tool call, and throwing away the
-	// whole turn to escape it loses the reasoning that got there.
-	//
-	// Sometimes a press has nothing to interrupt. No call is in flight, or the
-	// app is in team mode, where Team owns its own loop. Then the interrupt
-	// reports false and the press falls straight through to the hard abort, so
-	// Ctrl-C is never a no-op.
-	turnCtx := func() (context.Context, context.CancelFunc) {
-		ctx, cancel := context.WithCancel(context.Background())
-		go func() {
-			for {
-				select {
-				case <-sigs:
-					if app.InterruptToolCalls() {
-						fmt.Println("^C interrupting tool call; Ctrl-C again to abort the turn.")
-						continue
-					}
-					cancel()
-					return
-				case <-ctx.Done():
-					return
-				}
-			}
-		}()
-		return ctx, cancel
-	}
-
-	return app.REPL(context.Background(), os.Stdin, turnCtx)
+	_, err = m.run(ctx, session, nil)
+	return err
 }
 
 // startupBanner is the line printed once the App is built. It names the model

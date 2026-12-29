@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ type fakeResizer struct {
 	calls []resizeCall
 }
 
-func (f *fakeResizer) ResizeProcess(source, id string, cols, rows int) error {
+func (f *fakeResizer) ResizeProcess(_ context.Context, source, id string, cols, rows int) error {
 	f.mu.Lock()
 	f.calls = append(f.calls, resizeCall{source, id, cols, rows})
 	f.mu.Unlock()

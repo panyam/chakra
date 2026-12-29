@@ -5,6 +5,7 @@ go 1.26.11
 toolchain go1.27.5
 
 require (
+	connectrpc.com/connect v1.19.2
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/glamour v1.0.0
@@ -13,6 +14,7 @@ require (
 	github.com/muesli/termenv v0.16.0
 	github.com/panyam/chakra/ext/exec v0.10.1
 	github.com/panyam/chakra/host v0.10.1
+	github.com/panyam/chakra/server v0.10.1
 	github.com/panyam/chakra/surfaces v0.10.1
 	github.com/panyam/mcpkit v0.8.39
 	github.com/spf13/cobra v1.10.2
@@ -128,7 +130,7 @@ require (
 	github.com/sourcegraph/conc v0.3.1-0.20240121214520-5f936abd7ae8 // indirect
 	github.com/spf13/afero v1.15.0 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
-	github.com/spf13/pflag v1.0.10 // indirect
+	github.com/spf13/pflag v1.0.10
 	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/subosito/gotenv v1.6.0 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
@@ -154,6 +156,8 @@ require (
 replace github.com/panyam/chakra => ../..
 
 replace github.com/panyam/chakra/surfaces => ..
+
+replace github.com/panyam/chakra/server => ../../server
 
 replace github.com/panyam/chakra/host => ../../host
 

@@ -24,8 +24,7 @@ comes in the middle of the turn.
 
 ## What to expect
 
-All six steps pass with two Go clients, and CI runs that version in `make test-examples`. With
-agentchat, step 2 fails, because agentchat has no `--connect` flag until #704. #704 also fills in
-the terminal's two screen checks, `ShowsAsk` and `ShowsTurnOnce` in `clients.go`.
+All six steps pass with either client, and CI runs both in `make test-examples`. A terminal emulator
+turns agentchat's output into the screen a person would see, and the steps look for text on it.
 
 `TestStepsCanFail` breaks the demo in three ways and checks that the right step notices.

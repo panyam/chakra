@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -28,10 +26,6 @@ type liveMsg string
 // natively, and is copy/paste-able.
 type commitMsg string
 
-// turnDoneMsg re-enables input after a dispatched command or a turn
-// finishes on its goroutine.
-type turnDoneMsg struct{}
-
 // usageMsg carries the finished turn's token usage so the status line can show
 // a live context gauge. Sent by the observers on HostTurnDone.
 type usageMsg struct{ in, out int }
@@ -48,23 +42,6 @@ type openOverlayMsg struct{ ov *overlayModel }
 // non-overlay result (e.g. resuming a session). The dialog's job is done, so it
 // dismisses rather than leaving a stale stack. A no-op when nothing is open.
 type closeOverlaysMsg struct{}
-
-// statusLine renders the persistent status. It shows model · session ·
-// last-turn tokens, plus a "N% context left" gauge when a context window is
-// configured (issue 1063 D1/D2). The status is not part of the transcript. It
-// is only in the managed live region, so it is never committed to scrollback.
-//
-// The surface model caches session and passes it in. It is NOT read live from
-// app.RunID(). RunID takes App.turnMu, and RunTurn holds that lock for the
-// whole turn. So calling it from View() would block every render until the
-// turn finished and freeze the UI. ModelLabel only touches the connections
-// mutex, which is never held during a turn, so it is still a live read.
-func statusLine(app *host.App, session string, u usageMsg, window int) string {
-	if app == nil {
-		return ""
-	}
-	return formatStatus(app.ModelLabel(), session, u, window)
-}
 
 // formatStatus is the pure status-line renderer (model · session · tokens ·
 // gauge), split out so it is testable without a live App.
@@ -188,11 +165,31 @@ func isBoundary(k host.HostEventKind) bool {
 	return k != host.HostRunnerEvent && k != host.HostSubAgentEvent
 }
 
+// attach gives the observer the program that its messages go to.
+func (s *tuiObserver) attach(p *tea.Program) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prog = p
+}
+
+// restart implements linkSurface.
+func (s *tuiObserver) restart() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.buf.Reset()
+	s.blocks = nil
+	s.prose.Reset()
+}
+
+func (s *tuiObserver) program() *tea.Program {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.prog
+}
+
 func (s *tuiObserver) On(ev host.HostEvent) {
 	msgs := s.fold(ev)
-	s.mu.Lock()
-	prog := s.prog
-	s.mu.Unlock()
+	prog := s.program()
 	if prog == nil {
 		return
 	}
@@ -253,26 +250,28 @@ func (s *tuiObserver) fold(ev host.HostEvent) []tea.Msg {
 // completion, and a live region that shows the in-flight turn. Finished
 // segments commit to the terminal's own scrollback, not a managed
 // viewport, so the terminal's native scroll and selection work. All
-// behavior routes through the App (Dispatch / RunTurn). The model is pure
+// behavior routes through the link. The model is pure
 // presentation.
 type tuiModel struct {
-	app       *host.App
+	link      *link
 	surface   *tuiObserver
 	ta        textarea.Model
 	keys      appKeys
 	help      help.Model
-	modalHost      // an open interactive dialog (/mcp, /sessions) as the focused layer
-	showAll   bool // ? toggled the full-help view
-	history   []string
-	histIdx   int // len(history) == "not navigating"
-	running   bool
-	// sendSteer, when set, replaces App.Submit for input typed during a
+	modalHost // an open interactive dialog (/mcp, /sessions) as the focused layer
+	asks      askPanel
+	turnState
+	out     *printer
+	showAll bool // ? toggled the full-help view
+	history []string
+	histIdx int // len(history) == "not navigating"
+	// sendSteer, when set, replaces link.send for input typed during a
 	// turn; tests use it.
-	sendSteer func(line string)
-	pending   string
-	usage     usageMsg // last turn's tokens, for the status line
-	window    int      // context window for the "N% left" gauge (0 = off)
-	session   string   // cached RunID for the status line (refreshed off the render path)
+	sendSteer      func(line string)
+	pending        string
+	usage          usageMsg // last turn's tokens, for the status line
+	window         int      // context window for the "N% left" gauge (0 = off)
+	model, session string   // from the last statusMsg, for the status line
 }
 
 // newPromptArea builds the input textarea for both TUI surfaces (inline and
@@ -301,12 +300,11 @@ func newPromptArea() textarea.Model {
 	return ta
 }
 
-func newTUIModel(app *host.App, surface *tuiObserver, window int) tuiModel {
-	m := tuiModel{app: app, surface: surface, ta: newPromptArea(), keys: newAppKeys(), help: help.New(), window: window}
+func newTUIModel(l *link, surface *tuiObserver, window int) tuiModel {
+	m := tuiModel{link: l, out: &printer{}, surface: surface, ta: newPromptArea(), keys: newAppKeys(), help: help.New(), window: window}
 	m.histIdx = 0
-	if app != nil {
-		// Safe here: construction runs before the first turn, so turnMu is free.
-		m.session = app.RunID()
+	if l != nil {
+		m.asks.respond = l.answer
 	}
 	return m
 }
@@ -337,6 +335,17 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case askMsg:
+		text := m.asks.show(msg)
+		return m, m.out.print(text)
+
+	case askGoneMsg:
+		line := m.asks.gone(msg)
+		return m, m.out.print(line)
+
+	case askFailedMsg:
+		return m, m.out.print("  the answer wasn't used: " + msg.err.Error())
+
 	case liveMsg:
 		m.pending = string(msg)
 		return m, nil
@@ -347,14 +356,44 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if text == "" {
 			return m, nil
 		}
-		return m, tea.Println(text)
+		return m, m.out.print(text)
+
+	case printedMsg:
+		return m, m.out.next()
+
+	case turnBeganMsg:
+		m.began(msg.id)
+		return m, nil
 
 	case turnDoneMsg:
-		m.running = false
-		// The turn (or dispatched command) has fully returned. So turnMu is
-		// free, and a session-changing command like /sessions has finished.
-		if m.app != nil {
-			m.session = m.app.RunID()
+		m.done(msg.id)
+		return m, nil
+
+	case userInputMsg:
+		if msg.mine && msg.steer {
+			return m, nil // steerTurn already showed it
+		}
+		return m, m.out.print("› " + msg.text)
+
+	case turnRefusedMsg:
+		line := m.refused(msg)
+		return m, m.out.print(line)
+
+	case noticeMsg:
+		return m, m.out.print(string(msg))
+
+	case restartMsg:
+		m.pending, m.asks.open, m.turnState = "", nil, turnState{}
+		return m, m.out.print("the session changed, showing it from the start")
+
+	case statusMsg:
+		m.model, m.session = msg.model, msg.session
+		return m, nil
+
+	case completedMsg:
+		if m.ta.Value() == msg.from {
+			m.ta.SetValue(msg.to)
+			m.ta.CursorEnd()
 		}
 		return m, nil
 
@@ -366,6 +405,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Ctrl+C always quits, even with an overlay open.
 		if key.Matches(msg, m.keys.Quit) {
 			return m, tea.Quit
+		}
+		if m.asks.asking() {
+			line, cmd := m.asks.key(msg)
+			return m, tea.Batch(m.out.print(line), cmd)
 		}
 		// While a dialog is open it owns the keyboard (focus routing). A key can
 		// navigate, dismiss, or act. Esc dismisses by popping one level, back to
@@ -380,6 +423,11 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if !m.active() {
 					m.ta.Focus()
 				}
+			case out.Edit:
+				m.clear()
+				m.ta.SetValue(out.Line)
+				m.ta.CursorEnd()
+				m.ta.Focus()
 			case out.Line != "":
 				return m.submit(out.Line)
 			}
@@ -409,8 +457,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.histIdx = len(m.history)
 			return m.submit(line)
 		case key.Matches(msg, m.keys.Complete):
-			m.completeTab()
-			return m, nil
+			return m, m.link.complete(m.ta.Value())
 		case key.Matches(msg, m.keys.History):
 			// up/down recall history; a miss falls through to cursor motion
 			dir := -1
@@ -436,12 +483,16 @@ func (m tuiModel) View() string {
 		b.WriteString(strings.TrimRight(m.pending, "\n"))
 		b.WriteString("\n")
 	}
+	if m.asks.asking() {
+		b.WriteString(m.asks.view())
+		return b.String()
+	}
 	// An open dialog takes over the managed region above the input.
 	if m.active() {
 		b.WriteString(m.view(m.ta.View()))
 		return b.String()
 	}
-	status := statusLine(m.app, m.session, m.usage, m.window)
+	status := formatStatus(m.model, m.session, m.usage, m.window)
 	if m.running {
 		status = "working… · " + status
 	}
@@ -459,9 +510,14 @@ func (m tuiModel) View() string {
 
 // steerTurn sends the typed line into the running turn. The host queues it
 // for the turn's next model call (App.Submit). A slash command still waits
-// for the turn to end, since commands act on the session between turns.
+// for the turn to end, since commands act on the session between turns. One
+// that only moves this terminal runs at once.
 func (m tuiModel) steerTurn() (tea.Model, tea.Cmd) {
 	line := strings.TrimSpace(m.ta.Value())
+	if m.link.local(line) {
+		m.ta.Reset()
+		return m.submit(line)
+	}
 	if line == "" || strings.HasPrefix(line, "/") {
 		return m, nil
 	}
@@ -470,11 +526,10 @@ func (m tuiModel) steerTurn() (tea.Model, tea.Cmd) {
 	m.histIdx = len(m.history)
 	send := m.sendSteer
 	if send == nil {
-		app := m.app
-		send = func(line string) { go func() { _, _ = app.Submit(context.Background(), line, host.TurnOptions{}) }() }
+		send = func(line string) { m.link.send(line) }
 	}
 	send(line)
-	return m, tea.Println(lipgloss.NewStyle().Faint(true).Render("↳ added to the running turn: ") + line)
+	return m, m.out.print(lipgloss.NewStyle().Faint(true).Render("↳ added to the running turn: ") + line)
 }
 
 // submit routes a line to a command dispatch or a conversational turn.
@@ -484,42 +539,13 @@ func (m tuiModel) submit(line string) (tea.Model, tea.Cmd) {
 	// /keys is a terminal-only cheatsheet. Prompt editing is a TUI concern, so
 	// it is not a surface-agnostic host command. Print it without a turn.
 	if line == "/keys" {
-		return m, tea.Println(renderKeyHelp())
+		return m, m.out.print(renderKeyHelp())
 	}
-	m.running = true
-	app, surface := m.app, m.surface
-	ctx := context.Background()
 	if strings.HasPrefix(line, "/") {
-		go func() {
-			res, err := app.Dispatch(ctx, line)
-			switch {
-			case errors.Is(err, host.ErrUnknownCommand):
-				surface.On(host.HostEvent{Kind: host.HostTurnFailed, Err: "unknown command " + line})
-			case err != nil:
-				surface.On(host.HostEvent{Kind: host.HostTurnFailed, Err: err.Error()})
-			case overlayFor(res) != nil:
-				// An interactive-picker result (/mcp, /sessions, per-server tools)
-				// opens a dialog. The dialog is pushed onto the stack, so a result
-				// triggered from within an overlay nests above it (issue 1063 C4).
-				surface.prog.Send(openOverlayMsg{ov: overlayFor(res)})
-			default:
-				// The result is not an overlay. If the command came from an open
-				// overlay's action, the dialog's job is done, so close the stack.
-				// A no-op when nothing is open.
-				surface.prog.Send(closeOverlaysMsg{})
-				surface.On(host.HostEvent{Kind: host.HostCommandResult, Command: res})
-				if res.Quit {
-					surface.prog.Quit()
-					return
-				}
-			}
-			surface.prog.Send(turnDoneMsg{})
-		}()
+		m.running = true
+		m.link.run(line)
 	} else {
-		go func() {
-			_ = app.RunTurn(ctx, line)
-			surface.prog.Send(turnDoneMsg{})
-		}()
+		m.began(m.link.send(line))
 	}
 	return m, nil
 }
@@ -539,37 +565,7 @@ func (m tuiModel) dumpRaw() tea.Cmd {
 	}
 	dim := lipgloss.NewStyle().Faint(true)
 	header := dim.Render("── raw markdown (last reply · --ui notebook toggles the whole session) ──")
-	return tea.Println(header + "\n" + raw)
-}
-
-func (m *tuiModel) completeTab() { tabComplete(&m.ta, m.app) }
-
-// tabComplete completes a leading slash command against the registry. It
-// inlines a unique command-name match. It completes an argument prefix via
-// the command's Complete hook (providers, sessions, ...). Both TUI surfaces
-// share it.
-func tabComplete(ta *textarea.Model, app *host.App) {
-	val := ta.Value()
-	if !strings.HasPrefix(val, "/") {
-		return
-	}
-	reg := app.Commands()
-	word, rest, hasArg := strings.Cut(val, " ")
-	if !hasArg {
-		// completing the command name
-		if names := reg.Match(word); len(names) == 1 {
-			ta.SetValue("/" + names[0] + " ")
-			ta.CursorEnd()
-		}
-		return
-	}
-	// completing an argument
-	if cmd, ok := reg.Lookup(word); ok && cmd.Complete != nil {
-		if opts := cmd.Complete(strings.TrimSpace(rest)); len(opts) == 1 {
-			ta.SetValue(word + " " + opts[0])
-			ta.CursorEnd()
-		}
-	}
+	return m.out.print(header + "\n" + raw)
 }
 
 // snippet trims s to one line of at most n runes with an ellipsis, for
@@ -633,9 +629,8 @@ func wantTUI(mode string) bool { return uiMode(mode) != "plain" }
 // and the live turn render at the bottom, and finished segments commit to
 // the terminal's own scrollback. The surface is wired to the program, so
 // host events stream in as the model renders.
-func runTUI(app *host.App, surface *tuiObserver, window int) error {
-	prog := tea.NewProgram(newTUIModel(app, surface, window))
-	surface.prog = prog
-	_, err := prog.Run()
-	return err
+func runTUI(l *link, surface *tuiObserver, window int, opts ...tea.ProgramOption) error {
+	prog := tea.NewProgram(newTUIModel(l, surface, window), opts...)
+	surface.attach(prog)
+	return runLinked(l, prog)
 }

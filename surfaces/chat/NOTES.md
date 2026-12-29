@@ -21,6 +21,24 @@ Because the result is data, `surfaces/web` can render the same `CmdResult` as a 
 
 ---
 
+## Every mode is a client
+
+The TUI, the notebook and plain mode reach the session through `server/hostclient`, with or without
+`--connect`. Without it, `serveInProcess` serves the App in memory and opens no port. Only `main.go`,
+`exec.go` and `serveInProcess` touch `host.App`, and `TestInteractiveModesDontUseTheApp` checks that.
+
+- `link.go` turns the session's events into bubbletea messages for the TUI and the notebook.
+  `plain.go` has its own loop.
+- **Only one reader of the keyboard.** The host's stdin prompt used to read it alongside bubbletea.
+  Prompts didn't show and letters went missing (#66). Prompts now come from `elicit-request` events
+  (`ask.go`).
+- **Never query the terminal while bubbletea runs.** The terminal types its answer. glamour's auto
+  style did that on the first reply, so `glamourStyle` uses the answer lipgloss got at startup.
+- With `--connect`, `switcher` in `sessions.go` runs `/sessions` and `/resume` here. The server's
+  own versions move the App's run, and so every client of that session.
+
+---
+
 ## Surfaces: `--ui auto|tui|notebook|plain`
 
 `uiMode` in `tui.go` resolves the mode.

@@ -14,7 +14,18 @@ func runSteps(t *testing.T, s setup) []result {
 	return run(ctx, s)
 }
 
-// CI runs the exercise with two Go clients until agentchat can attach (#704).
+func TestAgentchatSharesASession(t *testing.T) {
+	bin, cleanup, err := buildAgentchat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	var out strings.Builder
+	if report(&out, "terminal", runSteps(t, setup{newA: attachTerminal(bin)})) != 0 {
+		t.Error("\n" + out.String())
+	}
+}
+
 func TestTwoGoClientsShareASession(t *testing.T) {
 	results := runSteps(t, setup{newA: attachGo})
 	var out strings.Builder

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"github.com/hinshun/vt10x"
 
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/server/hostclient"
@@ -204,6 +205,9 @@ type terminal struct {
 
 	mu  sync.Mutex
 	out bytes.Buffer
+	// screen is what a person would see now. The TUI redraws lines, so the raw
+	// output has them many times.
+	screen vt10x.Terminal
 }
 
 // buildAgentchat builds agentchat from this checkout.
@@ -224,9 +228,10 @@ func buildAgentchat() (bin string, cleanup func(), err error) {
 
 func attachTerminal(bin string) newClient {
 	return func(ctx context.Context, url, session string) (participant, error) {
-		t := &terminal{cmd: exec.CommandContext(ctx, bin, "--connect", url, "--session", session), exited: make(chan struct{})}
+		const rows, cols = 40, 120
+		t := &terminal{screen: vt10x.New(vt10x.WithSize(cols, rows)), cmd: exec.CommandContext(ctx, bin, "--connect", url, "--session", session), exited: make(chan struct{})}
 		t.cmd.Env = append(os.Environ(), "TERM=xterm-256color")
-		f, err := pty.StartWithSize(t.cmd, &pty.Winsize{Rows: 40, Cols: 120})
+		f, err := pty.StartWithSize(t.cmd, &pty.Winsize{Rows: rows, Cols: cols})
 		if err != nil {
 			return nil, err
 		}
@@ -237,6 +242,7 @@ func attachTerminal(bin string) newClient {
 				n, err := f.Read(buf)
 				t.mu.Lock()
 				t.out.Write(buf[:n])
+				_, _ = t.screen.Write(buf[:n])
 				t.mu.Unlock()
 				// At startup agentchat asks for the background color and the
 				// cursor position, and waits 5 seconds for an answer.
@@ -270,17 +276,81 @@ func (t *terminal) Exited() error {
 	return fmt.Errorf("it exited: %s", strings.TrimSpace(lines[len(lines)-1]))
 }
 
+// Submit types once the input is on the screen, as a person would.
 func (t *terminal) Submit(text string) error {
-	_, err := t.pty.WriteString(text + "\r")
+	err := t.shows(context.Background(), func(screen string) error {
+		if !strings.Contains(screen, "message, or /command") {
+			return errors.New("agentchat shows no input")
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	_, err = t.pty.WriteString(text + "\r")
 	return err
 }
 
-// errScreen is why the terminal's screen checks fail for now. What they look
-// for depends on how #704 draws a shared session.
-var errScreen = errors.New("reading agentchat's screen comes with #704")
+// shows waits until the screen passes check, which returns what is wrong.
+func (t *terminal) shows(ctx context.Context, check func(screen string) error) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if err := t.Exited(); err != nil {
+			return err
+		}
+		t.mu.Lock()
+		screen := t.screen.String()
+		t.mu.Unlock()
+		err := check(screen)
+		if err == nil || ctx.Err() != nil {
+			return err
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%w. The screen:\n%s", err, strings.TrimSpace(screen))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
 
-func (t *terminal) ShowsAsk(context.Context, bool) error { return errScreen }
-func (t *terminal) ShowsTurnOnce(context.Context) error  { return errScreen }
+func (t *terminal) ShowsAsk(ctx context.Context, up bool) error {
+	return t.shows(ctx, func(screen string) error {
+		if strings.Contains(screen, "confirm (y/n)") != up {
+			return fmt.Errorf("the approval prompt is up = %v", !up)
+		}
+		if !up && !strings.Contains(screen, "answered by client B") {
+			return errors.New("the prompt went away without a word about who answered")
+		}
+		return nil
+	})
+}
+
+func (t *terminal) ShowsTurnOnce(ctx context.Context) error {
+	once := func(screen string) error {
+		for _, want := range []string{"› " + task, "✓ deploy", "answered by client B", answer} {
+			if n := strings.Count(screen, want); n != 1 {
+				return fmt.Errorf("%q is on the screen %d times", want, n)
+			}
+		}
+		if strings.Contains(screen, "confirm (y/n)") {
+			return errors.New("the answered approval asks again")
+		}
+		return nil
+	}
+	if err := t.shows(ctx, once); err != nil {
+		return err
+	}
+	// The terminal's answer comes in as typed text. bubbletea asks before it
+	// reads the keyboard, and a later question puts the answer in the input.
+	t.mu.Lock()
+	asked := bytes.Count(t.out.Bytes(), []byte("\x1b]11;?"))
+	t.mu.Unlock()
+	if asked > 1 {
+		return fmt.Errorf("agentchat asked for the background color %d times", asked)
+	}
+	// A repeat would come later, so look again.
+	time.Sleep(300 * time.Millisecond)
+	return t.shows(ctx, once)
+}
 
 func (t *terminal) Kill() {
 	_ = t.cmd.Process.Kill()

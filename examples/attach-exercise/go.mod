@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/creack/pty v1.1.24
+	github.com/hinshun/vt10x v0.0.0-20220301184237-5011da428d02
 	github.com/panyam/chakra v0.10.1
 	github.com/panyam/chakra/host v0.10.1
 	github.com/panyam/chakra/server v0.10.1
