@@ -7,7 +7,7 @@ toolchain go1.27.5
 require (
 	github.com/panyam/chakra v0.10.1
 	github.com/panyam/chakra/host v0.10.1
-	github.com/panyam/mcpkit v0.8.38
+	github.com/panyam/mcpkit v0.8.39
 )
 
 require (
@@ -20,14 +20,15 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
+	github.com/panyam/eventkit v0.0.2 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.38 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.38 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.38 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.38 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.38 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.38 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.39 // indirect
+	github.com/panyam/mcpkit/ext/auth v0.8.39 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.39 // indirect
 	github.com/panyam/oneauth v0.4.8 // indirect
 	github.com/panyam/servicekit v0.2.20 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect

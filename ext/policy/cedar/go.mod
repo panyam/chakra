@@ -9,7 +9,7 @@ replace github.com/panyam/chakra => ../../..
 require (
 	github.com/cedar-policy/cedar-go v1.9.4
 	github.com/panyam/chakra v0.10.1
-	github.com/panyam/mcpkit v0.8.38
+	github.com/panyam/mcpkit v0.8.39
 )
 
 require (

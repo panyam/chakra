@@ -9,9 +9,9 @@ require (
 	github.com/panyam/chakra v0.10.1
 	github.com/panyam/chakra/ext/policy/cedar v0.10.1
 	github.com/panyam/chakra/surfaces v0.10.1
-	github.com/panyam/mcpkit v0.8.38
-	github.com/panyam/mcpkit/ext/otel v0.8.38
-	github.com/panyam/mcpkit/ext/tasks v0.8.38
+	github.com/panyam/mcpkit v0.8.39
+	github.com/panyam/mcpkit/ext/otel v0.8.39
+	github.com/panyam/mcpkit/ext/tasks v0.8.39
 	go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 )
@@ -43,12 +43,12 @@ require (
 	github.com/panyam/chakra/provider/anthropic v0.10.1 // indirect
 	github.com/panyam/chakra/store/gorm v0.10.1 // indirect
 	github.com/panyam/chakra/store/redis v0.10.1 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.38 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.38 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.38 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.38 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.38 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.38
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.39 // indirect
+	github.com/panyam/mcpkit/ext/auth v0.8.39 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.39
 	github.com/panyam/oneauth v0.4.8 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/redis/go-redis/v9 v9.21.0 // indirect
@@ -80,6 +80,7 @@ require (
 	github.com/invopop/jsonschema v0.14.0 // indirect
 	github.com/panyam/chakra/ext/exec v0.10.1 // indirect
 	github.com/panyam/chakra/ext/files v0.10.1 // indirect
+	github.com/panyam/eventkit v0.0.2 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
 	github.com/panyam/servicekit v0.2.20 // indirect
