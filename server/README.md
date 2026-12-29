@@ -175,8 +175,6 @@ The first `Watch` frame is a ready sentinel with an empty `kind`. The Connect
 protocol flushes response headers on the first `Send`, so the sentinel opens the
 stream promptly even on an idle session. Clients skip an empty-kind frame.
 
-A few `HostEvent` kinds still carry live pointers, and `json.Marshal` can reject
-them. They are `TaskStatus`, `Task`, and the `Failover` inside a command result,
-and the already-filed issue 994 tracks them. Until they get serializable
-snapshots, their frame carries a minimal `{kind}` payload so one un-serializable
-event never stalls the stream.
+Every `HostEvent` kind survives JSON, and a `host` test has a sample of each
+(#5). If one ever fails to marshal, its frame gets a minimal `{kind}` payload,
+so one bad event never stalls the stream.
