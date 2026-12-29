@@ -12,14 +12,11 @@ package coding
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
-	"strings"
 
 	agent "github.com/panyam/chakra"
-	"github.com/panyam/chakra/ext/agentsmd"
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
 	agentsurfaces "github.com/panyam/chakra/surfaces"
@@ -60,7 +57,8 @@ type Profile struct {
 	CheckpointStore string
 
 	// Instructions names the agentsmd preset that loads AGENTS.md and the
-	// like, over the workspace file's choice. Empty keeps the file's.
+	// like, over the workspace file's choice. "off" loads none, and empty
+	// keeps the file's.
 	Instructions string
 
 	// Sandbox replaces the workspace file's exec sandbox when set. The
@@ -83,6 +81,36 @@ type Profile struct {
 	// RunStore persists the session's turns, as host.WithRunStore does, so
 	// a surface can resume it after a restart. Nil keeps it in memory.
 	RunStore agent.RunStore
+
+	// Spec is the rest of what the surface gives its sessions: the
+	// tool-result store, memory, compaction and telemetry. Its
+	// Workspace.Roots are extra roots, after Root. Build fills in the config,
+	// the connection and the stores above.
+	Spec agentsurfaces.AppSpec
+}
+
+// Preset turns on what the coding agent adds to any config, which today is
+// the stuck detector (#285). It leaves timings out of the comparison, so two
+// test runs that fail the same way count as a repeat. A config's own stuck
+// block keeps its counts and policy, and there is still one detector.
+func Preset(cfg *host.Config) {
+	if cfg.Stuck == nil {
+		cfg.Stuck = &host.StuckDetectorConfig{}
+	}
+	cfg.Stuck.IgnoreTimings = true
+}
+
+// ApplyPreset applies a surface's --preset flag to cfg: "coding", or empty
+// for none.
+func ApplyPreset(name string, cfg *host.Config) error {
+	switch name {
+	case "":
+	case "coding":
+		Preset(cfg)
+	default:
+		return fmt.Errorf("--preset %q: the only preset is \"coding\"", name)
+	}
+	return nil
 }
 
 // Build makes the session's App. It is shaped as a SessionManager factory.
@@ -139,46 +167,37 @@ func (p Profile) Build(context.Context) (*host.App, error) {
 		prov = p.WrapProvider(prov)
 	}
 
-	ws := agentsurfaces.WorkspaceConfig{Roots: []string{p.Root}, CheckpointStore: p.CheckpointStore}
-	if err := ws.LoadFile(filepath.Join(p.Dir, WorkspaceFile)); err != nil {
+	Preset(cfg)
+
+	spec := p.Spec
+	spec.Config = cfg
+	spec.Active, spec.Model = "", "" // chosen above
+	spec.Workspace.Roots = append([]string{p.Root}, spec.Workspace.Roots...)
+	if p.CheckpointStore != "" {
+		spec.Workspace.CheckpointStore = p.CheckpointStore
+	}
+	if err := spec.Workspace.LoadFile(filepath.Join(p.Dir, WorkspaceFile)); err != nil {
 		return nil, err
+	}
+	if p.Sandbox != nil && spec.Workspace.Exec != nil {
+		spec.Workspace.Exec.Sandbox = p.Sandbox
 	}
 	if p.Instructions != "" {
-		pr, err := agentsmd.Preset(p.Instructions)
-		if err != nil {
-			return nil, err
-		}
-		ws.Instructions, ws.NoInstructions = &pr, false
+		spec.Instructions = p.Instructions
 	}
-	if p.Sandbox != nil && ws.Exec != nil {
-		ws.Exec.Sandbox = p.Sandbox
-	}
-	exts, err := agentsurfaces.WorkspaceExtensions(ws)
-	if err != nil {
-		return nil, err
-	}
-	skillDirs, err := agentsurfaces.WorkspaceSkillDirs(ws)
-	if err != nil {
-		return nil, err
+	if p.RunStore != nil {
+		spec.RunStore = p.RunStore
 	}
 	ui := p.ElicitationUI
 	if ui == nil {
 		ui = AwaitSurface
 	}
-	opts := []host.AppOption{
-		host.WithConnectionTypes(agentsurfaces.ConnectionTypes()),
-		host.WithExtension(append(append(exts, stuckExtension{}), extra...)...),
-		host.WithSkillDirs(skillDirs...),
-		host.WithRoots(ws.Roots...),
-		host.WithElicitationUI(ui),
-	}
+	opts := []host.AppOption{host.WithElicitationUI(ui), host.WithExtension(extra...)}
 	if prov != nil {
 		opts = append(opts, host.WithProvider(prov))
 	}
-	if p.RunStore != nil {
-		opts = append(opts, host.WithRunStore(p.RunStore))
-	}
-	return host.NewApp(cfg, io.Discard, strings.NewReader(""), opts...)
+	spec.Options = append(opts, spec.Options...)
+	return agentsurfaces.BuildApp(spec)
 }
 
 // BuildConnection builds the config connection called name, with model
