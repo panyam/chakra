@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -176,5 +177,98 @@ func TestInterruptToolCallsCancelsCallAndTurnContinues(t *testing.T) {
 	toolMsg := stub.Requests()[1].Messages[2]
 	if toolMsg.Role != agent.RoleTool || !strings.Contains(strings.ToLower(toolMsg.Text), "cancel") {
 		t.Fatalf("model-visible cancellation missing: %+v", toolMsg)
+	}
+}
+
+// interruptDuring runs a turn whose first step makes calls, and runs at on
+// each runner event. It returns the App, the recorder and the turn's result.
+func interruptDuring(t *testing.T, calls []agent.ToolCall, at func(*App, agent.Event)) (*recordingObserver, <-chan error) {
+	t.Helper()
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	ts := blockingToolServer(t, release)
+	first := chakratest.StubTurn{Text: "no tools"}
+	if len(calls) > 0 {
+		first = chakratest.StubTurn{ToolCalls: calls}
+	}
+	obs := &recordingObserver{}
+	var app *App
+	obs.hook = func(e agent.Event) { at(app, e) }
+	app, err := NewApp(testConfig(ts.URL), &strings.Builder{}, strings.NewReader(""),
+		WithProvider(chakratest.NewStubProvider(first, chakratest.StubTurn{Text: "answer"})), WithObserver(obs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close() })
+	done := make(chan error, 1)
+	go func() { done <- app.RunTurn(context.Background(), "go") }()
+	return obs, done
+}
+
+func finishes(t *testing.T, obs *recordingObserver, done <-chan error) {
+	t.Helper()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the turn did not finish; events: %v", obs.kinds())
+	}
+}
+
+func blockCall(id string) agent.ToolCall {
+	return agent.ToolCall{ID: id, Name: "block", Args: core.NewRawJSON(json.RawMessage(`{}`))}
+}
+
+// The caller stops the whole turn on false, so a true here would leave the
+// user unable to stop a long model reply.
+func TestInterruptToolCallsIsFalseWhileTheModelReplies(t *testing.T) {
+	got := make(chan bool, 1)
+	obs, done := interruptDuring(t, nil, func(a *App, e agent.Event) {
+		if e.Kind == agent.EventTurnBegin {
+			got <- a.InterruptToolCalls()
+		}
+	})
+	finishes(t, obs, done)
+	if <-got {
+		t.Error("InterruptToolCalls = true with no tool running")
+	}
+}
+
+func TestInterruptCallsStopsTheNamedCallOnly(t *testing.T) {
+	var mu sync.Mutex
+	begun := 0
+	var got [][]string
+	obs, done := interruptDuring(t, []agent.ToolCall{blockCall("c1"), blockCall("c2")}, func(a *App, e agent.Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch e.Kind {
+		case agent.EventToolBegin:
+			if begun++; begun == 2 {
+				got = append(got,
+					a.InterruptCalls("another-turn", "c1"),
+					a.InterruptCalls("", "c1", "gone"),
+					a.InterruptCalls("", "c1"))
+			}
+		case agent.EventToolCancelled:
+			if e.ToolCall.ID == "c1" {
+				got = append(got, a.InterruptCalls(""))
+			}
+		}
+	})
+	finishes(t, obs, done)
+	want := [][]string{nil, {"c1"}, nil, {"c2"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("stopped calls = %v, want %v: another turn's id, c1, c1 again, then every running call", got, want)
+	}
+	var order []string
+	for _, e := range obs.runner {
+		if e.Kind == agent.EventToolCancelled {
+			order = append(order, e.ToolCall.ID)
+		}
+	}
+	if !reflect.DeepEqual(order, []string{"c1", "c2"}) {
+		t.Errorf("cancelled = %v, want c1 then c2", order)
 	}
 }

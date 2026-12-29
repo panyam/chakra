@@ -13,6 +13,7 @@ option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1"
 //   - Watch        — push, the retained event stream (App.Subscribe).
 //   - Submit        — a turn (App.RunTurn).
 //   - Cancel        — stop the running turn (App.CancelTurn).
+//   - InterruptToolCalls — stop running tool calls (App.InterruptCalls).
 //   - Dispatch      — a slash command (App.Dispatch -> CmdResult).
 //   - RespondToAsk  — the multi-surface ask barrier (App.RespondToAsk).
 //   - queries       — point-to-point reads of host state (ListSessions, GetStatus).
@@ -50,6 +51,21 @@ service HostService {
 
   // Dispatch runs a slash command (App.Dispatch) and returns its CmdResult.
   rpc Dispatch(DispatchRequest) returns (DispatchResponse);
+
+  // InterruptToolCalls stops running tool calls and lets the turn go on
+  // (App.InterruptCalls). The model sees each one as "cancelled by user".
+  // An empty result means there was nothing to stop, and Cancel then stops
+  // the whole turn.
+  rpc InterruptToolCalls(InterruptToolCallsRequest) returns (InterruptToolCallsResponse);
+
+  // ListCommands returns the session's slash commands, in the order they
+  // were registered, for a command palette or tab completion.
+  rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse);
+
+  // CompleteCommand returns the values a command's argument can take, such
+  // as the connection names after "/provider ". An unknown command is
+  // InvalidArgument, as in Dispatch.
+  rpc CompleteCommand(CompleteCommandRequest) returns (CompleteCommandResponse);
 
   // RespondToAsk answers a pending elicitation/approval by the AskID a client
   // read off a Frame (App.RespondToAsk). First responder wins.
@@ -145,9 +161,7 @@ message WatchRequest {
 // discriminator; payload is the event's own JSON, json.Marshal(HostEvent). It
 // is a 1:1 projection of the A2 wire-serializable event, never a per-kind proto
 // schema (agent/CONSTRAINTS A2 forbids a translation layer). The client decodes
-// payload as JSON keyed by kind. Some HostEvent kinds still carry live pointers
-// (TaskStatus, Task, and the Failover inside a command result); until those get
-// serializable snapshots (issue 994) their frame carries a minimal payload.
+// payload as JSON keyed by kind.
 message Frame {
   string kind = 1;
   bytes payload = 2;
@@ -187,6 +201,55 @@ message CancelRequest {
 message CancelResponse {
   // cancelled is true when a turn was running and is now stopping.
   bool cancelled = 1;
+}
+
+message InterruptToolCallsRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+  // turn_id is the TurnID of the turn the calls belong to, so a press that
+  // arrives late can't stop the next turn's calls. Empty means whichever
+  // turn is running.
+  string turn_id = 2;
+  // call_ids are the ids of the calls to stop, from their tool-begin events.
+  // Empty stops every running call.
+  repeated string call_ids = 3;
+}
+message InterruptToolCallsResponse {
+  // call_ids are the calls this request told to stop. A call that has
+  // finished, was already told to stop, or belongs to a sub-agent isn't here.
+  repeated string call_ids = 1;
+}
+
+message ListCommandsRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+}
+message ListCommandsResponse {
+  repeated CommandInfo commands = 1;
+}
+
+// CommandInfo describes one slash command.
+message CommandInfo {
+  // name and aliases have no leading slash.
+  string name = 1;
+  repeated string aliases = 2;
+  string help = 3;
+  // completes is true when CompleteCommand can suggest arguments.
+  bool completes = 4;
+}
+
+message CompleteCommandRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+  // name is a command's name or alias, with or without the leading slash.
+  string name = 2;
+  // prefix is what the user has typed after the command.
+  string prefix = 3;
+}
+message CompleteCommandResponse {
+  // values each start with the prefix. Empty when nothing matches, or the
+  // command suggests no arguments.
+  repeated string values = 1;
 }
 
 message DispatchRequest {
@@ -242,8 +305,9 @@ message GetStatusResponse {
   string active_provider = 4;
   // features lists what this server supports beyond the base protocol, so
   // a client can tell before it relies on one. "client-message-id" means
-  // Submit runs a resent client_message_id once. "cancel" means Cancel
-  // exists.
+  // Submit runs a resent client_message_id once. "cancel",
+  // "interrupt-tool-calls", "list-commands" and "complete-command" mean
+  // that RPC exists.
   repeated string features = 5;
 }
 
