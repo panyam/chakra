@@ -417,7 +417,58 @@ func (s *HostService) Cancel(ctx context.Context, req *connect.Request[webv1.Can
 }
 
 // serverFeatures is GetStatusResponse.features.
-var serverFeatures = []string{"client-message-id", "cancel"}
+var serverFeatures = []string{"client-message-id", "cancel", "interrupt-tool-calls", "list-commands", "complete-command"}
+
+// InterruptToolCalls stops running tool calls of the selected session, and
+// the turn goes on (App.InterruptCalls). It returns the calls it told to
+// stop. No turn, another turn's turn_id, or no tool running returns none and
+// no error.
+func (s *HostService) InterruptToolCalls(ctx context.Context, req *connect.Request[webv1.InterruptToolCallsRequest]) (*connect.Response[webv1.InterruptToolCallsResponse], error) {
+	app, err := s.appFor(ctx, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&webv1.InterruptToolCallsResponse{CallIds: app.InterruptCalls(req.Msg.GetTurnId(), req.Msg.GetCallIds()...)}), nil
+}
+
+// ListCommands returns the selected session's slash commands, in
+// registration order. Extensions add commands, so sessions of different
+// profiles can list different ones.
+func (s *HostService) ListCommands(ctx context.Context, req *connect.Request[webv1.ListCommandsRequest]) (*connect.Response[webv1.ListCommandsResponse], error) {
+	app, err := s.appFor(ctx, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	reg := app.Commands()
+	resp := &webv1.ListCommandsResponse{}
+	for _, name := range reg.Names() {
+		c, ok := reg.Lookup(name)
+		if !ok {
+			continue
+		}
+		resp.Commands = append(resp.Commands, &webv1.CommandInfo{Name: c.Name, Aliases: c.Aliases, Help: c.Help, Completes: c.Complete != nil})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// CompleteCommand returns the arguments a command suggests for a prefix, and
+// none for a command that suggests nothing. An unknown command is
+// CodeInvalidArgument, as in Dispatch.
+func (s *HostService) CompleteCommand(ctx context.Context, req *connect.Request[webv1.CompleteCommandRequest]) (*connect.Response[webv1.CompleteCommandResponse], error) {
+	app, err := s.appFor(ctx, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	c, ok := app.Commands().Lookup(req.Msg.GetName())
+	if !ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, host.ErrUnknownCommand)
+	}
+	resp := &webv1.CompleteCommandResponse{}
+	if c.Complete != nil {
+		resp.Values = c.Complete(req.Msg.GetPrefix())
+	}
+	return connect.NewResponse(resp), nil
+}
 
 // Dispatch runs a slash command on the selected session and returns its
 // CmdResult as {kind, json}. An unknown command is CodeInvalidArgument (a client

@@ -117,6 +117,18 @@ func TestIdentity_AnotherUserCantReachASession(t *testing.T) {
 			_, err := bob.WriteProcess(ctx, connect.NewRequest(&webv1.WriteProcessRequest{SessionId: id}))
 			return err
 		},
+		"InterruptToolCalls": func() error {
+			_, err := bob.InterruptToolCalls(ctx, connect.NewRequest(&webv1.InterruptToolCallsRequest{SessionId: id}))
+			return err
+		},
+		"ListCommands": func() error {
+			_, err := bob.ListCommands(ctx, connect.NewRequest(&webv1.ListCommandsRequest{SessionId: id}))
+			return err
+		},
+		"CompleteCommand": func() error {
+			_, err := bob.CompleteCommand(ctx, connect.NewRequest(&webv1.CompleteCommandRequest{SessionId: id, Name: "sessions"}))
+			return err
+		},
 		"DeleteSession": func() error {
 			_, err := bob.DeleteSession(ctx, connect.NewRequest(&webv1.DeleteSessionRequest{SessionId: id}))
 			return err
