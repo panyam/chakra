@@ -50,6 +50,9 @@ type plain struct {
 	prompted bool // the last thing on the screen is the "> " prompt
 	quit     bool
 
+	sessions *switcher
+	next     *hostclient.Session // the user picked another session
+
 	// done gets the end of each call, to run on the loop's goroutine.
 	done chan func()
 }
@@ -66,9 +69,34 @@ const (
 // runPlain runs the session in line mode until /quit or the end of in. A value
 // on interrupt is a Ctrl-C.
 func runPlain(ctx context.Context, s *hostclient.Session, in io.Reader, out io.Writer, color bool, interrupt <-chan os.Signal) error {
+	_, err := plainLoop(ctx, s, nil, readLines(ctx, in), out, color, interrupt)
+	return err
+}
+
+// readLines sends in's lines until it ends. One reader serves every session of
+// a terminal, because a second one would lose what the first had read ahead.
+func readLines(ctx context.Context, in io.Reader) <-chan string {
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		sc := bufio.NewScanner(in)
+		for sc.Scan() {
+			select {
+			case lines <- sc.Text():
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return lines
+}
+
+// plainLoop runs one session, and returns the next one when the user switches.
+// sessions may be nil.
+func plainLoop(ctx context.Context, s *hostclient.Session, sessions *switcher, lines <-chan string, out io.Writer, color bool, interrupt <-chan os.Signal) (*hostclient.Session, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	p := &plain{s: s, out: out, buf: &bytes.Buffer{}, mine: map[string]bool{}, done: make(chan func())}
+	p := &plain{s: s, sessions: sessions, out: out, buf: &bytes.Buffer{}, mine: map[string]bool{}, done: make(chan func())}
 	p.render = host.NewTerminalRendererColor(p.buf, color)
 
 	events, ended := make(chan func()), make(chan error, 1)
@@ -95,24 +123,11 @@ func runPlain(ctx context.Context, s *hostclient.Session, in io.Reader, out io.W
 		})
 	}()
 
-	lines := make(chan string)
-	go func() {
-		defer close(lines)
-		sc := bufio.NewScanner(in)
-		for sc.Scan() {
-			select {
-			case lines <- sc.Text():
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-
 	settled := time.NewTimer(settleTime)
 	for !p.quit {
 		idle := p.ready && p.pending == "" && !p.command
 		if p.eof && idle {
-			return nil
+			return nil, nil
 		}
 		if idle && p.running == "" && p.ask == nil && !p.prompted {
 			fmt.Fprint(p.out, "> ")
@@ -144,10 +159,10 @@ func runPlain(ctx context.Context, s *hostclient.Session, in io.Reader, out io.W
 		case <-interrupt:
 			p.interrupt(ctx)
 		case err := <-ended:
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return p.next, nil
 }
 
 // show prints text, on a line of its own when the prompt is on the screen.
@@ -244,6 +259,12 @@ func (p *plain) line(ctx context.Context, line string) {
 		}
 		p.show(printable(p.ask.Prompt()))
 	case line == "":
+	case p.sessions.owns(line):
+		p.command = true
+		p.call(ctx, func() func() {
+			res, err := p.sessions.run(ctx, line)
+			return func() { p.switched(res, err) }
+		})
 	case strings.HasPrefix(line, "/"):
 		p.command = true
 		p.call(ctx, func() func() {
@@ -266,6 +287,20 @@ func (p *plain) answer(ctx context.Context, res core.ElicitationResult) {
 			}
 		}
 	})
+}
+
+func (p *plain) switched(res switched, err error) {
+	p.command = false
+	switch {
+	case err != nil:
+		p.say("error: " + printable(err.Error()))
+	case res.next != nil:
+		p.next, p.quit = res.next, true
+	case res.list != nil:
+		p.show(listSessions(res.list, p.sessions.current))
+	default:
+		p.say(res.message)
+	}
 }
 
 func (p *plain) commandDone(line string, res host.CmdResult, err error) {

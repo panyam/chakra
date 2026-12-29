@@ -120,7 +120,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.String("session-store", "", "session persistence backend: memory | sqlite://path.db | redis://host:port | postgres://user:pass@host:port/db (empty = off)")
 	fl.String("connect", "", "attach to a running server, such as http://localhost:8090, instead of starting one in this process. Leaving doesn't stop the session")
 	fl.String("token", "", "with --connect, the server's access token (AGENTCHAT_TOKEN keeps it out of the shell history)")
-	fl.String("session", "", "the session to resume: with --connect one of the server's (empty = a new one), otherwise one in --session-store")
+	fl.String("session", "", "the session to resume: with --connect one of the server's (empty = pick one, or a new one in plain mode), otherwise one in --session-store")
 	fl.String("ui", "auto", "interface: auto (TUI when interactive) | tui (inline) | notebook (alt-screen, foldable cells) | plain")
 	fl.Int("notebook-max-lines", 20, "with --ui notebook, max rows the auto-growing prompt expands to")
 	fl.Int("context-window", 0, "model context window in tokens; enables a 'N% context left' gauge in the status line (0 = show token counts only)")
@@ -354,7 +354,12 @@ func runChat(v *viper.Viper) error {
 
 	session, stop := serveInProcess(app)
 	defer stop()
-	return runMode(ctx, v, session, startupBanner(app, &cfg.Servers))
+	m := newModeRunner(ctx, v)
+	if m.mode == "plain" {
+		fmt.Print(startupBanner(app, &cfg.Servers))
+	}
+	_, err = m.run(ctx, session, nil)
+	return err
 }
 
 // startupBanner is the line printed once the App is built. It names the model

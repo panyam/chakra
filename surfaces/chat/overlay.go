@@ -22,6 +22,9 @@ type overlayAction struct {
 	Key   string
 	Label string
 	Line  string
+	// Edit puts Line in the input for the user to finish, and closes the
+	// overlay.
+	Edit bool
 }
 
 // overlayItem is one selectable row: a label, a dimmed detail (state, message
@@ -40,6 +43,7 @@ type overlayItem struct {
 type overlayOutcome struct {
 	Dismiss bool
 	Line    string
+	Edit    bool // Line goes to the input, unsent
 }
 
 // focusLayer is a modal component that temporarily owns the keyboard above a
@@ -192,7 +196,7 @@ func (o *overlayModel) handleKey(msg tea.KeyMsg) overlayOutcome {
 		if len(o.items) > 0 {
 			for _, a := range o.items[o.cursor].Actions {
 				if a.Key != "" && a.Key == msg.String() && a.Line != "" {
-					return overlayOutcome{Line: a.Line}
+					return overlayOutcome{Line: a.Line, Edit: a.Edit}
 				}
 			}
 		}

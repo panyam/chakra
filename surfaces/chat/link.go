@@ -23,6 +23,11 @@ type link struct {
 	s       *hostclient.Session
 	surface linkSurface
 
+	// sessions handles the session commands with --connect. next is the
+	// session the user picked, set before the program quits.
+	sessions *switcher
+	next     *hostclient.Session
+
 	mu   sync.Mutex
 	mine map[string]bool // ids of the messages this terminal sent
 }
@@ -152,6 +157,10 @@ func (l *link) run(line string) {
 	if l == nil {
 		return
 	}
+	if l.local(line) {
+		go l.switchSession(line)
+		return
+	}
 	go func() {
 		res, err := l.s.Dispatch(l.ctx, line)
 		switch {
@@ -174,6 +183,27 @@ func (l *link) run(line string) {
 	}()
 }
 
+// local reports whether line is a command that this terminal runs itself.
+func (l *link) local(line string) bool { return l != nil && l.sessions.owns(line) }
+
+func (l *link) switchSession(line string) {
+	res, err := l.sessions.run(l.ctx, line)
+	switch {
+	case err != nil:
+		l.post(noticeMsg("error: " + printable(err.Error())))
+	case res.next != nil:
+		l.next = res.next
+		l.surface.program().Quit()
+		return
+	case res.list != nil:
+		l.post(openOverlayMsg{ov: pickerOverlay(res.list, l.sessions.current, false)})
+	default:
+		l.post(closeOverlaysMsg{})
+		l.post(noticeMsg(res.message))
+	}
+	l.post(turnDoneMsg{})
+}
+
 func (l *link) answer(id int64, res core.ElicitationResult) error {
 	return l.s.RespondToAsk(l.ctx, id, res, answeredBy)
 }
@@ -188,7 +218,13 @@ func (l *link) complete(typed string) tea.Cmd {
 		word, rest, hasArg := strings.Cut(typed, " ")
 		name := strings.TrimPrefix(word, "/")
 		if hasArg {
-			opts, err := l.s.CompleteCommand(l.ctx, name, strings.TrimSpace(rest))
+			var opts []string
+			var err error
+			if l.local(typed) {
+				opts = l.sessions.complete(l.ctx, strings.TrimSpace(rest))
+			} else {
+				opts, err = l.s.CompleteCommand(l.ctx, name, strings.TrimSpace(rest))
+			}
 			if err != nil || len(opts) != 1 {
 				return nil
 			}

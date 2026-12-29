@@ -73,7 +73,11 @@ func TestAttach(t *testing.T) {
 		v.Set("connect", tc.url)
 		v.Set("token", tc.token)
 		v.Set("session", tc.session)
-		s, err := attach(context.Background(), v)
+		var s *hostclient.Session
+		c, err := dial(v)
+		if err == nil {
+			s, err = attach(context.Background(), v, c)
+		}
 		switch {
 		case tc.want != "":
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

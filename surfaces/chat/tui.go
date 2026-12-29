@@ -423,6 +423,11 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if !m.active() {
 					m.ta.Focus()
 				}
+			case out.Edit:
+				m.clear()
+				m.ta.SetValue(out.Line)
+				m.ta.CursorEnd()
+				m.ta.Focus()
 			case out.Line != "":
 				return m.submit(out.Line)
 			}
@@ -505,9 +510,14 @@ func (m tuiModel) View() string {
 
 // steerTurn sends the typed line into the running turn. The host queues it
 // for the turn's next model call (App.Submit). A slash command still waits
-// for the turn to end, since commands act on the session between turns.
+// for the turn to end, since commands act on the session between turns. One
+// that only moves this terminal runs at once.
 func (m tuiModel) steerTurn() (tea.Model, tea.Cmd) {
 	line := strings.TrimSpace(m.ta.Value())
+	if m.link.local(line) {
+		m.ta.Reset()
+		return m.submit(line)
+	}
 	if line == "" || strings.HasPrefix(line, "/") {
 		return m, nil
 	}

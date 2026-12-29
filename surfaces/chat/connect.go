@@ -45,22 +45,38 @@ func checkConnectFlags(fl *pflag.FlagSet, v *viper.Viper) error {
 	return nil
 }
 
-// attach returns the session --connect and --session name, or a new one
-// without --session. It asks the server about the session first, so a wrong
-// address, token or id is an error now and not a screen that keeps trying.
-func attach(ctx context.Context, v *viper.Viper) (*hostclient.Session, error) {
+// dial returns a client for the server that --connect names.
+func dial(v *viper.Viper) (*hostclient.Client, error) {
 	addr := strings.TrimRight(v.GetString("connect"), "/")
 	if u, err := url.Parse(addr); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("agentchat: --connect needs an address such as http://localhost:8090, not %q", addr)
 	}
-	c := hostclient.New(addr, hostclient.Options{Token: v.GetString("token")})
-	s := c.Session(v.GetString("session"))
-	if s.ID() == "" {
-		created, err := c.CreateSession(ctx, hostclient.CreateOptions{})
-		if err != nil {
-			return nil, connectError(addr, "", err)
-		}
-		s = created
+	return hostclient.New(addr, hostclient.Options{Token: v.GetString("token")}), nil
+}
+
+// attach returns the session that --session names. Without it, the TUI and the
+// notebook ask which one, and plain mode starts a new one. A nil session means
+// the user left the picker.
+//
+// It asks the server about the session first, so a wrong address, token or id
+// is an error now and not a screen that keeps trying.
+func attach(ctx context.Context, v *viper.Viper, c *hostclient.Client) (*hostclient.Session, error) {
+	addr, id := v.GetString("connect"), v.GetString("session")
+	var s *hostclient.Session
+	var err error
+	switch {
+	case id != "":
+		s = c.Session(id)
+	case wantTUI(v.GetString("ui")):
+		s, err = (&switcher{c: c}).chooseSession(ctx)
+	default:
+		s, err = c.CreateSession(ctx, hostclient.CreateOptions{})
+	}
+	if err != nil {
+		return nil, connectError(addr, "", err)
+	}
+	if s == nil {
+		return nil, nil
 	}
 	if _, err := s.Status(ctx); err != nil {
 		return nil, connectError(addr, s.ID(), err)
@@ -85,39 +101,73 @@ func connectError(addr, session string, err error) error {
 	return fmt.Errorf("agentchat: %s: %w", addr, err)
 }
 
-// runConnected runs a mode on a server's session. Leaving it only detaches.
+// runConnected runs a mode on a server's session, and then on each session the
+// user switches to. Leaving only detaches.
 func runConnected(ctx context.Context, v *viper.Viper) error {
-	s, err := attach(ctx, v)
+	c, err := dial(v)
 	if err != nil {
 		return err
 	}
-	again := fmt.Sprintf("agentchat --connect %s --session %s", v.GetString("connect"), s.ID())
-	fmt.Printf("agentchat: attached to session %s. /quit leaves it running.\n", s.ID())
-	if err := runMode(ctx, v, s, ""); err != nil {
+	s, err := attach(ctx, v, c)
+	if s == nil || err != nil {
 		return err
 	}
-	fmt.Printf("\nagentchat: detached. The session keeps running. To come back:\n  %s\n", again)
+	m := newModeRunner(ctx, v)
+	for {
+		fmt.Printf("agentchat: attached to session %s. /quit leaves it running.\n", s.ID())
+		next, err := m.run(ctx, s, &switcher{c: c, current: s.ID()})
+		if err != nil {
+			return err
+		}
+		if next == nil {
+			break
+		}
+		s = next
+	}
+	fmt.Printf("\nagentchat: detached. The session keeps running. To come back:\n  agentchat --connect %s --session %s\n", v.GetString("connect"), s.ID())
 	return nil
 }
 
-// runMode runs the --ui mode on s until the user leaves. Plain mode prints
-// banner first.
-func runMode(ctx context.Context, v *viper.Viper, s *hostclient.Session, banner string) error {
+// modeRunner runs the --ui mode on one session after another.
+type modeRunner struct {
+	v         *viper.Viper
+	mode      string
+	color     bool
+	lines     <-chan string // plain mode's input
+	interrupt chan os.Signal
+}
+
+func newModeRunner(ctx context.Context, v *viper.Viper) *modeRunner {
 	// One color decision (flag, then NO_COLOR, then TERM=dumb) goes to the
 	// lipgloss chrome, the event renderer and glamour (issue 1063).
-	color := resolveColorEnabled(v.GetBool("no-color"), os.LookupEnv)
-	applyLipglossProfile(color)
-	window := v.GetInt("context-window")
-	switch uiMode(v.GetString("ui")) {
-	case "tui":
-		surface := newTUIObserver(color)
-		return runTUI(newLink(ctx, s, surface), surface, window)
-	case "notebook":
-		surface := newNBObserver(color)
-		return runNotebook(newLink(ctx, s, surface), surface, v.GetInt("notebook-max-lines"), window)
+	m := &modeRunner{v: v, mode: uiMode(v.GetString("ui")), color: resolveColorEnabled(v.GetBool("no-color"), os.LookupEnv)}
+	applyLipglossProfile(m.color)
+	if m.mode == "plain" {
+		m.interrupt = make(chan os.Signal, 1)
+		signal.Notify(m.interrupt, syscall.SIGINT)
+		m.lines = readLines(ctx, os.Stdin)
 	}
-	fmt.Print(banner)
-	interrupt := make(chan os.Signal, 1)
-	signal.Notify(interrupt, syscall.SIGINT)
-	return runPlain(ctx, s, os.Stdin, os.Stdout, color, interrupt)
+	return m
+}
+
+// run returns when the user leaves, with the session they switch to, if any.
+func (m *modeRunner) run(ctx context.Context, s *hostclient.Session, sessions *switcher) (*hostclient.Session, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	window := m.v.GetInt("context-window")
+	switch m.mode {
+	case "tui":
+		surface := newTUIObserver(m.color)
+		l := newLink(ctx, s, surface)
+		l.sessions = sessions
+		err := runTUI(l, surface, window)
+		return l.next, err
+	case "notebook":
+		surface := newNBObserver(m.color)
+		l := newLink(ctx, s, surface)
+		l.sessions = sessions
+		err := runNotebook(l, surface, m.v.GetInt("notebook-max-lines"), window)
+		return l.next, err
+	}
+	return plainLoop(ctx, s, sessions, m.lines, os.Stdout, m.color, m.interrupt)
 }

@@ -31,6 +31,12 @@ func open(t *testing.T, mode string, s *hostclient.Session) *fullTerm {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
+	return openWith(t, mode, ctx, s, func(*link) {})
+}
+
+// openWith is open with a change to the link before the mode starts.
+func openWith(t *testing.T, mode string, ctx context.Context, s *hostclient.Session, change func(*link)) *fullTerm {
+	t.Helper()
 	in, keys := io.Pipe()
 	f := &fullTerm{screen: &screen{}, keys: keys, ended: make(chan error, 1)}
 	opts := []tea.ProgramOption{tea.WithInput(in), tea.WithOutput(f), tea.WithoutSignalHandler()}
@@ -38,11 +44,15 @@ func open(t *testing.T, mode string, s *hostclient.Session) *fullTerm {
 	if mode == "notebook" {
 		nb := newNBObserver(false)
 		surface = nb
-		go func() { f.ended <- runNotebook(newLink(ctx, s, nb), nb, 0, 0, opts...) }()
+		l := newLink(ctx, s, nb)
+		change(l)
+		go func() { f.ended <- runNotebook(l, nb, 0, 0, opts...) }()
 	} else {
 		tui := newTUIObserver(false)
 		surface = tui
-		go func() { f.ended <- runTUI(newLink(ctx, s, tui), tui, 0, opts...) }()
+		l := newLink(ctx, s, tui)
+		change(l)
+		go func() { f.ended <- runTUI(l, tui, 0, opts...) }()
 	}
 	for surface.program() == nil {
 		time.Sleep(time.Millisecond)

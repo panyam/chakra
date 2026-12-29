@@ -486,6 +486,11 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if !m.active() {
 					m.ta.Focus()
 				}
+			case out.Edit:
+				m.clear()
+				m.ta.SetValue(out.Line)
+				m.ta.CursorEnd()
+				m.ta.Focus()
 			case out.Line != "":
 				return m.submit(out.Line)
 			}
@@ -781,6 +786,10 @@ func firstLine(s string) string {
 // turn to end.
 func (m notebookModel) steerTurn() (tea.Model, tea.Cmd) {
 	line := strings.TrimSpace(m.ta.Value())
+	if m.link.local(line) {
+		m.ta.Reset()
+		return m.submit(line)
+	}
 	if line == "" || strings.HasPrefix(line, "/") {
 		return m, nil
 	}
