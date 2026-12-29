@@ -17,7 +17,7 @@ require (
 	github.com/panyam/mcpkit v0.8.38
 	github.com/panyam/mcpkit/experimental/ext/rooms v0.8.38
 	github.com/panyam/mcpkit/experimental/ext/rooms/massrelay v0.8.38
-	github.com/panyam/servicekit v0.2.17
+	github.com/panyam/servicekit v0.2.20
 )
 
 require (
@@ -38,6 +38,7 @@ require (
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
+	github.com/panyam/chakra/server v0.10.1 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
 	github.com/panyam/massrelay v0.3.19 // indirect
@@ -99,3 +100,5 @@ replace github.com/panyam/chakra/ext/git => ../../ext/git
 replace github.com/panyam/chakra/ext/agentsmd => ../../ext/agentsmd
 
 replace github.com/panyam/chakra/provider/anthropic => ../../provider/anthropic
+
+replace github.com/panyam/chakra/server => ../../server

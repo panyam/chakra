@@ -1,0 +1,338 @@
+syntax = "proto3";
+
+package chakra.web.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1";
+
+// HostService is the web bridge over agent/host.App: the same surface-agnostic
+// host the terminal agentchat drives, reached from a browser instead of a TTY.
+// It maps onto the three host interaction shapes (see docs/WEB_UI_EPIC.md
+// "Three wire categories"):
+//   - Watch        — push, the retained event stream (App.Subscribe).
+//   - Submit        — a turn (App.RunTurn).
+//   - Cancel        — stop the running turn (App.CancelTurn).
+//   - Dispatch      — a slash command (App.Dispatch -> CmdResult).
+//   - RespondToAsk  — the multi-surface ask barrier (App.RespondToAsk).
+//   - queries       — point-to-point reads of host state (ListSessions, GetStatus).
+//
+// One agentweb server can host many concurrent conversations, each its own
+// live host.App. Every request carries a session_id routing field on its
+// envelope that selects the App it acts on (an empty session_id routes to a
+// default session created at startup, so a client that predates multi-session
+// keeps working unchanged). The web-session lifecycle RPCs (CreateSession,
+// ListWebSessions, CloseSession) mint, enumerate, and tear down those Apps.
+// Note session_id is a routing field on each request, never part of an event
+// payload — the Frame stays event-flat (agent/CONSTRAINTS A2).
+service HostService {
+  // Watch streams host events: the session replayed from the start, or from
+  // after resume_cursor, then live events, until the client disconnects. It
+  // drains App.Subscribe or App.SubscribeFrom; a TUI Observer and a Watch
+  // client on one App see the same stream.
+  rpc Watch(WatchRequest) returns (stream Frame);
+
+  // Submit runs one conversational turn (App.Submit). The turn's events arrive
+  // on Watch; this returns when the turn finishes (an error if it failed).
+  // While a turn is already running it queues the input as a steer for that
+  // turn and returns at once with steered set.
+  //
+  // The turn doesn't stop when the request does. A client that drops the
+  // connection can resend with the same client_message_id. Cancel or
+  // CloseSession stops the turn.
+  rpc Submit(SubmitRequest) returns (SubmitResponse);
+
+  // Cancel stops the session's running turn. Watch then shows a
+  // turn-cancelled event, and the turn's Submit fails with Canceled. A
+  // turn_id that names a turn already over does nothing, so a late stop
+  // never ends the next turn. Nothing running is not an error.
+  rpc Cancel(CancelRequest) returns (CancelResponse);
+
+  // Dispatch runs a slash command (App.Dispatch) and returns its CmdResult.
+  rpc Dispatch(DispatchRequest) returns (DispatchResponse);
+
+  // RespondToAsk answers a pending elicitation/approval by the AskID a client
+  // read off a Frame (App.RespondToAsk). First responder wins.
+  rpc RespondToAsk(RespondToAskRequest) returns (RespondToAskResponse);
+
+  // ListSessions returns one page of persisted sessions (App.SessionsPage).
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+
+  // GetStatus returns the active model label and run id (App.ModelLabel /
+  // App.RunID) — the status-line read.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+
+  // CreateSession mints a fresh conversation (a new host.App built from the
+  // server's config) and returns its session_id. Subsequent requests carrying
+  // that session_id route to the new App.
+  rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
+
+  // ListWebSessions returns the session_ids of every live web session (App)
+  // the server currently hosts, including the default one, newest
+  // updated_at first. This is the roster of concurrent conversations,
+  // distinct from ListSessions (which pages the persisted RunStore runs
+  // inside one App). On a server with an identity function it returns only
+  // the caller's sessions.
+  rpc ListWebSessions(ListWebSessionsRequest) returns (ListWebSessionsResponse);
+
+  // ListProfiles returns the kinds of session CreateSession can build, so a
+  // page can offer a "new session" picker without hardcoding names. The
+  // default chat profile comes first.
+  rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+
+  // CloseSession closes the App for session_id and drops it from the roster.
+  // An unknown session_id is CodeNotFound.
+  rpc CloseSession(CloseSessionRequest) returns (CloseSessionResponse);
+
+  // DeleteSession removes session_id for good (#544): it closes the App and
+  // deletes the session's run from the store, so ListWebSessions and every
+  // later call no longer find it, including after a restart. CloseSession
+  // keeps the run. Under WithIdentity only the owner can delete. An unknown
+  // session_id is CodeNotFound. The default session is InvalidArgument, and a
+  // store that can't delete runs is Unimplemented.
+  rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse);
+
+  // ResizeProcess sets a terminal process's size, so a terminal view can fit
+  // its panel (#218). source and process_id are the process-output event's
+  // Source and ID. A process that isn't a terminal, has exited or is unknown
+  // is FailedPrecondition.
+  rpc ResizeProcess(ResizeProcessRequest) returns (ResizeProcessResponse);
+
+  // WriteProcess sends what the user typed in a terminal view to the
+  // process's input. It comes from the user, so it doesn't pass the approval
+  // gate, and it doesn't enter the model's context.
+  rpc WriteProcess(WriteProcessRequest) returns (WriteProcessResponse);
+}
+
+message ResizeProcessRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+  string source = 2;
+  string process_id = 3;
+  int32 cols = 4;
+  int32 rows = 5;
+}
+message ResizeProcessResponse {}
+
+message WriteProcessRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+  string source = 2;
+  string process_id = 3;
+  string data = 4;
+}
+message WriteProcessResponse {}
+
+message WatchRequest {
+  // session_id selects the conversation (App) to stream. Empty routes to the
+  // default session.
+  string session_id = 1;
+  // resume_after is how many events this client has already applied. The
+  // server skips that many from the start of the replay. A restart changes
+  // what the replay holds, so a count from before it points at the wrong
+  // event. Deprecated: send resume_cursor. The server ignores resume_after
+  // when resume_cursor is set.
+  uint64 resume_after = 2 [deprecated = true];
+  // resume_cursor is the Cursor of the last event this client applied (the
+  // HostEvent.Cursor in each frame's payload). The server sends only the
+  // events after it, also after a restart. A cursor the session can't resume
+  // from fails Watch with OUT_OF_RANGE, and the client starts over with an
+  // empty cursor.
+  string resume_cursor = 3;
+}
+
+// Frame is one host event on the wire. kind is the HostEvent.Kind
+// discriminator; payload is the event's own JSON, json.Marshal(HostEvent). It
+// is a 1:1 projection of the A2 wire-serializable event, never a per-kind proto
+// schema (agent/CONSTRAINTS A2 forbids a translation layer). The client decodes
+// payload as JSON keyed by kind. Some HostEvent kinds still carry live pointers
+// (TaskStatus, Task, and the Failover inside a command result); until those get
+// serializable snapshots (issue 994) their frame carries a minimal payload.
+message Frame {
+  string kind = 1;
+  bytes payload = 2;
+}
+
+message SubmitRequest {
+  string input = 1;
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 2;
+  // response_schema, a JSON Schema document, asks for this turn's final
+  // answer as JSON valid against it, on the turn-done event's
+  // Result.structured (Result.structuredError says why when no attempt
+  // validated). Empty asks for nothing.
+  string response_schema = 3;
+  // client_message_id is an id the client made for this message, such as a
+  // UUID. It becomes the turn's id (TurnID on the turn's events), and the
+  // user-input event has it as ClientMessageID. A second Submit with the
+  // same id and input runs no turn, and returns what the first returned,
+  // also after the server restarts. The same id with other input is
+  // AlreadyExists. Empty runs the message every time.
+  string client_message_id = 4;
+}
+message SubmitResponse {
+  // steered is true when a turn was already running: the input was queued
+  // for that turn's next model call (or the next turn, if it arrived after
+  // the last one) and Submit returned without waiting.
+  bool steered = 1;
+}
+
+message CancelRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+  // turn_id is the TurnID of the turn to stop, from its user-input event.
+  // Empty stops whatever turn is running.
+  string turn_id = 2;
+}
+message CancelResponse {
+  // cancelled is true when a turn was running and is now stopping.
+  bool cancelled = 1;
+}
+
+message DispatchRequest {
+  string line = 1;
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 2;
+}
+// kind is CmdResult.Kind; payload is json.Marshal(CmdResult) — the same
+// data-only projection as Frame, so a web surface renders a command result the
+// way the terminal does. quit echoes CmdResult.Quit for a /quit line.
+message DispatchResponse {
+  string kind = 1;
+  bytes payload = 2;
+  bool quit = 3;
+}
+
+message RespondToAskRequest {
+  int64 ask_id = 1;
+  // result is json.Marshal(core.ElicitationResult).
+  bytes result = 2;
+  string by = 3;
+  // session_id selects the conversation (App) whose ask is being answered.
+  // Empty routes to the default.
+  string session_id = 4;
+}
+message RespondToAskResponse {}
+
+message ListSessionsRequest {
+  string cursor = 1;
+  // session_id selects the conversation (App) whose persisted runs are paged.
+  // Empty routes to the default.
+  string session_id = 2;
+}
+// runs is json.Marshal([]agent.RunInfo); active_run_id is the current session.
+message ListSessionsResponse {
+  bytes runs = 1;
+  bool has_more = 2;
+  string active_run_id = 3;
+}
+
+message GetStatusRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+}
+message GetStatusResponse {
+  string model_label = 1;
+  string run_id = 2;
+  // providers lists the session's connection names, sorted, for the header's
+  // model picker. Empty when the session runs on a single fixed model.
+  repeated string providers = 3;
+  // active_provider is the connection /provider last selected, one of
+  // providers. Empty when providers is.
+  string active_provider = 4;
+  // features lists what this server supports beyond the base protocol, so
+  // a client can tell before it relies on one. "client-message-id" means
+  // Submit runs a resent client_message_id once. "cancel" means Cancel
+  // exists.
+  repeated string features = 5;
+}
+
+message CreateSessionRequest {
+  // provider is the model this session talks to, with the key the browser
+  // holds. A server started with a session builder (agentweb --byok) requires
+  // it; one that builds every session from its own config ignores it.
+  ProviderSpec provider = 1;
+  // profile picks which kind of session to build: "" or "chat" is the
+  // server's default, and "coding" is the coding agent when the server has
+  // one (agentweb --coding). An unknown profile is InvalidArgument.
+  string profile = 2;
+}
+message CreateSessionResponse {
+  // session_id of the freshly created conversation (App).
+  string session_id = 1;
+}
+
+// ProviderSpec names a model endpoint and the key for it. The key lives in the
+// session's provider for as long as the session does, in server memory only:
+// it is never persisted or logged.
+message ProviderSpec {
+  // type is a connection type (openai, anthropic, gemini, openrouter, litellm,
+  // ollama, lmstudio), or "demo" for the offline demo provider, which needs no
+  // key or model.
+  string type = 1;
+  // base_url overrides the type's default API root.
+  string base_url = 2;
+  string model = 3;
+  string api_key = 4;
+}
+
+message ListWebSessionsRequest {}
+message ListWebSessionsResponse {
+  // session_ids of every live web session (App), including the default.
+  repeated string session_ids = 1;
+  // sessions holds the same ids with the kind of each, so a browser that
+  // didn't create a session can still show it on the right page (#244).
+  repeated WebSession sessions = 2;
+}
+
+// WebSession is one entry in the server's roster.
+message WebSession {
+  string session_id = 1;
+  // profile is the kind of session, such as "coding". It is empty for a
+  // chat session.
+  string profile = 2;
+  // path is the page that shows the session: "/" for chat, or the
+  // profile's page, such as "/code/".
+  string path = 3;
+  // title is what a list shows for the session. It starts as the beginning
+  // of the first user message, and the host can replace it. Empty until the
+  // first message.
+  string title = 4;
+  google.protobuf.Timestamp created_at = 5;
+  // updated_at is when the session last had a turn, and created_at before
+  // its first one.
+  google.protobuf.Timestamp updated_at = 6;
+  // owner is the subject that created the session, on a server with an
+  // identity function, and empty otherwise.
+  string owner = 7;
+}
+
+message ListProfilesRequest {}
+message ListProfilesResponse {
+  repeated ProfileInfo profiles = 1;
+}
+
+// ProfileInfo describes one kind of session a server builds.
+message ProfileInfo {
+  // name is what CreateSessionRequest.profile takes. "chat" is the default.
+  string name = 1;
+  // path is the page for the profile, such as "/code/", or empty when the
+  // server serves none.
+  string path = 2;
+  // title and description are for a picker, and empty when the server set
+  // none.
+  string title = 3;
+  string description = 4;
+}
+
+message CloseSessionRequest {
+  // session_id of the conversation (App) to close.
+  string session_id = 1;
+}
+message CloseSessionResponse {}
+
+message DeleteSessionRequest {
+  // session_id of the conversation to delete.
+  string session_id = 1;
+}
+message DeleteSessionResponse {}

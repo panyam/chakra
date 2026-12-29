@@ -25,9 +25,10 @@ import (
 	"github.com/panyam/chakra/ext/agentsmd"
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/server"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	agentsurfaces "github.com/panyam/chakra/surfaces"
 	web "github.com/panyam/chakra/surfaces/web"
-	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -166,8 +167,8 @@ func serveWith(addr, allowOrigin, token string, mgr *web.SessionManager, svcOpts
 	if err != nil {
 		log.Fatalf("agentweb: %v", err)
 	}
-	checker := newOriginChecker(allowOrigin)
-	handler := corsFor(checker, originGuard(checker, tokenGuard(token, web.HandlerWithSessions(mgr, svcOpts...))))
+	handler := server.Guard(web.HandlerWithSessions(mgr, svcOpts...),
+		server.GuardOptions{Token: token, AllowOrigins: strings.Split(allowOrigin, ",")})
 	fmt.Fprintf(os.Stderr, "agentweb serving at http://%s/ (Connect: /%s, Ctrl-C to stop)\n", addr, "chakra.web.v1.HostService")
 	if allowOrigin == "" && !isLoopback(addr) {
 		fmt.Fprintf(os.Stderr, "note: only localhost pages may call the API; pass --allow-origin <this machine's address> to use it from another device\n")

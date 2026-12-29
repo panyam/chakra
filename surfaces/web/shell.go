@@ -1,3 +1,6 @@
+// Package web is the browser surface. It serves the page and the frontend
+// bundle beside the server package's HostService (#701), and the frontend
+// drives a running agent through that service.
 package web
 
 import (

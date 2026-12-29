@@ -98,7 +98,7 @@ require (
 	github.com/panyam/demokit/notebook v0.0.36 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
-	github.com/panyam/servicekit v0.2.17 // indirect
+	github.com/panyam/servicekit v0.2.20 // indirect
 	github.com/panyam/templar v0.1.11 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect

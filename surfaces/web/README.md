@@ -1,155 +1,10 @@
-# web — Connect bridge over the agent host
+# web: the browser surface
 
-`agent/host.App` is the surface-agnostic host, and the terminal `cmd/agentchat`
-drives it. `web` exposes the same `App` over a Connect RPC bridge with a live
-event stream, so a browser can be another surface on the same running agent.
-`web` is a thin projection. It holds only an `*App` and maps each RPC to an App
-method. No web or proto type leaks back into `host` (agent/CONSTRAINTS A4/A6).
+`surfaces/web` serves agentweb, the browser UI for a running agent. The page and its bundle are
+here. The API behind them is `HostService`, in the [server module](../../server/README.md), which
+any other client can use too.
 
-This is E3 of the web-UI epic (issue 1196, epic 1193). E4 (issue 1197) adds a
-DockView + Solid frontend, and that frontend consumes this bridge. "Frontend"
-below describes it.
-
-## Surface
-
-The proto is `chakra.web.v1.HostService` in `protos/`, with generated Go +
-Connect under `gen/go/`.
-
-| RPC | App method | Shape |
-|-----|-----------|-------|
-| `Watch` (server stream) | `App.Subscribe`, `App.SubscribeFrom` | the session replayed from the start or after `resume_cursor`, then live |
-| `Submit` | `App.Submit` | run one turn, or steer the running one; a `client_message_id` runs once |
-| `Cancel` | `App.CancelTurn` | stop the running turn; Watch shows `turn-cancelled` |
-| `Dispatch` | `App.Dispatch` | run a slash command → `CmdResult` |
-| `RespondToAsk` | `App.RespondToAsk` | answer a pending elicitation (first responder wins) |
-| `ListSessions` | `App.SessionsPage` | one page of an App's persisted RunStore runs |
-| `GetStatus` | `App.ModelLabel` / `App.RunID` | status-line read |
-| `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
-| `ListWebSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times and owner |
-| `ListProfiles` | (the `WithProfile` list) | the kinds of session `CreateSession` can build, `chat` first, for a "new session" picker |
-| `CloseSession` | `SessionManager.Close` | close one conversation's App; with a store, the run is kept, and the next call resumes it |
-| `DeleteSession` | `SessionManager.Delete` | close one conversation and delete its run, so nothing finds it again (#544) |
-| `ResizeProcess` | `App.ResizeProcess` | fit a tty process's terminal to the Tools panel's terminal view (#218) |
-| `WriteProcess` | `App.WriteProcess` | send what the user types in a terminal view to the process; not gated, not shown to the model |
-
-### Multi-session (epic 1193)
-
-One agentweb server hosts many concurrent conversations, each with its own
-live `host.App`. Every request carries a `session_id` routing field on its
-envelope, and that field selects which App handles the request. A
-`SessionManager` in `sessions.go` owns the Apps, keyed by id. It builds new ones
-on demand from a factory, which makes a fresh App from the server's config.
-`HostService` routes each RPC through it, and an unknown `session_id` gets
-`CodeNotFound`. An **empty** `session_id` resolves to a default session created
-at startup. Some clients predate multi-session and send no `session_id`, and the
-current frontend is one of them. Those clients keep working unchanged.
-
-`session_id` is a routing field on the request, and never part of an event
-payload. So the `Frame` is still event-flat (A2). `web.HandlerWithSessions(mgr)`
-serves the multi-session mux. `web.Handler(app)` is still the single-App
-shortcut. It wraps `app` as the default session with no factory, so
-`CreateSession` is unavailable.
-
-`ListSessions` and `ListWebSessions` are distinct. `ListSessions` pages an
-App's persisted RunStore runs, which is history inside one conversation.
-`ListWebSessions` lists the roster of concurrent conversations themselves.
-
-A browser session-switcher UI (open / list / switch conversations) is a
-follow-up; this slice is the backend + wire + tests.
-
-Each `WebSession` carries a `title`, `created_at`, `updated_at` and `owner`.
-The title starts as the first line of the first user message, cut to 60
-characters. `SessionManager.Submit` sets it, and `HostService.Submit` calls
-that. A server that drives the Apps itself calls `SessionManager.Submit` too,
-instead of `App.Submit`, so its sessions get the same title (#653). A host replaces it with `SessionManager.SetTitle`, for example
-with a title a model wrote after the first turn. With a session store, the
-title and owner are labels on the session's run (`agent.CreateRunRequest.Labels`),
-and the times come from the run, so all four survive a restart.
-
-Say each session runs its own scenario, with its own prompt, tools and
-servers. `NewSessionManagerFor` takes a factory that gets a `SessionSpec`
-with the session's id and labels (#676). `CreateWith` writes the labels on
-the run when it creates it. After a restart, `Get` passes the factory the
-labels stored on the run, so the session gets the same App back. The names
-`owner`, `title`, `session` and `client-messages` are reserved.
-
-`SessionManager.Accept` hands a session a message and returns once the
-session accepts it, for a POST that answers at once while the turn streams
-elsewhere (#677). It reports `Resent` for a `ClientMessageID` the session
-already has, also after a restart, and `Steered` for a message that joined
-a running turn.
-
-`DeleteSession` removes a conversation for good. It closes the App, deletes
-the run from the store, and removes a coding session's files. Under
-`WithIdentity` only the owner can delete. The default session can't be
-deleted (InvalidArgument). When the store isn't an `agent.RunDeleter`, the
-RPC answers Unimplemented and leaves the session open.
-
-### Stopping and resending a turn
-
-Say a browser sends a message and its connection drops before the reply.
-The turn keeps running, because `Submit` runs it apart from the request. The
-page doesn't know whether the message arrived, so it sends it again with the
-same `client_message_id`. The server runs no second turn. The resend returns
-what the first `Submit` returned. The same id with other input is
-AlreadyExists. The session's run keeps its last 16 ids, so a resend after a
-restart also runs no turn (#552).
-
-`Cancel` stops the running turn. Its `turn_id` is the `TurnID` on the turn's
-`user-input` frame. That id is the `client_message_id` when the page sent one.
-A stop for a turn that already ended does nothing, so it can't end the next
-turn. Watch shows `turn-cancelled`, and the turn's `Submit` fails with
-Canceled (#553). `GetStatus` lists `client-message-id` and `cancel` in
-`features`, so a page shows a stop button and resends only on a server that
-has them.
-
-### Signed-in users (`WithIdentity`)
-
-Picture an app where people sign in and each has their own conversations.
-`WithIdentity(func(*http.Request) (string, error))` names the caller of each
-request. `CreateSession` records that subject as the session's owner, and
-every other call on the session from another subject is `PermissionDenied`.
-`ListWebSessions` returns only the caller's sessions. A request with no
-subject is `Unauthenticated`. The default session has no owner, so nobody
-reaches it. `<chakra-chat>`'s `token` attribute arrives as
-`Authorization: Bearer <token>`, as well as in `X-Agentweb-Token`.
-`IdentityFromValidator` adapts an mcpkit `core.AuthValidator`, such as one from
-`ext/auth` or oneauth, and names the user with `core.PrincipalFor`.
-`rooms.JoinOptions.Subject` has the same function shape, so one function can
-name the user to the session and to the page's room.
-
-A session factory reads the owner with `SubjectFrom(ctx)`. It runs for
-`CreateSession`, and again when a store-backed manager reloads a session
-after a restart, after the owner check. Say each user's agent acts in an MCP
-server for that user. The factory reads the owner, then gives the App a token
-for the owner with `host.WithServerTokens` (#498). copilot's `web/` example
-does this end to end.
-
-With a session store, slash commands such as `/sessions` and `/resume` work on
-the store, not on the roster. So the manager scopes each session's App to its
-owner's runs (`host.App.ScopeRuns`, over `store.Scoped`). A user's `/sessions`
-lists only their own runs, and `/resume` can't load anyone else's. The manager
-applies the scope to each App it builds, so a factory needs no change.
-`WithPrivateSessions` scopes each session's App to the session itself in the
-same way.
-
-### Frame envelope (A2)
-
-`Watch` streams `Frame{kind, payload bytes}`, where
-`payload = json.Marshal(HostEvent)`. The payload is the event's own A2 wire JSON,
-a 1:1 projection. It is never a per-kind proto schema, because A2 forbids a
-translation layer. The client decodes `payload` as JSON keyed by
-`kind`. `Dispatch` uses the same `{kind, json}` shape for `CmdResult`.
-
-The first `Watch` frame is a ready sentinel with an empty `kind`. The Connect
-protocol flushes response headers on the first `Send`, so the sentinel opens the
-stream promptly even on an idle session. Clients skip an empty-kind frame.
-
-A few `HostEvent` kinds still carry live pointers, and `json.Marshal` can reject
-them. They are `TaskStatus`, `Task`, and the `Failover` inside a command result,
-and the already-filed issue 994 tracks them. Until they get serializable
-snapshots, their frame carries a minimal `{kind}` payload so one un-serializable
-event never stalls the stream.
+"Frontend" below describes the DockView + Solid UI (issue 1197).
 
 ## Serve
 
@@ -480,6 +335,6 @@ renames chunks.
 ## Regenerating proto code
 
 ```
-cd protos && buf generate          # Go + Connect (gen/go)
-cd ts && pnpm run gen              # TypeScript client (ts/src/gen, in @panyam/chakra-web)
+cd ../../server/protos && buf generate   # Go + Connect (server/gen/go)
+cd ts && pnpm run gen                    # TypeScript client (ts/src/gen, in @panyam/chakra-web)
 ```
