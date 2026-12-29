@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 )
@@ -99,5 +100,24 @@ func TestIsLoopback(t *testing.T) {
 		if got := isLoopback(addr); got != want {
 			t.Errorf("isLoopback(%q) = %v, want %v", addr, got, want)
 		}
+	}
+}
+
+func TestServeURLs(t *testing.T) {
+	ipnet := func(s string) net.Addr { return &net.IPNet{IP: net.ParseIP(s)} }
+	ifaces := []net.Addr{ipnet("127.0.0.1"), ipnet("192.168.1.5"), ipnet("169.254.3.4"), ipnet("fe80::1"), ipnet("fd00::7"), ipnet("100.64.0.9")}
+	for addr, want := range map[string][]string{
+		":8090":            {"http://localhost:8090/", "http://192.168.1.5:8090/", "http://100.64.0.9:8090/"},
+		"0.0.0.0:8090":     {"http://localhost:8090/", "http://192.168.1.5:8090/", "http://100.64.0.9:8090/"},
+		"localhost:8090":   {"http://localhost:8090/"},
+		"192.168.1.5:8090": {"http://192.168.1.5:8090/"},
+		"[::1]:8090":       {"http://[::1]:8090/"},
+	} {
+		if got := serveURLs(addr, 8090, ifaces); !slices.Equal(got, want) {
+			t.Errorf("serveURLs(%q) = %v, want %v", addr, got, want)
+		}
+	}
+	if got := serveURLs("localhost:0", 41234, ifaces); !slices.Equal(got, []string{"http://localhost:41234/"}) {
+		t.Errorf("port 0 gave %v, want the port the listener got", got)
 	}
 }

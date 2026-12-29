@@ -17,6 +17,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,7 +55,7 @@ func main() {
 	workspaceConfig := flag.String("workspace-config", "", "with --workspace, a JSON file adding the exec allowlist (commands the agent may run, sandboxed), language servers, and the repo map. See examples/dogfood/workspace.json")
 	noCheckpoint := flag.Bool("no-checkpoint", false, "with --workspace, skip the file snapshot taken before each write, disabling /undo and /checkpoints")
 	checkpointStore := flag.String("checkpoint-store", "", "with --workspace, where snapshots live (empty = under the first workspace directory). Worth setting so the store sits outside what the agent can read and edit")
-	allowOrigin := flag.String("allow-origin", os.Getenv("AGENTWEB_ALLOW_ORIGIN"), "comma-separated origins, besides localhost, allowed to call the API (e.g. 192.168.1.5 to use agentweb from a phone on the LAN, or *.example.com)")
+	allowOrigin := flag.String("allow-origin", os.Getenv("AGENTWEB_ALLOW_ORIGIN"), "comma-separated origins, besides localhost, allowed to call the API (e.g. mymac.local or *.example.com). A page opened by IP address, such as a phone's on the same network, needs no entry")
 	watchWindow := flag.Duration("watch-window", envDuration("AGENTWEB_WATCH_WINDOW"), "end each event stream after this long so the client reconnects (e.g. 3s). For hosts that buffer whole responses, such as App Engine standard; 0 keeps streams open")
 	byok := flag.Bool("byok", os.Getenv("AGENTWEB_BYOK") != "", "bring your own key: each CreateSession names its provider and key, there is no default session, and sessions are reachable only by id. --config, when given, supplies everything but the model (default on when AGENTWEB_BYOK is set)")
 	accessToken := flag.String("access-token", os.Getenv("AGENTWEB_ACCESS_TOKEN"), "require this token in the X-Agentweb-Token header on every API call (default $AGENTWEB_ACCESS_TOKEN). Set it whenever the server is reachable by anyone but you")
@@ -160,7 +161,7 @@ func main() {
 			log.Fatalf("agentweb: %v", err)
 		}
 		svcOpts = append(svcOpts, web.WithProfile(prof))
-		fmt.Fprintf(os.Stderr, "agentweb: the coding agent is at http://%s/code/\n", *addr)
+		fmt.Fprintln(os.Stderr, "agentweb: the coding agent is at /code/ on this server")
 	}
 	if *byok {
 		// Each CreateSession names a provider, and its session is built from
@@ -200,12 +201,14 @@ func serveWith(addr, allowOrigin, token string, mgr *web.SessionManager, svcOpts
 	}
 	handler := server.Guard(web.HandlerWithSessions(mgr, svcOpts...),
 		server.GuardOptions{Token: token, AllowOrigins: strings.Split(allowOrigin, ",")})
-	fmt.Fprintf(os.Stderr, "agentweb serving at http://%s/ (Connect: /%s, Ctrl-C to stop)\n", addr, "chakra.web.v1.HostService")
-	if allowOrigin == "" && !isLoopback(addr) {
-		fmt.Fprintf(os.Stderr, "note: only localhost pages may call the API; pass --allow-origin <this machine's address> to use it from another device\n")
+	// On an error the list is empty, and the localhost URL still prints.
+	ifaces, _ := net.InterfaceAddrs()
+	fmt.Fprintf(os.Stderr, "agentweb serving at (Connect: /%s, Ctrl-C to stop)\n", "chakra.web.v1.HostService")
+	for _, u := range serveURLs(addr, ln.Addr().(*net.TCPAddr).Port, ifaces) {
+		fmt.Fprintf(os.Stderr, "  %s\n", u)
 	}
 	if token == "" && !isLoopback(addr) {
-		fmt.Fprintf(os.Stderr, "note: no --access-token, so anyone who can reach this address can use the API\n")
+		fmt.Fprintln(os.Stderr, "note: anyone who can reach this server controls the agent. Restrict it with --addr localhost:<port> or --access-token")
 	}
 	err = serve(context.Background(), ln, handler)
 	mgr.CloseAll()
@@ -226,6 +229,26 @@ func envDuration(name string) time.Duration {
 		log.Fatalf("agentweb: %s=%q: %v", name, v, err)
 	}
 	return d
+}
+
+// serveURLs lists the URLs that open a server listening on addr, with the port
+// its listener got. On every interface those are localhost and each of the
+// machine's IPv4 addresses in ifaces that another device could reach.
+func serveURLs(addr string, port int, ifaces []net.Addr) []string {
+	at := func(host string) string {
+		return "http://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/"
+	}
+	host, _, _ := net.SplitHostPort(addr)
+	if ip := net.ParseIP(host); host != "" && (ip == nil || !ip.IsUnspecified()) {
+		return []string{at(host)}
+	}
+	urls := []string{at("localhost")}
+	for _, a := range ifaces {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsGlobalUnicast() {
+			urls = append(urls, at(n.IP.String()))
+		}
+	}
+	return urls
 }
 
 // isLoopback reports whether addr only listens on the loopback interface.
