@@ -1,17 +1,17 @@
 import { For, Show, createSignal } from "solid-js";
 import { SolidIsland } from "@panyam/tsappkit-solid";
-import type { SessionsStore } from "./sessions.js";
+import { DEFAULT_ID, ago, type SessionRow, type SessionsStore } from "./sessions.js";
 import { PROVIDER_TYPES, maskKey, newId } from "./settings.js";
 
-// SessionsPanel is where the browser's own state lives: the sessions it has
-// created (switch, close, start a new one), the providers it has keys for, and
-// the server's access token. Everything here is stored in this browser only;
-// a key leaves it only inside the CreateSession that starts a session with it.
+// SessionsPanel lists the server's sessions, and holds the browser's own state:
+// the providers it has keys for and the server's access token. Those are stored
+// in this browser only. A key leaves it only inside the CreateSession that
+// starts a session with it.
 
 const PROBLEM_TEXT: Record<string, string> = {
   token: "This server needs its access token. Paste it below.",
   "no-session": "No session yet. Add a provider, then start a session with it.",
-  gone: "That session is gone (the server restarted, and sessions live in its memory). Start a new one.",
+  gone: "That session is gone. Someone deleted it, or the server restarted without a session store.",
 };
 
 function ProviderForm(props: { store: SessionsStore }) {
@@ -97,6 +97,35 @@ function NewSession(props: { store: SessionsStore }) {
   );
 }
 
+const STATUS_TEXT = { "": "", running: "running", waiting: "waiting for an answer" };
+
+function Row(props: { store: SessionsStore; row: SessionRow }) {
+  const s = props.store;
+  const detail = () =>
+    [
+      STATUS_TEXT[props.row.status],
+      s.showing(props.row.id) ? "showing" : "",
+      props.row.kind,
+      props.row.provider,
+      props.row.updated ? ago(props.row.updated) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <div class="ss-row" data-session={props.row.id} data-status={props.row.status} classList={{ "ss-active": s.showing(props.row.id) }}>
+      <button type="button" class="ss-row-main" title={props.row.title} onClick={() => s.switchTo(props.row.id)}>
+        <span class="ss-name">{props.row.title}</span>
+        <span class="ss-sub">{detail()}</span>
+      </button>
+      <Show when={props.row.id !== DEFAULT_ID}>
+        <button type="button" class="ss-btn" onClick={() => void s.close(props.row.id)}>
+          Close
+        </button>
+      </Show>
+    </div>
+  );
+}
+
 export function Sessions(props: { store: SessionsStore }) {
   const s = props.store;
   const [token, setToken] = createSignal(s.settings().token);
@@ -120,21 +149,12 @@ export function Sessions(props: { store: SessionsStore }) {
       <Show when={s.problem() === "token"}>{tokenSection()}</Show>
 
       <div class="mem-section-label">Sessions</div>
-      <Show when={s.settings().sessions.length > 0} fallback={<div class="obs-empty">None yet.</div>}>
-        <For each={s.settings().sessions}>
-          {(x) => (
-            <div class="ss-row" classList={{ "ss-active": x.id === s.activeId() }}>
-              <button type="button" class="ss-row-main" onClick={() => s.switchTo(x.id)}>
-                <span class="ss-name">{x.label}</span>
-                <span class="ss-sub">{x.id === s.activeId() ? "showing · " : ""}{x.provider}</span>
-              </button>
-              <button type="button" class="ss-btn" onClick={() => void s.close(x.id)}>
-                Close
-              </button>
-            </div>
-          )}
-        </For>
+      <Show when={s.stale()}>
+        <div class="ss-error">The server didn't answer. This list may be old.</div>
       </Show>
+      <For each={s.rows} fallback={<div class="obs-empty">None yet.</div>}>
+        {(x) => <Row store={s} row={x} />}
+      </For>
       <Show when={s.settings().providers.length > 0}>
         <NewSession store={s} />
       </Show>

@@ -1,7 +1,9 @@
 import { createSignal, type Accessor } from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
+import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import type { HostService } from "@panyam/chakra-web";
-import { loadSettings, saveSettings, type ProviderEntry, type Settings, type SettingsStorage } from "./settings.js";
+import { SessionStatus, type HostService, type Session } from "@panyam/chakra-web";
+import { loadSettings, saveSettings, type ProviderEntry, type SessionEntry, type Settings, type SettingsStorage } from "./settings.js";
 
 // Problem is why the page can't show a session yet, which the Sessions panel
 // explains and the layouts use to open it: the server wants an access token,
@@ -9,8 +11,41 @@ import { loadSettings, saveSettings, type ProviderEntry, type Settings, type Set
 // sessions live in its memory).
 export type Problem = "" | "token" | "no-session" | "gone";
 
+// DEFAULT_ID is the server's own session, which the chat page shows when no
+// other one is active. Requests reach it with an empty session_id.
+export const DEFAULT_ID = "default";
+
+// ListSource says where the list comes from. A server that keeps sessions
+// private refuses to list them, and the browser then shows the ones it made.
+// It is "" until the server has answered.
+export type ListSource = "" | "server" | "browser";
+
+// SessionRow is one line of the list.
+export interface SessionRow {
+  id: string;
+  title: string;
+  status: "" | "running" | "waiting";
+  // updated is when the session last had a turn, in ms, or 0 when unknown.
+  updated: number;
+  // kind is the profile ("" for chat), and path the page that shows it.
+  kind: string;
+  path: string;
+  // provider is the browser's provider that the session runs on, on a server
+  // that keeps sessions private.
+  provider: string;
+}
+
 export interface SessionsStore {
   settings: Accessor<Settings>;
+  // rows is the list. A row object lives as long as its session is listed, so
+  // a row that is being edited survives a refresh.
+  rows: SessionRow[];
+  source: Accessor<ListSource>;
+  // stale is true when the last refresh failed. The rows are then the ones
+  // from before it.
+  stale: Accessor<boolean>;
+  // showing says whether the page shows session id.
+  showing: (id: string) => boolean;
   problem: Accessor<Problem>;
   error: Accessor<string>;
   busy: Accessor<boolean>;
@@ -28,10 +63,8 @@ export interface SessionsStore {
   // ensureProfile creates a session of this page's profile when the page has
   // none, makes it active and reloads. It does nothing on the chat page.
   ensureProfile: () => Promise<void>;
-  // syncRoster adds the server's sessions this browser hasn't seen, each with
-  // its kind and page, so a second browser can find a coding session (#244).
-  // A server with private sessions refuses the roster, and nothing changes.
-  syncRoster: () => Promise<void>;
+  // refresh reads the server's list, so every client shows the same one.
+  refresh: () => Promise<void>;
 }
 
 // PageInfo says which page this is: the chat page has no profile, and a
@@ -57,13 +90,20 @@ export function createSessionsStore(
   const [problem, setProblem] = createSignal<Problem>("");
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
+  const [source, setSource] = createSignal<ListSource>("");
+  const [stale, setStale] = createSignal(false);
+  const [rows, setRows] = createStore<SessionRow[]>([]);
 
   const update = (fn: (s: Settings) => Settings): Settings => {
     const next = fn(settings());
     setSettings(next);
     saveSettings(storage, next);
+    if (source() !== "server") showOwn();
     return next;
   };
+  const show = (next: SessionRow[]) => setRows(reconcile(next, { key: "id" }));
+  const showOwn = () => show(settings().sessions.map(ownRow));
+  showOwn();
 
   const report = (e: unknown) => {
     const ce = ConnectError.from(e);
@@ -165,39 +205,53 @@ export function createSessionsStore(
       }
     }
     const wasActive = activeId() === id;
+    const next = rows.find((x) => x.id !== id && x.kind === page.profile)?.id ?? "";
     update((s) => {
-      const sessions = s.sessions.filter((x) => x.id !== id);
-      s = { ...s, closed: [...(s.closed ?? []), id] };
-      const next = sessions.find((x) => (x.profile ?? "") === page.profile)?.id ?? "";
-      return wasActive ? withActive({ ...s, sessions }, page.profile, next) : { ...s, sessions };
+      s = { ...s, sessions: s.sessions.filter((x) => x.id !== id), closed: [...(s.closed ?? []), id] };
+      return wasActive ? withActive(s, page.profile, next === DEFAULT_ID ? "" : next) : s;
     });
     if (wasActive) reload();
+    else await refresh();
   };
 
-  const syncRoster = async (): Promise<void> => {
-    let roster;
+  let refreshing: Promise<void> | null = null;
+  const refresh = (): Promise<void> => (refreshing ??= readList().finally(() => (refreshing = null)));
+
+  const readList = async (): Promise<void> => {
+    if (source() === "browser") return;
+    let list: Session[];
     try {
-      roster = await client.listSessions({});
-    } catch {
+      list = (await client.listSessions({})).sessions;
+    } catch (e) {
+      const code = ConnectError.from(e).code;
+      if (code === Code.PermissionDenied) {
+        setSource("browser");
+        showOwn();
+      } else if (code === Code.Unauthenticated) {
+        setProblem("token");
+      } else {
+        setStale(true);
+      }
       return;
     }
-    update((s) => {
-      const known = new Set([...s.sessions.map((x) => x.id), ...(s.closed ?? [])]);
-      const added = roster.sessions
-        .filter((w) => w.sessionId !== "default" && !known.has(w.sessionId))
-        .map((w) => ({
-          id: w.sessionId,
-          label: `${w.profile || "chat"} ${w.sessionId.slice(-6)}`,
-          provider: "server",
-          created: Date.now(),
-          ...(w.profile ? { profile: w.profile, path: w.path } : {}),
-        }));
-      return added.length ? { ...s, sessions: [...s.sessions, ...added] } : s;
-    });
+    setSource("server");
+    setStale(false);
+    // The server has the list now, so the browser's copy can go.
+    if (settings().sessions.length) update((s) => ({ ...s, sessions: [] }));
+    const closed = new Set(settings().closed ?? []);
+    show(list.filter((x) => !closed.has(x.sessionId)).map(serverRow));
+    const active = activeId();
+    if (active && !problem() && !list.some((x) => x.sessionId === active)) setProblem("gone");
   };
+
+  const showing = (id: string) => !problem() && id === (activeId() || (page.profile ? "" : DEFAULT_ID));
 
   return {
     settings,
+    rows,
+    source,
+    stale,
+    showing,
     problem,
     error,
     busy,
@@ -216,16 +270,41 @@ export function createSessionsStore(
     switchTo: (id) => {
       // A session of another kind lives on its own page, so switching to it
       // opens that page with it active.
-      const entry = settings().sessions.find((x) => x.id === id);
-      const profile = entry?.profile ?? "";
-      if (profile === page.profile && id === activeId()) return;
-      update((s) => withActive(s, profile, id));
-      if (profile === page.profile) reload();
-      else navigate(entry?.path ?? "/");
+      if (showing(id)) return;
+      const row = rows.find((x) => x.id === id);
+      const kind = row?.kind ?? "";
+      update((s) => withActive(s, kind, id === DEFAULT_ID ? "" : id));
+      if (kind === page.profile) reload();
+      else navigate(row?.path ?? "/");
     },
     close,
     activeId,
     ensureProfile,
-    syncRoster,
+    refresh,
   };
+}
+
+function serverRow(s: Session): SessionRow {
+  return {
+    id: s.sessionId,
+    title: s.title || (s.sessionId === DEFAULT_ID ? "Default session" : "(no title)"),
+    status: s.status === SessionStatus.RUNNING ? "running" : s.status === SessionStatus.WAITING ? "waiting" : "",
+    updated: s.updatedAt ? timestampMs(s.updatedAt) : 0,
+    kind: s.profile,
+    path: s.path || "/",
+    provider: "",
+  };
+}
+
+function ownRow(s: SessionEntry): SessionRow {
+  return { id: s.id, title: s.label, status: "", updated: 0, kind: s.profile ?? "", path: s.path ?? "/", provider: s.provider };
+}
+
+// ago is how long before now ms was, as short as "5m".
+export function ago(ms: number, now = Date.now()): string {
+  const min = Math.floor((now - ms) / 60_000);
+  if (min < 1) return "now";
+  if (min < 60) return `${min}m`;
+  if (min < 24 * 60) return `${Math.floor(min / 60)}h`;
+  return `${Math.floor(min / (24 * 60))}d`;
 }

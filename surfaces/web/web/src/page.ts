@@ -27,6 +27,9 @@ export const registry: Registry<PageContext, HTMLElement, LCMComponent, EventBus
   dock: lazy(() => import("./DockviewWorkspace.js")),
 };
 
+// LIST_EVERY_MS is how often a visible page reads the session list.
+const LIST_EVERY_MS = 5000;
+
 export class AgentWebPage extends IslandPage<PageContext> {
   protected registry() {
     return registry;
@@ -55,7 +58,13 @@ export class AgentWebPage extends IslandPage<PageContext> {
     const sessions = createSessionsStore(base, storage, undefined, page);
     const client = scoped(base, sessions.activeId());
     const stores = createPanelStores(client, sessions);
-    void sessions.syncRoster();
+    // Another client can add, rename or finish a session at any time.
+    const refreshList = () => {
+      if (!document.hidden) void sessions.refresh();
+    };
+    refreshList();
+    setInterval(refreshList, LIST_EVERY_MS);
+    document.addEventListener("visibilitychange", refreshList);
     if (page.profile && !sessions.activeId()) {
       // ensureProfile reloads once the session exists, so nothing here
       // talks to the chat session in the meantime.

@@ -251,7 +251,9 @@ body { font: 14px/1.5 system-ui, -apple-system, sans-serif; background: var(--bg
 .ss-row { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; }
 .ss-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; color: var(--fg); font: inherit; text-align: left; padding: .2rem 0; cursor: pointer; }
 .ss-active .ss-name { color: var(--accent); }
-.ss-name { font-weight: 600; }
+.ss-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ss-row[data-status="running"] .ss-name::before, .ss-row[data-status="waiting"] .ss-name::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: .4rem; border-radius: 50%; background: var(--accent); }
+.ss-row[data-status="waiting"] .ss-name::before { background: #d97706; }
 .ss-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .ss-form { display: flex; flex-direction: column; gap: .4rem; padding: .4rem .6rem .6rem; }
 .ss-field { display: flex; flex-direction: column; gap: .15rem; font-size: 12px; color: var(--muted); }
