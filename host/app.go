@@ -177,6 +177,9 @@ type App struct {
 	// turns holds the running turn's id; see CancelTurn.
 	turns turnControl
 
+	// asks counts the questions nobody has answered yet; see Activity.
+	asks atomic.Int32
+
 	// sent remembers the client message ids Submit ran; see Submit.
 	sent sentMessages
 
