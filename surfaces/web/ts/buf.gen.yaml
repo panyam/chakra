@@ -8,3 +8,4 @@ plugins:
     out: src/gen
     opt:
       - target=ts
+      - json_types=true
