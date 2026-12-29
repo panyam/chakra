@@ -35,6 +35,11 @@ const (
 const (
 	// HostServiceWatchProcedure is the fully-qualified name of the HostService's Watch RPC.
 	HostServiceWatchProcedure = "/chakra.web.v1.HostService/Watch"
+	// HostServiceListEventsProcedure is the fully-qualified name of the HostService's ListEvents RPC.
+	HostServiceListEventsProcedure = "/chakra.web.v1.HostService/ListEvents"
+	// HostServiceGetToolResultProcedure is the fully-qualified name of the HostService's GetToolResult
+	// RPC.
+	HostServiceGetToolResultProcedure = "/chakra.web.v1.HostService/GetToolResult"
 	// HostServiceSubmitProcedure is the fully-qualified name of the HostService's Submit RPC.
 	HostServiceSubmitProcedure = "/chakra.web.v1.HostService/Submit"
 	// HostServiceCancelProcedure is the fully-qualified name of the HostService's Cancel RPC.
@@ -88,6 +93,14 @@ type HostServiceClient interface {
 	// drains App.Subscribe or App.SubscribeFrom; a TUI Observer and a Watch
 	// client on one App see the same stream.
 	Watch(context.Context, *connect.Request[v1.WatchRequest]) (*connect.ServerStreamForClient[v1.Frame], error)
+	// ListEvents returns one page of the frames Watch sends, without following
+	// the session (App.ListEvents). A client can list first and then Watch from
+	// next_cursor, and it misses and repeats nothing.
+	ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
+	// GetToolResult returns the full output of a tool call whose events have
+	// only a preview (App.ToolResult). A ref that this session's events don't
+	// have, or that the store no longer holds, is NotFound.
+	GetToolResult(context.Context, *connect.Request[v1.GetToolResultRequest]) (*connect.Response[v1.GetToolResultResponse], error)
 	// Submit runs one conversational turn (App.Submit). The turn's events arrive
 	// on Watch; this returns when the turn finishes (an error if it failed).
 	// While a turn is already running it queues the input as a steer for that
@@ -175,6 +188,18 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+HostServiceWatchProcedure,
 			connect.WithSchema(hostServiceMethods.ByName("Watch")),
+			connect.WithClientOptions(opts...),
+		),
+		listEvents: connect.NewClient[v1.ListEventsRequest, v1.ListEventsResponse](
+			httpClient,
+			baseURL+HostServiceListEventsProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("ListEvents")),
+			connect.WithClientOptions(opts...),
+		),
+		getToolResult: connect.NewClient[v1.GetToolResultRequest, v1.GetToolResultResponse](
+			httpClient,
+			baseURL+HostServiceGetToolResultProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("GetToolResult")),
 			connect.WithClientOptions(opts...),
 		),
 		submit: connect.NewClient[v1.SubmitRequest, v1.SubmitResponse](
@@ -279,6 +304,8 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 // hostServiceClient implements HostServiceClient.
 type hostServiceClient struct {
 	watch              *connect.Client[v1.WatchRequest, v1.Frame]
+	listEvents         *connect.Client[v1.ListEventsRequest, v1.ListEventsResponse]
+	getToolResult      *connect.Client[v1.GetToolResultRequest, v1.GetToolResultResponse]
 	submit             *connect.Client[v1.SubmitRequest, v1.SubmitResponse]
 	cancel             *connect.Client[v1.CancelRequest, v1.CancelResponse]
 	dispatch           *connect.Client[v1.DispatchRequest, v1.DispatchResponse]
@@ -300,6 +327,16 @@ type hostServiceClient struct {
 // Watch calls chakra.web.v1.HostService.Watch.
 func (c *hostServiceClient) Watch(ctx context.Context, req *connect.Request[v1.WatchRequest]) (*connect.ServerStreamForClient[v1.Frame], error) {
 	return c.watch.CallServerStream(ctx, req)
+}
+
+// ListEvents calls chakra.web.v1.HostService.ListEvents.
+func (c *hostServiceClient) ListEvents(ctx context.Context, req *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error) {
+	return c.listEvents.CallUnary(ctx, req)
+}
+
+// GetToolResult calls chakra.web.v1.HostService.GetToolResult.
+func (c *hostServiceClient) GetToolResult(ctx context.Context, req *connect.Request[v1.GetToolResultRequest]) (*connect.Response[v1.GetToolResultResponse], error) {
+	return c.getToolResult.CallUnary(ctx, req)
 }
 
 // Submit calls chakra.web.v1.HostService.Submit.
@@ -389,6 +426,14 @@ type HostServiceHandler interface {
 	// drains App.Subscribe or App.SubscribeFrom; a TUI Observer and a Watch
 	// client on one App see the same stream.
 	Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.Frame]) error
+	// ListEvents returns one page of the frames Watch sends, without following
+	// the session (App.ListEvents). A client can list first and then Watch from
+	// next_cursor, and it misses and repeats nothing.
+	ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
+	// GetToolResult returns the full output of a tool call whose events have
+	// only a preview (App.ToolResult). A ref that this session's events don't
+	// have, or that the store no longer holds, is NotFound.
+	GetToolResult(context.Context, *connect.Request[v1.GetToolResultRequest]) (*connect.Response[v1.GetToolResultResponse], error)
 	// Submit runs one conversational turn (App.Submit). The turn's events arrive
 	// on Watch; this returns when the turn finishes (an error if it failed).
 	// While a turn is already running it queues the input as a steer for that
@@ -472,6 +517,18 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		HostServiceWatchProcedure,
 		svc.Watch,
 		connect.WithSchema(hostServiceMethods.ByName("Watch")),
+		connect.WithHandlerOptions(opts...),
+	)
+	hostServiceListEventsHandler := connect.NewUnaryHandler(
+		HostServiceListEventsProcedure,
+		svc.ListEvents,
+		connect.WithSchema(hostServiceMethods.ByName("ListEvents")),
+		connect.WithHandlerOptions(opts...),
+	)
+	hostServiceGetToolResultHandler := connect.NewUnaryHandler(
+		HostServiceGetToolResultProcedure,
+		svc.GetToolResult,
+		connect.WithSchema(hostServiceMethods.ByName("GetToolResult")),
 		connect.WithHandlerOptions(opts...),
 	)
 	hostServiceSubmitHandler := connect.NewUnaryHandler(
@@ -574,6 +631,10 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		switch r.URL.Path {
 		case HostServiceWatchProcedure:
 			hostServiceWatchHandler.ServeHTTP(w, r)
+		case HostServiceListEventsProcedure:
+			hostServiceListEventsHandler.ServeHTTP(w, r)
+		case HostServiceGetToolResultProcedure:
+			hostServiceGetToolResultHandler.ServeHTTP(w, r)
 		case HostServiceSubmitProcedure:
 			hostServiceSubmitHandler.ServeHTTP(w, r)
 		case HostServiceCancelProcedure:
@@ -617,6 +678,14 @@ type UnimplementedHostServiceHandler struct{}
 
 func (UnimplementedHostServiceHandler) Watch(context.Context, *connect.Request[v1.WatchRequest], *connect.ServerStream[v1.Frame]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.Watch is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListEvents is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) GetToolResult(context.Context, *connect.Request[v1.GetToolResultRequest]) (*connect.Response[v1.GetToolResultResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.GetToolResult is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) Submit(context.Context, *connect.Request[v1.SubmitRequest]) (*connect.Response[v1.SubmitResponse], error) {

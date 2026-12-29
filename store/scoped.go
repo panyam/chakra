@@ -22,7 +22,7 @@ import (
 // Created=false, as for any existing run, and the run stays unreadable.
 //
 // It is safe for concurrent use. It remembers the ids it has seen in scope,
-// so an append costs one extra LoadRun only the first time.
+// so an append reads the run's header only the first time.
 type ScopedRunStore struct {
 	inner agent.RunStore
 	scope map[string]string
@@ -34,6 +34,7 @@ type ScopedRunStore struct {
 var (
 	_ agent.RunStore   = (*ScopedRunStore)(nil)
 	_ agent.RunDeleter = (*ScopedRunStore)(nil)
+	_ agent.RunReader  = (*ScopedRunStore)(nil)
 )
 
 // Scoped returns a view of inner that holds only the runs labelled with every
@@ -73,12 +74,8 @@ func (s *ScopedRunStore) inScope(ctx context.Context, id string) (bool, error) {
 	if ok {
 		return true, nil
 	}
-	resp, err := s.inner.LoadRun(ctx, agent.LoadRunRequest{RunID: id})
-	if err != nil || !resp.Found || !s.matches(resp.Run.Labels) {
-		return false, err
-	}
-	s.remember(id)
-	return true, nil
+	resp, err := s.LoadRunInfo(ctx, agent.LoadRunInfoRequest{RunID: id})
+	return resp.Found, err
 }
 
 // CreateRun implements agent.RunStore. The scope overrides any label of the
@@ -201,4 +198,31 @@ func (s *ScopedRunStore) DeleteRun(ctx context.Context, req agent.DeleteRunReque
 	delete(s.seen, req.RunID)
 	s.mu.Unlock()
 	return resp, err
+}
+
+// LoadRunInfo implements agent.RunReader. Over a store that is no RunReader it
+// loads the run, as the package's functions do.
+func (s *ScopedRunStore) LoadRunInfo(ctx context.Context, req agent.LoadRunInfoRequest) (agent.LoadRunInfoResponse, error) {
+	resp, err := agent.LoadRunInfo(ctx, s.inner, req)
+	if err != nil || !resp.Found || !s.matches(resp.Info.Labels) {
+		return agent.LoadRunInfoResponse{}, err
+	}
+	s.remember(req.RunID)
+	return resp, nil
+}
+
+// ListRunEvents implements agent.RunReader.
+func (s *ScopedRunStore) ListRunEvents(ctx context.Context, req agent.ListRunEventsRequest) (agent.ListRunEventsResponse, error) {
+	if ok, err := s.inScope(ctx, req.RunID); !ok {
+		return agent.ListRunEventsResponse{}, err
+	}
+	return agent.ListRunEvents(ctx, s.inner, req)
+}
+
+// ListRunMessages implements agent.RunReader.
+func (s *ScopedRunStore) ListRunMessages(ctx context.Context, req agent.ListRunMessagesRequest) (agent.ListRunMessagesResponse, error) {
+	if ok, err := s.inScope(ctx, req.RunID); !ok {
+		return agent.ListRunMessagesResponse{}, err
+	}
+	return agent.ListRunMessages(ctx, s.inner, req)
 }

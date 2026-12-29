@@ -369,6 +369,27 @@ func (o *OffloadingSource) textStub(ref, text string, size int, seen bool) strin
 		size, ref, preview, ellipsis, ReadToolResultName, ref)
 }
 
+// stubHeader matches the first line of the stub that textStub writes.
+var stubHeader = regexp.MustCompile(`^\[tool result \d+B, stored as (res:[0-9a-f]+)\]\n`)
+
+// OffloadedRef returns the ref in res when res is the stub an OffloadingSource
+// put in place of a big result. A surface uses it on a tool-end event to offer
+// the full output.
+//
+// It reads the stub's text, and a tool could print the same text. So a match
+// says that the session saw this ref, and doesn't prove that the result was
+// offloaded.
+func OffloadedRef(res *core.ToolResult) (ref string, ok bool) {
+	if res == nil || len(res.Content) != 1 {
+		return "", false
+	}
+	m := stubHeader.FindStringSubmatch(res.Content[0].Text)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
 // readToolResult serves a window or grep over an offloaded result. An
 // unknown ref is a graceful (non-error) answer, since a stub can outlive
 // its blob once a backend evicts it.

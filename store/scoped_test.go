@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 )
 
 func TestScopedRunStore_HidesOtherScopes(t *testing.T) {
@@ -173,3 +174,36 @@ func TestScopedRunStore_DeletesOnlyItsOwnRuns(t *testing.T) {
 
 // noDelete hides the inner store's DeleteRun.
 type noDelete struct{ agent.RunStore }
+
+func TestScopedRunStoreReader(t *testing.T) {
+	chakratest.CheckRunReader(t, Scoped(NewInMemoryRunStore(), map[string]string{"owner": "u1"}))
+}
+
+// loadOnly hides a store's optional interfaces.
+type loadOnly struct{ agent.RunStore }
+
+// A store written before RunReader pages through LoadRun.
+func TestScopedRunStoreReaderOverAStoreWithoutOne(t *testing.T) {
+	chakratest.CheckRunReader(t, Scoped(loadOnly{NewInMemoryRunStore()}, map[string]string{"owner": "u1"}))
+}
+
+func TestScopedRunStoreReaderHidesOtherScopes(t *testing.T) {
+	ctx := context.Background()
+	inner := NewInMemoryRunStore()
+	if _, err := inner.CreateRun(ctx, agent.CreateRunRequest{RunID: "theirs", Labels: map[string]string{"owner": "u2"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inner.AppendEvents(ctx, agent.AppendEventsRequest{RunID: "theirs", Events: []agent.Event{{Kind: agent.EventTurnBegin}}}); err != nil {
+		t.Fatal(err)
+	}
+	mine := Scoped(inner, map[string]string{"owner": "u1"})
+	if r, err := agent.LoadRunInfo(ctx, mine, agent.LoadRunInfoRequest{RunID: "theirs"}); err != nil || r.Found || r.Info.ID != "" {
+		t.Errorf("LoadRunInfo = %+v, %v", r, err)
+	}
+	if r, err := agent.ListRunEvents(ctx, mine, agent.ListRunEventsRequest{RunID: "theirs"}); err != nil || r.Found || len(r.Events) != 0 {
+		t.Errorf("ListRunEvents = %+v, %v", r, err)
+	}
+	if r, err := agent.ListRunMessages(ctx, mine, agent.ListRunMessagesRequest{RunID: "theirs"}); err != nil || r.Found {
+		t.Errorf("ListRunMessages = %+v, %v", r, err)
+	}
+}

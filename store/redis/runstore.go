@@ -59,6 +59,7 @@ type RunStore struct {
 var (
 	_ agent.RunStore   = (*RunStore)(nil)
 	_ agent.RunDeleter = (*RunStore)(nil)
+	_ agent.RunReader  = (*RunStore)(nil)
 )
 
 // Option customizes a RunStore.
@@ -196,7 +197,29 @@ func (s *RunStore) AppendEvents(ctx context.Context, req agent.AppendEventsReque
 // someone wrote a non-JSON body. That is a storage-layer failure, so
 // loadList returns an error instead of dropping the entry.
 func loadList[T any](ctx context.Context, s *RunStore, id, part string) ([]T, error) {
-	raw, err := s.client.LRange(ctx, s.key(id, part), 0, -1).Result()
+	return loadRange[T](ctx, s, id, part, 0, -1)
+}
+
+// loadPage reads up to limit entries of one log after position after, by the
+// agent.ListRunEventsRequest rules.
+func loadPage[T any](ctx context.Context, s *RunStore, id, part string, after, limit int) (page []T, next int, more bool, err error) {
+	after, limit = agent.RunPageBounds(after, limit)
+	// LRANGE includes its end, so this asks for one entry past the page,
+	// which says whether there are more.
+	page, err = loadRange[T](ctx, s, id, part, after, after+limit)
+	if err != nil {
+		return nil, after, false, err
+	}
+	if len(page) > limit {
+		page, more = page[:limit:limit], true
+	}
+	return page, after + len(page), more, nil
+}
+
+// loadRange decodes a log's entries from start to stop, both included. A
+// stop of -1 is the last entry.
+func loadRange[T any](ctx context.Context, s *RunStore, id, part string, start, stop int) ([]T, error) {
+	raw, err := s.client.LRange(ctx, s.key(id, part), int64(start), int64(stop)).Result()
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +229,7 @@ func loadList[T any](ctx context.Context, s *RunStore, id, part string) ([]T, er
 	out := make([]T, len(raw))
 	for i, body := range raw {
 		if err := json.Unmarshal([]byte(body), &out[i]); err != nil {
-			return nil, fmt.Errorf("redisstore: corrupt %s entry %d in run %q: %w", part, i, id, err)
+			return nil, fmt.Errorf("redisstore: corrupt %s entry %d in run %q: %w", part, start+i, id, err)
 		}
 	}
 	return out, nil
@@ -329,23 +352,11 @@ func (s *RunStore) ListRuns(ctx context.Context, req agent.ListRunsRequest) (age
 		if err := json.Unmarshal([]byte(body), &meta); err != nil {
 			return agent.ListRunsResponse{}, fmt.Errorf("redisstore: corrupt meta for run %q: %w", id, err)
 		}
-		n, err := s.client.LLen(ctx, s.key(id, "messages")).Result()
+		info, err := s.runInfo(ctx, id, meta)
 		if err != nil {
 			return agent.ListRunsResponse{}, err
 		}
-		updated := meta.CreatedAt
-		stamp, err := s.client.Get(ctx, s.key(id, "updated")).Result()
-		if err != nil && !errors.Is(err, redis.Nil) {
-			return agent.ListRunsResponse{}, err
-		}
-		if t, perr := time.Parse(time.RFC3339Nano, stamp); err == nil && perr == nil {
-			updated = t
-		}
-		infos = append(infos, agent.RunInfo{
-			ID: id, ParentID: meta.ParentID, ForkPoint: meta.ForkPoint,
-			CreatedAt: meta.CreatedAt, UpdatedAt: updated, MessageCount: int(n),
-			Labels: meta.Labels,
-		})
+		infos = append(infos, info)
 	}
 	var nextCursor string
 	if next != 0 {
@@ -491,4 +502,70 @@ func (s *RunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (a
 		return agent.DeleteRunResponse{}, err
 	}
 	return agent.DeleteRunResponse{Found: meta.Val() > 0}, nil
+}
+
+// runInfo builds a run's header from its meta, reading its message count and
+// last append time.
+func (s *RunStore) runInfo(ctx context.Context, id string, meta runMeta) (agent.RunInfo, error) {
+	n, err := s.client.LLen(ctx, s.key(id, "messages")).Result()
+	if err != nil {
+		return agent.RunInfo{}, err
+	}
+	updated := meta.CreatedAt
+	stamp, err := s.client.Get(ctx, s.key(id, "updated")).Result()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return agent.RunInfo{}, err
+	}
+	if t, perr := time.Parse(time.RFC3339Nano, stamp); err == nil && perr == nil {
+		updated = t
+	}
+	return agent.RunInfo{
+		ID: id, ParentID: meta.ParentID, ForkPoint: meta.ForkPoint,
+		CreatedAt: meta.CreatedAt, UpdatedAt: updated, MessageCount: int(n),
+		Labels: meta.Labels,
+	}, nil
+}
+
+// LoadRunInfo implements agent.RunReader.
+func (s *RunStore) LoadRunInfo(ctx context.Context, req agent.LoadRunInfoRequest) (agent.LoadRunInfoResponse, error) {
+	body, err := s.client.Get(ctx, s.key(req.RunID, "meta")).Result()
+	if errors.Is(err, redis.Nil) {
+		return agent.LoadRunInfoResponse{}, nil
+	}
+	if err != nil {
+		return agent.LoadRunInfoResponse{}, err
+	}
+	var meta runMeta
+	if err := json.Unmarshal([]byte(body), &meta); err != nil {
+		return agent.LoadRunInfoResponse{}, fmt.Errorf("redisstore: corrupt meta for run %q: %w", req.RunID, err)
+	}
+	info, err := s.runInfo(ctx, req.RunID, meta)
+	if err != nil {
+		return agent.LoadRunInfoResponse{}, err
+	}
+	return agent.LoadRunInfoResponse{Info: info, Found: true}, nil
+}
+
+// ListRunEvents implements agent.RunReader.
+func (s *RunStore) ListRunEvents(ctx context.Context, req agent.ListRunEventsRequest) (agent.ListRunEventsResponse, error) {
+	if ok, err := s.exists(ctx, req.RunID); !ok {
+		return agent.ListRunEventsResponse{}, err
+	}
+	page, next, more, err := loadPage[agent.Event](ctx, s, req.RunID, "events", req.After, req.Limit)
+	if err != nil {
+		return agent.ListRunEventsResponse{}, err
+	}
+	return agent.ListRunEventsResponse{Events: page, Next: next, More: more, Found: true}, nil
+}
+
+// ListRunMessages implements agent.RunReader.
+func (s *RunStore) ListRunMessages(ctx context.Context, req agent.ListRunMessagesRequest) (agent.ListRunMessagesResponse, error) {
+	if ok, err := s.exists(ctx, req.RunID); !ok {
+		return agent.ListRunMessagesResponse{}, err
+	}
+	page, next, more, err := loadPage[agent.Message](ctx, s, req.RunID, "messages", req.After, req.Limit)
+	if err != nil {
+		return agent.ListRunMessagesResponse{}, err
+	}
+	return agent.ListRunMessagesResponse{Messages: page, Next: next, More: more, Found: true}, nil
 }

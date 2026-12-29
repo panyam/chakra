@@ -121,6 +121,14 @@ func TestIdentity_AnotherUserCantReachASession(t *testing.T) {
 			_, err := bob.InterruptToolCalls(ctx, connect.NewRequest(&webv1.InterruptToolCallsRequest{SessionId: id}))
 			return err
 		},
+		"ListEvents": func() error {
+			_, err := bob.ListEvents(ctx, connect.NewRequest(&webv1.ListEventsRequest{SessionId: id}))
+			return err
+		},
+		"GetToolResult": func() error {
+			_, err := bob.GetToolResult(ctx, connect.NewRequest(&webv1.GetToolResultRequest{SessionId: id, Ref: "res:ab12"}))
+			return err
+		},
 		"ListCommands": func() error {
 			_, err := bob.ListCommands(ctx, connect.NewRequest(&webv1.ListCommandsRequest{SessionId: id}))
 			return err

@@ -417,7 +417,61 @@ func (s *HostService) Cancel(ctx context.Context, req *connect.Request[webv1.Can
 }
 
 // serverFeatures is GetStatusResponse.features.
-var serverFeatures = []string{"client-message-id", "cancel", "interrupt-tool-calls", "list-commands", "complete-command"}
+var serverFeatures = []string{"client-message-id", "cancel", "interrupt-tool-calls", "list-commands", "complete-command", "list-events", "get-tool-result"}
+
+const (
+	maxListEvents      = 1000
+	maxListEventsBytes = 1 << 20
+)
+
+// ListEvents returns one page of the selected session's events
+// (App.ListEvents). A cursor the session can't continue from is OutOfRange,
+// as in Watch.
+func (s *HostService) ListEvents(ctx context.Context, req *connect.Request[webv1.ListEventsRequest]) (*connect.Response[webv1.ListEventsResponse], error) {
+	app, err := s.appFor(ctx, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	page, err := app.ListEvents(ctx, host.ListEventsRequest{
+		After:    req.Msg.GetAfter(),
+		Kinds:    req.Msg.GetKinds(),
+		Limit:    min(int(req.Msg.GetLimit()), maxListEvents),
+		MaxBytes: maxListEventsBytes,
+	})
+	if errors.Is(err, host.ErrCursorExpired) {
+		return nil, connect.NewError(connect.CodeOutOfRange, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	resp := &webv1.ListEventsResponse{NextCursor: page.Next, More: page.More}
+	for _, ev := range page.Events {
+		resp.Frames = append(resp.Frames, eventToFrame(ev))
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// GetToolResult returns an offloaded tool result that the selected session's
+// events refer to (App.ToolResult). Any other ref is NotFound, so a caller
+// can't tell whether another session has it.
+func (s *HostService) GetToolResult(ctx context.Context, req *connect.Request[webv1.GetToolResultRequest]) (*connect.Response[webv1.GetToolResultResponse], error) {
+	app, err := s.appFor(ctx, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	res, found, err := app.ToolResult(ctx, req.Msg.GetRef())
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("this session has no tool result %q", req.Msg.GetRef()))
+	}
+	body, err := json.Marshal(res)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&webv1.GetToolResultResponse{Result: body}), nil
+}
 
 // InterruptToolCalls stops running tool calls of the selected session, and
 // the turn goes on (App.InterruptCalls). It returns the calls it told to

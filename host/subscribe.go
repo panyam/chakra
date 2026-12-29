@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"iter"
 
 	"github.com/panyam/chakra"
 )
@@ -90,8 +91,8 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
 // The replay comes from the Queue while the Queue still holds the event at
 // from, so ephemeral events (server state, skills) come back too. Otherwise
 // it comes from the RunStore and then the Queue, as in Subscribe, and the
-// ephemeral events since from are gone. A replayed HostTurnDone whose turn
-// began before from has no Result.
+// ephemeral events since from are gone. A replayed HostTurnDone has its
+// Result, also when its turn began before from.
 //
 // A cursor this session can't resume from returns ErrCursorExpired: one
 // from another run, one past every event the session has, a malformed one,
@@ -114,7 +115,7 @@ func (a *App) SubscribeFrom(ctx context.Context, from string) (<-chan HostEvent,
 	// the tail.
 	a.events.persistMu.Lock()
 	sub := a.events.log.Subscribe()
-	plan, err := a.replayPlanLocked(ctx, c)
+	plan, err := a.replayPlanLocked(ctx, c, 0)
 	a.events.persistMu.Unlock()
 	if err != nil {
 		sub.Close()
@@ -126,45 +127,14 @@ func (a *App) SubscribeFrom(ctx context.Context, from string) (<-chan HostEvent,
 		defer close(out)
 		defer sub.Close()
 
-		// (a) deep history from the RunStore: runner events and the records
-		// that frame each turn, never asks. deep[i] is stored event
-		// deepBase+i+1, which is its seq.
-		var owners toolOwners
-		var rp replayer
-		// The stored events up to the cursor aren't sent. They give the
-		// replayer the turn the cursor is in, for TurnStart and a
-		// turn-done's Result.
-		for i, e := range plan.prefix {
-			rp.at(plan.runID, i+1, e)
-		}
-		for i, e := range plan.deep {
-			seq := plan.deepBase + i + 1
-			ev, ok := rp.at(plan.runID, seq, e)
-			if !ok {
-				continue
-			}
-			if ev.Kind == HostRunnerEvent {
-				owners.stamp(&ev, a.ownerOf)
-			}
-			ev.RunID = plan.runID
-			ev.Cursor = cursor{run: plan.runID, seq: seq}.String()
+		for ev := range a.replayed(plan) {
 			select {
 			case out <- ev:
 			case <-ctx.Done():
 				return
 			}
 		}
-		// (b) the Queue tail captured in the snapshot. tail[i] is at log
-		// offset tailStart+i.
-		for i, e := range plan.tail {
-			stampAskID(&e, plan.tailStart+i)
-			select {
-			case out <- e:
-			case <-ctx.Done():
-				return
-			}
-		}
-		// (c) live: follow the Queue from where the tail ended.
+		// Then live: follow the Queue from where the replay ended.
 		off := plan.next
 		for {
 			select {
@@ -191,20 +161,64 @@ func (a *App) SubscribeFrom(ctx context.Context, from string) (<-chan HostEvent,
 // replay is what one subscription sends before it goes live: deep, the
 // RunStore's events after stored event deepBase, then tail, the Queue's
 // events from log offset tailStart. next is the log offset to follow from.
-// prefix holds the stored events up to deepBase, which seed the replayer.
+//
+// seed holds the stored events after seedBase and up to deepBase. They aren't
+// sent. They give the replayer the turn that deep starts in.
+//
+// more is true when max cut deep short. The plan then has no tail, and the
+// events after deep are still in the RunStore.
 type replay struct {
 	runID     string
-	prefix    []agent.Event
+	seed      []agent.Event
+	seedBase  int
 	deep      []agent.Event
 	deepBase  int
+	more      bool
 	tail      []HostEvent
 	tailStart int
 	next      int
 }
 
+// replayed returns the plan's events in order, as a live subscriber got them.
+func (a *App) replayed(plan replay) iter.Seq[HostEvent] {
+	return func(yield func(HostEvent) bool) {
+		// Deep history from the RunStore: runner events and the records that
+		// frame each turn, never asks. deep[i] is stored event deepBase+i+1,
+		// which is its seq.
+		var owners toolOwners
+		var rp replayer
+		for i, e := range plan.seed {
+			rp.at(plan.runID, plan.seedBase+i+1, e)
+		}
+		for i, e := range plan.deep {
+			seq := plan.deepBase + i + 1
+			ev, ok := rp.at(plan.runID, seq, e)
+			if !ok {
+				continue
+			}
+			if ev.Kind == HostRunnerEvent {
+				owners.stamp(&ev, a.ownerOf)
+			}
+			ev.RunID = plan.runID
+			ev.Cursor = cursor{run: plan.runID, seq: seq}.String()
+			if !yield(ev) {
+				return
+			}
+		}
+		// The Queue tail. tail[i] is at log offset tailStart+i.
+		for i, e := range plan.tail {
+			stampAskID(&e, plan.tailStart+i)
+			if !yield(e) {
+				return
+			}
+		}
+	}
+}
+
 // replayPlanLocked works out what a subscription from c replays. A nil c
-// replays the whole session. Caller holds persistMu.
-func (a *App) replayPlanLocked(ctx context.Context, c *cursor) (replay, error) {
+// replays the whole session. A positive max is the most stored events to read
+// for deep. Caller holds persistMu.
+func (a *App) replayPlanLocked(ctx context.Context, c *cursor, max int) (replay, error) {
 	s := a.events
 	plan := replay{runID: a.session.currentRunID()}
 	p := int(s.persisted.Load())
@@ -240,16 +254,27 @@ func (a *App) replayPlanLocked(ctx context.Context, c *cursor) (replay, error) {
 	}
 
 	if n := s.stored; a.session.store != nil && plan.runID != "" && n > from {
-		resp, err := a.session.store.LoadRun(ctx, agent.LoadRunRequest{RunID: plan.runID})
+		want := n - from
+		if max > 0 && want > max {
+			want = max
+		}
+		resp, err := agent.ListRunEvents(ctx, a.session.store, agent.ListRunEventsRequest{RunID: plan.runID, After: from, Limit: want})
 		if err != nil {
 			return replay{}, fmt.Errorf("host: loading run %q for replay: %w", plan.runID, err)
 		}
-		if !resp.Found || len(resp.Run.Events) < n {
+		if !resp.Found || len(resp.Events) < want {
 			if c != nil {
 				return replay{}, fmt.Errorf("%w: the store no longer holds run %q's events", ErrCursorExpired, plan.runID)
 			}
 		} else {
-			plan.prefix, plan.deep, plan.deepBase = resp.Run.Events[:from], resp.Run.Events[from:n], from
+			plan.deep, plan.deepBase = resp.Events, from
+			if plan.seed, plan.seedBase, err = turnSeed(ctx, a.session.store, plan.runID, from); err != nil {
+				return replay{}, fmt.Errorf("host: loading run %q for replay: %w", plan.runID, err)
+			}
+			if from+want < n {
+				plan.more = true
+				return plan, nil
+			}
 		}
 	}
 	tail, next := s.log.ReadFrom(p)
@@ -261,6 +286,31 @@ func (a *App) replayPlanLocked(ctx context.Context, c *cursor) (replay, error) {
 	}
 	plan.tail, plan.tailStart, plan.next = tail, start, next
 	return plan, nil
+}
+
+// seedPage is the size of turnSeed's first read. Each read after it doubles.
+const seedPage = 64
+
+// turnSeed returns the stored events of run between the last finished turn and
+// event from, and the seq of the event before them. It reads backward from
+// there, so a resume near the end of a long run doesn't read the run. A turn
+// that opened in that range is still open at from, or no turn is.
+func turnSeed(ctx context.Context, st agent.RunStore, run string, from int) (seed []agent.Event, base int, err error) {
+	for end, size := from, seedPage; end > 0; size *= 2 {
+		start := max(end-size, 0)
+		resp, err := agent.ListRunEvents(ctx, st, agent.ListRunEventsRequest{RunID: run, After: start, Limit: end - start})
+		if err != nil {
+			return nil, 0, err
+		}
+		for i := len(resp.Events) - 1; i >= 0; i-- {
+			if closesTurn(resp.Events[i]) {
+				return append(resp.Events[i+1:], seed...), start + i + 1, nil
+			}
+		}
+		seed = append(resp.Events, seed...)
+		end = start
+	}
+	return seed, 0, nil
 }
 
 // mustParseCursor parses a cursor the spine wrote. Those always parse, so a

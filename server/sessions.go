@@ -591,11 +591,11 @@ func (m *SessionManager) Info(ctx context.Context, id string) (SessionInfo, bool
 	if m.store == nil {
 		return SessionInfo{}, false
 	}
-	resp, err := m.store.LoadRun(ctx, agent.LoadRunRequest{RunID: rid})
+	resp, err := agent.LoadRunInfo(ctx, m.store, agent.LoadRunInfoRequest{RunID: rid})
 	if err != nil || !resp.Found {
 		return SessionInfo{}, false
 	}
-	info := infoFromRun(resp.Run)
+	info := infoFromRunInfo(resp.Info)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if i, ok := m.infos[rid]; ok {
@@ -607,14 +607,6 @@ func (m *SessionManager) Info(ctx context.Context, id string) (SessionInfo, bool
 	c := info
 	c.Labels = maps.Clone(c.Labels)
 	return c, true
-}
-
-func infoFromRun(r agent.Run) SessionInfo {
-	updated := r.CreatedAt
-	if n := len(r.Messages); n > 0 && !r.Messages[n-1].Timestamp.IsZero() {
-		updated = r.Messages[n-1].Timestamp
-	}
-	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: updated, Labels: callerLabels(r.Labels)}
 }
 
 func infoFromRunInfo(r agent.RunInfo) SessionInfo {

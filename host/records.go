@@ -80,6 +80,18 @@ func isFraming(k HostEventKind) bool {
 	return ok
 }
 
+// closesTurn reports whether stored event e is the record a turn ends with.
+func closesTurn(e agent.Event) bool {
+	if e.Kind != agent.EventRecord || e.Record == nil {
+		return false
+	}
+	switch e.Record.Kind {
+	case recordTurnDone, recordTurnFailed, recordTurnCancelled:
+		return true
+	}
+	return false
+}
+
 // framingEvent is the stored record for a host event that frames a turn. A
 // turn-done record leaves out the TurnResult, because the turn's runner
 // turn-end event already holds it.

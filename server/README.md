@@ -34,6 +34,8 @@ Connect under `gen/go/`.
 | `Watch` (server stream) | `App.Subscribe`, `App.SubscribeFrom` | the session replayed from the start or after `resume_cursor`, then live |
 | `Submit` | `App.Submit` | run one turn, or steer the running one; a `client_message_id` runs once |
 | `Cancel` | `App.CancelTurn` | stop the running turn; Watch shows `turn-cancelled` |
+| `ListEvents` | `App.ListEvents` | one page of the events `Watch` sends, by kind |
+| `GetToolResult` | `App.ToolResult` | the full output of a tool call whose event has only a preview |
 | `InterruptToolCalls` | `App.InterruptCalls` | stop the running tool calls named by `call_ids`, or all of them; the turn goes on |
 | `ListCommands` | `App.Commands` | the session's slash commands, for a palette |
 | `CompleteCommand` | `Command.Complete` | the arguments a command suggests for a prefix |
@@ -92,6 +94,24 @@ refuses the request, for example over a wrong token.
 
 `hostclient.InProcess(handler, opts)` serves a handler in memory and opens no port. A program with its
 own server can then use the same client code as one that attaches to a remote server.
+
+### Reading a session without following it
+
+Say a script wants to know which commands the agent ran and which failed. It asks `ListEvents` for
+the kinds `tool-begin`, `tool-end` and `tool-error`, and gets a page of the frames that `Watch`
+sends. It passes `next_cursor` back as `after` while `more` is true. A `Watch` with that cursor as
+`resume_cursor` then follows the session, and no event is missed or repeated.
+
+A page ends at `limit` frames or about 1 MB. It can be empty with `more` true, when a long stretch of
+the session has no match.
+
+With offloading on, a big tool result is a preview in the events, and its first line has a ref such
+as `res:ab12cd34ef56`. `GetToolResult` returns the whole result for that ref. Sessions
+share the store, so it first looks for the ref in this session's own events. If it isn't there, the
+answer is `NOT_FOUND`.
+
+In Go, `Session.ListEvents` and `Session.ToolResult` make these calls, and `Session.ToolCalls` returns
+one row per tool call with its status: running, done, failed, denied or cancelled.
 
 ### Stopping work: tools first, then the turn
 
