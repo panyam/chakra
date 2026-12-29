@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# make coding-harness-web: agentweb with chat at / and the coding agent at
+# make coding-harness-web: agentweb with chat at /chat/ and the coding agent at
 # /code/ (#178), both from examples/coding-harness's config. Each coding session
 # works in a fresh copy of the fixture, unless CH_WORKSPACE names a directory
 # for every session to share.
@@ -14,7 +14,7 @@ else
 	WS_FLAG=(--coding-fixture "$EX/testdata/fixture")
 fi
 
-echo "chat on http://$ADDR/ and the coding agent on http://$ADDR/code/"
+echo "chat on http://$ADDR/chat/ and the coding agent on http://$ADDR/code/"
 cd "$ROOT/surfaces/web"
 exec go run ./cmd/agentweb --addr "$ADDR" \
 	--config "$EX/config.json" --active "${CH_ACTIVE:-openai}" ${CH_MODEL:+--model "$CH_MODEL"} \

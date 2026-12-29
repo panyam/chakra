@@ -14,7 +14,7 @@ point, and it gets its own ticket.
 |---|---|---|
 | `make coding-harness-exercise` | Scripted model, PASS/FAIL per behaviour, compared against `expected.go`. CI runs this one. | nothing |
 | `make coding-harness-exercise-live` | Same flow with a real model, plus `steps tool_calls in_tok out_tok wall tests` | `CH_ACTIVE` (default `openai`), its key |
-| `make coding-harness-web` | agentweb at http://localhost:8091, with chat at `/` and the coding agent at `/code/`. Each coding session gets a fresh copy of the fixture | same as live; `CH_WORKSPACE=dir` for one repo every session shares, `CH_ADDR` |
+| `make coding-harness-web` | agentweb at http://localhost:8091, with chat at `/chat/` and the coding agent at `/code/`. Each coding session gets a fresh copy of the fixture | same as live; `CH_WORKSPACE=dir` for one repo every session shares, `CH_ADDR` |
 | `make coding-harness-parity` | `codex exec` and the live harness on the same fixture, prompt and model, side by side | `codex` on PATH, `OPENAI_API_KEY`; `PARITY_MODEL` (default `gpt-5.5`), `PARITY_ACTIVE` (default `openai-responses`), `PARITY_INSTRUCTIONS` |
 
 `CH_INSTRUCTIONS` (`--instructions` on both binaries) picks how `AGENTS.md` and the like load. The

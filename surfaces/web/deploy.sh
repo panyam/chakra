@@ -13,7 +13,7 @@ project="${1:?usage: deploy.sh <gcp-project>}"
 
 if [ ! -s .agentweb-token ]; then
 	openssl rand -hex 24 > .agentweb-token
-	echo "==> new access token in surfaces/web/.agentweb-token: paste it into the Sessions panel"
+	echo "==> new access token in surfaces/web/.agentweb-token: paste it into the sessions page"
 fi
 token=$(cat .agentweb-token)
 

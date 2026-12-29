@@ -58,7 +58,7 @@ type HostService struct {
 
 // Profile is a kind of session a server builds besides its default, such as
 // agentweb's coding agent (#178). Sessions of every profile live in the same
-// SessionManager, so the Sessions panel and ListSessions show them all.
+// SessionManager, and ListSessions returns them all.
 type Profile struct {
 	// Name is what CreateSessionRequest.profile asks for, such as "coding".
 	// "" and "chat" mean the default and can't be used.
