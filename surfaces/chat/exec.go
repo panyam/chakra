@@ -59,6 +59,11 @@ func newExecCmd(v *viper.Viper) *cobra.Command {
 			"Exit codes: 0 done, 1 the turn failed, 2 it hit the step limit, 3 --output-schema was set and no answer matched it, 4 a hook stopped the turn, 5 the model connection or an MCP server could not start, 64 bad usage.",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			for _, name := range []string{"connect", "token"} {
+				if cmd.Flags().Changed(name) {
+					return &exitError{code: exitUsage, err: fmt.Errorf("agentchat: exec runs the task itself and doesn't take --%s", name)}
+				}
+			}
 			return runExec(cmd.Context(), v, args, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}

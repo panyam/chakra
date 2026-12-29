@@ -16,10 +16,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"slices"
 	"strings"
-	"syscall"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/ext/exec"
@@ -97,6 +95,9 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 		Version:      agentchatVersion(),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkConnectFlags(cmd.Flags(), v); err != nil {
+				return err
+			}
 			return runChat(v)
 		},
 	}
@@ -117,7 +118,9 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.String("active", "", "override the active chat connection at startup (a name in the config's connections; default = the config's active)")
 	fl.Bool("persist-config", false, "persist runtime picks (/provider, /approve) to a sibling <config>.local.json overlay, merged over the base config on the next start (needs --config)")
 	fl.String("session-store", "", "session persistence backend: memory | sqlite://path.db | redis://host:port | postgres://user:pass@host:port/db (empty = off)")
-	fl.String("session", "", "session run ID to create or resume at startup (needs --session-store)")
+	fl.String("connect", "", "attach to a running server, such as http://localhost:8090, instead of starting one in this process. Leaving doesn't stop the session")
+	fl.String("token", "", "with --connect, the server's access token (AGENTCHAT_TOKEN keeps it out of the shell history)")
+	fl.String("session", "", "the session to resume: with --connect one of the server's (empty = a new one), otherwise one in --session-store")
 	fl.String("ui", "auto", "interface: auto (TUI when interactive) | tui (inline) | notebook (alt-screen, foldable cells) | plain")
 	fl.Int("notebook-max-lines", 20, "with --ui notebook, max rows the auto-growing prompt expands to")
 	fl.Int("context-window", 0, "model context window in tokens; enables a 'N% context left' gauge in the status line (0 = show token counts only)")
@@ -328,13 +331,9 @@ func compaction(v *viper.Viper) *host.CompactionConfig {
 func runChat(v *viper.Viper) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	mode := uiMode(v.GetString("ui"))
-	// One color decision (flag → NO_COLOR → TERM=dumb) drives every surface. It
-	// sets the lipgloss profile for the overlay/status/notebook chrome, and it
-	// reaches the host's ANSI renderer and glamour through the observers below
-	// (issue 1063 E1/E2).
-	colorEnabled := resolveColorEnabled(v.GetBool("no-color"), os.LookupEnv)
-	applyLipglossProfile(colorEnabled)
+	if v.GetString("connect") != "" {
+		return runConnected(ctx, v)
+	}
 	// The App prints nothing and reads nothing. The modes do both.
 	setup, err := buildApp(ctx, v, []host.AppOption{host.WithElicitationUI(surfaceAnswers)}, nil, io.Discard, strings.NewReader(""))
 	if err != nil {
@@ -355,20 +354,7 @@ func runChat(v *viper.Viper) error {
 
 	session, stop := serveInProcess(app)
 	defer stop()
-	window := v.GetInt("context-window")
-	switch mode {
-	case "tui":
-		surface := newTUIObserver(colorEnabled)
-		return runTUI(newLink(ctx, session, surface), surface, window)
-	case "notebook":
-		surface := newNBObserver(colorEnabled)
-		return runNotebook(newLink(ctx, session, surface), surface, v.GetInt("notebook-max-lines"), window)
-	}
-
-	fmt.Print(startupBanner(app, &cfg.Servers))
-	interrupt := make(chan os.Signal, 1)
-	signal.Notify(interrupt, syscall.SIGINT)
-	return runPlain(ctx, session, os.Stdin, os.Stdout, colorEnabled, interrupt)
+	return runMode(ctx, v, session, startupBanner(app, &cfg.Servers))
 }
 
 // startupBanner is the line printed once the App is built. It names the model
