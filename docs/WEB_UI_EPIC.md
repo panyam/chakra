@@ -207,8 +207,8 @@ E3 adds a new submodule, `surfaces/web`, with its own go.mod and the module path
 `github.com/panyam/mcpkit/surfaces/web`. It also adds a thin `cmd/agentweb` serve binary inside the
 module. The binary is thin over the host in the same way `surfaces/chat` is.
 **The transport is Connect + buf.** The proto `chakra.web.v1.HostService` lives in
-`surfaces/web/protos/`, and its generated Go + Connect code is committed under
-`surfaces/web/gen/go/`. The service has a server-streaming `Watch`, which drains the E1 log through
+`server/protos/`, and its generated Go + Connect code is committed under `server/gen/go/`. Both
+started in `surfaces/web` (#701). The service has a server-streaming `Watch`, which drains the E1 log through
 the new `App.Subscribe` seam. It has a unary `Submit` for a turn, `Dispatch` for a command
 (→ `CmdResult`), and `RespondToAsk` for the E2 offset barrier. It also has two trivial queries,
 `ListSessions` and `GetStatus`. `servicekit/http` serves the placeholder shell, `/static` and the

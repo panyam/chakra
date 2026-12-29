@@ -2082,6 +2082,13 @@ brittle, and deletes it.
 
 ---
 
+### GitHub can report a conflict that git doesn't have
+
+PR 712 moved `surfaces/web/frame.go` to `server/`. PR 713 edited the old path, and GitHub then
+marked it as conflicting. `git merge` follows the move and merges it clean. So after a PR moves
+files, merge `main` into each open PR that edits them, and push. Check first with
+`git merge-tree --write-tree --messages origin/main <branch>`.
+
 ### Sandbox tests that pass for the wrong reason (#203, #155)
 
 Two from mission #162, both the second-guard shape above in a different costume.
