@@ -15,10 +15,12 @@ package hostclient
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
 )
@@ -104,27 +106,65 @@ type SessionInfo struct {
 	Owner string
 	// CreatedAt and UpdatedAt are zero when the server doesn't know them.
 	CreatedAt, UpdatedAt time.Time
+	// Activity says if the session is idle, running a turn, or waiting for
+	// someone to answer. It is empty on a server that doesn't report it.
+	Activity host.Activity
 }
 
-// Sessions lists the server's sessions, most recently used first. On a server
+// ListSessionsOptions says which sessions ListSessions returns.
+type ListSessionsOptions struct {
+	// Limit is the most sessions to return. Zero returns all of them.
+	Limit int
+	// After is SessionPage.Next from the page before. Empty starts from the
+	// most recently used session.
+	After string
+}
+
+// SessionPage is one page of the server's sessions.
+type SessionPage struct {
+	Sessions []SessionInfo
+	// Next gets the next page, as ListSessionsOptions.After. It is empty on
+	// the last page.
+	Next string
+}
+
+// ListSessions returns one page of the server's sessions, most recently used
+// first. A session used between two pages moves to the front, so the later
+// pages leave it out. On a server that has users, it lists the caller's own.
+func (c *Client) ListSessions(ctx context.Context, o ListSessionsOptions) (SessionPage, error) {
+	resp, err := c.rpc.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{PageSize: int32(min(o.Limit, math.MaxInt32)), PageToken: o.After}))
+	if err != nil {
+		return SessionPage{}, err
+	}
+	page := SessionPage{Next: resp.Msg.GetNextPageToken()}
+	for _, s := range resp.Msg.GetSessions() {
+		page.Sessions = append(page.Sessions, sessionInfo(s))
+	}
+	return page, nil
+}
+
+// Sessions lists all the server's sessions, most recently used first. On a server
 // that has users, it lists the caller's own.
 func (c *Client) Sessions(ctx context.Context) ([]SessionInfo, error) {
-	resp, err := c.rpc.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
-	if err != nil {
-		return nil, err
+	page, err := c.ListSessions(ctx, ListSessionsOptions{})
+	return page.Sessions, err
+}
+
+func sessionInfo(s *webv1.Session) SessionInfo {
+	info := SessionInfo{ID: s.GetSessionId(), Profile: s.GetProfile(), Title: s.GetTitle(), Owner: s.GetOwner(), Activity: activities[s.GetStatus()]}
+	if t := s.GetCreatedAt(); t != nil {
+		info.CreatedAt = t.AsTime()
 	}
-	out := make([]SessionInfo, 0, len(resp.Msg.GetSessions()))
-	for _, s := range resp.Msg.GetSessions() {
-		info := SessionInfo{ID: s.GetSessionId(), Profile: s.GetProfile(), Title: s.GetTitle(), Owner: s.GetOwner()}
-		if t := s.GetCreatedAt(); t != nil {
-			info.CreatedAt = t.AsTime()
-		}
-		if t := s.GetUpdatedAt(); t != nil {
-			info.UpdatedAt = t.AsTime()
-		}
-		out = append(out, info)
+	if t := s.GetUpdatedAt(); t != nil {
+		info.UpdatedAt = t.AsTime()
 	}
-	return out, nil
+	return info
+}
+
+var activities = map[webv1.SessionStatus]host.Activity{
+	webv1.SessionStatus_SESSION_STATUS_IDLE:    host.ActivityIdle,
+	webv1.SessionStatus_SESSION_STATUS_RUNNING: host.ActivityRunning,
+	webv1.SessionStatus_SESSION_STATUS_WAITING: host.ActivityWaiting,
 }
 
 // Session returns the session with this id. It makes no call, so an unknown

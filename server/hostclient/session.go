@@ -13,6 +13,7 @@ import (
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/mcpkit/core"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
 // Session is one conversation on the server. It is safe for concurrent use,
@@ -255,4 +256,30 @@ func (s *Session) Status(ctx context.Context) (Status, error) {
 	}
 	m := resp.Msg
 	return Status{Model: m.GetModelLabel(), RunID: m.GetRunId(), Providers: m.GetProviders(), ActiveProvider: m.GetActiveProvider(), Features: m.GetFeatures()}, nil
+}
+
+// SetTitle renames the session. The title must be one line of at most 200
+// characters. An empty one clears it, and the next message then sets it.
+func (s *Session) SetTitle(ctx context.Context, title string) error {
+	_, err := s.c.rpc.UpdateSession(ctx, connect.NewRequest(&webv1.UpdateSessionRequest{
+		SessionId:  s.id,
+		Session:    &webv1.Session{Title: title},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"title"}},
+	}))
+	return err
+}
+
+// Close stops the session on the server, for every client. A server with a
+// session store keeps the conversation, and the next call loads it again. A
+// client that only wants to leave ends its Events context instead.
+func (s *Session) Close(ctx context.Context) error {
+	_, err := s.c.rpc.CloseSession(ctx, connect.NewRequest(&webv1.CloseSessionRequest{SessionId: s.id}))
+	return err
+}
+
+// Delete closes the session and deletes its conversation for good. The
+// server's default session can't be deleted.
+func (s *Session) Delete(ctx context.Context) error {
+	_, err := s.c.rpc.DeleteSession(ctx, connect.NewRequest(&webv1.DeleteSessionRequest{SessionId: s.id}))
+	return err
 }
