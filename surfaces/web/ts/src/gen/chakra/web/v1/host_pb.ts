@@ -4,15 +4,19 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { CommandResult, Frame, FrameSchema, RunInfo } from "./events_pb";
+import { file_chakra_web_v1_events } from "./events_pb";
+import type { ToolResult } from "./tools_pb";
+import { file_chakra_web_v1_tools } from "./tools_pb";
 import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Message } from "@bufbuild/protobuf";
+import { file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file chakra/web/v1/host.proto.
  */
 export const file_chakra_web_v1_host: GenFile = /*@__PURE__*/
-  fileDesc("ChhjaGFrcmEvd2ViL3YxL2hvc3QucHJvdG8SDWNoYWtyYS53ZWIudjEiagoUUmVzaXplUHJvY2Vzc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEgoKcHJvY2Vzc19pZBgDIAEoCRIMCgRjb2xzGAQgASgFEgwKBHJvd3MYBSABKAUiFwoVUmVzaXplUHJvY2Vzc1Jlc3BvbnNlIlsKE1dyaXRlUHJvY2Vzc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEgoKcHJvY2Vzc19pZBgDIAEoCRIMCgRkYXRhGAQgASgJIhYKFFdyaXRlUHJvY2Vzc1Jlc3BvbnNlIlMKDFdhdGNoUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhgKDHJlc3VtZV9hZnRlchgCIAEoBEICGAESFQoNcmVzdW1lX2N1cnNvchgDIAEoCSJUChFMaXN0RXZlbnRzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg0KBWtpbmRzGAIgAygJEg0KBWFmdGVyGAMgASgJEg0KBWxpbWl0GAQgASgFIl0KEkxpc3RFdmVudHNSZXNwb25zZRIkCgZmcmFtZXMYASADKAsyFC5jaGFrcmEud2ViLnYxLkZyYW1lEhMKC25leHRfY3Vyc29yGAIgASgJEgwKBG1vcmUYAyABKAgiNwoUR2V0VG9vbFJlc3VsdFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRILCgNyZWYYAiABKAkiJwoVR2V0VG9vbFJlc3VsdFJlc3BvbnNlEg4KBnJlc3VsdBgBIAEoDCImCgVGcmFtZRIMCgRraW5kGAEgASgJEg8KB3BheWxvYWQYAiABKAwiZgoNU3VibWl0UmVxdWVzdBINCgVpbnB1dBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEhcKD3Jlc3BvbnNlX3NjaGVtYRgDIAEoCRIZChFjbGllbnRfbWVzc2FnZV9pZBgEIAEoCSIhCg5TdWJtaXRSZXNwb25zZRIPCgdzdGVlcmVkGAEgASgIIjQKDUNhbmNlbFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIPCgd0dXJuX2lkGAIgASgJIiMKDkNhbmNlbFJlc3BvbnNlEhEKCWNhbmNlbGxlZBgBIAEoCCJSChlJbnRlcnJ1cHRUb29sQ2FsbHNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDwoHdHVybl9pZBgCIAEoCRIQCghjYWxsX2lkcxgDIAMoCSIuChpJbnRlcnJ1cHRUb29sQ2FsbHNSZXNwb25zZRIQCghjYWxsX2lkcxgBIAMoCSIpChNMaXN0Q29tbWFuZHNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiRAoUTGlzdENvbW1hbmRzUmVzcG9uc2USLAoIY29tbWFuZHMYASADKAsyGi5jaGFrcmEud2ViLnYxLkNvbW1hbmRJbmZvIk0KC0NvbW1hbmRJbmZvEgwKBG5hbWUYASABKAkSDwoHYWxpYXNlcxgCIAMoCRIMCgRoZWxwGAMgASgJEhEKCWNvbXBsZXRlcxgEIAEoCCJKChZDb21wbGV0ZUNvbW1hbmRSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZwcmVmaXgYAyABKAkiKQoXQ29tcGxldGVDb21tYW5kUmVzcG9uc2USDgoGdmFsdWVzGAEgAygJIjMKD0Rpc3BhdGNoUmVxdWVzdBIMCgRsaW5lGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkiPwoQRGlzcGF0Y2hSZXNwb25zZRIMCgRraW5kGAEgASgJEg8KB3BheWxvYWQYAiABKAwSDAoEcXVpdBgDIAEoCCJVChNSZXNwb25kVG9Bc2tSZXF1ZXN0Eg4KBmFza19pZBgBIAEoAxIOCgZyZXN1bHQYAiABKAwSCgoCYnkYAyABKAkSEgoKc2Vzc2lvbl9pZBgEIAEoCSIWChRSZXNwb25kVG9Bc2tSZXNwb25zZSI1Cg9MaXN0UnVuc1JlcXVlc3QSDgoGY3Vyc29yGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkiZAoQTGlzdFJ1bnNSZXNwb25zZRIkCgRydW5zGAEgAygLMhYuY2hha3JhLndlYi52MS5SdW5JbmZvEhMKC25leHRfY3Vyc29yGAIgASgJEhUKDWFjdGl2ZV9ydW5faWQYAyABKAkimgIKB1J1bkluZm8SDgoGcnVuX2lkGAEgASgJEhEKCXBhcmVudF9pZBgCIAEoCRISCgpmb3JrX3BvaW50GAMgASgFEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDW1lc3NhZ2VfY291bnQYBiABKAUSMgoGbGFiZWxzGAcgAygLMiIuY2hha3JhLndlYi52MS5SdW5JbmZvLkxhYmVsc0VudHJ5Gi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiJgoQR2V0U3RhdHVzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJInYKEUdldFN0YXR1c1Jlc3BvbnNlEhMKC21vZGVsX2xhYmVsGAEgASgJEg4KBnJ1bl9pZBgCIAEoCRIRCglwcm92aWRlcnMYAyADKAkSFwoPYWN0aXZlX3Byb3ZpZGVyGAQgASgJEhAKCGZlYXR1cmVzGAUgAygJIlYKFENyZWF0ZVNlc3Npb25SZXF1ZXN0Ei0KCHByb3ZpZGVyGAEgASgLMhsuY2hha3JhLndlYi52MS5Qcm92aWRlclNwZWMSDwoHcHJvZmlsZRgCIAEoCSIrChVDcmVhdGVTZXNzaW9uUmVzcG9uc2USEgoKc2Vzc2lvbl9pZBgBIAEoCSJOCgxQcm92aWRlclNwZWMSDAoEdHlwZRgBIAEoCRIQCghiYXNlX3VybBgCIAEoCRINCgVtb2RlbBgDIAEoCRIPCgdhcGlfa2V5GAQgASgJIkgKE0xpc3RTZXNzaW9uc1JlcXVlc3QSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAlKBAgBEAJKBAgCEAMiXwoUTGlzdFNlc3Npb25zUmVzcG9uc2USKAoIc2Vzc2lvbnMYBCADKAsyFi5jaGFrcmEud2ViLnYxLlNlc3Npb24SFwoPbmV4dF9wYWdlX3Rva2VuGAUgASgJSgQIARAEIoQBChRVcGRhdGVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEicKB3Nlc3Npb24YAiABKAsyFi5jaGFrcmEud2ViLnYxLlNlc3Npb24SLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIkAKFVVwZGF0ZVNlc3Npb25SZXNwb25zZRInCgdzZXNzaW9uGAEgASgLMhYuY2hha3JhLndlYi52MS5TZXNzaW9uIugBCgdTZXNzaW9uEhIKCnNlc3Npb25faWQYASABKAkSDwoHcHJvZmlsZRgCIAEoCRIMCgRwYXRoGAMgASgJEg0KBXRpdGxlGAQgASgJEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBW93bmVyGAcgASgJEiwKBnN0YXR1cxgIIAEoDjIcLmNoYWtyYS53ZWIudjEuU2Vzc2lvblN0YXR1cyIVChNMaXN0UHJvZmlsZXNSZXF1ZXN0IkQKFExpc3RQcm9maWxlc1Jlc3BvbnNlEiwKCHByb2ZpbGVzGAEgAygLMhouY2hha3JhLndlYi52MS5Qcm9maWxlSW5mbyJNCgtQcm9maWxlSW5mbxIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSDQoFdGl0bGUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkiKQoTQ2xvc2VTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIhYKFENsb3NlU2Vzc2lvblJlc3BvbnNlIioKFERlbGV0ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiFwoVRGVsZXRlU2Vzc2lvblJlc3BvbnNlKoABCg1TZXNzaW9uU3RhdHVzEh4KGlNFU1NJT05fU1RBVFVTX1VOU1BFQ0lGSUVEEAASFwoTU0VTU0lPTl9TVEFUVVNfSURMRRABEhoKFlNFU1NJT05fU1RBVFVTX1JVTk5JTkcQAhIaChZTRVNTSU9OX1NUQVRVU19XQUlUSU5HEAMyxQ0KC0hvc3RTZXJ2aWNlEjwKBVdhdGNoEhsuY2hha3JhLndlYi52MS5XYXRjaFJlcXVlc3QaFC5jaGFrcmEud2ViLnYxLkZyYW1lMAESUQoKTGlzdEV2ZW50cxIgLmNoYWtyYS53ZWIudjEuTGlzdEV2ZW50c1JlcXVlc3QaIS5jaGFrcmEud2ViLnYxLkxpc3RFdmVudHNSZXNwb25zZRJaCg1HZXRUb29sUmVzdWx0EiMuY2hha3JhLndlYi52MS5HZXRUb29sUmVzdWx0UmVxdWVzdBokLmNoYWtyYS53ZWIudjEuR2V0VG9vbFJlc3VsdFJlc3BvbnNlEkUKBlN1Ym1pdBIcLmNoYWtyYS53ZWIudjEuU3VibWl0UmVxdWVzdBodLmNoYWtyYS53ZWIudjEuU3VibWl0UmVzcG9uc2USRQoGQ2FuY2VsEhwuY2hha3JhLndlYi52MS5DYW5jZWxSZXF1ZXN0Gh0uY2hha3JhLndlYi52MS5DYW5jZWxSZXNwb25zZRJLCghEaXNwYXRjaBIeLmNoYWtyYS53ZWIudjEuRGlzcGF0Y2hSZXF1ZXN0Gh8uY2hha3JhLndlYi52MS5EaXNwYXRjaFJlc3BvbnNlEmkKEkludGVycnVwdFRvb2xDYWxscxIoLmNoYWtyYS53ZWIudjEuSW50ZXJydXB0VG9vbENhbGxzUmVxdWVzdBopLmNoYWtyYS53ZWIudjEuSW50ZXJydXB0VG9vbENhbGxzUmVzcG9uc2USVwoMTGlzdENvbW1hbmRzEiIuY2hha3JhLndlYi52MS5MaXN0Q29tbWFuZHNSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5MaXN0Q29tbWFuZHNSZXNwb25zZRJgCg9Db21wbGV0ZUNvbW1hbmQSJS5jaGFrcmEud2ViLnYxLkNvbXBsZXRlQ29tbWFuZFJlcXVlc3QaJi5jaGFrcmEud2ViLnYxLkNvbXBsZXRlQ29tbWFuZFJlc3BvbnNlElcKDFJlc3BvbmRUb0FzaxIiLmNoYWtyYS53ZWIudjEuUmVzcG9uZFRvQXNrUmVxdWVzdBojLmNoYWtyYS53ZWIudjEuUmVzcG9uZFRvQXNrUmVzcG9uc2USSwoITGlzdFJ1bnMSHi5jaGFrcmEud2ViLnYxLkxpc3RSdW5zUmVxdWVzdBofLmNoYWtyYS53ZWIudjEuTGlzdFJ1bnNSZXNwb25zZRJOCglHZXRTdGF0dXMSHy5jaGFrcmEud2ViLnYxLkdldFN0YXR1c1JlcXVlc3QaIC5jaGFrcmEud2ViLnYxLkdldFN0YXR1c1Jlc3BvbnNlEloKDUNyZWF0ZVNlc3Npb24SIy5jaGFrcmEud2ViLnYxLkNyZWF0ZVNlc3Npb25SZXF1ZXN0GiQuY2hha3JhLndlYi52MS5DcmVhdGVTZXNzaW9uUmVzcG9uc2USVwoMTGlzdFNlc3Npb25zEiIuY2hha3JhLndlYi52MS5MaXN0U2Vzc2lvbnNSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZRJaCg1VcGRhdGVTZXNzaW9uEiMuY2hha3JhLndlYi52MS5VcGRhdGVTZXNzaW9uUmVxdWVzdBokLmNoYWtyYS53ZWIudjEuVXBkYXRlU2Vzc2lvblJlc3BvbnNlElcKDExpc3RQcm9maWxlcxIiLmNoYWtyYS53ZWIudjEuTGlzdFByb2ZpbGVzUmVxdWVzdBojLmNoYWtyYS53ZWIudjEuTGlzdFByb2ZpbGVzUmVzcG9uc2USVwoMQ2xvc2VTZXNzaW9uEiIuY2hha3JhLndlYi52MS5DbG9zZVNlc3Npb25SZXF1ZXN0GiMuY2hha3JhLndlYi52MS5DbG9zZVNlc3Npb25SZXNwb25zZRJaCg1EZWxldGVTZXNzaW9uEiMuY2hha3JhLndlYi52MS5EZWxldGVTZXNzaW9uUmVxdWVzdBokLmNoYWtyYS53ZWIudjEuRGVsZXRlU2Vzc2lvblJlc3BvbnNlEloKDVJlc2l6ZVByb2Nlc3MSIy5jaGFrcmEud2ViLnYxLlJlc2l6ZVByb2Nlc3NSZXF1ZXN0GiQuY2hha3JhLndlYi52MS5SZXNpemVQcm9jZXNzUmVzcG9uc2USVwoMV3JpdGVQcm9jZXNzEiIuY2hha3JhLndlYi52MS5Xcml0ZVByb2Nlc3NSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5Xcml0ZVByb2Nlc3NSZXNwb25zZUI8WjpnaXRodWIuY29tL3BhbnlhbS9jaGFrcmEvc2VydmVyL2dlbi9nby9jaGFrcmEvd2ViL3YxO3dlYnYxYgZwcm90bzM", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChhjaGFrcmEvd2ViL3YxL2hvc3QucHJvdG8SDWNoYWtyYS53ZWIudjEiagoUUmVzaXplUHJvY2Vzc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEgoKcHJvY2Vzc19pZBgDIAEoCRIMCgRjb2xzGAQgASgFEgwKBHJvd3MYBSABKAUiFwoVUmVzaXplUHJvY2Vzc1Jlc3BvbnNlIlsKE1dyaXRlUHJvY2Vzc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEgoKcHJvY2Vzc19pZBgDIAEoCRIMCgRkYXRhGAQgASgJIhYKFFdyaXRlUHJvY2Vzc1Jlc3BvbnNlIlMKDFdhdGNoUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhgKDHJlc3VtZV9hZnRlchgCIAEoBEICGAESFQoNcmVzdW1lX2N1cnNvchgDIAEoCSJUChFMaXN0RXZlbnRzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg0KBWtpbmRzGAIgAygJEg0KBWFmdGVyGAMgASgJEg0KBWxpbWl0GAQgASgFIl0KEkxpc3RFdmVudHNSZXNwb25zZRIkCgZmcmFtZXMYASADKAsyFC5jaGFrcmEud2ViLnYxLkZyYW1lEhMKC25leHRfY3Vyc29yGAIgASgJEgwKBG1vcmUYAyABKAgiNwoUR2V0VG9vbFJlc3VsdFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRILCgNyZWYYAiABKAkiVwoVR2V0VG9vbFJlc3VsdFJlc3BvbnNlEg4KBnJlc3VsdBgBIAEoDBIuCgt0b29sX3Jlc3VsdBgCIAEoCzIZLmNoYWtyYS53ZWIudjEuVG9vbFJlc3VsdCJmCg1TdWJtaXRSZXF1ZXN0Eg0KBWlucHV0GAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSFwoPcmVzcG9uc2Vfc2NoZW1hGAMgASgJEhkKEWNsaWVudF9tZXNzYWdlX2lkGAQgASgJIiEKDlN1Ym1pdFJlc3BvbnNlEg8KB3N0ZWVyZWQYASABKAgiNAoNQ2FuY2VsUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg8KB3R1cm5faWQYAiABKAkiIwoOQ2FuY2VsUmVzcG9uc2USEQoJY2FuY2VsbGVkGAEgASgIIlIKGUludGVycnVwdFRvb2xDYWxsc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIPCgd0dXJuX2lkGAIgASgJEhAKCGNhbGxfaWRzGAMgAygJIi4KGkludGVycnVwdFRvb2xDYWxsc1Jlc3BvbnNlEhAKCGNhbGxfaWRzGAEgAygJIikKE0xpc3RDb21tYW5kc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSJEChRMaXN0Q29tbWFuZHNSZXNwb25zZRIsCghjb21tYW5kcxgBIAMoCzIaLmNoYWtyYS53ZWIudjEuQ29tbWFuZEluZm8iTQoLQ29tbWFuZEluZm8SDAoEbmFtZRgBIAEoCRIPCgdhbGlhc2VzGAIgAygJEgwKBGhlbHAYAyABKAkSEQoJY29tcGxldGVzGAQgASgIIkoKFkNvbXBsZXRlQ29tbWFuZFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnByZWZpeBgDIAEoCSIpChdDb21wbGV0ZUNvbW1hbmRSZXNwb25zZRIOCgZ2YWx1ZXMYASADKAkiMwoPRGlzcGF0Y2hSZXF1ZXN0EgwKBGxpbmUYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCSJtChBEaXNwYXRjaFJlc3BvbnNlEgwKBGtpbmQYASABKAkSDwoHcGF5bG9hZBgCIAEoDBIMCgRxdWl0GAMgASgIEiwKBnJlc3VsdBgEIAEoCzIcLmNoYWtyYS53ZWIudjEuQ29tbWFuZFJlc3VsdCKpAQoTUmVzcG9uZFRvQXNrUmVxdWVzdBIOCgZhc2tfaWQYASABKAMSDgoGcmVzdWx0GAIgASgMEgoKAmJ5GAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSKAoGYWN0aW9uGAUgASgOMhguY2hha3JhLndlYi52MS5Bc2tBY3Rpb24SKAoHY29udGVudBgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiFgoUUmVzcG9uZFRvQXNrUmVzcG9uc2UiNQoPTGlzdFJ1bnNSZXF1ZXN0Eg4KBmN1cnNvchgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJImQKEExpc3RSdW5zUmVzcG9uc2USJAoEcnVucxgBIAMoCzIWLmNoYWtyYS53ZWIudjEuUnVuSW5mbxITCgtuZXh0X2N1cnNvchgCIAEoCRIVCg1hY3RpdmVfcnVuX2lkGAMgASgJIiYKEEdldFN0YXR1c1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSJ2ChFHZXRTdGF0dXNSZXNwb25zZRITCgttb2RlbF9sYWJlbBgBIAEoCRIOCgZydW5faWQYAiABKAkSEQoJcHJvdmlkZXJzGAMgAygJEhcKD2FjdGl2ZV9wcm92aWRlchgEIAEoCRIQCghmZWF0dXJlcxgFIAMoCSJWChRDcmVhdGVTZXNzaW9uUmVxdWVzdBItCghwcm92aWRlchgBIAEoCzIbLmNoYWtyYS53ZWIudjEuUHJvdmlkZXJTcGVjEg8KB3Byb2ZpbGUYAiABKAkiKwoVQ3JlYXRlU2Vzc2lvblJlc3BvbnNlEhIKCnNlc3Npb25faWQYASABKAkiTgoMUHJvdmlkZXJTcGVjEgwKBHR5cGUYASABKAkSEAoIYmFzZV91cmwYAiABKAkSDQoFbW9kZWwYAyABKAkSDwoHYXBpX2tleRgEIAEoCSJIChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgDIAEoBRISCgpwYWdlX3Rva2VuGAQgASgJSgQIARACSgQIAhADIl8KFExpc3RTZXNzaW9uc1Jlc3BvbnNlEigKCHNlc3Npb25zGAQgAygLMhYuY2hha3JhLndlYi52MS5TZXNzaW9uEhcKD25leHRfcGFnZV90b2tlbhgFIAEoCUoECAEQBCKEAQoUVXBkYXRlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRInCgdzZXNzaW9uGAIgASgLMhYuY2hha3JhLndlYi52MS5TZXNzaW9uEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayJAChVVcGRhdGVTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmNoYWtyYS53ZWIudjEuU2Vzc2lvbiLoAQoHU2Vzc2lvbhISCgpzZXNzaW9uX2lkGAEgASgJEg8KB3Byb2ZpbGUYAiABKAkSDAoEcGF0aBgDIAEoCRINCgV0aXRsZRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVvd25lchgHIAEoCRIsCgZzdGF0dXMYCCABKA4yHC5jaGFrcmEud2ViLnYxLlNlc3Npb25TdGF0dXMiFQoTTGlzdFByb2ZpbGVzUmVxdWVzdCJEChRMaXN0UHJvZmlsZXNSZXNwb25zZRIsCghwcm9maWxlcxgBIAMoCzIaLmNoYWtyYS53ZWIudjEuUHJvZmlsZUluZm8iTQoLUHJvZmlsZUluZm8SDAoEbmFtZRgBIAEoCRIMCgRwYXRoGAIgASgJEg0KBXRpdGxlGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJIikKE0Nsb3NlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSIWChRDbG9zZVNlc3Npb25SZXNwb25zZSIqChREZWxldGVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIhcKFURlbGV0ZVNlc3Npb25SZXNwb25zZSptCglBc2tBY3Rpb24SGgoWQVNLX0FDVElPTl9VTlNQRUNJRklFRBAAEhUKEUFTS19BQ1RJT05fQUNDRVBUEAESFgoSQVNLX0FDVElPTl9ERUNMSU5FEAISFQoRQVNLX0FDVElPTl9DQU5DRUwQAyqAAQoNU2Vzc2lvblN0YXR1cxIeChpTRVNTSU9OX1NUQVRVU19VTlNQRUNJRklFRBAAEhcKE1NFU1NJT05fU1RBVFVTX0lETEUQARIaChZTRVNTSU9OX1NUQVRVU19SVU5OSU5HEAISGgoWU0VTU0lPTl9TVEFUVVNfV0FJVElORxADMsUNCgtIb3N0U2VydmljZRI8CgVXYXRjaBIbLmNoYWtyYS53ZWIudjEuV2F0Y2hSZXF1ZXN0GhQuY2hha3JhLndlYi52MS5GcmFtZTABElEKCkxpc3RFdmVudHMSIC5jaGFrcmEud2ViLnYxLkxpc3RFdmVudHNSZXF1ZXN0GiEuY2hha3JhLndlYi52MS5MaXN0RXZlbnRzUmVzcG9uc2USWgoNR2V0VG9vbFJlc3VsdBIjLmNoYWtyYS53ZWIudjEuR2V0VG9vbFJlc3VsdFJlcXVlc3QaJC5jaGFrcmEud2ViLnYxLkdldFRvb2xSZXN1bHRSZXNwb25zZRJFCgZTdWJtaXQSHC5jaGFrcmEud2ViLnYxLlN1Ym1pdFJlcXVlc3QaHS5jaGFrcmEud2ViLnYxLlN1Ym1pdFJlc3BvbnNlEkUKBkNhbmNlbBIcLmNoYWtyYS53ZWIudjEuQ2FuY2VsUmVxdWVzdBodLmNoYWtyYS53ZWIudjEuQ2FuY2VsUmVzcG9uc2USSwoIRGlzcGF0Y2gSHi5jaGFrcmEud2ViLnYxLkRpc3BhdGNoUmVxdWVzdBofLmNoYWtyYS53ZWIudjEuRGlzcGF0Y2hSZXNwb25zZRJpChJJbnRlcnJ1cHRUb29sQ2FsbHMSKC5jaGFrcmEud2ViLnYxLkludGVycnVwdFRvb2xDYWxsc1JlcXVlc3QaKS5jaGFrcmEud2ViLnYxLkludGVycnVwdFRvb2xDYWxsc1Jlc3BvbnNlElcKDExpc3RDb21tYW5kcxIiLmNoYWtyYS53ZWIudjEuTGlzdENvbW1hbmRzUmVxdWVzdBojLmNoYWtyYS53ZWIudjEuTGlzdENvbW1hbmRzUmVzcG9uc2USYAoPQ29tcGxldGVDb21tYW5kEiUuY2hha3JhLndlYi52MS5Db21wbGV0ZUNvbW1hbmRSZXF1ZXN0GiYuY2hha3JhLndlYi52MS5Db21wbGV0ZUNvbW1hbmRSZXNwb25zZRJXCgxSZXNwb25kVG9Bc2sSIi5jaGFrcmEud2ViLnYxLlJlc3BvbmRUb0Fza1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLlJlc3BvbmRUb0Fza1Jlc3BvbnNlEksKCExpc3RSdW5zEh4uY2hha3JhLndlYi52MS5MaXN0UnVuc1JlcXVlc3QaHy5jaGFrcmEud2ViLnYxLkxpc3RSdW5zUmVzcG9uc2USTgoJR2V0U3RhdHVzEh8uY2hha3JhLndlYi52MS5HZXRTdGF0dXNSZXF1ZXN0GiAuY2hha3JhLndlYi52MS5HZXRTdGF0dXNSZXNwb25zZRJaCg1DcmVhdGVTZXNzaW9uEiMuY2hha3JhLndlYi52MS5DcmVhdGVTZXNzaW9uUmVxdWVzdBokLmNoYWtyYS53ZWIudjEuQ3JlYXRlU2Vzc2lvblJlc3BvbnNlElcKDExpc3RTZXNzaW9ucxIiLmNoYWtyYS53ZWIudjEuTGlzdFNlc3Npb25zUmVxdWVzdBojLmNoYWtyYS53ZWIudjEuTGlzdFNlc3Npb25zUmVzcG9uc2USWgoNVXBkYXRlU2Vzc2lvbhIjLmNoYWtyYS53ZWIudjEuVXBkYXRlU2Vzc2lvblJlcXVlc3QaJC5jaGFrcmEud2ViLnYxLlVwZGF0ZVNlc3Npb25SZXNwb25zZRJXCgxMaXN0UHJvZmlsZXMSIi5jaGFrcmEud2ViLnYxLkxpc3RQcm9maWxlc1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLkxpc3RQcm9maWxlc1Jlc3BvbnNlElcKDENsb3NlU2Vzc2lvbhIiLmNoYWtyYS53ZWIudjEuQ2xvc2VTZXNzaW9uUmVxdWVzdBojLmNoYWtyYS53ZWIudjEuQ2xvc2VTZXNzaW9uUmVzcG9uc2USWgoNRGVsZXRlU2Vzc2lvbhIjLmNoYWtyYS53ZWIudjEuRGVsZXRlU2Vzc2lvblJlcXVlc3QaJC5jaGFrcmEud2ViLnYxLkRlbGV0ZVNlc3Npb25SZXNwb25zZRJaCg1SZXNpemVQcm9jZXNzEiMuY2hha3JhLndlYi52MS5SZXNpemVQcm9jZXNzUmVxdWVzdBokLmNoYWtyYS53ZWIudjEuUmVzaXplUHJvY2Vzc1Jlc3BvbnNlElcKDFdyaXRlUHJvY2VzcxIiLmNoYWtyYS53ZWIudjEuV3JpdGVQcm9jZXNzUmVxdWVzdBojLmNoYWtyYS53ZWIudjEuV3JpdGVQcm9jZXNzUmVzcG9uc2VCPFo6Z2l0aHViLmNvbS9wYW55YW0vY2hha3JhL3NlcnZlci9nZW4vZ28vY2hha3JhL3dlYi92MTt3ZWJ2MWIGcHJvdG8z", [file_chakra_web_v1_events, file_chakra_web_v1_tools, file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message chakra.web.v1.ResizeProcessRequest
@@ -269,11 +273,16 @@ export const GetToolResultRequestSchema: GenMessage<GetToolResultRequest> = /*@_
  */
 export type GetToolResultResponse = Message<"chakra.web.v1.GetToolResultResponse"> & {
   /**
-   * result is the MCP tool result as JSON.
+   * result is the MCP tool result as JSON. tool_result replaces it.
    *
    * @generated from field: bytes result = 1;
    */
   result: Uint8Array;
+
+  /**
+   * @generated from field: chakra.web.v1.ToolResult tool_result = 2;
+   */
+  toolResult?: ToolResult | undefined;
 };
 
 /**
@@ -282,34 +291,6 @@ export type GetToolResultResponse = Message<"chakra.web.v1.GetToolResultResponse
  */
 export const GetToolResultResponseSchema: GenMessage<GetToolResultResponse> = /*@__PURE__*/
   messageDesc(file_chakra_web_v1_host, 8);
-
-/**
- * Frame is one host event on the wire. kind is the HostEvent.Kind
- * discriminator; payload is the event's own JSON, json.Marshal(HostEvent). It
- * is a 1:1 projection of the A2 wire-serializable event, never a per-kind proto
- * schema (agent/CONSTRAINTS A2 forbids a translation layer). The client decodes
- * payload as JSON keyed by kind.
- *
- * @generated from message chakra.web.v1.Frame
- */
-export type Frame = Message<"chakra.web.v1.Frame"> & {
-  /**
-   * @generated from field: string kind = 1;
-   */
-  kind: string;
-
-  /**
-   * @generated from field: bytes payload = 2;
-   */
-  payload: Uint8Array;
-};
-
-/**
- * Describes the message chakra.web.v1.Frame.
- * Use `create(FrameSchema)` to create a new message.
- */
-export const FrameSchema: GenMessage<Frame> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 9);
 
 /**
  * @generated from message chakra.web.v1.SubmitRequest
@@ -355,7 +336,7 @@ export type SubmitRequest = Message<"chakra.web.v1.SubmitRequest"> & {
  * Use `create(SubmitRequestSchema)` to create a new message.
  */
 export const SubmitRequestSchema: GenMessage<SubmitRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 10);
+  messageDesc(file_chakra_web_v1_host, 9);
 
 /**
  * @generated from message chakra.web.v1.SubmitResponse
@@ -376,7 +357,7 @@ export type SubmitResponse = Message<"chakra.web.v1.SubmitResponse"> & {
  * Use `create(SubmitResponseSchema)` to create a new message.
  */
 export const SubmitResponseSchema: GenMessage<SubmitResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 11);
+  messageDesc(file_chakra_web_v1_host, 10);
 
 /**
  * @generated from message chakra.web.v1.CancelRequest
@@ -403,7 +384,7 @@ export type CancelRequest = Message<"chakra.web.v1.CancelRequest"> & {
  * Use `create(CancelRequestSchema)` to create a new message.
  */
 export const CancelRequestSchema: GenMessage<CancelRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 12);
+  messageDesc(file_chakra_web_v1_host, 11);
 
 /**
  * @generated from message chakra.web.v1.CancelResponse
@@ -422,7 +403,7 @@ export type CancelResponse = Message<"chakra.web.v1.CancelResponse"> & {
  * Use `create(CancelResponseSchema)` to create a new message.
  */
 export const CancelResponseSchema: GenMessage<CancelResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 13);
+  messageDesc(file_chakra_web_v1_host, 12);
 
 /**
  * @generated from message chakra.web.v1.InterruptToolCallsRequest
@@ -458,7 +439,7 @@ export type InterruptToolCallsRequest = Message<"chakra.web.v1.InterruptToolCall
  * Use `create(InterruptToolCallsRequestSchema)` to create a new message.
  */
 export const InterruptToolCallsRequestSchema: GenMessage<InterruptToolCallsRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 14);
+  messageDesc(file_chakra_web_v1_host, 13);
 
 /**
  * @generated from message chakra.web.v1.InterruptToolCallsResponse
@@ -478,7 +459,7 @@ export type InterruptToolCallsResponse = Message<"chakra.web.v1.InterruptToolCal
  * Use `create(InterruptToolCallsResponseSchema)` to create a new message.
  */
 export const InterruptToolCallsResponseSchema: GenMessage<InterruptToolCallsResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 15);
+  messageDesc(file_chakra_web_v1_host, 14);
 
 /**
  * @generated from message chakra.web.v1.ListCommandsRequest
@@ -497,7 +478,7 @@ export type ListCommandsRequest = Message<"chakra.web.v1.ListCommandsRequest"> &
  * Use `create(ListCommandsRequestSchema)` to create a new message.
  */
 export const ListCommandsRequestSchema: GenMessage<ListCommandsRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 16);
+  messageDesc(file_chakra_web_v1_host, 15);
 
 /**
  * @generated from message chakra.web.v1.ListCommandsResponse
@@ -514,7 +495,7 @@ export type ListCommandsResponse = Message<"chakra.web.v1.ListCommandsResponse">
  * Use `create(ListCommandsResponseSchema)` to create a new message.
  */
 export const ListCommandsResponseSchema: GenMessage<ListCommandsResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 17);
+  messageDesc(file_chakra_web_v1_host, 16);
 
 /**
  * CommandInfo describes one slash command.
@@ -552,7 +533,7 @@ export type CommandInfo = Message<"chakra.web.v1.CommandInfo"> & {
  * Use `create(CommandInfoSchema)` to create a new message.
  */
 export const CommandInfoSchema: GenMessage<CommandInfo> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 18);
+  messageDesc(file_chakra_web_v1_host, 17);
 
 /**
  * @generated from message chakra.web.v1.CompleteCommandRequest
@@ -585,7 +566,7 @@ export type CompleteCommandRequest = Message<"chakra.web.v1.CompleteCommandReque
  * Use `create(CompleteCommandRequestSchema)` to create a new message.
  */
 export const CompleteCommandRequestSchema: GenMessage<CompleteCommandRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 19);
+  messageDesc(file_chakra_web_v1_host, 18);
 
 /**
  * @generated from message chakra.web.v1.CompleteCommandResponse
@@ -605,7 +586,7 @@ export type CompleteCommandResponse = Message<"chakra.web.v1.CompleteCommandResp
  * Use `create(CompleteCommandResponseSchema)` to create a new message.
  */
 export const CompleteCommandResponseSchema: GenMessage<CompleteCommandResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 20);
+  messageDesc(file_chakra_web_v1_host, 19);
 
 /**
  * @generated from message chakra.web.v1.DispatchRequest
@@ -629,7 +610,7 @@ export type DispatchRequest = Message<"chakra.web.v1.DispatchRequest"> & {
  * Use `create(DispatchRequestSchema)` to create a new message.
  */
 export const DispatchRequestSchema: GenMessage<DispatchRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 21);
+  messageDesc(file_chakra_web_v1_host, 20);
 
 /**
  * kind is CmdResult.Kind; payload is json.Marshal(CmdResult) — the same
@@ -653,6 +634,13 @@ export type DispatchResponse = Message<"chakra.web.v1.DispatchResponse"> & {
    * @generated from field: bool quit = 3;
    */
   quit: boolean;
+
+  /**
+   * result replaces the fields above.
+   *
+   * @generated from field: chakra.web.v1.CommandResult result = 4;
+   */
+  result?: CommandResult | undefined;
 };
 
 /**
@@ -660,7 +648,7 @@ export type DispatchResponse = Message<"chakra.web.v1.DispatchResponse"> & {
  * Use `create(DispatchResponseSchema)` to create a new message.
  */
 export const DispatchResponseSchema: GenMessage<DispatchResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 22);
+  messageDesc(file_chakra_web_v1_host, 21);
 
 /**
  * @generated from message chakra.web.v1.RespondToAskRequest
@@ -672,7 +660,8 @@ export type RespondToAskRequest = Message<"chakra.web.v1.RespondToAskRequest"> &
   askId: bigint;
 
   /**
-   * result is json.Marshal(core.ElicitationResult).
+   * result is json.Marshal(core.ElicitationResult). action and content
+   * replace it.
    *
    * @generated from field: bytes result = 2;
    */
@@ -690,6 +679,20 @@ export type RespondToAskRequest = Message<"chakra.web.v1.RespondToAskRequest"> &
    * @generated from field: string session_id = 4;
    */
   sessionId: string;
+
+  /**
+   * @generated from field: chakra.web.v1.AskAction action = 5;
+   */
+  action: AskAction;
+
+  /**
+   * content are the values of the form in the request's
+   * requested_schema_json. A plain approval has one boolean, "confirm", and
+   * the host refuses the call without it.
+   *
+   * @generated from field: google.protobuf.Struct content = 6;
+   */
+  content?: JsonObject | undefined;
 };
 
 /**
@@ -697,7 +700,7 @@ export type RespondToAskRequest = Message<"chakra.web.v1.RespondToAskRequest"> &
  * Use `create(RespondToAskRequestSchema)` to create a new message.
  */
 export const RespondToAskRequestSchema: GenMessage<RespondToAskRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 23);
+  messageDesc(file_chakra_web_v1_host, 22);
 
 /**
  * @generated from message chakra.web.v1.RespondToAskResponse
@@ -710,7 +713,7 @@ export type RespondToAskResponse = Message<"chakra.web.v1.RespondToAskResponse">
  * Use `create(RespondToAskResponseSchema)` to create a new message.
  */
 export const RespondToAskResponseSchema: GenMessage<RespondToAskResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 24);
+  messageDesc(file_chakra_web_v1_host, 23);
 
 /**
  * @generated from message chakra.web.v1.ListRunsRequest
@@ -737,7 +740,7 @@ export type ListRunsRequest = Message<"chakra.web.v1.ListRunsRequest"> & {
  * Use `create(ListRunsRequestSchema)` to create a new message.
  */
 export const ListRunsRequestSchema: GenMessage<ListRunsRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 25);
+  messageDesc(file_chakra_web_v1_host, 24);
 
 /**
  * @generated from message chakra.web.v1.ListRunsResponse
@@ -768,68 +771,7 @@ export type ListRunsResponse = Message<"chakra.web.v1.ListRunsResponse"> & {
  * Use `create(ListRunsResponseSchema)` to create a new message.
  */
 export const ListRunsResponseSchema: GenMessage<ListRunsResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 26);
-
-/**
- * RunInfo describes one saved run, without its messages or events
- * (agent.RunInfo).
- *
- * @generated from message chakra.web.v1.RunInfo
- */
-export type RunInfo = Message<"chakra.web.v1.RunInfo"> & {
-  /**
-   * @generated from field: string run_id = 1;
-   */
-  runId: string;
-
-  /**
-   * parent_id is the run this one was forked from, and empty for a run that
-   * isn't a fork.
-   *
-   * @generated from field: string parent_id = 2;
-   */
-  parentId: string;
-
-  /**
-   * fork_point is how many of the parent's messages the fork copied.
-   *
-   * @generated from field: int32 fork_point = 3;
-   */
-  forkPoint: number;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp created_at = 4;
-   */
-  createdAt?: Timestamp | undefined;
-
-  /**
-   * updated_at is when a message was last added, and created_at before the
-   * first one.
-   *
-   * @generated from field: google.protobuf.Timestamp updated_at = 5;
-   */
-  updatedAt?: Timestamp | undefined;
-
-  /**
-   * @generated from field: int32 message_count = 6;
-   */
-  messageCount: number;
-
-  /**
-   * labels are the run's labels, with the ones the server keeps itself, such
-   * as "title" and "owner".
-   *
-   * @generated from field: map<string, string> labels = 7;
-   */
-  labels: { [key: string]: string };
-};
-
-/**
- * Describes the message chakra.web.v1.RunInfo.
- * Use `create(RunInfoSchema)` to create a new message.
- */
-export const RunInfoSchema: GenMessage<RunInfo> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 27);
+  messageDesc(file_chakra_web_v1_host, 25);
 
 /**
  * @generated from message chakra.web.v1.GetStatusRequest
@@ -848,7 +790,7 @@ export type GetStatusRequest = Message<"chakra.web.v1.GetStatusRequest"> & {
  * Use `create(GetStatusRequestSchema)` to create a new message.
  */
 export const GetStatusRequestSchema: GenMessage<GetStatusRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 28);
+  messageDesc(file_chakra_web_v1_host, 26);
 
 /**
  * @generated from message chakra.web.v1.GetStatusResponse
@@ -898,7 +840,7 @@ export type GetStatusResponse = Message<"chakra.web.v1.GetStatusResponse"> & {
  * Use `create(GetStatusResponseSchema)` to create a new message.
  */
 export const GetStatusResponseSchema: GenMessage<GetStatusResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 29);
+  messageDesc(file_chakra_web_v1_host, 27);
 
 /**
  * @generated from message chakra.web.v1.CreateSessionRequest
@@ -928,7 +870,7 @@ export type CreateSessionRequest = Message<"chakra.web.v1.CreateSessionRequest">
  * Use `create(CreateSessionRequestSchema)` to create a new message.
  */
 export const CreateSessionRequestSchema: GenMessage<CreateSessionRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 30);
+  messageDesc(file_chakra_web_v1_host, 28);
 
 /**
  * @generated from message chakra.web.v1.CreateSessionResponse
@@ -947,7 +889,7 @@ export type CreateSessionResponse = Message<"chakra.web.v1.CreateSessionResponse
  * Use `create(CreateSessionResponseSchema)` to create a new message.
  */
 export const CreateSessionResponseSchema: GenMessage<CreateSessionResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 31);
+  messageDesc(file_chakra_web_v1_host, 29);
 
 /**
  * ProviderSpec names a model endpoint and the key for it. The key lives in the
@@ -989,7 +931,7 @@ export type ProviderSpec = Message<"chakra.web.v1.ProviderSpec"> & {
  * Use `create(ProviderSpecSchema)` to create a new message.
  */
 export const ProviderSpecSchema: GenMessage<ProviderSpec> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 32);
+  messageDesc(file_chakra_web_v1_host, 30);
 
 /**
  * @generated from message chakra.web.v1.ListSessionsRequest
@@ -1016,7 +958,7 @@ export type ListSessionsRequest = Message<"chakra.web.v1.ListSessionsRequest"> &
  * Use `create(ListSessionsRequestSchema)` to create a new message.
  */
 export const ListSessionsRequestSchema: GenMessage<ListSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 33);
+  messageDesc(file_chakra_web_v1_host, 31);
 
 /**
  * @generated from message chakra.web.v1.ListSessionsResponse
@@ -1042,7 +984,7 @@ export type ListSessionsResponse = Message<"chakra.web.v1.ListSessionsResponse">
  * Use `create(ListSessionsResponseSchema)` to create a new message.
  */
 export const ListSessionsResponseSchema: GenMessage<ListSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 34);
+  messageDesc(file_chakra_web_v1_host, 32);
 
 /**
  * @generated from message chakra.web.v1.UpdateSessionRequest
@@ -1076,7 +1018,7 @@ export type UpdateSessionRequest = Message<"chakra.web.v1.UpdateSessionRequest">
  * Use `create(UpdateSessionRequestSchema)` to create a new message.
  */
 export const UpdateSessionRequestSchema: GenMessage<UpdateSessionRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 35);
+  messageDesc(file_chakra_web_v1_host, 33);
 
 /**
  * @generated from message chakra.web.v1.UpdateSessionResponse
@@ -1093,7 +1035,7 @@ export type UpdateSessionResponse = Message<"chakra.web.v1.UpdateSessionResponse
  * Use `create(UpdateSessionResponseSchema)` to create a new message.
  */
 export const UpdateSessionResponseSchema: GenMessage<UpdateSessionResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 36);
+  messageDesc(file_chakra_web_v1_host, 34);
 
 /**
  * Session is one entry in the server's roster.
@@ -1163,7 +1105,7 @@ export type Session = Message<"chakra.web.v1.Session"> & {
  * Use `create(SessionSchema)` to create a new message.
  */
 export const SessionSchema: GenMessage<Session> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 37);
+  messageDesc(file_chakra_web_v1_host, 35);
 
 /**
  * @generated from message chakra.web.v1.ListProfilesRequest
@@ -1176,7 +1118,7 @@ export type ListProfilesRequest = Message<"chakra.web.v1.ListProfilesRequest"> &
  * Use `create(ListProfilesRequestSchema)` to create a new message.
  */
 export const ListProfilesRequestSchema: GenMessage<ListProfilesRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 38);
+  messageDesc(file_chakra_web_v1_host, 36);
 
 /**
  * @generated from message chakra.web.v1.ListProfilesResponse
@@ -1193,7 +1135,7 @@ export type ListProfilesResponse = Message<"chakra.web.v1.ListProfilesResponse">
  * Use `create(ListProfilesResponseSchema)` to create a new message.
  */
 export const ListProfilesResponseSchema: GenMessage<ListProfilesResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 39);
+  messageDesc(file_chakra_web_v1_host, 37);
 
 /**
  * ProfileInfo describes one kind of session a server builds.
@@ -1235,7 +1177,7 @@ export type ProfileInfo = Message<"chakra.web.v1.ProfileInfo"> & {
  * Use `create(ProfileInfoSchema)` to create a new message.
  */
 export const ProfileInfoSchema: GenMessage<ProfileInfo> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 40);
+  messageDesc(file_chakra_web_v1_host, 38);
 
 /**
  * @generated from message chakra.web.v1.CloseSessionRequest
@@ -1254,7 +1196,7 @@ export type CloseSessionRequest = Message<"chakra.web.v1.CloseSessionRequest"> &
  * Use `create(CloseSessionRequestSchema)` to create a new message.
  */
 export const CloseSessionRequestSchema: GenMessage<CloseSessionRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 41);
+  messageDesc(file_chakra_web_v1_host, 39);
 
 /**
  * @generated from message chakra.web.v1.CloseSessionResponse
@@ -1267,7 +1209,7 @@ export type CloseSessionResponse = Message<"chakra.web.v1.CloseSessionResponse">
  * Use `create(CloseSessionResponseSchema)` to create a new message.
  */
 export const CloseSessionResponseSchema: GenMessage<CloseSessionResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 42);
+  messageDesc(file_chakra_web_v1_host, 40);
 
 /**
  * @generated from message chakra.web.v1.DeleteSessionRequest
@@ -1286,7 +1228,7 @@ export type DeleteSessionRequest = Message<"chakra.web.v1.DeleteSessionRequest">
  * Use `create(DeleteSessionRequestSchema)` to create a new message.
  */
 export const DeleteSessionRequestSchema: GenMessage<DeleteSessionRequest> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 43);
+  messageDesc(file_chakra_web_v1_host, 41);
 
 /**
  * @generated from message chakra.web.v1.DeleteSessionResponse
@@ -1299,7 +1241,42 @@ export type DeleteSessionResponse = Message<"chakra.web.v1.DeleteSessionResponse
  * Use `create(DeleteSessionResponseSchema)` to create a new message.
  */
 export const DeleteSessionResponseSchema: GenMessage<DeleteSessionResponse> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_host, 44);
+  messageDesc(file_chakra_web_v1_host, 42);
+
+/**
+ * AskAction is what the user did with an ask, as in MCP's elicitation.
+ *
+ * @generated from enum chakra.web.v1.AskAction
+ */
+export enum AskAction {
+  /**
+   * @generated from enum value: ASK_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ASK_ACTION_ACCEPT = 1;
+   */
+  ACCEPT = 1,
+
+  /**
+   * @generated from enum value: ASK_ACTION_DECLINE = 2;
+   */
+  DECLINE = 2,
+
+  /**
+   * CANCEL is a prompt closed without an answer.
+   *
+   * @generated from enum value: ASK_ACTION_CANCEL = 3;
+   */
+  CANCEL = 3,
+}
+
+/**
+ * Describes the enum chakra.web.v1.AskAction.
+ */
+export const AskActionSchema: GenEnum<AskAction> = /*@__PURE__*/
+  enumDesc(file_chakra_web_v1_host, 0);
 
 /**
  * SessionStatus is what a session is doing right now (App.Activity).
@@ -1339,7 +1316,7 @@ export enum SessionStatus {
  * Describes the enum chakra.web.v1.SessionStatus.
  */
 export const SessionStatusSchema: GenEnum<SessionStatus> = /*@__PURE__*/
-  enumDesc(file_chakra_web_v1_host, 0);
+  enumDesc(file_chakra_web_v1_host, 1);
 
 /**
  * HostService is the web bridge over agent/host.App: the same surface-agnostic
