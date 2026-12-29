@@ -68,6 +68,9 @@ const (
 	// HostServiceListSessionsProcedure is the fully-qualified name of the HostService's ListSessions
 	// RPC.
 	HostServiceListSessionsProcedure = "/chakra.web.v1.HostService/ListSessions"
+	// HostServiceUpdateSessionProcedure is the fully-qualified name of the HostService's UpdateSession
+	// RPC.
+	HostServiceUpdateSessionProcedure = "/chakra.web.v1.HostService/UpdateSession"
 	// HostServiceListProfilesProcedure is the fully-qualified name of the HostService's ListProfiles
 	// RPC.
 	HostServiceListProfilesProcedure = "/chakra.web.v1.HostService/ListProfiles"
@@ -145,6 +148,11 @@ type HostServiceClient interface {
 	// newest updated_at first. Every surface can offer them in a picker. On a
 	// server with an identity function it returns only the caller's.
 	ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
+	// UpdateSession changes the session fields named in update_mask and
+	// returns the session. Only title can change. Another field, or an empty
+	// mask, is InvalidArgument, and an unknown session_id is NotFound. Under
+	// WithIdentity only the owner can update.
+	UpdateSession(context.Context, *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error)
 	// ListProfiles returns the kinds of session CreateSession can build, so a
 	// page can offer a "new session" picker without hardcoding names. The
 	// default chat profile comes first.
@@ -265,6 +273,12 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(hostServiceMethods.ByName("ListSessions")),
 			connect.WithClientOptions(opts...),
 		),
+		updateSession: connect.NewClient[v1.UpdateSessionRequest, v1.UpdateSessionResponse](
+			httpClient,
+			baseURL+HostServiceUpdateSessionProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("UpdateSession")),
+			connect.WithClientOptions(opts...),
+		),
 		listProfiles: connect.NewClient[v1.ListProfilesRequest, v1.ListProfilesResponse](
 			httpClient,
 			baseURL+HostServiceListProfilesProcedure,
@@ -314,6 +328,7 @@ type hostServiceClient struct {
 	getStatus          *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
 	createSession      *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
 	listSessions       *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	updateSession      *connect.Client[v1.UpdateSessionRequest, v1.UpdateSessionResponse]
 	listProfiles       *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
 	closeSession       *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
 	deleteSession      *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
@@ -389,6 +404,11 @@ func (c *hostServiceClient) CreateSession(ctx context.Context, req *connect.Requ
 // ListSessions calls chakra.web.v1.HostService.ListSessions.
 func (c *hostServiceClient) ListSessions(ctx context.Context, req *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error) {
 	return c.listSessions.CallUnary(ctx, req)
+}
+
+// UpdateSession calls chakra.web.v1.HostService.UpdateSession.
+func (c *hostServiceClient) UpdateSession(ctx context.Context, req *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error) {
+	return c.updateSession.CallUnary(ctx, req)
 }
 
 // ListProfiles calls chakra.web.v1.HostService.ListProfiles.
@@ -476,6 +496,11 @@ type HostServiceHandler interface {
 	// newest updated_at first. Every surface can offer them in a picker. On a
 	// server with an identity function it returns only the caller's.
 	ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
+	// UpdateSession changes the session fields named in update_mask and
+	// returns the session. Only title can change. Another field, or an empty
+	// mask, is InvalidArgument, and an unknown session_id is NotFound. Under
+	// WithIdentity only the owner can update.
+	UpdateSession(context.Context, *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error)
 	// ListProfiles returns the kinds of session CreateSession can build, so a
 	// page can offer a "new session" picker without hardcoding names. The
 	// default chat profile comes first.
@@ -592,6 +617,12 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(hostServiceMethods.ByName("ListSessions")),
 		connect.WithHandlerOptions(opts...),
 	)
+	hostServiceUpdateSessionHandler := connect.NewUnaryHandler(
+		HostServiceUpdateSessionProcedure,
+		svc.UpdateSession,
+		connect.WithSchema(hostServiceMethods.ByName("UpdateSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	hostServiceListProfilesHandler := connect.NewUnaryHandler(
 		HostServiceListProfilesProcedure,
 		svc.ListProfiles,
@@ -652,6 +683,8 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 			hostServiceCreateSessionHandler.ServeHTTP(w, r)
 		case HostServiceListSessionsProcedure:
 			hostServiceListSessionsHandler.ServeHTTP(w, r)
+		case HostServiceUpdateSessionProcedure:
+			hostServiceUpdateSessionHandler.ServeHTTP(w, r)
 		case HostServiceListProfilesProcedure:
 			hostServiceListProfilesHandler.ServeHTTP(w, r)
 		case HostServiceCloseSessionProcedure:
@@ -725,6 +758,10 @@ func (UnimplementedHostServiceHandler) CreateSession(context.Context, *connect.R
 
 func (UnimplementedHostServiceHandler) ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListSessions is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) UpdateSession(context.Context, *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.UpdateSession is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
