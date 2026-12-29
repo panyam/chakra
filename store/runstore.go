@@ -36,7 +36,10 @@ type runEntry struct {
 	events    []agent.Event
 }
 
-var _ agent.RunDeleter = (*InMemoryRunStore)(nil)
+var (
+	_ agent.RunDeleter = (*InMemoryRunStore)(nil)
+	_ agent.RunReader  = (*InMemoryRunStore)(nil)
+)
 
 // NewInMemoryRunStore returns an empty in-memory RunStore.
 func NewInMemoryRunStore() *InMemoryRunStore {
@@ -126,15 +129,7 @@ func (s *InMemoryRunStore) ListRuns(ctx context.Context, req agent.ListRunsReque
 
 	infos := make([]agent.RunInfo, 0, len(s.runs))
 	for id, e := range s.runs {
-		infos = append(infos, agent.RunInfo{
-			ID:           id,
-			ParentID:     e.parentID,
-			ForkPoint:    e.forkPoint,
-			CreatedAt:    e.createdAt,
-			UpdatedAt:    e.updatedAt,
-			MessageCount: len(e.messages),
-			Labels:       maps.Clone(e.labels),
-		})
+		infos = append(infos, e.info(id))
 	}
 	sort.Slice(infos, func(i, j int) bool {
 		if !infos[i].CreatedAt.Equal(infos[j].CreatedAt) {
@@ -225,4 +220,51 @@ func (s *InMemoryRunStore) DeleteRun(ctx context.Context, req agent.DeleteRunReq
 	}
 	delete(s.runs, req.RunID)
 	return agent.DeleteRunResponse{Found: true}, nil
+}
+
+func (e *runEntry) info(id string) agent.RunInfo {
+	return agent.RunInfo{
+		ID:           id,
+		ParentID:     e.parentID,
+		ForkPoint:    e.forkPoint,
+		CreatedAt:    e.createdAt,
+		UpdatedAt:    e.updatedAt,
+		MessageCount: len(e.messages),
+		Labels:       maps.Clone(e.labels),
+	}
+}
+
+// LoadRunInfo implements agent.RunReader.
+func (s *InMemoryRunStore) LoadRunInfo(ctx context.Context, req agent.LoadRunInfoRequest) (agent.LoadRunInfoResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.runs[req.RunID]
+	if !ok {
+		return agent.LoadRunInfoResponse{}, nil
+	}
+	return agent.LoadRunInfoResponse{Info: e.info(req.RunID), Found: true}, nil
+}
+
+// ListRunEvents implements agent.RunReader.
+func (s *InMemoryRunStore) ListRunEvents(ctx context.Context, req agent.ListRunEventsRequest) (agent.ListRunEventsResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.runs[req.RunID]
+	if !ok {
+		return agent.ListRunEventsResponse{}, nil
+	}
+	page, next, more := agent.RunPage(e.events, req.After, req.Limit)
+	return agent.ListRunEventsResponse{Events: slices.Clone(page), Next: next, More: more, Found: true}, nil
+}
+
+// ListRunMessages implements agent.RunReader.
+func (s *InMemoryRunStore) ListRunMessages(ctx context.Context, req agent.ListRunMessagesRequest) (agent.ListRunMessagesResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.runs[req.RunID]
+	if !ok {
+		return agent.ListRunMessagesResponse{}, nil
+	}
+	page, next, more := agent.RunPage(e.messages, req.After, req.Limit)
+	return agent.ListRunMessagesResponse{Messages: slices.Clone(page), Next: next, More: more, Found: true}, nil
 }

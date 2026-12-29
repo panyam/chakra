@@ -1,6 +1,7 @@
 pkg github.com/panyam/chakra, const AwaitAgentToolName
 pkg github.com/panyam/chakra, const CancelAgentToolName
 pkg github.com/panyam/chakra, const DefaultListRunsLimit
+pkg github.com/panyam/chakra, const DefaultRunPageLimit
 pkg github.com/panyam/chakra, const DeltaFinish DeltaKind
 pkg github.com/panyam/chakra, const DeltaLogprobs DeltaKind
 pkg github.com/panyam/chakra, const DeltaReasoning DeltaKind
@@ -117,6 +118,9 @@ pkg github.com/panyam/chakra, func GrantAllPreempts(Signal) bool
 pkg github.com/panyam/chakra, func HiddenCharacters(ScreenAction) MessageScreen
 pkg github.com/panyam/chakra, func HintFromMeta(map[string]any) (ContextHint, bool)
 pkg github.com/panyam/chakra, func JudgeScreen(JudgeScreenConfig) (MessageScreen, error)
+pkg github.com/panyam/chakra, func ListRunEvents(context.Context, RunStore, ListRunEventsRequest) (ListRunEventsResponse, error)
+pkg github.com/panyam/chakra, func ListRunMessages(context.Context, RunStore, ListRunMessagesRequest) (ListRunMessagesResponse, error)
+pkg github.com/panyam/chakra, func LoadRunInfo(context.Context, RunStore, LoadRunInfoRequest) (LoadRunInfoResponse, error)
 pkg github.com/panyam/chakra, func LogprobsAfter([]TokenLogprob, string) ([]TokenLogprob, bool)
 pkg github.com/panyam/chakra, func MergeLabels(map[string]string, map[string]string) map[string]string
 pkg github.com/panyam/chakra, func MergeWith[T any](func(T, T) T) func(IncomingEvent, IncomingEvent) IncomingEvent
@@ -153,6 +157,8 @@ pkg github.com/panyam/chakra, func RaiseSignal(context.Context, Signal) bool
 pkg github.com/panyam/chakra, func ReadOnly() FuncOption
 pkg github.com/panyam/chakra, func RefuseEffort(string, []string, string) error
 pkg github.com/panyam/chakra, func RefusePenalties(*SamplingPenalties, []string, string) error
+pkg github.com/panyam/chakra, func RunPageBounds(int, int) (int, int)
+pkg github.com/panyam/chakra, func RunPage[T any]([]T, int, int) ([]T, int, bool)
 pkg github.com/panyam/chakra, func ScopeFrom(context.Context) RunScope
 pkg github.com/panyam/chakra, func ShallowMergeJSON(IncomingEvent, IncomingEvent) IncomingEvent
 pkg github.com/panyam/chakra, func ShareTreeBudget(context.Context, TreeBudget) context.Context
@@ -517,12 +523,35 @@ pkg github.com/panyam/chakra, type ListMemoriesRequest struct, Namespace string
 pkg github.com/panyam/chakra, type ListMemoriesRequest struct, Query string
 pkg github.com/panyam/chakra, type ListMemoriesResponse struct
 pkg github.com/panyam/chakra, type ListMemoriesResponse struct, Items []ScoredMemory
+pkg github.com/panyam/chakra, type ListRunEventsRequest struct
+pkg github.com/panyam/chakra, type ListRunEventsRequest struct, After int
+pkg github.com/panyam/chakra, type ListRunEventsRequest struct, Limit int
+pkg github.com/panyam/chakra, type ListRunEventsRequest struct, RunID string
+pkg github.com/panyam/chakra, type ListRunEventsResponse struct
+pkg github.com/panyam/chakra, type ListRunEventsResponse struct, Events []Event
+pkg github.com/panyam/chakra, type ListRunEventsResponse struct, Found bool
+pkg github.com/panyam/chakra, type ListRunEventsResponse struct, More bool
+pkg github.com/panyam/chakra, type ListRunEventsResponse struct, Next int
+pkg github.com/panyam/chakra, type ListRunMessagesRequest struct
+pkg github.com/panyam/chakra, type ListRunMessagesRequest struct, After int
+pkg github.com/panyam/chakra, type ListRunMessagesRequest struct, Limit int
+pkg github.com/panyam/chakra, type ListRunMessagesRequest struct, RunID string
+pkg github.com/panyam/chakra, type ListRunMessagesResponse struct
+pkg github.com/panyam/chakra, type ListRunMessagesResponse struct, Found bool
+pkg github.com/panyam/chakra, type ListRunMessagesResponse struct, Messages []Message
+pkg github.com/panyam/chakra, type ListRunMessagesResponse struct, More bool
+pkg github.com/panyam/chakra, type ListRunMessagesResponse struct, Next int
 pkg github.com/panyam/chakra, type ListRunsRequest struct
 pkg github.com/panyam/chakra, type ListRunsRequest struct, Cursor string
 pkg github.com/panyam/chakra, type ListRunsRequest struct, Limit int
 pkg github.com/panyam/chakra, type ListRunsResponse struct
 pkg github.com/panyam/chakra, type ListRunsResponse struct, NextCursor string
 pkg github.com/panyam/chakra, type ListRunsResponse struct, Runs []RunInfo
+pkg github.com/panyam/chakra, type LoadRunInfoRequest struct
+pkg github.com/panyam/chakra, type LoadRunInfoRequest struct, RunID string
+pkg github.com/panyam/chakra, type LoadRunInfoResponse struct
+pkg github.com/panyam/chakra, type LoadRunInfoResponse struct, Found bool
+pkg github.com/panyam/chakra, type LoadRunInfoResponse struct, Info RunInfo
 pkg github.com/panyam/chakra, type LoadRunRequest struct
 pkg github.com/panyam/chakra, type LoadRunRequest struct, RunID string
 pkg github.com/panyam/chakra, type LoadRunResponse struct
@@ -672,6 +701,10 @@ pkg github.com/panyam/chakra, type RunInfo struct, Labels map[string]string
 pkg github.com/panyam/chakra, type RunInfo struct, MessageCount int
 pkg github.com/panyam/chakra, type RunInfo struct, ParentID string
 pkg github.com/panyam/chakra, type RunInfo struct, UpdatedAt time.Time
+pkg github.com/panyam/chakra, type RunReader interface
+pkg github.com/panyam/chakra, type RunReader interface, ListRunEvents(context.Context, ListRunEventsRequest) (ListRunEventsResponse, error)
+pkg github.com/panyam/chakra, type RunReader interface, ListRunMessages(context.Context, ListRunMessagesRequest) (ListRunMessagesResponse, error)
+pkg github.com/panyam/chakra, type RunReader interface, LoadRunInfo(context.Context, LoadRunInfoRequest) (LoadRunInfoResponse, error)
 pkg github.com/panyam/chakra, type RunScope struct
 pkg github.com/panyam/chakra, type RunScope struct, CallBudget int
 pkg github.com/panyam/chakra, type RunScope struct, Path AgentPath
@@ -982,6 +1015,7 @@ pkg github.com/panyam/chakra, var ToolChoiceNone
 pkg github.com/panyam/chakra, var ToolChoiceRequired
 pkg github.com/panyam/chakra/chakratest, const DefaultStubEmbedderDim
 pkg github.com/panyam/chakra/chakratest, func CheckRunDeleter(*testing.T, agent.RunStore)
+pkg github.com/panyam/chakra/chakratest, func CheckRunReader(*testing.T, agent.RunStore)
 pkg github.com/panyam/chakra/chakratest, func CheckRunStoreLabels(*testing.T, agent.RunStore)
 pkg github.com/panyam/chakra/chakratest, func NewStubProvider(...StubTurn) *StubProvider
 pkg github.com/panyam/chakra/chakratest, method (*StubProvider) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
@@ -1660,8 +1694,11 @@ pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) AppendMessages(co
 pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) CreateRun(context.Context, agent.CreateRunRequest) (agent.CreateRunResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) DeleteRun(context.Context, agent.DeleteRunRequest) (agent.DeleteRunResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) ForkRun(context.Context, agent.ForkRunRequest) (agent.ForkRunResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) ListRunEvents(context.Context, agent.ListRunEventsRequest) (agent.ListRunEventsResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) ListRunMessages(context.Context, agent.ListRunMessagesRequest) (agent.ListRunMessagesResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) ListRuns(context.Context, agent.ListRunsRequest) (agent.ListRunsResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) LoadRun(context.Context, agent.LoadRunRequest) (agent.LoadRunResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) LoadRunInfo(context.Context, agent.LoadRunInfoRequest) (agent.LoadRunInfoResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) SetRunLabels(context.Context, agent.SetRunLabelsRequest) (agent.SetRunLabelsResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemorySemanticStore) DeleteMemory(context.Context, agent.DeleteMemoryRequest) (agent.DeleteMemoryResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemorySemanticStore) ListMemories(context.Context, agent.ListMemoriesRequest) (agent.ListMemoriesResponse, error)
@@ -1673,8 +1710,11 @@ pkg github.com/panyam/chakra/store, method (*ScopedRunStore) AppendMessages(cont
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) CreateRun(context.Context, agent.CreateRunRequest) (agent.CreateRunResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) DeleteRun(context.Context, agent.DeleteRunRequest) (agent.DeleteRunResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) ForkRun(context.Context, agent.ForkRunRequest) (agent.ForkRunResponse, error)
+pkg github.com/panyam/chakra/store, method (*ScopedRunStore) ListRunEvents(context.Context, agent.ListRunEventsRequest) (agent.ListRunEventsResponse, error)
+pkg github.com/panyam/chakra/store, method (*ScopedRunStore) ListRunMessages(context.Context, agent.ListRunMessagesRequest) (agent.ListRunMessagesResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) ListRuns(context.Context, agent.ListRunsRequest) (agent.ListRunsResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) LoadRun(context.Context, agent.LoadRunRequest) (agent.LoadRunResponse, error)
+pkg github.com/panyam/chakra/store, method (*ScopedRunStore) LoadRunInfo(context.Context, agent.LoadRunInfoRequest) (agent.LoadRunInfoResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) Scope() map[string]string
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) SetRunLabels(context.Context, agent.SetRunLabelsRequest) (agent.SetRunLabelsResponse, error)
 pkg github.com/panyam/chakra/store, type FileToolResultStore struct
