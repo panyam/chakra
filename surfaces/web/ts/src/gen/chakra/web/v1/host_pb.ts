@@ -820,7 +820,8 @@ export type GetStatusResponse = Message<"chakra.web.v1.GetStatusResponse"> & {
    * a client can tell before it relies on one. "client-message-id" means
    * Submit runs a resent client_message_id once. "cancel",
    * "interrupt-tool-calls", "list-commands", "complete-command",
-   * "list-events" and "get-tool-result" mean that RPC exists.
+   * "list-events", "get-tool-result" and "update-session" mean that RPC
+   * exists.
    *
    * @generated from field: repeated string features = 5;
    */

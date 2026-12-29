@@ -137,6 +137,10 @@ func TestIdentity_AnotherUserCantReachASession(t *testing.T) {
 			_, err := bob.CompleteCommand(ctx, connect.NewRequest(&webv1.CompleteCommandRequest{SessionId: id, Name: "sessions"}))
 			return err
 		},
+		"UpdateSession": func() error {
+			_, err := updateSession(ctx, bob, id, &webv1.Session{Title: "mine"}, "title")
+			return err
+		},
 		"DeleteSession": func() error {
 			_, err := bob.DeleteSession(ctx, connect.NewRequest(&webv1.DeleteSessionRequest{SessionId: id}))
 			return err

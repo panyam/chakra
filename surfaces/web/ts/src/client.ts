@@ -40,6 +40,7 @@ const SESSION_METHODS: ReadonlySet<string> = new Set([
   "respondToAsk",
   "listRuns",
   "getStatus",
+  "updateSession",
   "closeSession",
   "deleteSession",
   "resizeProcess",

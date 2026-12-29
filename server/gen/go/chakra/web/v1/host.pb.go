@@ -1677,7 +1677,8 @@ type GetStatusResponse struct {
 	// a client can tell before it relies on one. "client-message-id" means
 	// Submit runs a resent client_message_id once. "cancel",
 	// "interrupt-tool-calls", "list-commands", "complete-command",
-	// "list-events" and "get-tool-result" mean that RPC exists.
+	// "list-events", "get-tool-result" and "update-session" mean that RPC
+	// exists.
 	Features      []string `protobuf:"bytes,5,rep,name=features,proto3" json:"features,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

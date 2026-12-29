@@ -20,7 +20,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
@@ -418,7 +421,7 @@ func (s *HostService) Cancel(ctx context.Context, req *connect.Request[webv1.Can
 }
 
 // serverFeatures is GetStatusResponse.features.
-var serverFeatures = []string{"client-message-id", "cancel", "interrupt-tool-calls", "list-commands", "complete-command", "list-events", "get-tool-result"}
+var serverFeatures = []string{"client-message-id", "cancel", "interrupt-tool-calls", "list-commands", "complete-command", "list-events", "get-tool-result", "update-session"}
 
 const (
 	maxListEvents      = 1000
@@ -788,6 +791,51 @@ func (s *HostService) ListProfiles(context.Context, *connect.Request[webv1.ListP
 		resp.Profiles = append(resp.Profiles, &webv1.ProfileInfo{Name: p.Name, Path: p.Path, Title: p.Title, Description: p.Description})
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// maxTitleRunes is the longest title UpdateSession takes.
+const maxTitleRunes = 200
+
+// UpdateSession changes the fields of a session that update_mask names. Only
+// title can change. It must be one line without control characters, because a
+// terminal prints it, and at most maxTitleRunes long. One bad field refuses
+// the whole update. Under WithIdentity only the owner can update.
+func (s *HostService) UpdateSession(ctx context.Context, req *connect.Request[webv1.UpdateSessionRequest]) (*connect.Response[webv1.UpdateSessionResponse], error) {
+	id := req.Msg.GetSessionId()
+	if (s.private || s.identity != nil) && id == "" {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no session_id"))
+	}
+	if err := s.authorize(ctx, id); err != nil {
+		return nil, err
+	}
+	paths := req.Msg.GetUpdateMask().GetPaths()
+	if len(paths) == 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("update_mask names no field"))
+	}
+	for _, p := range paths {
+		if p != "title" {
+			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("update_mask: %q can't be changed, only title", p))
+		}
+	}
+	title := strings.TrimSpace(req.Msg.GetSession().GetTitle())
+	if utf8.RuneCountInString(title) > maxTitleRunes {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("title is longer than %d characters", maxTitleRunes))
+	}
+	if strings.ContainsFunc(title, unicode.IsControl) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("title must be one line without control characters"))
+	}
+	err := s.sessions.SetTitle(ctx, id, title)
+	if errors.Is(err, ErrSessionNotFound) {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", id))
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	info, ok := s.sessions.Info(ctx, id)
+	if !ok {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", id))
+	}
+	return connect.NewResponse(&webv1.UpdateSessionResponse{Session: s.sessionProto(info)}), nil
 }
 
 // CloseSession closes the App for session_id and drops it from the roster. An
