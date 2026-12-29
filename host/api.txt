@@ -410,6 +410,7 @@ pkg github.com/panyam/chakra/host, type ServerStatus struct, CanLogin bool
 pkg github.com/panyam/chakra/host, type ServerStatus struct, embedded client.MemberStatus
 pkg github.com/panyam/chakra/host, type SessionPage struct
 pkg github.com/panyam/chakra/host, type SessionPage struct, HasMore bool
+pkg github.com/panyam/chakra/host, type SessionPage struct, NextCursor string
 pkg github.com/panyam/chakra/host, type SessionPage struct, Runs []agent.RunInfo
 pkg github.com/panyam/chakra/host, type SkillDir struct
 pkg github.com/panyam/chakra/host, type SkillDir struct, Label string
