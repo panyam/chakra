@@ -32,7 +32,7 @@ func TestShell_DockviewLayoutLinksItsStylesheet(t *testing.T) {
 		{"/?layout=mobile", false},
 	} {
 		rec := httptest.NewRecorder()
-		shellHandler(rec, httptest.NewRequest("GET", tc.query, nil))
+		writeShell(rec, httptest.NewRequest("GET", tc.query, nil), shellData{Page: "session"})
 		body, _ := io.ReadAll(rec.Body)
 		if got := strings.Contains(string(body), link); got != tc.want {
 			t.Errorf("GET %s: links dockview.css = %v, want %v", tc.query, got, tc.want)
@@ -46,14 +46,17 @@ func TestShell_DockviewLayoutLinksItsStylesheet(t *testing.T) {
 func TestShell_PageSpecNamesEachLayoutsIslands(t *testing.T) {
 	specRE := regexp.MustCompile(`(?s)<script type="application/json" id="page-spec">(.*?)</script>`)
 	for _, tc := range []struct {
-		query   string
-		islands []string
+		page, query string
+		islands     []string
 	}{
-		{"/", []string{"status", "dock"}},
-		{"/?layout=mobile", []string{"status", "mobile"}},
+		{"session", "/", []string{"back", "status", "banner", "dock"}},
+		{"session", "/?layout=mobile", []string{"back", "status", "banner", "mobile"}},
+		{"list", "/", []string{"list"}},
+		{"list", "/?layout=mobile", []string{"list"}},
+		{"home", "/", []string{"home"}},
 	} {
 		rec := httptest.NewRecorder()
-		shellHandler(rec, httptest.NewRequest("GET", tc.query, nil))
+		writeShell(rec, httptest.NewRequest("GET", tc.query, nil), shellData{Page: tc.page})
 		body := rec.Body.String()
 		m := specRE.FindStringSubmatch(body)
 		if m == nil {

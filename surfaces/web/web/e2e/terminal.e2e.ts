@@ -3,7 +3,8 @@ import { expect, test } from "@playwright/test";
 // A tty process's output draws in a terminal (#218): the green word keeps its
 // colour, and the progress line that redrew itself shows once, at 100%.
 test("a tty process renders in a terminal view", async ({ page }) => {
-  await page.goto("/code/");
+  await page.goto("/code/sessions");
+  await page.getByRole("button", { name: "New session" }).click();
   await expect(page.getByText(/model .*stub-coder/)).toBeVisible();
   await page.getByPlaceholder(/Message the agent/).fill("run the demo");
   await page.getByPlaceholder(/Message the agent/).press("Enter");

@@ -2144,8 +2144,9 @@ type Session struct {
 	// profile is the kind of session, such as "coding". It is empty for a
 	// chat session.
 	Profile string `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
-	// path is the page that shows the session: "/" for chat, or the
-	// profile's page, such as "/code/".
+	// path is the page that shows the session, such as
+	// "/code/sessions/coding-1a2b". It is empty when the session's profile has
+	// no pages.
 	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	// title is what a list shows for the session. It starts as the beginning
 	// of the first user message. UpdateSession and the host can replace it.
@@ -2334,8 +2335,8 @@ type ProfileInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// name is what CreateSessionRequest.profile takes. "chat" is the default.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// path is the page for the profile, such as "/code/", or empty when the
-	// server serves none.
+	// path is where the profile's pages are, such as "/code/", or empty when
+	// the server serves none. Its sessions are listed at path + "sessions".
 	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	// title and description are for a picker, and empty when the server set
 	// none.

@@ -1,3 +1,4 @@
+pkg github.com/panyam/chakra/server, const ChatPath
 pkg github.com/panyam/chakra/server, const DefaultSessionID
 pkg github.com/panyam/chakra/server, const LabelOwner
 pkg github.com/panyam/chakra/server, const LabelSession
@@ -35,6 +36,7 @@ pkg github.com/panyam/chakra/server, method (*HostService) ListSessions(context.
 pkg github.com/panyam/chakra/server, method (*HostService) Profiles() []Profile
 pkg github.com/panyam/chakra/server, method (*HostService) ResizeProcess(context.Context, *connect.Request[webv1.ResizeProcessRequest]) (*connect.Response[webv1.ResizeProcessResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) RespondToAsk(context.Context, *connect.Request[webv1.RespondToAskRequest]) (*connect.Response[webv1.RespondToAskResponse], error)
+pkg github.com/panyam/chakra/server, method (*HostService) SessionPath(string) string
 pkg github.com/panyam/chakra/server, method (*HostService) Submit(context.Context, *connect.Request[webv1.SubmitRequest]) (*connect.Response[webv1.SubmitResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) UpdateSession(context.Context, *connect.Request[webv1.UpdateSessionRequest]) (*connect.Response[webv1.UpdateSessionResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) Watch(context.Context, *connect.Request[webv1.WatchRequest], *connect.ServerStream[webv1.Frame]) error

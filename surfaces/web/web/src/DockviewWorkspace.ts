@@ -1,4 +1,3 @@
-import { createEffect, createRoot } from "solid-js";
 import { DockviewComponent, themeDark, themeLight } from "dockview-core";
 import type { DockviewApi } from "dockview-core";
 import type { PanelId } from "./panels.js";
@@ -11,7 +10,6 @@ import { timelineIsland } from "./TimelinePanel.js";
 import { memoryIsland } from "./MemoryPanel.js";
 import { toolsIsland } from "./ToolsPanel.js";
 import { budgetIsland } from "./BudgetPanel.js";
-import { sessionsIsland } from "./SessionsPanel.js";
 import {
   DEFAULT_DOCK_LAYOUT,
   DOCK_LAYOUT_KEY,
@@ -62,9 +60,6 @@ function mountIsland(id: PanelId, host: HTMLElement, stores: PanelStores): void 
     case "budget":
       budgetIsland(host, stores.budget);
       break;
-    case "sessions":
-      sessionsIsland(host, stores.sessions);
-      break;
   }
 }
 
@@ -112,6 +107,7 @@ export class DockviewWorkspace {
     if (loaded) {
       try {
         this.dockview.fromJSON(loaded.layout as Parameters<DockviewApi["fromJSON"]>[0]);
+        this.refit();
         this.reconcile(loaded.savedPanels);
       } catch {
         localStorage.removeItem(DOCK_LAYOUT_KEY);
@@ -127,18 +123,6 @@ export class DockviewWorkspace {
     });
 
     this.buildPanelsMenu();
-
-    // With no session to show, bring Sessions forward (reopening it if the user
-    // closed it): it's the only panel that can help.
-    createRoot(() =>
-      createEffect(() => {
-        if (!this.stores.sessions.problem()) return;
-        if (!this.dockview.getPanel("sessions")) {
-          this.dockview.addPanel({ id: "sessions", component: "sessions", title: "Sessions", position: { direction: "right" } });
-        }
-        this.dockview.getPanel("sessions")?.api.setActive();
-      }),
-    );
 
     // Follow the shell's theme: a forced data-theme on <html>, else the OS scheme.
     const applyTheme = () => dock.updateOptions({ theme: this.currentTheme() });
@@ -173,6 +157,17 @@ export class DockviewWorkspace {
     // layout keeps the user's own sizing.
     const conv = this.dockview.getPanel("conversation");
     requestAnimationFrame(() => conv?.api.setSize({ width: 440 }));
+  }
+
+  // refit brings a restored layout up to date with the registry. It drops a
+  // panel that no longer exists, and gives the others their current titles,
+  // since the layout saves the old ones.
+  private refit(): void {
+    for (const panel of [...this.dockview.panels]) {
+      const spec = DEFAULT_DOCK_LAYOUT.find((s) => s.id === panel.id);
+      if (!spec) this.dockview.removePanel(panel);
+      else if (panel.title !== spec.title) panel.api.setTitle(spec.title);
+    }
   }
 
   // reconcile opens registry panels a later feature added since the layout was

@@ -116,5 +116,9 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 		}.Build(ctx)
 	}
 	remove := func(id string) { os.RemoveAll(filepath.Join(base, id)) }
-	return web.Profile{Name: "coding", Path: "/code/", Build: build, Close: remove}, nil
+	return web.Profile{
+		Name: "coding", Path: "/code/",
+		Title: "Coding agent", Description: "Edits a repository, runs its commands and asks before the risky ones",
+		Build: build, Close: remove,
+	}, nil
 }

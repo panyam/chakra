@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { statusFrom } from "./conversation.js";
 import { pickerOptions, statusText } from "./status.js";
 
 describe("statusText", () => {
   it("keeps the shell's placeholder until the host answers", () => {
     expect(statusText({ model: "", session: "" })).toBe("connecting…");
+  });
+  it("stops saying connecting once the host answers, even with no model name", () => {
+    expect(statusText(statusFrom({ modelLabel: "", runId: "" }))).toBe("model —");
   });
   it("names the model and session", () => {
     expect(statusText({ model: "claude", session: "default" })).toBe("model claude · session default");

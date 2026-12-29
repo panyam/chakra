@@ -27,16 +27,20 @@ func staticAssets() fs.FS {
 	return sub
 }
 
-// shellData is the server-rendered shell's template model. Layout names the
-// chosen surface, "dockview" or "mobile". Dockview makes the page link the
-// dockview stylesheet, and it marks dockview selected in the picker. The
-// mobile page never requests that stylesheet. Spec is written into #page-spec
-// for the frontend's IslandPage.
+// shellData is the server-rendered shell's template model. Page is "home",
+// "list" or "session", and Profile, Base and Session say which product and
+// session it shows. writeShell fills in the rest. Dockview is true on a
+// session page in the desktop layout, and makes the page link the dockview
+// stylesheet. Query is the ?layout= to keep on links to other pages.
 type shellData struct {
+	Page     string
+	Profile  string
+	Base     string
+	Session  string
 	Layout   string
 	Dockview bool
+	Query    string
 	Spec     pageSpec
-	Profile  string
 }
 
 // pageSpec is the JSON in #page-spec, and tsappkit's IslandPage reads it. It
@@ -55,17 +59,24 @@ type pageIsland struct {
 	Config map[string]any `json:"config"`
 }
 
-// specFor lists the islands for a layout. The topbar status line is in both.
-// The dock is desktop only, and the mobile overlays fill #workspace instead.
-func specFor(layout string) pageSpec {
-	main := pageIsland{Name: "dock", Slot: "dock", Config: map[string]any{}}
-	if layout == "mobile" {
-		main = pageIsland{Name: "mobile", Slot: "mobile", Config: map[string]any{}}
+// specFor lists the islands for a page and layout. The home and list pages
+// are one island each, the same in both layouts. A session page has the topbar's
+// back link and status line, and a banner for when it can't show the session.
+// Its panels are in the dock on a desktop and in the mobile overlays on a
+// phone.
+func specFor(page, layout string) pageSpec {
+	names := []string{page}
+	if page == "session" {
+		names = []string{"back", "status", "banner", "dock"}
+		if layout == "mobile" {
+			names[3] = "mobile"
+		}
 	}
-	return pageSpec{Layout: layout, Islands: []pageIsland{
-		{Name: "status", Slot: "status", Config: map[string]any{}},
-		main,
-	}}
+	spec := pageSpec{Layout: layout}
+	for _, n := range names {
+		spec.Islands = append(spec.Islands, pageIsland{Name: n, Slot: n, Config: map[string]any{}})
+	}
+	return spec
 }
 
 // shellTemplate renders the goapplib/diffpp shell pattern with the stdlib
@@ -74,29 +85,20 @@ func specFor(layout string) pageSpec {
 // lays out the island holes that the frontend adopts. The CSS is inlined, so
 // the surface is one file to serve. The CSS is theme-aware, through
 // prefers-color-scheme for light and dark and through a forced data-theme.
-// The page spec's islands mount into the [data-slot] elements. Those are the
-// status line, and either #dockview-container or #workspace itself.
+// The page spec's islands mount into the [data-slot] elements.
 var shellTemplate = template.Must(template.New("shell").Parse(shellHTML))
 
-// shellHandler serves the server-rendered shell at "/" in the layout
-// pickLayout chooses, dockview or the narrow-screen mobile variant. The
-// topbar's layout <select> switches layouts through the ?layout= query.
-// Non-root paths that fall through the mux get a 404 here.
-var shellHandler = shellFor("", "/")
-
-// shellFor serves the shell at exactly path. profile marks the page with a
-// session profile (data-profile on body), and the frontend then shows that
-// profile's session, creating one when the browser has none.
-func shellFor(profile, path string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != path {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		layout := pickLayout(r)
-		_ = shellTemplate.Execute(w, shellData{Layout: layout, Dockview: layout == "dockview", Spec: specFor(layout), Profile: profile})
+// writeShell renders the page d describes, in the layout pickLayout chooses.
+// The session page's layout <select> switches layouts through ?layout=.
+func writeShell(w http.ResponseWriter, r *http.Request, d shellData) {
+	d.Layout = pickLayout(r)
+	d.Dockview = d.Page == "session" && d.Layout == "dockview"
+	d.Spec = specFor(d.Page, d.Layout)
+	if r.URL.Query().Get("layout") == d.Layout {
+		d.Query = "?layout=" + d.Layout
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = shellTemplate.Execute(w, d)
 }
 
 // pickLayout reads ?layout=. With none, it picks mobile for a phone's user
@@ -140,7 +142,10 @@ const shellHTML = `<!doctype html>
 html, body { height: 100%; margin: 0; }
 body { font: 14px/1.5 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); display: flex; flex-direction: column; }
 .topbar { display: flex; align-items: center; gap: 1rem; padding: .5rem .9rem; border-bottom: 1px solid var(--line); background: var(--panel); }
-.topbar-brand { font-weight: 600; letter-spacing: .2px; }
+.topbar-brand { font-weight: 600; letter-spacing: .2px; color: inherit; text-decoration: none; white-space: nowrap; }
+.topbar-back { color: var(--accent); text-decoration: none; white-space: nowrap; }
+.topbar-back-waiting { color: #d97706; font-weight: 600; }
+body[data-page="session"][data-layout="mobile"] .topbar-brand { display: none; }
 .topbar-status { color: var(--muted); font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar label { white-space: nowrap; }
 .topbar-select { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .4rem; }
@@ -244,14 +249,16 @@ body { font: 14px/1.5 system-ui, -apple-system, sans-serif; background: var(--bg
 .bg-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
 .bg-bar-in { background: var(--accent); }
 .bg-bar-out { background: #16a34a; }
-/* Sessions panel */
-.ss { overflow-y: auto; padding-bottom: 1rem; }
+/* Home and session list pages */
+.page { flex: 1; min-height: 0; overflow-y: auto; }
+.ss { width: 100%; max-width: 46rem; margin: 0 auto; padding: .6rem .3rem 2rem; font-size: 14px; }
+.ss-title { font-size: 18px; margin: 0; padding: .4rem .6rem; }
+.ss a.ss-row-main { text-decoration: none; }
 .ss-banner { margin: .6rem; padding: .6rem .7rem; border-radius: 8px; background: var(--sys); border: 1px solid var(--line); }
 .ss-error { margin: .4rem .6rem; color: var(--err); font-size: 12px; overflow-wrap: anywhere; }
 .ss-head { display: flex; align-items: center; justify-content: space-between; padding: .4rem .6rem 0 0; }
 .ss-row { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; }
 .ss-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; color: var(--fg); font: inherit; text-align: left; padding: .2rem 0; cursor: pointer; }
-.ss-active .ss-name { color: var(--accent); }
 .ss-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .ss-row[data-status="running"] .ss-name::before, .ss-row[data-status="waiting"] .ss-name::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: .4rem; border-radius: 50%; background: var(--accent); }
 .ss-row[data-status="waiting"] .ss-name::before { background: #d97706; }
@@ -285,9 +292,11 @@ body[data-layout="mobile"] .topbar label { display: none; }
 .mw-sheet-item:hover { background: var(--line); }
 </style>
 </head>
-<body data-layout="{{.Layout}}"{{if .Profile}} data-profile="{{.Profile}}"{{end}}>
+<body data-page="{{.Page}}" data-layout="{{.Layout}}"{{if .Profile}} data-profile="{{.Profile}}"{{end}}{{if .Base}} data-base="{{.Base}}"{{end}}{{if .Session}} data-session-id="{{.Session}}"{{end}}>
 <div class="topbar">
-  <span class="topbar-brand">agentweb{{if .Profile}} · {{.Profile}}{{end}}</span>
+  <a class="topbar-brand" href="/{{.Query}}">agentweb{{if .Profile}} · {{.Profile}}{{end}}</a>
+{{if eq .Page "session"}}
+  <a class="topbar-back" href="{{.Base}}sessions{{.Query}}" data-slot="back">← Sessions</a>
   <span class="topbar-status" data-slot="status">connecting…</span>
   <label>Layout
     <select id="layout-select" class="topbar-select">
@@ -295,13 +304,19 @@ body[data-layout="mobile"] .topbar label { display: none; }
       <option value="mobile"{{if not .Dockview}} selected{{end}}>Mobile</option>
     </select>
   </label>
+{{end}}
 </div>
+{{if eq .Page "session"}}
+<div data-slot="banner"></div>
 <div id="workspace" data-layout="{{.Layout}}"{{if not .Dockview}} data-slot="mobile"{{end}}>
 {{if .Dockview}}
   <div class="ws-north"><span>Conversation workspace</span><div id="dock-menu" class="dock-menu"></div></div>
   <div id="dockview-container" data-slot="dock"></div>
 {{end}}
 </div>
+{{else}}
+<main class="page" data-slot="{{.Page}}"></main>
+{{end}}
 <script type="application/json" id="page-spec">{{.Spec}}</script>
 <script type="module" src="/static/app.js"></script>
 </body>

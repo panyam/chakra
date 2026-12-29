@@ -110,9 +110,9 @@ func TestListSessionsNamesEachSessionsKind(t *testing.T) {
 		got[s.GetSessionId()] = s.GetProfile() + " at " + s.GetPath()
 	}
 	want := map[string]string{
-		code.Msg.GetSessionId(): "coding at /code/",
-		chat.Msg.GetSessionId(): " at /",
-		DefaultSessionID:        " at /",
+		code.Msg.GetSessionId(): "coding at /code/sessions/" + code.Msg.GetSessionId(),
+		chat.Msg.GetSessionId(): " at /chat/sessions/" + chat.Msg.GetSessionId(),
+		DefaultSessionID:        " at /chat/sessions/default",
 	}
 	for id, w := range want {
 		if got[id] != w {

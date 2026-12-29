@@ -1,11 +1,17 @@
 import { IslandPage, lazy, type EventBus, type LCMComponent, type Registry } from "@panyam/tsappkit";
 import { hostClient, scoped } from "@panyam/chakra-web";
-import { createSessionsStore } from "./sessions.js";
+import type { Client } from "@connectrpc/connect";
+import type { HostService } from "@panyam/chakra-web";
+import { createEffect, createRoot } from "solid-js";
+import { createSessionsStore, type PageInfo, type SessionsStore } from "./sessions.js";
 import { loadSettings } from "./settings.js";
 import { createPanelStores, type PanelStores } from "./stores.js";
 import { WatchStream } from "@panyam/chakra-web";
 import { mobileOverlaysIsland } from "./MobileOverlays.js";
 import { statusIsland } from "./StatusLine.js";
+import { homeIsland } from "./HomePage.js";
+import { sessionsIsland } from "./SessionsPage.js";
+import { backIsland, bannerIsland } from "./SessionNav.js";
 import { statusFrom } from "./conversation.js";
 
 // shell.go writes the page spec (#page-spec): which islands this layout mounts
@@ -13,15 +19,22 @@ import { statusFrom } from "./conversation.js";
 // is a lazy entry, so dockview-core loads only on the desktop layout and the
 // mobile page never fetches it.
 
-// PageContext is what every island shares: one ConversationStore and its
-// sibling projections, fed by one Watch subscription.
+// PageContext is what a page's islands share. stores are the session page's
+// panel projections, fed by one Watch subscription. On the other pages nothing
+// feeds them.
 export interface PageContext {
+  client: Client<typeof HostService>;
+  sessions: SessionsStore;
   stores: PanelStores;
 }
 
 // The names here are the ones shell.go's specFor writes, which shell_test.go
 // pins; a name missing here is skipped with a console warning.
 export const registry: Registry<PageContext, HTMLElement, LCMComponent, EventBus> = {
+  home: (el, _island, ctx, bus) => homeIsland(el, ctx.client, ctx.sessions, bus),
+  list: (el, _island, ctx, bus) => sessionsIsland(el, ctx.sessions, bus),
+  back: (el, _island, ctx, bus) => backIsland(el, ctx.sessions, bus),
+  banner: (el, _island, ctx, bus) => bannerIsland(el, ctx.sessions, bus),
   status: (el, _island, ctx, bus) => statusIsland(el, ctx.stores.conversation, bus),
   mobile: (el, _island, ctx, bus) => mobileOverlaysIsland(el, ctx.stores, bus),
   dock: lazy(() => import("./DockviewWorkspace.js")),
@@ -40,24 +53,23 @@ export class AgentWebPage extends IslandPage<PageContext> {
   // elements.
   protected override initializeBaseComponents(): void {}
 
-  // Called once, before the first island mounts. The Watch replays from offset
-  // 0 then follows live, fanning each event to every panel projection, so a
-  // turn streamed once lands in whichever islands are mounted.
+  // Called once, before the first island mounts. On a session page the Watch
+  // replays from offset 0 then follows live, fanning each event to every panel
+  // projection, so a turn streamed once lands in whichever islands are mounted.
   //
-  // Every call carries the browser's access token, and every session call the
-  // active session's id (scoped), so the stores and the Watch stream address
-  // that session without knowing about sessions. The first status call doubles
-  // as the check that there is a session to show: when it fails, the Sessions
-  // panel says why and the Watch never starts.
+  // Every call has the browser's access token, and every session call the id
+  // in the URL (scoped), so the stores and the Watch stream address that
+  // session without knowing about sessions. The first status call doubles as
+  // the check that the session exists. When it fails, the banner says why and
+  // the Watch never starts.
   protected makeContext(): PageContext {
     const storage = safeStorage();
-    const settings = loadSettings(storage);
-    const base = hostClient(settings.token);
-    // shell.go marks a profile's page (/code/ for the coding agent) on body.
-    const page = { profile: document.body.dataset.profile ?? "", path: location.pathname };
-    const sessions = createSessionsStore(base, storage, undefined, page);
-    const client = scoped(base, sessions.activeId());
-    const stores = createPanelStores(client, sessions);
+    const base = hostClient(loadSettings(storage).token);
+    const page = pageInfo();
+    const sessions = createSessionsStore(base, storage, page);
+    const client = scoped(base, page.sessionId);
+    const stores = createPanelStores(client);
+    const ctx = { client: base, sessions, stores };
     // Another client can add, rename or finish a session at any time.
     const refreshList = () => {
       if (!document.hidden) void sessions.refresh();
@@ -65,12 +77,14 @@ export class AgentWebPage extends IslandPage<PageContext> {
     refreshList();
     setInterval(refreshList, LIST_EVERY_MS);
     document.addEventListener("visibilitychange", refreshList);
-    if (page.profile && !sessions.activeId()) {
-      // ensureProfile reloads once the session exists, so nothing here
-      // talks to the chat session in the meantime.
-      void sessions.ensureProfile();
-      return { stores };
-    }
+    if (page.page !== "session") return ctx;
+    // A tab says which session it has.
+    createRoot(() =>
+      createEffect(() => {
+        const title = sessions.rows.find((r) => r.id === page.sessionId)?.title;
+        if (title) document.title = `${title} · agentweb`;
+      }),
+    );
     // The status line names the model and the session, and a turn can change
     // either (a command the model ran, a session it started); read it again
     // after each. Slash commands refresh it themselves (conversation.ts).
@@ -94,7 +108,7 @@ export class AgentWebPage extends IslandPage<PageContext> {
     void refreshStatus()
       .then(() => watch.start())
       .catch((e) => sessions.diagnose(e));
-    return { stores };
+    return ctx;
   }
 
   // Switching layout reloads with the chosen ?layout=, which shell.go reads back
@@ -107,6 +121,20 @@ export class AgentWebPage extends IslandPage<PageContext> {
       location.assign(u.toString());
     });
   }
+}
+
+// pageInfo reads what shell.go wrote on <body>. The layout is on links only
+// when the URL forces one.
+function pageInfo(): PageInfo {
+  const d = document.body.dataset;
+  const layout = new URLSearchParams(location.search).get("layout");
+  return {
+    page: (d.page ?? "session") as PageInfo["page"],
+    profile: d.profile ?? "",
+    base: d.base ?? "/",
+    sessionId: d.sessionId ?? "",
+    query: layout ? `?layout=${encodeURIComponent(layout)}` : "",
+  };
 }
 
 // safeStorage returns localStorage, or null where touching it throws (some

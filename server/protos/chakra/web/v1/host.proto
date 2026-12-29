@@ -444,8 +444,9 @@ message Session {
   // profile is the kind of session, such as "coding". It is empty for a
   // chat session.
   string profile = 2;
-  // path is the page that shows the session: "/" for chat, or the
-  // profile's page, such as "/code/".
+  // path is the page that shows the session, such as
+  // "/code/sessions/coding-1a2b". It is empty when the session's profile has
+  // no pages.
   string path = 3;
   // title is what a list shows for the session. It starts as the beginning
   // of the first user message. UpdateSession and the host can replace it.
@@ -470,8 +471,8 @@ message ListProfilesResponse {
 message ProfileInfo {
   // name is what CreateSessionRequest.profile takes. "chat" is the default.
   string name = 1;
-  // path is the page for the profile, such as "/code/", or empty when the
-  // server serves none.
+  // path is where the profile's pages are, such as "/code/", or empty when
+  // the server serves none. Its sessions are listed at path + "sessions".
   string path = 2;
   // title and description are for a picker, and empty when the server set
   // none.

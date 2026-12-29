@@ -1,7 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-// The Sessions panel shows the server's list (#722). Each test makes its own
-// sessions, since the checks share one server.
+// A product's list page shows the server's sessions (#722), and each session has
+// a page of its own (#728). Each test makes its own sessions, since the checks
+// share one server.
 
 const call = async (request: APIRequestContext, method: string, data: object) => {
   const res = await request.post(`/chakra.web.v1.HostService/${method}`, { data });
@@ -16,8 +17,7 @@ const makeSession = async (request: APIRequestContext, title: string, profile = 
 };
 
 const openList = async (page: Page) => {
-  await page.goto("/");
-  await page.locator(".dv-tab", { hasText: "Sessions" }).click();
+  await page.goto("/chat/sessions");
 };
 const row = (page: Page, id: string) => page.locator(`[data-session="${id}"]`);
 
@@ -57,41 +57,91 @@ test("the list has the server's titles and status, and says who waits for approv
   await expect(row(page, id)).toContainText("Look it up");
 
   const { sessions } = await call(request, "ListSessions", {});
-  for (const s of sessions.filter((x: any) => x.title)) await expect(row(page, s.sessionId)).toContainText(s.title);
+  for (const s of sessions.filter((x: any) => x.title && x.profile !== "coding")) await expect(row(page, s.sessionId)).toContainText(s.title);
 });
 
 test("a session starts without a provider, and deleting it takes two clicks", async ({ page, request }) => {
   await openList(page);
+  await expect(row(page, "default")).toBeVisible();
   await expect(page.getByText("Providers", { exact: true })).toHaveCount(0);
-  await expect(row(page, "default")).toContainText("showing");
-  await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "New session" }).click()]);
+  await page.getByRole("button", { name: "New session" }).click();
+  await expect(page).toHaveURL(/\/chat\/sessions\/[0-9a-f]+$/);
+  const id = page.url().split("/").pop()!;
+  await expect(page.getByPlaceholder(/Message the agent/)).toBeVisible();
 
-  await page.locator(".dv-tab", { hasText: "Sessions" }).click();
-  const mine = page.locator(".ss-active");
-  await expect(mine).toContainText("showing");
-  const id = (await mine.getAttribute("data-session")) ?? "";
-  expect(id).not.toBe("default");
-
+  await page.getByRole("link", { name: /Sessions/ }).click();
+  await expect(page).toHaveURL("/chat/sessions");
+  const mine = row(page, id);
   await mine.getByRole("button", { name: "Delete" }).click();
   await mine.getByRole("button", { name: "Keep" }).click();
   await expect(mine.getByRole("button", { name: "Rename" })).toBeVisible();
   await mine.getByRole("button", { name: "Delete" }).click();
-  await Promise.all([page.waitForEvent("load"), mine.getByRole("button", { name: "Delete for good" }).click()]);
+  await mine.getByRole("button", { name: "Delete for good" }).click();
+  await expect(mine).toHaveCount(0);
 
   const { sessions } = await call(request, "ListSessions", {});
   expect(sessions.map((s: any) => s.sessionId)).not.toContain(id);
-  await page.locator(".dv-tab", { hasText: "Sessions" }).click();
-  await expect(row(page, id)).toHaveCount(0);
 });
 
-test("the phone layout has the same list", async ({ page, request }) => {
+test("two tabs show two sessions, and a reload keeps each", async ({ context, request }) => {
+  const ids = [await makeSession(request, "Left"), await makeSession(request, "Right")];
+  const tabs = [await context.newPage(), await context.newPage()];
+  for (const i of [0, 1]) {
+    await tabs[i].goto(`/chat/sessions/${ids[i]}`);
+    await tabs[i].getByPlaceholder(/Message the agent/).fill(`only in tab ${i}`);
+    await tabs[i].keyboard.press("Enter");
+    await expect(tabs[i].locator(".conv-user", { hasText: `only in tab ${i}` })).toBeVisible();
+  }
+  for (const i of [0, 1]) {
+    await tabs[i].reload();
+    await expect(tabs[i].locator(".conv-user", { hasText: `only in tab ${i}` })).toBeVisible();
+    await expect(tabs[i].getByText(`only in tab ${1 - i}`)).toHaveCount(0);
+    await expect(tabs[i]).toHaveTitle(`${["Left", "Right"][i]} · agentweb`);
+  }
+});
+
+test("the way back says that another session waits", async ({ page, request }) => {
+  const other = await makeSession(request, "Needs you", "element");
+  void request.post("/chakra.web.v1.HostService/Submit", { data: { sessionId: other, input: "go" } }).catch(() => {});
+  await page.goto("/chat/sessions/default");
+  await expect(page.getByRole("link", { name: /Sessions \(\d+ waiting\)/ })).toBeVisible({ timeout: 10_000 });
+});
+
+test("a session that is gone says so and leads to the list", async ({ page }) => {
+  await page.goto("/chat/sessions/00ff");
+  await expect(page.getByText("This session is gone.")).toBeVisible();
+  await page.getByRole("link", { name: "See the other sessions" }).click();
+  await expect(page).toHaveURL("/chat/sessions");
+});
+
+test("a saved layout loses the Sessions panel and shows Usage", async ({ page }) => {
+  await page.goto("/chat/sessions/default");
+  await expect(page.locator(".dv-tab", { hasText: "Usage" })).toBeVisible();
+  // The layout as the page saved it when it had a Sessions panel in place of
+  // Memory, and called Usage Budget.
+  await page.evaluate(() => {
+    const key = "agentweb-dock-layout";
+    const old = localStorage.getItem(key)!.replaceAll('"memory"', '"sessions"').replaceAll('"Memory"', '"Sessions"').replaceAll('"Usage"', '"Budget"');
+    window.addEventListener("pagehide", () => localStorage.setItem(key, old));
+  });
+  await page.reload();
+  await expect(page.locator(".dv-tab", { hasText: "Usage" })).toBeVisible();
+  await expect(page.locator(".dv-tab", { hasText: "Sessions" })).toHaveCount(0);
+  await expect(page.locator(".dv-tab", { hasText: "Budget" })).toHaveCount(0);
+});
+
+test("the phone layout has the same list, and links keep it", async ({ page, request }) => {
   const id = await makeSession(request, "On the phone");
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/?layout=mobile");
-  await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("button", { name: "Sessions" }).click();
+  await page.goto("/chat/sessions?layout=mobile");
   await expect(row(page, id)).toContainText("On the phone");
   await expect(row(page, id).getByRole("button", { name: "Delete" })).toBeInViewport({ ratio: 1 });
   const box = await row(page, id).boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+
+  await row(page, id).getByRole("link").click();
+  await expect(page).toHaveURL(`/chat/sessions/${id}?layout=mobile`);
+  await expect(page.getByRole("button", { name: "More" })).toBeVisible();
+  await page.getByRole("link", { name: /Sessions/ }).click();
+  await expect(page).toHaveURL("/chat/sessions?layout=mobile");
 });
