@@ -31,6 +31,8 @@ const SESSION_METHODS: ReadonlySet<string> = new Set([
   "watch",
   "submit",
   "cancel",
+  "listEvents",
+  "getToolResult",
   "interruptToolCalls",
   "listCommands",
   "completeCommand",
