@@ -1790,6 +1790,7 @@ pkg github.com/panyam/chakra/server/hostclient, method (*Session) Events(context
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) ID() string
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) InterruptCalls(context.Context, string, ...string) ([]string, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) ListEvents(context.Context, ListOptions) (EventPage, error)
+pkg github.com/panyam/chakra/server/hostclient, method (*Session) ResizeProcess(context.Context, string, string, int, int) error
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) RespondToAsk(context.Context, int64, core.ElicitationResult, string) error
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) SetTitle(context.Context, string) error
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Status(context.Context) (*webv1.GetStatusResponse, error)

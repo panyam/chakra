@@ -258,3 +258,13 @@ func (s *Session) Delete(ctx context.Context) error {
 	_, err := s.c.rpc.DeleteSession(ctx, connect.NewRequest(&webv1.DeleteSessionRequest{SessionId: s.id}))
 	return err
 }
+
+// ResizeProcess sets the terminal size of a process, which a
+// HostProcessOutput event names by its Source and ID. All the session's
+// clients share the process, so the last size set is the one it has.
+func (s *Session) ResizeProcess(ctx context.Context, source, id string, cols, rows int) error {
+	_, err := s.c.rpc.ResizeProcess(ctx, connect.NewRequest(&webv1.ResizeProcessRequest{
+		SessionId: s.id, Source: source, ProcessId: id, Cols: int32(cols), Rows: int32(rows),
+	}))
+	return err
+}
