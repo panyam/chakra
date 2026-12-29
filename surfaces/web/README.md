@@ -272,15 +272,15 @@ DockView desktop layout and a mobile-overlay layout. The observability panels
 are E5 (issue 1198). They extend the panel registry in `web/src/dock.ts` and
 reconcile into existing saved layouts.
 
-The `HostService` client, the `Watch` subscription and the `HostEvent` wire
-types come from `@panyam/chakra-web` in `ts/`, through the pnpm workspace
+The `HostService` client, the `Watch` subscription and the event
+messages come from `@panyam/chakra-web` in `ts/`, through the pnpm workspace
 rooted here.
 
 Layout map (`web/src/`):
 
 | File | Role |
 |------|------|
-| `conversation.ts` | shared store: folds `HostEvent`s, drives `Submit` / `RespondToAsk` |
+| `conversation.ts` | shared store: folds the session's events, drives `Submit` / `RespondToAsk` |
 | `asks.ts` | builds an ask's answer from its `requestedSchema`: the checkboxes, then the result |
 | `ConversationPanel.tsx` | the Conversation Solid island (transcript, ask prompt, compose box) |
 | `dock.ts` | framework-neutral panel registry + saved-layout persistence + reconcile |

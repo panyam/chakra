@@ -2,22 +2,22 @@
 
 TypeScript client for chakra's `HostService`, the Connect API that `surfaces/web` serves
 (agentweb, or any Go server that mounts `NewHostServiceWithSessions`). It holds the generated
-`chakra.web.v1` client, a `WatchStream` that resumes after a drop, and the `HostEvent` shapes that
-a Watch frame decodes to.
+`chakra.web.v1` client, a `WatchStream` that resumes after a drop, and the generated
+messages, such as the `Frame` that Watch sends.
 
 ```bash
 pnpm add @panyam/chakra-web
 ```
 
 ```ts
-import { hostClient, scoped, WatchStream, HostEventKind } from "@panyam/chakra-web";
+import { hostClient, scoped, WatchStream } from "@panyam/chakra-web";
 
 const client = hostClient(token, "https://agent.example.com/");
 const { sessionId } = await client.createSession({});
 const session = scoped(client, sessionId);
 
 const watch = new WatchStream(session, (ev) => {
-  if (ev.Kind === HostEventKind.TurnDone) console.log(ev.Result?.text);
+  if (ev.event.case === "turnDone") console.log(ev.event.value.result?.text);
 }, {
   onState: (s) => console.log("watch:", s.kind),
 });
@@ -29,10 +29,12 @@ await session.submit({ input: "hello" });
   works with agentweb's `--access-token` and with a server's `WithIdentity` function.
 - `scoped(client, sessionId)` fills in `session_id` on every call that acts on one session.
 - `WatchStream` replays the session's events, then streams live ones. When the stream drops, it
-  reconnects with capped backoff and sends the `Cursor` of the last event it applied as
+  reconnects with capped backoff and sends the `cursor` of the last event it applied as
   `resume_cursor`, so a reconnect neither repeats nor skips an event, also after the host
   restarts. If the server can't resume from the cursor, the stream calls `onReset` and replays
   from the start.
+- `ev.event` is a union, so `ev.event.case` tells TypeScript which fields `ev.event.value` has. An event
+  newer than the package has only `ev.kind`.
 - `onState` reports `connecting`, `open`, `reconnecting` (with the attempt number and the wait),
   and `closed`.
 

@@ -143,7 +143,7 @@ at startup. Some clients predate multi-session and send no `session_id`, and the
 current frontend is one of them. Those clients keep working unchanged.
 
 `session_id` is a routing field on the request, and never part of an event
-payload. So the `Frame` is still event-flat (A2). `server.HandlerWithSessions(mgr)`
+payload (A2). `server.HandlerWithSessions(mgr)`
 serves the multi-session mux. `server.Handler(app)` is still the single-App
 shortcut. It wraps `app` as the default session with no factory, so
 `CreateSession` is unavailable.
@@ -236,18 +236,26 @@ applies the scope to each App it builds, so a factory needs no change.
 `WithPrivateSessions` scopes each session's App to the session itself in the
 same way.
 
-### Frame envelope (A2)
+### Frames (A2)
 
-`Watch` streams `Frame{kind, payload bytes}`, where
-`payload = json.Marshal(HostEvent)`. The payload is the event's own A2 wire JSON,
-a 1:1 projection. It is never a per-kind proto schema, because A2 forbids a
-translation layer. The client decodes `payload` as JSON keyed by
-`kind`. `Dispatch` uses the same `{kind, json}` shape for `CmdResult`.
+`Watch` and `ListEvents` send a `Frame` per event. `kind` names the event, such as `turn-done`, and
+the `event` oneof has a message for each kind. An agent's own events are in `runner_event`, which has
+a oneof of its own. `Dispatch` returns a `CommandResult` built the same way. The messages are in
+`events.proto` and `tools.proto`.
+
+A field that ends in `_json` holds a JSON document that chakra only passes on, such as the arguments a
+model wrote. Those can be broken JSON, so parse them with care. Where MCP allows any JSON, as in a
+tool's `structured_content`, the field is a `Value` or a `Struct`.
+
+`internal/wire` converts the Go types to messages and back. A new field on `HostEvent`, `agent.Event`
+or `CmdResult` needs three edits: the proto, `internal/wire`, and the field list in its test. The test
+fills every Go field and fails until all three are there.
+
+A client that meets a kind newer than itself gets the `kind` and an unset `event`.
 
 The first `Watch` frame is a ready sentinel with an empty `kind`. The Connect
 protocol flushes response headers on the first `Send`, so the sentinel opens the
 stream promptly even on an idle session. Clients skip an empty-kind frame.
 
-Every `HostEvent` kind survives JSON, and a `host` test has a sample of each
-(#5). If one ever fails to marshal, its frame gets a minimal `{kind}` payload,
-so one bad event never stalls the stream.
+Text that isn't valid UTF-8, such as a process's raw output, is repaired before it is sent. Protobuf
+refuses to encode it, and the stream would end.

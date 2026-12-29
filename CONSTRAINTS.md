@@ -23,9 +23,9 @@ stronger form of the same rule, and A10's requires recipe below checks it.
 
 ## A2: Runner events are wire-serializable
 
-The Runner emits events, and every event type carries JSON tags, a stable `kind` discriminator, and no Go-only payloads (channels, funcs, non-marshalable interfaces). Web surfaces use a wire projection of these events. That projection must be a 1:1 mapping, never a translation layer.
+The Runner emits events, and every event type carries JSON tags, a stable `kind` discriminator, and no Go-only payloads (channels, funcs, non-marshalable interfaces). A client in another process gets the same event through the messages in `events.proto`. That mapping loses nothing and adds nothing: every Go field has a place in the proto, and a client that reads the event back can't tell it from the original.
 
-**Verify:** the event round-trip test in this module (`TestRunnerEventKindsJSONRoundTrip`) marshals and unmarshals every event kind through encoding/json and compares.
+**Verify:** the event round-trip test in this module (`TestRunnerEventKindsJSONRoundTrip`) marshals and unmarshals every event kind through encoding/json and compares. The tests in `server/internal/wire` do the same through the proto, with every Go field filled.
 
 ## A3: One vendor `_meta` prefix
 
