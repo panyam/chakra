@@ -28,6 +28,7 @@
       { "name": "durable",        "url": "packages/durable/" },
       { "name": "chakratest",     "url": "packages/chakratest/" },
       { "name": "host",           "url": "packages/host/" },
+      { "name": "server",         "url": "packages/server/" },
       { "name": "surfaces",       "url": "packages/surfaces/" },
       { "name": "surfaces/chat",  "url": "packages/surfaces-chat/" },
       { "name": "surfaces/web",   "url": "packages/surfaces-web/" },
