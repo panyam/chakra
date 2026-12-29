@@ -27,7 +27,7 @@ func TestMDRenderer_DisabledPassthrough(t *testing.T) {
 }
 
 func TestMDRenderer_RendersMarkdown(t *testing.T) {
-	r := &mdRenderer{} // enabled (NO_COLOR gate bypassed by direct construction)
+	r := newMDRenderer(true)
 	r.setWidth(80)
 
 	got := r.render("# Heading")
