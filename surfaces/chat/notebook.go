@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +16,6 @@ import (
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/mcpkit/core"
 )
 
 // The notebook surface (--ui notebook) is the opt-in alt-screen alternative to
@@ -125,6 +122,14 @@ func (s *nbObserver) attach(p *tea.Program) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.prog = p
+}
+
+// restart implements linkSurface.
+func (s *nbObserver) restart() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.buf.Reset()
+	s.openTools, s.toolLabel = 0, ""
 }
 
 func (s *nbObserver) program() *tea.Program {
@@ -268,7 +273,7 @@ func nbLabelFor(k host.HostEventKind) string {
 // (default) types into the input. Nav mode (Esc) moves a selection cursor over
 // cells and folds them.
 type notebookModel struct {
-	app     *host.App
+	link    *link
 	surface *nbObserver
 
 	vp    viewport.Model
@@ -280,13 +285,13 @@ type notebookModel struct {
 	help      help.Model
 	modalHost // an open interactive dialog (/mcp, /sessions) as the focused layer
 	asks      askPanel
-	showAll   bool // ? toggled the full-help view
+	turnState
+	showAll bool // ? toggled the full-help view
 
-	nav     bool // false = insert, true = nav
-	raw     bool // ctrl+o: show cells as raw markdown, not glamour-rendered (1083)
-	sel     int  // selected cell index in nav mode
-	running bool
-	// sendSteer, when set, replaces App.Submit for input typed during a
+	nav bool // false = insert, true = nav
+	raw bool // ctrl+o: show cells as raw markdown, not glamour-rendered (1083)
+	sel int  // selected cell index in nav mode
+	// sendSteer, when set, replaces link.send for input typed during a
 	// turn; tests use it.
 	sendSteer     func(line string)
 	atBottom      bool // whether the viewport is scrolled to the end (for auto-follow)
@@ -295,28 +300,26 @@ type notebookModel struct {
 	history []string
 	histIdx int
 
-	maxLines      int      // input auto-grows up to this many rows (0 = default)
-	usage         usageMsg // last turn's tokens, for the status line
-	window        int      // context window for the "N% left" gauge (0 = off)
-	session       string   // cached RunID for the status line (refreshed off the render path)
-	width, height int
-	ready         bool
+	maxLines       int      // input auto-grows up to this many rows (0 = default)
+	usage          usageMsg // last turn's tokens, for the status line
+	window         int      // context window for the "N% left" gauge (0 = off)
+	model, session string   // from the last statusMsg, for the status line
+	width, height  int
+	ready          bool
 }
 
 // defaultNotebookMaxLines caps the auto-growing prompt when --notebook-max-lines
 // is unset.
 const defaultNotebookMaxLines = 20
 
-func newNotebookModel(app *host.App, surface *nbObserver, maxLines, window int) notebookModel {
+func newNotebookModel(l *link, surface *nbObserver, maxLines, window int) notebookModel {
 	if maxLines <= 0 {
 		maxLines = defaultNotebookMaxLines
 	}
-	m := notebookModel{app: app, surface: surface, ta: newPromptArea(), keys: newAppKeys(), help: help.New(), atBottom: true, maxLines: maxLines, window: window}
+	m := notebookModel{link: l, surface: surface, ta: newPromptArea(), keys: newAppKeys(), help: help.New(), atBottom: true, maxLines: maxLines, window: window}
 	m.histIdx = 0
-	if app != nil {
-		// Safe here: construction runs before the first turn, so turnMu is free.
-		m.session = app.RunID()
-		m.asks.respond = func(id int64, res core.ElicitationResult) error { return app.RespondToAsk(int(id), res, answeredBy) }
+	if l != nil {
+		m.asks.respond = l.answer
 	}
 	return m
 }
@@ -390,20 +393,50 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case askMsg:
-		return m.note("ask", m.asks.show(msg)), nil
+		text := m.asks.show(msg)
+		return m.note("ask", text), nil
 
 	case askGoneMsg:
-		return m.note("ask", m.asks.gone(msg)), nil
+		line := m.asks.gone(msg)
+		return m.note("ask", line), nil
 
 	case askFailedMsg:
 		return m.note("ask", "the answer wasn't used: "+msg.err.Error()), nil
 
+	case turnBeganMsg:
+		m.began(msg.id)
+		return m, nil
+
 	case turnDoneMsg:
-		m.running = false
-		// The turn (or dispatched command) has fully returned. So turnMu is
-		// free, and a session-changing command like /sessions has finished.
-		if m.app != nil {
-			m.session = m.app.RunID()
+		m.done(msg.id)
+		return m, nil
+
+	case userInputMsg:
+		if msg.mine {
+			return m, nil // submit and steerTurn already showed it
+		}
+		return m.note("user", msg.text), nil
+
+	case turnRefusedMsg:
+		line := m.refused(msg)
+		return m.note("error", line), nil
+
+	case noticeMsg:
+		return m.note("info", string(msg)), nil
+
+	case restartMsg:
+		m.cells, m.live, m.sel, m.asks.open, m.turnState = nil, "", 0, nil, turnState{}
+		m.refresh()
+		return m, nil
+
+	case statusMsg:
+		m.model, m.session = msg.model, msg.session
+		return m, nil
+
+	case completedMsg:
+		if m.ta.Value() == msg.from {
+			m.ta.SetValue(msg.to)
+			m.ta.CursorEnd()
 		}
 		return m, nil
 
@@ -562,8 +595,7 @@ func (m notebookModel) updateInsert(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.histIdx = len(m.history)
 		return m.submit(line)
 	case tea.KeyTab:
-		tabComplete(&m.ta, m.app)
-		return m, nil
+		return m, m.link.complete(m.ta.Value())
 	case tea.KeyPgUp, tea.KeyPgDown:
 		m.vp, _ = m.vp.Update(msg)
 		m.atBottom = m.vp.AtBottom()
@@ -626,7 +658,7 @@ func (m notebookModel) statusBar() string {
 		hint = "working…  " + hint
 	}
 	// Two-line status: the persistent model/session/context line, then keys.
-	return lipgloss.NewStyle().Faint(true).Render(statusLine(m.app, m.session, m.usage, m.window) + "\n" + hint)
+	return lipgloss.NewStyle().Faint(true).Render(formatStatus(m.model, m.session, m.usage, m.window) + "\n" + hint)
 }
 
 // refresh rebuilds the viewport content from the cells (+ the live turn) and,
@@ -759,8 +791,7 @@ func (m notebookModel) steerTurn() (tea.Model, tea.Cmd) {
 	m.refresh()
 	send := m.sendSteer
 	if send == nil {
-		app := m.app
-		send = func(line string) { go func() { _, _ = app.Submit(context.Background(), line, host.TurnOptions{}) }() }
+		send = func(line string) { m.link.send(line) }
 	}
 	send(line)
 	return m, nil
@@ -776,34 +807,11 @@ func (m notebookModel) submit(line string) (tea.Model, tea.Cmd) {
 	}
 	m.cells = append(m.cells, nbCell{label: "you", body: line})
 	m.refresh()
-	m.running = true
-	app, surface := m.app, m.surface
-	ctx := context.Background()
 	if strings.HasPrefix(line, "/") {
-		go func() {
-			res, err := app.Dispatch(ctx, line)
-			switch {
-			case errors.Is(err, host.ErrUnknownCommand):
-				surface.On(host.HostEvent{Kind: host.HostTurnFailed, Err: "unknown command " + line})
-			case err != nil:
-				surface.On(host.HostEvent{Kind: host.HostTurnFailed, Err: err.Error()})
-			case overlayFor(res) != nil:
-				surface.prog.Send(openOverlayMsg{ov: overlayFor(res)})
-			default:
-				surface.prog.Send(closeOverlaysMsg{})
-				surface.On(host.HostEvent{Kind: host.HostCommandResult, Command: res})
-				if res.Quit {
-					surface.prog.Quit()
-					return
-				}
-			}
-			surface.prog.Send(turnDoneMsg{})
-		}()
+		m.running = true
+		m.link.run(line)
 	} else {
-		go func() {
-			_ = app.RunTurn(ctx, line)
-			surface.prog.Send(turnDoneMsg{})
-		}()
+		m.began(m.link.send(line))
 	}
 	return m, nil
 }
@@ -829,13 +837,9 @@ func (m *notebookModel) recallHistory(dir int) bool {
 
 // runNotebook starts the alt-screen notebook program with mouse support.
 // maxLines caps the auto-growing prompt.
-func runNotebook(app *host.App, surface *nbObserver, maxLines, window int, opts ...tea.ProgramOption) error {
+func runNotebook(l *link, surface *nbObserver, maxLines, window int, opts ...tea.ProgramOption) error {
 	opts = append([]tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}, opts...)
-	prog := tea.NewProgram(newNotebookModel(app, surface, maxLines, window), opts...)
+	prog := tea.NewProgram(newNotebookModel(l, surface, maxLines, window), opts...)
 	surface.attach(prog)
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
-	go followAsks(ctx, app, prog)
-	_, err := prog.Run()
-	return err
+	return runLinked(l, prog)
 }

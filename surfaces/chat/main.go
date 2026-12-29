@@ -325,15 +325,9 @@ func compaction(v *viper.Viper) *host.CompactionConfig {
 	return &host.CompactionConfig{MaxTokens: n, KeepRecent: v.GetInt("compact-keep-recent")}
 }
 
-// appResizer lets the TUI and the notebook resize a process on the App.
-type appResizer struct{ app *host.App }
-
-func (r appResizer) ResizeProcess(_ context.Context, source, id string, cols, rows int) error {
-	return r.app.ResizeProcess(source, id, cols, rows)
-}
-
 func runChat(v *viper.Viper) error {
-	ctx := context.Background()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	mode := uiMode(v.GetString("ui"))
 	// One color decision (flag → NO_COLOR → TERM=dumb) drives every surface. It
 	// sets the lipgloss profile for the overlay/status/notebook chrome, and it
@@ -341,26 +335,13 @@ func runChat(v *viper.Viper) error {
 	// (issue 1063 E1/E2).
 	colorEnabled := resolveColorEnabled(v.GetBool("no-color"), os.LookupEnv)
 	applyLipglossProfile(colorEnabled)
-	sizer := newTTYSizer()
-	surfaceOpts := []host.AppOption{host.WithElicitationUI(surfaceAnswers)}
-	var surface *tuiObserver
-	var nbSurface *nbObserver
-	switch mode {
-	case "tui":
-		surface = newTUIObserver(colorEnabled)
-		surfaceOpts = append(surfaceOpts, host.WithObserver(sizer), host.WithObserver(surface))
-	case "notebook":
-		nbSurface = newNBObserver(colorEnabled)
-		surfaceOpts = append(surfaceOpts, host.WithObserver(sizer), host.WithObserver(nbSurface))
-	}
 	// The App prints nothing and reads nothing. The modes do both.
-	setup, err := buildApp(ctx, v, surfaceOpts, nil, io.Discard, strings.NewReader(""))
+	setup, err := buildApp(ctx, v, []host.AppOption{host.WithElicitationUI(surfaceAnswers)}, nil, io.Discard, strings.NewReader(""))
 	if err != nil {
 		return err
 	}
 	defer setup.close()
 	app, cfg, st := setup.app, setup.cfg, setup.store
-	sizer.attach(appResizer{app})
 
 	if session := v.GetString("session"); session != "" {
 		if st == nil {
@@ -372,19 +353,21 @@ func runChat(v *viper.Viper) error {
 		fmt.Printf("agentchat: session %s\n", session)
 	}
 
+	session, stop := serveInProcess(app)
+	defer stop()
 	window := v.GetInt("context-window")
 	switch mode {
 	case "tui":
-		return runTUI(app, surface, window)
+		surface := newTUIObserver(colorEnabled)
+		return runTUI(newLink(ctx, session, surface), surface, window)
 	case "notebook":
-		return runNotebook(app, nbSurface, v.GetInt("notebook-max-lines"), window)
+		surface := newNBObserver(colorEnabled)
+		return runNotebook(newLink(ctx, session, surface), surface, v.GetInt("notebook-max-lines"), window)
 	}
 
 	fmt.Print(startupBanner(app, &cfg.Servers))
 	interrupt := make(chan os.Signal, 1)
 	signal.Notify(interrupt, syscall.SIGINT)
-	session, stop := serveInProcess(app)
-	defer stop()
 	return runPlain(ctx, session, os.Stdin, os.Stdout, colorEnabled, interrupt)
 }
 

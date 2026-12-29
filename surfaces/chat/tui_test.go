@@ -231,25 +231,33 @@ func TestCompleteTab(t *testing.T) {
 	}
 	defer app.Close()
 
-	m := &tuiModel{app: app, ta: textarea.New()}
+	session, stop := serveInProcess(app)
+	defer stop()
+	m := newTUIModel(newLink(context.Background(), session, nil), nil, 0)
+	completeTab := func() {
+		if cmd := m.link.complete(m.ta.Value()); cmd != nil {
+			next, _ := m.Update(cmd())
+			m = next.(tuiModel)
+		}
+	}
 
 	// command-name completion: "/prov" -> "/provider "
 	m.ta.SetValue("/prov")
-	m.completeTab()
+	completeTab()
 	if m.ta.Value() != "/provider " {
 		t.Fatalf("name completion = %q, want '/provider '", m.ta.Value())
 	}
 
 	// argument completion: "/provider cl" -> "/provider cloud"
 	m.ta.SetValue("/provider cl")
-	m.completeTab()
+	completeTab()
 	if m.ta.Value() != "/provider cloud" {
 		t.Fatalf("arg completion = %q, want '/provider cloud'", m.ta.Value())
 	}
 
 	// no unique match leaves the input unchanged
 	m.ta.SetValue("/provider ")
-	m.completeTab()
+	completeTab()
 	if m.ta.Value() != "/provider " {
 		t.Fatalf("ambiguous arg changed input to %q", m.ta.Value())
 	}
@@ -304,10 +312,8 @@ func (p *blockingProvider) Generate(ctx context.Context, req agent.ProviderReque
 	return nil, errors.New("blocking provider released")
 }
 
-// TestView_DoesNotBlockDuringTurn guards the #1074 regression. The status line
-// must render from a cached session, never from App.RunID(). RunID takes
-// turnMu, and RunTurn holds turnMu for the whole turn. Before the fix, View()
-// blocked until the turn finished, and the UI froze on the first message.
+// TestView_DoesNotBlockDuringTurn guards #1074. The view must draw from what the
+// model already has, and never ask the session.
 func TestView_DoesNotBlockDuringTurn(t *testing.T) {
 	prov := &blockingProvider{started: make(chan struct{}), release: make(chan struct{})}
 	cfg := &host.Config{
@@ -324,7 +330,9 @@ func TestView_DoesNotBlockDuringTurn(t *testing.T) {
 	}
 	defer app.Close()
 
-	m := newTUIModel(app, nil, 0)
+	session, stop := serveInProcess(app)
+	defer stop()
+	m := newTUIModel(newLink(context.Background(), session, nil), nil, 0)
 
 	turnDone := make(chan struct{})
 	go func() { _ = app.RunTurn(context.Background(), "hi"); close(turnDone) }()
@@ -336,7 +344,7 @@ func TestView_DoesNotBlockDuringTurn(t *testing.T) {
 	case <-rendered: // View returned while the turn is in flight — the fix holds
 	case <-time.After(2 * time.Second):
 		close(prov.release)
-		t.Fatal("View() blocked during a turn — status line is reading RunID() under turnMu")
+		t.Fatal("View() blocked during a turn")
 	}
 
 	close(prov.release)

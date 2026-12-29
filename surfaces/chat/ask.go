@@ -54,15 +54,6 @@ func surfaceAnswers(ctx context.Context, _ core.ElicitationRequest) (core.Elicit
 	return core.ElicitationResult{}, ctx.Err()
 }
 
-// followAsks sends the session's asks to the program until ctx ends.
-func followAsks(ctx context.Context, app *host.App, prog *tea.Program) {
-	for ev := range app.Subscribe(ctx) {
-		if m := askMessage(ev); m != nil {
-			prog.Send(m)
-		}
-	}
-}
-
 // askPanel is the ask that waits for an answer, and both bubbletea modes embed
 // one. While it is open it has the keyboard, with an input line of its own, so
 // a message the user was typing is still there afterwards. The request's text

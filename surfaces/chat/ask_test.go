@@ -76,41 +76,18 @@ func TestTwoParallelApprovalsFromTheKeyboard(t *testing.T) {
 				chakratest.StubTurn{ToolCalls: []agent.ToolCall{call("first"), call("second")}},
 				chakratest.StubTurn{Text: "all done"},
 			)
-			tui, nb := newTUIObserver(false), newNBObserver(false)
-			obs := host.Observer(tui)
-			if mode == "notebook" {
-				obs = nb
-			}
 			app, err := host.NewApp(&host.Config{Model: host.ModelConfig{BaseURL: "http://unused", Model: "m"}, Approval: &host.ApprovalConfig{Mode: "ask"}},
-				io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithObserver(obs),
+				io.Discard, strings.NewReader(""), host.WithProvider(stub),
 				host.WithElicitationUI(surfaceAnswers), host.WithToolSource("both", tools))
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer app.Close()
 
-			keys, typing := io.Pipe()
-			out := &screen{}
-			opts := []tea.ProgramOption{tea.WithInput(keys), tea.WithOutput(out), tea.WithoutSignalHandler()}
-			ended := make(chan error, 1)
-			go func() {
-				if mode == "notebook" {
-					ended <- runNotebook(app, nb, 0, 0, opts...)
-				} else {
-					ended <- runTUI(app, tui, 0, opts...)
-				}
-			}()
-			for {
-				p := tui.program()
-				if mode == "notebook" {
-					p = nb.program()
-				}
-				if p != nil {
-					p.Send(tea.WindowSizeMsg{Width: 100, Height: 40})
-					break
-				}
-				time.Sleep(time.Millisecond)
-			}
+			session, stop := serveInProcess(app)
+			defer stop()
+			f := open(t, mode, session)
+			out, typing := f.screen, f.keys
 			at := out.waitFor(t, 0, "›")
 			io.WriteString(typing, "go\r")
 			at = out.waitFor(t, at, "confirm (y/n)")
@@ -122,7 +99,7 @@ func TestTwoParallelApprovalsFromTheKeyboard(t *testing.T) {
 			io.WriteString(typing, "y\r")
 			out.waitFor(t, at, "all done")
 			io.WriteString(typing, "\x03")
-			if err := <-ended; err != nil {
+			if err := <-f.ended; err != nil {
 				t.Fatal(err)
 			}
 			mu.Lock()
