@@ -14,63 +14,118 @@ import (
 	"github.com/panyam/mcpkit/core"
 )
 
-// terminalElicitationUI renders elicitations as line prompts. At any prompt
-// the user can type /d (decline) or /c (cancel). Those become the result
-// action, not errors, as the coordinator contract requires. The schema
-// drives the prompts. Enum properties become numbered choices, booleans
-// become y/n, numbers are parsed, and everything else is free text.
-// Properties prompt in sorted order because the schema's JSON object has no
-// order. URL-mode requests print the URL and wait for completion.
+// terminalElicitationUI asks an elicitation's questions as line prompts, through
+// AskForm. Input that ends counts as cancel.
 func terminalElicitationUI(in *bufio.Reader, out io.Writer) agent.ElicitationUI {
 	return func(ctx context.Context, req core.ElicitationRequest) (core.ElicitationResult, error) {
 		fmt.Fprintf(out, "\n? %s\n", req.Message)
-
-		if req.Mode == "url" {
-			fmt.Fprintf(out, "  open: %s\n  press enter when done (/d decline, /c cancel): ", req.URL)
-			line, err := readLine(in)
-			if err != nil {
-				return core.ElicitationResult{Action: "cancel"}, nil
-			}
-			if action, done := controlAction(line); done {
-				return core.ElicitationResult{Action: action}, nil
-			}
-			return core.ElicitationResult{Action: "accept"}, nil
-		}
-
-		props, required, err := parseSchema(req.RequestedSchema)
+		form, err := NewAskForm(req)
 		if err != nil {
 			return core.ElicitationResult{}, err
 		}
-		if len(props) == 0 {
-			fmt.Fprint(out, "  accept? (y/n, /c cancel): ")
+		for {
+			fmt.Fprint(out, form.Prompt())
 			line, err := readLine(in)
 			if err != nil {
 				return core.ElicitationResult{Action: "cancel"}, nil
 			}
-			if action, done := controlAction(line); done {
-				return core.ElicitationResult{Action: action}, nil
+			res, done, problem := form.Answer(line)
+			if done {
+				return res, nil
 			}
-			if strings.HasPrefix(strings.ToLower(line), "y") {
-				return core.ElicitationResult{Action: "accept"}, nil
-			}
-			return core.ElicitationResult{Action: "decline"}, nil
-		}
-
-		content := map[string]any{}
-		for _, p := range props {
-			value, action, err := promptProperty(in, out, p, required[p.name])
-			if err != nil {
-				return core.ElicitationResult{}, err
-			}
-			if action != "" {
-				return core.ElicitationResult{Action: action}, nil
-			}
-			if value != nil {
-				content[p.name] = value
+			if problem != "" {
+				fmt.Fprintf(out, "  (%s)\n", problem)
 			}
 		}
-		return core.ElicitationResult{Action: "accept", Content: content}, nil
 	}
+}
+
+// AskForm asks an elicitation's questions one line at a time, for a surface
+// that reads typed lines. Show the request's message, then show Prompt and
+// pass the user's line to Answer until it is done.
+//
+// The request's schema gives the questions. An enum is a numbered list, a
+// boolean is y/n, a number is parsed, and anything else is free text. They come
+// in name order, because a JSON object has no order of its own. A URL-mode
+// request shows the URL and waits for an empty line. At any question /d
+// declines and /c cancels. A form isn't safe for concurrent use.
+type AskForm struct {
+	req      core.ElicitationRequest
+	fields   []property
+	required map[string]bool
+	content  map[string]any
+	at       int
+}
+
+// NewAskForm returns an error when the request's schema isn't valid JSON.
+func NewAskForm(req core.ElicitationRequest) (*AskForm, error) {
+	f := &AskForm{req: req, content: map[string]any{}}
+	if req.Mode == "url" {
+		return f, nil
+	}
+	var err error
+	f.fields, f.required, err = parseSchema(req.RequestedSchema)
+	return f, err
+}
+
+// Prompt is the current question. It can have several lines, and it ends where
+// the user types.
+func (f *AskForm) Prompt() string {
+	switch {
+	case f.req.Mode == "url":
+		return fmt.Sprintf("  open: %s\n  press enter when done (/d decline, /c cancel): ", f.req.URL)
+	case len(f.fields) == 0:
+		return "  accept? (y/n, /c cancel): "
+	}
+	p := f.fields[f.at]
+	label := orDefault(p.title, p.name)
+	switch {
+	case len(p.enum) > 0:
+		var b strings.Builder
+		for i, opt := range p.enum {
+			fmt.Fprintf(&b, "  %d) %s\n", i+1, opt)
+		}
+		fmt.Fprintf(&b, "  %s (1-%d): ", label, len(p.enum))
+		return b.String()
+	case p.typ == "boolean":
+		return fmt.Sprintf("  %s (y/n): ", label)
+	default:
+		return fmt.Sprintf("  %s (%s): ", label, orDefault(p.typ, "text"))
+	}
+}
+
+// Answer takes the line the user typed for the current question. done means the
+// form is finished and res is the answer to send. Otherwise the next Prompt
+// follows, and a problem says why the same question comes again.
+func (f *AskForm) Answer(line string) (res core.ElicitationResult, done bool, problem string) {
+	line = strings.TrimSpace(line)
+	if action, ok := controlAction(line); ok {
+		return core.ElicitationResult{Action: action}, true, ""
+	}
+	if f.req.Mode == "url" {
+		return core.ElicitationResult{Action: "accept"}, true, ""
+	}
+	if len(f.fields) == 0 {
+		if strings.HasPrefix(strings.ToLower(line), "y") {
+			return core.ElicitationResult{Action: "accept"}, true, ""
+		}
+		return core.ElicitationResult{Action: "decline"}, true, ""
+	}
+	p := f.fields[f.at]
+	if line == "" && f.required[p.name] {
+		return res, false, "required"
+	}
+	if line != "" {
+		value, problem := p.parse(line)
+		if problem != "" {
+			return res, false, problem
+		}
+		f.content[p.name] = value
+	}
+	if f.at++; f.at < len(f.fields) {
+		return res, false, ""
+	}
+	return core.ElicitationResult{Action: "accept", Content: f.content}, true, ""
 }
 
 type property struct {
@@ -116,63 +171,29 @@ func parseSchema(raw json.RawMessage) ([]property, map[string]bool, error) {
 	return props, required, nil
 }
 
-func promptProperty(in *bufio.Reader, out io.Writer, p property, required bool) (any, string, error) {
-	label := p.name
-	if p.title != "" {
-		label = p.title
-	}
-
-	for {
-		switch {
-		case len(p.enum) > 0:
-			for i, opt := range p.enum {
-				fmt.Fprintf(out, "  %d) %s\n", i+1, opt)
-			}
-			fmt.Fprintf(out, "  %s (1-%d): ", label, len(p.enum))
-		case p.typ == "boolean":
-			fmt.Fprintf(out, "  %s (y/n): ", label)
-		default:
-			fmt.Fprintf(out, "  %s (%s): ", label, orDefault(p.typ, "text"))
+// parse reads the user's non-empty line as the property's value, or says what is
+// wrong with it.
+func (p property) parse(line string) (value any, problem string) {
+	switch {
+	case len(p.enum) > 0:
+		idx, err := strconv.Atoi(line)
+		if err != nil || idx < 1 || idx > len(p.enum) {
+			return nil, "pick a listed number"
 		}
-
-		line, err := readLine(in)
+		return p.enum[idx-1], ""
+	case p.typ == "boolean":
+		return strings.HasPrefix(strings.ToLower(line), "y"), ""
+	case p.typ == "number" || p.typ == "integer":
+		n, err := strconv.ParseFloat(line, 64)
 		if err != nil {
-			return nil, "cancel", nil
+			return nil, "not a number"
 		}
-		if action, done := controlAction(line); done {
-			return nil, action, nil
+		if p.typ == "integer" {
+			return int(n), ""
 		}
-		if line == "" {
-			if required {
-				fmt.Fprintln(out, "  (required)")
-				continue
-			}
-			return nil, "", nil
-		}
-
-		switch {
-		case len(p.enum) > 0:
-			idx, err := strconv.Atoi(line)
-			if err != nil || idx < 1 || idx > len(p.enum) {
-				fmt.Fprintln(out, "  (pick a listed number)")
-				continue
-			}
-			return p.enum[idx-1], "", nil
-		case p.typ == "boolean":
-			return strings.HasPrefix(strings.ToLower(line), "y"), "", nil
-		case p.typ == "number" || p.typ == "integer":
-			n, err := strconv.ParseFloat(line, 64)
-			if err != nil {
-				fmt.Fprintln(out, "  (not a number)")
-				continue
-			}
-			if p.typ == "integer" {
-				return int(n), "", nil
-			}
-			return n, "", nil
-		default:
-			return line, "", nil
-		}
+		return n, ""
+	default:
+		return line, ""
 	}
 }
 

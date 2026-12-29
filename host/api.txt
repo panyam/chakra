@@ -43,6 +43,7 @@ pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig)
 pkg github.com/panyam/chakra/host, func LoadConfig(string) (*Config, error)
 pkg github.com/panyam/chakra/host, func LoadConfigWithOverlay(string) (*Config, error)
 pkg github.com/panyam/chakra/host, func NewApp(*Config, io.Writer, io.Reader, ...AppOption) (*App, error)
+pkg github.com/panyam/chakra/host, func NewAskForm(core.ElicitationRequest) (*AskForm, error)
 pkg github.com/panyam/chakra/host, func NewPlanExtension() *PlanExtension
 pkg github.com/panyam/chakra/host, func NewPlanSlotExtension(*agent.Slots, string) *PlanExtension
 pkg github.com/panyam/chakra/host, func NewSlotsExtension(*agent.Slots, ...string) *SlotsExtension
@@ -111,6 +112,8 @@ pkg github.com/panyam/chakra/host, method (*App) SwitchProvider(string) error
 pkg github.com/panyam/chakra/host, method (*App) ToolResult(context.Context, string) (core.ToolResult, bool, error)
 pkg github.com/panyam/chakra/host, method (*App) Tools(context.Context) error
 pkg github.com/panyam/chakra/host, method (*App) WriteProcess(string, string, string) error
+pkg github.com/panyam/chakra/host, method (*AskForm) Answer(string) (core.ElicitationResult, bool, string)
+pkg github.com/panyam/chakra/host, method (*AskForm) Prompt() string
 pkg github.com/panyam/chakra/host, method (*AuthConfig) Validate() error
 pkg github.com/panyam/chakra/host, method (*CommandRegistry) Lookup(string) (*Command, bool)
 pkg github.com/panyam/chakra/host, method (*CommandRegistry) Match(string) []string
@@ -165,6 +168,7 @@ pkg github.com/panyam/chakra/host, type ApprovalConfig struct, TaintGate bool
 pkg github.com/panyam/chakra/host, type ApprovalRenderer func(context.Context, agent.ToolCallInfo) (string, bool)
 pkg github.com/panyam/chakra/host, type ApprovalStatus struct
 pkg github.com/panyam/chakra/host, type ApprovalStatus struct, Mode string
+pkg github.com/panyam/chakra/host, type AskForm struct
 pkg github.com/panyam/chakra/host, type Asker interface
 pkg github.com/panyam/chakra/host, type Asker interface, SetAsk(func(context.Context, string) (bool, error))
 pkg github.com/panyam/chakra/host, type AuthConfig struct
