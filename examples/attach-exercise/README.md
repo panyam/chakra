@@ -1,0 +1,31 @@
+# attach-exercise
+
+Say a task is running on a server. You submit it from the terminal, and somebody approves its
+command from another client. Then your terminal is closed by accident, and you open it again. The
+task should finish either way, and you should see all of it. The exercise plays that through and
+prints a line per step. It is mission #711's exercise.
+
+```
+make attach-exercise                        # client A is agentchat, in a pseudo-terminal
+make attach-exercise ATTACH_CLIENTS=go      # client A is a Go client
+```
+
+| Step | Passes when |
+|---|---|
+| 1 | a server starts with one session |
+| 2 | client A attaches, and its task reaches the session |
+| 3 | clients A and B both see the approval prompt |
+| 4 | B approves, A's prompt goes away, and the command starts |
+| 5 | A is killed while the command runs, and the turn still finishes |
+| 6 | A comes back and shows the whole turn once |
+
+The model is scripted, so it needs no key. The command waits until A is dead, so the kill always
+comes in the middle of the turn.
+
+## What to expect
+
+All six steps pass with two Go clients, and CI runs that version in `make test-examples`. With
+agentchat, step 2 fails, because agentchat has no `--connect` flag until #704. #704 also fills in
+the terminal's two screen checks, `ShowsAsk` and `ShowsTurnOnce` in `clients.go`.
+
+`TestStepsCanFail` breaks the demo in three ways and checks that the right step notices.

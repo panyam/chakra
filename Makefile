@@ -13,7 +13,7 @@ MODULES := . host server surfaces surfaces/chat surfaces/web \
 
 # EXAMPLES are built, vetted and tested like MODULES but never tagged, which is
 # also what a cross-extension test module (tests/<a>_<b>_e2e) needs.
-EXAMPLES := examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/coding-harness examples/coding-agent examples/agents examples/agents/copilot/web benchmarks tests/files_git_e2e tests/chat_element_rooms_e2e
+EXAMPLES := examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/attach-exercise examples/coding-harness examples/coding-agent examples/agents examples/agents/copilot/web benchmarks tests/files_git_e2e tests/chat_element_rooms_e2e
 
 # CI runs these same targets rather than restating the module list, so adding a
 # module is one edit here. It overrides GOTESTFLAGS only to add -v.
@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live dogfood dogfood-web coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise dogfood dogfood-web coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -207,6 +207,12 @@ pg: ## Playground: boot a demo MCP server + launch agentchat's TUI (needs a loca
 # result differs from examples/host-exercise/expected.go.
 host-exercise: ## Mission #89 exercise: PASS/FAIL per host obligation, both wires (no model needed)
 	@cd examples/host-exercise && go run .
+
+# ATTACH_CLIENTS is what client A is: terminal (agentchat) or go.
+ATTACH_CLIENTS ?= terminal
+
+attach-exercise: ## Mission #711 exercise: two clients share a live session, PASS/FAIL per step (ATTACH_CLIENTS=go passes until #704)
+	@cd examples/attach-exercise && go run . --clients=$(ATTACH_CLIENTS)
 
 # HOST_EXERCISE_ACTIVE picks the connection from examples/host-exercise/agentchat.json.
 HOST_EXERCISE_ACTIVE ?= deepseek
