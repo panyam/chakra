@@ -404,6 +404,7 @@ pkg github.com/panyam/chakra/host, type StepRoute struct, ToStep int
 pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct
 pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Alternations int
 pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Errors int
+pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, IgnoreTimings bool
 pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Policy string
 pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Repeats int
 pkg github.com/panyam/chakra/host, type StuckDetectorConfig struct, Window int

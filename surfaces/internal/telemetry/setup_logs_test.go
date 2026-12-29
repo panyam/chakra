@@ -1,4 +1,4 @@
-package main
+package telemetry
 
 import (
 	"bytes"
@@ -171,7 +171,7 @@ func TestSetupLogs_OTLPEndpointEnv_FallbackHonored(t *testing.T) {
 	closed := findClosedPortForLogs(t)
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", closed)
 
-	// telemetry_setup_test.go relies on the same contract for
+	// setup_test.go relies on the same contract for
 	// SetupTelemetry. With no explicit endpoint, the env var feeds the
 	// probe. A closed port drives the Noop / slog.Default fallback. If
 	// the env var were ignored, the probe would target
@@ -192,7 +192,7 @@ func TestSetupLogs_OTLPEndpointEnv_FallbackHonored(t *testing.T) {
 	}
 }
 
-// findClosedPortForLogs mirrors the telemetry_setup_test.go helper.
+// findClosedPortForLogs mirrors the setup_test.go helper.
 // Both test files are in package main, so a same-named helper would
 // not compile. The distinct name also shows which file each call
 // site reads from.

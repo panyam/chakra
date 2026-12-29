@@ -1,10 +1,11 @@
-// Adapted (copied, not imported) from mcpkit's examples/common/otel, per
-// the adopt-do-not-depend decision. examples/common is example scaffolding
-// with its own module and replace lattice. A product CLI that depended on
-// it would invert that relationship. The four-exporter contract (issue
-// 666) is kept verbatim. If a third consumer appears, this code moves to a
-// shared home. The examples, `make demo` and the docker/observability/
-// stack named below are all in mcpkit.
+// Package telemetry turns a surface's --exporter flags into the tracer, meter
+// and logger its Apps use. agentchat and agentweb both call Setup.
+//
+// The Setup functions are adapted (copied, not imported) from mcpkit's
+// examples/common/otel, because that module is example scaffolding. The
+// four-exporter contract (issue 666) is kept verbatim. The examples, `make
+// demo` and the docker/observability/ stack named below are all in mcpkit.
+//
 // This file ships SetupTelemetry. It is env-gated TracerProvider
 // wiring, and every mcpkit example uses it to get a uniform, opt-in
 // observability surface (issue 666).
@@ -59,7 +60,7 @@
 // So the caller hands it directly to server.WithTracerProvider or
 // client.WithTracerProvider, with no adapter wiring at the call site.
 
-package main
+package telemetry
 
 import (
 	"context"

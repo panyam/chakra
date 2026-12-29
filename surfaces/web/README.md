@@ -43,6 +43,21 @@ phone opens:
 go run ./cmd/agentweb --addr :8090 --allow-origin 192.168.1.5 --config ...
 ```
 
+### Memory, compaction and telemetry
+
+These flags mean what they mean in [agentchat](../chat/README.md#configure-it):
+
+| Flag | Default | In agentweb |
+|---|---|---|
+| `--preset coding` | | adds the coding agent's stuck detector to every chat session |
+| `--memory` and `--memory-*` | off | each session has its own notes, so there is no `--memory-session-scoped` |
+| `--memory-embed-model` with `--byok` | | refused, because it would spend the server's key on visitors |
+| `--compact-tokens`, `--compact-keep-recent` | the config's | |
+| `--exporter`, `--otlp-endpoint` | off | one exporter for the whole server |
+
+Notes are in memory and end with the server, unless `--session-store` is postgres and there is an
+embedding model. Deleting a session does not delete its notes from postgres.
+
 ### An assistant on another page: `<chakra-chat>`
 
 Say you have a web app of your own and want an assistant in a side panel. Load

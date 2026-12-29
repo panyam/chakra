@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/store"
+	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -39,10 +39,10 @@ func (longExt) Tools() (agent.ToolSource, error) {
 	return src, err
 }
 
-// #93. Every App agentweb builds takes its stores from storeOpts. An
+// #93. Every App agentweb builds takes its stores from spec. An
 // offloaded result has to land in the store built from --session-store, which
 // all sessions share, so a rehydrated or restarted session's stubs resolve.
-func TestStoreOptsOffloadIntoTheSharedStore(t *testing.T) {
+func TestSpecOffloadsIntoTheSharedStore(t *testing.T) {
 	st := &countingStore{ToolResultStore: store.NewInMemoryToolResultStore()}
 	o := appOptions{store: store.NewInMemoryRunStore(), toolResults: st}
 	stub := chakratest.NewStubProvider(
@@ -53,8 +53,7 @@ func TestStoreOptsOffloadIntoTheSharedStore(t *testing.T) {
 		Model:   host.ModelConfig{BaseURL: "http://stub", Model: "stub"},
 		Offload: &host.OffloadConfig{ThresholdBytes: 300},
 	}
-	app, err := host.NewApp(cfg, io.Discard, strings.NewReader(""),
-		append(o.storeOpts(), host.WithProvider(stub), host.WithExtension(longExt{}))...)
+	app, err := surfaces.BuildApp(o.spec(cfg, host.WithProvider(stub), host.WithExtension(longExt{})))
 	if err != nil {
 		t.Fatal(err)
 	}

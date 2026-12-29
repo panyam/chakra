@@ -246,6 +246,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--no-checkpoint` | off | no snapshot before writes, so no `/undo` |
 | `--checkpoint-store` | the first root | where snapshots live |
 | `--workspace-config` | | commands, language servers, repo map (below) |
+| `--preset` | | `coding` adds the coding agent's stuck detector to the config |
 | `--exporter` | off | telemetry: `stdout`, `otlp` or `auto` |
 | `--otlp-endpoint` | `localhost:4317` | OTLP gRPC collector |
 

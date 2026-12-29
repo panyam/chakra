@@ -4,6 +4,9 @@
 terminal surface, and [`agentweb`](web/README.md), the browser surface, both build on it, so a
 flag or a config file means the same thing in each.
 
+- `BuildApp` turns one `AppSpec` into a `host.App`: the connection, workspace, stores, memory,
+  compaction and telemetry. `agentchat`, `agentweb` and the coding agent all build their sessions
+  with it, so the same config gives the same agent in each.
 - `RunStoreFromSpec` and `ToolResultStoreFromSpec` turn a spec string into a store: `""` for
   none, `memory`, `sqlite://path.db`, `redis://host:port` or `postgres://...`. They pick from
   [`store`](../store/README.md), [`store/redis`](../store/redis/README.md) and
@@ -15,7 +18,8 @@ flag or a config file means the same thing in each.
 - `ConnectionTypes` builds every `"type": "anthropic"` connection on
   [`provider/anthropic`](../provider/anthropic/README.md), which caches prompts.
 - `surfaces/coding` is chakra's coding agent, a `host.App` built from a config file and a
-  workspace. `agentweb` serves it at `/code/`.
+  workspace. `agentweb` serves it at `/code/`. `--preset coding` gives a chat session in either
+  binary the same setup.
 
 Reach for it when you build your own surface on [`host`](../host/README.md) and want the same
 stores and workspace tools as `agentchat`. A library user who only runs a `Runner` does not need

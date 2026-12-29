@@ -2,6 +2,7 @@ package host
 
 import (
 	"fmt"
+	"regexp"
 
 	agent "github.com/panyam/chakra"
 )
@@ -35,6 +36,10 @@ type StuckDetectorConfig struct {
 	//
 	// Validate and NewApp refuse any other value.
 	Policy string `json:"policy,omitempty"`
+	// IgnoreTimings leaves durations such as "0.214s" out of the comparison.
+	// Two test runs that fail the same way then count as a repeat, however
+	// long each took.
+	IgnoreTimings bool `json:"ignoreTimings,omitempty"`
 }
 
 // policy maps Policy to its agent.StuckPolicy.
@@ -55,7 +60,12 @@ func (c *StuckDetectorConfig) policy() (agent.StuckPolicy, error) {
 // stage builds the detector. NewApp has already checked Policy.
 func (c *StuckDetectorConfig) stage() agent.StepStage {
 	policy, _ := c.policy()
+	var key func(agent.StepRecord) (agent.StuckKey, bool)
+	if c.IgnoreTimings {
+		key = stuckKeyIgnoringTimings
+	}
 	return agent.NewStuckDetector(agent.StuckConfig{
+		Key:           key,
 		Repeats:       c.Repeats,
 		Alternations:  c.Alternations,
 		Errors:        c.Errors,
@@ -63,4 +73,20 @@ func (c *StuckDetectorConfig) stage() agent.StepStage {
 		WindowRepeats: c.WindowRepeats,
 		Policy:        policy,
 	})
+}
+
+// durations matches the timings go test and the exec tools print, such as
+// "(0.00s)", "0.214s", "950ms" and "1m2.5s".
+var durations = regexp.MustCompile(`\b\d+(?:\.\d+)?(?:h|m(?:\d+(?:\.\d+)?s)?|s|ms|µs|us|ns)\b`)
+
+// stuckKeyIgnoringTimings is agent.DefaultStuckKey over tool results with
+// their durations blanked.
+func stuckKeyIgnoringTimings(rec agent.StepRecord) (agent.StuckKey, bool) {
+	results := make([]agent.Message, len(rec.Results))
+	for i, m := range rec.Results {
+		m.Text = durations.ReplaceAllString(m.Text, "<t>")
+		results[i] = m
+	}
+	rec.Results = results
+	return agent.DefaultStuckKey(rec)
 }
