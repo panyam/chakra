@@ -211,7 +211,7 @@ host-exercise: ## Mission #89 exercise: PASS/FAIL per host obligation, both wire
 # ATTACH_CLIENTS is what client A is: terminal (agentchat) or go.
 ATTACH_CLIENTS ?= terminal
 
-attach-exercise: ## Mission #711 exercise: two clients share a live session, PASS/FAIL per step (ATTACH_CLIENTS=go passes until #704)
+attach-exercise: ## Mission #711 exercise: two clients share a live session, PASS/FAIL per step (ATTACH_CLIENTS=go for a Go client in place of agentchat)
 	@cd examples/attach-exercise && go run . --clients=$(ATTACH_CLIENTS)
 
 # HOST_EXERCISE_ACTIVE picks the connection from examples/host-exercise/agentchat.json.
