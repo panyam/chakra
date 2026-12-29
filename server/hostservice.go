@@ -704,7 +704,8 @@ func (s *HostService) WriteProcess(ctx context.Context, req *connect.Request[web
 }
 
 // ListSessions returns every conversation the server hosts, newest
-// updated_at first, with each one's profile, page, title, times and owner.
+// updated_at first, with each one's profile, page, title, times, owner and
+// status.
 // With a store configured, it returns the durable roster merged with any
 // live-only ids. The durable roster holds every persisted run id, so a
 // restart still lists past sessions. Without a store, it returns the live
@@ -720,30 +721,43 @@ func (s *HostService) ListSessions(ctx context.Context, _ *connect.Request[webv1
 	if s.private && s.identity == nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("sessions are private on this server; the browser keeps its own list"))
 	}
-	paths := map[string]string{}
-	for _, p := range s.profiles {
-		paths[p.Name] = p.Path
-	}
 	resp := &webv1.ListSessionsResponse{}
 	for _, info := range s.sessions.Sessions(ctx) {
 		if s.identity != nil && info.Owner != sub {
 			continue
 		}
-		profile, path := profileOf(info.ID), "/"
-		if profile != "" {
-			path = paths[profile]
-		}
-		resp.Sessions = append(resp.Sessions, &webv1.Session{
-			SessionId: info.ID,
-			Profile:   profile,
-			Path:      path,
-			Title:     info.Title,
-			CreatedAt: timestampOf(info.CreatedAt),
-			UpdatedAt: timestampOf(info.UpdatedAt),
-			Owner:     info.Owner,
-		})
+		resp.Sessions = append(resp.Sessions, s.sessionProto(info))
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// sessionProto is a session as the RPCs return it.
+func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
+	profile, path := profileOf(info.ID), "/"
+	if profile != "" {
+		path = ""
+		for _, p := range s.profiles {
+			if p.Name == profile {
+				path = p.Path
+			}
+		}
+	}
+	return &webv1.Session{
+		SessionId: info.ID,
+		Profile:   profile,
+		Path:      path,
+		Title:     info.Title,
+		CreatedAt: timestampOf(info.CreatedAt),
+		UpdatedAt: timestampOf(info.UpdatedAt),
+		Owner:     info.Owner,
+		Status:    sessionStatuses[info.Activity],
+	}
+}
+
+var sessionStatuses = map[host.Activity]webv1.SessionStatus{
+	host.ActivityIdle:    webv1.SessionStatus_SESSION_STATUS_IDLE,
+	host.ActivityRunning: webv1.SessionStatus_SESSION_STATUS_RUNNING,
+	host.ActivityWaiting: webv1.SessionStatus_SESSION_STATUS_WAITING,
 }
 
 func timestampOf(t time.Time) *timestamppb.Timestamp {

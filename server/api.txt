@@ -71,6 +71,7 @@ pkg github.com/panyam/chakra/server, type Profile struct, Path string
 pkg github.com/panyam/chakra/server, type Profile struct, Title string
 pkg github.com/panyam/chakra/server, type SessionBuilder func(context.Context, *webv1.ProviderSpec) (*host.App, error)
 pkg github.com/panyam/chakra/server, type SessionInfo struct
+pkg github.com/panyam/chakra/server, type SessionInfo struct, Activity host.Activity
 pkg github.com/panyam/chakra/server, type SessionInfo struct, CreatedAt time.Time
 pkg github.com/panyam/chakra/server, type SessionInfo struct, ID string
 pkg github.com/panyam/chakra/server, type SessionInfo struct, Labels map[string]string

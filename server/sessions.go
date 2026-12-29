@@ -74,6 +74,9 @@ type SessionInfo struct {
 	// manager and the host keep (see ErrReservedLabel). With a store they
 	// come from the run, so they survive a restart. Nil when there are none.
 	Labels map[string]string
+	// Activity is what the session is doing as Sessions or Info returns. A
+	// session that isn't loaded is host.ActivityIdle.
+	Activity host.Activity
 }
 
 // SessionSpec says which session a factory is building an App for. A server
@@ -579,7 +582,24 @@ func (m *SessionManager) mintID() string {
 // exists. An empty id resolves to the default session. With a store, a
 // session the manager hasn't seen since a restart is read from its run.
 func (m *SessionManager) Info(ctx context.Context, id string) (SessionInfo, bool) {
-	rid := resolve(id)
+	info, ok := m.info(ctx, resolve(id))
+	if ok {
+		m.mu.Lock()
+		info.Activity = activityOf(m.sessions[info.ID])
+		m.mu.Unlock()
+	}
+	return info, ok
+}
+
+// activityOf is app's activity, and idle for a session that isn't loaded.
+func activityOf(app *host.App) host.Activity {
+	if app == nil {
+		return host.ActivityIdle
+	}
+	return app.Activity()
+}
+
+func (m *SessionManager) info(ctx context.Context, rid string) (SessionInfo, bool) {
 	m.mu.Lock()
 	if i, ok := m.infos[rid]; ok {
 		c := *i
@@ -763,6 +783,9 @@ func (m *SessionManager) Sessions(ctx context.Context) []SessionInfo {
 		} else {
 			out = append(out, SessionInfo{ID: id})
 		}
+	}
+	for i := range out {
+		out[i].Activity = activityOf(m.sessions[out[i].ID])
 	}
 	m.mu.Unlock()
 	slices.SortStableFunc(out, func(a, b SessionInfo) int {
