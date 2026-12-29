@@ -17,14 +17,14 @@ option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1"
 //   - InterruptToolCalls — stop running tool calls (App.InterruptCalls).
 //   - Dispatch      — a slash command (App.Dispatch -> CmdResult).
 //   - RespondToAsk  — the multi-surface ask barrier (App.RespondToAsk).
-//   - queries       — point-to-point reads of host state (ListSessions, GetStatus).
+//   - queries       — point-to-point reads of host state (ListRuns, GetStatus).
 //
 // One agentweb server can host many concurrent conversations, each its own
 // live host.App. Every request carries a session_id routing field on its
 // envelope that selects the App it acts on (an empty session_id routes to a
 // default session created at startup, so a client that predates multi-session
-// keeps working unchanged). The web-session lifecycle RPCs (CreateSession,
-// ListWebSessions, CloseSession) mint, enumerate, and tear down those Apps.
+// keeps working unchanged). The session lifecycle RPCs (CreateSession,
+// ListSessions, CloseSession) mint, enumerate, and tear down those Apps.
 // Note session_id is a routing field on each request, never part of an event
 // payload — the Frame stays event-flat (agent/CONSTRAINTS A2).
 service HostService {
@@ -82,8 +82,9 @@ service HostService {
   // read off a Frame (App.RespondToAsk). First responder wins.
   rpc RespondToAsk(RespondToAskRequest) returns (RespondToAskResponse);
 
-  // ListSessions returns one page of persisted sessions (App.SessionsPage).
-  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  // ListRuns returns one page of the runs saved in one session's store
+  // (App.SessionsPage). ListSessions lists the sessions themselves.
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
 
   // GetStatus returns the active model label and run id (App.ModelLabel /
   // App.RunID) — the status-line read.
@@ -94,13 +95,10 @@ service HostService {
   // that session_id route to the new App.
   rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
 
-  // ListWebSessions returns the session_ids of every live web session (App)
-  // the server currently hosts, including the default one, newest
-  // updated_at first. This is the roster of concurrent conversations,
-  // distinct from ListSessions (which pages the persisted RunStore runs
-  // inside one App). On a server with an identity function it returns only
-  // the caller's sessions.
-  rpc ListWebSessions(ListWebSessionsRequest) returns (ListWebSessionsResponse);
+  // ListSessions returns the server's sessions, including the default one,
+  // newest updated_at first. Every surface can offer them in a picker. On a
+  // server with an identity function it returns only the caller's.
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
 
   // ListProfiles returns the kinds of session CreateSession can build, so a
   // page can offer a "new session" picker without hardcoding names. The
@@ -112,7 +110,7 @@ service HostService {
   rpc CloseSession(CloseSessionRequest) returns (CloseSessionResponse);
 
   // DeleteSession removes session_id for good (#544): it closes the App and
-  // deletes the session's run from the store, so ListWebSessions and every
+  // deletes the session's run from the store, so ListSessions and every
   // later call no longer find it, including after a restart. CloseSession
   // keeps the run. Under WithIdentity only the owner can delete. An unknown
   // session_id is CodeNotFound. The default session is InvalidArgument, and a
@@ -327,14 +325,14 @@ message RespondToAskRequest {
 }
 message RespondToAskResponse {}
 
-message ListSessionsRequest {
+message ListRunsRequest {
   string cursor = 1;
   // session_id selects the conversation (App) whose persisted runs are paged.
   // Empty routes to the default.
   string session_id = 2;
 }
 // runs is json.Marshal([]agent.RunInfo); active_run_id is the current session.
-message ListSessionsResponse {
+message ListRunsResponse {
   bytes runs = 1;
   bool has_more = 2;
   string active_run_id = 3;
@@ -390,17 +388,19 @@ message ProviderSpec {
   string api_key = 4;
 }
 
-message ListWebSessionsRequest {}
-message ListWebSessionsResponse {
-  // session_ids of every live web session (App), including the default.
-  repeated string session_ids = 1;
-  // sessions holds the same ids with the kind of each, so a browser that
-  // didn't create a session can still show it on the right page (#244).
-  repeated WebSession sessions = 2;
+message ListSessionsRequest {
+  // Until v0.10.1 this name was ListRuns, with these fields.
+  reserved 1, 2;
+}
+message ListSessionsResponse {
+  // Until v0.10.1 this name was ListRuns, with these fields. A client from
+  // then reads an empty reply here, not a wrong one.
+  reserved 1 to 3;
+  repeated Session sessions = 4;
 }
 
-// WebSession is one entry in the server's roster.
-message WebSession {
+// Session is one entry in the server's roster.
+message Session {
   string session_id = 1;
   // profile is the kind of session, such as "coding". It is empty for a
   // chat session.

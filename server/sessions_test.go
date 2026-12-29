@@ -235,16 +235,16 @@ func TestBridge_EmptySessionRoutesToDefault(t *testing.T) {
 	}
 
 	// The default session is on the roster under its well-known id.
-	lw, err := client.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{}))
+	lw, err := client.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
 	if err != nil {
-		t.Fatalf("ListWebSessions: %v", err)
+		t.Fatalf("ListSessions: %v", err)
 	}
-	if got := lw.Msg.GetSessionIds(); len(got) != 1 || got[0] != DefaultSessionID {
-		t.Fatalf("ListWebSessions = %v, want [%q]", got, DefaultSessionID)
+	if got := sessionIDs(lw.Msg); len(got) != 1 || got[0] != DefaultSessionID {
+		t.Fatalf("ListSessions = %v, want [%q]", got, DefaultSessionID)
 	}
 }
 
-// TestBridge_SessionLifecycle covers CreateSession / ListWebSessions /
+// TestBridge_SessionLifecycle covers CreateSession / ListSessions /
 // CloseSession: a create mints a fresh App on the roster, and a close removes it
 // and closes the App so a later request to it is CodeNotFound.
 func TestBridge_SessionLifecycle(t *testing.T) {
@@ -360,11 +360,11 @@ func mustCreate(t *testing.T, ctx context.Context, client webv1connect.HostServi
 
 func roster(t *testing.T, ctx context.Context, client webv1connect.HostServiceClient) []string {
 	t.Helper()
-	res, err := client.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{}))
+	res, err := client.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
 	if err != nil {
-		t.Fatalf("ListWebSessions: %v", err)
+		t.Fatalf("ListSessions: %v", err)
 	}
-	return res.Msg.GetSessionIds()
+	return sessionIDs(res.Msg)
 }
 
 func equalSet(got, want []string) bool {
@@ -381,4 +381,12 @@ func equalSet(got, want []string) bool {
 		}
 	}
 	return true
+}
+
+func sessionIDs(r *webv1.ListSessionsResponse) []string {
+	var ids []string
+	for _, s := range r.GetSessions() {
+		ids = append(ids, s.GetSessionId())
+	}
+	return ids
 }

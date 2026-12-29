@@ -1445,7 +1445,7 @@ func (*RespondToAskResponse) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{24}
 }
 
-type ListSessionsRequest struct {
+type ListRunsRequest struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Cursor string                 `protobuf:"bytes,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	// session_id selects the conversation (App) whose persisted runs are paged.
@@ -1455,20 +1455,20 @@ type ListSessionsRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListSessionsRequest) Reset() {
-	*x = ListSessionsRequest{}
+func (x *ListRunsRequest) Reset() {
+	*x = ListRunsRequest{}
 	mi := &file_chakra_web_v1_host_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListSessionsRequest) String() string {
+func (x *ListRunsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListSessionsRequest) ProtoMessage() {}
+func (*ListRunsRequest) ProtoMessage() {}
 
-func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
+func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_chakra_web_v1_host_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1480,19 +1480,19 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
-func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListRunsRequest.ProtoReflect.Descriptor instead.
+func (*ListRunsRequest) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{25}
 }
 
-func (x *ListSessionsRequest) GetCursor() string {
+func (x *ListRunsRequest) GetCursor() string {
 	if x != nil {
 		return x.Cursor
 	}
 	return ""
 }
 
-func (x *ListSessionsRequest) GetSessionId() string {
+func (x *ListRunsRequest) GetSessionId() string {
 	if x != nil {
 		return x.SessionId
 	}
@@ -1500,7 +1500,7 @@ func (x *ListSessionsRequest) GetSessionId() string {
 }
 
 // runs is json.Marshal([]agent.RunInfo); active_run_id is the current session.
-type ListSessionsResponse struct {
+type ListRunsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Runs          []byte                 `protobuf:"bytes,1,opt,name=runs,proto3" json:"runs,omitempty"`
 	HasMore       bool                   `protobuf:"varint,2,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
@@ -1509,20 +1509,20 @@ type ListSessionsResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListSessionsResponse) Reset() {
-	*x = ListSessionsResponse{}
+func (x *ListRunsResponse) Reset() {
+	*x = ListRunsResponse{}
 	mi := &file_chakra_web_v1_host_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListSessionsResponse) String() string {
+func (x *ListRunsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListSessionsResponse) ProtoMessage() {}
+func (*ListRunsResponse) ProtoMessage() {}
 
-func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
+func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_chakra_web_v1_host_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1534,26 +1534,26 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
-func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListRunsResponse.ProtoReflect.Descriptor instead.
+func (*ListRunsResponse) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{26}
 }
 
-func (x *ListSessionsResponse) GetRuns() []byte {
+func (x *ListRunsResponse) GetRuns() []byte {
 	if x != nil {
 		return x.Runs
 	}
 	return nil
 }
 
-func (x *ListSessionsResponse) GetHasMore() bool {
+func (x *ListRunsResponse) GetHasMore() bool {
 	if x != nil {
 		return x.HasMore
 	}
 	return false
 }
 
-func (x *ListSessionsResponse) GetActiveRunId() string {
+func (x *ListRunsResponse) GetActiveRunId() string {
 	if x != nil {
 		return x.ActiveRunId
 	}
@@ -1868,26 +1868,26 @@ func (x *ProviderSpec) GetApiKey() string {
 	return ""
 }
 
-type ListWebSessionsRequest struct {
+type ListSessionsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListWebSessionsRequest) Reset() {
-	*x = ListWebSessionsRequest{}
+func (x *ListSessionsRequest) Reset() {
+	*x = ListSessionsRequest{}
 	mi := &file_chakra_web_v1_host_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListWebSessionsRequest) String() string {
+func (x *ListSessionsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListWebSessionsRequest) ProtoMessage() {}
+func (*ListSessionsRequest) ProtoMessage() {}
 
-func (x *ListWebSessionsRequest) ProtoReflect() protoreflect.Message {
+func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_chakra_web_v1_host_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1899,36 +1899,32 @@ func (x *ListWebSessionsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListWebSessionsRequest.ProtoReflect.Descriptor instead.
-func (*ListWebSessionsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
+func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{32}
 }
 
-type ListWebSessionsResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// session_ids of every live web session (App), including the default.
-	SessionIds []string `protobuf:"bytes,1,rep,name=session_ids,json=sessionIds,proto3" json:"session_ids,omitempty"`
-	// sessions holds the same ids with the kind of each, so a browser that
-	// didn't create a session can still show it on the right page (#244).
-	Sessions      []*WebSession `protobuf:"bytes,2,rep,name=sessions,proto3" json:"sessions,omitempty"`
+type ListSessionsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sessions      []*Session             `protobuf:"bytes,4,rep,name=sessions,proto3" json:"sessions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListWebSessionsResponse) Reset() {
-	*x = ListWebSessionsResponse{}
+func (x *ListSessionsResponse) Reset() {
+	*x = ListSessionsResponse{}
 	mi := &file_chakra_web_v1_host_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListWebSessionsResponse) String() string {
+func (x *ListSessionsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListWebSessionsResponse) ProtoMessage() {}
+func (*ListSessionsResponse) ProtoMessage() {}
 
-func (x *ListWebSessionsResponse) ProtoReflect() protoreflect.Message {
+func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_chakra_web_v1_host_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1940,27 +1936,20 @@ func (x *ListWebSessionsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListWebSessionsResponse.ProtoReflect.Descriptor instead.
-func (*ListWebSessionsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
+func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{33}
 }
 
-func (x *ListWebSessionsResponse) GetSessionIds() []string {
-	if x != nil {
-		return x.SessionIds
-	}
-	return nil
-}
-
-func (x *ListWebSessionsResponse) GetSessions() []*WebSession {
+func (x *ListSessionsResponse) GetSessions() []*Session {
 	if x != nil {
 		return x.Sessions
 	}
 	return nil
 }
 
-// WebSession is one entry in the server's roster.
-type WebSession struct {
+// Session is one entry in the server's roster.
+type Session struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// profile is the kind of session, such as "coding". It is empty for a
@@ -1984,20 +1973,20 @@ type WebSession struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *WebSession) Reset() {
-	*x = WebSession{}
+func (x *Session) Reset() {
+	*x = Session{}
 	mi := &file_chakra_web_v1_host_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *WebSession) String() string {
+func (x *Session) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*WebSession) ProtoMessage() {}
+func (*Session) ProtoMessage() {}
 
-func (x *WebSession) ProtoReflect() protoreflect.Message {
+func (x *Session) ProtoReflect() protoreflect.Message {
 	mi := &file_chakra_web_v1_host_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2009,54 +1998,54 @@ func (x *WebSession) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use WebSession.ProtoReflect.Descriptor instead.
-func (*WebSession) Descriptor() ([]byte, []int) {
+// Deprecated: Use Session.ProtoReflect.Descriptor instead.
+func (*Session) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{34}
 }
 
-func (x *WebSession) GetSessionId() string {
+func (x *Session) GetSessionId() string {
 	if x != nil {
 		return x.SessionId
 	}
 	return ""
 }
 
-func (x *WebSession) GetProfile() string {
+func (x *Session) GetProfile() string {
 	if x != nil {
 		return x.Profile
 	}
 	return ""
 }
 
-func (x *WebSession) GetPath() string {
+func (x *Session) GetPath() string {
 	if x != nil {
 		return x.Path
 	}
 	return ""
 }
 
-func (x *WebSession) GetTitle() string {
+func (x *Session) GetTitle() string {
 	if x != nil {
 		return x.Title
 	}
 	return ""
 }
 
-func (x *WebSession) GetCreatedAt() *timestamppb.Timestamp {
+func (x *Session) GetCreatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreatedAt
 	}
 	return nil
 }
 
-func (x *WebSession) GetUpdatedAt() *timestamppb.Timestamp {
+func (x *Session) GetUpdatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdatedAt
 	}
 	return nil
 }
 
-func (x *WebSession) GetOwner() string {
+func (x *Session) GetOwner() string {
 	if x != nil {
 		return x.Owner
 	}
@@ -2478,12 +2467,12 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x02by\x18\x03 \x01(\tR\x02by\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x04 \x01(\tR\tsessionId\"\x16\n" +
-	"\x14RespondToAskResponse\"L\n" +
-	"\x13ListSessionsRequest\x12\x16\n" +
+	"\x14RespondToAskResponse\"H\n" +
+	"\x0fListRunsRequest\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\"i\n" +
-	"\x14ListSessionsResponse\x12\x12\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"e\n" +
+	"\x10ListRunsResponse\x12\x12\n" +
 	"\x04runs\x18\x01 \x01(\fR\x04runs\x12\x19\n" +
 	"\bhas_more\x18\x02 \x01(\bR\ahasMore\x12\"\n" +
 	"\ractive_run_id\x18\x03 \x01(\tR\vactiveRunId\"1\n" +
@@ -2507,14 +2496,11 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x19\n" +
 	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x14\n" +
 	"\x05model\x18\x03 \x01(\tR\x05model\x12\x17\n" +
-	"\aapi_key\x18\x04 \x01(\tR\x06apiKey\"\x18\n" +
-	"\x16ListWebSessionsRequest\"q\n" +
-	"\x17ListWebSessionsResponse\x12\x1f\n" +
-	"\vsession_ids\x18\x01 \x03(\tR\n" +
-	"sessionIds\x125\n" +
-	"\bsessions\x18\x02 \x03(\v2\x19.chakra.web.v1.WebSessionR\bsessions\"\xfb\x01\n" +
-	"\n" +
-	"WebSession\x12\x1d\n" +
+	"\aapi_key\x18\x04 \x01(\tR\x06apiKey\"!\n" +
+	"\x13ListSessionsRequestJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"P\n" +
+	"\x14ListSessionsResponse\x122\n" +
+	"\bsessions\x18\x04 \x03(\v2\x16.chakra.web.v1.SessionR\bsessionsJ\x04\b\x01\x10\x04\"\xf8\x01\n" +
+	"\aSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x12\n" +
@@ -2540,7 +2526,7 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x14DeleteSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"\x17\n" +
-	"\x15DeleteSessionResponse2\xfe\f\n" +
+	"\x15DeleteSessionResponse2\xe9\f\n" +
 	"\vHostService\x12<\n" +
 	"\x05Watch\x12\x1b.chakra.web.v1.WatchRequest\x1a\x14.chakra.web.v1.Frame0\x01\x12Q\n" +
 	"\n" +
@@ -2552,11 +2538,11 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x12InterruptToolCalls\x12(.chakra.web.v1.InterruptToolCallsRequest\x1a).chakra.web.v1.InterruptToolCallsResponse\x12W\n" +
 	"\fListCommands\x12\".chakra.web.v1.ListCommandsRequest\x1a#.chakra.web.v1.ListCommandsResponse\x12`\n" +
 	"\x0fCompleteCommand\x12%.chakra.web.v1.CompleteCommandRequest\x1a&.chakra.web.v1.CompleteCommandResponse\x12W\n" +
-	"\fRespondToAsk\x12\".chakra.web.v1.RespondToAskRequest\x1a#.chakra.web.v1.RespondToAskResponse\x12W\n" +
-	"\fListSessions\x12\".chakra.web.v1.ListSessionsRequest\x1a#.chakra.web.v1.ListSessionsResponse\x12N\n" +
+	"\fRespondToAsk\x12\".chakra.web.v1.RespondToAskRequest\x1a#.chakra.web.v1.RespondToAskResponse\x12K\n" +
+	"\bListRuns\x12\x1e.chakra.web.v1.ListRunsRequest\x1a\x1f.chakra.web.v1.ListRunsResponse\x12N\n" +
 	"\tGetStatus\x12\x1f.chakra.web.v1.GetStatusRequest\x1a .chakra.web.v1.GetStatusResponse\x12Z\n" +
-	"\rCreateSession\x12#.chakra.web.v1.CreateSessionRequest\x1a$.chakra.web.v1.CreateSessionResponse\x12`\n" +
-	"\x0fListWebSessions\x12%.chakra.web.v1.ListWebSessionsRequest\x1a&.chakra.web.v1.ListWebSessionsResponse\x12W\n" +
+	"\rCreateSession\x12#.chakra.web.v1.CreateSessionRequest\x1a$.chakra.web.v1.CreateSessionResponse\x12W\n" +
+	"\fListSessions\x12\".chakra.web.v1.ListSessionsRequest\x1a#.chakra.web.v1.ListSessionsResponse\x12W\n" +
 	"\fListProfiles\x12\".chakra.web.v1.ListProfilesRequest\x1a#.chakra.web.v1.ListProfilesResponse\x12W\n" +
 	"\fCloseSession\x12\".chakra.web.v1.CloseSessionRequest\x1a#.chakra.web.v1.CloseSessionResponse\x12Z\n" +
 	"\rDeleteSession\x12#.chakra.web.v1.DeleteSessionRequest\x1a$.chakra.web.v1.DeleteSessionResponse\x12Z\n" +
@@ -2602,16 +2588,16 @@ var file_chakra_web_v1_host_proto_goTypes = []any{
 	(*DispatchResponse)(nil),           // 22: chakra.web.v1.DispatchResponse
 	(*RespondToAskRequest)(nil),        // 23: chakra.web.v1.RespondToAskRequest
 	(*RespondToAskResponse)(nil),       // 24: chakra.web.v1.RespondToAskResponse
-	(*ListSessionsRequest)(nil),        // 25: chakra.web.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),       // 26: chakra.web.v1.ListSessionsResponse
+	(*ListRunsRequest)(nil),            // 25: chakra.web.v1.ListRunsRequest
+	(*ListRunsResponse)(nil),           // 26: chakra.web.v1.ListRunsResponse
 	(*GetStatusRequest)(nil),           // 27: chakra.web.v1.GetStatusRequest
 	(*GetStatusResponse)(nil),          // 28: chakra.web.v1.GetStatusResponse
 	(*CreateSessionRequest)(nil),       // 29: chakra.web.v1.CreateSessionRequest
 	(*CreateSessionResponse)(nil),      // 30: chakra.web.v1.CreateSessionResponse
 	(*ProviderSpec)(nil),               // 31: chakra.web.v1.ProviderSpec
-	(*ListWebSessionsRequest)(nil),     // 32: chakra.web.v1.ListWebSessionsRequest
-	(*ListWebSessionsResponse)(nil),    // 33: chakra.web.v1.ListWebSessionsResponse
-	(*WebSession)(nil),                 // 34: chakra.web.v1.WebSession
+	(*ListSessionsRequest)(nil),        // 32: chakra.web.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),       // 33: chakra.web.v1.ListSessionsResponse
+	(*Session)(nil),                    // 34: chakra.web.v1.Session
 	(*ListProfilesRequest)(nil),        // 35: chakra.web.v1.ListProfilesRequest
 	(*ListProfilesResponse)(nil),       // 36: chakra.web.v1.ListProfilesResponse
 	(*ProfileInfo)(nil),                // 37: chakra.web.v1.ProfileInfo
@@ -2625,9 +2611,9 @@ var file_chakra_web_v1_host_proto_depIdxs = []int32{
 	9,  // 0: chakra.web.v1.ListEventsResponse.frames:type_name -> chakra.web.v1.Frame
 	18, // 1: chakra.web.v1.ListCommandsResponse.commands:type_name -> chakra.web.v1.CommandInfo
 	31, // 2: chakra.web.v1.CreateSessionRequest.provider:type_name -> chakra.web.v1.ProviderSpec
-	34, // 3: chakra.web.v1.ListWebSessionsResponse.sessions:type_name -> chakra.web.v1.WebSession
-	42, // 4: chakra.web.v1.WebSession.created_at:type_name -> google.protobuf.Timestamp
-	42, // 5: chakra.web.v1.WebSession.updated_at:type_name -> google.protobuf.Timestamp
+	34, // 3: chakra.web.v1.ListSessionsResponse.sessions:type_name -> chakra.web.v1.Session
+	42, // 4: chakra.web.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	42, // 5: chakra.web.v1.Session.updated_at:type_name -> google.protobuf.Timestamp
 	37, // 6: chakra.web.v1.ListProfilesResponse.profiles:type_name -> chakra.web.v1.ProfileInfo
 	4,  // 7: chakra.web.v1.HostService.Watch:input_type -> chakra.web.v1.WatchRequest
 	5,  // 8: chakra.web.v1.HostService.ListEvents:input_type -> chakra.web.v1.ListEventsRequest
@@ -2639,10 +2625,10 @@ var file_chakra_web_v1_host_proto_depIdxs = []int32{
 	16, // 14: chakra.web.v1.HostService.ListCommands:input_type -> chakra.web.v1.ListCommandsRequest
 	19, // 15: chakra.web.v1.HostService.CompleteCommand:input_type -> chakra.web.v1.CompleteCommandRequest
 	23, // 16: chakra.web.v1.HostService.RespondToAsk:input_type -> chakra.web.v1.RespondToAskRequest
-	25, // 17: chakra.web.v1.HostService.ListSessions:input_type -> chakra.web.v1.ListSessionsRequest
+	25, // 17: chakra.web.v1.HostService.ListRuns:input_type -> chakra.web.v1.ListRunsRequest
 	27, // 18: chakra.web.v1.HostService.GetStatus:input_type -> chakra.web.v1.GetStatusRequest
 	29, // 19: chakra.web.v1.HostService.CreateSession:input_type -> chakra.web.v1.CreateSessionRequest
-	32, // 20: chakra.web.v1.HostService.ListWebSessions:input_type -> chakra.web.v1.ListWebSessionsRequest
+	32, // 20: chakra.web.v1.HostService.ListSessions:input_type -> chakra.web.v1.ListSessionsRequest
 	35, // 21: chakra.web.v1.HostService.ListProfiles:input_type -> chakra.web.v1.ListProfilesRequest
 	38, // 22: chakra.web.v1.HostService.CloseSession:input_type -> chakra.web.v1.CloseSessionRequest
 	40, // 23: chakra.web.v1.HostService.DeleteSession:input_type -> chakra.web.v1.DeleteSessionRequest
@@ -2658,10 +2644,10 @@ var file_chakra_web_v1_host_proto_depIdxs = []int32{
 	17, // 33: chakra.web.v1.HostService.ListCommands:output_type -> chakra.web.v1.ListCommandsResponse
 	20, // 34: chakra.web.v1.HostService.CompleteCommand:output_type -> chakra.web.v1.CompleteCommandResponse
 	24, // 35: chakra.web.v1.HostService.RespondToAsk:output_type -> chakra.web.v1.RespondToAskResponse
-	26, // 36: chakra.web.v1.HostService.ListSessions:output_type -> chakra.web.v1.ListSessionsResponse
+	26, // 36: chakra.web.v1.HostService.ListRuns:output_type -> chakra.web.v1.ListRunsResponse
 	28, // 37: chakra.web.v1.HostService.GetStatus:output_type -> chakra.web.v1.GetStatusResponse
 	30, // 38: chakra.web.v1.HostService.CreateSession:output_type -> chakra.web.v1.CreateSessionResponse
-	33, // 39: chakra.web.v1.HostService.ListWebSessions:output_type -> chakra.web.v1.ListWebSessionsResponse
+	33, // 39: chakra.web.v1.HostService.ListSessions:output_type -> chakra.web.v1.ListSessionsResponse
 	36, // 40: chakra.web.v1.HostService.ListProfiles:output_type -> chakra.web.v1.ListProfilesResponse
 	39, // 41: chakra.web.v1.HostService.CloseSession:output_type -> chakra.web.v1.CloseSessionResponse
 	41, // 42: chakra.web.v1.HostService.DeleteSession:output_type -> chakra.web.v1.DeleteSessionResponse

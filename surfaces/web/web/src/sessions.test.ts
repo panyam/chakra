@@ -174,7 +174,7 @@ describe("server roster (#244)", () => {
     const st = new MemStorage();
     seed(st, { sessions: [{ id: "mine", label: "Mine", provider: "x", created: 1 }], closed: ["shut"] });
     const client: any = {
-      listWebSessions: async () => ({
+      listSessions: async () => ({
         sessions: [
           { sessionId: "default", profile: "", path: "/" },
           { sessionId: "mine", profile: "", path: "/" },
@@ -198,7 +198,7 @@ describe("server roster (#244)", () => {
     const st = new MemStorage();
     seed(st, { sessions: [{ id: "mine", label: "Mine", provider: "x", created: 1 }] });
     const client: any = {
-      listWebSessions: async () => {
+      listSessions: async () => {
         throw new ConnectError("private", Code.PermissionDenied);
       },
     };
@@ -211,7 +211,7 @@ describe("server roster (#244)", () => {
     const st = new MemStorage();
     seed(st, { sessions: [{ id: "a", label: "A", provider: "x", created: 1 }] });
     const { client } = fakeClient();
-    client.listWebSessions = async () => ({ sessions: [{ sessionId: "a", profile: "", path: "/" }] });
+    client.listSessions = async () => ({ sessions: [{ sessionId: "a", profile: "", path: "/" }] });
     const store = createRoot(() => createSessionsStore(client, st, () => {}));
     await store.close("a");
     await store.syncRoster();

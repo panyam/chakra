@@ -47,16 +47,16 @@ func TestListProfiles(t *testing.T) {
 	}
 }
 
-func webSessions(t *testing.T, ctx context.Context, c webv1connect.HostServiceClient) []*webv1.WebSession {
+func webSessions(t *testing.T, ctx context.Context, c webv1connect.HostServiceClient) []*webv1.Session {
 	t.Helper()
-	res, err := c.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{}))
+	res, err := c.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
 	if err != nil {
-		t.Fatalf("ListWebSessions: %v", err)
+		t.Fatalf("ListSessions: %v", err)
 	}
 	return res.Msg.GetSessions()
 }
 
-func find(sessions []*webv1.WebSession, id string) *webv1.WebSession {
+func find(sessions []*webv1.Session, id string) *webv1.Session {
 	for _, s := range sessions {
 		if s.GetSessionId() == id {
 			return s

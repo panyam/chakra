@@ -211,7 +211,7 @@ module. The binary is thin over the host in the same way `surfaces/chat` is.
 started in `surfaces/web` (#701). The service has a server-streaming `Watch`, which drains the E1 log through
 the new `App.Subscribe` seam. It has a unary `Submit` for a turn, `Dispatch` for a command
 (→ `CmdResult`), and `RespondToAsk` for the E2 offset barrier. It also has two trivial queries,
-`ListSessions` and `GetStatus`. `servicekit/http` serves the placeholder shell, `/static` and the
+`ListRuns` and `GetStatus`. `servicekit/http` serves the placeholder shell, `/static` and the
 Connect handlers on one listener.
 
 - **`App.Subscribe(ctx) <-chan HostEvent`** in `host/subscribe.go` is the async subscriber adapter.
@@ -244,7 +244,7 @@ Connect handlers on one listener.
   local UI blocks on an ask, a `RespondToAsk` over the wire wins it.
   `surfaces/web/host_bridge_test.go` covers these and runs with `-race`. The serve binary serves
   the shell, `/static`, and the Connect endpoints. `GetStatus` returns the model label, and
-  `ListSessions` returns `failed_precondition` when there's no RunStore.
+  `ListRuns` returns `failed_precondition` when there's no RunStore.
 
 ### E4 (1197) — Frontend shell (DockView + Solid islands) — SHIPPED
 E4 follows **`~/projects/diffpp/main/web`**. It uses `dockview-core` v4, `tsappkit-solid` islands,

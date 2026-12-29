@@ -41,10 +41,10 @@ Connect under `gen/go/`.
 | `CompleteCommand` | `Command.Complete` | the arguments a command suggests for a prefix |
 | `Dispatch` | `App.Dispatch` | run a slash command → `CmdResult` |
 | `RespondToAsk` | `App.RespondToAsk` | answer a pending elicitation (first responder wins) |
-| `ListSessions` | `App.SessionsPage` | one page of an App's persisted RunStore runs |
+| `ListRuns` | `App.SessionsPage` | one page of an App's persisted RunStore runs |
 | `GetStatus` | `App.ModelLabel` / `App.RunID` | status-line read |
 | `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
-| `ListWebSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times and owner |
+| `ListSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times and owner |
 | `ListProfiles` | (the `WithProfile` list) | the kinds of session `CreateSession` can build, `chat` first, for a "new session" picker |
 | `CloseSession` | `SessionManager.Close` | close one conversation's App; with a store, the run is kept, and the next call resumes it |
 | `DeleteSession` | `SessionManager.Delete` | close one conversation and delete its run, so nothing finds it again (#544) |
@@ -147,11 +147,11 @@ serves the multi-session mux. `server.Handler(app)` is still the single-App
 shortcut. It wraps `app` as the default session with no factory, so
 `CreateSession` is unavailable.
 
-`ListSessions` and `ListWebSessions` are distinct. `ListSessions` pages an
-App's persisted RunStore runs, which is history inside one conversation.
-`ListWebSessions` lists the roster of concurrent conversations themselves.
+`ListSessions` lists the server's sessions, for a picker on any surface.
+`ListRuns` lists the runs saved in one session's store. Until v0.10.1 they
+were called `ListWebSessions` and `ListSessions`.
 
-Each `WebSession` carries a `title`, `created_at`, `updated_at` and `owner`.
+Each `Session` carries a `title`, `created_at`, `updated_at` and `owner`.
 The title starts as the first line of the first user message, cut to 60
 characters. `SessionManager.Submit` sets it, and `HostService.Submit` calls
 that. A server that drives the Apps itself calls `SessionManager.Submit` too,
@@ -203,7 +203,7 @@ Picture an app where people sign in and each has their own conversations.
 `WithIdentity(func(*http.Request) (string, error))` names the caller of each
 request. `CreateSession` records that subject as the session's owner, and
 every other call on the session from another subject is `PermissionDenied`.
-`ListWebSessions` returns only the caller's sessions. A request with no
+`ListSessions` returns only the caller's sessions. A request with no
 subject is `Unauthenticated`. The default session has no owner, so nobody
 reaches it. `<chakra-chat>`'s `token` attribute arrives as
 `Authorization: Bearer <token>`, as well as in `X-Agentweb-Token`.

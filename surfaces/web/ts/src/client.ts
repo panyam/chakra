@@ -38,7 +38,7 @@ const SESSION_METHODS: ReadonlySet<string> = new Set([
   "completeCommand",
   "dispatch",
   "respondToAsk",
-  "listSessions",
+  "listRuns",
   "getStatus",
   "closeSession",
   "deleteSession",

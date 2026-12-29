@@ -109,7 +109,7 @@ type SessionInfo struct {
 // Sessions lists the server's sessions, most recently used first. On a server
 // that has users, it lists the caller's own.
 func (c *Client) Sessions(ctx context.Context) ([]SessionInfo, error) {
-	resp, err := c.rpc.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{}))
+	resp, err := c.rpc.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
 	if err != nil {
 		return nil, err
 	}

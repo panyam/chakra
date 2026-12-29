@@ -52,7 +52,7 @@ type HostService struct {
 
 // Profile is a kind of session a server builds besides its default, such as
 // agentweb's coding agent (#178). Sessions of every profile live in the same
-// SessionManager, so the Sessions panel and ListWebSessions show them all.
+// SessionManager, so the Sessions panel and ListSessions show them all.
 type Profile struct {
 	// Name is what CreateSessionRequest.profile asks for, such as "coding".
 	// "" and "chat" mean the default and can't be used.
@@ -104,7 +104,7 @@ func WithSessionBuilder(b SessionBuilder) Option {
 }
 
 // WithPrivateSessions makes a session reachable only by its id. An empty
-// session_id no longer routes to a default session, and ListWebSessions is
+// session_id no longer routes to a default session, and ListSessions is
 // refused. Imagine a stranger reaches the server. They can't find another
 // person's session, so they can't drive it or use its key. Session ids are 128
 // random bits, so holding one is the credential.
@@ -121,7 +121,7 @@ type Identity func(r *http.Request) (string, error)
 
 // WithIdentity gives each session an owner. CreateSession records the
 // caller's subject. Every call on a session from another subject is
-// refused with PermissionDenied, and ListWebSessions returns only the
+// refused with PermissionDenied, and ListSessions returns only the
 // caller's sessions. A session with no owner, such as the default one or
 // one stored before the server had identities, is reachable by nobody.
 //
@@ -578,12 +578,10 @@ func (s *HostService) RespondToAsk(ctx context.Context, req *connect.Request[web
 	return connect.NewResponse(&webv1.RespondToAskResponse{}), nil
 }
 
-// ListSessions returns one page of the selected session's persisted RunStore
-// runs. Without a configured RunStore, persistence is off, and ListSessions
-// returns CodeFailedPrecondition because that is app state. ListSessions pages
-// the runs inside one conversation. ListWebSessions returns the roster of
-// concurrent conversations.
-func (s *HostService) ListSessions(ctx context.Context, req *connect.Request[webv1.ListSessionsRequest]) (*connect.Response[webv1.ListSessionsResponse], error) {
+// ListRuns returns one page of the runs in the selected session's RunStore.
+// Without a RunStore it returns CodeFailedPrecondition, because that is app
+// state. ListSessions lists the sessions themselves.
+func (s *HostService) ListRuns(ctx context.Context, req *connect.Request[webv1.ListRunsRequest]) (*connect.Response[webv1.ListRunsResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
 	if err != nil {
 		return nil, err
@@ -593,7 +591,7 @@ func (s *HostService) ListSessions(ctx context.Context, req *connect.Request[web
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	runs, _ := json.Marshal(page.Runs)
-	return connect.NewResponse(&webv1.ListSessionsResponse{
+	return connect.NewResponse(&webv1.ListRunsResponse{
 		Runs:        runs,
 		HasMore:     page.HasMore,
 		ActiveRunId: app.RunID(),
@@ -705,17 +703,16 @@ func (s *HostService) WriteProcess(ctx context.Context, req *connect.Request[web
 	return connect.NewResponse(&webv1.WriteProcessResponse{}), nil
 }
 
-// ListWebSessions returns every conversation the server hosts, newest
+// ListSessions returns every conversation the server hosts, newest
 // updated_at first, with each one's profile, page, title, times and owner.
 // With a store configured, it returns the durable roster merged with any
 // live-only ids. The durable roster holds every persisted run id, so a
 // restart still lists past sessions. Without a store, it returns the live
-// in-memory roster. Both include the default. ListSessions is different,
-// since it lists the persisted runs inside one App.
+// in-memory roster. Both include the default.
 //
 // With WithIdentity it returns only the caller's sessions, even when
 // sessions are private. With WithPrivateSessions alone it is refused.
-func (s *HostService) ListWebSessions(ctx context.Context, _ *connect.Request[webv1.ListWebSessionsRequest]) (*connect.Response[webv1.ListWebSessionsResponse], error) {
+func (s *HostService) ListSessions(ctx context.Context, _ *connect.Request[webv1.ListSessionsRequest]) (*connect.Response[webv1.ListSessionsResponse], error) {
 	sub, err := s.subject(ctx)
 	if err != nil {
 		return nil, err
@@ -727,7 +724,7 @@ func (s *HostService) ListWebSessions(ctx context.Context, _ *connect.Request[we
 	for _, p := range s.profiles {
 		paths[p.Name] = p.Path
 	}
-	resp := &webv1.ListWebSessionsResponse{}
+	resp := &webv1.ListSessionsResponse{}
 	for _, info := range s.sessions.Sessions(ctx) {
 		if s.identity != nil && info.Owner != sub {
 			continue
@@ -736,8 +733,7 @@ func (s *HostService) ListWebSessions(ctx context.Context, _ *connect.Request[we
 		if profile != "" {
 			path = paths[profile]
 		}
-		resp.SessionIds = append(resp.SessionIds, info.ID)
-		resp.Sessions = append(resp.Sessions, &webv1.WebSession{
+		resp.Sessions = append(resp.Sessions, &webv1.Session{
 			SessionId: info.ID,
 			Profile:   profile,
 			Path:      path,
