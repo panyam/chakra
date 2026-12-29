@@ -10,6 +10,7 @@ require (
 	github.com/panyam/chakra/ext/exec v0.10.1
 	github.com/panyam/chakra/host v0.10.1
 	github.com/panyam/mcpkit v0.8.38
+	github.com/panyam/servicekit v0.2.17
 	google.golang.org/protobuf v1.36.12
 )
 
@@ -33,7 +34,6 @@ require (
 	github.com/panyam/mcpkit/ext/auth v0.8.38 // indirect
 	github.com/panyam/mcpkit/ext/skills v0.8.38 // indirect
 	github.com/panyam/oneauth v0.4.8 // indirect
-	github.com/panyam/servicekit v0.2.17 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect

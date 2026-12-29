@@ -2,6 +2,7 @@ pkg github.com/panyam/chakra/server, const DefaultSessionID
 pkg github.com/panyam/chakra/server, const LabelOwner
 pkg github.com/panyam/chakra/server, const LabelSession
 pkg github.com/panyam/chakra/server, const LabelTitle
+pkg github.com/panyam/chakra/server, func Guard(http.Handler, GuardOptions) http.Handler
 pkg github.com/panyam/chakra/server, func Handler(*host.App) http.Handler
 pkg github.com/panyam/chakra/server, func HandlerWithSessions(*SessionManager, ...Option) http.Handler
 pkg github.com/panyam/chakra/server, func IdentityFromValidator(core.AuthValidator) Identity
@@ -49,6 +50,9 @@ pkg github.com/panyam/chakra/server, method (*SessionManager) SetTitle(context.C
 pkg github.com/panyam/chakra/server, method (*SessionManager) Submit(context.Context, SubmitRequest) (SubmitResponse, error)
 pkg github.com/panyam/chakra/server, type CreateRequest struct
 pkg github.com/panyam/chakra/server, type CreateRequest struct, Labels map[string]string
+pkg github.com/panyam/chakra/server, type GuardOptions struct
+pkg github.com/panyam/chakra/server, type GuardOptions struct, AllowOrigins []string
+pkg github.com/panyam/chakra/server, type GuardOptions struct, Token string
 pkg github.com/panyam/chakra/server, type HostService struct
 pkg github.com/panyam/chakra/server, type HostService struct, embedded webv1connect.UnimplementedHostServiceHandler
 pkg github.com/panyam/chakra/server, type Identity func(*http.Request) (string, error)
