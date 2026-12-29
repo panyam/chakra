@@ -10,6 +10,7 @@ pkg github.com/panyam/chakra/host, const CmdSession CmdKind
 pkg github.com/panyam/chakra/host, const CmdSessions CmdKind
 pkg github.com/panyam/chakra/host, const CmdTasks CmdKind
 pkg github.com/panyam/chakra/host, const CmdTools CmdKind
+pkg github.com/panyam/chakra/host, const DefaultListEventsLimit
 pkg github.com/panyam/chakra/host, const HostCommandResult HostEventKind
 pkg github.com/panyam/chakra/host, const HostElicitRequest HostEventKind
 pkg github.com/panyam/chakra/host, const HostElicitResolved HostEventKind
@@ -77,6 +78,7 @@ pkg github.com/panyam/chakra/host, method (*App) Dispatch(context.Context, strin
 pkg github.com/panyam/chakra/host, method (*App) Fork(context.Context, string, int) (string, error)
 pkg github.com/panyam/chakra/host, method (*App) InterruptCalls(string, ...string) []string
 pkg github.com/panyam/chakra/host, method (*App) InterruptToolCalls() bool
+pkg github.com/panyam/chakra/host, method (*App) ListEvents(context.Context, ListEventsRequest) (ListEventsResponse, error)
 pkg github.com/panyam/chakra/host, method (*App) LoginServer(string)
 pkg github.com/panyam/chakra/host, method (*App) ModelLabel() string
 pkg github.com/panyam/chakra/host, method (*App) PageMore(context.Context) (SessionPage, error)
@@ -102,6 +104,7 @@ pkg github.com/panyam/chakra/host, method (*App) Submit(context.Context, string,
 pkg github.com/panyam/chakra/host, method (*App) Subscribe(context.Context) <-chan HostEvent
 pkg github.com/panyam/chakra/host, method (*App) SubscribeFrom(context.Context, string) (<-chan HostEvent, error)
 pkg github.com/panyam/chakra/host, method (*App) SwitchProvider(string) error
+pkg github.com/panyam/chakra/host, method (*App) ToolResult(context.Context, string) (core.ToolResult, bool, error)
 pkg github.com/panyam/chakra/host, method (*App) Tools(context.Context) error
 pkg github.com/panyam/chakra/host, method (*App) WriteProcess(string, string, string) error
 pkg github.com/panyam/chakra/host, method (*AuthConfig) Validate() error
@@ -305,6 +308,15 @@ pkg github.com/panyam/chakra/host, type HostTeamConfig struct, MaxHandoffs int
 pkg github.com/panyam/chakra/host, type HostTeamConfig struct, Members []TeamMemberConfig
 pkg github.com/panyam/chakra/host, type HostTeamConfig struct, Start string
 pkg github.com/panyam/chakra/host, type InputTransform func(context.Context, string) (string, error)
+pkg github.com/panyam/chakra/host, type ListEventsRequest struct
+pkg github.com/panyam/chakra/host, type ListEventsRequest struct, After string
+pkg github.com/panyam/chakra/host, type ListEventsRequest struct, Kinds []string
+pkg github.com/panyam/chakra/host, type ListEventsRequest struct, Limit int
+pkg github.com/panyam/chakra/host, type ListEventsRequest struct, MaxBytes int
+pkg github.com/panyam/chakra/host, type ListEventsResponse struct
+pkg github.com/panyam/chakra/host, type ListEventsResponse struct, Events []HostEvent
+pkg github.com/panyam/chakra/host, type ListEventsResponse struct, More bool
+pkg github.com/panyam/chakra/host, type ListEventsResponse struct, Next string
 pkg github.com/panyam/chakra/host, type MemoryConfig struct
 pkg github.com/panyam/chakra/host, type MemoryConfig struct, InjectRecall bool
 pkg github.com/panyam/chakra/host, type MemoryConfig struct, InjectSummary bool

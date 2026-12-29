@@ -152,6 +152,7 @@ pkg github.com/panyam/chakra, func NewTaint(TaintConfig) *Taint
 pkg github.com/panyam/chakra, func NewTeam(TeamConfig) (*Team, error)
 pkg github.com/panyam/chakra, func NewTieredApproval(...TieredOption) *TieredApproval
 pkg github.com/panyam/chakra, func NewTriggerPolicy(TriggerPolicyConfig) *TriggerPolicy
+pkg github.com/panyam/chakra, func OffloadedRef(*core.ToolResult) (string, bool)
 pkg github.com/panyam/chakra, func PartNote(Part, string) string
 pkg github.com/panyam/chakra, func RaiseSignal(context.Context, Signal) bool
 pkg github.com/panyam/chakra, func ReadOnly() FuncOption

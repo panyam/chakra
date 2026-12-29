@@ -368,3 +368,20 @@ func TestReadToolResult_AutoAllowedUnderReadOnlyAuto(t *testing.T) {
 		t.Fatalf("read_tool_result did not return the stored text: %+v", got)
 	}
 }
+
+func TestOffloadedRef(t *testing.T) {
+	text := func(s string) *core.ToolResult {
+		return &core.ToolResult{Content: []core.Content{{Type: "text", Text: s}}}
+	}
+	o := &OffloadingSource{cfg: OffloadConfig{PreviewLen: 5}}
+	for _, seen := range []bool{false, true} {
+		if ref, ok := OffloadedRef(text(o.textStub("res:ab12", "a long result", 13, seen))); !ok || ref != "res:ab12" {
+			t.Errorf("stub (seen %v) = %q, %v", seen, ref, ok)
+		}
+	}
+	for _, res := range []*core.ToolResult{nil, {}, text("plain"), text("see [tool result 13B, stored as res:ab12]\n")} {
+		if ref, ok := OffloadedRef(res); ok {
+			t.Errorf("OffloadedRef(%+v) = %q, want none", res, ref)
+		}
+	}
+}
