@@ -339,6 +339,14 @@ func (t *terminal) ShowsTurnOnce(ctx context.Context) error {
 	if err := t.shows(ctx, once); err != nil {
 		return err
 	}
+	// The terminal's answer comes in as typed text. bubbletea asks before it
+	// reads the keyboard, and a later question puts the answer in the input.
+	t.mu.Lock()
+	asked := bytes.Count(t.out.Bytes(), []byte("\x1b]11;?"))
+	t.mu.Unlock()
+	if asked > 1 {
+		return fmt.Errorf("agentchat asked for the background color %d times", asked)
+	}
 	// A repeat would come later, so look again.
 	time.Sleep(300 * time.Millisecond)
 	return t.shows(ctx, once)

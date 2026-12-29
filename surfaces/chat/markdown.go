@@ -1,10 +1,14 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"sync"
 
 	"github.com/charmbracelet/glamour"
+	"github.com/charmbracelet/glamour/styles"
+	"github.com/charmbracelet/lipgloss"
+	"golang.org/x/term"
 )
 
 // mdRenderer renders a finished markdown block to terminal ANSI via glamour,
@@ -22,6 +26,7 @@ import (
 type mdRenderer struct {
 	mu       sync.Mutex
 	disabled bool
+	style    string
 	width    int
 	tr       *glamour.TermRenderer
 }
@@ -29,7 +34,21 @@ type mdRenderer struct {
 // newMDRenderer builds the commit-time markdown renderer. colorEnabled=false
 // disables glamour styling so committed blocks pass through as raw markdown.
 func newMDRenderer(colorEnabled bool) *mdRenderer {
-	return &mdRenderer{disabled: !colorEnabled}
+	return &mdRenderer{disabled: !colorEnabled, style: glamourStyle()}
+}
+
+// glamourStyle picks what glamour's own auto style would. That one asks the
+// terminal for its background color on the first render, while bubbletea reads
+// the keyboard, and the answer then shows up in the input. lipgloss has the
+// answer from before bubbletea started.
+func glamourStyle() string {
+	switch {
+	case !term.IsTerminal(int(os.Stdout.Fd())):
+		return styles.NoTTYStyle
+	case lipgloss.HasDarkBackground():
+		return styles.DarkStyle
+	}
+	return styles.LightStyle
 }
 
 // setWidth updates the word-wrap width used for subsequent renders (fanned out
@@ -58,7 +77,7 @@ func (r *mdRenderer) render(md string) string {
 		return md
 	}
 	if r.tr == nil {
-		opts := []glamour.TermRendererOption{glamour.WithAutoStyle()}
+		opts := []glamour.TermRendererOption{glamour.WithStandardStyle(r.style)}
 		if r.width > 0 {
 			opts = append(opts, glamour.WithWordWrap(r.width))
 		}
