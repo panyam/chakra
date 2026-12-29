@@ -14,7 +14,6 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"os"
@@ -226,16 +225,16 @@ type appOptions struct {
 	instructions    string
 }
 
-// storeOpts attaches the run store and the offload blob store, each when set.
-func (o appOptions) storeOpts() []host.AppOption {
-	var opts []host.AppOption
-	if o.store != nil {
-		opts = append(opts, host.WithRunStore(o.store))
+// spec is what every session of this server shares. options are the ones a
+// caller adds, such as its provider.
+func (o appOptions) spec(cfg *host.Config, options ...host.AppOption) agentsurfaces.AppSpec {
+	return agentsurfaces.AppSpec{
+		Config:       cfg,
+		Instructions: o.instructions,
+		RunStore:     o.store,
+		ToolResults:  o.toolResults,
+		Options:      options,
 	}
-	if o.toolResults != nil {
-		opts = append(opts, host.WithToolResultStore(o.toolResults))
-	}
-	return opts
 }
 
 // checkInstructions rejects an --instructions value that names no preset. It
@@ -257,46 +256,14 @@ func checkInstructions(name string) error {
 // session persists its turns, the default one included. The store-backed
 // SessionManager relies on that when it rehydrates a dropped session.
 func buildApp(o appOptions) (*host.App, error) {
-	// "anthropic" connections go through Anthropic's SDK, which caches
-	// prompts (#274).
-	storeOpt := append(o.storeOpts(), host.WithConnectionTypes(agentsurfaces.ConnectionTypes()))
-	// withWorkspace builds the workspace options. The demo path and the config
-	// path both append them to their App, so the two paths can't offer
-	// different tools. The options always include skill dirs and roots, plus
-	// the run store when one is set. With --workspace unset,
-	// WorkspaceExtensions returns none, so no workspace extension is added.
-	// withWorkspace takes the host config because exec's output view depends
-	// on whether that config offloads.
-	withWorkspace := func(cfg *host.Config) ([]host.AppOption, error) {
-		wsCfg := agentsurfaces.WorkspaceConfig{Roots: o.workspace, NoCheckpoint: o.noCheckpoint, CheckpointStore: o.checkpointStore}
-		if err := wsCfg.LoadFile(o.workspaceConfig); err != nil {
+	// The demo path and the config path both use build, so the two can't offer
+	// different tools.
+	build := func(spec agentsurfaces.AppSpec) (*host.App, error) {
+		spec.Workspace = agentsurfaces.WorkspaceConfig{Roots: o.workspace, NoCheckpoint: o.noCheckpoint, CheckpointStore: o.checkpointStore}
+		if err := spec.Workspace.LoadFile(o.workspaceConfig); err != nil {
 			return nil, err
 		}
-		switch o.instructions {
-		case "":
-		case "off":
-			wsCfg.NoInstructions = true
-		default:
-			p, err := agentsmd.Preset(o.instructions)
-			if err != nil {
-				return nil, err
-			}
-			wsCfg.Instructions, wsCfg.NoInstructions = &p, false
-		}
-		wsCfg.Offloading = cfg.Offload != nil
-		wsExts, err := agentsurfaces.WorkspaceExtensions(wsCfg)
-		if err != nil {
-			return nil, err
-		}
-		skillDirs, err := agentsurfaces.WorkspaceSkillDirs(wsCfg)
-		if err != nil {
-			return nil, err
-		}
-		opts := append(storeOpt, host.WithSkillDirs(skillDirs...), host.WithRoots(wsCfg.Roots...))
-		if len(wsExts) > 0 {
-			opts = append(opts, host.WithExtension(wsExts...))
-		}
-		return opts, nil
+		return agentsurfaces.BuildApp(spec)
 	}
 	if o.demo {
 		// Wire two delegate personas and a low offload threshold, so a demo
@@ -318,16 +285,7 @@ func buildApp(o appOptions) (*host.App, error) {
 			// 1199) exists to demonstrate that retraction.
 			Approval: &host.ApprovalConfig{Mode: "allow", Rules: map[string]string{"researcher": "ask"}},
 		}
-		opts, err := withWorkspace(cfg)
-		if err != nil {
-			return nil, err
-		}
-		return host.NewApp(cfg, io.Discard, strings.NewReader(""),
-			append(opts,
-				host.WithProvider(demoProvider{}),
-				host.WithElicitationUI(demoElicitUI),
-			)...,
-		)
+		return build(o.spec(cfg, host.WithProvider(demoProvider{}), host.WithElicitationUI(demoElicitUI)))
 	}
 	if o.configPath == "" {
 		return nil, fmt.Errorf("--config <path> is required (or pass --demo for the offline streaming demo)")
@@ -336,29 +294,9 @@ func buildApp(o appOptions) (*host.App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
-	if o.active != "" {
-		if cfg.Connections == nil {
-			return nil, fmt.Errorf("--active %q: the config has no connections", o.active)
-		}
-		if _, ok := cfg.Connections.Connections[o.active]; !ok {
-			return nil, fmt.Errorf("--active %q: no such connection in the config", o.active)
-		}
-		cfg.Connections.Active = o.active
-	}
-	if o.model != "" {
-		if cfg.Connections != nil {
-			conn := cfg.Connections.Connections[cfg.Connections.Active]
-			conn.Model = o.model
-			cfg.Connections.Connections[cfg.Connections.Active] = conn
-		} else {
-			cfg.Model.Model = o.model
-		}
-	}
-	opts, err := withWorkspace(cfg)
-	if err != nil {
-		return nil, err
-	}
-	return host.NewApp(cfg, io.Discard, strings.NewReader(""), append(opts, host.WithElicitationUI(awaitSurface))...)
+	spec := o.spec(cfg, host.WithElicitationUI(awaitSurface))
+	spec.Active, spec.Model = o.active, o.model
+	return build(spec)
 }
 
 // buildSessionApp builds the App for a --byok session. The session's
@@ -392,8 +330,8 @@ func buildSessionApp(o appOptions, spec *webv1.ProviderSpec) (*host.App, error) 
 	}
 	// The surfaces show this model label. The provider makes the model calls.
 	cfg.Model = host.ModelConfig{BaseURL: "byok://" + spec.GetType(), Model: spec.GetModel()}
-	opts := o.storeOpts()
-	return host.NewApp(cfg, io.Discard, strings.NewReader(""), append(opts, host.WithProvider(p), host.WithElicitationUI(awaitSurface))...)
+	// A visitor's session gets no workspace, even when --workspace is set.
+	return agentsurfaces.BuildApp(o.spec(cfg, host.WithProvider(p), host.WithElicitationUI(awaitSurface)))
 }
 
 // awaitSurface is the local elicitation responder outside --demo. agentweb has
