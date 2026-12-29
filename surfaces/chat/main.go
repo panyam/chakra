@@ -341,10 +341,10 @@ func runChat(v *viper.Viper) error {
 	switch mode {
 	case "tui":
 		surface = newTUIObserver(colorEnabled)
-		surfaceOpts = append(surfaceOpts, host.WithObserver(surface))
+		surfaceOpts = append(surfaceOpts, host.WithObserver(surface), host.WithElicitationUI(surfaceAnswers))
 	case "notebook":
 		nbSurface = newNBObserver(colorEnabled)
-		surfaceOpts = append(surfaceOpts, host.WithObserver(nbSurface))
+		surfaceOpts = append(surfaceOpts, host.WithObserver(nbSurface), host.WithElicitationUI(surfaceAnswers))
 	default:
 		// The plain REPL uses the host's auto-created renderer; register a
 		// color-resolved one explicitly so --no-color reaches it too (the
