@@ -16,9 +16,6 @@ option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1"
 
 // Frame is one event of a session.
 message Frame {
-  reserved 2; // the event as JSON, until v0.10.1
-  reserved "payload";
-
   // kind names the event, such as "turn-done". ListEvents filters by it. The
   // stream's first frame has an empty kind and no event, and only shows that
   // the stream is open. A client that meets a kind newer than itself has the
@@ -26,17 +23,17 @@ message Frame {
   string kind = 1;
   // run_id is the session's stored run when the event happened. It is empty
   // before the session has one.
-  string run_id = 3;
+  string run_id = 2;
   // cursor is the event's place in the session. WatchRequest.resume_cursor
   // and ListEventsRequest.after take it. It is opaque.
-  string cursor = 4;
+  string cursor = 3;
   // turn_start is set on the events of a turn. A Watch that resumes from it
   // gets the whole turn, from the user's input.
-  string turn_start = 5;
+  string turn_start = 4;
   // tool_source is where the tool of a runner_event or a sub_agent_event
   // comes from, such as an MCP server's id. It is empty when nothing has a
   // tool by that name.
-  string tool_source = 6;
+  string tool_source = 5;
 
   oneof event {
     RunnerEvent runner_event = 10;

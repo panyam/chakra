@@ -211,10 +211,7 @@ message GetToolResultRequest {
   string ref = 2;
 }
 message GetToolResultResponse {
-  reserved 1; // the result as JSON, until v0.10.1
-  reserved "result";
-
-  ToolResult tool_result = 2;
+  ToolResult result = 1;
 }
 
 message SubmitRequest {
@@ -308,26 +305,20 @@ message DispatchRequest {
   string session_id = 2;
 }
 message DispatchResponse {
-  reserved 1 to 3; // the result's kind, JSON and quit, until v0.10.1
-  reserved "kind", "payload", "quit";
-
-  CommandResult result = 4;
+  CommandResult result = 1;
 }
 
 message RespondToAskRequest {
   int64 ask_id = 1;
-  reserved 2; // the answer as JSON, until v0.10.1
-  reserved "result";
-
-  string by = 3;
+  string by = 2;
   // session_id selects the conversation (App) whose ask is being answered.
   // Empty routes to the default.
-  string session_id = 4;
-  AskAction action = 5;
+  string session_id = 3;
+  AskAction action = 4;
   // content are the values of the form in the request's
   // requested_schema_json. A plain approval has one boolean, "confirm", and
   // the host refuses the call without it.
-  google.protobuf.Struct content = 6;
+  google.protobuf.Struct content = 5;
 }
 // AskAction is what the user did with an ask, as in MCP's elicitation.
 enum AskAction {
@@ -406,23 +397,18 @@ message ProviderSpec {
 }
 
 message ListSessionsRequest {
-  // Until v0.10.1 this name was ListRuns, with these fields.
-  reserved 1, 2;
   // page_size is the most sessions to return. Zero returns all of them.
-  int32 page_size = 3;
+  int32 page_size = 1;
   // page_token is the last reply's next_page_token, and empty for the first
   // page. One the server can't read is InvalidArgument.
-  string page_token = 4;
+  string page_token = 2;
 }
 message ListSessionsResponse {
-  // Until v0.10.1 this name was ListRuns, with these fields. A client from
-  // then reads an empty reply here, not a wrong one.
-  reserved 1 to 3;
-  repeated Session sessions = 4;
+  repeated Session sessions = 1;
   // next_page_token gets the next page, and is empty on the last one. A
   // session used between two calls moves to the front of the list, so later
   // pages leave it out. A client that lists from the start again finds it.
-  string next_page_token = 5;
+  string next_page_token = 2;
 }
 
 message UpdateSessionRequest {

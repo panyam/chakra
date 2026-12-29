@@ -18,28 +18,7 @@ import (
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
 	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/chakra/store"
-	"google.golang.org/protobuf/encoding/protowire"
-	"google.golang.org/protobuf/proto"
 )
-
-// Until v0.10.1 ListSessions returned a session's runs, in fields 1 to 3. A
-// client from then must find nothing in those fields of the new reply.
-func TestListSessionsReplyLeavesTheOldFieldsEmpty(t *testing.T) {
-	b, err := proto.Marshal(&webv1.ListSessionsResponse{Sessions: []*webv1.Session{{SessionId: "a", Title: "Trip"}}, NextPageToken: "next"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for len(b) > 0 {
-		num, typ, n := protowire.ConsumeTag(b)
-		if n < 0 {
-			t.Fatal(protowire.ParseError(n))
-		}
-		if num <= 3 {
-			t.Errorf("the reply uses field %d", num)
-		}
-		b = b[n+protowire.ConsumeFieldValue(num, typ, b[n:]):]
-	}
-}
 
 func TestListRunsInPages(t *testing.T) {
 	ctx := context.Background()

@@ -628,7 +628,7 @@ func (x *GetToolResultRequest) GetRef() string {
 
 type GetToolResultResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ToolResult    *ToolResult            `protobuf:"bytes,2,opt,name=tool_result,json=toolResult,proto3" json:"tool_result,omitempty"`
+	Result        *ToolResult            `protobuf:"bytes,1,opt,name=result,proto3" json:"result,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -663,9 +663,9 @@ func (*GetToolResultResponse) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *GetToolResultResponse) GetToolResult() *ToolResult {
+func (x *GetToolResultResponse) GetResult() *ToolResult {
 	if x != nil {
-		return x.ToolResult
+		return x.Result
 	}
 	return nil
 }
@@ -1332,7 +1332,7 @@ func (x *DispatchRequest) GetSessionId() string {
 
 type DispatchResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Result        *CommandResult         `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
+	Result        *CommandResult         `protobuf:"bytes,1,opt,name=result,proto3" json:"result,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1377,15 +1377,15 @@ func (x *DispatchResponse) GetResult() *CommandResult {
 type RespondToAskRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	AskId int64                  `protobuf:"varint,1,opt,name=ask_id,json=askId,proto3" json:"ask_id,omitempty"`
-	By    string                 `protobuf:"bytes,3,opt,name=by,proto3" json:"by,omitempty"`
+	By    string                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
 	// session_id selects the conversation (App) whose ask is being answered.
 	// Empty routes to the default.
-	SessionId string    `protobuf:"bytes,4,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Action    AskAction `protobuf:"varint,5,opt,name=action,proto3,enum=chakra.web.v1.AskAction" json:"action,omitempty"`
+	SessionId string    `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Action    AskAction `protobuf:"varint,4,opt,name=action,proto3,enum=chakra.web.v1.AskAction" json:"action,omitempty"`
 	// content are the values of the form in the request's
 	// requested_schema_json. A plain approval has one boolean, "confirm", and
 	// the host refuses the call without it.
-	Content       *structpb.Struct `protobuf:"bytes,6,opt,name=content,proto3" json:"content,omitempty"`
+	Content       *structpb.Struct `protobuf:"bytes,5,opt,name=content,proto3" json:"content,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1920,10 +1920,10 @@ func (x *ProviderSpec) GetApiKey() string {
 type ListSessionsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// page_size is the most sessions to return. Zero returns all of them.
-	PageSize int32 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageSize int32 `protobuf:"varint,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// page_token is the last reply's next_page_token, and empty for the first
 	// page. One the server can't read is InvalidArgument.
-	PageToken     string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken     string `protobuf:"bytes,2,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1974,11 +1974,11 @@ func (x *ListSessionsRequest) GetPageToken() string {
 
 type ListSessionsResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
-	Sessions []*Session             `protobuf:"bytes,4,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	Sessions []*Session             `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
 	// next_page_token gets the next page, and is empty on the last one. A
 	// session used between two calls moves to the front of the list, so later
 	// pages leave it out. A client that lists from the start again finds it.
-	NextPageToken string `protobuf:"bytes,5,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2605,10 +2605,9 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x14GetToolResultRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x10\n" +
-	"\x03ref\x18\x02 \x01(\tR\x03ref\"a\n" +
-	"\x15GetToolResultResponse\x12:\n" +
-	"\vtool_result\x18\x02 \x01(\v2\x19.chakra.web.v1.ToolResultR\n" +
-	"toolResultJ\x04\b\x01\x10\x02R\x06result\"\x99\x01\n" +
+	"\x03ref\x18\x02 \x01(\tR\x03ref\"J\n" +
+	"\x15GetToolResultResponse\x121\n" +
+	"\x06result\x18\x01 \x01(\v2\x19.chakra.web.v1.ToolResultR\x06result\"\x99\x01\n" +
 	"\rSubmitRequest\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\tR\x05input\x12\x1d\n" +
 	"\n" +
@@ -2650,16 +2649,16 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x0fDispatchRequest\x12\x12\n" +
 	"\x04line\x18\x01 \x01(\tR\x04line\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\"c\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"H\n" +
 	"\x10DispatchResponse\x124\n" +
-	"\x06result\x18\x04 \x01(\v2\x1c.chakra.web.v1.CommandResultR\x06resultJ\x04\b\x01\x10\x04R\x04kindR\apayloadR\x04quit\"\xce\x01\n" +
+	"\x06result\x18\x01 \x01(\v2\x1c.chakra.web.v1.CommandResultR\x06result\"\xc0\x01\n" +
 	"\x13RespondToAskRequest\x12\x15\n" +
 	"\x06ask_id\x18\x01 \x01(\x03R\x05askId\x12\x0e\n" +
-	"\x02by\x18\x03 \x01(\tR\x02by\x12\x1d\n" +
+	"\x02by\x18\x02 \x01(\tR\x02by\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x04 \x01(\tR\tsessionId\x120\n" +
-	"\x06action\x18\x05 \x01(\x0e2\x18.chakra.web.v1.AskActionR\x06action\x121\n" +
-	"\acontent\x18\x06 \x01(\v2\x17.google.protobuf.StructR\acontentJ\x04\b\x02\x10\x03R\x06result\"\x16\n" +
+	"session_id\x18\x03 \x01(\tR\tsessionId\x120\n" +
+	"\x06action\x18\x04 \x01(\x0e2\x18.chakra.web.v1.AskActionR\x06action\x121\n" +
+	"\acontent\x18\x05 \x01(\v2\x17.google.protobuf.StructR\acontent\"\x16\n" +
 	"\x14RespondToAskResponse\"H\n" +
 	"\x0fListRunsRequest\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12\x1d\n" +
@@ -2690,14 +2689,14 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x19\n" +
 	"\bbase_url\x18\x02 \x01(\tR\abaseUrl\x12\x14\n" +
 	"\x05model\x18\x03 \x01(\tR\x05model\x12\x17\n" +
-	"\aapi_key\x18\x04 \x01(\tR\x06apiKey\"]\n" +
+	"\aapi_key\x18\x04 \x01(\tR\x06apiKey\"Q\n" +
 	"\x13ListSessionsRequest\x12\x1b\n" +
-	"\tpage_size\x18\x03 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\tpage_size\x18\x01 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x04 \x01(\tR\tpageTokenJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"x\n" +
+	"page_token\x18\x02 \x01(\tR\tpageToken\"r\n" +
 	"\x14ListSessionsResponse\x122\n" +
-	"\bsessions\x18\x04 \x03(\v2\x16.chakra.web.v1.SessionR\bsessions\x12&\n" +
-	"\x0fnext_page_token\x18\x05 \x01(\tR\rnextPageTokenJ\x04\b\x01\x10\x04\"\xa4\x01\n" +
+	"\bsessions\x18\x01 \x03(\v2\x16.chakra.web.v1.SessionR\bsessions\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xa4\x01\n" +
 	"\x14UpdateSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x120\n" +
@@ -2837,7 +2836,7 @@ var file_chakra_web_v1_host_proto_goTypes = []any{
 }
 var file_chakra_web_v1_host_proto_depIdxs = []int32{
 	45, // 0: chakra.web.v1.ListEventsResponse.frames:type_name -> chakra.web.v1.Frame
-	46, // 1: chakra.web.v1.GetToolResultResponse.tool_result:type_name -> chakra.web.v1.ToolResult
+	46, // 1: chakra.web.v1.GetToolResultResponse.result:type_name -> chakra.web.v1.ToolResult
 	19, // 2: chakra.web.v1.ListCommandsResponse.commands:type_name -> chakra.web.v1.CommandInfo
 	47, // 3: chakra.web.v1.DispatchResponse.result:type_name -> chakra.web.v1.CommandResult
 	0,  // 4: chakra.web.v1.RespondToAskRequest.action:type_name -> chakra.web.v1.AskAction

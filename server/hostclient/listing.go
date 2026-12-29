@@ -67,7 +67,7 @@ func (s *Session) ToolResult(ctx context.Context, ref string) (core.ToolResult, 
 		}
 		return core.ToolResult{}, err
 	}
-	return wire.ToolResultFromProto(resp.Msg.GetToolResult()), nil
+	return wire.ToolResultFromProto(resp.Msg.GetResult()), nil
 }
 
 // ToolStatus is where a tool call is.

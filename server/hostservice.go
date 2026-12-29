@@ -471,7 +471,7 @@ func (s *HostService) GetToolResult(ctx context.Context, req *connect.Request[we
 	if !found {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("this session has no tool result %q", req.Msg.GetRef()))
 	}
-	return connect.NewResponse(&webv1.GetToolResultResponse{ToolResult: wire.ToolResultToProto(res)}), nil
+	return connect.NewResponse(&webv1.GetToolResultResponse{Result: wire.ToolResultToProto(res)}), nil
 }
 
 // InterruptToolCalls stops running tool calls of the selected session, and

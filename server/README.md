@@ -149,8 +149,7 @@ shortcut. It wraps `app` as the default session with no factory, so
 `CreateSession` is unavailable.
 
 `ListSessions` lists the server's sessions, for a picker on any surface.
-`ListRuns` lists the runs saved in one session's store. Until v0.10.1 they
-were called `ListWebSessions` and `ListSessions`.
+`ListRuns` lists the runs saved in one session's store.
 
 `page_size` and `page_token` read the list in pages, and no `page_size` returns
 every session. Each session has a `status`: idle, running a turn, or waiting

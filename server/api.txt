@@ -372,7 +372,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResult
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultRequest) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultRequest) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) GetToolResult() *ToolResult
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) GetResult() *ToolResult
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) ProtoMessage()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) Reset()
@@ -1292,7 +1292,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultRequ
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultRequest struct, Ref string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultRequest struct, SessionId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultResponse struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultResponse struct, ToolResult *ToolResult
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultResponse struct, Result *ToolResult
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Handoff struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Handoff struct, From string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Handoff struct, To string

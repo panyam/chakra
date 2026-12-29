@@ -32,17 +32,17 @@ type Frame struct {
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// run_id is the session's stored run when the event happened. It is empty
 	// before the session has one.
-	RunId string `protobuf:"bytes,3,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	RunId string `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	// cursor is the event's place in the session. WatchRequest.resume_cursor
 	// and ListEventsRequest.after take it. It is opaque.
-	Cursor string `protobuf:"bytes,4,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	Cursor string `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	// turn_start is set on the events of a turn. A Watch that resumes from it
 	// gets the whole turn, from the user's input.
-	TurnStart string `protobuf:"bytes,5,opt,name=turn_start,json=turnStart,proto3" json:"turn_start,omitempty"`
+	TurnStart string `protobuf:"bytes,4,opt,name=turn_start,json=turnStart,proto3" json:"turn_start,omitempty"`
 	// tool_source is where the tool of a runner_event or a sub_agent_event
 	// comes from, such as an MCP server's id. It is empty when nothing has a
 	// tool by that name.
-	ToolSource string `protobuf:"bytes,6,opt,name=tool_source,json=toolSource,proto3" json:"tool_source,omitempty"`
+	ToolSource string `protobuf:"bytes,5,opt,name=tool_source,json=toolSource,proto3" json:"tool_source,omitempty"`
 	// Types that are valid to be assigned to Event:
 	//
 	//	*Frame_RunnerEvent
@@ -4934,14 +4934,14 @@ var File_chakra_web_v1_events_proto protoreflect.FileDescriptor
 
 const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1achakra/web/v1/events.proto\x12\rchakra.web.v1\x1a\x19chakra/web/v1/tools.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9f\r\n" +
+	"\x1achakra/web/v1/events.proto\x12\rchakra.web.v1\x1a\x19chakra/web/v1/tools.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x90\r\n" +
 	"\x05Frame\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x15\n" +
-	"\x06run_id\x18\x03 \x01(\tR\x05runId\x12\x16\n" +
-	"\x06cursor\x18\x04 \x01(\tR\x06cursor\x12\x1d\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x16\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\x12\x1d\n" +
 	"\n" +
-	"turn_start\x18\x05 \x01(\tR\tturnStart\x12\x1f\n" +
-	"\vtool_source\x18\x06 \x01(\tR\n" +
+	"turn_start\x18\x04 \x01(\tR\tturnStart\x12\x1f\n" +
+	"\vtool_source\x18\x05 \x01(\tR\n" +
 	"toolSource\x12?\n" +
 	"\frunner_event\x18\n" +
 	" \x01(\v2\x1a.chakra.web.v1.RunnerEventH\x00R\vrunnerEvent\x12F\n" +
@@ -4970,7 +4970,7 @@ const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\ahandoff\x18\x1e \x01(\v2\x16.chakra.web.v1.HandoffH\x00R\ahandoff\x12E\n" +
 	"\x0eprocess_output\x18\x1f \x01(\v2\x1c.chakra.web.v1.ProcessOutputH\x00R\rprocessOutput\x122\n" +
 	"\x06record\x18  \x01(\v2\x18.chakra.web.v1.AppRecordH\x00R\x06recordB\a\n" +
-	"\x05eventJ\x04\b\x02\x10\x03R\apayload\"z\n" +
+	"\x05event\"z\n" +
 	"\tUserInput\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x14\n" +
