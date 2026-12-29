@@ -34,13 +34,28 @@ vitest and the Go tests read.
 `Watch` streams over the Connect protocol, which supports server streams over
 HTTP/1.1. So local dev needs no h2c.
 
-The API only answers pages served from localhost, and requests with no `Origin`
-only when their `Host` is localhost, so another site open in the browser cannot
-drive the agent. To use agentweb from a phone on the LAN, allow the address the
-phone opens:
+### Who can reach it
+
+agentweb listens on every interface and has no sign-in. At startup it prints the
+addresses that open it. Open one on a phone on the same network, and the phone
+shows the same sessions.
+
+Anyone who can reach the server can send prompts and approve tool calls. With
+`--workspace` and exec on, they can run commands on your machine. To restrict it:
+
+| To allow | Start it with |
+|---|---|
+| only this machine | `--addr localhost:8090` |
+| only people with a shared token | `--access-token <token>` |
+
+Sign-in with one account per person is #726.
+
+Another site open in your browser can't drive the agent, because the API checks
+which page a call comes from. It accepts pages on localhost, and a page opened by
+IP address that calls that same address. A hostname needs a flag:
 
 ```
-go run ./cmd/agentweb --addr :8090 --allow-origin 192.168.1.5 --config ...
+go run ./cmd/agentweb --allow-origin mymac.local --config ...
 ```
 
 ### Memory, compaction and telemetry
