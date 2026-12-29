@@ -9,8 +9,7 @@ import (
 
 // Handler builds the one mux the web surface serves. The server package's
 // HostService handles the API under its proto service path, the frontend
-// bundle sits under /static/, and a server-rendered shell at / catches the
-// rest. The shell loads the DockView + Solid frontend (E4, issue 1197) from
+// bundle sits under /static/, and addPages adds the pages. A page's shell loads the DockView + Solid frontend (E4, issue 1197) from
 // /static, and that frontend calls the API. For the API with no pages, use
 // server.Handler.
 func Handler(app *host.App) http.Handler {
@@ -29,11 +28,6 @@ func handlerFor(svc *server.HostService) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(svc.Handler())
 	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticAssets()))))
-	mux.HandleFunc("/", shellHandler)
-	for _, p := range svc.Profiles() {
-		if p.Path != "" {
-			mux.HandleFunc(p.Path, shellFor(p.Name, p.Path))
-		}
-	}
+	addPages(mux, svc)
 	return mux
 }
