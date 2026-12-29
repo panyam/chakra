@@ -60,7 +60,11 @@ export interface SessionsStore {
   // model refuses that.
   create: (label: string, providerId: string) => Promise<void>;
   switchTo: (id: string) => void;
-  close: (id: string) => Promise<void>;
+  // rename sets a session's title for every client. It returns false, and sets
+  // error, when the server refuses.
+  rename: (id: string, title: string) => Promise<boolean>;
+  // remove deletes a session and its history for good.
+  remove: (id: string) => Promise<void>;
   // activeId is the session this page shows: the chat page's active one, or
   // on a profile's page (/code/) that profile's.
   activeId: () => string;
@@ -158,7 +162,7 @@ export function createSessionsStore(
       // A profile's page starts a fresh session of its own kind rather than
       // asking: the server restarted, and the browser has nothing to pick.
       const gone = activeId();
-      update((s) => withActive({ ...s, sessions: s.sessions.filter((x) => x.id !== gone), closed: [...(s.closed ?? []), gone] }, page.profile, ""));
+      update((s) => withActive({ ...s, sessions: s.sessions.filter((x) => x.id !== gone) }, page.profile, ""));
       void ensureProfile();
     } else if (code === Code.NotFound) {
       if (settings().active) {
@@ -211,10 +215,25 @@ export function createSessionsStore(
     }
   };
 
-  const close = async (id: string): Promise<void> => {
+  const rename = async (id: string, title: string): Promise<boolean> => {
+    title = title.trim();
+    if (!title) return false;
     setError("");
     try {
-      await client.closeSession({ sessionId: id });
+      await client.updateSession({ sessionId: id, session: { title }, updateMask: { paths: ["title"] } });
+    } catch (e) {
+      report(e);
+      return false;
+    }
+    update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === id ? { ...x, label: title } : x)) }));
+    setRows((r) => r.id === id, "title", title);
+    return true;
+  };
+
+  const remove = async (id: string): Promise<void> => {
+    setError("");
+    try {
+      await client.deleteSession({ sessionId: id });
     } catch (e) {
       // Already gone on the server is fine: drop it here too.
       if (ConnectError.from(e).code !== Code.NotFound) {
@@ -225,7 +244,7 @@ export function createSessionsStore(
     const wasActive = activeId() === id;
     const next = rows.find((x) => x.id !== id && x.kind === page.profile)?.id ?? "";
     update((s) => {
-      s = { ...s, sessions: s.sessions.filter((x) => x.id !== id), closed: [...(s.closed ?? []), id] };
+      s = { ...s, sessions: s.sessions.filter((x) => x.id !== id) };
       return wasActive ? withActive(s, page.profile, next === DEFAULT_ID ? "" : next) : s;
     });
     if (wasActive) reload();
@@ -256,8 +275,7 @@ export function createSessionsStore(
     setStale(false);
     // The server has the list now, so the browser's copy can go.
     if (settings().sessions.length) update((s) => ({ ...s, sessions: [] }));
-    const closed = new Set(settings().closed ?? []);
-    show(list.filter((x) => !closed.has(x.sessionId)).map(serverRow));
+    show(list.map(serverRow));
     const active = activeId();
     if (active && !problem() && !list.some((x) => x.sessionId === active)) setProblem("gone");
   };
@@ -296,7 +314,8 @@ export function createSessionsStore(
       if (kind === page.profile) reload();
       else navigate(row?.path ?? "/");
     },
-    close,
+    rename,
+    remove,
     activeId,
     ensureProfile,
     refresh,

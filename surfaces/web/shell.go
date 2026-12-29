@@ -262,6 +262,9 @@ body { font: 14px/1.5 system-ui, -apple-system, sans-serif; background: var(--bg
 .ss-btn { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .7rem; font: inherit; font-size: 13px; cursor: pointer; }
 .ss-btn:disabled { opacity: .5; cursor: default; }
 .ss-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.ss-danger { color: #fff; background: #c0362c; border-color: #c0362c; }
+.ss-rename { flex: 1; min-width: 0; display: flex; gap: .4rem; }
+.ss-rename .ss-input { flex: 1; min-width: 0; }
 .ss-note { margin: .6rem; font-size: 12px; color: var(--muted); }
 /* Mobile: the chat is the hero, a bottom bar switches panels, More holds the rest */
 body[data-layout="mobile"] .topbar label { display: none; }

@@ -37,9 +37,6 @@ export interface Settings {
   active: string;
   // activeProfiles is the session each profile's page shows, by profile.
   activeProfiles: Record<string, string>;
-  // closed holds the ids this browser closed. A server with a session store
-  // still lists them, and the roster sync skips them.
-  closed?: string[];
 }
 
 // SettingsStorage is the Web Storage subset this needs, so tests pass a fake.
@@ -72,7 +69,6 @@ export function loadSettings(storage: SettingsStorage | null): Settings {
       sessions: Array.isArray(p.sessions) ? p.sessions : [],
       active: typeof p.active === "string" ? p.active : "",
       activeProfiles: stringMap(p.activeProfiles),
-      closed: Array.isArray(p.closed) ? p.closed.filter((x): x is string => typeof x === "string") : [],
     };
   } catch {
     return emptySettings();

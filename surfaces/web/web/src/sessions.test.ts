@@ -21,8 +21,8 @@ function seed(storage: MemStorage, s: Partial<Settings>) {
   saveSettings(storage, { token: "", providers: [], sessions: [], active: "", activeProfiles: {}, ...s });
 }
 
-// fakeClient records calls; createSession mints ids, closeSession can fail.
-function fakeClient(opts: { closeErr?: ConnectError } = {}) {
+// fakeClient records calls; createSession mints ids, deleteSession can fail.
+function fakeClient(opts: { deleteErr?: ConnectError } = {}) {
   const calls: { method: string; req: any }[] = [];
   let n = 0;
   const client: any = {
@@ -30,9 +30,13 @@ function fakeClient(opts: { closeErr?: ConnectError } = {}) {
       calls.push({ method: "createSession", req });
       return { sessionId: `s${++n}` };
     },
-    closeSession: async (req: any) => {
-      calls.push({ method: "closeSession", req });
-      if (opts.closeErr) throw opts.closeErr;
+    updateSession: async (req: any) => {
+      calls.push({ method: "updateSession", req });
+      return {};
+    },
+    deleteSession: async (req: any) => {
+      calls.push({ method: "deleteSession", req });
+      if (opts.deleteErr) throw opts.deleteErr;
       return {};
     },
   };
@@ -72,7 +76,7 @@ describe("sessions store", () => {
     expect(reloads).toBe(1);
   });
 
-  it("closing the active session moves to the next one; NotFound still drops it", async () => {
+  it("deleting the active session moves to the next one; NotFound still drops it", async () => {
     const st = new MemStorage();
     seed(st, {
       active: "a",
@@ -81,10 +85,10 @@ describe("sessions store", () => {
         { id: "b", label: "B", provider: "x", created: 2 },
       ],
     });
-    const { client } = fakeClient({ closeErr: new ConnectError("gone", Code.NotFound) });
+    const { client } = fakeClient({ deleteErr: new ConnectError("gone", Code.NotFound) });
     let reloads = 0;
     const store = createRoot(() => createSessionsStore(client, st, () => reloads++));
-    await store.close("a");
+    await store.remove("a");
     expect(loadSettings(st).active).toBe("b");
     expect(loadSettings(st).sessions.map((s) => s.id)).toEqual(["b"]);
     expect(reloads).toBe(1);
@@ -290,13 +294,55 @@ describe("the server's list (#722)", () => {
     expect(reloads()).toBe(1);
   });
 
-  it("a closed session stays closed after the next refresh", async () => {
+  it("deletes a session on the server, and moves on when the page shows it", async () => {
     const st = new MemStorage();
+    seed(st, { active: "a" });
+    let list = [session("coding-1", { profile: "coding", path: "/code/" }), session("a"), session("b"), session("default")];
+    const { store, client, reloads } = listing(st, () => list);
+    client.deleteSession = async ({ sessionId }: any) => {
+      list = list.filter((x) => x.sessionId !== sessionId);
+    };
+    await store.refresh();
+    await store.remove("b");
+    expect(store.rows.map((r) => r.id)).toEqual(["coding-1", "a", "default"]);
+    expect(reloads()).toBe(0);
+    await store.remove("a");
+    expect(loadSettings(st).active).toBe("");
+    expect(reloads()).toBe(1);
+  });
+
+  it("keeps a session that the server couldn't delete", async () => {
+    const { store, client } = listing(new MemStorage(), () => [session("a")]);
+    client.deleteSession = async () => {
+      throw new ConnectError("this store can't delete", Code.Unimplemented);
+    };
+    await store.refresh();
+    await store.remove("a");
+    expect(store.rows.length).toBe(1);
+    expect(store.error()).toContain("can't delete");
+  });
+
+  it("shows a session again that an older page had hidden", async () => {
+    const st = new MemStorage();
+    st.setItem(SETTINGS_KEY, JSON.stringify({ closed: ["a"] }));
     const { store } = listing(st, () => [session("a")]);
     await store.refresh();
-    await store.close("a");
+    expect(store.rows.length).toBe(1);
+  });
+
+  it("renames on the server, and only the title", async () => {
+    const { store, client, calls } = listing(new MemStorage(), () => [session("a", { title: "old" })]);
     await store.refresh();
-    expect(store.rows.length).toBe(0);
+    expect(await store.rename("a", "  new ")).toBe(true);
+    expect(calls).toEqual([{ method: "updateSession", req: { sessionId: "a", session: { title: "new" }, updateMask: { paths: ["title"] } } }]);
+    expect(store.rows[0].title).toBe("new");
+    expect(await store.rename("a", "  ")).toBe(false);
+    client.updateSession = async () => {
+      throw new ConnectError("no", Code.PermissionDenied);
+    };
+    expect(await store.rename("a", "other")).toBe(false);
+    expect(store.rows[0].title).toBe("new");
+    expect(store.error()).toBe("no");
   });
 
   it("asks for the token when the server wants one", async () => {
