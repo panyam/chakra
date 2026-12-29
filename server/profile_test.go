@@ -90,3 +90,30 @@ func TestCreateSessionRefusesAnUnknownOrFailingProfile(t *testing.T) {
 		t.Errorf("failing profile: err = %v, want FailedPrecondition with the build's reason", err)
 	}
 }
+
+// The key in a provider would reach a server that has no use for it, and the
+// session would run on another model than the one asked for.
+func TestCreateSessionRefusesAProviderItWontUse(t *testing.T) {
+	app := func(context.Context) (*host.App, error) {
+		return host.NewApp(&host.Config{Model: host.ModelConfig{BaseURL: "http://unused", Model: "m"}}, io.Discard, strings.NewReader(""),
+			host.WithProvider(chakratest.NewStubProvider()))
+	}
+	mgr := NewSessionManager(app)
+	defer mgr.CloseAll()
+	srv := httptest.NewServer(HandlerWithSessions(mgr, WithProfile(Profile{
+		Name: "coding", Build: func(ctx context.Context, _ string) (*host.App, error) { return app(ctx) },
+	})))
+	defer srv.Close()
+	client := webv1connect.NewHostServiceClient(srv.Client(), srv.URL)
+	for _, profile := range []string{"", "coding"} {
+		_, err := client.CreateSession(context.Background(), connect.NewRequest(&webv1.CreateSessionRequest{
+			Profile: profile, Provider: &webv1.ProviderSpec{Type: "openai", ApiKey: "sk-secret"},
+		}))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument || strings.Contains(err.Error(), "sk-secret") {
+			t.Errorf("profile %q: err = %v, want InvalidArgument without the key", profile, err)
+		}
+	}
+	if n := len(mgr.Sessions(context.Background())); n != 0 {
+		t.Errorf("%d sessions were made", n)
+	}
+}

@@ -1,8 +1,9 @@
 // settings.ts is what the browser keeps for agentweb: the access token, the
-// providers the user has keys for, and the sessions they've created. It all
+// providers the user has keys for, and the session each page shows. It all
 // lives in this browser's localStorage and nowhere else; a key only leaves it
-// inside the CreateSession that starts a session. Sessions themselves live on
-// the server for now, so the list here is just their ids and labels.
+// inside the CreateSession that starts a session. The list of sessions is the
+// server's, except on a server that keeps sessions private. There the browser
+// keeps the ids and labels of the ones it made.
 
 // ProviderEntry is one model endpoint the user has a key for. type is a
 // connection type the server knows (openai, anthropic, ...) or "demo".
@@ -15,8 +16,7 @@ export interface ProviderEntry {
   apiKey: string;
 }
 
-// SessionEntry is one session this browser created, or one the server's roster
-// listed that this browser hadn't seen (#244). The provider is copied in
+// SessionEntry is one session this browser created. The provider is copied in
 // as a label, so deleting a provider doesn't orphan the session's name.
 export interface SessionEntry {
   id: string;
@@ -37,9 +37,6 @@ export interface Settings {
   active: string;
   // activeProfiles is the session each profile's page shows, by profile.
   activeProfiles: Record<string, string>;
-  // closed holds the ids this browser closed. A server with a session store
-  // still lists them, and the roster sync skips them.
-  closed?: string[];
 }
 
 // SettingsStorage is the Web Storage subset this needs, so tests pass a fake.
@@ -72,7 +69,6 @@ export function loadSettings(storage: SettingsStorage | null): Settings {
       sessions: Array.isArray(p.sessions) ? p.sessions : [],
       active: typeof p.active === "string" ? p.active : "",
       activeProfiles: stringMap(p.activeProfiles),
-      closed: Array.isArray(p.closed) ? p.closed.filter((x): x is string => typeof x === "string") : [],
     };
   } catch {
     return emptySettings();

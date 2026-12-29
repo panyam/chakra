@@ -631,7 +631,12 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 	if err != nil {
 		return nil, err
 	}
-	if name := req.Msg.GetProfile(); name != "" && name != "chat" {
+	name := req.Msg.GetProfile()
+	profiled := name != "" && name != "chat"
+	if req.Msg.GetProvider() != nil && (profiled || s.build == nil) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("this server picks the model itself and takes no provider"))
+	}
+	if profiled {
 		return s.createProfileSession(ctx, name, owner)
 	}
 	if s.build != nil {

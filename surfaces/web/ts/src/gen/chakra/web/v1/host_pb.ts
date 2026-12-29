@@ -1405,7 +1405,8 @@ export type CreateSessionRequest = Message<"chakra.web.v1.CreateSessionRequest">
   /**
    * provider is the model this session talks to, with the key the browser
    * holds. A server started with a session builder (agentweb --byok) requires
-   * it; one that builds every session from its own config ignores it.
+   * it. One that builds every session from its own config returns
+   * InvalidArgument, and so does a request that also has a profile.
    *
    * @generated from field: chakra.web.v1.ProviderSpec provider = 1;
    */
@@ -1428,7 +1429,8 @@ export type CreateSessionRequestJson = {
   /**
    * provider is the model this session talks to, with the key the browser
    * holds. A server started with a session builder (agentweb --byok) requires
-   * it; one that builds every session from its own config ignores it.
+   * it. One that builds every session from its own config returns
+   * InvalidArgument, and so does a request that also has a profile.
    *
    * @generated from field: chakra.web.v1.ProviderSpec provider = 1;
    */

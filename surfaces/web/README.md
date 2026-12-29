@@ -184,9 +184,7 @@ sessions share one `SessionManager`, so the Sessions panel lists both. Choosing 
 other kind opens its page. The origin check and the access token cover `/code/` too.
 
 A coding session's id starts with `coding-`. `ListSessions` returns each session's profile and
-page beside its id, and the page adds the sessions it hasn't seen to its Sessions panel, so a second
-browser finds a coding session on the right page (#244). Sessions this browser closed stay out of
-the list.
+page beside its id, so any browser opens a coding session on the right page (#244).
 
 Each coding session works in `--coding-workspace` or in a fresh git copy of `--coding-fixture`.
 Its file snapshots, and its fixture copy, go to a folder named by its session id under
@@ -253,6 +251,22 @@ The first deploy writes a random access token to `surfaces/web/.agentweb-token`
 - **`AGENTWEB_ALLOW_ORIGIN`.** This variable replaces `--allow-origin`, and
   `$PORT` replaces `--addr`.
 
+### The Sessions panel
+
+The panel lists the server's sessions, so every browser and `agentchat --connect` show the same ones.
+A visible page reads the list again every 5 seconds.
+
+| To | Do |
+|---|---|
+| see which session waits for an approval | look for the orange dot. Blue means a turn is running |
+| start a session | **New session**. On `/code/` it starts a coding session |
+| rename one | **Rename**. Every client gets the new title |
+| delete one, with its history | **Delete**, then **Delete for good**. The default session has no Delete |
+
+A `--byok` server refuses to list its sessions. The panel then lists the ones this browser made, and
+has the Providers form for their keys. A server with its own model refuses a provider, so the form
+isn't there. `<chakra-chat>` has no list, and the page around it picks the session.
+
 Switching sessions reloads the page, so every panel and the Watch stream start
 over against the new session. The transcript comes back whole, because the host
 announces each turn's input as a `user-input` event.
@@ -290,8 +304,8 @@ Layout map (`web/src/`):
 | `StatusLine.tsx`, `status.ts` | the topbar status island (model and session), and the model picker that runs `/provider` when the session has connections to choose from |
 | `page.ts` | tsappkit `IslandPage`: the island registry and the shared stores and `Watch` |
 | `main.ts` | boot: starts the page once the DOM is ready |
-| `settings.ts` | what the browser keeps in localStorage: access token, providers and their keys, its sessions |
-| `sessions.ts` | the session lifecycle: create with a provider, switch, close, and why there's nothing to show |
+| `settings.ts` | what the browser keeps in localStorage: access token, the session on each page, and for a `--byok` server its providers, keys and sessions |
+| `sessions.ts` | the session list and lifecycle: refresh, start, switch, rename, delete, and why there's nothing to show |
 | `SessionsPanel.tsx` | the Sessions panel over it (in the dock, and first in the phone layout's More drawer) |
 
 `shell.go` writes a page spec into `#page-spec`. The spec names the islands for

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { createRoot } from "solid-js";
-import { createSessionsStore } from "./sessions.js";
+import { ago, createSessionsStore } from "./sessions.js";
 import { loadSettings, maskKey, saveSettings, SETTINGS_KEY, type Settings } from "./settings.js";
-import { scoped } from "@panyam/chakra-web";
+import { SessionStatus, scoped } from "@panyam/chakra-web";
 
 class MemStorage {
   data = new Map<string, string>();
@@ -21,8 +21,8 @@ function seed(storage: MemStorage, s: Partial<Settings>) {
   saveSettings(storage, { token: "", providers: [], sessions: [], active: "", activeProfiles: {}, ...s });
 }
 
-// fakeClient records calls; createSession mints ids, closeSession can fail.
-function fakeClient(opts: { closeErr?: ConnectError } = {}) {
+// fakeClient records calls; createSession mints ids, deleteSession can fail.
+function fakeClient(opts: { deleteErr?: ConnectError } = {}) {
   const calls: { method: string; req: any }[] = [];
   let n = 0;
   const client: any = {
@@ -30,9 +30,13 @@ function fakeClient(opts: { closeErr?: ConnectError } = {}) {
       calls.push({ method: "createSession", req });
       return { sessionId: `s${++n}` };
     },
-    closeSession: async (req: any) => {
-      calls.push({ method: "closeSession", req });
-      if (opts.closeErr) throw opts.closeErr;
+    updateSession: async (req: any) => {
+      calls.push({ method: "updateSession", req });
+      return {};
+    },
+    deleteSession: async (req: any) => {
+      calls.push({ method: "deleteSession", req });
+      if (opts.deleteErr) throw opts.deleteErr;
       return {};
     },
   };
@@ -72,7 +76,7 @@ describe("sessions store", () => {
     expect(reloads).toBe(1);
   });
 
-  it("closing the active session moves to the next one; NotFound still drops it", async () => {
+  it("deleting the active session moves to the next one; NotFound still drops it", async () => {
     const st = new MemStorage();
     seed(st, {
       active: "a",
@@ -81,10 +85,10 @@ describe("sessions store", () => {
         { id: "b", label: "B", provider: "x", created: 2 },
       ],
     });
-    const { client } = fakeClient({ closeErr: new ConnectError("gone", Code.NotFound) });
+    const { client } = fakeClient({ deleteErr: new ConnectError("gone", Code.NotFound) });
     let reloads = 0;
     const store = createRoot(() => createSessionsStore(client, st, () => reloads++));
-    await store.close("a");
+    await store.remove("a");
     expect(loadSettings(st).active).toBe("b");
     expect(loadSettings(st).sessions.map((s) => s.id)).toEqual(["b"]);
     expect(reloads).toBe(1);
@@ -169,53 +173,188 @@ describe("profile pages (#178)", () => {
   });
 });
 
-describe("server roster (#244)", () => {
-  it("adds the server's sessions this browser hasn't seen, with their kind and page", async () => {
-    const st = new MemStorage();
-    seed(st, { sessions: [{ id: "mine", label: "Mine", provider: "x", created: 1 }], closed: ["shut"] });
-    const client: any = {
-      listSessions: async () => ({
-        sessions: [
-          { sessionId: "default", profile: "", path: "/" },
-          { sessionId: "mine", profile: "", path: "/" },
-          { sessionId: "shut", profile: "", path: "/" },
-          { sessionId: "coding-0123456789abcdef", profile: "coding", path: "/code/" },
-          { sessionId: "fedcba9876543210", profile: "", path: "/" },
-        ],
-      }),
-    };
-    const store = createRoot(() => createSessionsStore(client, st));
-    await store.syncRoster();
-    const got = loadSettings(st).sessions.map((s) => [s.id, s.label, s.profile ?? "", s.path ?? ""]);
-    expect(got).toEqual([
-      ["mine", "Mine", "", ""],
-      ["coding-0123456789abcdef", "coding abcdef", "coding", "/code/"],
-      ["fedcba9876543210", "chat 543210", "", ""],
-    ]);
-  });
+describe("the server's list (#722)", () => {
+  const at = (ms: number) => ({ seconds: BigInt(Math.floor(ms / 1000)), nanos: 0 });
+  const session = (sessionId: string, more: object = {}) => ({ sessionId, title: "", profile: "", path: "/", status: SessionStatus.IDLE, ...more });
+  // listing serves what sessions() returns, or throws what it throws.
+  const listing = (st: MemStorage, sessions: () => any[], page?: any) => {
+    const { client, calls } = fakeClient();
+    client.listSessions = async () => ({ sessions: sessions() });
+    let reloads = 0;
+    const went: string[] = [];
+    const store = createRoot(() => createSessionsStore(client, st, () => reloads++, page, (p) => went.push(p)));
+    return { store, client, calls, went, reloads: () => reloads };
+  };
 
-  it("leaves the list alone when the server keeps sessions private", async () => {
+  it("shows the server's sessions with title, status, kind and time", async () => {
     const st = new MemStorage();
     seed(st, { sessions: [{ id: "mine", label: "Mine", provider: "x", created: 1 }] });
-    const client: any = {
-      listSessions: async () => {
-        throw new ConnectError("private", Code.PermissionDenied);
-      },
-    };
-    const store = createRoot(() => createSessionsStore(client, st));
-    await store.syncRoster();
-    expect(loadSettings(st).sessions.map((s) => s.id)).toEqual(["mine"]);
+    const { store } = listing(st, () => [
+      session("a", { title: "Fix the flaky test", status: SessionStatus.WAITING, updatedAt: at(5000) }),
+      session("coding-1", { title: "Sum", status: SessionStatus.RUNNING, profile: "coding", path: "/code/" }),
+      session("b"),
+      session("default"),
+    ]);
+    await store.refresh();
+    expect(store.source()).toBe("server");
+    expect(store.rows.map((r) => [r.id, r.title, r.status, r.kind, r.updated])).toEqual([
+      ["a", "Fix the flaky test", "waiting", "", 5000],
+      ["coding-1", "Sum", "running", "coding", 0],
+      ["b", "(no title)", "", "", 0],
+      ["default", "Default session", "", "", 0],
+    ]);
+    expect(store.showing("default")).toBe(true);
+    expect(loadSettings(st).sessions).toEqual([]);
   });
 
-  it("a closed session stays closed after the next sync", async () => {
+  it("shows a rename, and keeps the row object", async () => {
+    let title = "old";
+    const { store } = listing(new MemStorage(), () => [session("a", { title })]);
+    await store.refresh();
+    const row = store.rows[0];
+    title = "new";
+    await store.refresh();
+    expect(store.rows[0].title).toBe("new");
+    expect(store.rows[0]).toBe(row);
+  });
+
+  it("keeps the last list when a refresh fails, and says so", async () => {
+    let down = false;
+    const { store } = listing(new MemStorage(), () => {
+      if (down) throw new ConnectError("down", Code.Unavailable);
+      return [session("a")];
+    });
+    await store.refresh();
+    down = true;
+    await store.refresh();
+    expect(store.rows.map((r) => r.id)).toEqual(["a"]);
+    expect(store.stale()).toBe(true);
+    down = false;
+    await store.refresh();
+    expect(store.stale()).toBe(false);
+  });
+
+  it("keeps the browser's own list when the server keeps sessions private, and asks once", async () => {
     const st = new MemStorage();
-    seed(st, { sessions: [{ id: "a", label: "A", provider: "x", created: 1 }] });
-    const { client } = fakeClient();
-    client.listSessions = async () => ({ sessions: [{ sessionId: "a", profile: "", path: "/" }] });
-    const store = createRoot(() => createSessionsStore(client, st, () => {}));
-    await store.close("a");
-    await store.syncRoster();
-    expect(loadSettings(st).sessions).toEqual([]);
+    seed(st, { sessions: [{ id: "mine", label: "Mine", provider: "anthro", created: 1 }] });
+    let asked = 0;
+    const { store } = listing(st, () => {
+      asked++;
+      throw new ConnectError("private", Code.PermissionDenied);
+    });
+    await store.refresh();
+    await store.refresh();
+    expect(asked).toBe(1);
+    expect(store.source()).toBe("browser");
+    expect(store.rows.map((r) => [r.id, r.title, r.provider])).toEqual([["mine", "Mine", "anthro"]]);
+    expect(loadSettings(st).sessions.length).toBe(1);
+  });
+
+  it("opens another session, its page, and the default one", async () => {
+    const st = new MemStorage();
+    seed(st, { active: "a" });
+    const all = () => [session("a"), session("coding-1", { profile: "coding", path: "/code/" }), session("default")];
+    const { store, went, reloads } = listing(st, all);
+    await store.refresh();
+    store.switchTo("a");
+    expect(reloads()).toBe(0);
+    store.switchTo("coding-1");
+    expect(went).toEqual(["/code/"]);
+    expect(loadSettings(st).activeProfiles).toEqual({ coding: "coding-1" });
+    store.switchTo("default");
+    expect(loadSettings(st).active).toBe("");
+    expect(reloads()).toBe(1);
+  });
+
+  it("starts a session of the page's kind without a provider", async () => {
+    const st = new MemStorage();
+    const chat = listing(st, () => []);
+    await chat.store.start();
+    expect(chat.calls).toEqual([{ method: "createSession", req: { profile: "" } }]);
+    expect(loadSettings(st).active).toBe("s1");
+    expect(chat.reloads()).toBe(1);
+
+    const coding = listing(st, () => [], { profile: "coding", path: "/code/" });
+    await coding.store.start();
+    expect(coding.calls[0].req).toEqual({ profile: "coding" });
+    expect(loadSettings(st).activeProfiles).toEqual({ coding: "s1" });
+  });
+
+  it("says when another client deleted the session on the page", async () => {
+    const st = new MemStorage();
+    seed(st, { active: "a" });
+    let list = [session("a"), session("default")];
+    const { store, reloads } = listing(st, () => list);
+    await store.refresh();
+    expect(store.problem()).toBe("");
+    list = [session("default")];
+    await store.refresh();
+    expect(store.problem()).toBe("gone");
+    store.switchTo("default");
+    expect(reloads()).toBe(1);
+  });
+
+  it("deletes a session on the server, and moves on when the page shows it", async () => {
+    const st = new MemStorage();
+    seed(st, { active: "a" });
+    let list = [session("coding-1", { profile: "coding", path: "/code/" }), session("a"), session("b"), session("default")];
+    const { store, client, reloads } = listing(st, () => list);
+    client.deleteSession = async ({ sessionId }: any) => {
+      list = list.filter((x) => x.sessionId !== sessionId);
+    };
+    await store.refresh();
+    await store.remove("b");
+    expect(store.rows.map((r) => r.id)).toEqual(["coding-1", "a", "default"]);
+    expect(reloads()).toBe(0);
+    await store.remove("a");
+    expect(loadSettings(st).active).toBe("");
+    expect(reloads()).toBe(1);
+  });
+
+  it("keeps a session that the server couldn't delete", async () => {
+    const { store, client } = listing(new MemStorage(), () => [session("a")]);
+    client.deleteSession = async () => {
+      throw new ConnectError("this store can't delete", Code.Unimplemented);
+    };
+    await store.refresh();
+    await store.remove("a");
+    expect(store.rows.length).toBe(1);
+    expect(store.error()).toContain("can't delete");
+  });
+
+  it("shows a session again that an older page had hidden", async () => {
+    const st = new MemStorage();
+    st.setItem(SETTINGS_KEY, JSON.stringify({ closed: ["a"] }));
+    const { store } = listing(st, () => [session("a")]);
+    await store.refresh();
+    expect(store.rows.length).toBe(1);
+  });
+
+  it("renames on the server, and only the title", async () => {
+    const { store, client, calls } = listing(new MemStorage(), () => [session("a", { title: "old" })]);
+    await store.refresh();
+    expect(await store.rename("a", "  new ")).toBe(true);
+    expect(calls).toEqual([{ method: "updateSession", req: { sessionId: "a", session: { title: "new" }, updateMask: { paths: ["title"] } } }]);
+    expect(store.rows[0].title).toBe("new");
+    expect(await store.rename("a", "  ")).toBe(false);
+    client.updateSession = async () => {
+      throw new ConnectError("no", Code.PermissionDenied);
+    };
+    expect(await store.rename("a", "other")).toBe(false);
+    expect(store.rows[0].title).toBe("new");
+    expect(store.error()).toBe("no");
+  });
+
+  it("asks for the token when the server wants one", async () => {
+    const { store } = listing(new MemStorage(), () => {
+      throw new ConnectError("", Code.Unauthenticated);
+    });
+    await store.refresh();
+    expect(store.problem()).toBe("token");
+  });
+
+  it("says how long ago in one unit", () => {
+    expect([0, 59, 60, 3599, 3600, 86400 * 2].map((s) => ago(0, s * 1000))).toEqual(["now", "now", "1m", "59m", "1h", "2d"]);
   });
 });
 

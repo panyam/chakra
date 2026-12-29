@@ -1743,7 +1743,8 @@ type CreateSessionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// provider is the model this session talks to, with the key the browser
 	// holds. A server started with a session builder (agentweb --byok) requires
-	// it; one that builds every session from its own config ignores it.
+	// it. One that builds every session from its own config returns
+	// InvalidArgument, and so does a request that also has a profile.
 	Provider *ProviderSpec `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
 	// profile picks which kind of session to build: "" or "chat" is the
 	// server's default, and "coding" is the coding agent when the server has
