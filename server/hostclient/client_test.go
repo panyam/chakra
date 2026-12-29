@@ -476,3 +476,118 @@ func TestAFrameCutInHalfIsADrop(t *testing.T) {
 	}
 	remote.wait(t, "turn-done", seen(host.HostTurnDone))
 }
+
+// A client that didn't watch asks what the agent did, while a tool runs and
+// after, and then follows from the last page.
+func TestListingASessionThenFollowingIt(t *testing.T) {
+	f := newApp(t, false)
+	c, stop := hostclient.InProcess(server.Handler(f.app), hostclient.Options{RetryDelay: fast})
+	defer stop()
+	s, ctx := c.Session(""), context.Background()
+	turn := submit(s, "go")
+	f.local.wait(t, "tool-begin", func(l []host.HostEvent) bool {
+		return slices.ContainsFunc(l, func(ev host.HostEvent) bool { return ev.RunnerEvent.Kind == agent.EventToolBegin })
+	})
+	if calls, err := s.ToolCalls(ctx); err != nil || len(calls) != 1 || calls[0].Name != "hold" || calls[0].Status != hostclient.ToolRunning {
+		t.Errorf("while the tool runs, ToolCalls = %+v, %v", calls, err)
+	}
+	f.release()
+	if err := <-turn; err != nil {
+		t.Fatal(err)
+	}
+	if calls, err := s.ToolCalls(ctx); err != nil || len(calls) != 1 || calls[0].Status != hostclient.ToolDone || calls[0].Result == nil {
+		t.Errorf("after the turn, ToolCalls = %+v, %v", calls, err)
+	}
+
+	_, want := f.local.snapshot()
+	var got []string
+	o := hostclient.ListOptions{Limit: 3}
+	for {
+		page, err := s.ListEvents(ctx, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Events) > 3 {
+			t.Errorf("a page of %d events, want at most 3", len(page.Events))
+		}
+		for _, ev := range page.Events {
+			b, _ := json.Marshal(ev)
+			got = append(got, string(b))
+		}
+		o.After = page.Next
+		if !page.More {
+			break
+		}
+	}
+	remote := follow(t, s, hostclient.EventOptions{After: o.After})
+	if err := <-submit(s, "again"); err != nil {
+		t.Fatal(err)
+	}
+	remote.wait(t, "turn-done", seen(host.HostTurnDone))
+	list, _ := remote.snapshot()
+	if list[0].Kind != host.HostUserInput || list[0].Message != "again" {
+		t.Errorf("following began with %s %q, want the new turn's input", list[0].Kind, list[0].Message)
+	}
+	if len(got) == 0 || got[len(got)-1] != want[len(want)-1] {
+		t.Errorf("the last page doesn't end with the session's last event:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if _, err := s.ListEvents(ctx, hostclient.ListOptions{After: "1:another-run"}); !errors.Is(err, host.ErrCursorExpired) {
+		t.Errorf("another run's cursor = %v, want ErrCursorExpired", err)
+	}
+}
+
+// Alice and Bob have sessions on one server that share a result store. Bob
+// learns Alice's ref and asks his own session for it.
+func TestAToolResultFromAnotherUsersSessionIsNotFound(t *testing.T) {
+	results := store.NewInMemoryToolResultStore()
+	names := make(chan string, 2)
+	names <- "alice"
+	names <- "bob"
+	mgr := server.NewSessionManager(func(context.Context) (*host.App, error) {
+		who := <-names
+		tools := agent.NewFuncSource()
+		if err := agent.AddFunc(tools, "dump", "Dumps", func(context.Context, struct{}) (string, error) {
+			return strings.Repeat(who+" ", 2000), nil
+		}); err != nil {
+			return nil, err
+		}
+		return host.NewApp(&host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "m"}, Offload: &host.OffloadConfig{}}, io.Discard, strings.NewReader(""),
+			host.WithToolSource("site", tools), host.WithToolResultStore(results),
+			host.WithProvider(chakratest.NewStubProvider(
+				chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "dump", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+				chakratest.StubTurn{Text: "done"})))
+	})
+	t.Cleanup(mgr.CloseAll)
+	h := server.HandlerWithSessions(mgr, server.WithIdentity(func(r *http.Request) (string, error) {
+		return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), nil
+	}))
+	ctx := context.Background()
+	start := func(who string) (*hostclient.Session, string) {
+		c, stop := hostclient.InProcess(h, hostclient.Options{Token: who})
+		t.Cleanup(stop)
+		s, err := c.CreateSession(ctx, hostclient.CreateOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := <-submit(s, "go"); err != nil {
+			t.Fatal(err)
+		}
+		calls, err := s.ToolCalls(ctx)
+		if err != nil || len(calls) != 1 {
+			t.Fatalf("%s's calls = %+v, %v", who, calls, err)
+		}
+		ref, ok := agent.OffloadedRef(calls[0].Result)
+		if !ok {
+			t.Fatalf("%s's result wasn't offloaded: %+v", who, calls[0].Result)
+		}
+		return s, ref
+	}
+	alice, ref := start("alice")
+	bob, _ := start("bob")
+	if res, err := alice.ToolResult(ctx, ref); err != nil || !strings.HasPrefix(res.Content[0].Text, "alice alice") {
+		t.Errorf("alice's own result = %v", err)
+	}
+	if _, err := bob.ToolResult(ctx, ref); !errors.Is(err, hostclient.ErrNoToolResult) {
+		t.Errorf("bob asking his session for alice's ref = %v, want ErrNoToolResult", err)
+	}
+}
