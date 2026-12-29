@@ -13,6 +13,7 @@ require (
 	github.com/muesli/termenv v0.16.0
 	github.com/panyam/chakra/ext/exec v0.10.1
 	github.com/panyam/chakra/host v0.10.1
+	github.com/panyam/chakra/server v0.10.1
 	github.com/panyam/chakra/surfaces v0.10.1
 	github.com/panyam/mcpkit v0.8.39
 	github.com/spf13/cobra v1.10.2
@@ -22,6 +23,7 @@ require (
 )
 
 require (
+	connectrpc.com/connect v1.19.2 // indirect
 	github.com/alecthomas/chroma/v2 v2.20.0 // indirect
 	github.com/alexedwards/scs/v2 v2.9.0 // indirect
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0 // indirect
@@ -154,6 +156,8 @@ require (
 replace github.com/panyam/chakra => ../..
 
 replace github.com/panyam/chakra/surfaces => ..
+
+replace github.com/panyam/chakra/server => ../../server
 
 replace github.com/panyam/chakra/host => ../../host
 

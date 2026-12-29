@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"sync"
 
@@ -8,9 +9,9 @@ import (
 	"golang.org/x/term"
 )
 
-// processResizer is the part of host.App a ttySizer calls.
+// processResizer is the part of hostclient.Session a ttySizer calls.
 type processResizer interface {
-	ResizeProcess(source, id string, cols, rows int) error
+	ResizeProcess(ctx context.Context, source, id string, cols, rows int) error
 }
 
 // ttySizer gives each tty process agentchat's own terminal size, less the
@@ -63,5 +64,5 @@ func (s *ttySizer) On(ev host.HostEvent) {
 		cols = 20
 	}
 	// Off the event path: the extension may be emitting this event.
-	go func() { _ = app.ResizeProcess(o.Source, o.ID, cols, rows) }()
+	go func() { _ = app.ResizeProcess(context.Background(), o.Source, o.ID, cols, rows) }()
 }

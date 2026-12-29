@@ -325,6 +325,13 @@ func compaction(v *viper.Viper) *host.CompactionConfig {
 	return &host.CompactionConfig{MaxTokens: n, KeepRecent: v.GetInt("compact-keep-recent")}
 }
 
+// appResizer lets the TUI and the notebook resize a process on the App.
+type appResizer struct{ app *host.App }
+
+func (r appResizer) ResizeProcess(_ context.Context, source, id string, cols, rows int) error {
+	return r.app.ResizeProcess(source, id, cols, rows)
+}
+
 func runChat(v *viper.Viper) error {
 	ctx := context.Background()
 	mode := uiMode(v.GetString("ui"))
@@ -335,29 +342,25 @@ func runChat(v *viper.Viper) error {
 	colorEnabled := resolveColorEnabled(v.GetBool("no-color"), os.LookupEnv)
 	applyLipglossProfile(colorEnabled)
 	sizer := newTTYSizer()
-	surfaceOpts := []host.AppOption{host.WithObserver(sizer)}
+	surfaceOpts := []host.AppOption{host.WithElicitationUI(surfaceAnswers)}
 	var surface *tuiObserver
 	var nbSurface *nbObserver
 	switch mode {
 	case "tui":
 		surface = newTUIObserver(colorEnabled)
-		surfaceOpts = append(surfaceOpts, host.WithObserver(surface), host.WithElicitationUI(surfaceAnswers))
+		surfaceOpts = append(surfaceOpts, host.WithObserver(sizer), host.WithObserver(surface))
 	case "notebook":
 		nbSurface = newNBObserver(colorEnabled)
-		surfaceOpts = append(surfaceOpts, host.WithObserver(nbSurface), host.WithElicitationUI(surfaceAnswers))
-	default:
-		// The plain REPL uses the host's auto-created renderer; register a
-		// color-resolved one explicitly so --no-color reaches it too (the
-		// auto default follows only the environment).
-		surfaceOpts = append(surfaceOpts, host.WithObserver(host.NewTerminalRendererColor(os.Stdout, colorEnabled)))
+		surfaceOpts = append(surfaceOpts, host.WithObserver(sizer), host.WithObserver(nbSurface))
 	}
-	setup, err := buildApp(ctx, v, surfaceOpts, nil, os.Stdout, os.Stdin)
+	// The App prints nothing and reads nothing. The modes do both.
+	setup, err := buildApp(ctx, v, surfaceOpts, nil, io.Discard, strings.NewReader(""))
 	if err != nil {
 		return err
 	}
 	defer setup.close()
 	app, cfg, st := setup.app, setup.cfg, setup.store
-	sizer.attach(app)
+	sizer.attach(appResizer{app})
 
 	if session := v.GetString("session"); session != "" {
 		if st == nil {
@@ -378,40 +381,11 @@ func runChat(v *viper.Viper) error {
 	}
 
 	fmt.Print(startupBanner(app, &cfg.Servers))
-
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, syscall.SIGINT)
-	// Ctrl-C escalates. The first press cancels whatever tool calls are in
-	// flight and lets the turn continue, so the model sees "cancelled by user"
-	// and can react; the second aborts the turn outright. Escalating matters
-	// because the common case is one wedged tool call, and throwing away the
-	// whole turn to escape it loses the reasoning that got there.
-	//
-	// Sometimes a press has nothing to interrupt. No call is in flight, or the
-	// app is in team mode, where Team owns its own loop. Then the interrupt
-	// reports false and the press falls straight through to the hard abort, so
-	// Ctrl-C is never a no-op.
-	turnCtx := func() (context.Context, context.CancelFunc) {
-		ctx, cancel := context.WithCancel(context.Background())
-		go func() {
-			for {
-				select {
-				case <-sigs:
-					if app.InterruptToolCalls() {
-						fmt.Println("^C interrupting tool call; Ctrl-C again to abort the turn.")
-						continue
-					}
-					cancel()
-					return
-				case <-ctx.Done():
-					return
-				}
-			}
-		}()
-		return ctx, cancel
-	}
-
-	return app.REPL(context.Background(), os.Stdin, turnCtx)
+	interrupt := make(chan os.Signal, 1)
+	signal.Notify(interrupt, syscall.SIGINT)
+	session, stop := serveInProcess(app)
+	defer stop()
+	return runPlain(ctx, session, os.Stdin, os.Stdout, colorEnabled, interrupt)
 }
 
 // startupBanner is the line printed once the App is built. It names the model
