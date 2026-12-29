@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -711,9 +712,12 @@ func (s *HostService) WriteProcess(ctx context.Context, req *connect.Request[web
 // restart still lists past sessions. Without a store, it returns the live
 // in-memory roster. Both include the default.
 //
+// A page_size cuts the reply into pages. The server still reads the whole
+// roster for each one, since stores don't order runs by updated_at.
+//
 // With WithIdentity it returns only the caller's sessions, even when
 // sessions are private. With WithPrivateSessions alone it is refused.
-func (s *HostService) ListSessions(ctx context.Context, _ *connect.Request[webv1.ListSessionsRequest]) (*connect.Response[webv1.ListSessionsResponse], error) {
+func (s *HostService) ListSessions(ctx context.Context, req *connect.Request[webv1.ListSessionsRequest]) (*connect.Response[webv1.ListSessionsResponse], error) {
 	sub, err := s.subject(ctx)
 	if err != nil {
 		return nil, err
@@ -721,11 +725,19 @@ func (s *HostService) ListSessions(ctx context.Context, _ *connect.Request[webv1
 	if s.private && s.identity == nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("sessions are private on this server; the browser keeps its own list"))
 	}
-	resp := &webv1.ListSessionsResponse{}
-	for _, info := range s.sessions.Sessions(ctx) {
-		if s.identity != nil && info.Owner != sub {
-			continue
-		}
+	if req.Msg.GetPageSize() < 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("page_size is negative"))
+	}
+	infos := s.sessions.Sessions(ctx)
+	if s.identity != nil {
+		infos = slices.DeleteFunc(infos, func(i SessionInfo) bool { return i.Owner != sub })
+	}
+	infos, next, err := pageOf(infos, int(req.Msg.GetPageSize()), req.Msg.GetPageToken())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	resp := &webv1.ListSessionsResponse{NextPageToken: next}
+	for _, info := range infos {
 		resp.Sessions = append(resp.Sessions, s.sessionProto(info))
 	}
 	return connect.NewResponse(resp), nil

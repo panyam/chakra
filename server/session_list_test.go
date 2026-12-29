@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
@@ -106,5 +108,79 @@ func TestListSessionsShowsARunningTurn(t *testing.T) {
 	close(prov.release)
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestListSessionsInPages(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewInMemoryRunStore()
+	srv := identityServer(t, NewSessionManagerWithStore(persistedFactory(t, st), st))
+	alice, bob := userClient(srv, "alice"), userClient(srv, "bob")
+	for range 5 {
+		mustCreate(t, ctx, alice)
+		mustCreate(t, ctx, bob)
+	}
+	all := sessionIDs(&webv1.ListSessionsResponse{Sessions: listSessions(t, ctx, alice)})
+	if len(all) != 5 {
+		t.Fatalf("with no page size, alice gets %d sessions, want her 5", len(all))
+	}
+
+	var paged []string
+	var sizes []int
+	token := ""
+	for range 10 {
+		res, err := alice.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{PageSize: 2, PageToken: token}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		paged = append(paged, sessionIDs(res.Msg)...)
+		sizes = append(sizes, len(res.Msg.GetSessions()))
+		if token = res.Msg.GetNextPageToken(); token == "" {
+			break
+		}
+	}
+	if !slices.Equal(paged, all) || !slices.Equal(sizes, []int{2, 2, 1}) {
+		t.Errorf("pages of %v = %v, want %v", sizes, paged, all)
+	}
+
+	for name, req := range map[string]*webv1.ListSessionsRequest{
+		"a bad token":     {PageSize: 2, PageToken: "nonsense"},
+		"a negative size": {PageSize: -1},
+	} {
+		if _, err := alice.ListSessions(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s = %v, want InvalidArgument", name, err)
+		}
+	}
+}
+
+// Sessions can share a time, and some have none. A page boundary between
+// them must not skip or repeat one.
+func TestPageOfBreaksTiesByID(t *testing.T) {
+	now := time.Now()
+	infos := []SessionInfo{{ID: "a", UpdatedAt: now}, {ID: "b", UpdatedAt: now}, {ID: "c", UpdatedAt: now.Add(-time.Nanosecond)}, {ID: "d"}, {ID: "e"}}
+	var got []string
+	token := ""
+	for range 10 {
+		page, next, err := pageOf(infos, 1, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range page {
+			got = append(got, i.ID)
+		}
+		if token = next; token == "" {
+			break
+		}
+	}
+	if want := []string{"a", "b", "c", "d", "e"}; !slices.Equal(got, want) {
+		t.Errorf("one at a time = %v, want %v", got, want)
+	}
+
+	_, token, _ = pageOf(infos, 2, "")
+	infos[2].UpdatedAt = now.Add(time.Minute)
+	moved := []SessionInfo{infos[2], infos[0], infos[1], infos[3], infos[4]}
+	page, _, _ := pageOf(moved, 2, token)
+	if len(page) != 2 || page[0].ID != "d" || page[1].ID != "e" {
+		t.Errorf("after c moved to the front, page 2 = %v, want d and e", page)
 	}
 }

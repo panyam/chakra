@@ -788,11 +788,6 @@ func (m *SessionManager) Sessions(ctx context.Context) []SessionInfo {
 		out[i].Activity = activityOf(m.sessions[out[i].ID])
 	}
 	m.mu.Unlock()
-	slices.SortStableFunc(out, func(a, b SessionInfo) int {
-		if c := b.UpdatedAt.Compare(a.UpdatedAt); c != 0 {
-			return c
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
+	slices.SortStableFunc(out, compareSessions)
 	return out
 }
