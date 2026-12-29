@@ -9,6 +9,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	agentsurfaces "github.com/panyam/chakra/surfaces"
 	"github.com/panyam/chakra/surfaces/coding"
 	web "github.com/panyam/chakra/surfaces/web"
 )
@@ -36,6 +37,9 @@ type codingOptions struct {
 	// store is the server's session store, so coding sessions persist like
 	// chat ones. Nil keeps them in memory.
 	store agent.RunStore
+	// spec is what coding sessions share with chat ones: the tool-result
+	// store, memory, compaction and telemetry.
+	spec agentsurfaces.AppSpec
 }
 
 // provider returns the scripted model under --coding-demo, and nil, which
@@ -108,6 +112,7 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 			Instructions:    o.instructions,
 			CheckpointStore: filepath.Join(dir, "checkpoints"),
 			RunStore:        o.store,
+			Spec:            o.spec,
 		}.Build(ctx)
 	}
 	remove := func(id string) { os.RemoveAll(filepath.Join(base, id)) }
