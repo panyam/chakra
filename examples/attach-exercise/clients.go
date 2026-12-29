@@ -3,10 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,17 +13,15 @@ import (
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
 	"github.com/creack/pty"
 
 	"github.com/panyam/chakra/host"
-	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
-	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/client"
 	"github.com/panyam/mcpkit/core"
 )
 
-// client is what the steps need from client A.
-type client interface {
+// participant is what the steps need from client A.
+type participant interface {
 	// Submit types the task and doesn't wait for the turn.
 	Submit(text string) error
 	// ShowsAsk waits until the approval prompt is up, or until it is gone.
@@ -40,12 +36,11 @@ type client interface {
 }
 
 // newClient attaches a client to a session.
-type newClient func(ctx context.Context, url, session string) (client, error)
+type newClient func(ctx context.Context, url, session string) (participant, error)
 
-// goClient is a program that attaches over HostService.
+// goClient is a program that attaches with the server/client package.
 type goClient struct {
-	rpc     webv1connect.HostServiceClient
-	session string
+	session *client.Session
 	ctx     context.Context
 	stop    context.CancelFunc
 	running sync.WaitGroup
@@ -56,33 +51,22 @@ type goClient struct {
 	changed chan struct{}
 }
 
-func attachGo(ctx context.Context, url, session string) (client, error) {
+func attachGo(ctx context.Context, url, session string) (participant, error) {
 	return attach(ctx, url, session)
 }
 
 func attach(ctx context.Context, url, session string) (*goClient, error) {
-	c := &goClient{rpc: webv1connect.NewHostServiceClient(&http.Client{Transport: &http.Transport{}}, url), session: session, changed: make(chan struct{})}
-	c.ctx, c.stop = context.WithCancel(ctx)
-	stream, err := c.rpc.Watch(c.ctx, connect.NewRequest(&webv1.WatchRequest{SessionId: session}))
-	if err != nil {
-		c.stop()
+	c := &goClient{session: client.New(url, client.Options{}).Session(session), changed: make(chan struct{})}
+	if _, err := c.session.Status(ctx); err != nil {
 		return nil, err
 	}
+	c.ctx, c.stop = context.WithCancel(ctx)
 	c.running.Go(func() {
-		defer stream.Close()
-		for stream.Receive() {
-			// The first frame is empty. It only opens the stream.
-			if stream.Msg().GetKind() == "" {
-				continue
-			}
-			var ev host.HostEvent
-			if err := json.Unmarshal(stream.Msg().GetPayload(), &ev); err != nil {
-				c.record(nil, fmt.Errorf("decode %s: %w", stream.Msg().GetKind(), err))
-				return
-			}
-			c.record(&ev, nil)
-		}
-		c.record(nil, fmt.Errorf("the event stream ended: %v", stream.Err()))
+		err := c.session.Events(c.ctx, client.EventOptions{
+			Event: func(ev host.HostEvent) { c.record(&ev, nil) },
+			Reset: func() { c.record(nil, errors.New("the server couldn't continue the event stream")) },
+		})
+		c.record(nil, fmt.Errorf("the event stream ended: %w", err))
 	})
 	return c, nil
 }
@@ -139,7 +123,7 @@ func (c *goClient) Submit(text string) error {
 	c.running.Go(func() {
 		// The call returns when the turn ends or this client is killed. The
 		// events say how the turn went.
-		_, _ = c.rpc.Submit(c.ctx, connect.NewRequest(&webv1.SubmitRequest{SessionId: c.session, Input: text}))
+		_, _ = c.session.Submit(c.ctx, text, client.SubmitOptions{})
 	})
 	return nil
 }
@@ -162,12 +146,7 @@ func (c *goClient) Approve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	res, err := json.Marshal(core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}})
-	if err != nil {
-		return err
-	}
-	_, err = c.rpc.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{SessionId: c.session, AskId: int64(ask.AskID), Result: res, By: "client B"}))
-	return err
+	return c.session.RespondToAsk(ctx, ask.AskID, core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}}, "client B")
 }
 
 func (c *goClient) ShowsTurnOnce(ctx context.Context) error {
@@ -244,7 +223,7 @@ func buildAgentchat() (bin string, cleanup func(), err error) {
 }
 
 func attachTerminal(bin string) newClient {
-	return func(ctx context.Context, url, session string) (client, error) {
+	return func(ctx context.Context, url, session string) (participant, error) {
 		t := &terminal{cmd: exec.CommandContext(ctx, bin, "--connect", url, "--session", session), exited: make(chan struct{})}
 		t.cmd.Env = append(os.Environ(), "TERM=xterm-256color")
 		f, err := pty.StartWithSize(t.cmd, &pty.Winsize{Rows: 40, Cols: 120})

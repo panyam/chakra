@@ -5,7 +5,6 @@ go 1.26.11
 toolchain go1.27.5
 
 require (
-	connectrpc.com/connect v1.19.2
 	github.com/creack/pty v1.1.24
 	github.com/panyam/chakra v0.10.1
 	github.com/panyam/chakra/host v0.10.1
@@ -14,6 +13,7 @@ require (
 )
 
 require (
+	connectrpc.com/connect v1.19.2 // indirect
 	github.com/alexedwards/scs/v2 v2.9.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/buger/jsonparser v1.6.1 // indirect
