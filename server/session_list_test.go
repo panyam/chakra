@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http/httptest"
 	"slices"
@@ -18,22 +19,79 @@ import (
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
 	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
-// ListSessions was ListRuns until v0.10.1. ListRunsResponse still has the
-// old reply's fields, so it stands for a client from then.
-func TestAnOldListSessionsClientReadsAnEmptyReply(t *testing.T) {
-	b, err := proto.Marshal(&webv1.ListSessionsResponse{Sessions: []*webv1.Session{{SessionId: "a", Title: "Trip"}}})
+// Until v0.10.1 ListSessions returned a session's runs, in fields 1 to 3. A
+// client from then must find nothing in those fields of the new reply.
+func TestListSessionsReplyLeavesTheOldFieldsEmpty(t *testing.T) {
+	b, err := proto.Marshal(&webv1.ListSessionsResponse{Sessions: []*webv1.Session{{SessionId: "a", Title: "Trip"}}, NextPageToken: "next"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var old webv1.ListRunsResponse
-	if err := proto.Unmarshal(b, &old); err != nil {
+	for len(b) > 0 {
+		num, typ, n := protowire.ConsumeTag(b)
+		if n < 0 {
+			t.Fatal(protowire.ParseError(n))
+		}
+		if num <= 3 {
+			t.Errorf("the reply uses field %d", num)
+		}
+		b = b[n+protowire.ConsumeFieldValue(num, typ, b[n:]):]
+	}
+}
+
+func TestListRunsInPages(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewInMemoryRunStore()
+	app, err := persistedFactory(t, st)(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if len(old.GetRuns()) != 0 || old.GetHasMore() || old.GetActiveRunId() != "" {
-		t.Errorf("an old client reads %v, want nothing", &old)
+	t.Cleanup(app.Close)
+	srv := httptest.NewServer(Handler(app))
+	t.Cleanup(srv.Close)
+	c := webv1connect.NewHostServiceClient(srv.Client(), srv.URL)
+	if _, err := c.Submit(ctx, connect.NewRequest(&webv1.SubmitRequest{Input: "hi"})); err != nil {
+		t.Fatal(err)
+	}
+	parent := app.RunID()
+	if _, err := st.SetRunLabels(ctx, agent.SetRunLabelsRequest{RunID: parent, Labels: map[string]string{"team": "maps"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ForkRun(ctx, agent.ForkRunRequest{RunID: parent, NewRunID: "fork", AtMessage: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range agent.DefaultListRunsLimit {
+		if _, err := st.CreateRun(ctx, agent.CreateRunRequest{RunID: fmt.Sprintf("run-%03d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := map[string]*webv1.RunInfo{}
+	pages, cursor := 0, ""
+	for ; pages < 5 && (pages == 0 || cursor != ""); pages++ {
+		res, err := c.ListRuns(ctx, connect.NewRequest(&webv1.ListRunsRequest{Cursor: cursor}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Msg.GetActiveRunId() != parent {
+			t.Errorf("active run = %q, want %q", res.Msg.GetActiveRunId(), parent)
+		}
+		for _, r := range res.Msg.GetRuns() {
+			got[r.GetRunId()] = r
+		}
+		cursor = res.Msg.GetNextCursor()
+	}
+	if want := agent.DefaultListRunsLimit + 2; pages != 2 || len(got) != want {
+		t.Fatalf("%d pages with %d runs, want 2 with %d", pages, len(got), want)
+	}
+	if p := got[parent]; p.GetMessageCount() != 2 || p.GetLabels()["team"] != "maps" || p.GetCreatedAt() == nil || p.GetUpdatedAt() == nil {
+		t.Errorf("the session's run = %v, want 2 messages, its label and its times", p)
+	}
+	if f := got["fork"]; f.GetParentId() != parent || f.GetForkPoint() != 1 {
+		t.Errorf("the fork = %v, want one message copied from %s", f, parent)
 	}
 }
 

@@ -41,7 +41,7 @@ Connect under `gen/go/`.
 | `CompleteCommand` | `Command.Complete` | the arguments a command suggests for a prefix |
 | `Dispatch` | `App.Dispatch` | run a slash command → `CmdResult` |
 | `RespondToAsk` | `App.RespondToAsk` | answer a pending elicitation (first responder wins) |
-| `ListRuns` | `App.SessionsPage` | one page of an App's persisted RunStore runs |
+| `ListRuns` | `App.SessionsPage` | one page of the runs in a session's store, as `RunInfo` messages |
 | `GetStatus` | `App.ModelLabel` / `App.RunID` | status-line read |
 | `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
 | `ListSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times, owner and status |

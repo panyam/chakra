@@ -333,16 +333,37 @@ message RespondToAskRequest {
 message RespondToAskResponse {}
 
 message ListRunsRequest {
+  // cursor is the last reply's next_cursor, and empty for the first page.
   string cursor = 1;
   // session_id selects the conversation (App) whose persisted runs are paged.
   // Empty routes to the default.
   string session_id = 2;
 }
-// runs is json.Marshal([]agent.RunInfo); active_run_id is the current session.
 message ListRunsResponse {
-  bytes runs = 1;
-  bool has_more = 2;
+  repeated RunInfo runs = 1;
+  // next_cursor gets the next page, and is empty on the last one.
+  string next_cursor = 2;
+  // active_run_id is the run the session is on now.
   string active_run_id = 3;
+}
+
+// RunInfo describes one saved run, without its messages or events
+// (agent.RunInfo).
+message RunInfo {
+  string run_id = 1;
+  // parent_id is the run this one was forked from, and empty for a run that
+  // isn't a fork.
+  string parent_id = 2;
+  // fork_point is how many of the parent's messages the fork copied.
+  int32 fork_point = 3;
+  google.protobuf.Timestamp created_at = 4;
+  // updated_at is when a message was last added, and created_at before the
+  // first one.
+  google.protobuf.Timestamp updated_at = 5;
+  int32 message_count = 6;
+  // labels are the run's labels, with the ones the server keeps itself, such
+  // as "title" and "owner".
+  map<string, string> labels = 7;
 }
 
 message GetStatusRequest {

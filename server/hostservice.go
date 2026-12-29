@@ -594,12 +594,19 @@ func (s *HostService) ListRuns(ctx context.Context, req *connect.Request[webv1.L
 	if err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
-	runs, _ := json.Marshal(page.Runs)
-	return connect.NewResponse(&webv1.ListRunsResponse{
-		Runs:        runs,
-		HasMore:     page.HasMore,
-		ActiveRunId: app.RunID(),
-	}), nil
+	resp := &webv1.ListRunsResponse{NextCursor: page.NextCursor, ActiveRunId: app.RunID()}
+	for _, r := range page.Runs {
+		resp.Runs = append(resp.Runs, &webv1.RunInfo{
+			RunId:        r.ID,
+			ParentId:     r.ParentID,
+			ForkPoint:    int32(r.ForkPoint),
+			CreatedAt:    timestampOf(r.CreatedAt),
+			UpdatedAt:    timestampOf(r.UpdatedAt),
+			MessageCount: int32(r.MessageCount),
+			Labels:       r.Labels,
+		})
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // GetStatus returns the selected session's active model label and run id for

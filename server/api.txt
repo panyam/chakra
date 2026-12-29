@@ -282,8 +282,8 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsReque
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsRequest) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsResponse) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsResponse) GetActiveRunId() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsResponse) GetHasMore() bool
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsResponse) GetRuns() []byte
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsResponse) GetNextCursor() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsResponse) GetRuns() []*RunInfo
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsResponse) ProtoMessage()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsResponse) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsResponse) Reset()
@@ -349,6 +349,18 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskR
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskResponse) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskResponse) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskResponse) String() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) GetCreatedAt() *timestamppb.Timestamp
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) GetForkPoint() int32
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) GetLabels() map[string]string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) GetMessageCount() int32
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) GetParentId() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) GetRunId() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) GetUpdatedAt() *timestamppb.Timestamp
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) ProtoMessage()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) Reset()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunInfo) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetCreatedAt() *timestamppb.Timestamp
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetOwner() string
@@ -496,8 +508,8 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsRequest s
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsRequest struct, SessionId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsResponse struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsResponse struct, ActiveRunId string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsResponse struct, HasMore bool
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsResponse struct, Runs []byte
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsResponse struct, NextCursor string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsResponse struct, Runs []*RunInfo
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListSessionsRequest struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListSessionsRequest struct, PageSize int32
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListSessionsRequest struct, PageToken string
@@ -527,6 +539,14 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskReque
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskRequest struct, Result []byte
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskRequest struct, SessionId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskResponse struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunInfo struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunInfo struct, CreatedAt *timestamppb.Timestamp
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunInfo struct, ForkPoint int32
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunInfo struct, Labels map[string]string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunInfo struct, MessageCount int32
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunInfo struct, ParentId string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunInfo struct, RunId string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunInfo struct, UpdatedAt *timestamppb.Timestamp
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, CreatedAt *timestamppb.Timestamp
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Owner string

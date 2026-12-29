@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +10,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
@@ -299,13 +297,9 @@ func runIDs(t *testing.T, ctx context.Context, c webv1connect.HostServiceClient,
 	if err != nil {
 		t.Fatalf("ListRuns: %v", err)
 	}
-	var runs []agent.RunInfo
-	if err := json.Unmarshal(res.Msg.GetRuns(), &runs); err != nil {
-		t.Fatal(err)
-	}
-	ids := make([]string, len(runs))
-	for i, r := range runs {
-		ids[i] = r.ID
+	ids := make([]string, len(res.Msg.GetRuns()))
+	for i, r := range res.Msg.GetRuns() {
+		ids[i] = r.GetRunId()
 	}
 	return ids
 }
