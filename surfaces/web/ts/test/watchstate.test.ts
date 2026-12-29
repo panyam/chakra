@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import type { HostService } from "../src/gen/chakra/web/v1/host_pb.js";
-import type { HostEvent } from "../src/hostevent.js";
+import type { Frame } from "../src/gen/chakra/web/v1/events_pb.js";
 import { WatchStream, type WatchState } from "../src/watch.js";
 
 // A fake stream the test feeds frame by frame, then ends or fails.
 class FakeStream {
-  private frames: { kind: string; payload: Uint8Array }[] = [];
+  private frames: { kind: string; cursor: string }[] = [];
   private wake: (() => void) | null = null;
   private done: "end" | "fail" | null = null;
 
@@ -15,8 +15,7 @@ class FakeStream {
   }
 
   push(kind: string, cursor = ""): void {
-    const payload = cursor ? new TextEncoder().encode(JSON.stringify({ Kind: kind, Cursor: cursor })) : new Uint8Array();
-    this.frames.push({ kind, payload });
+    this.frames.push({ kind, cursor });
     this.wake?.();
   }
 
@@ -103,7 +102,7 @@ describe("WatchStream states", () => {
 
   it("resumes after the events it applied, and keeps the onOpen-only constructor", async () => {
     const { client, streams, resumes } = fakeClient();
-    const got: HostEvent[] = [];
+    const got: Frame[] = [];
     let opens = 0;
     const w = new WatchStream(client, (ev) => got.push(ev), () => opens++);
     w.start();
@@ -119,8 +118,23 @@ describe("WatchStream states", () => {
 
     expect(resumes).toEqual([0n, 2n]);
     expect(w.eventsApplied).toBe(2);
-    expect(got.map((e) => e.Kind)).toEqual(["user-input", "turn-done"]);
+    expect(got.map((e) => e.kind)).toEqual(["user-input", "turn-done"]);
     expect(opens).toBe(2);
+    w.stop();
+  });
+
+  it("passes on an event newer than the client, and resumes after it", async () => {
+    const { client, streams } = fakeClient();
+    const got: string[] = [];
+    const w = new WatchStream(client, (ev) => got.push(ev.kind));
+    w.start();
+    await vi.advanceTimersByTimeAsync(0);
+    streams[0].push("");
+    streams[0].push("from-the-future", "7:run-1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(got).toEqual(["from-the-future"]);
+    expect(w.eventsApplied).toBe(1);
+    expect(w.lastCursor).toBe("7:run-1");
     w.stop();
   });
 
@@ -128,7 +142,7 @@ describe("WatchStream states", () => {
     const { client, streams, cursors, resumes } = fakeClient();
     const got: string[] = [];
     let resets = 0;
-    const w = new WatchStream(client, (ev) => got.push(ev.Kind), { onReset: () => resets++ });
+    const w = new WatchStream(client, (ev) => got.push(ev.kind), { onReset: () => resets++ });
     w.start();
     await vi.advanceTimersByTimeAsync(0);
     streams[0].push("");

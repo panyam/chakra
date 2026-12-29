@@ -1,3 +1,6 @@
+pkg github.com/panyam/chakra/host, const ActivityIdle Activity
+pkg github.com/panyam/chakra/host, const ActivityRunning Activity
+pkg github.com/panyam/chakra/host, const ActivityWaiting Activity
 pkg github.com/panyam/chakra/host, const CmdApproval CmdKind
 pkg github.com/panyam/chakra/host, const CmdHealth CmdKind
 pkg github.com/panyam/chakra/host, const CmdHistory CmdKind
@@ -68,6 +71,7 @@ pkg github.com/panyam/chakra/host, func WithToolResultStore(agent.ToolResultStor
 pkg github.com/panyam/chakra/host, func WithToolSource(string, agent.ToolSource) AppOption
 pkg github.com/panyam/chakra/host, func WithTracerProvider(core.TracerProvider) AppOption
 pkg github.com/panyam/chakra/host, method (*App) Accept(context.Context, string, TurnOptions) (AcceptResult, error)
+pkg github.com/panyam/chakra/host, method (*App) Activity() Activity
 pkg github.com/panyam/chakra/host, method (*App) AddRoot(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) AttachRun(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) CancelTurn(string) bool
@@ -146,6 +150,7 @@ pkg github.com/panyam/chakra/host, method (ServerStatus) MarshalJSON() ([]byte, 
 pkg github.com/panyam/chakra/host, type AcceptResult struct
 pkg github.com/panyam/chakra/host, type AcceptResult struct, Resent bool
 pkg github.com/panyam/chakra/host, type AcceptResult struct, Steered bool
+pkg github.com/panyam/chakra/host, type Activity string
 pkg github.com/panyam/chakra/host, type Announcer interface
 pkg github.com/panyam/chakra/host, type Announcer interface, SetAnnounce(func(string))
 pkg github.com/panyam/chakra/host, type App struct
@@ -405,6 +410,7 @@ pkg github.com/panyam/chakra/host, type ServerStatus struct, CanLogin bool
 pkg github.com/panyam/chakra/host, type ServerStatus struct, embedded client.MemberStatus
 pkg github.com/panyam/chakra/host, type SessionPage struct
 pkg github.com/panyam/chakra/host, type SessionPage struct, HasMore bool
+pkg github.com/panyam/chakra/host, type SessionPage struct, NextCursor string
 pkg github.com/panyam/chakra/host, type SessionPage struct, Runs []agent.RunInfo
 pkg github.com/panyam/chakra/host, type SkillDir struct
 pkg github.com/panyam/chakra/host, type SkillDir struct, Label string

@@ -183,7 +183,7 @@ the page calls `CreateSession` with `profile: "coding"`, and the server builds o
 sessions share one `SessionManager`, so the Sessions panel lists both. Choosing a session of the
 other kind opens its page. The origin check and the access token cover `/code/` too.
 
-A coding session's id starts with `coding-`. `ListWebSessions` returns each session's profile and
+A coding session's id starts with `coding-`. `ListSessions` returns each session's profile and
 page beside its id, and the page adds the sessions it hasn't seen to its Sessions panel, so a second
 browser finds a coding session on the right page (#244). Sessions this browser closed stay out of
 the list.
@@ -236,7 +236,7 @@ The first deploy writes a random access token to `surfaces/web/.agentweb-token`
   its providers and keys in localStorage (the Sessions panel) and sends one key
   with the `CreateSession` that starts a session. The key then lives in that
   session's provider, in memory, until the session closes or the instance
-  restarts. There's no default session, `ListWebSessions` is refused, and an
+  restarts. There's no default session, `ListSessions` is refused, and an
   empty `session_id` is NotFound. So a session is reachable only by its random
   id, and only the browser that created it has that id. The demo is one of the
   provider types, so the page is usable with no key at all.
@@ -272,15 +272,15 @@ DockView desktop layout and a mobile-overlay layout. The observability panels
 are E5 (issue 1198). They extend the panel registry in `web/src/dock.ts` and
 reconcile into existing saved layouts.
 
-The `HostService` client, the `Watch` subscription and the `HostEvent` wire
-types come from `@panyam/chakra-web` in `ts/`, through the pnpm workspace
+The `HostService` client, the `Watch` subscription and the event
+messages come from `@panyam/chakra-web` in `ts/`, through the pnpm workspace
 rooted here.
 
 Layout map (`web/src/`):
 
 | File | Role |
 |------|------|
-| `conversation.ts` | shared store: folds `HostEvent`s, drives `Submit` / `RespondToAsk` |
+| `conversation.ts` | shared store: folds the session's events, drives `Submit` / `RespondToAsk` |
 | `asks.ts` | builds an ask's answer from its `requestedSchema`: the checkboxes, then the result |
 | `ConversationPanel.tsx` | the Conversation Solid island (transcript, ask prompt, compose box) |
 | `dock.ts` | framework-neutral panel registry + saved-layout persistence + reconcile |

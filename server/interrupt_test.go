@@ -16,6 +16,7 @@ import (
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/mcpkit/core"
 	mcpserver "github.com/panyam/mcpkit/server"
 	"github.com/panyam/mcpkit/testutil"
@@ -80,10 +81,7 @@ func TestInterruptToolCallsOverTheWire(t *testing.T) {
 		if stream.Msg().GetKind() != string(host.HostRunnerEvent) {
 			continue
 		}
-		var ev host.HostEvent
-		if err := json.Unmarshal(stream.Msg().GetPayload(), &ev); err != nil {
-			t.Fatal(err)
-		}
+		ev := wire.EventFromProto(stream.Msg())
 		switch ev.RunnerEvent.Kind {
 		case agent.EventToolBegin:
 			if begun++; begun < 2 {

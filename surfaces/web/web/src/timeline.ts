@@ -1,7 +1,7 @@
 import { createSignal, type Accessor } from "solid-js";
-import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
+import type { Frame, RunnerEvent } from "@panyam/chakra-web";
 
-// timeline.ts projects the whole HostEvent stream into a scrollable, filterable
+// timeline.ts projects the whole event stream into a scrollable, filterable
 // ledger: one entry per event, tagged by kind with a short human summary. It is
 // the raw audit view beside the conversation — every domain event the host
 // announced, in order. Bounded to the most recent MAX_ENTRIES so a long session
@@ -11,9 +11,9 @@ import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
 // MAX_ENTRIES caps the retained ledger. The newest are kept.
 export const MAX_ENTRIES = 500;
 
-// TimelineEntry is one row: a monotonic seq for keying, the HostEvent kind, and
+// TimelineEntry is one row: a monotonic seq for keying, the event kind, and
 // a one-line summary. For runner events the effective kind is the inner
-// agent.Event kind so the filter distinguishes text from tool activity.
+// RunnerEvent kind so the filter distinguishes text from tool activity.
 export interface TimelineEntry {
   seq: number;
   kind: string;
@@ -28,72 +28,79 @@ export interface TimelineStore {
   kinds: Accessor<string[]>;
   filter: Accessor<string>;
   setFilter: (kind: string) => void;
-  ingest: (ev: HostEvent) => void;
+  ingest: (ev: Frame) => void;
   reset: () => void;
 }
 
-// summarize renders a compact one-line description of a HostEvent. The runner
-// case unwraps the inner agent.Event so tool and text activity read distinctly.
-export function summarize(ev: HostEvent): { kind: string; summary: string } {
-  switch (ev.Kind) {
-    case HostEventKind.RunnerEvent: {
-      const re = ev.RunnerEvent;
-      const inner = re?.kind ?? "runner-event";
-      switch (inner) {
-        case EventKind.TextDelta:
-          return { kind: inner, summary: (re?.text ?? "").trim() || "(text)" };
-        case EventKind.ToolBegin:
-          return { kind: inner, summary: `→ ${re?.toolCall?.name ?? "tool"}` };
-        case EventKind.ToolEnd:
-          return { kind: inner, summary: `${re?.toolCall?.name ?? "tool"} ${re?.toolResult?.isError ? "✗" : "✓"}` };
-        case "tool-error":
-        case "tool-denied":
-        case "tool-cancelled":
-        case "tool-unavailable":
-          return { kind: inner, summary: `${re?.toolCall?.name ?? "tool"}: ${re?.reason || re?.error || ""}`.trim() };
-        case "step":
-          return {
-            kind: inner,
-            summary: `step ${re?.step ?? "?"}${re?.model ? ` on ${re.model}` : ""} (${re?.usage?.inputTokens ?? 0} in / ${re?.usage?.outputTokens ?? 0} out)`,
-          };
-        case "compaction":
-          return { kind: inner, summary: `compacted ${re?.compaction?.before ?? "?"} → ${re?.compaction?.after ?? "?"} msgs` };
-        default:
-          return { kind: inner, summary: inner };
-      }
+// summarize renders a compact one-line description of an event. The runner
+// case unwraps the inner RunnerEvent so tool and text activity read distinctly.
+export function summarize(ev: Frame): { kind: string; summary: string } {
+  const e = ev.event;
+  if (e.case === "runnerEvent") return { kind: e.value.kind, summary: summarizeRunner(e.value) };
+  return { kind: ev.kind || "(unknown)", summary: summarizeHost(ev) };
+}
+
+function summarizeRunner(re: RunnerEvent): string {
+  const e = re.event;
+  switch (e.case) {
+    case "textDelta":
+      return e.value.text.trim() || "(text)";
+    case "toolBegin":
+      return `→ ${e.value.call?.name ?? "tool"}`;
+    case "toolEnd":
+      return `${e.value.call?.name ?? "tool"} ${e.value.result?.isError ? "✗" : "✓"}`;
+    case "toolError":
+      return `${e.value.call?.name ?? "tool"}: ${e.value.error}`.trim();
+    case "toolDenied":
+    case "toolCancelled":
+    case "toolUnavailable":
+      return `${e.value.call?.name ?? "tool"}: ${e.value.reason}`.trim();
+    case "stepDone": {
+      const { model, usage } = e.value;
+      return `step ${re.step || "?"}${model ? ` on ${model}` : ""} (${usage?.inputTokens ?? 0} in / ${usage?.outputTokens ?? 0} out)`;
     }
-    case HostEventKind.SubAgentEvent:
-      return { kind: ev.Kind, summary: `[${ev.SubAgent?.Scope ?? ""}] ${ev.SubAgent?.Event?.kind ?? ""}`.trim() };
-    case HostEventKind.TurnDone:
-      return { kind: ev.Kind, summary: `turn done (${ev.Result?.steps ?? 0} steps)` };
-    case HostEventKind.TurnFailed:
-      return { kind: ev.Kind, summary: ev.Err || "turn failed" };
-    case HostEventKind.TurnCancelled:
-      return { kind: ev.Kind, summary: "turn cancelled" };
-    case HostEventKind.SessionChanged:
-      return { kind: ev.Kind, summary: `session ${ev.RunID || "(none)"}` };
-    case HostEventKind.SessionWarn:
-      return { kind: ev.Kind, summary: ev.Err || "persistence degraded" };
-    case HostEventKind.TriggerFired:
-      return { kind: ev.Kind, summary: ev.Label || "trigger" };
-    case HostEventKind.SkillsLoaded:
-      return { kind: ev.Kind, summary: `${ev.ServerID ?? ""}: ${ev.Loaded ?? 0} loaded, ${ev.Skipped ?? 0} skipped` };
-    case HostEventKind.SkillSkipped:
-      return { kind: ev.Kind, summary: `${ev.URI ?? ""}: ${ev.Err ?? ""}`.trim() };
-    case HostEventKind.EventDropped:
-      return { kind: ev.Kind, summary: `${ev.ServerID ?? ""} dropped ${ev.EventName ?? ""}`.trim() };
-    case HostEventKind.ServerStateChanged:
-      return { kind: ev.Kind, summary: `${ev.ServerID ?? ""} → ${ev.ServerState ?? ""}`.trim() };
-    case HostEventKind.Handoff:
-      return { kind: ev.Kind, summary: `${ev.From ?? "?"} → ${ev.To ?? "?"}` };
-    case HostEventKind.Message:
-      return { kind: ev.Kind, summary: ev.Message || "" };
-    case HostEventKind.ElicitRequest:
-      return { kind: ev.Kind, summary: ev.Elicit?.message || "ask" };
-    case HostEventKind.ElicitResolved:
-      return { kind: ev.Kind, summary: `resolved by ${ev.By || "?"}` };
+    case "compaction":
+      return `compacted ${e.value.before} → ${e.value.after} msgs`;
     default:
-      return { kind: ev.Kind || "(unknown)", summary: "" };
+      return re.kind;
+  }
+}
+
+function summarizeHost(ev: Frame): string {
+  const e = ev.event;
+  switch (e.case) {
+    case "subAgentEvent":
+      return `[${e.value.scope}] ${e.value.event?.kind ?? ""}`.trim();
+    case "turnDone":
+      return `turn done (${e.value.result?.steps ?? 0} steps)`;
+    case "turnFailed":
+      return e.value.error || "turn failed";
+    case "turnCancelled":
+      return "turn cancelled";
+    case "sessionChanged":
+      return `session ${ev.runId || "(none)"}`;
+    case "sessionWarn":
+      return e.value.error || "persistence degraded";
+    case "triggerFired":
+      return e.value.label || "trigger";
+    case "skillsLoaded":
+      return `${e.value.serverId}: ${e.value.loaded} loaded, ${e.value.skipped} skipped`;
+    case "skillSkipped":
+      return `${e.value.uri}: ${e.value.error}`.trim();
+    case "eventDropped":
+      return `${e.value.serverId} dropped ${e.value.eventName}`.trim();
+    case "serverStateChanged":
+      return `${e.value.serverId} → ${e.value.state}`.trim();
+    case "handoff":
+      return `${e.value.from || "?"} → ${e.value.to || "?"}`;
+    case "message":
+      return e.value.text;
+    case "elicitRequest":
+      return e.value.request?.message || "ask";
+    case "elicitResolved":
+      return `resolved by ${e.value.by || "?"}`;
+    default:
+      return "";
   }
 }
 
@@ -110,8 +117,8 @@ export function createTimelineStore(): TimelineStore {
     setEntries(f ? ring.filter((e) => e.kind === f) : [...ring]);
   };
 
-  const ingest = (ev: HostEvent): void => {
-    if (!ev.Kind) return;
+  const ingest = (ev: Frame): void => {
+    if (!ev.kind) return;
     const { kind, summary } = summarize(ev);
     ring.push({ seq: seq++, kind, summary });
     if (ring.length > MAX_ENTRIES) ring = ring.slice(ring.length - MAX_ENTRIES);

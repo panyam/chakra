@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createRoot } from "solid-js";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { createConversationStore, type ConversationStore } from "./conversation.js";
-import type { HostEvent } from "@panyam/chakra-web";
+import { create, type JsonObject, type MessageInitShape } from "@bufbuild/protobuf";
+import { AskAction, CommandResultSchema, type CommandResult, type Frame } from "@panyam/chakra-web";
+import { frame, runner } from "./testframes.js";
 
 // The store only needs submit / respondToAsk off the client. Most tests only
 // exercise ingest (no client call), so a bare stub satisfies the type; the
@@ -14,7 +16,7 @@ const okClient = {
   respondToAsk: async () => ({}),
 } as unknown as Parameters<typeof createConversationStore>[0];
 
-function runIngest(events: HostEvent[]) {
+function runIngest(events: Frame[]) {
   return createRoot((dispose) => {
     const store = createConversationStore(stubClient);
     for (const ev of events) store.ingest(ev);
@@ -39,9 +41,9 @@ function snapshot(store: ConversationStore) {
 describe("ConversationStore.ingest", () => {
   it("folds text-delta frames into a committed assistant turn at turn-end", () => {
     const out = runIngest([
-      { Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "Hello " } },
-      { Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "there" } },
-      { Kind: "runner-event", RunnerEvent: { kind: "turn-end" } },
+      runner({ case: "textDelta", value: { text: "Hello " } }),
+      runner({ case: "textDelta", value: { text: "there" } }),
+      runner({ case: "turnEnd", value: {} }),
     ]);
     expect(out.turns).toEqual([{ role: "assistant", text: "Hello there" }]);
     expect(out.streaming).toBe("");
@@ -49,22 +51,22 @@ describe("ConversationStore.ingest", () => {
 
   it("commits the streamed text on a turn-done frame too", () => {
     const out = runIngest([
-      { Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "done" } },
-      { Kind: "turn-done" },
+      runner({ case: "textDelta", value: { text: "done" } }),
+      frame({ case: "turnDone", value: {} }),
     ]);
     expect(out.turns).toEqual([{ role: "assistant", text: "done" }]);
   });
 
   it("raises a pending ask on elicit-request", () => {
-    const out = runIngest([{ Kind: "elicit-request", AskID: 5, Elicit: { message: "approve?" } }]);
+    const out = runIngest([frame({ case: "elicitRequest", value: { askId: 5n, request: { message: "approve?" } } })]);
     expect(out.ask).toEqual({ id: 5, message: "approve?", fields: [] });
     expect(out.resolved).toBeNull();
   });
 
   it("records a turn-failed error and tracks the active session", () => {
     const out = runIngest([
-      { Kind: "session-changed", RunID: "run-123" },
-      { Kind: "turn-failed", Err: "boom" },
+      frame({ case: "sessionChanged", value: {} }, { runId: "run-123" }),
+      frame({ case: "turnFailed", value: { error: "boom" } }),
     ]);
     expect(out.session).toBe("run-123");
     expect(out.error).toBe("boom");
@@ -72,9 +74,9 @@ describe("ConversationStore.ingest", () => {
 
   it("settles a cancelled turn without an error", () => {
     const out = runIngest([
-      { Kind: "user-input", Message: "long job", TurnID: "m1", ClientMessageID: "m1" },
-      { Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "half" } },
-      { Kind: "turn-cancelled", TurnID: "m1", Err: "host: turn cancelled: context canceled" },
+      frame({ case: "userInput", value: { text: "long job", turnId: "m1", clientMessageId: "m1" } }),
+      runner({ case: "textDelta", value: { text: "half" } }),
+      frame({ case: "turnCancelled", value: { turnId: "m1", reason: "host: turn cancelled: context canceled" } }),
     ]);
     expect(out.error).toBe("");
     expect(out.streaming).toBe("");
@@ -86,8 +88,8 @@ describe("ConversationStore multi-surface elicitation retraction", () => {
   it("retracts and shows an 'answered on terminal' receipt when the terminal answers", () => {
     // request shown → resolved by another surface → retracted with a receipt.
     const out = runIngest([
-      { Kind: "elicit-request", AskID: 5, Elicit: { message: "approve?" } },
-      { Kind: "elicit-resolved", AskID: 5, By: "local" },
+      frame({ case: "elicitRequest", value: { askId: 5n, request: { message: "approve?" } } }),
+      frame({ case: "elicitResolved", value: { askId: 5n, by: "local" } }),
     ]);
     expect(out.ask).toBeNull();
     expect(out.resolved).toEqual({ by: "local", text: "answered on terminal" });
@@ -95,8 +97,8 @@ describe("ConversationStore multi-surface elicitation retraction", () => {
 
   it("names another browser tab when a peer web surface answers", () => {
     const out = runIngest([
-      { Kind: "elicit-request", AskID: 7, Elicit: { message: "approve?" } },
-      { Kind: "elicit-resolved", AskID: 7, By: "web" },
+      frame({ case: "elicitRequest", value: { askId: 7n, request: { message: "approve?" } } }),
+      frame({ case: "elicitResolved", value: { askId: 7n, by: "web" } }),
     ]);
     expect(out.ask).toBeNull();
     expect(out.resolved).toEqual({ by: "web", text: "answered in another browser tab" });
@@ -105,13 +107,13 @@ describe("ConversationStore multi-surface elicitation retraction", () => {
   it("shows no receipt when this surface answered its own ask (local-answer path)", () =>
     createRoot((dispose) => {
       const store = createConversationStore(okClient);
-      store.ingest({ Kind: "elicit-request", AskID: 9, Elicit: { message: "approve?" } });
+      store.ingest(frame({ case: "elicitRequest", value: { askId: 9n, request: { message: "approve?" } } }));
       // Answering optimistically retracts the prompt before the frame lands.
       void store.respondToAsk("accept");
       expect(store.ask()).toBeNull();
       // The resolved frame naming this surface confirms the retract without a
       // cross-surface receipt.
-      store.ingest({ Kind: "elicit-resolved", AskID: 9, By: "web" });
+      store.ingest(frame({ case: "elicitResolved", value: { askId: 9n, by: "web" } }));
       expect(store.ask()).toBeNull();
       expect(store.resolved()).toBeNull();
       dispose();
@@ -120,10 +122,10 @@ describe("ConversationStore multi-surface elicitation retraction", () => {
   it("shows a terminal receipt when this surface clicked but the terminal won the race", () =>
     createRoot((dispose) => {
       const store = createConversationStore(okClient);
-      store.ingest({ Kind: "elicit-request", AskID: 11, Elicit: { message: "approve?" } });
+      store.ingest(frame({ case: "elicitRequest", value: { askId: 11n, request: { message: "approve?" } } }));
       void store.respondToAsk("accept"); // this tab tried
       // ...but the terminal's answer is what resolved the barrier first.
-      store.ingest({ Kind: "elicit-resolved", AskID: 11, By: "local" });
+      store.ingest(frame({ case: "elicitResolved", value: { askId: 11n, by: "local" } }));
       expect(store.ask()).toBeNull();
       expect(store.resolved()).toEqual({ by: "local", text: "answered on terminal" });
       dispose();
@@ -131,16 +133,16 @@ describe("ConversationStore multi-surface elicitation retraction", () => {
 
   it("clears a stale receipt when a fresh ask arrives", () => {
     const out = runIngest([
-      { Kind: "elicit-request", AskID: 1, Elicit: { message: "one?" } },
-      { Kind: "elicit-resolved", AskID: 1, By: "local" },
-      { Kind: "elicit-request", AskID: 2, Elicit: { message: "two?" } },
+      frame({ case: "elicitRequest", value: { askId: 1n, request: { message: "one?" } } }),
+      frame({ case: "elicitResolved", value: { askId: 1n, by: "local" } }),
+      frame({ case: "elicitRequest", value: { askId: 2n, request: { message: "two?" } } }),
     ]);
     expect(out.ask).toEqual({ id: 2, message: "two?", fields: [] });
     expect(out.resolved).toBeNull();
   });
 
   it("ignores a resolved frame for an ask it never tracked", () => {
-    const out = runIngest([{ Kind: "elicit-resolved", AskID: 99, By: "local" }]);
+    const out = runIngest([frame({ case: "elicitResolved", value: { askId: 99n, by: "local" } })]);
     expect(out.resolved).toBeNull();
     expect(out.ask).toBeNull();
   });
@@ -150,9 +152,9 @@ describe("ConversationStore symmetric turn submission", () => {
   it("tags a turn started on another surface", () => {
     // A turn-begin with no local submit pending is a remote turn.
     const out = runIngest([
-      { Kind: "runner-event", RunnerEvent: { kind: "turn-begin" } },
-      { Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "hi from tui" } },
-      { Kind: "runner-event", RunnerEvent: { kind: "turn-end" } },
+      runner({ case: "turnBegin", value: {} }),
+      runner({ case: "textDelta", value: { text: "hi from tui" } }),
+      runner({ case: "turnEnd", value: {} }),
     ]);
     expect(out.turns).toEqual([{ role: "assistant", text: "hi from tui", from: "another surface" }]);
     expect(out.fromOther).toBe(false); // reset after commit
@@ -162,9 +164,9 @@ describe("ConversationStore symmetric turn submission", () => {
     createRoot((dispose) => {
       const store = createConversationStore(okClient);
       void store.submit("local question"); // credits one pending local turn
-      store.ingest({ Kind: "runner-event", RunnerEvent: { kind: "turn-begin" } });
-      store.ingest({ Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "local answer" } });
-      store.ingest({ Kind: "runner-event", RunnerEvent: { kind: "turn-end" } });
+      store.ingest(runner({ case: "turnBegin", value: {} }));
+      store.ingest(runner({ case: "textDelta", value: { text: "local answer" } }));
+      store.ingest(runner({ case: "turnEnd", value: {} }));
       expect(store.fromOther()).toBe(false);
       expect(store.turns()).toEqual([
         { role: "user", text: "local question" },
@@ -176,8 +178,8 @@ describe("ConversationStore symmetric turn submission", () => {
   it("marks the streaming turn while a remote turn is in flight", () =>
     createRoot((dispose) => {
       const store = createConversationStore(stubClient);
-      store.ingest({ Kind: "runner-event", RunnerEvent: { kind: "turn-begin" } });
-      store.ingest({ Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "streaming" } });
+      store.ingest(runner({ case: "turnBegin", value: {} }));
+      store.ingest(runner({ case: "textDelta", value: { text: "streaming" } }));
       expect(store.fromOther()).toBe(true);
       expect(store.streaming()).toBe("streaming");
       dispose();
@@ -185,9 +187,9 @@ describe("ConversationStore symmetric turn submission", () => {
 });
 
 describe("ConversationStore slash commands", () => {
-  const cmdPayload = (cmd: object) => new TextEncoder().encode(JSON.stringify(cmd));
+  const result = (cmd: MessageInitShape<typeof CommandResultSchema>) => ({ result: create(CommandResultSchema, cmd) });
 
-  function recordingClient(dispatch: (line: string) => Promise<{ kind: string; payload: Uint8Array }>) {
+  function recordingClient(dispatch: (line: string) => Promise<{ result: CommandResult }>) {
     const calls = { dispatched: [] as string[], submitted: [] as string[] };
     const client = {
       dispatch: async (req: { line: string }) => {
@@ -205,10 +207,9 @@ describe("ConversationStore slash commands", () => {
   }
 
   it("reads the status again after a command, since /provider changes the model", async () => {
-    const { client } = recordingClient(async () => ({
-      kind: "providers",
-      payload: cmdPayload({ Kind: "providers", Providers: ["claude", "deepseek"], ActiveProvider: "deepseek" }),
-    }));
+    const { client } = recordingClient(async () =>
+      result({ kind: "providers", result: { case: "providers", value: { names: ["claude", "deepseek"], active: "deepseek" } } }),
+    );
     await createRoot(async (dispose) => {
       const store = createConversationStore(client);
       store.setStatus({ model: "claude (claude-sonnet-5-5)", session: "" });
@@ -221,10 +222,9 @@ describe("ConversationStore slash commands", () => {
   });
 
   it("switches the model from the picker through /provider and follows the label", async () => {
-    const { client, calls } = recordingClient(async () => ({
-      kind: "providers",
-      payload: cmdPayload({ Kind: "providers", Providers: ["claude", "deepseek"], ActiveProvider: "deepseek" }),
-    }));
+    const { client, calls } = recordingClient(async () =>
+      result({ kind: "providers", result: { case: "providers", value: { names: ["claude", "deepseek"], active: "deepseek" } } }),
+    );
     await createRoot(async (dispose) => {
       const store = createConversationStore(client);
       store.setStatus({ model: "claude (claude-sonnet-5-5)", session: "", providers: ["claude", "deepseek"], active: "claude" });
@@ -239,10 +239,7 @@ describe("ConversationStore slash commands", () => {
   });
 
   it("runs a slash command through Dispatch and shows its message", async () => {
-    const { client, calls } = recordingClient(async () => ({
-      kind: "message",
-      payload: cmdPayload({ Kind: "message", Message: "restored 2 files" }),
-    }));
+    const { client, calls } = recordingClient(async () => result({ kind: "message", message: "restored 2 files" }));
     await createRoot(async (dispose) => {
       const store = createConversationStore(client);
       await store.submit("/undo");
@@ -258,10 +255,9 @@ describe("ConversationStore slash commands", () => {
   });
 
   it("lists the connections for /provider, marking the active one", async () => {
-    const { client } = recordingClient(async () => ({
-      kind: "providers",
-      payload: cmdPayload({ Kind: "providers", Providers: ["claude", "deepseek"], ActiveProvider: "deepseek" }),
-    }));
+    const { client } = recordingClient(async () =>
+      result({ kind: "providers", result: { case: "providers", value: { names: ["claude", "deepseek"], active: "deepseek" } } }),
+    );
     await createRoot(async (dispose) => {
       const store = createConversationStore(client);
       await store.submit("/provider");
@@ -300,11 +296,11 @@ describe("ConversationStore slash commands", () => {
 });
 
 describe("ConversationStore.respondToAsk", () => {
-  function sent(events: HostEvent[], act: (s: ConversationStore) => void) {
+  function sent(events: Frame[], act: (s: ConversationStore) => void) {
     let body: unknown;
     const client = {
-      respondToAsk: async (req: { result: Uint8Array }) => {
-        body = JSON.parse(new TextDecoder().decode(req.result));
+      respondToAsk: async (req: { action: AskAction; content?: JsonObject }) => {
+        body = { action: req.action, content: req.content };
         return {};
       },
     } as unknown as Parameters<typeof createConversationStore>[0];
@@ -322,29 +318,34 @@ describe("ConversationStore.respondToAsk", () => {
   // #124: Approve sent {"action":"accept"} alone, which the host reads as a
   // refusal because confirm is missing.
   it("answers a plain approval with confirm: true", () => {
-    const body = sent([{ Kind: "elicit-request", AskID: 3, Elicit: { message: "Allow?", requestedSchema: confirmSchema } }], (s) =>
+    const body = sent([frame({ case: "elicitRequest", value: { askId: 3n, request: { message: "Allow?", requestedSchemaJson: JSON.stringify(confirmSchema) } } })], (s) =>
       void s.respondToAsk("accept"),
     );
-    expect(body).toEqual({ action: "accept", content: { confirm: true } });
+    expect(body).toEqual({ action: AskAction.ACCEPT, content: { confirm: true } });
+  });
+
+  it("shows an ask whose schema isn't JSON, without checkboxes", () => {
+    const out = runIngest([frame({ case: "elicitRequest", value: { askId: 5n, request: { message: "Allow?", requestedSchemaJson: "{" } } })]);
+    expect(out.ask).toEqual({ id: 5, message: "Allow?", fields: [] });
   });
 
   it("sends a checkbox the user unticked as false", () => {
     const schema = { type: "object", properties: { change_1: { type: "boolean", default: true }, change_2: { type: "boolean", default: true } } };
-    const body = sent([{ Kind: "elicit-request", AskID: 4, Elicit: { message: "Apply?", requestedSchema: schema } }], (s) => {
+    const body = sent([frame({ case: "elicitRequest", value: { askId: 4n, request: { message: "Apply?", requestedSchemaJson: JSON.stringify(schema) } } })], (s) => {
       expect(s.ask()?.fields.map((f) => f.name)).toEqual(["change_1", "change_2"]);
       s.setAskField("change_2", false);
       void s.respondToAsk("accept");
     });
-    expect(body).toEqual({ action: "accept", content: { change_1: true, change_2: false } });
+    expect(body).toEqual({ action: AskAction.ACCEPT, content: { change_1: true, change_2: false } });
   });
 });
 
 describe("ConversationStore user-input", () => {
-  const turn = (text: string): HostEvent[] => [
-    { Kind: "user-input", Message: text },
-    { Kind: "runner-event", RunnerEvent: { kind: "turn-begin" } },
-    { Kind: "runner-event", RunnerEvent: { kind: "text-delta", text: "ok" } },
-    { Kind: "turn-done" },
+  const turn = (text: string): Frame[] => [
+    frame({ case: "userInput", value: { text } }),
+    runner({ case: "turnBegin", value: {} }),
+    runner({ case: "textDelta", value: { text: "ok" } }),
+    frame({ case: "turnDone", value: {} }),
   ];
 
   it("rebuilds the user's side of a replayed session, without other-surface markers", () => {
@@ -386,11 +387,11 @@ describe("ConversationStore steering", () => {
         { role: "user", text: "also check Mean", steer: true },
       ]);
       // The host's own announcement of the steer doesn't add it twice.
-      store.ingest({ Kind: "user-input", Message: "fix Sum" });
-      store.ingest({ Kind: "user-input", Message: "also check Mean", Label: "steer" });
+      store.ingest(frame({ case: "userInput", value: { text: "fix Sum" } }));
+      store.ingest(frame({ case: "userInput", value: { text: "also check Mean", steer: true } }));
       expect(store.turns()).toHaveLength(2);
       // A steer from another surface shows as one.
-      store.ingest({ Kind: "user-input", Message: "and Max", Label: "steer" });
+      store.ingest(frame({ case: "userInput", value: { text: "and Max", steer: true } }));
       expect(store.turns()[2]).toEqual({ role: "user", text: "and Max", steer: true });
       finishFirst();
       await first;

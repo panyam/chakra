@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +10,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
@@ -109,8 +107,8 @@ func TestIdentity_AnotherUserCantReachASession(t *testing.T) {
 			_, err := bob.GetStatus(ctx, connect.NewRequest(&webv1.GetStatusRequest{SessionId: id}))
 			return err
 		},
-		"ListSessions": func() error {
-			_, err := bob.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{SessionId: id}))
+		"ListRuns": func() error {
+			_, err := bob.ListRuns(ctx, connect.NewRequest(&webv1.ListRunsRequest{SessionId: id}))
 			return err
 		},
 		"WriteProcess": func() error {
@@ -135,6 +133,10 @@ func TestIdentity_AnotherUserCantReachASession(t *testing.T) {
 		},
 		"CompleteCommand": func() error {
 			_, err := bob.CompleteCommand(ctx, connect.NewRequest(&webv1.CompleteCommandRequest{SessionId: id, Name: "sessions"}))
+			return err
+		},
+		"UpdateSession": func() error {
+			_, err := updateSession(ctx, bob, id, &webv1.Session{Title: "mine"}, "title")
 			return err
 		},
 		"DeleteSession": func() error {
@@ -162,7 +164,7 @@ func TestIdentity_AnotherUserCantReachASession(t *testing.T) {
 	if got := roster(t, ctx, bob); !slices.Equal(got, []string{bobs}) {
 		t.Errorf("bob's roster = %v, want only %q", got, bobs)
 	}
-	res, err := alice.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{}))
+	res, err := alice.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,8 +186,8 @@ func TestIdentity_NoUserIsUnauthenticated(t *testing.T) {
 	if _, err := nobody.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("CreateSession with no user = %v, want Unauthenticated", connect.CodeOf(err))
 	}
-	if _, err := nobody.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Errorf("ListWebSessions with no user = %v, want Unauthenticated", connect.CodeOf(err))
+	if _, err := nobody.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("ListSessions with no user = %v, want Unauthenticated", connect.CodeOf(err))
 	}
 	id := mustCreate(t, ctx, alice)
 	if _, err := nobody.GetStatus(ctx, connect.NewRequest(&webv1.GetStatusRequest{SessionId: id})); connect.CodeOf(err) != connect.CodeUnauthenticated {
@@ -253,7 +255,7 @@ func TestIdentity_StoreKeepsUsersRunsApart(t *testing.T) {
 		t.Error("bob's session resumed alice's run")
 	}
 	if ids := runIDs(t, ctx, bob, b); slices.Contains(ids, a) {
-		t.Errorf("bob's ListSessions shows alice's run: %v", ids)
+		t.Errorf("bob's ListRuns shows alice's run: %v", ids)
 	}
 
 	restarted := identityServer(t, NewSessionManagerWithStore(persistedFactory(t, st), st))
@@ -269,7 +271,7 @@ func TestIdentity_StoreKeepsUsersRunsApart(t *testing.T) {
 	}
 }
 
-// A private session's ListSessions and /resume used to reach every run in
+// A private session's ListRuns and /resume used to reach every run in
 // the store, and so every other session's id.
 func TestPrivateSessions_SeeOnlyTheirOwnRuns(t *testing.T) {
 	ctx := context.Background()
@@ -282,7 +284,7 @@ func TestPrivateSessions_SeeOnlyTheirOwnRuns(t *testing.T) {
 
 	a, b := mustCreate(t, ctx, c), mustCreate(t, ctx, c)
 	if ids := runIDs(t, ctx, c, a); !slices.Equal(ids, []string{a}) {
-		t.Errorf("session A's ListSessions = %v, want only [%s]", ids, a)
+		t.Errorf("session A's ListRuns = %v, want only [%s]", ids, a)
 	}
 	if _, err := c.Dispatch(ctx, connect.NewRequest(&webv1.DispatchRequest{SessionId: a, Line: "/resume " + b})); err == nil {
 		t.Error("session A resumed session B's run")
@@ -291,17 +293,13 @@ func TestPrivateSessions_SeeOnlyTheirOwnRuns(t *testing.T) {
 
 func runIDs(t *testing.T, ctx context.Context, c webv1connect.HostServiceClient, id string) []string {
 	t.Helper()
-	res, err := c.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{SessionId: id}))
+	res, err := c.ListRuns(ctx, connect.NewRequest(&webv1.ListRunsRequest{SessionId: id}))
 	if err != nil {
-		t.Fatalf("ListSessions: %v", err)
+		t.Fatalf("ListRuns: %v", err)
 	}
-	var runs []agent.RunInfo
-	if err := json.Unmarshal(res.Msg.GetRuns(), &runs); err != nil {
-		t.Fatal(err)
-	}
-	ids := make([]string, len(runs))
-	for i, r := range runs {
-		ids[i] = r.ID
+	ids := make([]string, len(res.Msg.GetRuns()))
+	for i, r := range res.Msg.GetRuns() {
+		ids[i] = r.GetRunId()
 	}
 	return ids
 }

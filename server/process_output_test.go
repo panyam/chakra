@@ -16,6 +16,7 @@ import (
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -79,9 +80,9 @@ func TestWatchStreamsProcessOutputWithoutPolling(t *testing.T) {
 			if f.GetKind() != string(host.HostProcessOutput) {
 				continue
 			}
-			var ev host.HostEvent
-			if err := json.Unmarshal(f.GetPayload(), &ev); err != nil || ev.ProcessOutput == nil {
-				t.Fatalf("frame payload %s: %v", f.GetPayload(), err)
+			ev := wire.EventFromProto(f)
+			if ev.ProcessOutput == nil {
+				t.Fatalf("a frame with no output: %s", f)
 			}
 			if ev.ProcessOutput.ID != "p1" || ev.ProcessOutput.Source != "exec" {
 				t.Fatalf("output not keyed to p1: %+v", ev.ProcessOutput)

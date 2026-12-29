@@ -3,16 +3,17 @@ package hostclient
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/mcpkit/core"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // Session is one conversation on the server. It is safe for concurrent use,
@@ -157,11 +158,7 @@ func (s *Session) Dispatch(ctx context.Context, line string) (host.CmdResult, er
 	if err != nil {
 		return host.CmdResult{}, unknownCommand(err)
 	}
-	var res host.CmdResult
-	if err := json.Unmarshal(resp.Msg.GetPayload(), &res); err != nil {
-		return host.CmdResult{}, fmt.Errorf("hostclient: decoding the result of %q: %w", line, err)
-	}
-	return res, nil
+	return wire.CommandFromProto(resp.Msg.GetResult()), nil
 }
 
 func unknownCommand(err error) error {
@@ -171,27 +168,13 @@ func unknownCommand(err error) error {
 	return err
 }
 
-// Command describes one of the session's slash commands.
-type Command struct {
-	// Name and Aliases have no leading slash.
-	Name    string
-	Aliases []string
-	Help    string
-	// Completes is true when CompleteCommand can suggest arguments.
-	Completes bool
-}
-
 // Commands lists the session's slash commands.
-func (s *Session) Commands(ctx context.Context) ([]Command, error) {
+func (s *Session) Commands(ctx context.Context) ([]*webv1.CommandInfo, error) {
 	resp, err := s.c.rpc.ListCommands(ctx, connect.NewRequest(&webv1.ListCommandsRequest{SessionId: s.id}))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Command, 0, len(resp.Msg.GetCommands()))
-	for _, c := range resp.Msg.GetCommands() {
-		out = append(out, Command{Name: c.GetName(), Aliases: c.GetAliases(), Help: c.GetHelp(), Completes: c.GetCompletes()})
-	}
-	return out, nil
+	return resp.Msg.GetCommands(), nil
 }
 
 // CompleteCommand returns the arguments a command suggests for what the user
@@ -209,50 +192,69 @@ func (s *Session) CompleteCommand(ctx context.Context, name, prefix string) ([]s
 // because another client answered it first.
 var ErrAskClosed = errors.New("hostclient: the question is already answered")
 
+var askActions = map[string]webv1.AskAction{
+	"accept":  webv1.AskAction_ASK_ACTION_ACCEPT,
+	"decline": webv1.AskAction_ASK_ACTION_DECLINE,
+	"cancel":  webv1.AskAction_ASK_ACTION_CANCEL,
+}
+
 // RespondToAsk answers the approval or question that a HostElicitRequest event
 // announced, by its AskID. by names this client to the others, such as
 // "terminal". The first answer wins, and a later one returns an error that
 // matches ErrAskClosed.
 func (s *Session) RespondToAsk(ctx context.Context, askID int64, result core.ElicitationResult, by string) error {
-	body, err := json.Marshal(result)
-	if err != nil {
-		return err
+	action, ok := askActions[result.Action]
+	if !ok {
+		return fmt.Errorf("hostclient: %q isn't an action: use accept, decline or cancel", result.Action)
 	}
-	_, err = s.c.rpc.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{SessionId: s.id, AskId: askID, Result: body, By: by}))
+	req := &webv1.RespondToAskRequest{SessionId: s.id, AskId: askID, Action: action, By: by}
+	if len(result.Content) > 0 {
+		var err error
+		if req.Content, err = structpb.NewStruct(result.Content); err != nil {
+			return fmt.Errorf("hostclient: the answer's content: %w", err)
+		}
+	}
+	_, err := s.c.rpc.RespondToAsk(ctx, connect.NewRequest(req))
 	if connect.CodeOf(err) == connect.CodeFailedPrecondition {
 		return fmt.Errorf("%w: %w", ErrAskClosed, err)
 	}
 	return err
 }
 
-// Status is what a status line shows.
-type Status struct {
-	// Model is the active model's label.
-	Model string
-	// RunID is the session's stored run, empty before the first turn or
-	// without a store.
-	RunID string
-	// Providers are the connections /provider can switch to, and
-	// ActiveProvider the current one. Both are empty with a single model.
-	Providers      []string
-	ActiveProvider string
-	// Features names what the server supports beyond the first release, such
-	// as "interrupt-tool-calls".
-	Features []string
-}
-
-// Has reports whether the server lists a feature. Ask before relying on a
-// call that an older server may not have.
-func (s Status) Has(feature string) bool { return slices.Contains(s.Features, feature) }
-
 // Status reads the session's status. It fails at once when the server can't be
 // reached or the session doesn't exist, so call it first to check an address
-// and an id before Events, which keeps trying.
-func (s *Session) Status(ctx context.Context) (Status, error) {
+// and an id before Events, which keeps trying. Look in its features before
+// relying on a call that an older server may not have.
+func (s *Session) Status(ctx context.Context) (*webv1.GetStatusResponse, error) {
 	resp, err := s.c.rpc.GetStatus(ctx, connect.NewRequest(&webv1.GetStatusRequest{SessionId: s.id}))
 	if err != nil {
-		return Status{}, err
+		return nil, err
 	}
-	m := resp.Msg
-	return Status{Model: m.GetModelLabel(), RunID: m.GetRunId(), Providers: m.GetProviders(), ActiveProvider: m.GetActiveProvider(), Features: m.GetFeatures()}, nil
+	return resp.Msg, nil
+}
+
+// SetTitle renames the session. The title must be one line of at most 200
+// characters. An empty one clears it, and the next message then sets it.
+func (s *Session) SetTitle(ctx context.Context, title string) error {
+	_, err := s.c.rpc.UpdateSession(ctx, connect.NewRequest(&webv1.UpdateSessionRequest{
+		SessionId:  s.id,
+		Session:    &webv1.Session{Title: title},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"title"}},
+	}))
+	return err
+}
+
+// Close stops the session on the server, for every client. A server with a
+// session store keeps the conversation, and the next call loads it again. A
+// client that only wants to leave ends its Events context instead.
+func (s *Session) Close(ctx context.Context) error {
+	_, err := s.c.rpc.CloseSession(ctx, connect.NewRequest(&webv1.CloseSessionRequest{SessionId: s.id}))
+	return err
+}
+
+// Delete closes the session and deletes its conversation for good. The
+// server's default session can't be deleted.
+func (s *Session) Delete(ctx context.Context) error {
+	_, err := s.c.rpc.DeleteSession(ctx, connect.NewRequest(&webv1.DeleteSessionRequest{SessionId: s.id}))
+	return err
 }

@@ -58,17 +58,19 @@ const (
 	// HostServiceRespondToAskProcedure is the fully-qualified name of the HostService's RespondToAsk
 	// RPC.
 	HostServiceRespondToAskProcedure = "/chakra.web.v1.HostService/RespondToAsk"
-	// HostServiceListSessionsProcedure is the fully-qualified name of the HostService's ListSessions
-	// RPC.
-	HostServiceListSessionsProcedure = "/chakra.web.v1.HostService/ListSessions"
+	// HostServiceListRunsProcedure is the fully-qualified name of the HostService's ListRuns RPC.
+	HostServiceListRunsProcedure = "/chakra.web.v1.HostService/ListRuns"
 	// HostServiceGetStatusProcedure is the fully-qualified name of the HostService's GetStatus RPC.
 	HostServiceGetStatusProcedure = "/chakra.web.v1.HostService/GetStatus"
 	// HostServiceCreateSessionProcedure is the fully-qualified name of the HostService's CreateSession
 	// RPC.
 	HostServiceCreateSessionProcedure = "/chakra.web.v1.HostService/CreateSession"
-	// HostServiceListWebSessionsProcedure is the fully-qualified name of the HostService's
-	// ListWebSessions RPC.
-	HostServiceListWebSessionsProcedure = "/chakra.web.v1.HostService/ListWebSessions"
+	// HostServiceListSessionsProcedure is the fully-qualified name of the HostService's ListSessions
+	// RPC.
+	HostServiceListSessionsProcedure = "/chakra.web.v1.HostService/ListSessions"
+	// HostServiceUpdateSessionProcedure is the fully-qualified name of the HostService's UpdateSession
+	// RPC.
+	HostServiceUpdateSessionProcedure = "/chakra.web.v1.HostService/UpdateSession"
 	// HostServiceListProfilesProcedure is the fully-qualified name of the HostService's ListProfiles
 	// RPC.
 	HostServiceListProfilesProcedure = "/chakra.web.v1.HostService/ListProfiles"
@@ -132,8 +134,9 @@ type HostServiceClient interface {
 	// RespondToAsk answers a pending elicitation/approval by the AskID a client
 	// read off a Frame (App.RespondToAsk). First responder wins.
 	RespondToAsk(context.Context, *connect.Request[v1.RespondToAskRequest]) (*connect.Response[v1.RespondToAskResponse], error)
-	// ListSessions returns one page of persisted sessions (App.SessionsPage).
-	ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
+	// ListRuns returns one page of the runs saved in one session's store
+	// (App.SessionsPage). ListSessions lists the sessions themselves.
+	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// GetStatus returns the active model label and run id (App.ModelLabel /
 	// App.RunID) — the status-line read.
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
@@ -141,13 +144,15 @@ type HostServiceClient interface {
 	// server's config) and returns its session_id. Subsequent requests carrying
 	// that session_id route to the new App.
 	CreateSession(context.Context, *connect.Request[v1.CreateSessionRequest]) (*connect.Response[v1.CreateSessionResponse], error)
-	// ListWebSessions returns the session_ids of every live web session (App)
-	// the server currently hosts, including the default one, newest
-	// updated_at first. This is the roster of concurrent conversations,
-	// distinct from ListSessions (which pages the persisted RunStore runs
-	// inside one App). On a server with an identity function it returns only
-	// the caller's sessions.
-	ListWebSessions(context.Context, *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error)
+	// ListSessions returns the server's sessions, including the default one,
+	// newest updated_at first. Every surface can offer them in a picker. On a
+	// server with an identity function it returns only the caller's.
+	ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
+	// UpdateSession changes the session fields named in update_mask and
+	// returns the session. Only title can change. Another field, or an empty
+	// mask, is InvalidArgument, and an unknown session_id is NotFound. Under
+	// WithIdentity only the owner can update.
+	UpdateSession(context.Context, *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error)
 	// ListProfiles returns the kinds of session CreateSession can build, so a
 	// page can offer a "new session" picker without hardcoding names. The
 	// default chat profile comes first.
@@ -156,7 +161,7 @@ type HostServiceClient interface {
 	// An unknown session_id is CodeNotFound.
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
 	// DeleteSession removes session_id for good (#544): it closes the App and
-	// deletes the session's run from the store, so ListWebSessions and every
+	// deletes the session's run from the store, so ListSessions and every
 	// later call no longer find it, including after a restart. CloseSession
 	// keeps the run. Under WithIdentity only the owner can delete. An unknown
 	// session_id is CodeNotFound. The default session is InvalidArgument, and a
@@ -244,10 +249,10 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(hostServiceMethods.ByName("RespondToAsk")),
 			connect.WithClientOptions(opts...),
 		),
-		listSessions: connect.NewClient[v1.ListSessionsRequest, v1.ListSessionsResponse](
+		listRuns: connect.NewClient[v1.ListRunsRequest, v1.ListRunsResponse](
 			httpClient,
-			baseURL+HostServiceListSessionsProcedure,
-			connect.WithSchema(hostServiceMethods.ByName("ListSessions")),
+			baseURL+HostServiceListRunsProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("ListRuns")),
 			connect.WithClientOptions(opts...),
 		),
 		getStatus: connect.NewClient[v1.GetStatusRequest, v1.GetStatusResponse](
@@ -262,10 +267,16 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(hostServiceMethods.ByName("CreateSession")),
 			connect.WithClientOptions(opts...),
 		),
-		listWebSessions: connect.NewClient[v1.ListWebSessionsRequest, v1.ListWebSessionsResponse](
+		listSessions: connect.NewClient[v1.ListSessionsRequest, v1.ListSessionsResponse](
 			httpClient,
-			baseURL+HostServiceListWebSessionsProcedure,
-			connect.WithSchema(hostServiceMethods.ByName("ListWebSessions")),
+			baseURL+HostServiceListSessionsProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("ListSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		updateSession: connect.NewClient[v1.UpdateSessionRequest, v1.UpdateSessionResponse](
+			httpClient,
+			baseURL+HostServiceUpdateSessionProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("UpdateSession")),
 			connect.WithClientOptions(opts...),
 		),
 		listProfiles: connect.NewClient[v1.ListProfilesRequest, v1.ListProfilesResponse](
@@ -313,10 +324,11 @@ type hostServiceClient struct {
 	listCommands       *connect.Client[v1.ListCommandsRequest, v1.ListCommandsResponse]
 	completeCommand    *connect.Client[v1.CompleteCommandRequest, v1.CompleteCommandResponse]
 	respondToAsk       *connect.Client[v1.RespondToAskRequest, v1.RespondToAskResponse]
-	listSessions       *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	listRuns           *connect.Client[v1.ListRunsRequest, v1.ListRunsResponse]
 	getStatus          *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
 	createSession      *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
-	listWebSessions    *connect.Client[v1.ListWebSessionsRequest, v1.ListWebSessionsResponse]
+	listSessions       *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	updateSession      *connect.Client[v1.UpdateSessionRequest, v1.UpdateSessionResponse]
 	listProfiles       *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
 	closeSession       *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
 	deleteSession      *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
@@ -374,9 +386,9 @@ func (c *hostServiceClient) RespondToAsk(ctx context.Context, req *connect.Reque
 	return c.respondToAsk.CallUnary(ctx, req)
 }
 
-// ListSessions calls chakra.web.v1.HostService.ListSessions.
-func (c *hostServiceClient) ListSessions(ctx context.Context, req *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error) {
-	return c.listSessions.CallUnary(ctx, req)
+// ListRuns calls chakra.web.v1.HostService.ListRuns.
+func (c *hostServiceClient) ListRuns(ctx context.Context, req *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error) {
+	return c.listRuns.CallUnary(ctx, req)
 }
 
 // GetStatus calls chakra.web.v1.HostService.GetStatus.
@@ -389,9 +401,14 @@ func (c *hostServiceClient) CreateSession(ctx context.Context, req *connect.Requ
 	return c.createSession.CallUnary(ctx, req)
 }
 
-// ListWebSessions calls chakra.web.v1.HostService.ListWebSessions.
-func (c *hostServiceClient) ListWebSessions(ctx context.Context, req *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error) {
-	return c.listWebSessions.CallUnary(ctx, req)
+// ListSessions calls chakra.web.v1.HostService.ListSessions.
+func (c *hostServiceClient) ListSessions(ctx context.Context, req *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error) {
+	return c.listSessions.CallUnary(ctx, req)
+}
+
+// UpdateSession calls chakra.web.v1.HostService.UpdateSession.
+func (c *hostServiceClient) UpdateSession(ctx context.Context, req *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error) {
+	return c.updateSession.CallUnary(ctx, req)
 }
 
 // ListProfiles calls chakra.web.v1.HostService.ListProfiles.
@@ -465,8 +482,9 @@ type HostServiceHandler interface {
 	// RespondToAsk answers a pending elicitation/approval by the AskID a client
 	// read off a Frame (App.RespondToAsk). First responder wins.
 	RespondToAsk(context.Context, *connect.Request[v1.RespondToAskRequest]) (*connect.Response[v1.RespondToAskResponse], error)
-	// ListSessions returns one page of persisted sessions (App.SessionsPage).
-	ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
+	// ListRuns returns one page of the runs saved in one session's store
+	// (App.SessionsPage). ListSessions lists the sessions themselves.
+	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// GetStatus returns the active model label and run id (App.ModelLabel /
 	// App.RunID) — the status-line read.
 	GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error)
@@ -474,13 +492,15 @@ type HostServiceHandler interface {
 	// server's config) and returns its session_id. Subsequent requests carrying
 	// that session_id route to the new App.
 	CreateSession(context.Context, *connect.Request[v1.CreateSessionRequest]) (*connect.Response[v1.CreateSessionResponse], error)
-	// ListWebSessions returns the session_ids of every live web session (App)
-	// the server currently hosts, including the default one, newest
-	// updated_at first. This is the roster of concurrent conversations,
-	// distinct from ListSessions (which pages the persisted RunStore runs
-	// inside one App). On a server with an identity function it returns only
-	// the caller's sessions.
-	ListWebSessions(context.Context, *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error)
+	// ListSessions returns the server's sessions, including the default one,
+	// newest updated_at first. Every surface can offer them in a picker. On a
+	// server with an identity function it returns only the caller's.
+	ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
+	// UpdateSession changes the session fields named in update_mask and
+	// returns the session. Only title can change. Another field, or an empty
+	// mask, is InvalidArgument, and an unknown session_id is NotFound. Under
+	// WithIdentity only the owner can update.
+	UpdateSession(context.Context, *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error)
 	// ListProfiles returns the kinds of session CreateSession can build, so a
 	// page can offer a "new session" picker without hardcoding names. The
 	// default chat profile comes first.
@@ -489,7 +509,7 @@ type HostServiceHandler interface {
 	// An unknown session_id is CodeNotFound.
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
 	// DeleteSession removes session_id for good (#544): it closes the App and
-	// deletes the session's run from the store, so ListWebSessions and every
+	// deletes the session's run from the store, so ListSessions and every
 	// later call no longer find it, including after a restart. CloseSession
 	// keeps the run. Under WithIdentity only the owner can delete. An unknown
 	// session_id is CodeNotFound. The default session is InvalidArgument, and a
@@ -573,10 +593,10 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(hostServiceMethods.ByName("RespondToAsk")),
 		connect.WithHandlerOptions(opts...),
 	)
-	hostServiceListSessionsHandler := connect.NewUnaryHandler(
-		HostServiceListSessionsProcedure,
-		svc.ListSessions,
-		connect.WithSchema(hostServiceMethods.ByName("ListSessions")),
+	hostServiceListRunsHandler := connect.NewUnaryHandler(
+		HostServiceListRunsProcedure,
+		svc.ListRuns,
+		connect.WithSchema(hostServiceMethods.ByName("ListRuns")),
 		connect.WithHandlerOptions(opts...),
 	)
 	hostServiceGetStatusHandler := connect.NewUnaryHandler(
@@ -591,10 +611,16 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(hostServiceMethods.ByName("CreateSession")),
 		connect.WithHandlerOptions(opts...),
 	)
-	hostServiceListWebSessionsHandler := connect.NewUnaryHandler(
-		HostServiceListWebSessionsProcedure,
-		svc.ListWebSessions,
-		connect.WithSchema(hostServiceMethods.ByName("ListWebSessions")),
+	hostServiceListSessionsHandler := connect.NewUnaryHandler(
+		HostServiceListSessionsProcedure,
+		svc.ListSessions,
+		connect.WithSchema(hostServiceMethods.ByName("ListSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	hostServiceUpdateSessionHandler := connect.NewUnaryHandler(
+		HostServiceUpdateSessionProcedure,
+		svc.UpdateSession,
+		connect.WithSchema(hostServiceMethods.ByName("UpdateSession")),
 		connect.WithHandlerOptions(opts...),
 	)
 	hostServiceListProfilesHandler := connect.NewUnaryHandler(
@@ -649,14 +675,16 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 			hostServiceCompleteCommandHandler.ServeHTTP(w, r)
 		case HostServiceRespondToAskProcedure:
 			hostServiceRespondToAskHandler.ServeHTTP(w, r)
-		case HostServiceListSessionsProcedure:
-			hostServiceListSessionsHandler.ServeHTTP(w, r)
+		case HostServiceListRunsProcedure:
+			hostServiceListRunsHandler.ServeHTTP(w, r)
 		case HostServiceGetStatusProcedure:
 			hostServiceGetStatusHandler.ServeHTTP(w, r)
 		case HostServiceCreateSessionProcedure:
 			hostServiceCreateSessionHandler.ServeHTTP(w, r)
-		case HostServiceListWebSessionsProcedure:
-			hostServiceListWebSessionsHandler.ServeHTTP(w, r)
+		case HostServiceListSessionsProcedure:
+			hostServiceListSessionsHandler.ServeHTTP(w, r)
+		case HostServiceUpdateSessionProcedure:
+			hostServiceUpdateSessionHandler.ServeHTTP(w, r)
 		case HostServiceListProfilesProcedure:
 			hostServiceListProfilesHandler.ServeHTTP(w, r)
 		case HostServiceCloseSessionProcedure:
@@ -716,8 +744,8 @@ func (UnimplementedHostServiceHandler) RespondToAsk(context.Context, *connect.Re
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.RespondToAsk is not implemented"))
 }
 
-func (UnimplementedHostServiceHandler) ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListSessions is not implemented"))
+func (UnimplementedHostServiceHandler) ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListRuns is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) GetStatus(context.Context, *connect.Request[v1.GetStatusRequest]) (*connect.Response[v1.GetStatusResponse], error) {
@@ -728,8 +756,12 @@ func (UnimplementedHostServiceHandler) CreateSession(context.Context, *connect.R
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.CreateSession is not implemented"))
 }
 
-func (UnimplementedHostServiceHandler) ListWebSessions(context.Context, *connect.Request[v1.ListWebSessionsRequest]) (*connect.Response[v1.ListWebSessionsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListWebSessions is not implemented"))
+func (UnimplementedHostServiceHandler) ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListSessions is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) UpdateSession(context.Context, *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.UpdateSession is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {

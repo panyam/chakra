@@ -177,7 +177,7 @@ export function createSessionsStore(
   const syncRoster = async (): Promise<void> => {
     let roster;
     try {
-      roster = await client.listWebSessions({});
+      roster = await client.listSessions({});
     } catch {
       return;
     }

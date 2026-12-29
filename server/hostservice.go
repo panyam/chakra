@@ -19,13 +19,18 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/mcpkit/core"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -52,7 +57,7 @@ type HostService struct {
 
 // Profile is a kind of session a server builds besides its default, such as
 // agentweb's coding agent (#178). Sessions of every profile live in the same
-// SessionManager, so the Sessions panel and ListWebSessions show them all.
+// SessionManager, so the Sessions panel and ListSessions show them all.
 type Profile struct {
 	// Name is what CreateSessionRequest.profile asks for, such as "coding".
 	// "" and "chat" mean the default and can't be used.
@@ -104,7 +109,7 @@ func WithSessionBuilder(b SessionBuilder) Option {
 }
 
 // WithPrivateSessions makes a session reachable only by its id. An empty
-// session_id no longer routes to a default session, and ListWebSessions is
+// session_id no longer routes to a default session, and ListSessions is
 // refused. Imagine a stranger reaches the server. They can't find another
 // person's session, so they can't drive it or use its key. Session ids are 128
 // random bits, so holding one is the credential.
@@ -121,7 +126,7 @@ type Identity func(r *http.Request) (string, error)
 
 // WithIdentity gives each session an owner. CreateSession records the
 // caller's subject. Every call on a session from another subject is
-// refused with PermissionDenied, and ListWebSessions returns only the
+// refused with PermissionDenied, and ListSessions returns only the
 // caller's sessions. A session with no owner, such as the default one or
 // one stored before the server had identities, is reachable by nobody.
 //
@@ -323,7 +328,7 @@ func (s *HostService) Watch(ctx context.Context, req *connect.Request[webv1.Watc
 			skip--
 			continue
 		}
-		if err := stream.Send(eventToFrame(ev)); err != nil {
+		if err := stream.Send(encodeEvent(ev)); err != nil {
 			return err
 		}
 	}
@@ -417,7 +422,7 @@ func (s *HostService) Cancel(ctx context.Context, req *connect.Request[webv1.Can
 }
 
 // serverFeatures is GetStatusResponse.features.
-var serverFeatures = []string{"client-message-id", "cancel", "interrupt-tool-calls", "list-commands", "complete-command", "list-events", "get-tool-result"}
+var serverFeatures = []string{"client-message-id", "cancel", "interrupt-tool-calls", "list-commands", "complete-command", "list-events", "get-tool-result", "update-session"}
 
 const (
 	maxListEvents      = 1000
@@ -446,7 +451,7 @@ func (s *HostService) ListEvents(ctx context.Context, req *connect.Request[webv1
 	}
 	resp := &webv1.ListEventsResponse{NextCursor: page.Next, More: page.More}
 	for _, ev := range page.Events {
-		resp.Frames = append(resp.Frames, eventToFrame(ev))
+		resp.Frames = append(resp.Frames, encodeEvent(ev))
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -466,11 +471,7 @@ func (s *HostService) GetToolResult(ctx context.Context, req *connect.Request[we
 	if !found {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("this session has no tool result %q", req.Msg.GetRef()))
 	}
-	body, err := json.Marshal(res)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&webv1.GetToolResultResponse{Result: body}), nil
+	return connect.NewResponse(&webv1.GetToolResultResponse{Result: wire.ToolResultToProto(res)}), nil
 }
 
 // InterruptToolCalls stops running tool calls of the selected session, and
@@ -539,28 +540,34 @@ func (s *HostService) Dispatch(ctx context.Context, req *connect.Request[webv1.D
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&webv1.DispatchResponse{
-		Kind:    string(res.Kind),
-		Payload: marshalOrMinimal(res, host.HostEventKind(res.Kind)),
-		Quit:    res.Quit,
-	}), nil
+	return connect.NewResponse(&webv1.DispatchResponse{Result: wire.CommandToProto(res)}), nil
+}
+
+// askActions are MCP's names for the actions.
+var askActions = map[webv1.AskAction]string{
+	webv1.AskAction_ASK_ACTION_ACCEPT:  "accept",
+	webv1.AskAction_ASK_ACTION_DECLINE: "decline",
+	webv1.AskAction_ASK_ACTION_CANCEL:  "cancel",
 }
 
 // RespondToAsk answers a pending elicitation on the selected session. A client
 // reads the AskID off a Frame and passes it here. First responder wins. An
 // unknown or already-answered ask is CodeFailedPrecondition, because it is app
-// state and not a transport failure. An empty By defaults to "web" so the
+// state and not a transport failure. An answer with no action is
+// CodeInvalidArgument. An empty By defaults to "web" so the
 // resolved frame names the surface.
 func (s *HostService) RespondToAsk(ctx context.Context, req *connect.Request[webv1.RespondToAskRequest]) (*connect.Response[webv1.RespondToAskResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
 	if err != nil {
 		return nil, err
 	}
-	var result core.ElicitationResult
-	if raw := req.Msg.GetResult(); len(raw) > 0 {
-		if err := json.Unmarshal(raw, &result); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
+	action, ok := askActions[req.Msg.GetAction()]
+	if !ok {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("an answer needs an action: accept, decline or cancel"))
+	}
+	result := core.ElicitationResult{Action: action}
+	if c := req.Msg.GetContent(); c != nil {
+		result.Content = c.AsMap()
 	}
 	by := req.Msg.GetBy()
 	if by == "" {
@@ -578,12 +585,10 @@ func (s *HostService) RespondToAsk(ctx context.Context, req *connect.Request[web
 	return connect.NewResponse(&webv1.RespondToAskResponse{}), nil
 }
 
-// ListSessions returns one page of the selected session's persisted RunStore
-// runs. Without a configured RunStore, persistence is off, and ListSessions
-// returns CodeFailedPrecondition because that is app state. ListSessions pages
-// the runs inside one conversation. ListWebSessions returns the roster of
-// concurrent conversations.
-func (s *HostService) ListSessions(ctx context.Context, req *connect.Request[webv1.ListSessionsRequest]) (*connect.Response[webv1.ListSessionsResponse], error) {
+// ListRuns returns one page of the runs in the selected session's RunStore.
+// Without a RunStore it returns CodeFailedPrecondition, because that is app
+// state. ListSessions lists the sessions themselves.
+func (s *HostService) ListRuns(ctx context.Context, req *connect.Request[webv1.ListRunsRequest]) (*connect.Response[webv1.ListRunsResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
 	if err != nil {
 		return nil, err
@@ -592,12 +597,11 @@ func (s *HostService) ListSessions(ctx context.Context, req *connect.Request[web
 	if err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
-	runs, _ := json.Marshal(page.Runs)
-	return connect.NewResponse(&webv1.ListSessionsResponse{
-		Runs:        runs,
-		HasMore:     page.HasMore,
-		ActiveRunId: app.RunID(),
-	}), nil
+	resp := &webv1.ListRunsResponse{NextCursor: page.NextCursor, ActiveRunId: app.RunID()}
+	for _, r := range page.Runs {
+		resp.Runs = append(resp.Runs, wire.RunToProto(r))
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // GetStatus returns the selected session's active model label and run id for
@@ -705,17 +709,20 @@ func (s *HostService) WriteProcess(ctx context.Context, req *connect.Request[web
 	return connect.NewResponse(&webv1.WriteProcessResponse{}), nil
 }
 
-// ListWebSessions returns every conversation the server hosts, newest
-// updated_at first, with each one's profile, page, title, times and owner.
+// ListSessions returns every conversation the server hosts, newest
+// updated_at first, with each one's profile, page, title, times, owner and
+// status.
 // With a store configured, it returns the durable roster merged with any
 // live-only ids. The durable roster holds every persisted run id, so a
 // restart still lists past sessions. Without a store, it returns the live
-// in-memory roster. Both include the default. ListSessions is different,
-// since it lists the persisted runs inside one App.
+// in-memory roster. Both include the default.
+//
+// A page_size cuts the reply into pages. The server still reads the whole
+// roster for each one, since stores don't order runs by updated_at.
 //
 // With WithIdentity it returns only the caller's sessions, even when
 // sessions are private. With WithPrivateSessions alone it is refused.
-func (s *HostService) ListWebSessions(ctx context.Context, _ *connect.Request[webv1.ListWebSessionsRequest]) (*connect.Response[webv1.ListWebSessionsResponse], error) {
+func (s *HostService) ListSessions(ctx context.Context, req *connect.Request[webv1.ListSessionsRequest]) (*connect.Response[webv1.ListSessionsResponse], error) {
 	sub, err := s.subject(ctx)
 	if err != nil {
 		return nil, err
@@ -723,31 +730,51 @@ func (s *HostService) ListWebSessions(ctx context.Context, _ *connect.Request[we
 	if s.private && s.identity == nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("sessions are private on this server; the browser keeps its own list"))
 	}
-	paths := map[string]string{}
-	for _, p := range s.profiles {
-		paths[p.Name] = p.Path
+	if req.Msg.GetPageSize() < 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("page_size is negative"))
 	}
-	resp := &webv1.ListWebSessionsResponse{}
-	for _, info := range s.sessions.Sessions(ctx) {
-		if s.identity != nil && info.Owner != sub {
-			continue
-		}
-		profile, path := profileOf(info.ID), "/"
-		if profile != "" {
-			path = paths[profile]
-		}
-		resp.SessionIds = append(resp.SessionIds, info.ID)
-		resp.Sessions = append(resp.Sessions, &webv1.WebSession{
-			SessionId: info.ID,
-			Profile:   profile,
-			Path:      path,
-			Title:     info.Title,
-			CreatedAt: timestampOf(info.CreatedAt),
-			UpdatedAt: timestampOf(info.UpdatedAt),
-			Owner:     info.Owner,
-		})
+	infos := s.sessions.Sessions(ctx)
+	if s.identity != nil {
+		infos = slices.DeleteFunc(infos, func(i SessionInfo) bool { return i.Owner != sub })
+	}
+	infos, next, err := pageOf(infos, int(req.Msg.GetPageSize()), req.Msg.GetPageToken())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	resp := &webv1.ListSessionsResponse{NextPageToken: next}
+	for _, info := range infos {
+		resp.Sessions = append(resp.Sessions, s.sessionProto(info))
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// sessionProto is a session as the RPCs return it.
+func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
+	profile, path := profileOf(info.ID), "/"
+	if profile != "" {
+		path = ""
+		for _, p := range s.profiles {
+			if p.Name == profile {
+				path = p.Path
+			}
+		}
+	}
+	return &webv1.Session{
+		SessionId: info.ID,
+		Profile:   profile,
+		Path:      path,
+		Title:     info.Title,
+		CreatedAt: timestampOf(info.CreatedAt),
+		UpdatedAt: timestampOf(info.UpdatedAt),
+		Owner:     info.Owner,
+		Status:    sessionStatuses[info.Activity],
+	}
+}
+
+var sessionStatuses = map[host.Activity]webv1.SessionStatus{
+	host.ActivityIdle:    webv1.SessionStatus_SESSION_STATUS_IDLE,
+	host.ActivityRunning: webv1.SessionStatus_SESSION_STATUS_RUNNING,
+	host.ActivityWaiting: webv1.SessionStatus_SESSION_STATUS_WAITING,
 }
 
 func timestampOf(t time.Time) *timestamppb.Timestamp {
@@ -766,6 +793,51 @@ func (s *HostService) ListProfiles(context.Context, *connect.Request[webv1.ListP
 		resp.Profiles = append(resp.Profiles, &webv1.ProfileInfo{Name: p.Name, Path: p.Path, Title: p.Title, Description: p.Description})
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// maxTitleRunes is the longest title UpdateSession takes.
+const maxTitleRunes = 200
+
+// UpdateSession changes the fields of a session that update_mask names. Only
+// title can change. It must be one line without control characters, because a
+// terminal prints it, and at most maxTitleRunes long. One bad field refuses
+// the whole update. Under WithIdentity only the owner can update.
+func (s *HostService) UpdateSession(ctx context.Context, req *connect.Request[webv1.UpdateSessionRequest]) (*connect.Response[webv1.UpdateSessionResponse], error) {
+	id := req.Msg.GetSessionId()
+	if (s.private || s.identity != nil) && id == "" {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no session_id"))
+	}
+	if err := s.authorize(ctx, id); err != nil {
+		return nil, err
+	}
+	paths := req.Msg.GetUpdateMask().GetPaths()
+	if len(paths) == 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("update_mask names no field"))
+	}
+	for _, p := range paths {
+		if p != "title" {
+			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("update_mask: %q can't be changed, only title", p))
+		}
+	}
+	title := strings.TrimSpace(req.Msg.GetSession().GetTitle())
+	if utf8.RuneCountInString(title) > maxTitleRunes {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("title is longer than %d characters", maxTitleRunes))
+	}
+	if strings.ContainsFunc(title, unicode.IsControl) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("title must be one line without control characters"))
+	}
+	err := s.sessions.SetTitle(ctx, id, title)
+	if errors.Is(err, ErrSessionNotFound) {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", id))
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	info, ok := s.sessions.Info(ctx, id)
+	if !ok {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", id))
+	}
+	return connect.NewResponse(&webv1.UpdateSessionResponse{Session: s.sessionProto(info)}), nil
 }
 
 // CloseSession closes the App for session_id and drops it from the roster. An

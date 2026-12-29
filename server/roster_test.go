@@ -47,16 +47,16 @@ func TestListProfiles(t *testing.T) {
 	}
 }
 
-func webSessions(t *testing.T, ctx context.Context, c webv1connect.HostServiceClient) []*webv1.WebSession {
+func listSessions(t *testing.T, ctx context.Context, c webv1connect.HostServiceClient) []*webv1.Session {
 	t.Helper()
-	res, err := c.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{}))
+	res, err := c.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
 	if err != nil {
-		t.Fatalf("ListWebSessions: %v", err)
+		t.Fatalf("ListSessions: %v", err)
 	}
 	return res.Msg.GetSessions()
 }
 
-func find(sessions []*webv1.WebSession, id string) *webv1.WebSession {
+func find(sessions []*webv1.Session, id string) *webv1.Session {
 	for _, s := range sessions {
 		if s.GetSessionId() == id {
 			return s
@@ -75,7 +75,7 @@ func TestRoster_TitleAndTimes(t *testing.T) {
 	c := webv1connect.NewHostServiceClient(srv.Client(), srv.URL)
 
 	first, second := mustCreate(t, ctx, c), mustCreate(t, ctx, c)
-	fresh := find(webSessions(t, ctx, c), first)
+	fresh := find(listSessions(t, ctx, c), first)
 	if fresh.GetTitle() != "" || fresh.GetCreatedAt() == nil || !fresh.GetUpdatedAt().AsTime().Equal(fresh.GetCreatedAt().AsTime()) || fresh.GetOwner() != "" {
 		t.Fatalf("a fresh session = %v, want no title, no owner, updated_at at created_at", fresh)
 	}
@@ -84,7 +84,7 @@ func TestRoster_TitleAndTimes(t *testing.T) {
 	if _, err := c.Submit(ctx, connect.NewRequest(&webv1.SubmitRequest{SessionId: first, Input: "  Plan a trip to Lisbon\nwith a day in Sintra"})); err != nil {
 		t.Fatal(err)
 	}
-	list := webSessions(t, ctx, c)
+	list := listSessions(t, ctx, c)
 	if list[0].GetSessionId() != first {
 		t.Errorf("roster starts with %s, want %s, the one used last", list[0].GetSessionId(), first)
 	}
@@ -100,7 +100,7 @@ func TestRoster_TitleAndTimes(t *testing.T) {
 	if _, err := c.Submit(ctx, connect.NewRequest(&webv1.SubmitRequest{SessionId: second, Input: long})); err != nil {
 		t.Fatal(err)
 	}
-	if title := find(webSessions(t, ctx, c), second).GetTitle(); !strings.HasSuffix(title, "…") || len([]rune(title)) > titleRunes+1 {
+	if title := find(listSessions(t, ctx, c), second).GetTitle(); !strings.HasSuffix(title, "…") || len([]rune(title)) > titleRunes+1 {
 		t.Errorf("long title = %q, want at most %d runes and an ellipsis", title, titleRunes)
 	}
 
@@ -110,7 +110,7 @@ func TestRoster_TitleAndTimes(t *testing.T) {
 	if _, err := c.Submit(ctx, connect.NewRequest(&webv1.SubmitRequest{SessionId: first, Input: "and Porto?"})); err != nil {
 		t.Fatal(err)
 	}
-	if title := find(webSessions(t, ctx, c), first).GetTitle(); title != "Lisbon trip" {
+	if title := find(listSessions(t, ctx, c), first).GetTitle(); title != "Lisbon trip" {
 		t.Errorf("title after a host set it and another turn = %q, want Lisbon trip", title)
 	}
 	if err := mgr.SetTitle(ctx, "nope", "x"); err != ErrSessionNotFound {
@@ -129,13 +129,13 @@ func TestRoster_FieldsSurviveARestart(t *testing.T) {
 	if _, err := alice.Submit(ctx, connect.NewRequest(&webv1.SubmitRequest{SessionId: id, Input: "Plan a trip"})); err != nil {
 		t.Fatal(err)
 	}
-	before := find(webSessions(t, ctx, alice), id)
+	before := find(listSessions(t, ctx, alice), id)
 	if err := mgr.SetTitle(ctx, id, "Trip"); err != nil {
 		t.Fatal(err)
 	}
 
 	restarted := identityServer(t, NewSessionManagerWithStore(persistedFactory(t, st), st))
-	after := find(webSessions(t, ctx, userClient(restarted, "alice")), id)
+	after := find(listSessions(t, ctx, userClient(restarted, "alice")), id)
 	if after == nil {
 		t.Fatal("the session is gone after a restart")
 	}

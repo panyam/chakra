@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { MobileNavController, panelsFor, type MobileNavState } from "./mobilenav.js";
-import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
+import { frame, runner, subAgent as sub } from "./testframes.js";
 
-const subAgent: HostEvent = { Kind: HostEventKind.SubAgentEvent };
-const toolBegin: HostEvent = { Kind: HostEventKind.RunnerEvent, RunnerEvent: { kind: EventKind.ToolBegin } };
-const textDelta: HostEvent = { Kind: HostEventKind.RunnerEvent, RunnerEvent: { kind: EventKind.TextDelta, text: "x" } };
-const turnDone: HostEvent = { Kind: HostEventKind.TurnDone };
-const ask: HostEvent = { Kind: HostEventKind.ElicitRequest };
+const subAgent = sub("researcher", 1, { case: "turnBegin", value: {} });
+const toolBegin = runner({ case: "toolBegin", value: {} });
+const textDelta = runner({ case: "textDelta", value: { text: "x" } });
+const turnDone = frame({ case: "turnDone", value: {} });
+const ask = frame({ case: "elicitRequest", value: {} });
 
 function make() {
   let last: MobileNavState | null = null;

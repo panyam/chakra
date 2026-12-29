@@ -2,6 +2,10 @@ syntax = "proto3";
 
 package chakra.web.v1;
 
+import "chakra/web/v1/events.proto";
+import "chakra/web/v1/tools.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1";
@@ -17,16 +21,16 @@ option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1"
 //   - InterruptToolCalls — stop running tool calls (App.InterruptCalls).
 //   - Dispatch      — a slash command (App.Dispatch -> CmdResult).
 //   - RespondToAsk  — the multi-surface ask barrier (App.RespondToAsk).
-//   - queries       — point-to-point reads of host state (ListSessions, GetStatus).
+//   - queries       — point-to-point reads of host state (ListRuns, GetStatus).
 //
 // One agentweb server can host many concurrent conversations, each its own
 // live host.App. Every request carries a session_id routing field on its
 // envelope that selects the App it acts on (an empty session_id routes to a
 // default session created at startup, so a client that predates multi-session
-// keeps working unchanged). The web-session lifecycle RPCs (CreateSession,
-// ListWebSessions, CloseSession) mint, enumerate, and tear down those Apps.
+// keeps working unchanged). The session lifecycle RPCs (CreateSession,
+// ListSessions, CloseSession) mint, enumerate, and tear down those Apps.
 // Note session_id is a routing field on each request, never part of an event
-// payload — the Frame stays event-flat (agent/CONSTRAINTS A2).
+// payload (CONSTRAINTS A2).
 service HostService {
   // Watch streams host events: the session replayed from the start, or from
   // after resume_cursor, then live events, until the client disconnects. It
@@ -82,8 +86,9 @@ service HostService {
   // read off a Frame (App.RespondToAsk). First responder wins.
   rpc RespondToAsk(RespondToAskRequest) returns (RespondToAskResponse);
 
-  // ListSessions returns one page of persisted sessions (App.SessionsPage).
-  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  // ListRuns returns one page of the runs saved in one session's store
+  // (App.SessionsPage). ListSessions lists the sessions themselves.
+  rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
 
   // GetStatus returns the active model label and run id (App.ModelLabel /
   // App.RunID) — the status-line read.
@@ -94,13 +99,16 @@ service HostService {
   // that session_id route to the new App.
   rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
 
-  // ListWebSessions returns the session_ids of every live web session (App)
-  // the server currently hosts, including the default one, newest
-  // updated_at first. This is the roster of concurrent conversations,
-  // distinct from ListSessions (which pages the persisted RunStore runs
-  // inside one App). On a server with an identity function it returns only
-  // the caller's sessions.
-  rpc ListWebSessions(ListWebSessionsRequest) returns (ListWebSessionsResponse);
+  // ListSessions returns the server's sessions, including the default one,
+  // newest updated_at first. Every surface can offer them in a picker. On a
+  // server with an identity function it returns only the caller's.
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+
+  // UpdateSession changes the session fields named in update_mask and
+  // returns the session. Only title can change. Another field, or an empty
+  // mask, is InvalidArgument, and an unknown session_id is NotFound. Under
+  // WithIdentity only the owner can update.
+  rpc UpdateSession(UpdateSessionRequest) returns (UpdateSessionResponse);
 
   // ListProfiles returns the kinds of session CreateSession can build, so a
   // page can offer a "new session" picker without hardcoding names. The
@@ -112,7 +120,7 @@ service HostService {
   rpc CloseSession(CloseSessionRequest) returns (CloseSessionResponse);
 
   // DeleteSession removes session_id for good (#544): it closes the App and
-  // deletes the session's run from the store, so ListWebSessions and every
+  // deletes the session's run from the store, so ListSessions and every
   // later call no longer find it, including after a restart. CloseSession
   // keeps the run. Under WithIdentity only the owner can delete. An unknown
   // session_id is CodeNotFound. The default session is InvalidArgument, and a
@@ -203,18 +211,7 @@ message GetToolResultRequest {
   string ref = 2;
 }
 message GetToolResultResponse {
-  // result is the MCP tool result as JSON.
-  bytes result = 1;
-}
-
-// Frame is one host event on the wire. kind is the HostEvent.Kind
-// discriminator; payload is the event's own JSON, json.Marshal(HostEvent). It
-// is a 1:1 projection of the A2 wire-serializable event, never a per-kind proto
-// schema (agent/CONSTRAINTS A2 forbids a translation layer). The client decodes
-// payload as JSON keyed by kind.
-message Frame {
-  string kind = 1;
-  bytes payload = 2;
+  ToolResult result = 1;
 }
 
 message SubmitRequest {
@@ -307,36 +304,44 @@ message DispatchRequest {
   // session_id selects the conversation (App). Empty routes to the default.
   string session_id = 2;
 }
-// kind is CmdResult.Kind; payload is json.Marshal(CmdResult) — the same
-// data-only projection as Frame, so a web surface renders a command result the
-// way the terminal does. quit echoes CmdResult.Quit for a /quit line.
 message DispatchResponse {
-  string kind = 1;
-  bytes payload = 2;
-  bool quit = 3;
+  CommandResult result = 1;
 }
 
 message RespondToAskRequest {
   int64 ask_id = 1;
-  // result is json.Marshal(core.ElicitationResult).
-  bytes result = 2;
-  string by = 3;
+  string by = 2;
   // session_id selects the conversation (App) whose ask is being answered.
   // Empty routes to the default.
-  string session_id = 4;
+  string session_id = 3;
+  AskAction action = 4;
+  // content are the values of the form in the request's
+  // requested_schema_json. A plain approval has one boolean, "confirm", and
+  // the host refuses the call without it.
+  google.protobuf.Struct content = 5;
+}
+// AskAction is what the user did with an ask, as in MCP's elicitation.
+enum AskAction {
+  ASK_ACTION_UNSPECIFIED = 0;
+  ASK_ACTION_ACCEPT = 1;
+  ASK_ACTION_DECLINE = 2;
+  // CANCEL is a prompt closed without an answer.
+  ASK_ACTION_CANCEL = 3;
 }
 message RespondToAskResponse {}
 
-message ListSessionsRequest {
+message ListRunsRequest {
+  // cursor is the last reply's next_cursor, and empty for the first page.
   string cursor = 1;
   // session_id selects the conversation (App) whose persisted runs are paged.
   // Empty routes to the default.
   string session_id = 2;
 }
-// runs is json.Marshal([]agent.RunInfo); active_run_id is the current session.
-message ListSessionsResponse {
-  bytes runs = 1;
-  bool has_more = 2;
+message ListRunsResponse {
+  repeated RunInfo runs = 1;
+  // next_cursor gets the next page, and is empty on the last one.
+  string next_cursor = 2;
+  // active_run_id is the run the session is on now.
   string active_run_id = 3;
 }
 
@@ -357,7 +362,8 @@ message GetStatusResponse {
   // a client can tell before it relies on one. "client-message-id" means
   // Submit runs a resent client_message_id once. "cancel",
   // "interrupt-tool-calls", "list-commands", "complete-command",
-  // "list-events" and "get-tool-result" mean that RPC exists.
+  // "list-events", "get-tool-result" and "update-session" mean that RPC
+  // exists.
   repeated string features = 5;
 }
 
@@ -390,17 +396,49 @@ message ProviderSpec {
   string api_key = 4;
 }
 
-message ListWebSessionsRequest {}
-message ListWebSessionsResponse {
-  // session_ids of every live web session (App), including the default.
-  repeated string session_ids = 1;
-  // sessions holds the same ids with the kind of each, so a browser that
-  // didn't create a session can still show it on the right page (#244).
-  repeated WebSession sessions = 2;
+message ListSessionsRequest {
+  // page_size is the most sessions to return. Zero returns all of them.
+  int32 page_size = 1;
+  // page_token is the last reply's next_page_token, and empty for the first
+  // page. One the server can't read is InvalidArgument.
+  string page_token = 2;
+}
+message ListSessionsResponse {
+  repeated Session sessions = 1;
+  // next_page_token gets the next page, and is empty on the last one. A
+  // session used between two calls moves to the front of the list, so later
+  // pages leave it out. A client that lists from the start again finds it.
+  string next_page_token = 2;
 }
 
-// WebSession is one entry in the server's roster.
-message WebSession {
+message UpdateSessionRequest {
+  string session_id = 1;
+  // session has the new values. The server reads only the fields that
+  // update_mask names.
+  Session session = 2;
+  // update_mask names the fields to change, such as "title". A field named
+  // here with no value in session is cleared. A session with no title gets
+  // one from its next message.
+  google.protobuf.FieldMask update_mask = 3;
+}
+message UpdateSessionResponse {
+  Session session = 1;
+}
+
+// SessionStatus is what a session is doing right now (App.Activity).
+enum SessionStatus {
+  SESSION_STATUS_UNSPECIFIED = 0;
+  // No turn is running, and nothing waits for an answer.
+  SESSION_STATUS_IDLE = 1;
+  // A turn is running.
+  SESSION_STATUS_RUNNING = 2;
+  // The session asked something, such as to approve a tool call, and nobody
+  // has answered (RespondToAsk).
+  SESSION_STATUS_WAITING = 3;
+}
+
+// Session is one entry in the server's roster.
+message Session {
   string session_id = 1;
   // profile is the kind of session, such as "coding". It is empty for a
   // chat session.
@@ -409,8 +447,8 @@ message WebSession {
   // profile's page, such as "/code/".
   string path = 3;
   // title is what a list shows for the session. It starts as the beginning
-  // of the first user message, and the host can replace it. Empty until the
-  // first message.
+  // of the first user message. UpdateSession and the host can replace it.
+  // Empty until the first message.
   string title = 4;
   google.protobuf.Timestamp created_at = 5;
   // updated_at is when the session last had a turn, and created_at before
@@ -419,6 +457,7 @@ message WebSession {
   // owner is the subject that created the session, on a server with an
   // identity function, and empty otherwise.
   string owner = 7;
+  SessionStatus status = 8;
 }
 
 message ListProfilesRequest {}

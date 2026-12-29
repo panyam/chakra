@@ -2,7 +2,6 @@ package hostclient
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -10,6 +9,7 @@ import (
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -48,7 +48,7 @@ func (s *Session) ListEvents(ctx context.Context, o ListOptions) (EventPage, err
 	}
 	page := EventPage{Next: resp.Msg.GetNextCursor(), More: resp.Msg.GetMore()}
 	for _, f := range resp.Msg.GetFrames() {
-		page.Events = append(page.Events, decode(f))
+		page.Events = append(page.Events, wire.EventFromProto(f))
 	}
 	return page, nil
 }
@@ -67,11 +67,7 @@ func (s *Session) ToolResult(ctx context.Context, ref string) (core.ToolResult, 
 		}
 		return core.ToolResult{}, err
 	}
-	var res core.ToolResult
-	if err := json.Unmarshal(resp.Msg.GetResult(), &res); err != nil {
-		return core.ToolResult{}, fmt.Errorf("hostclient: decoding tool result %s: %w", ref, err)
-	}
-	return res, nil
+	return wire.ToolResultFromProto(resp.Msg.GetResult()), nil
 }
 
 // ToolStatus is where a tool call is.

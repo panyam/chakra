@@ -41,10 +41,11 @@ Connect under `gen/go/`.
 | `CompleteCommand` | `Command.Complete` | the arguments a command suggests for a prefix |
 | `Dispatch` | `App.Dispatch` | run a slash command → `CmdResult` |
 | `RespondToAsk` | `App.RespondToAsk` | answer a pending elicitation (first responder wins) |
-| `ListSessions` | `App.SessionsPage` | one page of an App's persisted RunStore runs |
+| `ListRuns` | `App.SessionsPage` | one page of the runs in a session's store, as `RunInfo` messages |
 | `GetStatus` | `App.ModelLabel` / `App.RunID` | status-line read |
 | `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
-| `ListWebSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times and owner |
+| `ListSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times, owner and status |
+| `UpdateSession` | `SessionManager.SetTitle` | change the session fields named in `update_mask`, `title` for now |
 | `ListProfiles` | (the `WithProfile` list) | the kinds of session `CreateSession` can build, `chat` first, for a "new session" picker |
 | `CloseSession` | `SessionManager.Close` | close one conversation's App; with a store, the run is kept, and the next call resumes it |
 | `DeleteSession` | `SessionManager.Delete` | close one conversation and delete its run, so nothing finds it again (#544) |
@@ -142,21 +143,28 @@ at startup. Some clients predate multi-session and send no `session_id`, and the
 current frontend is one of them. Those clients keep working unchanged.
 
 `session_id` is a routing field on the request, and never part of an event
-payload. So the `Frame` is still event-flat (A2). `server.HandlerWithSessions(mgr)`
+payload (A2). `server.HandlerWithSessions(mgr)`
 serves the multi-session mux. `server.Handler(app)` is still the single-App
 shortcut. It wraps `app` as the default session with no factory, so
 `CreateSession` is unavailable.
 
-`ListSessions` and `ListWebSessions` are distinct. `ListSessions` pages an
-App's persisted RunStore runs, which is history inside one conversation.
-`ListWebSessions` lists the roster of concurrent conversations themselves.
+`ListSessions` lists the server's sessions, for a picker on any surface.
+`ListRuns` lists the runs saved in one session's store.
 
-Each `WebSession` carries a `title`, `created_at`, `updated_at` and `owner`.
+`page_size` and `page_token` read the list in pages, and no `page_size` returns
+every session. Each session has a `status`: idle, running a turn, or waiting
+for someone to answer, such as an approval. A session from the store that
+isn't loaded is idle, and listing doesn't load it. In Go, `App.Activity` and
+`SessionInfo.Activity` say the same.
+
+Each `Session` has a `title`, `created_at`, `updated_at` and `owner`.
 The title starts as the first line of the first user message, cut to 60
 characters. `SessionManager.Submit` sets it, and `HostService.Submit` calls
 that. A server that drives the Apps itself calls `SessionManager.Submit` too,
 instead of `App.Submit`, so its sessions get the same title (#653). A host replaces it with `SessionManager.SetTitle`, for example
-with a title a model wrote after the first turn. With a session store, the
+with a title a model wrote after the first turn. A client renames a session
+with `UpdateSession` and `title` in its `update_mask`. The title is one line of
+at most 200 characters. With a session store, the
 title and owner are labels on the session's run (`agent.CreateRunRequest.Labels`),
 and the times come from the run, so all four survive a restart.
 
@@ -203,7 +211,7 @@ Picture an app where people sign in and each has their own conversations.
 `WithIdentity(func(*http.Request) (string, error))` names the caller of each
 request. `CreateSession` records that subject as the session's owner, and
 every other call on the session from another subject is `PermissionDenied`.
-`ListWebSessions` returns only the caller's sessions. A request with no
+`ListSessions` returns only the caller's sessions. A request with no
 subject is `Unauthenticated`. The default session has no owner, so nobody
 reaches it. `<chakra-chat>`'s `token` attribute arrives as
 `Authorization: Bearer <token>`, as well as in `X-Agentweb-Token`.
@@ -227,18 +235,26 @@ applies the scope to each App it builds, so a factory needs no change.
 `WithPrivateSessions` scopes each session's App to the session itself in the
 same way.
 
-### Frame envelope (A2)
+### Frames (A2)
 
-`Watch` streams `Frame{kind, payload bytes}`, where
-`payload = json.Marshal(HostEvent)`. The payload is the event's own A2 wire JSON,
-a 1:1 projection. It is never a per-kind proto schema, because A2 forbids a
-translation layer. The client decodes `payload` as JSON keyed by
-`kind`. `Dispatch` uses the same `{kind, json}` shape for `CmdResult`.
+`Watch` and `ListEvents` send a `Frame` per event. `kind` names the event, such as `turn-done`, and
+the `event` oneof has a message for each kind. An agent's own events are in `runner_event`, which has
+a oneof of its own. `Dispatch` returns a `CommandResult` built the same way. The messages are in
+`events.proto` and `tools.proto`.
+
+A field that ends in `_json` holds a JSON document that chakra only passes on, such as the arguments a
+model wrote. Those can be broken JSON, so parse them with care. Where MCP allows any JSON, as in a
+tool's `structured_content`, the field is a `Value` or a `Struct`.
+
+`internal/wire` converts the Go types to messages and back. A new field on `HostEvent`, `agent.Event`
+or `CmdResult` needs three edits: the proto, `internal/wire`, and the field list in its test. The test
+fills every Go field and fails until all three are there.
+
+A client that meets a kind newer than itself gets the `kind` and an unset `event`.
 
 The first `Watch` frame is a ready sentinel with an empty `kind`. The Connect
 protocol flushes response headers on the first `Send`, so the sentinel opens the
 stream promptly even on an idle session. Clients skip an empty-kind frame.
 
-Every `HostEvent` kind survives JSON, and a `host` test has a sample of each
-(#5). If one ever fails to marshal, its frame gets a minimal `{kind}` payload,
-so one bad event never stalls the stream.
+Text that isn't valid UTF-8, such as a process's raw output, is repaired before it is sent. Protobuf
+refuses to encode it, and the stream would end.

@@ -173,11 +173,11 @@ func TestCancelStopsTheTurnAndWatchSaysSo(t *testing.T) {
 	for watch.Receive() {
 		f := watch.Msg()
 		if f.GetKind() == string(host.HostTurnFailed) {
-			t.Fatalf("Watch sent turn-failed: %s", f.GetPayload())
+			t.Fatalf("Watch sent turn-failed: %s", f)
 		}
 		if f.GetKind() == string(host.HostTurnCancelled) {
-			if !strings.Contains(string(f.GetPayload()), `"TurnID":"m1"`) {
-				t.Errorf("turn-cancelled payload: %s", f.GetPayload())
+			if f.GetTurnCancelled().GetTurnId() != "m1" {
+				t.Errorf("turn-cancelled: %s", f)
 			}
 			return
 		}
@@ -250,7 +250,7 @@ func TestGetStatusListsTheTurnFeatures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(resp.Msg.GetFeatures(), ","); got != "client-message-id,cancel,interrupt-tool-calls,list-commands,complete-command,list-events,get-tool-result" {
+	if got := strings.Join(resp.Msg.GetFeatures(), ","); got != "client-message-id,cancel,interrupt-tool-calls,list-commands,complete-command,list-events,get-tool-result,update-session" {
 		t.Errorf("features = %q", got)
 	}
 }

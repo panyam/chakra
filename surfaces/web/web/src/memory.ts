@@ -1,13 +1,13 @@
 import { createSignal, type Accessor } from "solid-js";
 import type { Client } from "@connectrpc/connect";
 import type { HostService } from "@panyam/chakra-web";
-import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
+import type { Frame } from "@panyam/chakra-web";
 
 // memory.ts is the memory inspector projection. Two sources feed it: the
 // compaction events off the runner stream (the only memory-lifecycle event the
-// agent.Event vocabulary carries — recall and injection are transient pre-turn
+// RunnerEvent vocabulary carries — recall and injection are transient pre-turn
 // transforms, not events), and an on-demand read of the working-memory summary
-// via Dispatch("/memory") → CmdResult.Message. The event side is a pure reduce
+// via Dispatch("/memory") → CommandResult.message. The event side is a pure reduce
 // (unit-testable); the summary is a manual refresh a panel button drives.
 
 // Compaction is one recorded compaction pass: the message counts before/after
@@ -22,20 +22,9 @@ export interface MemoryStore {
   compactions: Accessor<Compaction[]>;
   summary: Accessor<string>;
   refreshing: Accessor<boolean>;
-  ingest: (ev: HostEvent) => void;
+  ingest: (ev: Frame) => void;
   refresh: () => Promise<void>;
   reset: () => void;
-}
-
-// decodeCmdMessage pulls the Message field out of a Dispatch payload
-// (json.Marshal(CmdResult)); returns "" if it does not decode.
-export function decodeCmdMessage(payload: Uint8Array): string {
-  try {
-    const cmd = JSON.parse(new TextDecoder().decode(payload)) as { Message?: string };
-    return cmd.Message ?? "";
-  } catch {
-    return "";
-  }
 }
 
 export function createMemoryStore(client: Client<typeof HostService>): MemoryStore {
@@ -45,11 +34,11 @@ export function createMemoryStore(client: Client<typeof HostService>): MemorySto
   let seq = 0;
   let ring: Compaction[] = [];
 
-  const ingest = (ev: HostEvent): void => {
-    if (ev.Kind !== HostEventKind.RunnerEvent) return;
-    const re = ev.RunnerEvent;
-    if (re?.kind === EventKind.Compaction && re.compaction) {
-      ring = [...ring, { seq: seq++, before: re.compaction.before, after: re.compaction.after }];
+  const ingest = (ev: Frame): void => {
+    if (ev.event.case !== "runnerEvent") return;
+    const re = ev.event.value.event;
+    if (re.case === "compaction") {
+      ring = [...ring, { seq: seq++, before: re.value.before, after: re.value.after }];
       setCompactions(ring);
     }
   };
@@ -58,7 +47,7 @@ export function createMemoryStore(client: Client<typeof HostService>): MemorySto
     setRefreshing(true);
     try {
       const resp = await client.dispatch({ line: "/memory" });
-      setSummary(decodeCmdMessage(resp.payload) || "(no summary)");
+      setSummary(resp.result?.message || "(no summary)");
     } catch (e) {
       setSummary(e instanceof Error ? e.message : String(e));
     } finally {

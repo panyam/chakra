@@ -89,7 +89,7 @@ func TestProfileSessionSurvivesRestartAsItsOwnKind(t *testing.T) {
 	}
 }
 
-func TestListWebSessionsNamesEachSessionsKind(t *testing.T) {
+func TestListSessionsNamesEachSessionsKind(t *testing.T) {
 	rec := &recordingProfile{}
 	_, client := profileServer(t, WithProfile(rec.profile(nil)))
 	ctx := context.Background()
@@ -101,7 +101,7 @@ func TestListWebSessionsNamesEachSessionsKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := client.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{}))
+	list, err := client.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,8 +119,8 @@ func TestListWebSessionsNamesEachSessionsKind(t *testing.T) {
 			t.Errorf("session %s: %q, want %q (all: %v)", id, got[id], w, got)
 		}
 	}
-	if len(list.Msg.GetSessionIds()) != len(list.Msg.GetSessions()) {
-		t.Errorf("session_ids %v and sessions %v disagree", list.Msg.GetSessionIds(), got)
+	if len(list.Msg.GetSessions()) != len(want) {
+		t.Errorf("sessions = %v, want %d of them", got, len(want))
 	}
 }
 

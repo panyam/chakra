@@ -15,6 +15,7 @@ package hostclient
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"time"
 
@@ -93,38 +94,39 @@ func (c *Client) CreateSession(ctx context.Context, o CreateOptions) (*Session, 
 	return c.Session(resp.Msg.GetSessionId()), nil
 }
 
-// SessionInfo is one session in the server's list.
-type SessionInfo struct {
-	ID string
-	// Profile is the kind of session, empty for the default one.
-	Profile string
-	// Title starts as the first line of the first message.
-	Title string
-	// Owner is the user who created the session, on a server that has users.
-	Owner string
-	// CreatedAt and UpdatedAt are zero when the server doesn't know them.
-	CreatedAt, UpdatedAt time.Time
+// ListSessionsOptions says which sessions ListSessions returns.
+type ListSessionsOptions struct {
+	// Limit is the most sessions to return. Zero returns all of them.
+	Limit int
+	// After is SessionPage.Next from the page before. Empty starts from the
+	// most recently used session.
+	After string
 }
 
-// Sessions lists the server's sessions, most recently used first. On a server
-// that has users, it lists the caller's own.
-func (c *Client) Sessions(ctx context.Context) ([]SessionInfo, error) {
-	resp, err := c.rpc.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{}))
+// SessionPage is one page of the server's sessions.
+type SessionPage struct {
+	Sessions []*webv1.Session
+	// Next gets the next page, as ListSessionsOptions.After. It is empty on
+	// the last page.
+	Next string
+}
+
+// ListSessions returns one page of the server's sessions, most recently used
+// first. A session used between two pages moves to the front, so the later
+// pages leave it out. On a server that has users, it lists the caller's own.
+func (c *Client) ListSessions(ctx context.Context, o ListSessionsOptions) (SessionPage, error) {
+	resp, err := c.rpc.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{PageSize: int32(min(o.Limit, math.MaxInt32)), PageToken: o.After}))
 	if err != nil {
-		return nil, err
+		return SessionPage{}, err
 	}
-	out := make([]SessionInfo, 0, len(resp.Msg.GetSessions()))
-	for _, s := range resp.Msg.GetSessions() {
-		info := SessionInfo{ID: s.GetSessionId(), Profile: s.GetProfile(), Title: s.GetTitle(), Owner: s.GetOwner()}
-		if t := s.GetCreatedAt(); t != nil {
-			info.CreatedAt = t.AsTime()
-		}
-		if t := s.GetUpdatedAt(); t != nil {
-			info.UpdatedAt = t.AsTime()
-		}
-		out = append(out, info)
-	}
-	return out, nil
+	return SessionPage{Sessions: resp.Msg.GetSessions(), Next: resp.Msg.GetNextPageToken()}, nil
+}
+
+// Sessions lists all the server's sessions, most recently used first. On a server
+// that has users, it lists the caller's own.
+func (c *Client) Sessions(ctx context.Context) ([]*webv1.Session, error) {
+	page, err := c.ListSessions(ctx, ListSessionsOptions{})
+	return page.Sessions, err
 }
 
 // Session returns the session with this id. It makes no call, so an unknown

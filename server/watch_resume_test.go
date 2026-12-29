@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http/httptest"
 	"slices"
@@ -35,11 +34,7 @@ func watchFrames(t *testing.T, client webv1connect.HostServiceClient, cursor str
 		if f.GetKind() == "" {
 			continue
 		}
-		var ev struct{ Cursor string }
-		if err := json.Unmarshal(f.GetPayload(), &ev); err != nil {
-			t.Fatalf("frame payload: %v", err)
-		}
-		out = append(out, f.GetKind()+" "+ev.Cursor)
+		out = append(out, f.GetKind()+" "+f.GetCursor())
 	}
 	return out, stream.Err()
 }

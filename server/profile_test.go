@@ -67,12 +67,12 @@ func TestCreateSessionBuildsTheNamedProfile(t *testing.T) {
 	if !strings.Contains(st.Msg.GetModelLabel(), "chat-model") {
 		t.Errorf("profile chat built %q, want the default factory's", st.Msg.GetModelLabel())
 	}
-	list, err := client.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{}))
+	list, err := client.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ids := list.Msg.GetSessionIds(); !slices.Contains(ids, id) || !slices.Contains(ids, chat.Msg.GetSessionId()) {
-		t.Errorf("ListWebSessions = %v, want both the coding and the chat session", ids)
+	if ids := sessionIDs(list.Msg); !slices.Contains(ids, id) || !slices.Contains(ids, chat.Msg.GetSessionId()) {
+		t.Errorf("ListSessions = %v, want both the coding and the chat session", ids)
 	}
 }
 

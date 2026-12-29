@@ -111,13 +111,16 @@ func (a *App) Sessions(ctx context.Context) ([]agent.RunInfo, error) {
 }
 
 // SessionPage is one page of the session picker. Runs holds the runs on this
-// page, and HasMore reports whether another page exists. The App remembers
-// the underlying cursor. A caller asks for the first page with
-// SessionsPage(""), and then calls PageMore for each later page. PageMore
-// uses the remembered cursor, the /sessions "more" flow.
+// page, and HasMore reports whether another page exists. A caller asks for the
+// first page with SessionsPage(""), and passes NextCursor back for each later
+// one. The App also remembers the last cursor, and PageMore uses it for the
+// /sessions "more" flow.
 type SessionPage struct {
 	Runs    []agent.RunInfo
 	HasMore bool
+	// NextCursor gets the next page from SessionsPage. It is empty on the
+	// last page.
+	NextCursor string
 }
 
 // SessionsPage returns one page of runs newest-first. The gorm and in-memory
@@ -135,7 +138,7 @@ func (a *App) SessionsPage(ctx context.Context, cursor string) (SessionPage, err
 		return SessionPage{}, fmt.Errorf("host: listing sessions: %w", err)
 	}
 	a.session.rememberCursor(resp.NextCursor)
-	return SessionPage{Runs: resp.Runs, HasMore: resp.NextCursor != ""}, nil
+	return SessionPage{Runs: resp.Runs, HasMore: resp.NextCursor != "", NextCursor: resp.NextCursor}, nil
 }
 
 // PageMore returns the next page after the last SessionsPage call (the

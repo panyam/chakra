@@ -40,6 +40,9 @@ func (a *App) RespondToAsk(askOffset int, res core.ElicitationResult, by string)
 // behavior is unchanged.
 func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 	return func(ctx context.Context, req core.ElicitationRequest) (core.ElicitationResult, error) {
+		// The count changes before each event goes out, so a client that reacts
+		// to the event reads the new Activity.
+		a.asks.Add(1)
 		reqCopy := req
 		off := a.emit(HostEvent{Kind: HostElicitRequest, Elicit: &reqCopy})
 
@@ -61,6 +64,7 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 
 		select {
 		case r := <-resolved:
+			a.asks.Add(-1)
 			cancelLocal()
 			if r.by == askCancelled {
 				return core.ElicitationResult{}, r.err
@@ -68,6 +72,7 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 			a.emit(HostEvent{Kind: HostElicitResolved, AskID: int64(off), By: r.by})
 			return r.res, r.err
 		case <-ctx.Done():
+			a.asks.Add(-1)
 			a.events.log.Resolve(off, elicitResolution{err: ctx.Err(), by: askCancelled})
 			return core.ElicitationResult{}, ctx.Err()
 		}

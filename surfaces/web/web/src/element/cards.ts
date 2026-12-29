@@ -1,4 +1,5 @@
-import { EventKind, HostEventKind, type HostEvent, type ToolResult } from "@panyam/chakra-web";
+import { toJson } from "@bufbuild/protobuf";
+import { ToolResultSchema, type Frame, type ToolResultJson } from "@panyam/chakra-web";
 
 // ToolCall is the call a card shows the result of: the provider's call id,
 // the tool's name and the arguments the model sent.
@@ -9,8 +10,9 @@ export interface ToolCall {
 }
 
 // ToolRenderer turns one tool result into a node for the transcript. It
-// returns null to show no card for this result (#496).
-export type ToolRenderer = (result: ToolResult, call: ToolCall) => Node | null;
+// returns null to show no card for this result (#496). The result is plain
+// JSON with MCP's names, such as structuredContent.
+export type ToolRenderer = (result: ToolResultJson, call: ToolCall) => Node | null;
 
 // ToolCard is one finished tool call that gets a card. anchor is the number
 // of transcript lines that existed when its turn began, the same anchor
@@ -18,7 +20,7 @@ export type ToolRenderer = (result: ToolResult, call: ToolCall) => Node | null;
 // between the question and the answer while later turns go by.
 export interface ToolCard {
   call: ToolCall;
-  result: ToolResult;
+  result: ToolResultJson;
   anchor: number;
 }
 
@@ -26,12 +28,23 @@ export interface ToolCard {
 // accepts. The element passes a wants that checks its renderers, so a result
 // with no renderer is never held. Events it doesn't use return the same
 // array, so a caller can skip a render.
-export function foldCards(cards: ToolCard[], ev: HostEvent, anchor: number, wants: (name: string) => boolean): ToolCard[] {
-  if (ev.Kind !== HostEventKind.RunnerEvent || !ev.RunnerEvent) return cards;
-  const re = ev.RunnerEvent;
-  if (re.kind !== EventKind.ToolEnd || !re.toolCall || !re.toolResult || re.toolResult.isError) return cards;
-  if (!wants(re.toolCall.name)) return cards;
-  return [...cards, { call: { ...re.toolCall }, result: re.toolResult, anchor }];
+export function foldCards(cards: ToolCard[], ev: Frame, anchor: number, wants: (name: string) => boolean): ToolCard[] {
+  if (ev.event.case !== "runnerEvent") return cards;
+  const re = ev.event.value.event;
+  if (re.case !== "toolEnd") return cards;
+  const { call, result } = re.value;
+  if (!call || !result || result.isError || !wants(call.name)) return cards;
+  return [...cards, { call: { id: call.id, name: call.name, args: parseArgs(call.argsJson) }, result: toJson(ToolResultSchema, result), anchor }];
+}
+
+// parseArgs reads the arguments a model wrote, and gives undefined when they
+// aren't JSON.
+function parseArgs(json: string): unknown {
+  try {
+    return json ? JSON.parse(json) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 // CardView is what renderCard chose: the node to show, or the error a

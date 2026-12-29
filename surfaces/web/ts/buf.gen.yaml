@@ -8,3 +8,6 @@ plugins:
     out: src/gen
     opt:
       - target=ts
+      - json_types=true
+      # Node needs the extension when one generated file imports another.
+      - import_extension=js

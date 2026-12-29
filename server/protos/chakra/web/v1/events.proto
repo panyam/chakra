@@ -1,0 +1,546 @@
+syntax = "proto3";
+
+package chakra.web.v1;
+
+import "chakra/web/v1/tools.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1";
+
+// This file has the session's events (host.HostEvent) and the results of its
+// slash commands (host.CmdResult).
+//
+// A field whose name ends in _json is a JSON document that chakra passes on
+// without reading it, such as the arguments a model wrote. It may not be
+// valid JSON when a model wrote it.
+
+// Frame is one event of a session.
+message Frame {
+  // kind names the event, such as "turn-done". ListEvents filters by it. The
+  // stream's first frame has an empty kind and no event, and only shows that
+  // the stream is open. A client that meets a kind newer than itself has the
+  // kind and an unset event.
+  string kind = 1;
+  // run_id is the session's stored run when the event happened. It is empty
+  // before the session has one.
+  string run_id = 2;
+  // cursor is the event's place in the session. WatchRequest.resume_cursor
+  // and ListEventsRequest.after take it. It is opaque.
+  string cursor = 3;
+  // turn_start is set on the events of a turn. A Watch that resumes from it
+  // gets the whole turn, from the user's input.
+  string turn_start = 4;
+  // tool_source is where the tool of a runner_event or a sub_agent_event
+  // comes from, such as an MCP server's id. It is empty when nothing has a
+  // tool by that name.
+  string tool_source = 5;
+
+  oneof event {
+    RunnerEvent runner_event = 10;
+    SubAgentEvent sub_agent_event = 11;
+    UserInput user_input = 12;
+    TurnDone turn_done = 13;
+    TurnFailed turn_failed = 14;
+    TurnCancelled turn_cancelled = 15;
+    CommandResult command_result = 16;
+    SessionChanged session_changed = 17;
+    SessionWarn session_warn = 18;
+    TriggerFired trigger_fired = 19;
+    Notice message = 20;
+    ElicitRequest elicit_request = 21;
+    ElicitResolved elicit_resolved = 22;
+    SkillsLoaded skills_loaded = 23;
+    SkillSkipped skill_skipped = 24;
+    EventDropped event_dropped = 25;
+    TaskStatusChanged task_status = 26;
+    TaskDetached task_detached = 27;
+    TaskCompleted task_completed = 28;
+    ServerStateChanged server_state_changed = 29;
+    Handoff handoff = 30;
+    ProcessOutput process_output = 31;
+    AppRecord record = 32;
+  }
+}
+
+// UserInput is a message as the user typed it.
+message UserInput {
+  // turn_id is the turn the message started, or the one it joined.
+  string turn_id = 1;
+  string text = 2;
+  // steer is true when a turn was already running and the message joined it.
+  bool steer = 3;
+  // client_message_id is SubmitRequest.client_message_id.
+  string client_message_id = 4;
+}
+
+message TurnDone {
+  string turn_id = 1;
+  TurnResult result = 2;
+}
+
+// TurnFailed is a turn or a command that failed. turn_id is empty for a
+// command.
+message TurnFailed {
+  string turn_id = 1;
+  string error = 2;
+}
+
+// TurnCancelled is a turn that Cancel stopped. Its work is rolled back.
+message TurnCancelled {
+  string turn_id = 1;
+  // reason says what the turn was doing when it stopped.
+  string reason = 2;
+}
+
+// SessionChanged says that the session is on another run now, Frame.run_id.
+message SessionChanged {}
+
+// SessionWarn is a problem that didn't stop the turn, such as a store that
+// failed to save it.
+message SessionWarn {
+  string error = 1;
+}
+
+// TriggerFired is a turn that an event started, and not the user.
+message TriggerFired {
+  string turn_id = 1;
+  string label = 2;
+}
+
+// Notice is a line of information for the user.
+message Notice {
+  string text = 1;
+}
+
+// ElicitRequest is an approval or a question that waits for an answer.
+// RespondToAsk answers it.
+message ElicitRequest {
+  int64 ask_id = 1;
+  Elicitation request = 2;
+}
+
+// ElicitResolved says that a client answered, so the others can remove their
+// prompt.
+message ElicitResolved {
+  int64 ask_id = 1;
+  // by is the RespondToAskRequest.by of the client that answered.
+  string by = 2;
+}
+
+message SkillsLoaded {
+  string server_id = 1;
+  int32 loaded = 2;
+  int32 skipped = 3;
+}
+
+message SkillSkipped {
+  string server_id = 1;
+  string uri = 2;
+  string error = 3;
+}
+
+// EventDropped is an event of an MCP server's stream that the host had no
+// room for.
+message EventDropped {
+  string server_id = 1;
+  string event_name = 2;
+}
+
+message TaskStatusChanged {
+  McpTask task = 1;
+}
+
+// TaskDetached is a tool call that goes on in the background.
+message TaskDetached {
+  BackgroundTask task = 1;
+}
+
+message TaskCompleted {
+  BackgroundTask task = 1;
+}
+
+message ServerStateChanged {
+  string server_id = 1;
+  // state is disabled, connecting, ready, failed or needs-login.
+  string state = 2;
+  // error is set with failed and needs-login.
+  string error = 3;
+}
+
+// Handoff is a team giving the conversation to another of its agents.
+message Handoff {
+  string from = 1;
+  string to = 2;
+}
+
+// ProcessOutput is output of a process that a tool started
+// (host.ProcessOutput). A process's events come in order.
+message ProcessOutput {
+  // source is the extension that runs the process, and process_id the id it
+  // gave the model. ResizeProcess and WriteProcess take both.
+  string source = 1;
+  string process_id = 2;
+  string command = 3;
+  // text is what the process printed since its last event.
+  string text = 4;
+  // tty is true for a process on a terminal of cols by rows. text then has
+  // escape sequences.
+  bool tty = 5;
+  int32 cols = 6;
+  int32 rows = 7;
+  // dropped counts the bytes left out before text.
+  int64 dropped = 8;
+  // paused is true once, when the host stops sending this process's output.
+  bool paused = 9;
+  bool exited = 10;
+  int32 exit_code = 11;
+}
+
+// AppRecord is a record the app wrote in the session (App.Record).
+message AppRecord {
+  string kind = 1;
+  string data_json = 2;
+  string turn_id = 3;
+}
+
+// SubAgentEvent is an event of a sub-agent's own turn.
+message SubAgentEvent {
+  // scope is the sub-agent's path, such as "researcher/summarizer", and depth
+  // is how many names it has.
+  string scope = 1;
+  int32 depth = 2;
+  RunnerEvent event = 3;
+}
+
+// RunnerEvent is one step of an agent's turn (agent.Event).
+message RunnerEvent {
+  // kind names the event, such as "tool-begin". An unset event with a kind is
+  // one newer than this client.
+  string kind = 1;
+  // step is the model call the event belongs to, from 1. It is 0 for an event
+  // of the whole turn.
+  int32 step = 2;
+  // message_id is the id of the stored message the event made, when it made
+  // one.
+  string message_id = 3;
+
+  oneof event {
+    TurnBegin turn_begin = 10;
+    ThinkingBegin thinking_begin = 11;
+    ThinkingDelta thinking_delta = 12;
+    ThinkingEnd thinking_end = 13;
+    TextDelta text_delta = 14;
+    ToolBegin tool_begin = 15;
+    ToolEnd tool_end = 16;
+    ToolError tool_error = 17;
+    ToolDenied tool_denied = 18;
+    ToolCancelled tool_cancelled = 19;
+    ToolUnavailable tool_unavailable = 20;
+    Compaction compaction = 21;
+    AgentSignal signal = 22;
+    TurnContinued turn_continued = 23;
+    Stuck stuck = 24;
+    Retrieved retrieved = 25;
+    RefusalFree refusal_free = 26;
+    Plan plan = 27;
+    SlotUpdate slot = 28;
+    StepDone step_done = 29;
+    TurnEnd turn_end = 30;
+    TurnError error = 31;
+    AppRecord record = 32;
+  }
+}
+
+message TurnBegin {}
+message ThinkingBegin {}
+message ThinkingDelta {
+  string text = 1;
+}
+message ThinkingEnd {}
+message TextDelta {
+  string text = 1;
+}
+
+message ToolBegin {
+  ToolCall call = 1;
+}
+// ToolEnd is a tool that returned. result.is_error is true when the tool
+// itself reports a failure.
+message ToolEnd {
+  ToolCall call = 1;
+  ToolResult result = 2;
+}
+// ToolError is a call that failed before the tool could answer.
+message ToolError {
+  ToolCall call = 1;
+  string error = 2;
+}
+// ToolDenied is a call that the user or a policy refused.
+message ToolDenied {
+  ToolCall call = 1;
+  string reason = 2;
+}
+message ToolCancelled {
+  ToolCall call = 1;
+  string reason = 2;
+}
+// ToolUnavailable is a call to a tool whose server was down.
+message ToolUnavailable {
+  ToolCall call = 1;
+  string reason = 2;
+}
+
+// Compaction is older messages replaced by a summary. The fields count
+// messages.
+message Compaction {
+  int32 before = 1;
+  int32 after = 2;
+}
+
+// AgentSignal is a sub-agent telling its parent something (agent.Signal).
+message AgentSignal {
+  // kind is escalate or custom, and name is a custom signal's name.
+  string kind = 1;
+  string name = 2;
+  string note = 3;
+  string data_json = 4;
+  // source is the sub-agent's scope.
+  string source = 5;
+}
+
+// TurnContinued is a turn that was about to end, and that a check sent on.
+message TurnContinued {
+  string reason = 1;
+}
+
+// Stuck says that the turn repeats itself (agent.StuckFinding).
+message Stuck {
+  // pattern is repeat, alternate, same-error or window.
+  string pattern = 1;
+  int32 count = 2;
+  int32 window = 3;
+  repeated int32 steps = 4;
+  repeated string tools = 5;
+  string call = 6;
+}
+
+// Retrieved is what retrieval added to a model call (agent.RetrievalInfo).
+message Retrieved {
+  string block = 1;
+  // budget and tokens count tokens.
+  int32 budget = 2;
+  int32 tokens = 3;
+  repeated RetrievedSnippet injected = 4;
+  // dropped are the snippets that didn't fit.
+  repeated RetrievedSnippet dropped = 5;
+  repeated RetrievalFailure failed = 6;
+}
+message RetrievedSnippet {
+  string retriever = 1;
+  string source = 2;
+  double score = 3;
+  int32 tokens = 4;
+}
+message RetrievalFailure {
+  string retriever = 1;
+  string error = 2;
+}
+
+// RefusalFree is a refused call that doesn't count as a step.
+message RefusalFree {
+  string reason = 1;
+}
+
+message Plan {
+  repeated PlanStep steps = 1;
+  string explanation = 2;
+}
+message PlanStep {
+  string step = 1;
+  // status is pending, in_progress or completed.
+  string status = 2;
+}
+
+message SlotUpdate {
+  string name = 1;
+  string value = 2;
+}
+
+// StepDone is a finished model call.
+message StepDone {
+  // model is the connection it ran on, when the turn is routed.
+  string model = 1;
+  Usage usage = 2;
+}
+
+message TurnEnd {
+  TurnResult result = 1;
+}
+message TurnError {
+  string error = 1;
+}
+
+// TurnResult is what a turn produced (agent.TurnResult).
+message TurnResult {
+  // text is the final answer.
+  string text = 1;
+  // messages are the ones the turn added to the conversation.
+  repeated ChatMessage messages = 2;
+  // usage leaves out sub-agents.
+  Usage usage = 3;
+  map<string, Usage> usage_by_model = 4;
+  int32 steps = 5;
+  int32 free_refusals = 6;
+  // finish_reason is in the model provider's own words.
+  string finish_reason = 7;
+  repeated TokenLogprob logprobs = 8;
+  // structured_json is the answer to SubmitRequest.response_schema.
+  // structured_error says why it doesn't match the schema.
+  string structured_json = 9;
+  string structured_error = 10;
+}
+
+// Usage counts tokens.
+message Usage {
+  int32 input_tokens = 1;
+  int32 output_tokens = 2;
+  int32 cached_input_tokens = 3;
+  int32 reasoning_tokens = 4;
+}
+
+message TokenLogprob {
+  string token = 1;
+  double logprob = 2;
+  repeated TopLogprob top = 3;
+}
+message TopLogprob {
+  string token = 1;
+  double logprob = 2;
+}
+
+// ChatMessage is one message of the conversation (agent.Message).
+message ChatMessage {
+  string id = 1;
+  // role is system, user, assistant or tool.
+  string role = 2;
+  string text = 3;
+  repeated ToolCall tool_calls = 4;
+  // tool_call_id is the call that a tool message answers.
+  string tool_call_id = 5;
+  google.protobuf.Timestamp timestamp = 6;
+  repeated MediaPart parts = 7;
+}
+
+// MediaPart is an image or a sound in a message.
+message MediaPart {
+  // type is image or audio.
+  string type = 1;
+  string mime_type = 2;
+  // data is base64, as MCP sends it.
+  string data = 3;
+}
+
+// CommandResult is what a slash command returned (host.CmdResult).
+message CommandResult {
+  // kind names the result, such as "tools".
+  string kind = 1;
+  // message is a line to show. Some results have only this.
+  string message = 2;
+  // quit asks the client to leave.
+  bool quit = 3;
+
+  oneof result {
+    ProviderList providers = 10;
+    CurrentRun session = 11;
+    RunList sessions = 12;
+    ToolList tools = 13;
+    History history = 14;
+    ProviderHealth health = 15;
+    TaskList tasks = 16;
+    ApprovalStatus approval = 17;
+    ServerList servers = 18;
+    ServerTools server_tools = 19;
+  }
+}
+
+message ProviderList {
+  repeated string names = 1;
+  string active = 2;
+}
+message CurrentRun {
+  // run_id is empty when the session isn't saved.
+  string run_id = 1;
+}
+message RunList {
+  repeated RunInfo runs = 1;
+  string active_run_id = 2;
+  string note = 3;
+}
+message ToolList {
+  repeated ToolDef tools = 1;
+}
+message History {
+  repeated ChatMessage messages = 1;
+}
+message ProviderHealth {
+  // active is primary or backup.
+  string active = 1;
+  int32 consecutive_failures = 2;
+  string last_error = 3;
+  google.protobuf.Timestamp last_failure_at = 4;
+}
+message TaskList {
+  repeated BackgroundTask tasks = 1;
+}
+message ApprovalStatus {
+  // mode is allow, reversible-auto, read-only-auto or ask.
+  string mode = 1;
+}
+message ServerList {
+  repeated ServerStatus servers = 1;
+}
+message ServerStatus {
+  string server_id = 1;
+  // state is one of ServerStateChanged.state.
+  string state = 2;
+  string error = 3;
+  bool required = 4;
+  // can_login is true when /mcp login can sign in to the server.
+  bool can_login = 5;
+}
+message ServerTools {
+  string server_id = 1;
+  repeated ToolDef tools = 2;
+}
+
+// BackgroundTask is a tool call that runs in the background
+// (host.TaskSnapshot).
+message BackgroundTask {
+  string task_id = 1;
+  string tool = 2;
+  google.protobuf.Timestamp started_at = 3;
+  // status is MCP's: working, input_required, completed, failed or cancelled.
+  string status = 4;
+  // result is the start of its text result.
+  string result = 5;
+  string error = 6;
+}
+
+// RunInfo describes one saved run, without its messages or events
+// (agent.RunInfo).
+message RunInfo {
+  string run_id = 1;
+  // parent_id is the run this one was forked from, and empty for a run that
+  // isn't a fork.
+  string parent_id = 2;
+  // fork_point is how many of the parent's messages the fork copied.
+  int32 fork_point = 3;
+  google.protobuf.Timestamp created_at = 4;
+  // updated_at is when a message was last added, and created_at before the
+  // first one.
+  google.protobuf.Timestamp updated_at = 5;
+  int32 message_count = 6;
+  // labels are the run's labels, with the ones the server keeps itself, such
+  // as "title" and "owner".
+  map<string, string> labels = 7;
+}

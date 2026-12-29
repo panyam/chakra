@@ -1,8 +1,8 @@
 import { createSignal, type Accessor } from "solid-js";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import type { HostService } from "@panyam/chakra-web";
-import { EventKind, HostEventKind, type HostEvent } from "@panyam/chakra-web";
-import { askFields, askResult, type AskField } from "./asks.js";
+import { AskAction, type CommandResult, type Frame } from "@panyam/chakra-web";
+import { askFields, askResult, parseSchema, type AskField } from "./asks.js";
 
 // Turn is one committed line of the conversation transcript. from names the
 // surface a turn originated on when it was NOT this browser (e.g. a turn started
@@ -18,7 +18,7 @@ export interface Turn {
 }
 
 // PendingAsk is a live elicitation/approval the host broadcast to every surface.
-// id is the event-log offset (HostEvent.AskID) a surface passes back to
+// id is the event-log offset (ElicitRequest.ask_id) a surface passes back to
 // RespondToAsk; the first responder across all surfaces wins.
 export interface PendingAsk {
   id: number;
@@ -54,7 +54,7 @@ export function statusFrom(st: { modelLabel: string; runId: string; providers?: 
 // ConversationStore is the shared, framework-light state behind every surface
 // that shows the conversation: the DockView Conversation panel and the mobile
 // overlay both read the same accessors, so a turn streamed once is reflected in
-// both. ingest(ev) folds one HostEvent into the state; it is the WatchStream's
+// both. ingest(ev) folds one event into the state; it is the WatchStream's
 // sink. submit / respondToAsk are the two writes back to the host.
 export interface ConversationStore {
   turns: Accessor<Turn[]>;
@@ -67,7 +67,7 @@ export interface ConversationStore {
   error: Accessor<string>;
   busy: Accessor<boolean>;
   awaiting: Accessor<boolean>;
-  ingest: (ev: HostEvent) => void;
+  ingest: (ev: Frame) => void;
   submit: (input: string) => Promise<void>;
   respondToAsk: (action: "accept" | "decline" | "cancel") => Promise<void>;
   setAskField: (name: string, value: boolean) => void;
@@ -78,7 +78,7 @@ export interface ConversationStore {
   switchProvider: (name: string) => Promise<void>;
 }
 
-// surfaceLabel maps a resolving-surface tag (HostEvent.By) to a display noun.
+// surfaceLabel maps a resolving-surface tag (ElicitResolved.by) to a display noun.
 // The terminal responder resolves as "local" (App.barrierElicit); a web RPC
 // defaults to "web". Unknown tags render verbatim.
 function surfaceLabel(by: string): string {
@@ -105,31 +105,18 @@ function resolutionText(by: string): string {
   return `answered on ${surfaceLabel(by)}`;
 }
 
-// CmdResult is the subset of the host's CmdResult (json.Marshal of
-// host.CmdResult, carried as Dispatch's payload) this panel renders.
-interface CmdResult {
-  Kind?: string;
-  Message?: string;
-  Providers?: string[];
-  ActiveProvider?: string;
-}
-
 // cmdText renders a command's result as one transcript line. Most commands
-// (/undo, /checkpoints) carry a Message; /provider carries a list instead.
-export function cmdText(payload: Uint8Array, line: string): string {
-  let cmd: CmdResult;
-  try {
-    cmd = JSON.parse(new TextDecoder().decode(payload)) as CmdResult;
-  } catch {
-    return `${line}: done`;
-  }
-  if (cmd.Message) return cmd.Message;
-  if (cmd.Providers?.length) {
-    const names = cmd.Providers.map((p) => (p === cmd.ActiveProvider ? `${p} (active)` : p));
-    return `connections: ${names.join(", ")}`;
+// (/undo, /checkpoints) carry a message; /provider carries a list instead.
+export function cmdText(cmd: CommandResult | undefined, line: string): string {
+  if (cmd?.message) return cmd.message;
+  if (cmd?.result.case === "providers" && cmd.result.value.names.length) {
+    const { names, active } = cmd.result.value;
+    return `connections: ${names.map((p) => (p === active ? `${p} (active)` : p)).join(", ")}`;
   }
   return `${line}: done`;
 }
+
+const askActions = { accept: AskAction.ACCEPT, decline: AskAction.DECLINE, cancel: AskAction.CANCEL };
 
 export function createConversationStore(client: Client<typeof HostService>): ConversationStore {
   const [turns, setTurns] = createSignal<Turn[]>([]);
@@ -178,13 +165,13 @@ export function createConversationStore(client: Client<typeof HostService>): Con
     if (text) push({ role: "assistant", text, ...(other ? { from: "another surface" } : {}) });
   };
 
-  const ingest = (ev: HostEvent): void => {
-    switch (ev.Kind) {
-      case HostEventKind.RunnerEvent: {
-        const re = ev.RunnerEvent;
-        if (!re) return;
-        switch (re.kind) {
-          case EventKind.TurnBegin:
+  const ingest = (ev: Frame): void => {
+    const e = ev.event;
+    switch (e.case) {
+      case "runnerEvent": {
+        const re = e.value.event;
+        switch (re.case) {
+          case "turnBegin":
             // A turn-begin this surface did not submit is a turn from elsewhere;
             // mark the streaming turn so the transcript shows where it came from.
             if (pendingLocalTurns > 0) {
@@ -194,45 +181,45 @@ export function createConversationStore(client: Client<typeof HostService>): Con
               setFromOther(true);
             }
             break;
-          case EventKind.TextDelta:
-            setStreaming((s) => s + (re.text ?? ""));
+          case "textDelta":
+            setStreaming((s) => s + re.value.text);
             break;
-          case EventKind.ToolBegin:
-            setActivity(`calling ${re.toolCall?.name ?? "tool"}…`);
+          case "toolBegin":
+            setActivity(`calling ${re.value.call?.name || "tool"}…`);
             break;
-          case EventKind.ToolEnd:
+          case "toolEnd":
             setActivity("");
             break;
-          case EventKind.TurnEnd:
+          case "turnEnd":
             commitAssistant();
             break;
         }
         break;
       }
-      case HostEventKind.TurnDone:
+      case "turnDone":
         commitAssistant();
         setAwaiting(false);
         break;
-      case HostEventKind.TurnFailed:
+      case "turnFailed":
         commitAssistant();
         setAwaiting(false);
-        setError(ev.Err ?? "turn failed");
+        setError(e.value.error || "turn failed");
         break;
-      case HostEventKind.TurnCancelled:
+      case "turnCancelled":
         commitAssistant();
         setAwaiting(false);
         push({ role: "system", text: "turn cancelled" });
         break;
-      case HostEventKind.Message:
-        if (ev.Message) push({ role: "system", text: ev.Message });
+      case "message":
+        if (e.value.text) push({ role: "system", text: e.value.text });
         break;
-      case HostEventKind.UserInput: {
-        const text = ev.Message ?? "";
+      case "userInput": {
+        const { text } = e.value;
         if (localEchoes.length > 0 && localEchoes[0] === text) {
           localEchoes.shift();
           break;
         }
-        if (ev.Label === "steer") {
+        if (e.value.steer) {
           // Another surface steered the running turn; no new turn follows.
           push({ role: "user", text, steer: true });
           break;
@@ -243,22 +230,22 @@ export function createConversationStore(client: Client<typeof HostService>): Con
         pendingLocalTurns++;
         break;
       }
-      case HostEventKind.SessionChanged:
-        setStatus((s) => ({ ...s, session: ev.RunID ?? "" }));
+      case "sessionChanged":
+        setStatus((s) => ({ ...s, session: ev.runId }));
         break;
-      case HostEventKind.ElicitRequest: {
-        const id = ev.AskID ?? 0;
+      case "elicitRequest": {
+        const id = Number(e.value.askId);
         activeAskId = id;
         setResolved(null); // a fresh ask supersedes any prior receipt
-        const schema = ev.Elicit?.requestedSchema;
-        setAsk({ id, message: ev.Elicit?.message ?? "(approval requested)", schema, fields: askFields(schema) });
+        const schema = parseSchema(e.value.request?.requestedSchemaJson);
+        setAsk({ id, message: e.value.request?.message || "(approval requested)", schema, fields: askFields(schema) });
         break;
       }
-      case HostEventKind.ElicitResolved: {
-        const id = ev.AskID ?? 0;
+      case "elicitResolved": {
+        const id = Number(e.value.askId);
         // Ignore a resolved frame for an ask this surface never tracked.
         if (id !== activeAskId && !answeredByMe.has(id)) return;
-        const by = ev.By ?? "";
+        const { by } = e.value;
         const answeredHere = by === "web" && answeredByMe.has(id);
         setAsk(null); // retract everywhere the moment any surface answered
         // Show a receipt only when someone else answered; a self-answer just
@@ -279,7 +266,7 @@ export function createConversationStore(client: Client<typeof HostService>): Con
   const runCommand = async (text: string): Promise<boolean> => {
     try {
       const resp = await client.dispatch({ line: text });
-      push({ role: "system", text: cmdText(resp.payload, text) });
+      push({ role: "system", text: cmdText(resp.result, text) });
       // A command can change what the status line names (/provider switches
       // the model), and its result comes back here rather than on the Watch.
       void client
@@ -354,9 +341,9 @@ export function createConversationStore(client: Client<typeof HostService>): Con
     if (!pending) return;
     answeredByMe.add(pending.id); // remember so the resolved frame reads as self
     setAsk(null); // optimistic retract; the elicit-resolved frame confirms it
-    const result = new TextEncoder().encode(JSON.stringify(askResult(action, pending.schema, pending.fields)));
+    const { content } = askResult(action, pending.schema, pending.fields);
     try {
-      await client.respondToAsk({ askId: BigInt(pending.id), result, by: "web" });
+      await client.respondToAsk({ askId: BigInt(pending.id), action: askActions[action], content, by: "web" });
     } catch {
       // Another surface won the ask first (ErrAlreadyResolved) — the resolved
       // frame that named the winner will replace the optimistic retract with the

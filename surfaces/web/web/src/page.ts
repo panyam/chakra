@@ -1,4 +1,3 @@
-import { HostEventKind } from "@panyam/chakra-web";
 import { IslandPage, lazy, type EventBus, type LCMComponent, type Registry } from "@panyam/tsappkit";
 import { hostClient, scoped } from "@panyam/chakra-web";
 import { createSessionsStore } from "./sessions.js";
@@ -74,7 +73,7 @@ export class AgentWebPage extends IslandPage<PageContext> {
     let pending: ReturnType<typeof setTimeout> | null = null;
     const watch = new WatchStream(client, (ev) => {
       stores.ingest(ev);
-      if (ev.Kind === HostEventKind.TurnDone) {
+      if (ev.event.case === "turnDone") {
         if (pending) clearTimeout(pending);
         pending = setTimeout(() => {
           pending = null;

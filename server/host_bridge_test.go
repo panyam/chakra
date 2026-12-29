@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/internal/wire"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -250,30 +250,24 @@ func TestBridge_RespondToAskWinsOverWire(t *testing.T) {
 
 	// The ask broadcasts as an elicit-request frame carrying the AskID.
 	frame := w.waitForKind(t, string(host.HostElicitRequest))
-	var reqEv host.HostEvent
-	if err := json.Unmarshal(frame.GetPayload(), &reqEv); err != nil {
-		t.Fatalf("decode elicit-request frame: %v", err)
-	}
+	reqEv := wire.EventFromProto(frame)
 	if reqEv.AskID == 0 {
-		t.Fatalf("elicit-request frame carried no AskID: %s", frame.GetPayload())
+		t.Fatalf("elicit-request frame carried no AskID: %s", frame)
 	}
 
 	// The web surface answers first (confirm=true), winning the ask.
-	result, _ := json.Marshal(core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}})
 	if _, err := client.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{
-		AskId:  reqEv.AskID,
-		Result: result,
-		By:     "web",
+		AskId:   reqEv.AskID,
+		Action:  webv1.AskAction_ASK_ACTION_ACCEPT,
+		Content: confirmed,
+		By:      "web",
 	})); err != nil {
 		t.Fatalf("RespondToAsk: %v", err)
 	}
 
 	// The resolved frame names the winning surface.
 	resolved := w.waitForKind(t, string(host.HostElicitResolved))
-	var resEv host.HostEvent
-	if err := json.Unmarshal(resolved.GetPayload(), &resEv); err != nil {
-		t.Fatalf("decode elicit-resolved frame: %v", err)
-	}
+	resEv := wire.EventFromProto(resolved)
 	if resEv.By != "web" {
 		t.Fatalf("ask resolved By = %q, want web", resEv.By)
 	}

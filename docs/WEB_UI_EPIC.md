@@ -109,7 +109,7 @@ thin over the host.
 
 ## Open design decisions (resolve during E1/E3, not now)
 
-- **Frame envelope shape.** `HostEvent` and `CmdResult` are Go tagged unions that keep changing.
+- **Frame envelope shape (resolved in #722, see E3).** `HostEvent` and `CmdResult` are Go tagged unions that keep changing.
   The taxonomy keeps gaining kinds, so a full proto `oneof` over it would drift. Lean toward an
   envelope with a stable `kind` enum. Settled kinds get a structured payload, and the long tail gets
   a JSON/`Any` escape hatch. Decide by looking at the actual `HostEvent` surface.
@@ -211,7 +211,7 @@ module. The binary is thin over the host in the same way `surfaces/chat` is.
 started in `surfaces/web` (#701). The service has a server-streaming `Watch`, which drains the E1 log through
 the new `App.Subscribe` seam. It has a unary `Submit` for a turn, `Dispatch` for a command
 (→ `CmdResult`), and `RespondToAsk` for the E2 offset barrier. It also has two trivial queries,
-`ListSessions` and `GetStatus`. `servicekit/http` serves the placeholder shell, `/static` and the
+`ListRuns` and `GetStatus`. `servicekit/http` serves the placeholder shell, `/static` and the
 Connect handlers on one listener.
 
 - **`App.Subscribe(ctx) <-chan HostEvent`** in `host/subscribe.go` is the async subscriber adapter.
@@ -223,16 +223,15 @@ Connect handlers on one listener.
   `HostElicitRequest` copy. The ask id is E2's event-log offset, and the stored entry is emitted
   without it. A remote surface reads the id off its Watch frame and answers via
   `RespondToAsk(offset, …)`. The frame's `ask_id` is that offset, cast at the RPC boundary.
-- **The frame envelope is consistent with A2.** A `Frame{kind, payload bytes}` has
-  `payload = json.Marshal(HostEvent)`. That makes it a 1:1 projection, with no per-kind proto
-  schema to drift. `Dispatch` reuses the same `{kind, json}` shape for `CmdResult`. Some kinds carry
-  pointers: `TaskStatus`, `Task`, and the failover inside a command result (issue 994). On a marshal
-  failure they fall back to a minimal `{kind}` payload, so one un-serializable event never stalls
-  the stream.
+- **The frame is typed (#722).** E3 shipped `Frame{kind, payload bytes}`, with the payload as the
+  JSON of `HostEvent`, because a proto per kind would drift from the Go types. The JSON drifted
+  instead: agentweb's hand-written copy missed 8 of the 23 runner event kinds. `Frame` now has a
+  oneof with a message per kind, and a test in `server/internal/wire` fails when a Go field has no
+  place in the proto.
 - **E3 deviates from the brief in three ways.** (1) `Watch` is an idiomatic **Connect
   server-streaming RPC**, not a `@panyam/massrelay` room. massrelay is the E4 *frontend*
-  consumption transport, with WebSocket fan-out as in diffpp. Its `AppMessage{Kind, Payload}` shape
-  is exactly this `Frame`, so E4 bridges Frame → room 1:1. The server side is still a plain Connect
+  consumption transport, with WebSocket fan-out as in diffpp. Its `AppMessage{Kind, Payload}`
+  can hold a `Frame`, so E4 bridges Frame → room 1:1. The server side is still a plain Connect
   stream, so a Go Connect client can test the whole bridge in-process, with no WebSocket and no
   browser. (2) `Watch` sends an empty-`kind` ready sentinel as its first frame. The Connect
   protocol flushes response headers on the first `Send`. Without the sentinel, a client attaching
@@ -244,7 +243,7 @@ Connect handlers on one listener.
   local UI blocks on an ask, a `RespondToAsk` over the wire wins it.
   `surfaces/web/host_bridge_test.go` covers these and runs with `-race`. The serve binary serves
   the shell, `/static`, and the Connect endpoints. `GetStatus` returns the model label, and
-  `ListSessions` returns `failed_precondition` when there's no RunStore.
+  `ListRuns` returns `failed_precondition` when there's no RunStore.
 
 ### E4 (1197) — Frontend shell (DockView + Solid islands) — SHIPPED
 E4 follows **`~/projects/diffpp/main/web`**. It uses `dockview-core` v4, `tsappkit-solid` islands,
@@ -254,8 +253,8 @@ lives in `surfaces/web/web/`. The built esbuild bundle is committed under `surfa
 Go embeds it, so `just test-agent` needs no Node step.
 
 **The plan changed, and massrelay is deferred.** The browser reads the E3 Connect `Watch`
-server-stream **directly** through connect-web. `WatchStream`, now in `@panyam/chakra-web` (`ts/src/watch.ts`, #547), decodes each `Frame` payload to
-a `HostEvent` and reconnects with backoff. Replay from offset 0 makes a re-subscription safe. A
+server-stream **directly** through connect-web. `WatchStream`, now in `@panyam/chakra-web` (`ts/src/watch.ts`, #547), hands over each `Frame`
+and reconnects with backoff. Replay from offset 0 makes a re-subscription safe. A
 shared multi-tab room would bring massrelay back, as a later follow-up. The single-surface live
 stream doesn't need it.
 

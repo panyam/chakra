@@ -99,8 +99,8 @@ func TestBYOK_SessionsArePrivateAndNeedAProvider(t *testing.T) {
 	if _, err := c.GetStatus(ctx, connect.NewRequest(&webv1.GetStatusRequest{})); codeOf(err) != connect.CodeNotFound {
 		t.Fatalf("GetStatus with no session_id: %v, want NotFound", err)
 	}
-	if _, err := c.ListWebSessions(ctx, connect.NewRequest(&webv1.ListWebSessionsRequest{})); codeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("ListWebSessions: %v, want PermissionDenied", err)
+	if _, err := c.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{})); codeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("ListSessions: %v, want PermissionDenied", err)
 	}
 
 	resp, err := c.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Provider: &webv1.ProviderSpec{Type: "demo"}}))
