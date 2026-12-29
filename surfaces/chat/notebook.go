@@ -18,6 +18,7 @@ import (
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/mcpkit/core"
 )
 
 // The notebook surface (--ui notebook) is the opt-in alt-screen alternative to
@@ -119,11 +120,22 @@ func (s *nbObserver) assistantCell(prose, footer string) nbCellMsg {
 	return nbCellMsg{label: "assistant", body: body, rendered: rendered}
 }
 
+// attach gives the observer the program that its messages go to.
+func (s *nbObserver) attach(p *tea.Program) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prog = p
+}
+
+func (s *nbObserver) program() *tea.Program {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.prog
+}
+
 func (s *nbObserver) On(ev host.HostEvent) {
 	msgs := s.render(ev)
-	s.mu.Lock()
-	prog := s.prog
-	s.mu.Unlock()
+	prog := s.program()
 	if prog == nil {
 		return
 	}
@@ -266,7 +278,8 @@ type notebookModel struct {
 
 	keys      appKeys
 	help      help.Model
-	modalHost      // an open interactive dialog (/mcp, /sessions) as the focused layer
+	modalHost // an open interactive dialog (/mcp, /sessions) as the focused layer
+	asks      askPanel
 	showAll   bool // ? toggled the full-help view
 
 	nav     bool // false = insert, true = nav
@@ -303,6 +316,7 @@ func newNotebookModel(app *host.App, surface *nbObserver, maxLines, window int) 
 	if app != nil {
 		// Safe here: construction runs before the first turn, so turnMu is free.
 		m.session = app.RunID()
+		m.asks.respond = func(id int64, res core.ElicitationResult) error { return app.RespondToAsk(int(id), res, answeredBy) }
 	}
 	return m
 }
@@ -375,6 +389,15 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, nil
 
+	case askMsg:
+		return m.note("ask", m.asks.show(msg)), nil
+
+	case askGoneMsg:
+		return m.note("ask", m.asks.gone(msg)), nil
+
+	case askFailedMsg:
+		return m.note("ask", "the answer wasn't used: "+msg.err.Error()), nil
+
 	case turnDoneMsg:
 		m.running = false
 		// The turn (or dispatched command) has fully returned. So turnMu is
@@ -408,6 +431,16 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		if msg.Type == tea.KeyCtrlC {
 			return m, tea.Quit
+		}
+		if m.asks.asking() {
+			// The request's text is a cell, and a long one needs scrolling.
+			if msg.Type == tea.KeyPgUp || msg.Type == tea.KeyPgDown {
+				m.vp, _ = m.vp.Update(msg)
+				m.atBottom = m.vp.AtBottom()
+				return m, nil
+			}
+			line, cmd := m.asks.key(msg)
+			return m.note("ask", line), cmd
 		}
 		// An open dialog owns the keyboard. Esc pops one level, back to the
 		// parent overlay or the prompt. An action dispatches a line, and its
@@ -451,6 +484,16 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.ta, cmd = m.ta.Update(msg)
 	return m, cmd
+}
+
+// note adds a cell for an ask or its answer. An empty body adds none.
+func (m notebookModel) note(label, body string) notebookModel {
+	if body == "" {
+		return m
+	}
+	m.cells = append(m.cells, nbCell{label: label, body: strings.TrimSpace(body)})
+	m.refresh()
+	return m
 }
 
 // updateNav handles keys while the selection cursor is active: move the
@@ -556,6 +599,9 @@ func (m notebookModel) updateInsert(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m notebookModel) View() string {
 	if !m.ready {
 		return "starting…"
+	}
+	if m.asks.asking() {
+		return m.vp.View() + "\n" + m.asks.view()
 	}
 	// An open dialog renders between the transcript and the input.
 	if m.active() {
@@ -783,9 +829,13 @@ func (m *notebookModel) recallHistory(dir int) bool {
 
 // runNotebook starts the alt-screen notebook program with mouse support.
 // maxLines caps the auto-growing prompt.
-func runNotebook(app *host.App, surface *nbObserver, maxLines, window int) error {
-	prog := tea.NewProgram(newNotebookModel(app, surface, maxLines, window), tea.WithAltScreen(), tea.WithMouseCellMotion())
-	surface.prog = prog
+func runNotebook(app *host.App, surface *nbObserver, maxLines, window int, opts ...tea.ProgramOption) error {
+	opts = append([]tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}, opts...)
+	prog := tea.NewProgram(newNotebookModel(app, surface, maxLines, window), opts...)
+	surface.attach(prog)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go followAsks(ctx, app, prog)
 	_, err := prog.Run()
 	return err
 }

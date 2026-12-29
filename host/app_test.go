@@ -510,10 +510,10 @@ func TestTerminalElicitationDeclineAndForm(t *testing.T) {
 	}
 
 	// Properties prompt in sorted order: admin, age, nickname. Script:
-	// admin=y; age blank (required re-prompt) then 42; nickname blank
+	// admin gets a message meant for the agent, then y; age blank (required re-prompt) then 42; nickname blank
 	// (optional, omitted).
 	var out strings.Builder
-	ui = terminalElicitationUI(bufio.NewReader(strings.NewReader("y\n\n42\n\n")), &out)
+	ui = terminalElicitationUI(bufio.NewReader(strings.NewReader("yes please\ny\n\n42\n\n")), &out)
 	res, err = ui(context.Background(), core.ElicitationRequest{
 		Message: "profile",
 		RequestedSchema: json.RawMessage(`{
@@ -530,6 +530,9 @@ func TestTerminalElicitationDeclineAndForm(t *testing.T) {
 	}
 	if _, present := res.Content["nickname"]; present {
 		t.Fatalf("optional empty field must be omitted: %+v", res.Content)
+	}
+	if !strings.Contains(out.String(), "(y or n)") {
+		t.Fatalf("text that is neither yes nor no must be asked again:\n%s", out.String())
 	}
 	if !strings.Contains(out.String(), "(required)") {
 		t.Fatalf("required re-prompt missing:\n%s", out.String())

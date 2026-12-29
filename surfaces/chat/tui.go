@@ -17,6 +17,7 @@ import (
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/mcpkit/core"
 )
 
 // liveMsg carries the current uncommitted turn segment (streaming text +
@@ -188,11 +189,22 @@ func isBoundary(k host.HostEventKind) bool {
 	return k != host.HostRunnerEvent && k != host.HostSubAgentEvent
 }
 
+// attach gives the observer the program that its messages go to.
+func (s *tuiObserver) attach(p *tea.Program) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prog = p
+}
+
+func (s *tuiObserver) program() *tea.Program {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.prog
+}
+
 func (s *tuiObserver) On(ev host.HostEvent) {
 	msgs := s.fold(ev)
-	s.mu.Lock()
-	prog := s.prog
-	s.mu.Unlock()
+	prog := s.program()
 	if prog == nil {
 		return
 	}
@@ -261,7 +273,8 @@ type tuiModel struct {
 	ta        textarea.Model
 	keys      appKeys
 	help      help.Model
-	modalHost      // an open interactive dialog (/mcp, /sessions) as the focused layer
+	modalHost // an open interactive dialog (/mcp, /sessions) as the focused layer
+	asks      askPanel
 	showAll   bool // ? toggled the full-help view
 	history   []string
 	histIdx   int // len(history) == "not navigating"
@@ -307,6 +320,7 @@ func newTUIModel(app *host.App, surface *tuiObserver, window int) tuiModel {
 	if app != nil {
 		// Safe here: construction runs before the first turn, so turnMu is free.
 		m.session = app.RunID()
+		m.asks.respond = func(id int64, res core.ElicitationResult) error { return app.RespondToAsk(int(id), res, answeredBy) }
 	}
 	return m
 }
@@ -337,6 +351,18 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case askMsg:
+		return m, tea.Println(m.asks.show(msg))
+
+	case askGoneMsg:
+		if line := m.asks.gone(msg); line != "" {
+			return m, tea.Println(line)
+		}
+		return m, nil
+
+	case askFailedMsg:
+		return m, tea.Println("  the answer wasn't used: " + msg.err.Error())
+
 	case liveMsg:
 		m.pending = string(msg)
 		return m, nil
@@ -366,6 +392,13 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Ctrl+C always quits, even with an overlay open.
 		if key.Matches(msg, m.keys.Quit) {
 			return m, tea.Quit
+		}
+		if m.asks.asking() {
+			line, cmd := m.asks.key(msg)
+			if line != "" {
+				cmd = tea.Batch(tea.Println(line), cmd)
+			}
+			return m, cmd
 		}
 		// While a dialog is open it owns the keyboard (focus routing). A key can
 		// navigate, dismiss, or act. Esc dismisses by popping one level, back to
@@ -435,6 +468,10 @@ func (m tuiModel) View() string {
 	if m.pending != "" {
 		b.WriteString(strings.TrimRight(m.pending, "\n"))
 		b.WriteString("\n")
+	}
+	if m.asks.asking() {
+		b.WriteString(m.asks.view())
+		return b.String()
 	}
 	// An open dialog takes over the managed region above the input.
 	if m.active() {
@@ -633,9 +670,12 @@ func wantTUI(mode string) bool { return uiMode(mode) != "plain" }
 // and the live turn render at the bottom, and finished segments commit to
 // the terminal's own scrollback. The surface is wired to the program, so
 // host events stream in as the model renders.
-func runTUI(app *host.App, surface *tuiObserver, window int) error {
-	prog := tea.NewProgram(newTUIModel(app, surface, window))
-	surface.prog = prog
+func runTUI(app *host.App, surface *tuiObserver, window int, opts ...tea.ProgramOption) error {
+	prog := tea.NewProgram(newTUIModel(app, surface, window), opts...)
+	surface.attach(prog)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go followAsks(ctx, app, prog)
 	_, err := prog.Run()
 	return err
 }

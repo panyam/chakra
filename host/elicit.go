@@ -106,7 +106,11 @@ func (f *AskForm) Answer(line string) (res core.ElicitationResult, done bool, pr
 		return core.ElicitationResult{Action: "accept"}, true, ""
 	}
 	if len(f.fields) == 0 {
-		if strings.HasPrefix(strings.ToLower(line), "y") {
+		yes, ok := yesNo(line)
+		switch {
+		case !ok:
+			return res, false, "y or n"
+		case yes:
 			return core.ElicitationResult{Action: "accept"}, true, ""
 		}
 		return core.ElicitationResult{Action: "decline"}, true, ""
@@ -182,7 +186,11 @@ func (p property) parse(line string) (value any, problem string) {
 		}
 		return p.enum[idx-1], ""
 	case p.typ == "boolean":
-		return strings.HasPrefix(strings.ToLower(line), "y"), ""
+		yes, ok := yesNo(line)
+		if !ok {
+			return nil, "y or n"
+		}
+		return yes, ""
 	case p.typ == "number" || p.typ == "integer":
 		n, err := strconv.ParseFloat(line, 64)
 		if err != nil {
@@ -195,6 +203,18 @@ func (p property) parse(line string) (value any, problem string) {
 	default:
 		return line, ""
 	}
+}
+
+// yesNo reads a boolean answer. The user may be typing a message when the
+// question appears, so any other text asks again and never counts as an answer.
+func yesNo(line string) (yes, ok bool) {
+	switch strings.ToLower(line) {
+	case "y", "yes":
+		return true, true
+	case "n", "no":
+		return false, true
+	}
+	return false, false
 }
 
 func controlAction(line string) (string, bool) {
