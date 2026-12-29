@@ -1891,7 +1891,7 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\fCloseSession\x12\".chakra.web.v1.CloseSessionRequest\x1a#.chakra.web.v1.CloseSessionResponse\x12Z\n" +
 	"\rDeleteSession\x12#.chakra.web.v1.DeleteSessionRequest\x1a$.chakra.web.v1.DeleteSessionResponse\x12Z\n" +
 	"\rResizeProcess\x12#.chakra.web.v1.ResizeProcessRequest\x1a$.chakra.web.v1.ResizeProcessResponse\x12W\n" +
-	"\fWriteProcess\x12\".chakra.web.v1.WriteProcessRequest\x1a#.chakra.web.v1.WriteProcessResponseBBZ@github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1;webv1b\x06proto3"
+	"\fWriteProcess\x12\".chakra.web.v1.WriteProcessRequest\x1a#.chakra.web.v1.WriteProcessResponseB<Z:github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1b\x06proto3"
 
 var (
 	file_chakra_web_v1_host_proto_rawDescOnce sync.Once

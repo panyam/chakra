@@ -52,6 +52,7 @@ require (
 	github.com/panyam/chakra/ext/git v0.10.1 // indirect
 	github.com/panyam/chakra/ext/lsp v0.10.1 // indirect
 	github.com/panyam/chakra/provider/anthropic v0.10.1 // indirect
+	github.com/panyam/chakra/server v0.10.1
 	github.com/panyam/chakra/store/gorm v0.10.1 // indirect
 	github.com/panyam/chakra/store/redis v0.10.1 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
@@ -114,3 +115,5 @@ replace github.com/panyam/chakra/ext/git => ../../ext/git
 replace github.com/panyam/chakra/ext/agentsmd => ../../ext/agentsmd
 
 replace github.com/panyam/chakra/provider/anthropic => ../../provider/anthropic
+
+replace github.com/panyam/chakra/server => ../../server

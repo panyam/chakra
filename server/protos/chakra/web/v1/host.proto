@@ -4,7 +4,7 @@ package chakra.web.v1;
 
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1;webv1";
+option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1";
 
 // HostService is the web bridge over agent/host.App: the same surface-agnostic
 // host the terminal agentchat drives, reached from a browser instead of a TTY.

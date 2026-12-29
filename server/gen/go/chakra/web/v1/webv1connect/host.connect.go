@@ -8,7 +8,7 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
-	v1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
+	v1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	http "net/http"
 	strings "strings"
 )

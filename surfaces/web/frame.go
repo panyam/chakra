@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/panyam/chakra/host"
-	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 )
 
 // eventToFrame projects a HostEvent onto its wire Frame. The frame's kind is

@@ -14,8 +14,8 @@ import (
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
-	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
-	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
 	"github.com/panyam/mcpkit/core"
 )
 

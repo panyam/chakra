@@ -11,8 +11,8 @@ import (
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/store"
-	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
-	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
 )
 
 func TestListProfiles(t *testing.T) {

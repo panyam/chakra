@@ -27,7 +27,7 @@ import (
 	"github.com/panyam/chakra/host"
 	agentsurfaces "github.com/panyam/chakra/surfaces"
 	web "github.com/panyam/chakra/surfaces/web"
-	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/mcpkit/core"
 )
 

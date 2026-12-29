@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
 )
 
 // Handler builds the one mux the web surface serves. It follows the Agni /
