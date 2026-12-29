@@ -1761,8 +1761,9 @@ export type Session = Message<"chakra.web.v1.Session"> & {
   profile: string;
 
   /**
-   * path is the page that shows the session: "/" for chat, or the
-   * profile's page, such as "/code/".
+   * path is the page that shows the session, such as
+   * "/code/sessions/coding-1a2b". It is empty when the session's profile has
+   * no pages.
    *
    * @generated from field: string path = 3;
    */
@@ -1824,8 +1825,9 @@ export type SessionJson = {
   profile?: string;
 
   /**
-   * path is the page that shows the session: "/" for chat, or the
-   * profile's page, such as "/code/".
+   * path is the page that shows the session, such as
+   * "/code/sessions/coding-1a2b". It is empty when the session's profile has
+   * no pages.
    *
    * @generated from field: string path = 3;
    */
@@ -1934,8 +1936,8 @@ export type ProfileInfo = Message<"chakra.web.v1.ProfileInfo"> & {
   name: string;
 
   /**
-   * path is the page for the profile, such as "/code/", or empty when the
-   * server serves none.
+   * path is where the profile's pages are, such as "/code/", or empty when
+   * the server serves none. Its sessions are listed at path + "sessions".
    *
    * @generated from field: string path = 2;
    */
@@ -1969,8 +1971,8 @@ export type ProfileInfoJson = {
   name?: string;
 
   /**
-   * path is the page for the profile, such as "/code/", or empty when the
-   * server serves none.
+   * path is where the profile's pages are, such as "/code/", or empty when
+   * the server serves none. Its sessions are listed at path + "sessions".
    *
    * @generated from field: string path = 2;
    */
