@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -172,27 +171,13 @@ func unknownCommand(err error) error {
 	return err
 }
 
-// Command describes one of the session's slash commands.
-type Command struct {
-	// Name and Aliases have no leading slash.
-	Name    string
-	Aliases []string
-	Help    string
-	// Completes is true when CompleteCommand can suggest arguments.
-	Completes bool
-}
-
 // Commands lists the session's slash commands.
-func (s *Session) Commands(ctx context.Context) ([]Command, error) {
+func (s *Session) Commands(ctx context.Context) ([]*webv1.CommandInfo, error) {
 	resp, err := s.c.rpc.ListCommands(ctx, connect.NewRequest(&webv1.ListCommandsRequest{SessionId: s.id}))
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Command, 0, len(resp.Msg.GetCommands()))
-	for _, c := range resp.Msg.GetCommands() {
-		out = append(out, Command{Name: c.GetName(), Aliases: c.GetAliases(), Help: c.GetHelp(), Completes: c.GetCompletes()})
-	}
-	return out, nil
+	return resp.Msg.GetCommands(), nil
 }
 
 // CompleteCommand returns the arguments a command suggests for what the user
@@ -226,36 +211,16 @@ func (s *Session) RespondToAsk(ctx context.Context, askID int64, result core.Eli
 	return err
 }
 
-// Status is what a status line shows.
-type Status struct {
-	// Model is the active model's label.
-	Model string
-	// RunID is the session's stored run, empty before the first turn or
-	// without a store.
-	RunID string
-	// Providers are the connections /provider can switch to, and
-	// ActiveProvider the current one. Both are empty with a single model.
-	Providers      []string
-	ActiveProvider string
-	// Features names what the server supports beyond the first release, such
-	// as "interrupt-tool-calls".
-	Features []string
-}
-
-// Has reports whether the server lists a feature. Ask before relying on a
-// call that an older server may not have.
-func (s Status) Has(feature string) bool { return slices.Contains(s.Features, feature) }
-
 // Status reads the session's status. It fails at once when the server can't be
 // reached or the session doesn't exist, so call it first to check an address
-// and an id before Events, which keeps trying.
-func (s *Session) Status(ctx context.Context) (Status, error) {
+// and an id before Events, which keeps trying. Look in its features before
+// relying on a call that an older server may not have.
+func (s *Session) Status(ctx context.Context) (*webv1.GetStatusResponse, error) {
 	resp, err := s.c.rpc.GetStatus(ctx, connect.NewRequest(&webv1.GetStatusRequest{SessionId: s.id}))
 	if err != nil {
-		return Status{}, err
+		return nil, err
 	}
-	m := resp.Msg
-	return Status{Model: m.GetModelLabel(), RunID: m.GetRunId(), Providers: m.GetProviders(), ActiveProvider: m.GetActiveProvider(), Features: m.GetFeatures()}, nil
+	return resp.Msg, nil
 }
 
 // SetTitle renames the session. The title must be one line of at most 200

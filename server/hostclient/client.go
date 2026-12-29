@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
 )
@@ -95,22 +94,6 @@ func (c *Client) CreateSession(ctx context.Context, o CreateOptions) (*Session, 
 	return c.Session(resp.Msg.GetSessionId()), nil
 }
 
-// SessionInfo is one session in the server's list.
-type SessionInfo struct {
-	ID string
-	// Profile is the kind of session, empty for the default one.
-	Profile string
-	// Title starts as the first line of the first message.
-	Title string
-	// Owner is the user who created the session, on a server that has users.
-	Owner string
-	// CreatedAt and UpdatedAt are zero when the server doesn't know them.
-	CreatedAt, UpdatedAt time.Time
-	// Activity says if the session is idle, running a turn, or waiting for
-	// someone to answer. It is empty on a server that doesn't report it.
-	Activity host.Activity
-}
-
 // ListSessionsOptions says which sessions ListSessions returns.
 type ListSessionsOptions struct {
 	// Limit is the most sessions to return. Zero returns all of them.
@@ -122,7 +105,7 @@ type ListSessionsOptions struct {
 
 // SessionPage is one page of the server's sessions.
 type SessionPage struct {
-	Sessions []SessionInfo
+	Sessions []*webv1.Session
 	// Next gets the next page, as ListSessionsOptions.After. It is empty on
 	// the last page.
 	Next string
@@ -136,35 +119,14 @@ func (c *Client) ListSessions(ctx context.Context, o ListSessionsOptions) (Sessi
 	if err != nil {
 		return SessionPage{}, err
 	}
-	page := SessionPage{Next: resp.Msg.GetNextPageToken()}
-	for _, s := range resp.Msg.GetSessions() {
-		page.Sessions = append(page.Sessions, sessionInfo(s))
-	}
-	return page, nil
+	return SessionPage{Sessions: resp.Msg.GetSessions(), Next: resp.Msg.GetNextPageToken()}, nil
 }
 
 // Sessions lists all the server's sessions, most recently used first. On a server
 // that has users, it lists the caller's own.
-func (c *Client) Sessions(ctx context.Context) ([]SessionInfo, error) {
+func (c *Client) Sessions(ctx context.Context) ([]*webv1.Session, error) {
 	page, err := c.ListSessions(ctx, ListSessionsOptions{})
 	return page.Sessions, err
-}
-
-func sessionInfo(s *webv1.Session) SessionInfo {
-	info := SessionInfo{ID: s.GetSessionId(), Profile: s.GetProfile(), Title: s.GetTitle(), Owner: s.GetOwner(), Activity: activities[s.GetStatus()]}
-	if t := s.GetCreatedAt(); t != nil {
-		info.CreatedAt = t.AsTime()
-	}
-	if t := s.GetUpdatedAt(); t != nil {
-		info.UpdatedAt = t.AsTime()
-	}
-	return info
-}
-
-var activities = map[webv1.SessionStatus]host.Activity{
-	webv1.SessionStatus_SESSION_STATUS_IDLE:    host.ActivityIdle,
-	webv1.SessionStatus_SESSION_STATUS_RUNNING: host.ActivityRunning,
-	webv1.SessionStatus_SESSION_STATUS_WAITING: host.ActivityWaiting,
 }
 
 // Session returns the session with this id. It makes no call, so an unknown

@@ -12,6 +12,7 @@ import (
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/server"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/hostclient"
 	"github.com/panyam/chakra/store"
 )
@@ -28,9 +29,9 @@ func sessionsClient(t *testing.T) *hostclient.Client {
 	return c
 }
 
-func ids(l []hostclient.SessionInfo) (out []string) {
+func ids(l []*webv1.Session) (out []string) {
 	for _, s := range l {
-		out = append(out, s.ID)
+		out = append(out, s.GetSessionId())
 	}
 	return out
 }
@@ -56,7 +57,7 @@ func TestRenameCloseAndDeleteASession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].Title != "Lisbon trip" || list[0].Activity != host.ActivityIdle {
+	if len(list) != 1 || list[0].Title != "Lisbon trip" || list[0].GetStatus() != webv1.SessionStatus_SESSION_STATUS_IDLE {
 		t.Errorf("after Close = %+v, want the renamed session still listed, idle", list)
 	}
 	if err := a.Delete(ctx); err != nil {
@@ -107,7 +108,7 @@ func TestSessionsShowsOneWaitingForApproval(t *testing.T) {
 	go func() { _, _ = s.Submit(ctx, "go", hostclient.SubmitOptions{}) }()
 	remote.wait(t, "approval prompt", seen(host.HostElicitRequest))
 	list, err := c.Sessions(ctx)
-	if err != nil || len(list) != 1 || list[0].Activity != host.ActivityWaiting {
+	if err != nil || len(list) != 1 || list[0].GetStatus() != webv1.SessionStatus_SESSION_STATUS_WAITING {
 		t.Errorf("Sessions = %+v, %v, want one that waits", list, err)
 	}
 }

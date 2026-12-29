@@ -680,10 +680,10 @@ pkg github.com/panyam/chakra/server/hostclient, method (*Client) CreateSession(c
 pkg github.com/panyam/chakra/server/hostclient, method (*Client) ListSessions(context.Context, ListSessionsOptions) (SessionPage, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Client) RPC() webv1connect.HostServiceClient
 pkg github.com/panyam/chakra/server/hostclient, method (*Client) Session(string) *Session
-pkg github.com/panyam/chakra/server/hostclient, method (*Client) Sessions(context.Context) ([]SessionInfo, error)
+pkg github.com/panyam/chakra/server/hostclient, method (*Client) Sessions(context.Context) ([]*webv1.Session, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Cancel(context.Context, string) (bool, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Close(context.Context) error
-pkg github.com/panyam/chakra/server/hostclient, method (*Session) Commands(context.Context) ([]Command, error)
+pkg github.com/panyam/chakra/server/hostclient, method (*Session) Commands(context.Context) ([]*webv1.CommandInfo, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) CompleteCommand(context.Context, string, string) ([]string, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Delete(context.Context) error
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Dispatch(context.Context, string) (host.CmdResult, error)
@@ -693,17 +693,11 @@ pkg github.com/panyam/chakra/server/hostclient, method (*Session) InterruptCalls
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) ListEvents(context.Context, ListOptions) (EventPage, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) RespondToAsk(context.Context, int64, core.ElicitationResult, string) error
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) SetTitle(context.Context, string) error
-pkg github.com/panyam/chakra/server/hostclient, method (*Session) Status(context.Context) (Status, error)
+pkg github.com/panyam/chakra/server/hostclient, method (*Session) Status(context.Context) (*webv1.GetStatusResponse, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Submit(context.Context, string, SubmitOptions) (SubmitResult, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) ToolCalls(context.Context) ([]ToolCall, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) ToolResult(context.Context, string) (core.ToolResult, error)
-pkg github.com/panyam/chakra/server/hostclient, method (Status) Has(string) bool
 pkg github.com/panyam/chakra/server/hostclient, type Client struct
-pkg github.com/panyam/chakra/server/hostclient, type Command struct
-pkg github.com/panyam/chakra/server/hostclient, type Command struct, Aliases []string
-pkg github.com/panyam/chakra/server/hostclient, type Command struct, Completes bool
-pkg github.com/panyam/chakra/server/hostclient, type Command struct, Help string
-pkg github.com/panyam/chakra/server/hostclient, type Command struct, Name string
 pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct
 pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct, Err error
 pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct, Open bool
@@ -732,23 +726,9 @@ pkg github.com/panyam/chakra/server/hostclient, type Options struct, HTTPClient 
 pkg github.com/panyam/chakra/server/hostclient, type Options struct, RetryDelay func(int) time.Duration
 pkg github.com/panyam/chakra/server/hostclient, type Options struct, Token string
 pkg github.com/panyam/chakra/server/hostclient, type Session struct
-pkg github.com/panyam/chakra/server/hostclient, type SessionInfo struct
-pkg github.com/panyam/chakra/server/hostclient, type SessionInfo struct, Activity host.Activity
-pkg github.com/panyam/chakra/server/hostclient, type SessionInfo struct, CreatedAt time.Time
-pkg github.com/panyam/chakra/server/hostclient, type SessionInfo struct, ID string
-pkg github.com/panyam/chakra/server/hostclient, type SessionInfo struct, Owner string
-pkg github.com/panyam/chakra/server/hostclient, type SessionInfo struct, Profile string
-pkg github.com/panyam/chakra/server/hostclient, type SessionInfo struct, Title string
-pkg github.com/panyam/chakra/server/hostclient, type SessionInfo struct, UpdatedAt time.Time
 pkg github.com/panyam/chakra/server/hostclient, type SessionPage struct
 pkg github.com/panyam/chakra/server/hostclient, type SessionPage struct, Next string
-pkg github.com/panyam/chakra/server/hostclient, type SessionPage struct, Sessions []SessionInfo
-pkg github.com/panyam/chakra/server/hostclient, type Status struct
-pkg github.com/panyam/chakra/server/hostclient, type Status struct, ActiveProvider string
-pkg github.com/panyam/chakra/server/hostclient, type Status struct, Features []string
-pkg github.com/panyam/chakra/server/hostclient, type Status struct, Model string
-pkg github.com/panyam/chakra/server/hostclient, type Status struct, Providers []string
-pkg github.com/panyam/chakra/server/hostclient, type Status struct, RunID string
+pkg github.com/panyam/chakra/server/hostclient, type SessionPage struct, Sessions []*webv1.Session
 pkg github.com/panyam/chakra/server/hostclient, type SubmitOptions struct
 pkg github.com/panyam/chakra/server/hostclient, type SubmitOptions struct, MessageID string
 pkg github.com/panyam/chakra/server/hostclient, type SubmitOptions struct, ResponseSchema string

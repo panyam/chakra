@@ -19,6 +19,7 @@ import (
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/server"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/hostclient"
 	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
@@ -349,7 +350,7 @@ func TestEventsReturnsWhenRetryingCantHelp(t *testing.T) {
 		}
 	}
 	st, err := hostclient.New(srv.URL, hostclient.Options{Token: "secret"}).Session("").Status(ctx)
-	if err != nil || !strings.Contains(st.Model, "stub-model") || !st.Has("interrupt-tool-calls") || st.Has("teleport") {
+	if err != nil || !strings.Contains(st.GetModelLabel(), "stub-model") || !slices.Contains(st.GetFeatures(), "interrupt-tool-calls") || slices.Contains(st.GetFeatures(), "teleport") {
 		t.Errorf("status with the token = %+v, %v", st, err)
 	}
 }
@@ -409,11 +410,11 @@ func TestSessionsAndCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err := c.Sessions(ctx)
-	if err != nil || len(list) != 1 || list[0].ID != s.ID() || list[0].CreatedAt.IsZero() {
+	if err != nil || len(list) != 1 || list[0].GetSessionId() != s.ID() || list[0].GetCreatedAt().AsTime().Unix() <= 0 {
 		t.Errorf("Sessions = %+v, %v; want the new one", list, err)
 	}
 	cmds, err := s.Commands(ctx)
-	if i := slices.IndexFunc(cmds, func(c hostclient.Command) bool { return c.Name == "sessions" }); err != nil || i < 0 || !cmds[i].Completes || cmds[i].Help == "" {
+	if i := slices.IndexFunc(cmds, func(c *webv1.CommandInfo) bool { return c.GetName() == "sessions" }); err != nil || i < 0 || !cmds[i].Completes || cmds[i].Help == "" {
 		t.Errorf("Commands = %+v, %v", cmds, err)
 	}
 	if got, err := s.CompleteCommand(ctx, "/sessions", "mo"); err != nil || !slices.Equal(got, []string{"more"}) {
