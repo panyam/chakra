@@ -9,10 +9,9 @@ wrong.
 make dogfood-web DOGFOOD_ACTIVE=deepseek   # then open http://localhost:8090/
 ```
 
-For now the exercise runs in the browser. `make dogfood` runs the same setup in
-the agentchat TUI, but the TUI is parked. It hangs on parallel tool calls and
-drops keystrokes (issue 66). `DOGFOOD_UI=plain` gets a line-based agentchat if
-you want a terminal anyway.
+`make dogfood` runs the same setup in the agentchat TUI, and `DOGFOOD_UI=plain`
+gives a line-based one. To have both at once, run `make dogfood-web` and attach
+a terminal with `agentchat --connect http://localhost:8090`.
 
 ## What you need
 

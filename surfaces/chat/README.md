@@ -1,7 +1,8 @@
 # agentchat
 
 agentchat is a terminal chat harness over any set of MCP servers and an OpenAI-compatible model.
-It is the reference in-process surface for chakra's `host.App` (`docs/DESIGN.md`, Surfaces).
+It is the reference terminal surface for chakra's `host.App` (`docs/DESIGN.md`, Surfaces). The agent
+runs inside agentchat, or on a server that agentchat attaches to.
 
 ```mermaid
 flowchart LR
@@ -107,6 +108,31 @@ The host README, "Headers and tool lists", has the full rules.
 | otherwise | truecolor, degrading to 256, 16, then mono |
 
 Glyphs mark selections and status, so no meaning depends on color.
+
+### Attach to a running server
+
+Say agentweb has a session open in a browser, and you want to go on with it in a terminal:
+
+```bash
+agentchat --connect http://localhost:8090
+```
+
+The TUI and the notebook list the server's sessions, with a new one at the top. Plain mode starts a
+new session. `--session <id>` skips the list.
+
+The terminal and the browser then show the same turns and the same approval prompts. Either one can
+answer, and the prompt closes in both.
+
+| To | Do |
+|---|---|
+| leave the session running | `/quit`, `ctrl+c` in the TUI and the notebook, or close the terminal |
+| stop a turn | `ctrl+c` in plain mode. The TUI and the notebook have no key for it |
+| move to another session | `/sessions`, then `enter`. Other clients don't move |
+| rename or delete a session | `/sessions`, then `r` or `d`, then `enter` |
+| give the server's access token | `AGENTCHAT_TOKEN`, or `--token` |
+
+The server has its own model, tools and store, so agentchat refuses `--config`, `--workspace` and the
+other setup flags next to `--connect`.
 
 ### Run headless with `agentchat exec`
 
@@ -220,7 +246,9 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--max-tree-tokens` | 0 (none) | tokens across the sub-agent tree; overrides the config |
 | `--max-event-log` | 100000 | in-memory session event log cap; 0 is unbounded |
 | `--session-store` | off | `memory`, `sqlite://`, `redis://` or `postgres://` URL |
-| `--session` | | run id to create or resume; needs `--session-store` |
+| `--connect` | | attaches to the chakra server at this URL |
+| `--token` | | the server's access token; needs `--connect` |
+| `--session` | | run id to create or resume; needs `--session-store`. With `--connect`, the server's session to open |
 | `--ui` | `auto` | `auto`, `tui`, `notebook` or `plain` |
 | `--notebook-max-lines` | 20 | rows the notebook prompt grows to |
 | `--context-window` | 0 | tokens; adds a `N% context left` gauge |
@@ -608,6 +636,7 @@ A relative folder is read under every workspace root.
 | `/sessions` | recent sessions, newest first |
 | `/sessions more`, `/sessions find <text>` | pages older sessions; searches by id |
 | `/sessions <id>`, `/resume <id>` | resumes a session |
+| `/sessions new`, `/sessions rename <id> <title>`, `/sessions delete <id>` | with `--connect` |
 | `/fork [new-id]` | forks the current session |
 | `/add-dir <path>` | adds a workspace root |
 | `/undo`, `/checkpoints` | with `--workspace` |
@@ -616,7 +645,7 @@ A relative folder is read under every workspace root.
 | `/quit`, `/exit` | exits |
 | `/d`, `/c` | during elicitation: decline, cancel |
 
-`ctrl+c` cancels the running turn. `/servers` opens as an overlay, except in `plain`. Sessions sort by recency, except on redis, which lists them in SCAN order.
+`ctrl+c` cancels the running turn in `plain`, and quits the other two. `/servers` opens as an overlay, except in `plain`. Sessions sort by recency, except on redis, which lists them in SCAN order.
 
 ### Keys
 
@@ -657,7 +686,7 @@ Both TUI surfaces show `model <active> · session <id> · ctx <in>↑ <out>↓ t
 
 ### Elicitation
 
-Prompts render inline from the schema. Enums become numbered choices, booleans y/n, and required fields re-prompt.
+Prompts render inline from the schema. Enums become numbered choices, booleans y/n, and required fields re-prompt. Every answer takes `enter`. A y/n question asks again on any other text.
 
 ```
 ⚙ log_service({"car":"honda"})

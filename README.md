@@ -49,7 +49,7 @@ Each of these is its own Go module, so only the modules that need a heavy depend
 | `.` | The Runner and its seams, plus the packages below. Two direct requires, by constraint. |
 | `host/` | Surface-agnostic host application core: config, connections, slash commands, approval. |
 | `server/` | `HostService`: many clients on one live session, over Connect RPC. |
-| `surfaces/chat/` | Terminal CLI (`agentchat`). The reference in-process surface. |
+| `surfaces/chat/` | Terminal CLI (`agentchat`). Runs an agent, or attaches to a server with `--connect`. |
 | `surfaces/web/` | The browser UI (`agentweb`), a DockView frontend over `server`. |
 | `surfaces/` | Shared surface plumbing (run-store construction from a spec). |
 | `store/redis/`, `store/gorm/` | RunStore and memory backends that need a driver. |
