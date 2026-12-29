@@ -1,0 +1,27 @@
+package main
+
+import (
+	"context"
+	"testing"
+
+	"github.com/panyam/chakra/surfaces/internal/surfacestest"
+)
+
+func TestBuildAppMakesTheSharedApp(t *testing.T) {
+	f := surfacestest.NewFixture(t)
+	root, v := newRoot()
+	if err := root.ParseFlags([]string{
+		"--config", f.ConfigPath(),
+		"--workspace", f.Root,
+		"--workspace-config", f.WorkspacePath(),
+		"--checkpoint-store", t.TempDir(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	setup, err := buildApp(context.Background(), v, nil, nil, &discard{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer setup.close()
+	surfacestest.Check(t, f.Probe(t, setup.app), surfacestest.Want())
+}
