@@ -1,23 +1,13 @@
 import { For, Show, createSignal, untrack } from "solid-js";
 import { SolidIsland } from "@panyam/tsappkit-solid";
-import { DEFAULT_ID, ago, type ListSource, type SessionRow, type SessionsStore } from "./sessions.js";
+import type { EventBus } from "@panyam/tsappkit";
+import { DEFAULT_ID, ago, type SessionRow, type SessionsStore } from "./sessions.js";
 import { PROVIDER_TYPES, maskKey, newId } from "./settings.js";
 
-// SessionsPanel lists the server's sessions, and holds the browser's own state:
-// the providers it has keys for and the server's access token. Those are stored
-// in this browser only. A key leaves it only inside the CreateSession that
-// starts a session with it.
-
-const PROBLEM_TEXT: Record<string, string> = {
-  token: "This server needs its access token. Paste it below.",
-  "no-session": "No session yet. Start one below.",
-  gone: "That session is gone. Someone deleted it, or the server restarted without a session store.",
-};
-
-function problemText(problem: string, source: ListSource): string {
-  if (problem === "no-session" && source === "browser") return "No session yet. Add a provider, then start a session with it.";
-  return PROBLEM_TEXT[problem];
-}
+// SessionsPage is a product's list of sessions. It also holds the browser's own
+// state: the providers it has keys for and the server's access token. Those are
+// stored in this browser only. A key leaves it only inside the CreateSession
+// that starts a session with it.
 
 function ProviderForm(props: { store: SessionsStore }) {
   const [label, setLabel] = createSignal("");
@@ -103,7 +93,7 @@ function NewSession(props: { store: SessionsStore }) {
 }
 
 // Providers holds the browser's keys, for a server that has none. A server
-// with its own model takes no provider, so the panel leaves this out there.
+// with its own model takes no provider, so the page leaves this out there.
 function Providers(props: { store: SessionsStore }) {
   const s = props.store;
   return (
@@ -179,20 +169,19 @@ function Row(props: { store: SessionsStore; row: SessionRow }) {
   const detail = () =>
     [
       STATUS_TEXT[props.row.status],
-      s.showing(props.row.id) ? "showing" : "",
-      props.row.kind,
+      props.row.kind === s.page.profile ? "" : props.row.kind,
       props.row.provider,
       props.row.updated ? ago(props.row.updated) : "",
     ]
       .filter(Boolean)
       .join(" · ");
   return (
-    <div class="ss-row" data-session={props.row.id} data-status={props.row.status} classList={{ "ss-active": s.showing(props.row.id) }}>
+    <div class="ss-row" data-session={props.row.id} data-status={props.row.status}>
       <Show when={mode() !== "rename"} fallback={<Rename store={s} row={props.row} done={() => setMode("")} />}>
-        <button type="button" class="ss-row-main" title={props.row.title} onClick={() => s.switchTo(props.row.id)}>
+        <a class="ss-row-main" title={props.row.title} href={s.sessionHref(props.row.id)}>
           <span class="ss-name">{props.row.title}</span>
           <span class="ss-sub">{detail()}</span>
-        </button>
+        </a>
         <Show
           when={mode() === "delete"}
           fallback={
@@ -220,12 +209,11 @@ function Row(props: { store: SessionsStore; row: SessionRow }) {
   );
 }
 
-export function Sessions(props: { store: SessionsStore }) {
+// TokenForm takes the server's access token. Saving it reloads the page.
+export function TokenForm(props: { store: SessionsStore }) {
   const s = props.store;
   const [token, setToken] = createSignal(s.settings().token);
-  // The token form moves to the top when the server is asking for it, since
-  // nothing else on the panel works until it's in.
-  const tokenSection = () => (
+  return (
     <>
       <div class="mem-section-label">Access token</div>
       <div class="ss-form">
@@ -234,18 +222,40 @@ export function Sessions(props: { store: SessionsStore }) {
           Save token
         </button>
       </div>
+      <div class="ss-note">The token stays in this browser.</div>
     </>
   );
-  return (
-    <div class="obs ss">
-      <Show when={s.problem()}>{(p) => <div class="ss-banner">{problemText(p(), s.source())}</div>}</Show>
-      <Show when={s.error()}>{(e) => <div class="ss-error">{e()}</div>}</Show>
-      <Show when={s.problem() === "token"}>{tokenSection()}</Show>
+}
 
+// Banner says why the page can't show its sessions, and offers the way out: the
+// token form, or the list when the page's session is gone.
+export function Banner(props: { store: SessionsStore }) {
+  const s = props.store;
+  return (
+    <>
+      <Show when={s.problem() === "token"}>
+        <div class="ss-banner">This server needs its access token.</div>
+        <TokenForm store={s} />
+      </Show>
+      <Show when={s.problem() === "gone"}>
+        <div class="ss-banner">
+          This session is gone. Someone deleted it, or the server restarted without a session store. <a href={s.listHref}>See the other sessions</a>
+        </div>
+      </Show>
+      <Show when={s.error()}>{(e) => <div class="ss-error">{e()}</div>}</Show>
+    </>
+  );
+}
+
+function Sessions(props: { store: SessionsStore }) {
+  const s = props.store;
+  return (
+    <div class="ss">
+      <Banner store={s} />
       <div class="ss-head">
-        <div class="mem-section-label">Sessions</div>
+        <h1 class="ss-title">Sessions</h1>
         <Show when={s.source() === "server"}>
-          <button type="button" class="ss-btn" disabled={s.busy()} onClick={() => void s.start()}>
+          <button type="button" class="ss-btn ss-primary" disabled={s.busy()} onClick={() => void s.start()}>
             {s.busy() ? "Starting…" : "New session"}
           </button>
         </Show>
@@ -253,21 +263,19 @@ export function Sessions(props: { store: SessionsStore }) {
       <Show when={s.stale()}>
         <div class="ss-error">The server didn't answer. This list may be old.</div>
       </Show>
-      <For each={s.rows} fallback={<div class="obs-empty">None yet.</div>}>
+      <For each={s.rows} fallback={<div class="obs-empty">{s.source() === "browser" ? "None yet. Add a provider, then start a session with it." : "None yet."}</div>}>
         {(x) => <Row store={s} row={x} />}
       </For>
       <Show when={s.source() === "browser"}>
         <Providers store={s} />
       </Show>
-
-      <Show when={s.problem() !== "token"}>{tokenSection()}</Show>
-      <div class="ss-note">The token stays in this browser.</div>
+      <Show when={s.problem() !== "token"}>
+        <TokenForm store={s} />
+      </Show>
     </div>
   );
 }
 
-export function sessionsIsland(el: HTMLElement, store: SessionsStore): SolidIsland {
-  const island = new SolidIsland("sessions", el, () => <Sessions store={store} />, null);
-  island.activate();
-  return island;
+export function sessionsIsland(el: HTMLElement, store: SessionsStore, bus: EventBus | null): SolidIsland {
+  return new SolidIsland("list", el, () => <Sessions store={store} />, bus);
 }
