@@ -118,18 +118,12 @@ type App struct {
 	// already waited for the first connect round.
 	turnWaitServers time.Duration
 
-	// ctrl is the in-flight turn's mid-turn control channel, non-nil only
-	// while a single-agent turn is running. InterruptToolCalls sends on it;
-	// RunTurn installs and clears it. It has its own mutex because RunTurn
-	// holds turnMu for the whole turn, so an interrupt arriving mid-turn
-	// could never take turnMu to find the channel.
-	//
-	// RunTurn must clear it between turns. Imagine a cancel-all sent while no
-	// turn is running. Nothing drains the buffer, so agent.TurnRequest.Control
-	// warns that the send would reach the next turn's first dispatch. So a send
-	// with no turn running has to be dropped rather than queued.
-	ctrlMu sync.Mutex
-	ctrl   chan agent.Control
+	// toolCtl stops the running turn's tool calls (InterruptCalls). It has
+	// its own mutex because RunTurn holds turnMu for the whole turn. The turn
+	// installs its channel and clears it at the end. A send with no turn
+	// running would otherwise sit in the buffer and stop the next turn's first
+	// call, as agent.TurnRequest.Control warns.
+	toolCtl toolControl
 
 	// session is the persistence seam (WithRunStore). It holds the store, the
 	// /sessions paging position, and the active run. Each turn appends to the
@@ -1231,7 +1225,10 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			return nil, a.failTurn(ctx, turnID, err)
 		}
 	}
-	emit := func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e, persist: persist}) }
+	emit := func(e agent.Event) {
+		a.toolCtl.observe(e)
+		a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e, persist: persist})
+	}
 
 	// Transient producers run here, after ensureRunLocked, because
 	// session-scoped recall derives its namespace from the run id that call
@@ -1257,10 +1254,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 		// cancel one in-flight tool call without aborting the turn. Team mode
 		// cannot: Team.RunTurn owns its own inner loop and takes no control
 		// channel, so an interrupt there falls back to cancelling ctx.
-		ctrl := make(chan agent.Control, 1)
-		a.ctrlMu.Lock()
-		a.ctrl = ctrl
-		a.ctrlMu.Unlock()
+		ctrl := a.toolCtl.start(turnID)
 		result, err = a.runner.RunTurn(ctx, agent.TurnRequest{
 			History:        turnMsgs,
 			Emit:           emit,
@@ -1268,9 +1262,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			ResponseSchema: opts.ResponseSchema,
 			TurnID:         turnID,
 		})
-		a.ctrlMu.Lock()
-		a.ctrl = nil
-		a.ctrlMu.Unlock()
+		a.toolCtl.stop()
 	}
 	if err != nil {
 		// The step cap and the context budget stop a turn that was otherwise
@@ -1299,42 +1291,6 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	a.endExtensionTurns(ctx, result, nil)
 	a.emit(HostEvent{Kind: HostTurnDone, Result: result, TurnID: turnID})
 	return nil, nil
-}
-
-// InterruptToolCalls cancels every tool call currently in flight without
-// ending the turn. Each cancelled call fails fast, and its result goes back
-// to the model as "cancelled by user". The transcript renders it as
-// EventToolCancelled, which is deliberately distinct from an error. The model
-// then reacts. It can pick a different tool, ask what to do, or answer
-// without it.
-//
-// This is the softer half of interrupting. A surface should try it before
-// cancelling the turn's context. Cancelling ctx aborts everything and throws
-// the turn's work away, while this keeps the conversation alive. A natural
-// binding is escalating, first press soft and second press hard.
-//
-// It reports whether an interrupt was delivered. False means there was
-// nothing to interrupt: no turn running, a team-mode turn (Team owns its own
-// loop and takes no control channel), or a delivery already pending. False is
-// the caller's cue to fall back to cancelling the turn context.
-//
-// Safe to call from any goroutine, including a signal handler.
-func (a *App) InterruptToolCalls() bool {
-	a.ctrlMu.Lock()
-	ch := a.ctrl
-	a.ctrlMu.Unlock()
-	if ch == nil {
-		return false
-	}
-	// Non-blocking: the Runner drains continuously while a turn runs, so a
-	// full buffer means an interrupt is already on its way and a second one
-	// would be redundant. Never block a signal handler waiting for it.
-	select {
-	case ch <- agent.Control{}:
-		return true
-	default:
-		return false
-	}
 }
 
 // Tools renders the current merged tool list (the /tools command).

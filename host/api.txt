@@ -75,6 +75,7 @@ pkg github.com/panyam/chakra/host, method (*App) Commands() *CommandRegistry
 pkg github.com/panyam/chakra/host, method (*App) Deliver(context.Context, agent.IncomingEvent) error
 pkg github.com/panyam/chakra/host, method (*App) Dispatch(context.Context, string) (CmdResult, error)
 pkg github.com/panyam/chakra/host, method (*App) Fork(context.Context, string, int) (string, error)
+pkg github.com/panyam/chakra/host, method (*App) InterruptCalls(string, ...string) []string
 pkg github.com/panyam/chakra/host, method (*App) InterruptToolCalls() bool
 pkg github.com/panyam/chakra/host, method (*App) LoginServer(string)
 pkg github.com/panyam/chakra/host, method (*App) ModelLabel() string
