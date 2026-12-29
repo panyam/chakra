@@ -25,6 +25,7 @@ import (
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/surfaces"
+	"github.com/panyam/chakra/surfaces/coding"
 	"github.com/panyam/chakra/surfaces/internal/telemetry"
 
 	"github.com/spf13/cobra"
@@ -142,6 +143,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.Bool("no-checkpoint", false, "with --workspace, skip the file snapshot taken before each write, disabling /undo and /checkpoints")
 	fl.String("workspace-config", "", "with --workspace, a JSON file adding what flags cannot express: the exec allowlist (commands the agent may run, sandboxed), language servers, and the repo map. See examples/dogfood/workspace.json")
 	fl.String("checkpoint-store", "", "with --workspace, where snapshots live (empty = under the first workspace directory). Worth setting when there are several, since a store inside a workspace is a directory the agent can also read and edit)")
+	fl.String("preset", "", "\"coding\" adds the coding agent's setup: the stuck detector, on top of --config and --workspace")
 	fl.String("exporter", "", "telemetry exporter: stdout | otlp | auto (empty = off)")
 	fl.String("otlp-endpoint", "", "OTLP gRPC endpoint (default localhost:4317)")
 	if err := v.BindPFlags(fl); err != nil {
@@ -243,6 +245,10 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 	}
 	wsCfg, err := workspaceConfig(v)
 	if err != nil {
+		closeAll()
+		return nil, err
+	}
+	if err := coding.ApplyPreset(v.GetString("preset"), cfg); err != nil {
 		closeAll()
 		return nil, err
 	}

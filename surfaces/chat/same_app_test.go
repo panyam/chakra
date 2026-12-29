@@ -8,20 +8,23 @@ import (
 )
 
 func TestBuildAppMakesTheSharedApp(t *testing.T) {
-	f := surfacestest.NewFixture(t)
-	root, v := newRoot()
-	if err := root.ParseFlags([]string{
-		"--config", f.ConfigPath(),
-		"--workspace", f.Root,
-		"--workspace-config", f.WorkspacePath(),
-		"--checkpoint-store", t.TempDir(),
-	}); err != nil {
-		t.Fatal(err)
+	for _, preset := range []string{"", "coding"} {
+		f := surfacestest.NewFixture(t)
+		root, v := newRoot()
+		if err := root.ParseFlags([]string{
+			"--config", f.ConfigPath(),
+			"--workspace", f.Root,
+			"--workspace-config", f.WorkspacePath(),
+			"--checkpoint-store", t.TempDir(),
+			"--preset", preset,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		setup, err := buildApp(context.Background(), v, nil, nil, &discard{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		surfacestest.Check(t, f.Probe(t, setup.app), surfacestest.Want())
+		setup.close()
 	}
-	setup, err := buildApp(context.Background(), v, nil, nil, &discard{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer setup.close()
-	surfacestest.Check(t, f.Probe(t, setup.app), surfacestest.Want())
 }

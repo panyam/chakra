@@ -234,6 +234,7 @@ dogfood: ## Mission exercise: agentchat on this repo with files, exec, LSP (need
 		--config $(CURDIR)/examples/dogfood/config.json \
 		--workspace $(CURDIR) \
 		--workspace-config $(CURDIR)/examples/dogfood/workspace.json \
+		--preset coding \
 		--checkpoint-store $(DOGFOOD_DIR)/checkpoints \
 		--session-store sqlite://$(DOGFOOD_DIR)/sessions.db \
 		$(if $(DOGFOOD_ACTIVE),--active $(DOGFOOD_ACTIVE)) \
@@ -252,6 +253,7 @@ dogfood-web: ## Mission exercise in the browser: agentweb on this repo (open htt
 		--config $(CURDIR)/examples/dogfood/config.json \
 		--workspace $(CURDIR) \
 		--workspace-config $(CURDIR)/examples/dogfood/workspace.json \
+		--preset coding \
 		--checkpoint-store $(DOGFOOD_DIR)/checkpoints \
 		--session-store sqlite://$(DOGFOOD_DIR)/sessions.db \
 		$(if $(DOGFOOD_ACTIVE),--active $(DOGFOOD_ACTIVE))
