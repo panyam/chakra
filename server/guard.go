@@ -2,7 +2,6 @@ package server
 
 import (
 	"crypto/subtle"
-	"log"
 	"net/http"
 	"strings"
 
@@ -73,17 +72,17 @@ func hasToken(r *http.Request, want []byte) bool {
 
 // originGuard rejects HostService calls from a browser page on another site.
 // Without it, any page the user visits could drive the agent through
-// localhost, and so run its tools. servicekit's CheckRequest allows a call
-// when its Origin is on the allowlist. A call with no Origin, such as one
-// from curl or a script, passes when its Host is on the allowlist. The Host
-// check stops DNS rebinding as well. The guard covers only the Connect API.
-// The shell and its static assets are public and change nothing. So a phone
-// can load the page, and it needs --allow-origin only for the calls.
+// localhost, and so run its tools. servicekit's RequireOrigin has the rule,
+// which also stops DNS rebinding. The guard covers only the Connect API. The
+// shell and its static assets are public and change nothing. So a phone can
+// load the page, and it needs --allow-origin only for the calls.
 func originGuard(checker *middleware.OriginChecker, next http.Handler) http.Handler {
+	api := middleware.RequireOrigin(checker, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "origin not allowed; start agentweb with --allow-origin to permit it", http.StatusForbidden)
+	}))(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, connectPrefix) && !checker.CheckRequest(r) {
-			log.Printf("agentweb: rejected %s from origin %q host %q", r.URL.Path, r.Header.Get("Origin"), r.Host)
-			http.Error(w, "origin not allowed; start agentweb with --allow-origin to permit it", http.StatusForbidden)
+		if strings.HasPrefix(r.URL.Path, connectPrefix) {
+			api.ServeHTTP(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)
