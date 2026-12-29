@@ -115,6 +115,7 @@ pkg github.com/panyam/chakra/host, method (*PlanExtension) Latest() *agent.Plan
 pkg github.com/panyam/chakra/host, method (*PlanExtension) Name() string
 pkg github.com/panyam/chakra/host, method (*PlanExtension) StepStages() []agent.StepStage
 pkg github.com/panyam/chakra/host, method (*PlanExtension) Tools() (agent.ToolSource, error)
+pkg github.com/panyam/chakra/host, method (*ServerStatus) UnmarshalJSON([]byte) error
 pkg github.com/panyam/chakra/host, method (*SlotsExtension) Name() string
 pkg github.com/panyam/chakra/host, method (*SlotsExtension) RestoreRun(agent.Run)
 pkg github.com/panyam/chakra/host, method (*SlotsExtension) Slots() *agent.Slots
@@ -137,6 +138,7 @@ pkg github.com/panyam/chakra/host, method (BaseExtension) Tools() (agent.ToolSou
 pkg github.com/panyam/chakra/host, method (BaseExtension) TurnEndHooks() []agent.TurnEndHook
 pkg github.com/panyam/chakra/host, method (BaseExtension) TurnStart(context.Context) error
 pkg github.com/panyam/chakra/host, method (PromptSectionFunc) Section(context.Context) string
+pkg github.com/panyam/chakra/host, method (ServerStatus) MarshalJSON() ([]byte, error)
 pkg github.com/panyam/chakra/host, type AcceptResult struct
 pkg github.com/panyam/chakra/host, type AcceptResult struct, Resent bool
 pkg github.com/panyam/chakra/host, type AcceptResult struct, Steered bool
@@ -152,6 +154,8 @@ pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Remember bool
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Rules map[string]string
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, TaintGate bool
 pkg github.com/panyam/chakra/host, type ApprovalRenderer func(context.Context, agent.ToolCallInfo) (string, bool)
+pkg github.com/panyam/chakra/host, type ApprovalStatus struct
+pkg github.com/panyam/chakra/host, type ApprovalStatus struct, Mode string
 pkg github.com/panyam/chakra/host, type Asker interface
 pkg github.com/panyam/chakra/host, type Asker interface, SetAsk(func(context.Context, string) (bool, error))
 pkg github.com/panyam/chakra/host, type AuthConfig struct
@@ -169,8 +173,8 @@ pkg github.com/panyam/chakra/host, type BaseExtension struct
 pkg github.com/panyam/chakra/host, type CmdKind string
 pkg github.com/panyam/chakra/host, type CmdResult struct
 pkg github.com/panyam/chakra/host, type CmdResult struct, ActiveProvider string
-pkg github.com/panyam/chakra/host, type CmdResult struct, Approval *agent.TieredApproval
-pkg github.com/panyam/chakra/host, type CmdResult struct, Failover *provider.Failover
+pkg github.com/panyam/chakra/host, type CmdResult struct, Approval *ApprovalStatus
+pkg github.com/panyam/chakra/host, type CmdResult struct, Health *provider.ProviderHealth
 pkg github.com/panyam/chakra/host, type CmdResult struct, Kind CmdKind
 pkg github.com/panyam/chakra/host, type CmdResult struct, Message string
 pkg github.com/panyam/chakra/host, type CmdResult struct, Messages []agent.Message
@@ -181,7 +185,7 @@ pkg github.com/panyam/chakra/host, type CmdResult struct, ServerID string
 pkg github.com/panyam/chakra/host, type CmdResult struct, Servers []ServerStatus
 pkg github.com/panyam/chakra/host, type CmdResult struct, Sessions []agent.RunInfo
 pkg github.com/panyam/chakra/host, type CmdResult struct, SessionsNote string
-pkg github.com/panyam/chakra/host, type CmdResult struct, Tasks []*client.BackgroundTask
+pkg github.com/panyam/chakra/host, type CmdResult struct, Tasks []TaskSnapshot
 pkg github.com/panyam/chakra/host, type CmdResult struct, Tools []core.ToolDef
 pkg github.com/panyam/chakra/host, type Command struct
 pkg github.com/panyam/chakra/host, type Command struct, Aliases []string
@@ -287,7 +291,7 @@ pkg github.com/panyam/chakra/host, type HostEvent struct, ServerID string
 pkg github.com/panyam/chakra/host, type HostEvent struct, ServerState string
 pkg github.com/panyam/chakra/host, type HostEvent struct, Skipped int
 pkg github.com/panyam/chakra/host, type HostEvent struct, SubAgent agent.SubAgentEvent
-pkg github.com/panyam/chakra/host, type HostEvent struct, Task *client.BackgroundTask
+pkg github.com/panyam/chakra/host, type HostEvent struct, Task *TaskSnapshot
 pkg github.com/panyam/chakra/host, type HostEvent struct, TaskStatus *core.DetailedTask
 pkg github.com/panyam/chakra/host, type HostEvent struct, To string
 pkg github.com/panyam/chakra/host, type HostEvent struct, ToolSource string
@@ -426,6 +430,13 @@ pkg github.com/panyam/chakra/host, type SubAgentUser interface
 pkg github.com/panyam/chakra/host, type SubAgentUser interface, UseSubAgents(SubAgentHost)
 pkg github.com/panyam/chakra/host, type SystemPromptBuilder struct
 pkg github.com/panyam/chakra/host, type SystemPromptBuilder struct, Sections []PromptSection
+pkg github.com/panyam/chakra/host, type TaskSnapshot struct
+pkg github.com/panyam/chakra/host, type TaskSnapshot struct, Error string
+pkg github.com/panyam/chakra/host, type TaskSnapshot struct, Result string
+pkg github.com/panyam/chakra/host, type TaskSnapshot struct, StartedAt time.Time
+pkg github.com/panyam/chakra/host, type TaskSnapshot struct, Status core.TaskStatus
+pkg github.com/panyam/chakra/host, type TaskSnapshot struct, TaskID string
+pkg github.com/panyam/chakra/host, type TaskSnapshot struct, Tool string
 pkg github.com/panyam/chakra/host, type TeamMemberConfig struct
 pkg github.com/panyam/chakra/host, type TeamMemberConfig struct, HandoffTo []string
 pkg github.com/panyam/chakra/host, type TeamMemberConfig struct, embedded SubAgentConfig

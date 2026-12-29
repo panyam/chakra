@@ -648,7 +648,7 @@ func TestAppFailoverToBackupEndToEnd(t *testing.T) {
 		t.Fatalf("failover must be logged via slog:\n%s", logBuf.String())
 	}
 
-	app.emit(HostEvent{Kind: HostCommandResult, Command: CmdResult{Kind: CmdHealth, Failover: app.failover}})
+	app.emit(HostEvent{Kind: HostCommandResult, Command: CmdResult{Kind: CmdHealth, Health: app.health()}})
 	if !strings.Contains(out.String(), "active=backup") {
 		t.Fatalf("/health must reflect the bench:\n%s", out.String())
 	}
@@ -662,7 +662,7 @@ func TestAppHealthWithoutFailover(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer app.Close()
-	app.emit(HostEvent{Kind: HostCommandResult, Command: CmdResult{Kind: CmdHealth, Failover: app.failover}})
+	app.emit(HostEvent{Kind: HostCommandResult, Command: CmdResult{Kind: CmdHealth, Health: app.health()}})
 	if !strings.Contains(out.String(), "no failover configured") {
 		t.Fatalf("health line missing:\n%s", out.String())
 	}

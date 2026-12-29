@@ -14,20 +14,18 @@ import (
 // forbids a translation layer, and the web wire projection must be a 1:1
 // mapping.
 //
-// A few HostEvent kinds still hold live pointers, and json.Marshal can reject
-// them (issue 994). The Failover inside a command result contains funcs, and
-// TaskStatus and Task are the task events. On a marshal failure the frame gets
-// a minimal {kind} payload, so one un-serializable event never stalls the
-// stream. The client still learns from the kind that the event happened.
+// Every HostEvent kind survives JSON, and a host test has a sample of each
+// (#5). If one ever fails to marshal, its frame gets a minimal {kind} payload,
+// so one bad event never stalls the stream. The client still learns from the
+// kind that the event happened.
 func eventToFrame(ev host.HostEvent) *webv1.Frame {
 	payload := marshalOrMinimal(ev, ev.Kind)
 	return &webv1.Frame{Kind: string(ev.Kind), Payload: payload}
 }
 
 // marshalOrMinimal returns json.Marshal(v), or a minimal {kind, _note} document
-// when v carries a non-serializable field (issue 994). It never returns an
-// error: the stream and command responses must degrade, not fail, on the long
-// tail of not-yet-snapshotted payloads.
+// when v doesn't marshal. It never returns an error, so the stream and command
+// responses degrade rather than fail.
 func marshalOrMinimal(v any, kind host.HostEventKind) []byte {
 	if b, err := json.Marshal(v); err == nil {
 		return b

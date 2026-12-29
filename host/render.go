@@ -12,7 +12,6 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/provider"
-	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -136,12 +135,12 @@ func (r *renderer) handle(e agent.Event) {
 
 // approvalMode reports the host's current approval disposition (the /approve
 // command). A nil policy means the gate is off (every call runs).
-func (r *renderer) approvalMode(p *agent.TieredApproval) {
+func (r *renderer) approvalMode(p *ApprovalStatus) {
 	if p == nil {
 		fmt.Fprintf(r.out, "%s\n", r.dim("approval: off (every tool call runs)"))
 		return
 	}
-	fmt.Fprintf(r.out, "%s\n", r.dim("approval: "+approvalModeName(p.DefaultMode())))
+	fmt.Fprintf(r.out, "%s\n", r.dim("approval: "+p.Mode))
 }
 
 // serverList renders /servers: each MCP server and its connection state.
@@ -253,12 +252,11 @@ func (r *renderer) skillSkipped(serverID, uri string, err error) {
 	fmt.Fprintf(r.out, "warning: skill %s from %s not injected: %v\n", uri, serverID, err)
 }
 
-func (r *renderer) health(f *provider.Failover) {
-	if f == nil {
+func (r *renderer) health(h *provider.ProviderHealth) {
+	if h == nil {
 		fmt.Fprintf(r.out, "%s\n", r.dim("health: single provider, no failover configured"))
 		return
 	}
-	h := f.Health()
 	line := fmt.Sprintf("health: active=%s consecutive_failures=%d", h.Active, h.ConsecutiveFailures)
 	if h.LastError != "" {
 		line += " last_error=" + snippet(h.LastError, 80)
@@ -281,31 +279,30 @@ func (r *renderer) taskStatus(dt *core.DetailedTask) {
 	fmt.Fprintf(r.out, "%s\n", r.dim("  · task "+dt.TaskID+": "+string(dt.Status)))
 }
 
-func (r *renderer) taskDetached(bt *client.BackgroundTask) {
-	fmt.Fprintf(r.out, "%s\n", r.dim("· task "+bt.TaskID+" ("+bt.Tool+") moved to background; /tasks to manage"))
+func (r *renderer) taskDetached(t *TaskSnapshot) {
+	fmt.Fprintf(r.out, "%s\n", r.dim("· task "+t.TaskID+" ("+t.Tool+") moved to background; /tasks to manage"))
 }
 
-func (r *renderer) taskCompleted(bt *client.BackgroundTask) {
-	dt, err := bt.Result()
+func (r *renderer) taskCompleted(t *TaskSnapshot) {
+	outcome := string(t.Status)
 	switch {
-	case err != nil:
-		fmt.Fprintf(r.out, "%s\n", r.dim("· task "+bt.TaskID+" ("+bt.Tool+") ended: "+snippet(err.Error(), 80)))
-	case dt != nil && dt.Status == core.TaskFailed && dt.Error != nil:
-		fmt.Fprintf(r.out, "%s\n", r.dim("· task "+bt.TaskID+" ("+bt.Tool+") failed: "+snippet(dt.Error.Message, 80)))
-	case dt != nil && dt.Result != nil:
-		fmt.Fprintf(r.out, "%s\n", r.dim("· task "+bt.TaskID+" ("+bt.Tool+") completed: "+snippet(resultText(dt.Result), 80)))
-	default:
-		fmt.Fprintf(r.out, "%s\n", r.dim("· task "+bt.TaskID+" ("+bt.Tool+") "+string(dt.Status)))
+	case t.Error != "" && t.Status == core.TaskFailed:
+		outcome = "failed: " + snippet(t.Error, 80)
+	case t.Error != "":
+		outcome = "ended: " + snippet(t.Error, 80)
+	case t.Status == core.TaskCompleted:
+		outcome = "completed: " + snippet(t.Result, 80)
 	}
+	fmt.Fprintf(r.out, "%s\n", r.dim("· task "+t.TaskID+" ("+t.Tool+") "+outcome))
 }
 
-func (r *renderer) taskList(tasks []*client.BackgroundTask) {
+func (r *renderer) taskList(tasks []TaskSnapshot) {
 	if len(tasks) == 0 {
 		fmt.Fprintf(r.out, "%s\n", r.dim("no background tasks"))
 		return
 	}
-	for _, bt := range tasks {
-		fmt.Fprintf(r.out, "  %-12s %-20s %-16s %s\n", bt.TaskID, bt.Tool, bt.Status(), time.Since(bt.StartedAt).Round(time.Second))
+	for _, t := range tasks {
+		fmt.Fprintf(r.out, "  %-12s %-20s %-16s %s\n", t.TaskID, t.Tool, t.Status, time.Since(t.StartedAt).Round(time.Second))
 	}
 }
 
@@ -374,7 +371,7 @@ func (r *renderer) command(res CmdResult) {
 	case CmdHistory:
 		r.history(res.Messages)
 	case CmdHealth:
-		r.health(res.Failover)
+		r.health(res.Health)
 	case CmdTasks:
 		r.taskList(res.Tasks)
 	case CmdApproval:

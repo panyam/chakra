@@ -293,9 +293,7 @@ func TestApp_SessionsNoStoreErrors(t *testing.T) {
 }
 
 // TestApp_DispatchApproveStatesTheMode pins the part of issue 71 that a web
-// surface sees. CmdResult.Approval is an *agent.TieredApproval with
-// unexported fields, so over Dispatch it serializes to nothing. Message is
-// all the browser can show.
+// surface sees. The browser shows Message, so it has to state the mode.
 func TestApp_DispatchApproveStatesTheMode(t *testing.T) {
 	noGate, _ := newCmdApp(t)
 	if res, _ := noGate.Dispatch(context.Background(), "/approve"); res.Message != "approval gate off" {

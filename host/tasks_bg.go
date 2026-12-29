@@ -15,7 +15,7 @@ import (
 // the background.
 func (a *App) onTaskDetach(bt *client.BackgroundTask) {
 	a.tasks.add(bt)
-	a.emit(HostEvent{Kind: HostTaskDetached, Task: bt})
+	a.emit(HostEvent{Kind: HostTaskDetached, Task: snapshotTask(bt)})
 }
 
 // onTaskComplete runs on the background poll goroutine. It delivers a
@@ -50,12 +50,16 @@ func (a *App) onTaskComplete(serverID string, bt *client.BackgroundTask) {
 	if err := a.Deliver(context.Background(), ev); err != nil {
 		a.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("task.completed for %s: %v", bt.TaskID, err)})
 	}
-	a.emit(HostEvent{Kind: HostTaskCompleted, Task: bt})
+	a.emit(HostEvent{Kind: HostTaskCompleted, Task: snapshotTask(bt)})
 }
 
 // snapshotTasks lists running background tasks for /tasks.
-func (a *App) snapshotTasks() []*client.BackgroundTask {
-	return a.tasks.all()
+func (a *App) snapshotTasks() []TaskSnapshot {
+	var out []TaskSnapshot
+	for _, bt := range a.tasks.all() {
+		out = append(out, *snapshotTask(bt))
+	}
+	return out
 }
 
 // cancelTask services "/tasks cancel <id>".
