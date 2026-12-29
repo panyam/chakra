@@ -1,6 +1,6 @@
 import { For, Show, createSignal, untrack } from "solid-js";
 import { SolidIsland } from "@panyam/tsappkit-solid";
-import { DEFAULT_ID, ago, type SessionRow, type SessionsStore } from "./sessions.js";
+import { DEFAULT_ID, ago, type ListSource, type SessionRow, type SessionsStore } from "./sessions.js";
 import { PROVIDER_TYPES, maskKey, newId } from "./settings.js";
 
 // SessionsPanel lists the server's sessions, and holds the browser's own state:
@@ -13,6 +13,11 @@ const PROBLEM_TEXT: Record<string, string> = {
   "no-session": "No session yet. Start one below.",
   gone: "That session is gone. Someone deleted it, or the server restarted without a session store.",
 };
+
+function problemText(problem: string, source: ListSource): string {
+  if (problem === "no-session" && source === "browser") return "No session yet. Add a provider, then start a session with it.";
+  return PROBLEM_TEXT[problem];
+}
 
 function ProviderForm(props: { store: SessionsStore }) {
   const [label, setLabel] = createSignal("");
@@ -233,7 +238,7 @@ export function Sessions(props: { store: SessionsStore }) {
   );
   return (
     <div class="obs ss">
-      <Show when={s.problem()}>{(p) => <div class="ss-banner">{PROBLEM_TEXT[p()]}</div>}</Show>
+      <Show when={s.problem()}>{(p) => <div class="ss-banner">{problemText(p(), s.source())}</div>}</Show>
       <Show when={s.error()}>{(e) => <div class="ss-error">{e()}</div>}</Show>
       <Show when={s.problem() === "token"}>{tokenSection()}</Show>
 
