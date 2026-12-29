@@ -34,6 +34,9 @@ Connect under `gen/go/`.
 | `Watch` (server stream) | `App.Subscribe`, `App.SubscribeFrom` | the session replayed from the start or after `resume_cursor`, then live |
 | `Submit` | `App.Submit` | run one turn, or steer the running one; a `client_message_id` runs once |
 | `Cancel` | `App.CancelTurn` | stop the running turn; Watch shows `turn-cancelled` |
+| `InterruptToolCalls` | `App.InterruptCalls` | stop the running tool calls named by `call_ids`, or all of them; the turn goes on |
+| `ListCommands` | `App.Commands` | the session's slash commands, for a palette |
+| `CompleteCommand` | `Command.Complete` | the arguments a command suggests for a prefix |
 | `Dispatch` | `App.Dispatch` | run a slash command → `CmdResult` |
 | `RespondToAsk` | `App.RespondToAsk` | answer a pending elicitation (first responder wins) |
 | `ListSessions` | `App.SessionsPage` | one page of an App's persisted RunStore runs |
@@ -45,6 +48,22 @@ Connect under `gen/go/`.
 | `DeleteSession` | `SessionManager.Delete` | close one conversation and delete its run, so nothing finds it again (#544) |
 | `ResizeProcess` | `App.ResizeProcess` | fit a tty process's terminal to the Tools panel's terminal view (#218) |
 | `WriteProcess` | `App.WriteProcess` | send what the user types in a terminal view to the process; not gated, not shown to the model |
+
+### Stopping work: tools first, then the turn
+
+Say the model runs three tools at once and one hangs. `InterruptToolCalls` with that call's id stops
+it, and the other two go on. The id is on the call's `tool-begin` event. With no ids it stops all
+three. The model sees "cancelled by user" for each stopped call, and the turn continues.
+
+The response lists the calls it told to stop. An empty list means nothing was left to stop, for
+example while the model is still replying. `Cancel` then stops the whole turn. A stop key can
+escalate this way:
+
+1. Call `InterruptToolCalls`.
+2. If `call_ids` is empty, call `Cancel`.
+
+Send `turn_id` with both. A press that arrives late then can't stop the next turn's work. To stop a
+sub-agent's tool, stop the call that started the sub-agent.
 
 ### Multi-session (epic 1193)
 
