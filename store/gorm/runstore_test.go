@@ -547,3 +547,7 @@ func TestGormRunStore_KeepsMessageIDs(t *testing.T) {
 		}
 	})
 }
+
+func TestRunStoreReader(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, s *RunStore) { chakratest.CheckRunReader(t, s) })
+}

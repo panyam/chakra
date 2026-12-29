@@ -42,10 +42,12 @@ func (runRow) TableName() string { return "agent_runs" }
 
 // runMessageRow is one agent.Message, JSON-encoded. Seq is a global
 // autoincrement. Per-run order is "ORDER BY seq", and concurrent appends
-// to different runs never contend on a per-run counter.
+// to different runs never contend on a per-run counter. The index on
+// (run_id, seq) holds a run's rows in order, so a page needs no sort. A database made before #717 also has an index on run_id
+// alone, which nothing needs now and an operator can drop.
 type runMessageRow struct {
-	Seq   int64  `gorm:"primaryKey;autoIncrement"`
-	RunID string `gorm:"not null;index:idx_agent_run_messages_run"`
+	Seq   int64  `gorm:"primaryKey;autoIncrement;index:idx_agent_run_messages_run_seq,priority:2"`
+	RunID string `gorm:"not null;index:idx_agent_run_messages_run_seq,priority:1"`
 	Body  string `gorm:"type:jsonb;not null"`
 }
 
@@ -53,8 +55,8 @@ func (runMessageRow) TableName() string { return "agent_run_messages" }
 
 // runEventRow is one agent.Event, JSON-encoded (see runMessageRow).
 type runEventRow struct {
-	Seq   int64  `gorm:"primaryKey;autoIncrement"`
-	RunID string `gorm:"not null;index:idx_agent_run_events_run"`
+	Seq   int64  `gorm:"primaryKey;autoIncrement;index:idx_agent_run_events_run_seq,priority:2"`
+	RunID string `gorm:"not null;index:idx_agent_run_events_run_seq,priority:1"`
 	Body  string `gorm:"type:jsonb;not null"`
 }
 
@@ -71,6 +73,7 @@ type RunStore struct {
 var (
 	_ agent.RunStore   = (*RunStore)(nil)
 	_ agent.RunDeleter = (*RunStore)(nil)
+	_ agent.RunReader  = (*RunStore)(nil)
 )
 
 // New returns a RunStore over db, running AutoMigrate for the three
@@ -226,8 +229,28 @@ func (s *RunStore) AppendEvents(ctx context.Context, req agent.AppendEventsReque
 // A corrupt row is a storage-layer failure. Sessions resume from this
 // log, so loadBodies returns an error instead of dropping the row.
 func loadBodies[T any](tx *gorm.DB, table, runID string) ([]T, error) {
+	return decodeBodies[T](tx.Table(table).Where("run_id = ?", runID).Order("seq"), table, runID)
+}
+
+// loadPage reads up to limit entries of one log after position after, by the
+// agent.ListRunEventsRequest rules.
+func loadPage[T any](tx *gorm.DB, table, runID string, after, limit int) (page []T, next int, more bool, err error) {
+	after, limit = agent.RunPageBounds(after, limit)
+	// One entry past the page says whether there are more.
+	page, err = decodeBodies[T](tx.Table(table).Where("run_id = ?", runID).Order("seq").Offset(after).Limit(limit+1), table, runID)
+	if err != nil {
+		return nil, after, false, err
+	}
+	if len(page) > limit {
+		page, more = page[:limit:limit], true
+	}
+	return page, after + len(page), more, nil
+}
+
+// decodeBodies runs a query over one log and decodes its rows.
+func decodeBodies[T any](q *gorm.DB, table, runID string) ([]T, error) {
 	var bodies []string
-	if err := tx.Table(table).Where("run_id = ?", runID).Order("seq").Pluck("body", &bodies).Error; err != nil {
+	if err := q.Pluck("body", &bodies).Error; err != nil {
 		return nil, err
 	}
 	if len(bodies) == 0 {
@@ -517,4 +540,60 @@ func (s *RunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (a
 		return tx.Where("run_id = ?", req.RunID).Delete(&runEventRow{}).Error
 	})
 	return agent.DeleteRunResponse{Found: found}, err
+}
+
+// LoadRunInfo implements agent.RunReader. It reads the run's row and counts
+// its messages.
+func (s *RunStore) LoadRunInfo(ctx context.Context, req agent.LoadRunInfoRequest) (agent.LoadRunInfoResponse, error) {
+	db := s.db.WithContext(ctx)
+	var row runRow
+	err := db.First(&row, "id = ?", req.RunID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return agent.LoadRunInfoResponse{}, nil
+	}
+	if err != nil {
+		return agent.LoadRunInfoResponse{}, err
+	}
+	var n int64
+	if err := db.Table("agent_run_messages").Where("run_id = ?", req.RunID).Count(&n).Error; err != nil {
+		return agent.LoadRunInfoResponse{}, err
+	}
+	labels, err := decodeLabels(row.ID, row.Labels)
+	if err != nil {
+		return agent.LoadRunInfoResponse{}, err
+	}
+	updated := row.CreatedAt
+	if row.UpdatedAt.Valid {
+		updated = row.UpdatedAt.Time
+	}
+	return agent.LoadRunInfoResponse{Found: true, Info: agent.RunInfo{
+		ID: row.ID, ParentID: row.ParentID, ForkPoint: row.ForkPoint,
+		CreatedAt: row.CreatedAt, UpdatedAt: updated, MessageCount: int(n), Labels: labels,
+	}}, nil
+}
+
+// ListRunEvents implements agent.RunReader.
+func (s *RunStore) ListRunEvents(ctx context.Context, req agent.ListRunEventsRequest) (agent.ListRunEventsResponse, error) {
+	db := s.db.WithContext(ctx)
+	if ok, err := runExists(db, req.RunID); !ok {
+		return agent.ListRunEventsResponse{}, err
+	}
+	page, next, more, err := loadPage[agent.Event](db, "agent_run_events", req.RunID, req.After, req.Limit)
+	if err != nil {
+		return agent.ListRunEventsResponse{}, err
+	}
+	return agent.ListRunEventsResponse{Events: page, Next: next, More: more, Found: true}, nil
+}
+
+// ListRunMessages implements agent.RunReader.
+func (s *RunStore) ListRunMessages(ctx context.Context, req agent.ListRunMessagesRequest) (agent.ListRunMessagesResponse, error) {
+	db := s.db.WithContext(ctx)
+	if ok, err := runExists(db, req.RunID); !ok {
+		return agent.ListRunMessagesResponse{}, err
+	}
+	page, next, more, err := loadPage[agent.Message](db, "agent_run_messages", req.RunID, req.After, req.Limit)
+	if err != nil {
+		return agent.ListRunMessagesResponse{}, err
+	}
+	return agent.ListRunMessagesResponse{Messages: page, Next: next, More: more, Found: true}, nil
 }

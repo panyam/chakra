@@ -497,3 +497,7 @@ func TestRedisRunStore_KeepsMessageIDs(t *testing.T) {
 		t.Fatalf("ids not kept: %+v", run.Messages)
 	}
 }
+
+func TestRunStoreReader(t *testing.T) {
+	chakratest.CheckRunReader(t, newTestStore(t))
+}
