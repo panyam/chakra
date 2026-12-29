@@ -126,7 +126,7 @@ func (a *App) registerMetaTools(multi *agent.MultiSource) error {
 			}
 			var b strings.Builder
 			for _, bt := range tasks {
-				fmt.Fprintf(&b, "%s (%s) %s, running %s\n", bt.TaskID, bt.Tool, bt.Status(), time.Since(bt.StartedAt).Round(time.Second))
+				fmt.Fprintf(&b, "%s (%s) %s, running %s\n", bt.TaskID, bt.Tool, bt.Status, time.Since(bt.StartedAt).Round(time.Second))
 			}
 			return b.String(), nil
 		}, agent.ReadOnly()); err != nil {

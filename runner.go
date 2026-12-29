@@ -374,7 +374,7 @@ type TurnResult struct {
 	// RunnerConfig.ResponseSchema was set. It is the JSON document from the
 	// finalizing Generate call; Bind it into a typed value. Its Usage is
 	// already folded into Usage above. Empty when no schema was configured.
-	Structured core.RawJSON `json:"structured,omitempty"`
+	Structured core.RawJSON `json:"structured,omitzero"`
 
 	// StructuredError says why Structured is not valid against the schema
 	// after every finalizing attempt. It says the output was not JSON, or it

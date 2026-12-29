@@ -71,7 +71,7 @@ type Signal struct {
 	// parent's next step.
 	Note string `json:"note,omitempty"`
 	// Data is an optional JSON payload for a SignalCustom signal (A5: RawJSON).
-	Data core.RawJSON `json:"data,omitempty"`
+	Data core.RawJSON `json:"data,omitzero"`
 	// Source is the raising child's scope path (agentScope), stamped by
 	// RaiseSignal so a policy or the model knows who signalled. Callers do not
 	// set it.

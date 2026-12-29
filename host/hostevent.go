@@ -4,7 +4,6 @@ import (
 	"io"
 
 	"github.com/panyam/chakra"
-	"github.com/panyam/mcpkit/client"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -142,12 +141,11 @@ type ProcessOutput struct {
 // AskFunc / ElicitationUI, 1→1 and blocking). Events are the 1→N
 // fire-and-forget half, and neither of the others uses this stream.
 //
-// Most payloads are wire types (agent.Event, CmdResult, TurnResult,
-// strings), so they serialize. The task/health events still hold live
-// pointers (TaskStatus, Task, and the Failover inside a
-// HostCommandResult). A web surface needs serializable snapshots of those,
-// and issue 994 tracks that conversion. The terminal renderer reads the
-// pointers directly.
+// Every payload survives JSON. A surface in another process decodes a
+// HostEvent and renders what an in-process observer does (#5). So a field
+// holds a value or a snapshot taken when the event was emitted, never a live
+// handle. TestEveryHostEventSurvivesJSON has a sample of every kind, and a
+// new kind fails it until it has one too.
 type HostEvent struct {
 	Kind HostEventKind
 
@@ -187,7 +185,7 @@ type HostEvent struct {
 	Skipped    int
 
 	TaskStatus *core.DetailedTask
-	Task       *client.BackgroundTask
+	Task       *TaskSnapshot
 
 	// SubAgent is the nested sub-agent event on HostSubAgentEvent.
 	SubAgent agent.SubAgentEvent

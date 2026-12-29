@@ -48,7 +48,7 @@ const (
 	CmdTools CmdKind = "tools"
 	// CmdHistory dumps the conversation so far (Messages).
 	CmdHistory CmdKind = "history"
-	// CmdHealth reports provider failover state (Failover; nil = no backup).
+	// CmdHealth reports provider failover state (Health; nil = no backup).
 	CmdHealth CmdKind = "health"
 	// CmdTasks lists background tasks (Tasks).
 	CmdTasks CmdKind = "tasks"
@@ -66,7 +66,8 @@ const (
 // surface (terminal today, a web client later) rather than printed by the
 // command. Only the fields for the result's Kind are set. Commands return
 // data rather than printing to an io.Writer, so every surface can reuse
-// one command set, and a web version becomes possible. Issue 992, the
+// one command set. The data is a snapshot that survives JSON, so a surface in
+// another process renders the same thing (#5). Issue 992, the
 // render-seam follow-up, folds these into the unified HostEvent stream.
 type CmdResult struct {
 	Kind    CmdKind
@@ -77,9 +78,9 @@ type CmdResult struct {
 	RunID          string
 	Tools          []core.ToolDef
 	Messages       []agent.Message
-	Failover       *provider.Failover
-	Tasks          []*client.BackgroundTask
-	Approval       *agent.TieredApproval
+	Health         *provider.ProviderHealth
+	Tasks          []TaskSnapshot
+	Approval       *ApprovalStatus
 	Sessions       []agent.RunInfo
 	SessionsNote   string
 	Servers        []ServerStatus
@@ -230,7 +231,7 @@ func (a *App) registerBuiltinCommands() {
 
 	r.Register(&Command{Name: "health", Help: "show model failover state",
 		Run: func(context.Context, string) (CmdResult, error) {
-			return CmdResult{Kind: CmdHealth, Failover: a.failover}, nil
+			return CmdResult{Kind: CmdHealth, Health: a.health()}, nil
 		}})
 
 	r.Register(&Command{Name: "tasks", Help: "list background tasks; /tasks cancel <id>",
@@ -251,14 +252,13 @@ func (a *App) registerBuiltinCommands() {
 					return o.setApprovalMode(approvalModeName(mode))
 				})
 			}
-			// Approval's fields are unexported, so a surface that receives
-			// the result serialized over Dispatch gets it empty (issue 71).
-			// Message holds the mode as text for those surfaces.
-			msg := "approval gate off"
-			if a.approval != nil {
-				msg = "approval mode: " + approvalModeName(a.approval.DefaultMode())
+			// Message says the same as Approval, for a surface that shows
+			// only text (issue 71).
+			if a.approval == nil {
+				return CmdResult{Kind: CmdApproval, Message: "approval gate off"}, nil
 			}
-			return CmdResult{Kind: CmdApproval, Approval: a.approval, Message: msg}, nil
+			mode := approvalModeName(a.approval.DefaultMode())
+			return CmdResult{Kind: CmdApproval, Approval: &ApprovalStatus{Mode: mode}, Message: "approval mode: " + mode}, nil
 		}})
 
 	r.Register(&Command{Name: "servers", Aliases: []string{"mcp"}, Help: "list MCP servers and their state; /servers reconnect <name> retries one; /servers tools <name> lists one server's tools",
