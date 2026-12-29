@@ -30,12 +30,13 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents v0.8.38 // indirect
-	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.38 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events v0.8.38 // indirect
-	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.38 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.38 // indirect
-	github.com/panyam/mcpkit/ext/skills v0.8.38 // indirect
+	github.com/panyam/eventkit v0.0.2 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.39 // indirect
+	github.com/panyam/mcpkit/ext/auth v0.8.39 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.39 // indirect
 	github.com/panyam/oneauth v0.4.8 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
@@ -80,8 +81,8 @@ require (
 	github.com/panyam/chakra/provider/anthropic v0.10.1
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
-	github.com/panyam/mcpkit v0.8.38
-	github.com/panyam/mcpkit/ext/otel v0.8.38
+	github.com/panyam/mcpkit v0.8.39
+	github.com/panyam/mcpkit/ext/otel v0.8.39
 	github.com/panyam/servicekit v0.2.20 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
