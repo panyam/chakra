@@ -11,6 +11,7 @@ option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1"
 // It maps onto the three host interaction shapes (see docs/WEB_UI_EPIC.md
 // "Three wire categories"):
 //   - Watch        — push, the retained event stream (App.Subscribe).
+//   - ListEvents    — the same events in pages (App.ListEvents).
 //   - Submit        — a turn (App.RunTurn).
 //   - Cancel        — stop the running turn (App.CancelTurn).
 //   - InterruptToolCalls — stop running tool calls (App.InterruptCalls).
@@ -32,6 +33,16 @@ service HostService {
   // drains App.Subscribe or App.SubscribeFrom; a TUI Observer and a Watch
   // client on one App see the same stream.
   rpc Watch(WatchRequest) returns (stream Frame);
+
+  // ListEvents returns one page of the frames Watch sends, without following
+  // the session (App.ListEvents). A client can list first and then Watch from
+  // next_cursor, and it misses and repeats nothing.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse);
+
+  // GetToolResult returns the full output of a tool call whose events have
+  // only a preview (App.ToolResult). A ref that this session's events don't
+  // have, or that the store no longer holds, is NotFound.
+  rpc GetToolResult(GetToolResultRequest) returns (GetToolResultResponse);
 
   // Submit runs one conversational turn (App.Submit). The turn's events arrive
   // on Watch; this returns when the turn finishes (an error if it failed).
@@ -155,6 +166,45 @@ message WatchRequest {
   // from fails Watch with OUT_OF_RANGE, and the client starts over with an
   // empty cursor.
   string resume_cursor = 3;
+}
+
+message ListEventsRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+  // kinds keeps only these kinds, and empty keeps all. A kind is a frame's
+  // kind such as "elicit-request", or the kind of one of the main agent's own
+  // events such as "tool-begin". A sub-agent's events all have the kind
+  // "sub-agent-event". A name that is neither matches nothing.
+  repeated string kinds = 2;
+  // after is the cursor to start after: a next_cursor, or the Cursor in any
+  // frame's payload. Empty starts from the session's first event. A cursor
+  // the session can't continue from is OUT_OF_RANGE, as in Watch.
+  string after = 3;
+  // limit is the most frames to return. Zero means 100, and the server
+  // returns at most 1000.
+  int32 limit = 4;
+}
+message ListEventsResponse {
+  // frames are the events, oldest first. The page also ends at about 1 MB,
+  // and always has at least one frame when one matched.
+  repeated Frame frames = 1;
+  // next_cursor continues after this page, in ListEvents or in Watch. It is
+  // past the events the filter left out.
+  string next_cursor = 2;
+  // more is true when there may be more now. A page can be empty with more
+  // true, when a long stretch of the session has no match.
+  bool more = 3;
+}
+
+message GetToolResultRequest {
+  // session_id selects the conversation (App). Empty routes to the default.
+  string session_id = 1;
+  // ref is the "res:..." name in the preview's first line.
+  string ref = 2;
+}
+message GetToolResultResponse {
+  // result is the MCP tool result as JSON.
+  bytes result = 1;
 }
 
 // Frame is one host event on the wire. kind is the HostEvent.Kind
@@ -306,8 +356,8 @@ message GetStatusResponse {
   // features lists what this server supports beyond the base protocol, so
   // a client can tell before it relies on one. "client-message-id" means
   // Submit runs a resent client_message_id once. "cancel",
-  // "interrupt-tool-calls", "list-commands" and "complete-command" mean
-  // that RPC exists.
+  // "interrupt-tool-calls", "list-commands", "complete-command",
+  // "list-events" and "get-tool-result" mean that RPC exists.
   repeated string features = 5;
 }
 
