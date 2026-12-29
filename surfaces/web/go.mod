@@ -14,7 +14,6 @@ require (
 	github.com/panyam/chakra/surfaces v0.10.1
 	github.com/panyam/mcpkit v0.8.38
 	github.com/panyam/servicekit v0.2.17
-	google.golang.org/protobuf v1.36.12
 )
 
 require (
@@ -29,6 +28,7 @@ require (
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
+	google.golang.org/protobuf v1.36.12 // indirect
 )
 
 require (

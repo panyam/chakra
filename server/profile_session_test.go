@@ -1,4 +1,4 @@
-package web
+package server
 
 import (
 	"context"
@@ -12,8 +12,8 @@ import (
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/store"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/store"
 )
 
 // recordingProfile builds coding-model Apps over store and records the ids

@@ -1,10 +1,9 @@
-package web
+package server
 
 import (
 	"context"
 	"errors"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -89,37 +88,5 @@ func TestCreateSessionRefusesAnUnknownOrFailingProfile(t *testing.T) {
 	_, err = client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Profile: "broken"}))
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "needs OPENAI_API_KEY") {
 		t.Errorf("failing profile: err = %v, want FailedPrecondition with the build's reason", err)
-	}
-}
-
-func TestProfilePageIsTheShellMarkedWithItsProfile(t *testing.T) {
-	srv, _ := profileServer(t, WithProfile(codingProfile(t)))
-	get := func(path string) (int, string) {
-		resp, err := http.Get(srv.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		b, _ := io.ReadAll(resp.Body)
-		return resp.StatusCode, string(b)
-	}
-	if code, body := get("/code/"); code != 200 || !strings.Contains(body, `data-profile="coding"`) || !strings.Contains(body, `id="page-spec"`) {
-		t.Errorf("/code/ = %d, want the shell marked coding", code)
-	}
-	if _, body := get("/"); strings.Contains(body, "data-profile") {
-		t.Error("the chat page is marked with a profile")
-	}
-	if code, _ := get("/code/elsewhere"); code != 404 {
-		t.Errorf("/code/elsewhere = %d, want 404", code)
-	}
-
-	plain, _ := profileServer(t)
-	resp, err := http.Get(plain.URL + "/code/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != 404 {
-		t.Errorf("/code/ without a coding profile = %d, want 404", resp.StatusCode)
 	}
 }

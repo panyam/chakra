@@ -1,4 +1,4 @@
-package web
+package server
 
 import (
 	"context"
@@ -9,9 +9,9 @@ import (
 
 	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
-	"github.com/panyam/chakra/store"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/store"
 )
 
 // A deleted session is gone from Get and the roster, in this manager and in

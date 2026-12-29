@@ -1,4 +1,4 @@
-package web
+package server
 
 import (
 	"context"
@@ -14,9 +14,9 @@ import (
 
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/store"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/store"
 )
 
 // watchFrames runs one Watch from cursor until the window ends it, and

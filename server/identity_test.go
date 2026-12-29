@@ -1,4 +1,4 @@
-package web
+package server
 
 import (
 	"context"
@@ -14,9 +14,9 @@ import (
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/store"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -184,7 +184,7 @@ func TestIdentity_NoUserIsUnauthenticated(t *testing.T) {
 	}
 }
 
-// A HostService mounted without handlerFor never sees the identity, so it
+// A HostService mounted without HostService.Handler never sees the identity, so it
 // must refuse rather than skip the owner check.
 func TestIdentity_RefusesWhenMountedWithoutTheHandler(t *testing.T) {
 	ctx := context.Background()

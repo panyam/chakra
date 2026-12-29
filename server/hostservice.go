@@ -1,17 +1,17 @@
-// Package web exposes host.App over a Connect RPC bridge with a live event
-// stream, so a browser can drive the same surface-agnostic host as the
-// terminal agentchat (issue 1196, epic 1193). The bridge is a thin projection.
-// It holds only a SessionManager of *App and translates each RPC to an App
-// method. No web or proto type leaks back into the host package
-// (CONSTRAINTS.md A4). The host is still surface-agnostic, and this module
-// owns all the web wiring.
+// Package server is the network side of host.App. It exposes Apps over a
+// Connect RPC service, HostService, with a live event stream, so any client
+// can drive the same running agent: a browser, a terminal, a script. The
+// service is a thin projection. It holds only a SessionManager of *App and
+// translates each RPC to an App method. No proto type leaks back into the
+// host package (CONSTRAINTS.md A4), and nothing here serves a page. A surface
+// adds its own pages beside HostService.Handler, as surfaces/web does.
 //
 // One server can host many concurrent conversations. Each RPC carries a
 // session_id routing field, and the SessionManager uses it to select the
 // RPC's App. An empty session_id resolves to a default session created at
 // startup. So a single-surface client written before multi-session support
 // still works unchanged.
-package web
+package server
 
 import (
 	"context"
@@ -156,11 +156,11 @@ func IdentityFromValidator(v core.AuthValidator) Identity {
 	}
 }
 
-// identityKey is the context key handlerFor stores the caller's identity
+// identityKey is the context key HostService.Handler stores the caller's identity
 // under.
 type identityKey struct{}
 
-// caller is what handlerFor resolved for one request.
+// caller is what HostService.Handler resolved for one request.
 type caller struct {
 	subject string
 	err     error

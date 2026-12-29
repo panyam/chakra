@@ -1,4 +1,4 @@
-package web
+package server
 
 import (
 	"context"
@@ -10,9 +10,9 @@ import (
 	"connectrpc.com/connect"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/store"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/store"
 )
 
 func TestListProfiles(t *testing.T) {

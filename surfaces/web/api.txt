@@ -16,66 +16,17 @@ pkg github.com/panyam/chakra/surfaces/web, func WithPrivateSessions() Option
 pkg github.com/panyam/chakra/surfaces/web, func WithProfile(Profile) Option
 pkg github.com/panyam/chakra/surfaces/web, func WithSessionBuilder(SessionBuilder) Option
 pkg github.com/panyam/chakra/surfaces/web, func WithWatchWindow(time.Duration) Option
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) Cancel(context.Context, *connect.Request[webv1.CancelRequest]) (*connect.Response[webv1.CancelResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) CloseSession(context.Context, *connect.Request[webv1.CloseSessionRequest]) (*connect.Response[webv1.CloseSessionResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) CreateSession(context.Context, *connect.Request[webv1.CreateSessionRequest]) (*connect.Response[webv1.CreateSessionResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) DeleteSession(context.Context, *connect.Request[webv1.DeleteSessionRequest]) (*connect.Response[webv1.DeleteSessionResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) Dispatch(context.Context, *connect.Request[webv1.DispatchRequest]) (*connect.Response[webv1.DispatchResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) GetStatus(context.Context, *connect.Request[webv1.GetStatusRequest]) (*connect.Response[webv1.GetStatusResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) ListProfiles(context.Context, *connect.Request[webv1.ListProfilesRequest]) (*connect.Response[webv1.ListProfilesResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) ListSessions(context.Context, *connect.Request[webv1.ListSessionsRequest]) (*connect.Response[webv1.ListSessionsResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) ListWebSessions(context.Context, *connect.Request[webv1.ListWebSessionsRequest]) (*connect.Response[webv1.ListWebSessionsResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) ResizeProcess(context.Context, *connect.Request[webv1.ResizeProcessRequest]) (*connect.Response[webv1.ResizeProcessResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) RespondToAsk(context.Context, *connect.Request[webv1.RespondToAskRequest]) (*connect.Response[webv1.RespondToAskResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) Submit(context.Context, *connect.Request[webv1.SubmitRequest]) (*connect.Response[webv1.SubmitResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) Watch(context.Context, *connect.Request[webv1.WatchRequest], *connect.ServerStream[webv1.Frame]) error
-pkg github.com/panyam/chakra/surfaces/web, method (*HostService) WriteProcess(context.Context, *connect.Request[webv1.WriteProcessRequest]) (*connect.Response[webv1.WriteProcessResponse], error)
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Accept(context.Context, SubmitRequest) (host.AcceptResult, error)
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Adopt(context.Context, *host.App) (string, error)
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Close(string) bool
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CloseAll()
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Create(context.Context) (string, *host.App, error)
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CreateProfile(context.Context, string) (string, error)
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) CreateWith(context.Context, CreateRequest) (string, *host.App, error)
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Delete(context.Context, string) error
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Get(context.Context, string) (*host.App, bool)
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Info(context.Context, string) (SessionInfo, bool)
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) List(context.Context) []string
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Sessions(context.Context) []SessionInfo
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) SetDefault(*host.App)
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) SetTitle(context.Context, string, string) error
-pkg github.com/panyam/chakra/surfaces/web, method (*SessionManager) Submit(context.Context, SubmitRequest) (SubmitResponse, error)
-pkg github.com/panyam/chakra/surfaces/web, type CreateRequest struct
-pkg github.com/panyam/chakra/surfaces/web, type CreateRequest struct, Labels map[string]string
-pkg github.com/panyam/chakra/surfaces/web, type HostService struct
-pkg github.com/panyam/chakra/surfaces/web, type HostService struct, embedded webv1connect.UnimplementedHostServiceHandler
-pkg github.com/panyam/chakra/surfaces/web, type Identity func(*http.Request) (string, error)
-pkg github.com/panyam/chakra/surfaces/web, type Option func(*HostService)
-pkg github.com/panyam/chakra/surfaces/web, type Profile struct
-pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Build func(context.Context, string) (*host.App, error)
-pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Close func(string)
-pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Description string
-pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Name string
-pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Path string
-pkg github.com/panyam/chakra/surfaces/web, type Profile struct, Title string
-pkg github.com/panyam/chakra/surfaces/web, type SessionBuilder func(context.Context, *webv1.ProviderSpec) (*host.App, error)
-pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct
-pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, CreatedAt time.Time
-pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, ID string
-pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Labels map[string]string
-pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Owner string
-pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, Title string
-pkg github.com/panyam/chakra/surfaces/web, type SessionInfo struct, UpdatedAt time.Time
-pkg github.com/panyam/chakra/surfaces/web, type SessionManager struct
-pkg github.com/panyam/chakra/surfaces/web, type SessionSpec struct
-pkg github.com/panyam/chakra/surfaces/web, type SessionSpec struct, ID string
-pkg github.com/panyam/chakra/surfaces/web, type SessionSpec struct, Labels map[string]string
-pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct
-pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct, Input string
-pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct, Options host.TurnOptions
-pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest struct, SessionID string
-pkg github.com/panyam/chakra/surfaces/web, type SubmitResponse struct
-pkg github.com/panyam/chakra/surfaces/web, type SubmitResponse struct, Steered bool
+pkg github.com/panyam/chakra/surfaces/web, type CreateRequest = server.CreateRequest
+pkg github.com/panyam/chakra/surfaces/web, type HostService = server.HostService
+pkg github.com/panyam/chakra/surfaces/web, type Identity = server.Identity
+pkg github.com/panyam/chakra/surfaces/web, type Option = server.Option
+pkg github.com/panyam/chakra/surfaces/web, type Profile = server.Profile
+pkg github.com/panyam/chakra/surfaces/web, type SessionBuilder = server.SessionBuilder
+pkg github.com/panyam/chakra/surfaces/web, type SessionInfo = server.SessionInfo
+pkg github.com/panyam/chakra/surfaces/web, type SessionManager = server.SessionManager
+pkg github.com/panyam/chakra/surfaces/web, type SessionSpec = server.SessionSpec
+pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest = server.SubmitRequest
+pkg github.com/panyam/chakra/surfaces/web, type SubmitResponse = server.SubmitResponse
 pkg github.com/panyam/chakra/surfaces/web, var ErrDefaultSession
 pkg github.com/panyam/chakra/surfaces/web, var ErrNoSessionFactory
 pkg github.com/panyam/chakra/surfaces/web, var ErrReservedLabel
