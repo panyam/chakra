@@ -44,7 +44,8 @@ Connect under `gen/go/`.
 | `ListRuns` | `App.SessionsPage` | one page of an App's persisted RunStore runs |
 | `GetStatus` | `App.ModelLabel` / `App.RunID` | status-line read |
 | `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
-| `ListSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times and owner |
+| `ListSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times, owner and status |
+| `UpdateSession` | `SessionManager.SetTitle` | change the session fields named in `update_mask`, `title` for now |
 | `ListProfiles` | (the `WithProfile` list) | the kinds of session `CreateSession` can build, `chat` first, for a "new session" picker |
 | `CloseSession` | `SessionManager.Close` | close one conversation's App; with a store, the run is kept, and the next call resumes it |
 | `DeleteSession` | `SessionManager.Delete` | close one conversation and delete its run, so nothing finds it again (#544) |
@@ -151,12 +152,20 @@ shortcut. It wraps `app` as the default session with no factory, so
 `ListRuns` lists the runs saved in one session's store. Until v0.10.1 they
 were called `ListWebSessions` and `ListSessions`.
 
-Each `Session` carries a `title`, `created_at`, `updated_at` and `owner`.
+`page_size` and `page_token` read the list in pages, and no `page_size` returns
+every session. Each session has a `status`: idle, running a turn, or waiting
+for someone to answer, such as an approval. A session from the store that
+isn't loaded is idle, and listing doesn't load it. In Go, `App.Activity` and
+`SessionInfo.Activity` say the same.
+
+Each `Session` has a `title`, `created_at`, `updated_at` and `owner`.
 The title starts as the first line of the first user message, cut to 60
 characters. `SessionManager.Submit` sets it, and `HostService.Submit` calls
 that. A server that drives the Apps itself calls `SessionManager.Submit` too,
 instead of `App.Submit`, so its sessions get the same title (#653). A host replaces it with `SessionManager.SetTitle`, for example
-with a title a model wrote after the first turn. With a session store, the
+with a title a model wrote after the first turn. A client renames a session
+with `UpdateSession` and `title` in its `update_mask`. The title is one line of
+at most 200 characters. With a session store, the
 title and owner are labels on the session's run (`agent.CreateRunRequest.Labels`),
 and the times come from the run, so all four survive a restart.
 
