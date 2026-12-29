@@ -41,6 +41,15 @@ const (
 	HostServiceCancelProcedure = "/chakra.web.v1.HostService/Cancel"
 	// HostServiceDispatchProcedure is the fully-qualified name of the HostService's Dispatch RPC.
 	HostServiceDispatchProcedure = "/chakra.web.v1.HostService/Dispatch"
+	// HostServiceInterruptToolCallsProcedure is the fully-qualified name of the HostService's
+	// InterruptToolCalls RPC.
+	HostServiceInterruptToolCallsProcedure = "/chakra.web.v1.HostService/InterruptToolCalls"
+	// HostServiceListCommandsProcedure is the fully-qualified name of the HostService's ListCommands
+	// RPC.
+	HostServiceListCommandsProcedure = "/chakra.web.v1.HostService/ListCommands"
+	// HostServiceCompleteCommandProcedure is the fully-qualified name of the HostService's
+	// CompleteCommand RPC.
+	HostServiceCompleteCommandProcedure = "/chakra.web.v1.HostService/CompleteCommand"
 	// HostServiceRespondToAskProcedure is the fully-qualified name of the HostService's RespondToAsk
 	// RPC.
 	HostServiceRespondToAskProcedure = "/chakra.web.v1.HostService/RespondToAsk"
@@ -95,6 +104,18 @@ type HostServiceClient interface {
 	Cancel(context.Context, *connect.Request[v1.CancelRequest]) (*connect.Response[v1.CancelResponse], error)
 	// Dispatch runs a slash command (App.Dispatch) and returns its CmdResult.
 	Dispatch(context.Context, *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error)
+	// InterruptToolCalls stops running tool calls and lets the turn go on
+	// (App.InterruptCalls). The model sees each one as "cancelled by user".
+	// An empty result means there was nothing to stop, and Cancel then stops
+	// the whole turn.
+	InterruptToolCalls(context.Context, *connect.Request[v1.InterruptToolCallsRequest]) (*connect.Response[v1.InterruptToolCallsResponse], error)
+	// ListCommands returns the session's slash commands, in the order they
+	// were registered, for a command palette or tab completion.
+	ListCommands(context.Context, *connect.Request[v1.ListCommandsRequest]) (*connect.Response[v1.ListCommandsResponse], error)
+	// CompleteCommand returns the values a command's argument can take, such
+	// as the connection names after "/provider ". An unknown command is
+	// InvalidArgument, as in Dispatch.
+	CompleteCommand(context.Context, *connect.Request[v1.CompleteCommandRequest]) (*connect.Response[v1.CompleteCommandResponse], error)
 	// RespondToAsk answers a pending elicitation/approval by the AskID a client
 	// read off a Frame (App.RespondToAsk). First responder wins.
 	RespondToAsk(context.Context, *connect.Request[v1.RespondToAskRequest]) (*connect.Response[v1.RespondToAskResponse], error)
@@ -174,6 +195,24 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(hostServiceMethods.ByName("Dispatch")),
 			connect.WithClientOptions(opts...),
 		),
+		interruptToolCalls: connect.NewClient[v1.InterruptToolCallsRequest, v1.InterruptToolCallsResponse](
+			httpClient,
+			baseURL+HostServiceInterruptToolCallsProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("InterruptToolCalls")),
+			connect.WithClientOptions(opts...),
+		),
+		listCommands: connect.NewClient[v1.ListCommandsRequest, v1.ListCommandsResponse](
+			httpClient,
+			baseURL+HostServiceListCommandsProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("ListCommands")),
+			connect.WithClientOptions(opts...),
+		),
+		completeCommand: connect.NewClient[v1.CompleteCommandRequest, v1.CompleteCommandResponse](
+			httpClient,
+			baseURL+HostServiceCompleteCommandProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("CompleteCommand")),
+			connect.WithClientOptions(opts...),
+		),
 		respondToAsk: connect.NewClient[v1.RespondToAskRequest, v1.RespondToAskResponse](
 			httpClient,
 			baseURL+HostServiceRespondToAskProcedure,
@@ -239,20 +278,23 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // hostServiceClient implements HostServiceClient.
 type hostServiceClient struct {
-	watch           *connect.Client[v1.WatchRequest, v1.Frame]
-	submit          *connect.Client[v1.SubmitRequest, v1.SubmitResponse]
-	cancel          *connect.Client[v1.CancelRequest, v1.CancelResponse]
-	dispatch        *connect.Client[v1.DispatchRequest, v1.DispatchResponse]
-	respondToAsk    *connect.Client[v1.RespondToAskRequest, v1.RespondToAskResponse]
-	listSessions    *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
-	getStatus       *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
-	createSession   *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
-	listWebSessions *connect.Client[v1.ListWebSessionsRequest, v1.ListWebSessionsResponse]
-	listProfiles    *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
-	closeSession    *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
-	deleteSession   *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
-	resizeProcess   *connect.Client[v1.ResizeProcessRequest, v1.ResizeProcessResponse]
-	writeProcess    *connect.Client[v1.WriteProcessRequest, v1.WriteProcessResponse]
+	watch              *connect.Client[v1.WatchRequest, v1.Frame]
+	submit             *connect.Client[v1.SubmitRequest, v1.SubmitResponse]
+	cancel             *connect.Client[v1.CancelRequest, v1.CancelResponse]
+	dispatch           *connect.Client[v1.DispatchRequest, v1.DispatchResponse]
+	interruptToolCalls *connect.Client[v1.InterruptToolCallsRequest, v1.InterruptToolCallsResponse]
+	listCommands       *connect.Client[v1.ListCommandsRequest, v1.ListCommandsResponse]
+	completeCommand    *connect.Client[v1.CompleteCommandRequest, v1.CompleteCommandResponse]
+	respondToAsk       *connect.Client[v1.RespondToAskRequest, v1.RespondToAskResponse]
+	listSessions       *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
+	getStatus          *connect.Client[v1.GetStatusRequest, v1.GetStatusResponse]
+	createSession      *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
+	listWebSessions    *connect.Client[v1.ListWebSessionsRequest, v1.ListWebSessionsResponse]
+	listProfiles       *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
+	closeSession       *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
+	deleteSession      *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
+	resizeProcess      *connect.Client[v1.ResizeProcessRequest, v1.ResizeProcessResponse]
+	writeProcess       *connect.Client[v1.WriteProcessRequest, v1.WriteProcessResponse]
 }
 
 // Watch calls chakra.web.v1.HostService.Watch.
@@ -273,6 +315,21 @@ func (c *hostServiceClient) Cancel(ctx context.Context, req *connect.Request[v1.
 // Dispatch calls chakra.web.v1.HostService.Dispatch.
 func (c *hostServiceClient) Dispatch(ctx context.Context, req *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error) {
 	return c.dispatch.CallUnary(ctx, req)
+}
+
+// InterruptToolCalls calls chakra.web.v1.HostService.InterruptToolCalls.
+func (c *hostServiceClient) InterruptToolCalls(ctx context.Context, req *connect.Request[v1.InterruptToolCallsRequest]) (*connect.Response[v1.InterruptToolCallsResponse], error) {
+	return c.interruptToolCalls.CallUnary(ctx, req)
+}
+
+// ListCommands calls chakra.web.v1.HostService.ListCommands.
+func (c *hostServiceClient) ListCommands(ctx context.Context, req *connect.Request[v1.ListCommandsRequest]) (*connect.Response[v1.ListCommandsResponse], error) {
+	return c.listCommands.CallUnary(ctx, req)
+}
+
+// CompleteCommand calls chakra.web.v1.HostService.CompleteCommand.
+func (c *hostServiceClient) CompleteCommand(ctx context.Context, req *connect.Request[v1.CompleteCommandRequest]) (*connect.Response[v1.CompleteCommandResponse], error) {
+	return c.completeCommand.CallUnary(ctx, req)
 }
 
 // RespondToAsk calls chakra.web.v1.HostService.RespondToAsk.
@@ -348,6 +405,18 @@ type HostServiceHandler interface {
 	Cancel(context.Context, *connect.Request[v1.CancelRequest]) (*connect.Response[v1.CancelResponse], error)
 	// Dispatch runs a slash command (App.Dispatch) and returns its CmdResult.
 	Dispatch(context.Context, *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error)
+	// InterruptToolCalls stops running tool calls and lets the turn go on
+	// (App.InterruptCalls). The model sees each one as "cancelled by user".
+	// An empty result means there was nothing to stop, and Cancel then stops
+	// the whole turn.
+	InterruptToolCalls(context.Context, *connect.Request[v1.InterruptToolCallsRequest]) (*connect.Response[v1.InterruptToolCallsResponse], error)
+	// ListCommands returns the session's slash commands, in the order they
+	// were registered, for a command palette or tab completion.
+	ListCommands(context.Context, *connect.Request[v1.ListCommandsRequest]) (*connect.Response[v1.ListCommandsResponse], error)
+	// CompleteCommand returns the values a command's argument can take, such
+	// as the connection names after "/provider ". An unknown command is
+	// InvalidArgument, as in Dispatch.
+	CompleteCommand(context.Context, *connect.Request[v1.CompleteCommandRequest]) (*connect.Response[v1.CompleteCommandResponse], error)
 	// RespondToAsk answers a pending elicitation/approval by the AskID a client
 	// read off a Frame (App.RespondToAsk). First responder wins.
 	RespondToAsk(context.Context, *connect.Request[v1.RespondToAskRequest]) (*connect.Response[v1.RespondToAskResponse], error)
@@ -423,6 +492,24 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(hostServiceMethods.ByName("Dispatch")),
 		connect.WithHandlerOptions(opts...),
 	)
+	hostServiceInterruptToolCallsHandler := connect.NewUnaryHandler(
+		HostServiceInterruptToolCallsProcedure,
+		svc.InterruptToolCalls,
+		connect.WithSchema(hostServiceMethods.ByName("InterruptToolCalls")),
+		connect.WithHandlerOptions(opts...),
+	)
+	hostServiceListCommandsHandler := connect.NewUnaryHandler(
+		HostServiceListCommandsProcedure,
+		svc.ListCommands,
+		connect.WithSchema(hostServiceMethods.ByName("ListCommands")),
+		connect.WithHandlerOptions(opts...),
+	)
+	hostServiceCompleteCommandHandler := connect.NewUnaryHandler(
+		HostServiceCompleteCommandProcedure,
+		svc.CompleteCommand,
+		connect.WithSchema(hostServiceMethods.ByName("CompleteCommand")),
+		connect.WithHandlerOptions(opts...),
+	)
 	hostServiceRespondToAskHandler := connect.NewUnaryHandler(
 		HostServiceRespondToAskProcedure,
 		svc.RespondToAsk,
@@ -493,6 +580,12 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 			hostServiceCancelHandler.ServeHTTP(w, r)
 		case HostServiceDispatchProcedure:
 			hostServiceDispatchHandler.ServeHTTP(w, r)
+		case HostServiceInterruptToolCallsProcedure:
+			hostServiceInterruptToolCallsHandler.ServeHTTP(w, r)
+		case HostServiceListCommandsProcedure:
+			hostServiceListCommandsHandler.ServeHTTP(w, r)
+		case HostServiceCompleteCommandProcedure:
+			hostServiceCompleteCommandHandler.ServeHTTP(w, r)
 		case HostServiceRespondToAskProcedure:
 			hostServiceRespondToAskHandler.ServeHTTP(w, r)
 		case HostServiceListSessionsProcedure:
@@ -536,6 +629,18 @@ func (UnimplementedHostServiceHandler) Cancel(context.Context, *connect.Request[
 
 func (UnimplementedHostServiceHandler) Dispatch(context.Context, *connect.Request[v1.DispatchRequest]) (*connect.Response[v1.DispatchResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.Dispatch is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) InterruptToolCalls(context.Context, *connect.Request[v1.InterruptToolCallsRequest]) (*connect.Response[v1.InterruptToolCallsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.InterruptToolCalls is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) ListCommands(context.Context, *connect.Request[v1.ListCommandsRequest]) (*connect.Response[v1.ListCommandsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListCommands is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) CompleteCommand(context.Context, *connect.Request[v1.CompleteCommandRequest]) (*connect.Response[v1.CompleteCommandResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.CompleteCommand is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) RespondToAsk(context.Context, *connect.Request[v1.RespondToAskRequest]) (*connect.Response[v1.RespondToAskResponse], error) {
