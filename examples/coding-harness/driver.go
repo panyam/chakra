@@ -17,9 +17,9 @@ import (
 	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
 	"github.com/panyam/chakra/surfaces/web"
-	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
-	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
 )
 
 // prompt is the task. The parity script gives codex exec the same one.

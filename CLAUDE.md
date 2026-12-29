@@ -16,7 +16,7 @@ The tree lived in `panyam/mcpkit` before moving here. History came across, so `g
 | Terminal surface lore (TUI, notebook, overlays) | `surfaces/chat/NOTES.md` |
 | Design frames | `docs/DESIGN.md`, `docs/COMPOSITION.md`, `docs/MEMORY_FLOW.md` |
 | Roadmap and phase status | `docs/SDK_ROADMAP.md` |
-| How to use the host / the CLI | `host/README.md`, `surfaces/chat/README.md` |
+| How to use the host / server / CLI | `host/README.md`, `server/README.md`, `surfaces/chat/README.md` |
 | Where a new behavior hooks in (turn, model call, tool call, events) | `docs/HOOKS.md` |
 | Docsite: site pages vs repo docs, prose budgets, API pages and links | `docs/site/README.md` |
 | Every demo with live reload (`make dev`), and adding one | `docs/DEV_LOOP.md` |

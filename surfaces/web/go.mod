@@ -13,8 +13,7 @@ require (
 	github.com/panyam/chakra/host v0.10.1
 	github.com/panyam/chakra/surfaces v0.10.1
 	github.com/panyam/mcpkit v0.8.38
-	github.com/panyam/servicekit v0.2.17
-	google.golang.org/protobuf v1.36.12
+	github.com/panyam/servicekit v0.2.20
 )
 
 require (
@@ -29,6 +28,7 @@ require (
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
+	google.golang.org/protobuf v1.36.12 // indirect
 )
 
 require (
@@ -53,6 +53,7 @@ require (
 	github.com/panyam/chakra/ext/git v0.10.1 // indirect
 	github.com/panyam/chakra/ext/lsp v0.10.1 // indirect
 	github.com/panyam/chakra/provider/anthropic v0.10.1 // indirect
+	github.com/panyam/chakra/server v0.10.1
 	github.com/panyam/chakra/store/gorm v0.10.1 // indirect
 	github.com/panyam/chakra/store/redis v0.10.1 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
@@ -111,3 +112,5 @@ replace github.com/panyam/chakra/ext/git => ../../ext/git
 replace github.com/panyam/chakra/ext/agentsmd => ../../ext/agentsmd
 
 replace github.com/panyam/chakra/provider/anthropic => ../../provider/anthropic
+
+replace github.com/panyam/chakra/server => ../../server

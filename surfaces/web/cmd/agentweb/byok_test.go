@@ -12,9 +12,10 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/server"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
 	web "github.com/panyam/chakra/surfaces/web"
-	webv1 "github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1"
-	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
 )
 
 // byokServer serves a --byok HostService behind the token guard, the way main
@@ -24,11 +25,11 @@ func byokServer(t *testing.T, serverToken, clientToken string) webv1connect.Host
 	mgr := web.NewSessionManager(nil)
 	t.Cleanup(mgr.CloseAll)
 	opts := appOptions{}
-	h := tokenGuard(serverToken, web.HandlerWithSessions(mgr,
+	h := server.Guard(web.HandlerWithSessions(mgr,
 		web.WithSessionBuilder(func(ctx context.Context, spec *webv1.ProviderSpec) (*host.App, error) {
 			return buildSessionApp(opts, spec)
 		}),
-		web.WithPrivateSessions()))
+		web.WithPrivateSessions()), server.GuardOptions{Token: serverToken})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return webv1connect.NewHostServiceClient(srv.Client(), srv.URL, connect.WithInterceptors(tokenInterceptor(clientToken)))
@@ -38,7 +39,7 @@ func tokenInterceptor(token string) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			if token != "" {
-				req.Header().Set(tokenHeader, token)
+				req.Header().Set("X-Agentweb-Token", token)
 			}
 			return next(ctx, req)
 		}
@@ -76,7 +77,7 @@ func TestTokenGuard(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	tokenGuard("s3cret", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })).
+	server.Guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }), server.GuardOptions{Token: "s3cret"}).
 		ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Code != 200 {
 		t.Fatalf("shell behind the guard: %d, want 200", rec.Code)

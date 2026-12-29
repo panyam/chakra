@@ -26,7 +26,7 @@
     "access": "public"
   },
   "scripts": {
-    "gen": "buf generate ../protos --template buf.gen.yaml",
+    "gen": "buf generate ../../../server/protos --template buf.gen.yaml",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "check": "tsc --noEmit",
     "check:pack": "node scripts/check-pack.mjs",

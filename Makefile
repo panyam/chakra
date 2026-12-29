@@ -6,7 +6,7 @@
 # exists: an intra-repo replace means one module's go.sum can drift when a
 # sibling changes, and the failure surfaces in the module nobody edited.
 
-MODULES := . host surfaces surfaces/chat surfaces/web \
+MODULES := . host server surfaces surfaces/chat surfaces/web \
            store/redis store/gorm provider/anthropic \
            ext/checkpoint ext/files ext/exec ext/lsp ext/agentsmd ext/git \
            ext/policy/cedar ext/a2a

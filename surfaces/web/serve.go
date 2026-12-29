@@ -4,21 +4,17 @@ import (
 	"net/http"
 
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server"
 )
 
-// Handler builds the one mux the web surface serves. It follows the Agni /
-// diffpp serve pattern. The HostService Connect handlers sit under their proto
-// service path, the frontend bundle under /static/, and a server-rendered
-// shell at / catches the rest. The shell loads the DockView + Solid frontend
-// (E4, issue 1197) from /static, and that frontend consumes the Connect
-// surface here.
-//
-// Connect server-streaming (Watch) uses the Connect protocol, which supports
-// server streams over HTTP/1.1. So local dev needs no h2c, and a production
-// deployment behind HTTP/2 works unchanged.
+// Handler builds the one mux the web surface serves. The server package's
+// HostService handles the API under its proto service path, the frontend
+// bundle sits under /static/, and a server-rendered shell at / catches the
+// rest. The shell loads the DockView + Solid frontend (E4, issue 1197) from
+// /static, and that frontend calls the API. For the API with no pages, use
+// server.Handler.
 func Handler(app *host.App) http.Handler {
-	return handlerFor(NewHostService(app))
+	return handlerFor(server.NewHostService(app))
 }
 
 // HandlerWithSessions is Handler for a multi-session server. It serves the same
@@ -26,21 +22,15 @@ func Handler(app *host.App) http.Handler {
 // An empty session_id routes to the manager's default session, and
 // CreateSession creates more.
 func HandlerWithSessions(mgr *SessionManager, opts ...Option) http.Handler {
-	return handlerFor(NewHostServiceWithSessions(mgr, opts...))
+	return handlerFor(server.NewHostServiceWithSessions(mgr, opts...))
 }
 
-func handlerFor(svc *HostService) http.Handler {
+func handlerFor(svc *server.HostService) http.Handler {
 	mux := http.NewServeMux()
-
-	path, h := webv1connect.NewHostServiceHandler(svc)
-	if svc.identity != nil {
-		h = withCaller(svc.identity, h)
-	}
-	mux.Handle(path, h)
-
+	mux.Handle(svc.Handler())
 	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticAssets()))))
 	mux.HandleFunc("/", shellHandler)
-	for _, p := range svc.profiles {
+	for _, p := range svc.Profiles() {
 		if p.Path != "" {
 			mux.HandleFunc(p.Path, shellFor(p.Name, p.Path))
 		}
