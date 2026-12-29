@@ -33,7 +33,7 @@ export const DEFAULT_DOCK_LAYOUT: DockPanelSpec[] = [
   { id: "timeline", title: "Activity", position: { direction: "below", referencePanel: "subagents" }, initialHeight: 430 },
   { id: "tools", title: "Tools & Offload", position: { direction: "within", referencePanel: "timeline" } },
   { id: "memory", title: "Memory", position: { direction: "within", referencePanel: "timeline" } },
-  { id: "budget", title: "Budget", position: { direction: "below", referencePanel: "conversation" }, initialHeight: 470 },
+  { id: "budget", title: "Usage", position: { direction: "below", referencePanel: "conversation" }, initialHeight: 470 },
 ];
 
 // DOCK_LAYOUT_KEY is the localStorage key the rearranged dockview layout persists

@@ -29,7 +29,7 @@ const PANELS: Record<MobilePanel, PanelDef> = {
   activity: { name: "Activity", body: (s) => <Timeline store={s.timeline} /> },
   tools: { name: "Tools", body: (s) => <Tools store={s.tools} /> },
   memory: { name: "Memory", body: (s) => <Memory store={s.memory} /> },
-  budget: { name: "Budget", body: (s) => <Budget store={s.budget} /> },
+  budget: { name: "Usage", body: (s) => <Budget store={s.budget} /> },
 };
 
 const TABS: MobileTab[] = ["chat", "agents", "activity", "tools"];

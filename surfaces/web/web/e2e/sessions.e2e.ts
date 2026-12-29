@@ -114,6 +114,22 @@ test("a session that is gone says so and leads to the list", async ({ page }) =>
   await expect(page).toHaveURL("/chat/sessions");
 });
 
+test("a saved layout loses the Sessions panel and shows Usage", async ({ page }) => {
+  await page.goto("/chat/sessions/default");
+  await expect(page.locator(".dv-tab", { hasText: "Usage" })).toBeVisible();
+  // The layout as the page saved it when it had a Sessions panel in place of
+  // Memory, and called Usage Budget.
+  await page.evaluate(() => {
+    const key = "agentweb-dock-layout";
+    const old = localStorage.getItem(key)!.replaceAll('"memory"', '"sessions"').replaceAll('"Memory"', '"Sessions"').replaceAll('"Usage"', '"Budget"');
+    window.addEventListener("pagehide", () => localStorage.setItem(key, old));
+  });
+  await page.reload();
+  await expect(page.locator(".dv-tab", { hasText: "Usage" })).toBeVisible();
+  await expect(page.locator(".dv-tab", { hasText: "Sessions" })).toHaveCount(0);
+  await expect(page.locator(".dv-tab", { hasText: "Budget" })).toHaveCount(0);
+});
+
 test("the phone layout has the same list, and links keep it", async ({ page, request }) => {
   const id = await makeSession(request, "On the phone");
   await page.setViewportSize({ width: 390, height: 800 });
