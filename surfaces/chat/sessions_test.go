@@ -153,7 +153,7 @@ func TestPickerInBothModes(t *testing.T) {
 		sw := &switcher{c: c, current: ids["alpha"]}
 		var l *link
 		f := openWith(t, mode, ctx, c.Session(ids["alpha"]), func(made *link) { made.sessions = sw; l = made })
-		f.shows(t, "message, or /command")
+		f.shows(t, "session "+ids["alpha"])
 		io.WriteString(f.keys, "/sessions\r")
 		f.shows(t, "+ new session")
 		f.shows(t, "alpha")

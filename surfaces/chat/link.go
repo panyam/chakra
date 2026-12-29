@@ -117,7 +117,13 @@ func (l *link) event(ev host.HostEvent) {
 func (l *link) refresh() {
 	go func() {
 		if st, err := l.s.Status(l.ctx); err == nil {
-			l.post(statusMsg{model: st.GetModelLabel(), session: st.GetRunId()})
+			id := st.GetRunId()
+			if l.sessions != nil {
+				// The id that --session and /resume take. A server without a
+				// store has no run id.
+				id = l.s.ID()
+			}
+			l.post(statusMsg{model: st.GetModelLabel(), session: id})
 		}
 	}()
 }
