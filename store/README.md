@@ -24,6 +24,12 @@ Picture two users whose sessions share one store. Each user's App gets a view sc
 neither can list or load the other's runs. Every backend runs `chakratest.CheckRunStoreLabels`,
 so they all follow one rule for labels.
 
+A store can also read part of a run, through the optional `agent.RunReader` (#717). Say a client
+reconnects to a session with thousands of events and needs the last ten. `agent.ListRunEvents` reads
+those ten. `agent.ListRunMessages` pages through the messages, and `agent.LoadRunInfo` reads the
+header. The in-memory, gorm, redis and `Scoped` stores implement it, and each runs
+`chakratest.CheckRunReader`. For any other store the three functions load the whole run.
+
 A store can also remove a run, through the optional `agent.RunDeleter` (#544). Say a user deletes a
 conversation. `DeleteRun` removes its messages, events and labels, so `LoadRun` and `ListRuns`
 no longer find it, also after a restart. A fork of it keeps its own copy. The memory, gorm and
