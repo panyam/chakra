@@ -1,10 +1,10 @@
-package main
+package telemetry
 
 // SetupLogs is the logs sibling of SetupTelemetry. It wires the
 // otelslog bridge into an OTel LoggerProvider. Then a handler that
 // logs via slog.*Context(ctx, ...) ships trace-correlated records to
 // the configured collector, and from there to Loki via mcpkit's
-// docker/observability/ stack. See telemetry_setup.go for the shared
+// docker/observability/ stack. See setup.go for the shared
 // decision matrix.
 //
 // This is the logs half of issue 668. It needs no library seam,
@@ -32,7 +32,7 @@ import (
 const LoggerInstrumentationName = "github.com/panyam/mcpkit/server"
 
 // SetupLogs constructs an *slog.Logger per the same decision matrix
-// as SetupTelemetry (see telemetry_setup.go). The OTLP-bearing modes
+// as SetupTelemetry (see setup.go). The OTLP-bearing modes
 // install the OTel otelslog bridge. Log records then flow through an
 // OTel LoggerProvider to the configured collector, and the bridge
 // stamps trace correlation on them automatically.

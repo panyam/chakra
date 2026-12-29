@@ -1,4 +1,4 @@
-package main
+package telemetry
 
 // SetupMeter is the metrics sibling of SetupTelemetry and SetupLogs.
 // It wires an OTel MeterProvider for the agent Runner's issue-1023
@@ -6,7 +6,7 @@ package main
 // agent.steps, agent.tokens, agent.tool.calls and
 // agent.tool.duration. They export to the configured collector, and
 // from there to Mimir/Prometheus and the mcpkit-agent Grafana
-// dashboard in mcpkit. See telemetry_setup.go for the shared decision
+// dashboard in mcpkit. See setup.go for the shared decision
 // matrix (exporter selector, env fallbacks, endpoint probe, Resource).
 
 import (
@@ -24,7 +24,7 @@ import (
 )
 
 // SetupMeter constructs a core.MeterProvider per the same decision
-// matrix as SetupTelemetry (see telemetry_setup.go). The OTLP-bearing
+// matrix as SetupTelemetry (see setup.go). The OTLP-bearing
 // modes install a PeriodicReader, so measurements flush on interval and
 // on shutdown. The "" mode returns core.NoopMeterProvider. So the
 // unconfigured path allocates nothing, and the deferred ShutdownFunc

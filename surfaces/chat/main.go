@@ -31,6 +31,7 @@ import (
 	"github.com/panyam/chakra/store"
 	gormstore "github.com/panyam/chakra/store/gorm"
 	"github.com/panyam/chakra/surfaces"
+	"github.com/panyam/chakra/surfaces/internal/telemetry"
 	"github.com/panyam/mcpkit/core"
 
 	"github.com/spf13/cobra"
@@ -277,44 +278,24 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 		cfg.Connections.Active = active
 	}
 
-	tp, tpShutdown, err := SetupTelemetry(ctx,
-		WithServiceName("agentchat"),
-		WithExporter(v.GetString("exporter")),
-		WithOTLPEndpoint(v.GetString("otlp-endpoint")),
+	tel, err := telemetry.Setup(ctx,
+		telemetry.WithServiceName("agentchat"),
+		telemetry.WithExporter(v.GetString("exporter")),
+		telemetry.WithOTLPEndpoint(v.GetString("otlp-endpoint")),
 	)
 	if err != nil {
 		closeAll()
 		return nil, err
 	}
-	closers = append(closers, func() { tpShutdown(context.Background()) })
-	mp, mpShutdown, err := SetupMeter(ctx,
-		WithServiceName("agentchat"),
-		WithExporter(v.GetString("exporter")),
-		WithOTLPEndpoint(v.GetString("otlp-endpoint")),
-	)
-	if err != nil {
-		closeAll()
-		return nil, err
-	}
-	closers = append(closers, func() { mpShutdown(context.Background()) })
-	logger, logShutdown, err := SetupLogs(ctx,
-		WithServiceName("agentchat"),
-		WithExporter(v.GetString("exporter")),
-		WithOTLPEndpoint(v.GetString("otlp-endpoint")),
-	)
-	if err != nil {
-		closeAll()
-		return nil, err
-	}
-	closers = append(closers, func() { logShutdown(context.Background()) })
+	closers = append(closers, func() { tel.Shutdown(context.Background()) })
 
 	appOpts := []host.AppOption{
 		// "anthropic" connections go through Anthropic's SDK, which caches
 		// prompts (#274).
 		host.WithConnectionTypes(surfaces.ConnectionTypes()),
-		host.WithTracerProvider(tp),
-		host.WithMeterProvider(mp),
-		host.WithLogger(logger),
+		host.WithTracerProvider(tel.Tracer),
+		host.WithMeterProvider(tel.Meter),
+		host.WithLogger(tel.Logger),
 	}
 	appOpts = append(appOpts, surfaceOpts...)
 	if persistConfig {
@@ -349,13 +330,13 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 		// substring. The embedder is resolved from the --memory-embed-model
 		// flag (override) or the config's `embedder` connection role. With
 		// neither, memory keeps the in-memory substring default.
-		embedder, dim, err := resolveEmbedder(v, cfg, tp)
+		embedder, dim, err := resolveEmbedder(v, cfg, tel.Tracer)
 		if err != nil {
 			closeAll()
 			return nil, err
 		}
 		if embedder != nil {
-			st, err := buildSemanticMemoryStore(v.GetString("session-store"), embedder, dim, tp)
+			st, err := buildSemanticMemoryStore(v.GetString("session-store"), embedder, dim, tel.Tracer)
 			if err != nil {
 				closeAll()
 				return nil, err
