@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package chakra.web.v1;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1";
+
+// This file has tool calls and the MCP types that a session's events carry.
+// The MCP spec defines the fields, and they have its names here. Where MCP
+// allows any JSON, the field is a Value or a Struct.
+
+// ToolCall is one call that a model asked for.
+message ToolCall {
+  string id = 1;
+  string name = 2;
+  // args_json are the arguments as the model wrote them. They are usually a
+  // JSON object, and can be broken JSON.
+  string args_json = 3;
+}
+
+// ToolResult is MCP's CallToolResult.
+message ToolResult {
+  repeated Content content = 1;
+  bool is_error = 2;
+  google.protobuf.Value structured_content = 3;
+  google.protobuf.Struct meta = 4;
+  // result_type is MCP's resultType, such as complete.
+  string result_type = 5;
+}
+
+// Content is one item of a tool's result. type says which other fields are
+// set.
+message Content {
+  // type is text, image, audio, resource or resource_link.
+  string type = 1;
+  string text = 2;
+  string mime_type = 3;
+  // data is base64, as MCP sends it.
+  string data = 4;
+  ResourceContent resource = 5;
+  string uri = 6;
+  string name = 7;
+  string title = 8;
+  string description = 9;
+  optional int64 size = 10;
+  repeated Icon icons = 11;
+  google.protobuf.Struct annotations = 12;
+  google.protobuf.Struct meta = 13;
+}
+
+message ResourceContent {
+  string uri = 1;
+  string mime_type = 2;
+  string text = 3;
+  // blob is base64, as MCP sends it.
+  string blob = 4;
+}
+
+message Icon {
+  string src = 1;
+  string mime_type = 2;
+  repeated string sizes = 3;
+  string theme = 4;
+}
+
+// ToolDef describes a tool the model can call.
+message ToolDef {
+  string name = 1;
+  string title = 2;
+  string description = 3;
+  // The schemas are JSON Schema documents.
+  string input_schema_json = 4;
+  string output_schema_json = 5;
+  google.protobuf.Struct annotations = 6;
+  google.protobuf.Struct meta = 7;
+  repeated Icon icons = 8;
+  // task_support is MCP's execution.taskSupport.
+  string task_support = 9;
+}
+
+// Elicitation is MCP's elicitation request, a question for the user.
+message Elicitation {
+  string message = 1;
+  // requested_schema_json is the JSON Schema of the form to fill in.
+  string requested_schema_json = 2;
+  // mode is form or url. Empty is form. url and elicitation_id are set with
+  // url.
+  string mode = 3;
+  string url = 4;
+  string elicitation_id = 5;
+  google.protobuf.Struct meta = 6;
+}
+
+// McpTask is MCP's task state.
+message McpTask {
+  string task_id = 1;
+  // status is working, input_required, completed, failed or cancelled.
+  string status = 2;
+  string status_message = 3;
+  // created_at and last_updated_at are as the MCP server wrote them.
+  string created_at = 4;
+  string last_updated_at = 5;
+  // ttl_ms is unset when the task doesn't expire.
+  optional int64 ttl_ms = 6;
+  optional int64 poll_interval_ms = 7;
+  ToolResult result = 8;
+  McpTaskError error = 9;
+  map<string, InputRequest> input_requests = 10;
+  string result_type = 11;
+  // extras are the fields that MCP doesn't define.
+  google.protobuf.Struct extras = 12;
+}
+message McpTaskError {
+  int32 code = 1;
+  string message = 2;
+  google.protobuf.Value data = 3;
+}
+message InputRequest {
+  string method = 1;
+  string params_json = 2;
+}

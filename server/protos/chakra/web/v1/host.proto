@@ -2,7 +2,10 @@ syntax = "proto3";
 
 package chakra.web.v1;
 
+import "chakra/web/v1/events.proto";
+import "chakra/web/v1/tools.proto";
 import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1";
@@ -208,18 +211,9 @@ message GetToolResultRequest {
   string ref = 2;
 }
 message GetToolResultResponse {
-  // result is the MCP tool result as JSON.
+  // result is the MCP tool result as JSON. tool_result replaces it.
   bytes result = 1;
-}
-
-// Frame is one host event on the wire. kind is the HostEvent.Kind
-// discriminator; payload is the event's own JSON, json.Marshal(HostEvent). It
-// is a 1:1 projection of the A2 wire-serializable event, never a per-kind proto
-// schema (agent/CONSTRAINTS A2 forbids a translation layer). The client decodes
-// payload as JSON keyed by kind.
-message Frame {
-  string kind = 1;
-  bytes payload = 2;
+  ToolResult tool_result = 2;
 }
 
 message SubmitRequest {
@@ -319,16 +313,32 @@ message DispatchResponse {
   string kind = 1;
   bytes payload = 2;
   bool quit = 3;
+  // result replaces the fields above.
+  CommandResult result = 4;
 }
 
 message RespondToAskRequest {
   int64 ask_id = 1;
-  // result is json.Marshal(core.ElicitationResult).
+  // result is json.Marshal(core.ElicitationResult). action and content
+  // replace it.
   bytes result = 2;
   string by = 3;
   // session_id selects the conversation (App) whose ask is being answered.
   // Empty routes to the default.
   string session_id = 4;
+  AskAction action = 5;
+  // content are the values of the form in the request's
+  // requested_schema_json. A plain approval has one boolean, "confirm", and
+  // the host refuses the call without it.
+  google.protobuf.Struct content = 6;
+}
+// AskAction is what the user did with an ask, as in MCP's elicitation.
+enum AskAction {
+  ASK_ACTION_UNSPECIFIED = 0;
+  ASK_ACTION_ACCEPT = 1;
+  ASK_ACTION_DECLINE = 2;
+  // CANCEL is a prompt closed without an answer.
+  ASK_ACTION_CANCEL = 3;
 }
 message RespondToAskResponse {}
 
@@ -345,25 +355,6 @@ message ListRunsResponse {
   string next_cursor = 2;
   // active_run_id is the run the session is on now.
   string active_run_id = 3;
-}
-
-// RunInfo describes one saved run, without its messages or events
-// (agent.RunInfo).
-message RunInfo {
-  string run_id = 1;
-  // parent_id is the run this one was forked from, and empty for a run that
-  // isn't a fork.
-  string parent_id = 2;
-  // fork_point is how many of the parent's messages the fork copied.
-  int32 fork_point = 3;
-  google.protobuf.Timestamp created_at = 4;
-  // updated_at is when a message was last added, and created_at before the
-  // first one.
-  google.protobuf.Timestamp updated_at = 5;
-  int32 message_count = 6;
-  // labels are the run's labels, with the ones the server keeps itself, such
-  // as "title" and "owner".
-  map<string, string> labels = 7;
 }
 
 message GetStatusRequest {
