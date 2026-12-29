@@ -16,7 +16,7 @@ import (
 	"github.com/creack/pty"
 
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/server/client"
+	"github.com/panyam/chakra/server/hostclient"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -38,9 +38,9 @@ type participant interface {
 // newClient attaches a client to a session.
 type newClient func(ctx context.Context, url, session string) (participant, error)
 
-// goClient is a program that attaches with the server/client package.
+// goClient is a program that attaches with the server/hostclient package.
 type goClient struct {
-	session *client.Session
+	session *hostclient.Session
 	ctx     context.Context
 	stop    context.CancelFunc
 	running sync.WaitGroup
@@ -56,13 +56,13 @@ func attachGo(ctx context.Context, url, session string) (participant, error) {
 }
 
 func attach(ctx context.Context, url, session string) (*goClient, error) {
-	c := &goClient{session: client.New(url, client.Options{}).Session(session), changed: make(chan struct{})}
+	c := &goClient{session: hostclient.New(url, hostclient.Options{}).Session(session), changed: make(chan struct{})}
 	if _, err := c.session.Status(ctx); err != nil {
 		return nil, err
 	}
 	c.ctx, c.stop = context.WithCancel(ctx)
 	c.running.Go(func() {
-		err := c.session.Events(c.ctx, client.EventOptions{
+		err := c.session.Events(c.ctx, hostclient.EventOptions{
 			Event: func(ev host.HostEvent) { c.record(&ev, nil) },
 			Reset: func() { c.record(nil, errors.New("the server couldn't continue the event stream")) },
 		})
@@ -123,7 +123,7 @@ func (c *goClient) Submit(text string) error {
 	c.running.Go(func() {
 		// The call returns when the turn ends or this client is killed. The
 		// events say how the turn went.
-		_, _ = c.session.Submit(c.ctx, text, client.SubmitOptions{})
+		_, _ = c.session.Submit(c.ctx, text, hostclient.SubmitOptions{})
 	})
 	return nil
 }

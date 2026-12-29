@@ -1,17 +1,17 @@
-// Package client is the Go client for a chakra server (HostService). A
+// Package hostclient is the Go client for a chakra server (HostService). A
 // terminal, a script or a test uses it to drive a session that runs in another
 // process, and to watch it as host.HostEvent values, the same type an
 // in-process host.Observer gets.
 //
-//	c := client.New("http://localhost:8090", client.Options{Token: token})
+//	c := hostclient.New("http://localhost:8090", hostclient.Options{Token: token})
 //	s := c.Session(id)
-//	go s.Events(ctx, client.EventOptions{Event: render})
-//	_, err := s.Submit(ctx, "fix the failing test", client.SubmitOptions{})
+//	go s.Events(ctx, hostclient.EventOptions{Event: render})
+//	_, err := s.Submit(ctx, "fix the failing test", hostclient.SubmitOptions{})
 //
 // Connections drop. Events resumes where it stopped, and Submit sends its
 // message again under the same id, so the turn runs once. The other calls
 // return the error, since repeating a slash command could run it twice.
-package client
+package hostclient
 
 import (
 	"context"

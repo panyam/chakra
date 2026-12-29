@@ -14,7 +14,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/server/client"
+	"github.com/panyam/chakra/server/hostclient"
 	"github.com/panyam/chakra/surfaces/web"
 	"github.com/panyam/mcpkit/core"
 )
@@ -50,11 +50,11 @@ type runResult struct {
 	review string
 }
 
-// drive runs the task through server/client against an in-process server, the
+// drive runs the task through server/hostclient against an in-process server, the
 // way the browser does: Events first, then Submit, then the steer.
 func drive(ctx context.Context, p profile) (*runResult, error) {
 	mgr := web.NewSessionManager(p.build)
-	c, stop := client.InProcess(web.HandlerWithSessions(mgr), client.Options{})
+	c, stop := hostclient.InProcess(web.HandlerWithSessions(mgr), hostclient.Options{})
 	defer stop()
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -66,7 +66,7 @@ func drive(ctx context.Context, p profile) (*runResult, error) {
 	var firstToolOnce sync.Once
 	turnsDone := make(chan struct{}, 4)
 
-	session, err := c.CreateSession(ctx, client.CreateOptions{})
+	session, err := c.CreateSession(ctx, hostclient.CreateOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("create session: %w", err)
 	}
@@ -75,7 +75,7 @@ func drive(ctx context.Context, p profile) (*runResult, error) {
 	watchDone := make(chan struct{})
 	go func() {
 		defer close(watchDone)
-		_ = session.Events(ctx, client.EventOptions{Event: func(ev host.HostEvent) {
+		_ = session.Events(ctx, hostclient.EventOptions{Event: func(ev host.HostEvent) {
 			mu.Lock()
 			res.events = append(res.events, ev)
 			mu.Unlock()
@@ -105,7 +105,7 @@ func drive(ctx context.Context, p profile) (*runResult, error) {
 	start := time.Now()
 	submitErr := make(chan error, 1)
 	go func() {
-		_, err := session.Submit(ctx, prompt, client.SubmitOptions{ResponseSchema: string(schema)})
+		_, err := session.Submit(ctx, prompt, hostclient.SubmitOptions{ResponseSchema: string(schema)})
 		submitErr <- err
 	}()
 
@@ -117,7 +117,7 @@ func drive(ctx context.Context, p profile) (*runResult, error) {
 	select {
 	case <-firstToolEnd:
 		go func() {
-			_, err := session.Submit(ctx, steerText, client.SubmitOptions{})
+			_, err := session.Submit(ctx, steerText, hostclient.SubmitOptions{})
 			steerErr <- err
 		}()
 		if err := <-submitErr; err != nil {

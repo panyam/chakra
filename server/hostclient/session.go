@@ -1,4 +1,4 @@
-package client
+package hostclient
 
 import (
 	"context"
@@ -159,7 +159,7 @@ func (s *Session) Dispatch(ctx context.Context, line string) (host.CmdResult, er
 	}
 	var res host.CmdResult
 	if err := json.Unmarshal(resp.Msg.GetPayload(), &res); err != nil {
-		return host.CmdResult{}, fmt.Errorf("client: decoding the result of %q: %w", line, err)
+		return host.CmdResult{}, fmt.Errorf("hostclient: decoding the result of %q: %w", line, err)
 	}
 	return res, nil
 }
@@ -207,7 +207,7 @@ func (s *Session) CompleteCommand(ctx context.Context, name, prefix string) ([]s
 
 // ErrAskClosed means an approval or question can't be answered, usually
 // because another client answered it first.
-var ErrAskClosed = errors.New("client: the question is already answered")
+var ErrAskClosed = errors.New("hostclient: the question is already answered")
 
 // RespondToAsk answers the approval or question that a HostElicitRequest event
 // announced, by its AskID. by names this client to the others, such as

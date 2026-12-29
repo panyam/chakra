@@ -1,4 +1,4 @@
-package client_test
+package hostclient_test
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/server"
-	"github.com/panyam/chakra/server/client"
+	"github.com/panyam/chakra/server/hostclient"
 	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 	mcpserver "github.com/panyam/mcpkit/server"
@@ -143,7 +143,7 @@ func newApp(t *testing.T, approve bool) *fixture {
 }
 
 // follow streams s into the returned list until the test ends.
-func follow(t *testing.T, s *client.Session, o client.EventOptions) *events {
+func follow(t *testing.T, s *hostclient.Session, o hostclient.EventOptions) *events {
 	t.Helper()
 	got := &events{}
 	o.Event = got.On
@@ -161,12 +161,12 @@ func follow(t *testing.T, s *client.Session, o client.EventOptions) *events {
 	return got
 }
 
-func submit(s *client.Session, text string) <-chan error {
+func submit(s *hostclient.Session, text string) <-chan error {
 	done := make(chan error, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, err := s.Submit(ctx, text, client.SubmitOptions{})
+		_, err := s.Submit(ctx, text, hostclient.SubmitOptions{})
 		done <- err
 	}()
 	return done
@@ -176,7 +176,7 @@ func submit(s *client.Session, text string) <-chan error {
 // observer gets the same events without the ids.
 func TestAClientSeesWhatAnInProcessSubscriberSees(t *testing.T) {
 	f := newApp(t, true)
-	c, stop := client.InProcess(server.Handler(f.app), client.Options{RetryDelay: fast})
+	c, stop := hostclient.InProcess(server.Handler(f.app), hostclient.Options{RetryDelay: fast})
 	defer stop()
 	s, ctx := c.Session(""), context.Background()
 	local := &events{}
@@ -188,7 +188,7 @@ func TestAClientSeesWhatAnInProcessSubscriberSees(t *testing.T) {
 			local.On(ev)
 		}
 	}()
-	remote := follow(t, s, client.EventOptions{})
+	remote := follow(t, s, hostclient.EventOptions{})
 
 	turn := submit(s, "go")
 	remote.wait(t, "approval", seen(host.HostElicitRequest))
@@ -198,7 +198,7 @@ func TestAClientSeesWhatAnInProcessSubscriberSees(t *testing.T) {
 	if err := s.RespondToAsk(ctx, ask.AskID, yes, "test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RespondToAsk(ctx, ask.AskID, yes, "test"); !errors.Is(err, client.ErrAskClosed) {
+	if err := s.RespondToAsk(ctx, ask.AskID, yes, "test"); !errors.Is(err, hostclient.ErrAskClosed) {
 		t.Errorf("a second answer returned %v, want ErrAskClosed", err)
 	}
 	f.release()
@@ -242,12 +242,12 @@ func TestADropMidTurnRepeatsAndLosesNothing(t *testing.T) {
 	f := newApp(t, false)
 	srv := httptest.NewServer(server.Handler(f.app))
 	t.Cleanup(srv.Close)
-	s := client.New(srv.URL, client.Options{RetryDelay: fast}).Session("")
+	s := hostclient.New(srv.URL, hostclient.Options{RetryDelay: fast}).Session("")
 	var mu sync.Mutex
 	opens := 0
-	remote := follow(t, s, client.EventOptions{
+	remote := follow(t, s, hostclient.EventOptions{
 		Reset: func() { t.Error("the client started over") },
-		Connection: func(c client.ConnectionState) {
+		Connection: func(c hostclient.ConnectionState) {
 			mu.Lock()
 			defer mu.Unlock()
 			if c.Open {
@@ -294,10 +294,10 @@ func TestAnUnusableCursorStartsOver(t *testing.T) {
 	if err := f.app.RunTurn(context.Background(), "go"); err != nil {
 		t.Fatal(err)
 	}
-	c, stop := client.InProcess(server.Handler(f.app), client.Options{RetryDelay: fast})
+	c, stop := hostclient.InProcess(server.Handler(f.app), hostclient.Options{RetryDelay: fast})
 	defer stop()
 	resets := make(chan struct{}, 8)
-	remote := follow(t, c.Session(""), client.EventOptions{After: "6.abc.1:another-run", Reset: func() { resets <- struct{}{} }})
+	remote := follow(t, c.Session(""), hostclient.EventOptions{After: "6.abc.1:another-run", Reset: func() { resets <- struct{}{} }})
 	remote.wait(t, "turn-done", seen(host.HostTurnDone))
 	if len(resets) != 1 {
 		t.Errorf("%d resets, want 1", len(resets))
@@ -314,9 +314,9 @@ func TestEventsAfterACursorSkipsTheEarlierOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	past, _ := f.local.snapshot()
-	c, stop := client.InProcess(server.Handler(f.app), client.Options{RetryDelay: fast})
+	c, stop := hostclient.InProcess(server.Handler(f.app), hostclient.Options{RetryDelay: fast})
 	defer stop()
-	remote := follow(t, c.Session(""), client.EventOptions{After: past[len(past)-1].Cursor})
+	remote := follow(t, c.Session(""), hostclient.EventOptions{After: past[len(past)-1].Cursor})
 	if err := <-submit(c.Session(""), "two"); err != nil {
 		t.Fatal(err)
 	}
@@ -340,15 +340,15 @@ func TestEventsReturnsWhenRetryingCantHelp(t *testing.T) {
 		{"wrong token", "guess", "", connect.CodeUnauthenticated},
 		{"no such session", "secret", "gone", connect.CodeNotFound},
 	} {
-		s := client.New(srv.URL, client.Options{Token: tc.token, RetryDelay: fast}).Session(tc.session)
-		if err := s.Events(ctx, client.EventOptions{}); connect.CodeOf(err) != tc.want {
+		s := hostclient.New(srv.URL, hostclient.Options{Token: tc.token, RetryDelay: fast}).Session(tc.session)
+		if err := s.Events(ctx, hostclient.EventOptions{}); connect.CodeOf(err) != tc.want {
 			t.Errorf("%s: Events = %v, want %v", tc.name, err, tc.want)
 		}
-		if _, err := s.Submit(ctx, "hi", client.SubmitOptions{}); connect.CodeOf(err) != tc.want {
+		if _, err := s.Submit(ctx, "hi", hostclient.SubmitOptions{}); connect.CodeOf(err) != tc.want {
 			t.Errorf("%s: Submit = %v, want %v", tc.name, err, tc.want)
 		}
 	}
-	st, err := client.New(srv.URL, client.Options{Token: "secret"}).Session("").Status(ctx)
+	st, err := hostclient.New(srv.URL, hostclient.Options{Token: "secret"}).Session("").Status(ctx)
 	if err != nil || !strings.Contains(st.Model, "stub-model") || !st.Has("interrupt-tool-calls") || st.Has("teleport") {
 		t.Errorf("status with the token = %+v, %v", st, err)
 	}
@@ -356,10 +356,10 @@ func TestEventsReturnsWhenRetryingCantHelp(t *testing.T) {
 
 func TestStoppingWork(t *testing.T) {
 	f := newApp(t, false)
-	c, stop := client.InProcess(server.Handler(f.app), client.Options{RetryDelay: fast})
+	c, stop := hostclient.InProcess(server.Handler(f.app), hostclient.Options{RetryDelay: fast})
 	defer stop()
 	s, ctx := c.Session(""), context.Background()
-	remote := follow(t, s, client.EventOptions{})
+	remote := follow(t, s, hostclient.EventOptions{})
 	turn := submit(s, "go")
 	remote.wait(t, "tool-begin", func(l []host.HostEvent) bool {
 		return slices.ContainsFunc(l, func(ev host.HostEvent) bool { return ev.RunnerEvent.Kind == agent.EventToolBegin })
@@ -380,10 +380,10 @@ func TestStoppingWork(t *testing.T) {
 
 func TestInterruptCallsLetsTheTurnGoOn(t *testing.T) {
 	f := newApp(t, false)
-	c, stop := client.InProcess(server.Handler(f.app), client.Options{RetryDelay: fast})
+	c, stop := hostclient.InProcess(server.Handler(f.app), hostclient.Options{RetryDelay: fast})
 	defer stop()
 	s := c.Session("")
-	remote := follow(t, s, client.EventOptions{})
+	remote := follow(t, s, hostclient.EventOptions{})
 	turn := submit(s, "go")
 	remote.wait(t, "tool-begin", func(l []host.HostEvent) bool {
 		return slices.ContainsFunc(l, func(ev host.HostEvent) bool { return ev.RunnerEvent.Kind == agent.EventToolBegin })
@@ -401,10 +401,10 @@ func TestSessionsAndCommands(t *testing.T) {
 		return host.NewApp(&host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "m"}}, io.Discard, strings.NewReader(""), host.WithProvider(chakratest.NewStubProvider()))
 	})
 	t.Cleanup(mgr.CloseAll)
-	c, stop := client.InProcess(server.HandlerWithSessions(mgr), client.Options{})
+	c, stop := hostclient.InProcess(server.HandlerWithSessions(mgr), hostclient.Options{})
 	defer stop()
 	ctx := context.Background()
-	s, err := c.CreateSession(ctx, client.CreateOptions{})
+	s, err := c.CreateSession(ctx, hostclient.CreateOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,7 +413,7 @@ func TestSessionsAndCommands(t *testing.T) {
 		t.Errorf("Sessions = %+v, %v; want the new one", list, err)
 	}
 	cmds, err := s.Commands(ctx)
-	if i := slices.IndexFunc(cmds, func(c client.Command) bool { return c.Name == "sessions" }); err != nil || i < 0 || !cmds[i].Completes || cmds[i].Help == "" {
+	if i := slices.IndexFunc(cmds, func(c hostclient.Command) bool { return c.Name == "sessions" }); err != nil || i < 0 || !cmds[i].Completes || cmds[i].Help == "" {
 		t.Errorf("Commands = %+v, %v", cmds, err)
 	}
 	if got, err := s.CompleteCommand(ctx, "/sessions", "mo"); err != nil || !slices.Equal(got, []string{"more"}) {
@@ -426,12 +426,12 @@ func TestSessionsAndCommands(t *testing.T) {
 
 func TestInProcessStopEndsTheStream(t *testing.T) {
 	f := newApp(t, false)
-	c, stop := client.InProcess(server.Handler(f.app), client.Options{RetryDelay: fast})
+	c, stop := hostclient.InProcess(server.Handler(f.app), hostclient.Options{RetryDelay: fast})
 	opened := make(chan bool, 64)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- c.Session("").Events(ctx, client.EventOptions{Connection: func(s client.ConnectionState) {
+		done <- c.Session("").Events(ctx, hostclient.EventOptions{Connection: func(s hostclient.ConnectionState) {
 			select {
 			case opened <- s.Open:
 			default:
@@ -469,8 +469,8 @@ func TestAFrameCutInHalfIsADrop(t *testing.T) {
 		_, _ = w.Write([]byte{0, 0, 0})
 	}))
 	t.Cleanup(srv.Close)
-	s := client.New(srv.URL, client.Options{RetryDelay: fast}).Session("")
-	remote := follow(t, s, client.EventOptions{})
+	s := hostclient.New(srv.URL, hostclient.Options{RetryDelay: fast}).Session("")
+	remote := follow(t, s, hostclient.EventOptions{})
 	if err := <-submit(s, "go"); err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/server/client"
+	"github.com/panyam/chakra/server/hostclient"
 )
 
 // setup is what a run varies.
@@ -48,7 +48,7 @@ func run(ctx context.Context, s setup) []result {
 		do   func() error
 	}{
 		{"1 a server starts with one session", func() error {
-			created, err := client.New(d.url, client.Options{}).CreateSession(ctx, client.CreateOptions{})
+			created, err := hostclient.New(d.url, hostclient.Options{}).CreateSession(ctx, hostclient.CreateOptions{})
 			if err != nil {
 				return err
 			}
