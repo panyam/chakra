@@ -54,6 +54,10 @@ export interface SessionsStore {
   setToken: (token: string) => void;
   saveProvider: (p: ProviderEntry) => void;
   removeProvider: (id: string) => void;
+  // start opens a new session of this page's kind on the server's own model.
+  start: () => Promise<void>;
+  // create does so on one of the browser's providers. A server with its own
+  // model refuses that.
   create: (label: string, providerId: string) => Promise<void>;
   switchTo: (id: string) => void;
   close: (id: string) => Promise<void>;
@@ -167,6 +171,20 @@ export function createSessionsStore(
     }
   };
 
+  const start = async (): Promise<void> => {
+    setBusy(true);
+    setError("");
+    try {
+      const { sessionId } = await client.createSession({ profile: page.profile });
+      update((s) => withActive(s, page.profile, sessionId));
+      reload();
+    } catch (e) {
+      report(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const create = async (label: string, providerId: string): Promise<void> => {
     const p = settings().providers.find((x) => x.id === providerId);
     if (!p) {
@@ -266,6 +284,7 @@ export function createSessionsStore(
         providers: s.providers.some((x) => x.id === p.id) ? s.providers.map((x) => (x.id === p.id ? p : x)) : [...s.providers, p],
       })),
     removeProvider: (id) => update((s) => ({ ...s, providers: s.providers.filter((x) => x.id !== id) })),
+    start,
     create,
     switchTo: (id) => {
       // A session of another kind lives on its own page, so switching to it

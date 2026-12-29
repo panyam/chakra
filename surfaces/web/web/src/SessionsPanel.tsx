@@ -10,7 +10,7 @@ import { PROVIDER_TYPES, maskKey, newId } from "./settings.js";
 
 const PROBLEM_TEXT: Record<string, string> = {
   token: "This server needs its access token. Paste it below.",
-  "no-session": "No session yet. Add a provider, then start a session with it.",
+  "no-session": "No session yet. Start one below.",
   gone: "That session is gone. Someone deleted it, or the server restarted without a session store.",
 };
 
@@ -97,6 +97,40 @@ function NewSession(props: { store: SessionsStore }) {
   );
 }
 
+// Providers holds the browser's keys, for a server that has none. A server
+// with its own model takes no provider, so the panel leaves this out there.
+function Providers(props: { store: SessionsStore }) {
+  const s = props.store;
+  return (
+    <>
+      <Show when={s.settings().providers.length > 0}>
+        <NewSession store={s} />
+      </Show>
+
+      <div class="mem-section-label">Providers</div>
+      <For each={s.settings().providers}>
+        {(p) => (
+          <div class="ss-row">
+            <div class="ss-row-main">
+              <span class="ss-name">{p.label}</span>
+              <span class="ss-sub">
+                {p.type}
+                {p.model ? ` · ${p.model}` : ""}
+                {p.type !== "demo" ? ` · ${maskKey(p.apiKey)}` : ""}
+              </span>
+            </div>
+            <button type="button" class="ss-btn" onClick={() => s.removeProvider(p.id)}>
+              Remove
+            </button>
+          </div>
+        )}
+      </For>
+      <ProviderForm store={s} />
+      <div class="ss-note">Keys stay in this browser. A key goes to the server only to start a session, and lives in that session's memory until it ends.</div>
+    </>
+  );
+}
+
 const STATUS_TEXT = { "": "", running: "running", waiting: "waiting for an answer" };
 
 function Row(props: { store: SessionsStore; row: SessionRow }) {
@@ -148,39 +182,26 @@ export function Sessions(props: { store: SessionsStore }) {
       <Show when={s.error()}>{(e) => <div class="ss-error">{e()}</div>}</Show>
       <Show when={s.problem() === "token"}>{tokenSection()}</Show>
 
-      <div class="mem-section-label">Sessions</div>
+      <div class="ss-head">
+        <div class="mem-section-label">Sessions</div>
+        <Show when={s.source() === "server"}>
+          <button type="button" class="ss-btn" disabled={s.busy()} onClick={() => void s.start()}>
+            {s.busy() ? "Starting…" : "New session"}
+          </button>
+        </Show>
+      </div>
       <Show when={s.stale()}>
         <div class="ss-error">The server didn't answer. This list may be old.</div>
       </Show>
       <For each={s.rows} fallback={<div class="obs-empty">None yet.</div>}>
         {(x) => <Row store={s} row={x} />}
       </For>
-      <Show when={s.settings().providers.length > 0}>
-        <NewSession store={s} />
+      <Show when={s.source() === "browser"}>
+        <Providers store={s} />
       </Show>
 
-      <div class="mem-section-label">Providers</div>
-      <For each={s.settings().providers}>
-        {(p) => (
-          <div class="ss-row">
-            <div class="ss-row-main">
-              <span class="ss-name">{p.label}</span>
-              <span class="ss-sub">
-                {p.type}
-                {p.model ? ` · ${p.model}` : ""}
-                {p.type !== "demo" ? ` · ${maskKey(p.apiKey)}` : ""}
-              </span>
-            </div>
-            <button type="button" class="ss-btn" onClick={() => s.removeProvider(p.id)}>
-              Remove
-            </button>
-          </div>
-        )}
-      </For>
-      <ProviderForm store={s} />
-
       <Show when={s.problem() !== "token"}>{tokenSection()}</Show>
-      <div class="ss-note">Keys and the token stay in this browser. A key goes to the server only to start a session, and lives in that session's memory until it closes.</div>
+      <div class="ss-note">The token stays in this browser.</div>
     </div>
   );
 }

@@ -262,6 +262,20 @@ describe("the server's list (#722)", () => {
     expect(reloads()).toBe(1);
   });
 
+  it("starts a session of the page's kind without a provider", async () => {
+    const st = new MemStorage();
+    const chat = listing(st, () => []);
+    await chat.store.start();
+    expect(chat.calls).toEqual([{ method: "createSession", req: { profile: "" } }]);
+    expect(loadSettings(st).active).toBe("s1");
+    expect(chat.reloads()).toBe(1);
+
+    const coding = listing(st, () => [], { profile: "coding", path: "/code/" });
+    await coding.store.start();
+    expect(coding.calls[0].req).toEqual({ profile: "coding" });
+    expect(loadSettings(st).activeProfiles).toEqual({ coding: "s1" });
+  });
+
   it("says when another client deleted the session on the page", async () => {
     const st = new MemStorage();
     seed(st, { active: "a" });
