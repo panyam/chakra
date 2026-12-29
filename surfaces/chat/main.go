@@ -17,80 +17,19 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
-
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
-	"github.com/panyam/chakra/provider"
-	"github.com/panyam/chakra/store"
-	gormstore "github.com/panyam/chakra/store/gorm"
 	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/chakra/surfaces/internal/telemetry"
-	"github.com/panyam/mcpkit/core"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
-
-// openGormDB opens a GORM handle with SQL logging silenced, shared by the
-// run store and the tool-result store so a single --session-store spec
-// backs both on one connection.
-func openGormDB(dial gorm.Dialector) (*gorm.DB, error) {
-	db, err := gorm.Open(dial, &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
-	if err != nil {
-		return nil, fmt.Errorf("agentchat: opening store: %w", err)
-	}
-	return db, nil
-}
-
-// resolveEmbedder picks the embedder for semantic memory and its vector
-// width. The --memory-embed-model flag comes first. It is an explicit
-// override and has its own url/key/dim flags. The config's `embedder`
-// connection role comes next, through host.BuildEmbedder and the connection's
-// dim. With neither set it returns (nil, 0, nil), and memory uses the
-// in-memory substring store.
-func resolveEmbedder(v *viper.Viper, cfg *host.Config, tp core.TracerProvider) (agent.Embedder, int, error) {
-	if em := v.GetString("memory-embed-model"); em != "" {
-		embedder, err := provider.NewOpenAIEmbedder(provider.OpenAIEmbedderConfig{
-			BaseURL:        v.GetString("memory-embed-url"),
-			Model:          em,
-			APIKey:         os.Getenv(v.GetString("memory-embed-api-key-env")),
-			TracerProvider: tp,
-		})
-		return embedder, v.GetInt("memory-embed-dim"), err
-	}
-	if cfg.Connections != nil {
-		if conn, ok := cfg.Connections.EmbedderConnection(); ok {
-			embedder, err := host.BuildEmbedder(conn, tp)
-			return embedder, conn.Dim, err
-		}
-	}
-	return nil, 0, nil
-}
-
-// buildSemanticMemoryStore picks the semantic MemoryStore backend for
-// --memory-embed-model. A postgres --session-store routes to the durable
-// pgvector store over its own handle, and dim sets the pgvector column width.
-// That store runs ANN top-k in SQL and survives a restart. Every other spec
-// uses the in-process brute-force store. That includes empty, sqlite and
-// redis, which have no vector index. Both stores embed client-side through
-// embedder, so recall is identical apart from durability and scale.
-func buildSemanticMemoryStore(sessionStore string, embedder agent.Embedder, dim int, tp core.TracerProvider) (agent.MemoryStore, error) {
-	if strings.HasPrefix(sessionStore, "postgres://") || strings.HasPrefix(sessionStore, "postgresql://") {
-		db, err := openGormDB(postgres.Open(sessionStore))
-		if err != nil {
-			return nil, err
-		}
-		return gormstore.NewSemanticMemoryStore(db, embedder, gormstore.WithVectorDimensions(dim))
-	}
-	return store.NewInMemorySemanticStore(embedder, store.WithSemanticTracerProvider(tp))
-}
 
 // releaseVersion is set at link time by scripts/install-agentchat.sh, which
 // builds a tagged release from a clone, so the binary reports the tag rather
@@ -289,90 +228,24 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 	}
 	closers = append(closers, func() { tel.Shutdown(context.Background()) })
 
-	appOpts := []host.AppOption{
-		// "anthropic" connections go through Anthropic's SDK, which caches
-		// prompts (#274).
-		host.WithConnectionTypes(surfaces.ConnectionTypes()),
-		host.WithTracerProvider(tel.Tracer),
-		host.WithMeterProvider(tel.Meter),
-		host.WithLogger(tel.Logger),
-	}
-	appOpts = append(appOpts, surfaceOpts...)
+	appOpts := surfaceOpts
 	if persistConfig {
-		appOpts = append(appOpts, host.WithConfigOverlay(configPath))
+		appOpts = append(slices.Clip(appOpts), host.WithConfigOverlay(configPath))
 	}
 	sessionStore := v.GetString("session-store")
-	var toolResults agent.ToolResultStore
 	st, err := surfaces.RunStoreFromSpec(sessionStore)
 	if err != nil {
 		closeAll()
 		return nil, err
 	}
-	if st != nil {
-		appOpts = append(appOpts, host.WithRunStore(st))
-	}
-
 	if threshold := v.GetInt("offload-threshold"); threshold > 0 {
 		cfg.Offload = &host.OffloadConfig{ThresholdBytes: threshold}
 	}
-
-	if v.GetBool("memory") {
-		cfg.Memory = &host.MemoryConfig{
-			InjectSummary:   v.GetBool("memory-inject-summary"),
-			SummaryMaxItems: v.GetInt("memory-summary-max-items"),
-			SummaryMaxChars: v.GetInt("memory-summary-max-chars"),
-			InjectRecall:    v.GetBool("memory-inject-recall"),
-			RecallTopK:      v.GetInt("memory-recall-top-k"),
-			RecallMinScore:  v.GetFloat64("memory-recall-min-score"),
-			SessionScoped:   v.GetBool("memory-session-scoped"),
-		}
-		// A semantic store makes recall similarity-ranked instead of
-		// substring. The embedder is resolved from the --memory-embed-model
-		// flag (override) or the config's `embedder` connection role. With
-		// neither, memory keeps the in-memory substring default.
-		embedder, dim, err := resolveEmbedder(v, cfg, tel.Tracer)
-		if err != nil {
-			closeAll()
-			return nil, err
-		}
-		if embedder != nil {
-			st, err := buildSemanticMemoryStore(v.GetString("session-store"), embedder, dim, tel.Tracer)
-			if err != nil {
-				closeAll()
-				return nil, err
-			}
-			appOpts = append(appOpts, host.WithMemoryStore(st))
-		}
-	}
-
-	if ct := v.GetInt("compact-tokens"); ct > 0 {
-		cfg.Compaction = &host.CompactionConfig{MaxTokens: ct, KeepRecent: v.GetInt("compact-keep-recent")}
-	}
-
-	// --workspace turns on the file tools and the checkpoint that guards their
-	// writes, and --workspace-config adds exec and LSP. With --workspace unset
-	// the extensions are nil, so the no-workspace path behaves as before.
 	wsCfg, err := workspaceConfig(v)
 	if err != nil {
 		closeAll()
 		return nil, err
 	}
-	wsCfg.Offloading = cfg.Offload != nil
-	wsExts, err := surfaces.WorkspaceExtensions(wsCfg)
-	if err != nil {
-		closeAll()
-		return nil, err
-	}
-	if len(wsExts) > 0 {
-		appOpts = append(appOpts, host.WithExtension(wsExts...))
-	}
-	skillDirs, err := surfaces.WorkspaceSkillDirs(wsCfg)
-	if err != nil {
-		closeAll()
-		return nil, err
-	}
-	appOpts = append(appOpts, host.WithSkillDirs(skillDirs...), host.WithRoots(wsCfg.Roots...))
-
 	if configure != nil {
 		if err := configure(cfg); err != nil {
 			closeAll()
@@ -382,22 +255,68 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 	// Offload can come from --offload-threshold, config.json or configure.
 	// Whichever set it, blobs go where --offload-dir or --session-store say,
 	// so a resumed session's stubs still resolve (#93).
+	var toolResults agent.ToolResultStore
 	if cfg.Offload != nil {
 		if toolResults, err = surfaces.ToolResultStoreFromSpec(sessionStore, v.GetString("offload-dir")); err != nil {
 			closeAll()
 			return nil, err
 		}
-		if toolResults != nil {
-			appOpts = append(appOpts, host.WithToolResultStore(toolResults))
-		}
 	}
-	app, err := host.NewApp(cfg, out, in, appOpts...)
+	app, err := surfaces.BuildApp(surfaces.AppSpec{
+		Config:         cfg,
+		Workspace:      wsCfg,
+		RunStore:       st,
+		ToolResults:    toolResults,
+		Memory:         memorySpec(v, sessionStore),
+		Compaction:     compaction(v),
+		TracerProvider: tel.Tracer,
+		MeterProvider:  tel.Meter,
+		Logger:         tel.Logger,
+		Options:        appOpts,
+		Out:            out,
+		In:             in,
+	})
 	if err != nil {
 		closeAll()
 		return nil, err
 	}
 	closers = append(closers, app.Close)
 	return &appSetup{app: app, cfg: cfg, store: st, toolResults: toolResults, close: closeAll}, nil
+}
+
+// memorySpec reads the --memory flags, or returns nil without --memory.
+func memorySpec(v *viper.Viper, sessionStore string) *surfaces.MemorySpec {
+	if !v.GetBool("memory") {
+		return nil
+	}
+	return &surfaces.MemorySpec{
+		MemoryConfig: host.MemoryConfig{
+			InjectSummary:   v.GetBool("memory-inject-summary"),
+			SummaryMaxItems: v.GetInt("memory-summary-max-items"),
+			SummaryMaxChars: v.GetInt("memory-summary-max-chars"),
+			InjectRecall:    v.GetBool("memory-inject-recall"),
+			RecallTopK:      v.GetInt("memory-recall-top-k"),
+			RecallMinScore:  v.GetFloat64("memory-recall-min-score"),
+			SessionScoped:   v.GetBool("memory-session-scoped"),
+		},
+		Embed: surfaces.EmbedSpec{
+			Model:     v.GetString("memory-embed-model"),
+			BaseURL:   v.GetString("memory-embed-url"),
+			APIKeyEnv: v.GetString("memory-embed-api-key-env"),
+			Dim:       v.GetInt("memory-embed-dim"),
+		},
+		SessionStore: sessionStore,
+	}
+}
+
+// compaction reads the --compact flags, or returns nil without
+// --compact-tokens.
+func compaction(v *viper.Viper) *host.CompactionConfig {
+	n := v.GetInt("compact-tokens")
+	if n <= 0 {
+		return nil
+	}
+	return &host.CompactionConfig{MaxTokens: n, KeepRecent: v.GetInt("compact-keep-recent")}
 }
 
 func runChat(v *viper.Viper) error {

@@ -19,8 +19,6 @@ require (
 	github.com/spf13/viper v1.21.0
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261103070834-3d426ad4de97
 	golang.org/x/term v0.49.0
-	gorm.io/driver/postgres v1.6.2
-	gorm.io/gorm v1.31.2
 )
 
 require (
@@ -87,7 +85,9 @@ require (
 	go.uber.org/atomic v1.11.0 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.6 // indirect
 	golang.org/x/sync v0.25.0 // indirect
+	gorm.io/driver/postgres v1.6.2 // indirect
 	gorm.io/driver/sqlite v1.6.0 // indirect
+	gorm.io/gorm v1.31.2 // indirect
 )
 
 require (
@@ -111,7 +111,7 @@ require (
 	github.com/panyam/chakra/ext/checkpoint v0.10.1 // indirect
 	github.com/panyam/chakra/ext/files v0.10.1 // indirect
 	github.com/panyam/chakra/provider/anthropic v0.10.1 // indirect
-	github.com/panyam/chakra/store/gorm v0.10.1
+	github.com/panyam/chakra/store/gorm v0.10.1 // indirect
 	github.com/panyam/chakra/store/redis v0.10.1 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect

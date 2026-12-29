@@ -52,7 +52,7 @@ func RunStoreFromSpec(spec string) (agent.RunStore, error) {
 			return nil, fmt.Errorf("surfaces: --session-store sqlite:// needs a file path")
 		}
 		return openGormStore(sqlite.Open(path + "?_busy_timeout=5000"))
-	case strings.HasPrefix(spec, "postgres://") || strings.HasPrefix(spec, "postgresql://"):
+	case isPostgres(spec):
 		// gorm's postgres driver accepts the URL DSN verbatim.
 		return openGormStore(postgres.Open(spec))
 	default:
@@ -101,7 +101,7 @@ func ToolResultStoreFromSpec(spec, dir string) (agent.ToolResultStore, error) {
 			return nil, err
 		}
 		return gormstore.NewToolResultStore(db)
-	case strings.HasPrefix(spec, "postgres://") || strings.HasPrefix(spec, "postgresql://"):
+	case isPostgres(spec):
 		db, err := openGormDB(postgres.Open(spec))
 		if err != nil {
 			return nil, err

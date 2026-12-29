@@ -1,8 +1,10 @@
 pkg github.com/panyam/chakra/surfaces, func AnthropicSDKProvider(host.ConnectionConfig) (agent.Provider, error)
+pkg github.com/panyam/chakra/surfaces, func BuildApp(AppSpec) (*host.App, error)
 pkg github.com/panyam/chakra/surfaces, func ConnectionTypes() host.ConnectionTypes
 pkg github.com/panyam/chakra/surfaces, func Connections(string) ([]Connection, error)
 pkg github.com/panyam/chakra/surfaces, func LiveModel(string, string) (eval.Model, error)
 pkg github.com/panyam/chakra/surfaces, func LoadWorkspaceFile(string) (*WorkspaceFile, error)
+pkg github.com/panyam/chakra/surfaces, func MemoryStore(MemorySpec, *host.Config, core.TracerProvider) (agent.MemoryStore, error)
 pkg github.com/panyam/chakra/surfaces, func RunStoreFromSpec(string) (agent.RunStore, error)
 pkg github.com/panyam/chakra/surfaces, func ToolResultStoreFromSpec(string, string) (agent.ToolResultStore, error)
 pkg github.com/panyam/chakra/surfaces, func WorkspaceExtensions(WorkspaceConfig) ([]host.Extension, error)
@@ -11,6 +13,22 @@ pkg github.com/panyam/chakra/surfaces, method (*PrefixWord) UnmarshalJSON([]byte
 pkg github.com/panyam/chakra/surfaces, method (*ProcessesFile) UnmarshalJSON([]byte) error
 pkg github.com/panyam/chakra/surfaces, method (*WorkspaceConfig) LoadFile(string) error
 pkg github.com/panyam/chakra/surfaces, method (*WorkspaceFile) Apply(*WorkspaceConfig) error
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Active string
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Compaction *host.CompactionConfig
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Config *host.Config
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, In io.Reader
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Instructions string
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Logger *slog.Logger
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Memory *MemorySpec
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, MeterProvider core.MeterProvider
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Model string
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Options []host.AppOption
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Out io.Writer
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, RunStore agent.RunStore
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, ToolResults agent.ToolResultStore
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, TracerProvider core.TracerProvider
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Workspace WorkspaceConfig
 pkg github.com/panyam/chakra/surfaces, type ArgsFile struct
 pkg github.com/panyam/chakra/surfaces, type ArgsFile struct, Match string
 pkg github.com/panyam/chakra/surfaces, type ArgsFile struct, Max int
@@ -28,6 +46,11 @@ pkg github.com/panyam/chakra/surfaces, type CommandFile struct, Timeout string
 pkg github.com/panyam/chakra/surfaces, type Connection struct
 pkg github.com/panyam/chakra/surfaces, type Connection struct, Name string
 pkg github.com/panyam/chakra/surfaces, type Connection struct, embedded connection.Config
+pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct
+pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct, APIKeyEnv string
+pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct, BaseURL string
+pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct, Dim int
+pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct, Model string
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, Commands []CommandFile
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, DenyRead []string
@@ -46,6 +69,11 @@ pkg github.com/panyam/chakra/surfaces, type LanguageServerFile struct
 pkg github.com/panyam/chakra/surfaces, type LanguageServerFile struct, Command []string
 pkg github.com/panyam/chakra/surfaces, type LanguageServerFile struct, Extensions []string
 pkg github.com/panyam/chakra/surfaces, type LanguageServerFile struct, LanguageID string
+pkg github.com/panyam/chakra/surfaces, type MemorySpec struct
+pkg github.com/panyam/chakra/surfaces, type MemorySpec struct, Embed EmbedSpec
+pkg github.com/panyam/chakra/surfaces, type MemorySpec struct, SessionStore string
+pkg github.com/panyam/chakra/surfaces, type MemorySpec struct, Store agent.MemoryStore
+pkg github.com/panyam/chakra/surfaces, type MemorySpec struct, embedded host.MemoryConfig
 pkg github.com/panyam/chakra/surfaces, type PrefixWord []string
 pkg github.com/panyam/chakra/surfaces, type ProcessesFile struct
 pkg github.com/panyam/chakra/surfaces, type ProcessesFile struct, DefaultYield string
