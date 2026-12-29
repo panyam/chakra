@@ -1,0 +1,310 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/creack/pty"
+
+	"github.com/panyam/chakra/host"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/mcpkit/core"
+)
+
+// client is what the steps need from client A.
+type client interface {
+	// Submit types the task and doesn't wait for the turn.
+	Submit(text string) error
+	// ShowsAsk waits until the approval prompt is up, or until it is gone.
+	ShowsAsk(ctx context.Context, up bool) error
+	// ShowsTurnOnce waits for the finished turn, and fails if any part of it
+	// is missing or shown twice.
+	ShowsTurnOnce(ctx context.Context) error
+	// Exited says why the client stopped by itself, or nil if it is running.
+	Exited() error
+	// Kill ends the client without warning and waits until it is gone.
+	Kill()
+}
+
+// newClient attaches a client to a session.
+type newClient func(ctx context.Context, url, session string) (client, error)
+
+// goClient is a program that attaches over HostService.
+type goClient struct {
+	rpc     webv1connect.HostServiceClient
+	session string
+	ctx     context.Context
+	stop    context.CancelFunc
+	running sync.WaitGroup
+
+	mu      sync.Mutex
+	events  []host.HostEvent
+	err     error
+	changed chan struct{}
+}
+
+func attachGo(ctx context.Context, url, session string) (client, error) {
+	return attach(ctx, url, session)
+}
+
+func attach(ctx context.Context, url, session string) (*goClient, error) {
+	c := &goClient{rpc: webv1connect.NewHostServiceClient(&http.Client{Transport: &http.Transport{}}, url), session: session, changed: make(chan struct{})}
+	c.ctx, c.stop = context.WithCancel(ctx)
+	stream, err := c.rpc.Watch(c.ctx, connect.NewRequest(&webv1.WatchRequest{SessionId: session}))
+	if err != nil {
+		c.stop()
+		return nil, err
+	}
+	c.running.Go(func() {
+		defer stream.Close()
+		for stream.Receive() {
+			// The first frame is empty. It only opens the stream.
+			if stream.Msg().GetKind() == "" {
+				continue
+			}
+			var ev host.HostEvent
+			if err := json.Unmarshal(stream.Msg().GetPayload(), &ev); err != nil {
+				c.record(nil, fmt.Errorf("decode %s: %w", stream.Msg().GetKind(), err))
+				return
+			}
+			c.record(&ev, nil)
+		}
+		c.record(nil, fmt.Errorf("the event stream ended: %v", stream.Err()))
+	})
+	return c, nil
+}
+
+func (c *goClient) record(ev *host.HostEvent, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ev != nil {
+		c.events = append(c.events, *ev)
+	} else {
+		c.err = err
+	}
+	close(c.changed)
+	c.changed = make(chan struct{})
+}
+
+// waitFor returns the first event of kind, waiting for it if needed.
+func (c *goClient) waitFor(ctx context.Context, kind host.HostEventKind) (host.HostEvent, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for {
+		c.mu.Lock()
+		events, err, changed := c.events, c.err, c.changed
+		c.mu.Unlock()
+		for _, ev := range events {
+			if ev.Kind == kind {
+				return ev, nil
+			}
+		}
+		if err != nil {
+			return host.HostEvent{}, err
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return host.HostEvent{}, fmt.Errorf("no %s event", kind)
+		}
+	}
+}
+
+func (c *goClient) count(kind host.HostEventKind) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, ev := range c.events {
+		if ev.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+func (c *goClient) Submit(text string) error {
+	c.running.Go(func() {
+		// The call returns when the turn ends or this client is killed. The
+		// events say how the turn went.
+		_, _ = c.rpc.Submit(c.ctx, connect.NewRequest(&webv1.SubmitRequest{SessionId: c.session, Input: text}))
+	})
+	return nil
+}
+
+func (c *goClient) ShowsAsk(ctx context.Context, up bool) error {
+	ask, err := c.waitFor(ctx, host.HostElicitRequest)
+	if err != nil || up {
+		return err
+	}
+	done, err := c.waitFor(ctx, host.HostElicitResolved)
+	if err == nil && done.AskID != ask.AskID {
+		err = fmt.Errorf("ask %d is up, and ask %d was resolved", ask.AskID, done.AskID)
+	}
+	return err
+}
+
+// Approve answers the ask that is up.
+func (c *goClient) Approve(ctx context.Context) error {
+	ask, err := c.waitFor(ctx, host.HostElicitRequest)
+	if err != nil {
+		return err
+	}
+	res, err := json.Marshal(core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}})
+	if err != nil {
+		return err
+	}
+	_, err = c.rpc.RespondToAsk(ctx, connect.NewRequest(&webv1.RespondToAskRequest{SessionId: c.session, AskId: int64(ask.AskID), Result: res, By: "client B"}))
+	return err
+}
+
+func (c *goClient) ShowsTurnOnce(ctx context.Context) error {
+	done, err := c.waitFor(ctx, host.HostTurnDone)
+	if err != nil {
+		return err
+	}
+	if done.Result == nil || done.Result.Text != answer {
+		return fmt.Errorf("the turn's answer is %+v", done.Result)
+	}
+	// A repeat would come after the turn-done above, so give it time to.
+	time.Sleep(200 * time.Millisecond)
+	for _, kind := range []host.HostEventKind{host.HostUserInput, host.HostElicitRequest, host.HostElicitResolved, host.HostTurnDone} {
+		if n := c.count(kind); n != 1 {
+			return fmt.Errorf("%d %s events, want 1", n, kind)
+		}
+	}
+	var text strings.Builder
+	results := 0
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, ev := range c.events {
+		if ev.Kind == host.HostRunnerEvent {
+			text.WriteString(ev.RunnerEvent.Text)
+			if ev.RunnerEvent.ToolResult != nil {
+				results++
+			}
+		}
+	}
+	if results != 1 {
+		return fmt.Errorf("%d results for one command", results)
+	}
+	if n := strings.Count(text.String(), answer); n != 1 {
+		return fmt.Errorf("the answer is shown %d times", n)
+	}
+	return nil
+}
+
+func (c *goClient) Exited() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.err
+}
+
+func (c *goClient) Kill() {
+	c.stop()
+	c.running.Wait()
+}
+
+// terminal is agentchat in a pseudo-terminal.
+type terminal struct {
+	cmd    *exec.Cmd
+	pty    *os.File
+	exited chan struct{}
+
+	mu  sync.Mutex
+	out bytes.Buffer
+}
+
+// buildAgentchat builds agentchat from this checkout.
+func buildAgentchat() (bin string, cleanup func(), err error) {
+	dir, err := os.MkdirTemp("", "attach-exercise-")
+	if err != nil {
+		return "", nil, err
+	}
+	bin = filepath.Join(dir, "agentchat")
+	cmd := exec.Command("go", "build", "-o", bin, ".")
+	cmd.Dir = filepath.Join("..", "..", "surfaces", "chat")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		os.RemoveAll(dir)
+		return "", nil, fmt.Errorf("build agentchat: %v\n%s", err, out)
+	}
+	return bin, func() { os.RemoveAll(dir) }, nil
+}
+
+func attachTerminal(bin string) newClient {
+	return func(ctx context.Context, url, session string) (client, error) {
+		t := &terminal{cmd: exec.CommandContext(ctx, bin, "--connect", url, "--session", session), exited: make(chan struct{})}
+		t.cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+		f, err := pty.StartWithSize(t.cmd, &pty.Winsize{Rows: 40, Cols: 120})
+		if err != nil {
+			return nil, err
+		}
+		t.pty = f
+		go func() {
+			buf := make([]byte, 4096)
+			for {
+				n, err := f.Read(buf)
+				t.mu.Lock()
+				t.out.Write(buf[:n])
+				t.mu.Unlock()
+				// At startup agentchat asks for the background color and the
+				// cursor position, and waits 5 seconds for an answer.
+				if bytes.Contains(buf[:n], []byte("\x1b[6n")) {
+					_, _ = f.WriteString("\x1b]11;rgb:0000/0000/0000\x1b\\\x1b[1;1R")
+				}
+				if err != nil {
+					break
+				}
+			}
+			_ = t.cmd.Wait()
+			close(t.exited)
+		}()
+		return t, nil
+	}
+}
+
+var escapes = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]")
+
+// Exited returns the last line agentchat printed, since an agentchat that
+// can't attach says why and exits. What Submit typed is echoed before it.
+func (t *terminal) Exited() error {
+	select {
+	case <-t.exited:
+	default:
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	lines := strings.Split(strings.TrimSpace(escapes.ReplaceAllString(t.out.String(), "")), "\n")
+	return fmt.Errorf("it exited: %s", strings.TrimSpace(lines[len(lines)-1]))
+}
+
+func (t *terminal) Submit(text string) error {
+	_, err := t.pty.WriteString(text + "\r")
+	return err
+}
+
+// errScreen is why the terminal's screen checks fail for now. What they look
+// for depends on how #704 draws a shared session.
+var errScreen = errors.New("reading agentchat's screen comes with #704")
+
+func (t *terminal) ShowsAsk(context.Context, bool) error { return errScreen }
+func (t *terminal) ShowsTurnOnce(context.Context) error  { return errScreen }
+
+func (t *terminal) Kill() {
+	_ = t.cmd.Process.Kill()
+	<-t.exited
+	t.pty.Close()
+}
