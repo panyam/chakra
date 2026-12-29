@@ -25,8 +25,6 @@ const (
 // Frame is one event of a session.
 type Frame struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// payload is the event as JSON. The typed fields below replace it.
-	Payload []byte `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
 	// kind names the event, such as "turn-done". ListEvents filters by it. The
 	// stream's first frame has an empty kind and no event, and only shows that
 	// the stream is open. A client that meets a kind newer than itself has the
@@ -103,13 +101,6 @@ func (x *Frame) ProtoReflect() protoreflect.Message {
 // Deprecated: Use Frame.ProtoReflect.Descriptor instead.
 func (*Frame) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_events_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *Frame) GetPayload() []byte {
-	if x != nil {
-		return x.Payload
-	}
-	return nil
 }
 
 func (x *Frame) GetKind() string {
@@ -4943,9 +4934,8 @@ var File_chakra_web_v1_events_proto protoreflect.FileDescriptor
 
 const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1achakra/web/v1/events.proto\x12\rchakra.web.v1\x1a\x19chakra/web/v1/tools.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xaa\r\n" +
-	"\x05Frame\x12\x18\n" +
-	"\apayload\x18\x02 \x01(\fR\apayload\x12\x12\n" +
+	"\x1achakra/web/v1/events.proto\x12\rchakra.web.v1\x1a\x19chakra/web/v1/tools.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9f\r\n" +
+	"\x05Frame\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x15\n" +
 	"\x06run_id\x18\x03 \x01(\tR\x05runId\x12\x16\n" +
 	"\x06cursor\x18\x04 \x01(\tR\x06cursor\x12\x1d\n" +
@@ -4980,7 +4970,7 @@ const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\ahandoff\x18\x1e \x01(\v2\x16.chakra.web.v1.HandoffH\x00R\ahandoff\x12E\n" +
 	"\x0eprocess_output\x18\x1f \x01(\v2\x1c.chakra.web.v1.ProcessOutputH\x00R\rprocessOutput\x122\n" +
 	"\x06record\x18  \x01(\v2\x18.chakra.web.v1.AppRecordH\x00R\x06recordB\a\n" +
-	"\x05event\"z\n" +
+	"\x05eventJ\x04\b\x02\x10\x03R\apayload\"z\n" +
 	"\tUserInput\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x14\n" +

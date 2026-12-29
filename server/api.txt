@@ -277,9 +277,6 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchReque
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchRequest) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchRequest) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchResponse) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchResponse) GetKind() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchResponse) GetPayload() []byte
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchResponse) GetQuit() bool
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchResponse) GetResult() *CommandResult
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchResponse) ProtoMessage()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*DispatchResponse) ProtoReflect() protoreflect.Message
@@ -327,7 +324,6 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetEve
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetHandoff() *Handoff
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetKind() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetMessage() *Notice
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetPayload() []byte
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetProcessOutput() *ProcessOutput
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetRecord() *AppRecord
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetRunId() string
@@ -376,7 +372,6 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResult
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultRequest) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultRequest) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) GetResult() []byte
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) GetToolResult() *ToolResult
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) ProtoMessage()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*GetToolResultResponse) ProtoReflect() protoreflect.Message
@@ -632,7 +627,6 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskR
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskRequest) GetAskId() int64
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskRequest) GetBy() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskRequest) GetContent() *structpb.Struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskRequest) GetResult() []byte
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskRequest) GetSessionId() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskRequest) ProtoMessage()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RespondToAskRequest) ProtoReflect() protoreflect.Message
@@ -1216,9 +1210,6 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type DispatchRequest s
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type DispatchRequest struct, Line string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type DispatchRequest struct, SessionId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type DispatchResponse struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type DispatchResponse struct, Kind string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type DispatchResponse struct, Payload []byte
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type DispatchResponse struct, Quit bool
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type DispatchResponse struct, Result *CommandResult
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitRequest struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitRequest struct, AskId int64
@@ -1240,7 +1231,6 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame struct, Cursor string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame struct, Event isFrame_Event
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame struct, Kind string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame struct, Payload []byte
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame struct, RunId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame struct, ToolSource string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame struct, TurnStart string
@@ -1302,7 +1292,6 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultRequ
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultRequest struct, Ref string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultRequest struct, SessionId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultResponse struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultResponse struct, Result []byte
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type GetToolResultResponse struct, ToolResult *ToolResult
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Handoff struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Handoff struct, From string
@@ -1430,7 +1419,6 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskReque
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskRequest struct, AskId int64
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskRequest struct, By string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskRequest struct, Content *structpb.Struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskRequest struct, Result []byte
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskRequest struct, SessionId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskResponse struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RetrievalFailure struct

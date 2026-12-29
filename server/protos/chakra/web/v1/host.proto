@@ -30,7 +30,7 @@ option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1"
 // keeps working unchanged). The session lifecycle RPCs (CreateSession,
 // ListSessions, CloseSession) mint, enumerate, and tear down those Apps.
 // Note session_id is a routing field on each request, never part of an event
-// payload — the Frame stays event-flat (agent/CONSTRAINTS A2).
+// payload (CONSTRAINTS A2).
 service HostService {
   // Watch streams host events: the session replayed from the start, or from
   // after resume_cursor, then live events, until the client disconnects. It
@@ -211,8 +211,9 @@ message GetToolResultRequest {
   string ref = 2;
 }
 message GetToolResultResponse {
-  // result is the MCP tool result as JSON. tool_result replaces it.
-  bytes result = 1;
+  reserved 1; // the result as JSON, until v0.10.1
+  reserved "result";
+
   ToolResult tool_result = 2;
 }
 
@@ -306,22 +307,18 @@ message DispatchRequest {
   // session_id selects the conversation (App). Empty routes to the default.
   string session_id = 2;
 }
-// kind is CmdResult.Kind; payload is json.Marshal(CmdResult) — the same
-// data-only projection as Frame, so a web surface renders a command result the
-// way the terminal does. quit echoes CmdResult.Quit for a /quit line.
 message DispatchResponse {
-  string kind = 1;
-  bytes payload = 2;
-  bool quit = 3;
-  // result replaces the fields above.
+  reserved 1 to 3; // the result's kind, JSON and quit, until v0.10.1
+  reserved "kind", "payload", "quit";
+
   CommandResult result = 4;
 }
 
 message RespondToAskRequest {
   int64 ask_id = 1;
-  // result is json.Marshal(core.ElicitationResult). action and content
-  // replace it.
-  bytes result = 2;
+  reserved 2; // the answer as JSON, until v0.10.1
+  reserved "result";
+
   string by = 3;
   // session_id selects the conversation (App) whose ask is being answered.
   // Empty routes to the default.

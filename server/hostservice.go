@@ -328,7 +328,7 @@ func (s *HostService) Watch(ctx context.Context, req *connect.Request[webv1.Watc
 			skip--
 			continue
 		}
-		if err := stream.Send(eventToFrame(ev)); err != nil {
+		if err := stream.Send(encodeEvent(ev)); err != nil {
 			return err
 		}
 	}
@@ -451,7 +451,7 @@ func (s *HostService) ListEvents(ctx context.Context, req *connect.Request[webv1
 	}
 	resp := &webv1.ListEventsResponse{NextCursor: page.Next, More: page.More}
 	for _, ev := range page.Events {
-		resp.Frames = append(resp.Frames, eventToFrame(ev))
+		resp.Frames = append(resp.Frames, encodeEvent(ev))
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -471,11 +471,7 @@ func (s *HostService) GetToolResult(ctx context.Context, req *connect.Request[we
 	if !found {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("this session has no tool result %q", req.Msg.GetRef()))
 	}
-	body, err := json.Marshal(res)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&webv1.GetToolResultResponse{Result: body, ToolResult: wire.ToolResultToProto(res)}), nil
+	return connect.NewResponse(&webv1.GetToolResultResponse{ToolResult: wire.ToolResultToProto(res)}), nil
 }
 
 // InterruptToolCalls stops running tool calls of the selected session, and
@@ -544,12 +540,7 @@ func (s *HostService) Dispatch(ctx context.Context, req *connect.Request[webv1.D
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	return connect.NewResponse(&webv1.DispatchResponse{
-		Kind:    string(res.Kind),
-		Payload: marshalOrMinimal(res, host.HostEventKind(res.Kind)),
-		Quit:    res.Quit,
-		Result:  wire.CommandToProto(res),
-	}), nil
+	return connect.NewResponse(&webv1.DispatchResponse{Result: wire.CommandToProto(res)}), nil
 }
 
 // askActions are MCP's names for the actions.

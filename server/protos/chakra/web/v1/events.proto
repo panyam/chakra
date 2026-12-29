@@ -16,8 +16,8 @@ option go_package = "github.com/panyam/chakra/server/gen/go/chakra/web/v1;webv1"
 
 // Frame is one event of a session.
 message Frame {
-  // payload is the event as JSON. The typed fields below replace it.
-  bytes payload = 2;
+  reserved 2; // the event as JSON, until v0.10.1
+  reserved "payload";
 
   // kind names the event, such as "turn-done". ListEvents filters by it. The
   // stream's first frame has an empty kind and no event, and only shows that

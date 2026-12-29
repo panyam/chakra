@@ -627,10 +627,8 @@ func (x *GetToolResultRequest) GetRef() string {
 }
 
 type GetToolResultResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// result is the MCP tool result as JSON. tool_result replaces it.
-	Result        []byte      `protobuf:"bytes,1,opt,name=result,proto3" json:"result,omitempty"`
-	ToolResult    *ToolResult `protobuf:"bytes,2,opt,name=tool_result,json=toolResult,proto3" json:"tool_result,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ToolResult    *ToolResult            `protobuf:"bytes,2,opt,name=tool_result,json=toolResult,proto3" json:"tool_result,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -663,13 +661,6 @@ func (x *GetToolResultResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use GetToolResultResponse.ProtoReflect.Descriptor instead.
 func (*GetToolResultResponse) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{8}
-}
-
-func (x *GetToolResultResponse) GetResult() []byte {
-	if x != nil {
-		return x.Result
-	}
-	return nil
 }
 
 func (x *GetToolResultResponse) GetToolResult() *ToolResult {
@@ -1339,16 +1330,9 @@ func (x *DispatchRequest) GetSessionId() string {
 	return ""
 }
 
-// kind is CmdResult.Kind; payload is json.Marshal(CmdResult) — the same
-// data-only projection as Frame, so a web surface renders a command result the
-// way the terminal does. quit echoes CmdResult.Quit for a /quit line.
 type DispatchResponse struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Kind    string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
-	Payload []byte                 `protobuf:"bytes,2,opt,name=payload,proto3" json:"payload,omitempty"`
-	Quit    bool                   `protobuf:"varint,3,opt,name=quit,proto3" json:"quit,omitempty"`
-	// result replaces the fields above.
-	Result        *CommandResult `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Result        *CommandResult         `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1383,27 +1367,6 @@ func (*DispatchResponse) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{21}
 }
 
-func (x *DispatchResponse) GetKind() string {
-	if x != nil {
-		return x.Kind
-	}
-	return ""
-}
-
-func (x *DispatchResponse) GetPayload() []byte {
-	if x != nil {
-		return x.Payload
-	}
-	return nil
-}
-
-func (x *DispatchResponse) GetQuit() bool {
-	if x != nil {
-		return x.Quit
-	}
-	return false
-}
-
 func (x *DispatchResponse) GetResult() *CommandResult {
 	if x != nil {
 		return x.Result
@@ -1414,10 +1377,7 @@ func (x *DispatchResponse) GetResult() *CommandResult {
 type RespondToAskRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	AskId int64                  `protobuf:"varint,1,opt,name=ask_id,json=askId,proto3" json:"ask_id,omitempty"`
-	// result is json.Marshal(core.ElicitationResult). action and content
-	// replace it.
-	Result []byte `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"`
-	By     string `protobuf:"bytes,3,opt,name=by,proto3" json:"by,omitempty"`
+	By    string                 `protobuf:"bytes,3,opt,name=by,proto3" json:"by,omitempty"`
 	// session_id selects the conversation (App) whose ask is being answered.
 	// Empty routes to the default.
 	SessionId string    `protobuf:"bytes,4,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -1465,13 +1425,6 @@ func (x *RespondToAskRequest) GetAskId() int64 {
 		return x.AskId
 	}
 	return 0
-}
-
-func (x *RespondToAskRequest) GetResult() []byte {
-	if x != nil {
-		return x.Result
-	}
-	return nil
 }
 
 func (x *RespondToAskRequest) GetBy() string {
@@ -2652,11 +2605,10 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x14GetToolResultRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x10\n" +
-	"\x03ref\x18\x02 \x01(\tR\x03ref\"k\n" +
-	"\x15GetToolResultResponse\x12\x16\n" +
-	"\x06result\x18\x01 \x01(\fR\x06result\x12:\n" +
+	"\x03ref\x18\x02 \x01(\tR\x03ref\"a\n" +
+	"\x15GetToolResultResponse\x12:\n" +
 	"\vtool_result\x18\x02 \x01(\v2\x19.chakra.web.v1.ToolResultR\n" +
-	"toolResult\"\x99\x01\n" +
+	"toolResultJ\x04\b\x01\x10\x02R\x06result\"\x99\x01\n" +
 	"\rSubmitRequest\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\tR\x05input\x12\x1d\n" +
 	"\n" +
@@ -2698,20 +2650,16 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x0fDispatchRequest\x12\x12\n" +
 	"\x04line\x18\x01 \x01(\tR\x04line\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\"\x8a\x01\n" +
-	"\x10DispatchResponse\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x18\n" +
-	"\apayload\x18\x02 \x01(\fR\apayload\x12\x12\n" +
-	"\x04quit\x18\x03 \x01(\bR\x04quit\x124\n" +
-	"\x06result\x18\x04 \x01(\v2\x1c.chakra.web.v1.CommandResultR\x06result\"\xd8\x01\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"c\n" +
+	"\x10DispatchResponse\x124\n" +
+	"\x06result\x18\x04 \x01(\v2\x1c.chakra.web.v1.CommandResultR\x06resultJ\x04\b\x01\x10\x04R\x04kindR\apayloadR\x04quit\"\xce\x01\n" +
 	"\x13RespondToAskRequest\x12\x15\n" +
-	"\x06ask_id\x18\x01 \x01(\x03R\x05askId\x12\x16\n" +
-	"\x06result\x18\x02 \x01(\fR\x06result\x12\x0e\n" +
+	"\x06ask_id\x18\x01 \x01(\x03R\x05askId\x12\x0e\n" +
 	"\x02by\x18\x03 \x01(\tR\x02by\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x04 \x01(\tR\tsessionId\x120\n" +
 	"\x06action\x18\x05 \x01(\x0e2\x18.chakra.web.v1.AskActionR\x06action\x121\n" +
-	"\acontent\x18\x06 \x01(\v2\x17.google.protobuf.StructR\acontent\"\x16\n" +
+	"\acontent\x18\x06 \x01(\v2\x17.google.protobuf.StructR\acontentJ\x04\b\x02\x10\x03R\x06result\"\x16\n" +
 	"\x14RespondToAskResponse\"H\n" +
 	"\x0fListRunsRequest\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12\x1d\n" +
