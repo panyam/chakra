@@ -6,11 +6,11 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## At a glance
 
 - Six feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent, #711 attach (terminal, browser and phone on one live session). Each is worked in its own session and worktree. Mission #337 is paused, and #607's benchmarks are parked.
-- #711 has 13 of 17 tickets closed. Next: #707, then #710. `make attach-exercise` last ran on 2026-12-30 at faeb6a40, and all 6 steps pass with agentchat and with `ATTACH_CLIENTS=go`.
-- #604 has 5 of 22 tickets closed. Next: #687. `make coding-harness-exercise` matches its expected results at faeb6a40. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
+- #711 has 14 of 18 tickets closed. Next: #707, then #710. `make attach-exercise` last ran on 2026-12-30 at 4f8be232, and all 6 steps pass with agentchat and with `ATTACH_CLIENTS=go`.
+- #604 has 5 of 22 tickets closed. Next: #687. `make coding-harness-exercise` matches its expected results at 4f8be232. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - Docsite follow-up: #674. mcpkit follow-up: panyam/mcpkit#1816.
-- This run: PR 739 merged and closed #706. PRs 738 and 740 are open from other sessions, and 740 covers #736.
+- This run: PR 742 merged and closed #741. PR 738 merged from another session. PR 740 is open from another session for #736.
 
 ## Across threads
 
@@ -39,8 +39,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
   - `git.Config.Root` is `Roots`, and `TurnDiff.Before` and `After` moved to `TurnDiff.Repos`. `server.Profile.Build` takes a `SessionSpec`, and `sources` is a reserved session label. A workspace outside git starts without git tools. A stored session that can't be rebuilt returns `FailedPrecondition` in place of `NotFound`. agentweb's `/add-dir` accepts only the server's folders (PR 734).
   - Every session with a workspace gets an `add_folder` tool, agentchat's too. `folders` is a reserved session label. New: `host.ToolsChanger`, `git.Config.AllowNone` and `git.DataDirs`. A workspace with no repository keeps the git extension, which offers no tools until a repository appears (PR 735).
   - `make dogfood` starts or joins one server on `:8090`, open to the network, and `make dogfood-stop` stops it. `ctrl+x` stops a turn in agentchat's TUI and notebook, and Esc does in the TUI (`--stop-key`, `AGENTCHAT_STOP_KEY`). agentweb has a Stop button. agentchat's session list groups by folder, this folder first. New: `server.WithChatSources`, which fills `Session.sources` for chat sessions (PR 739).
+  - agentweb's session list is a table with sort, search and filters, and the URL holds them, as in `/code/sessions?status=waiting` (PR 742).
 - **Next action**: for #711, do its outcome by hand with a real phone (`make dogfood`), then #707 (tell every client when a slash command changes the session) or #710 (a link and QR code). For the other missions, #611, #616, #624 or #635, one per worktree, and #687 for #604.
 - **Open questions**:
-  - agentweb's session list needs sort, search and filters by column, with the most recent first by default. The plan is a table that sorts and filters in the browser, with its state in the URL. It has no ticket yet. Should it be a P2 on #711?
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
   - `CLAUDE.md` is at about 9,000 characters, against an aim of 6,000. Should the closed missions' exercise list move to `benchmarks/README.md`?
