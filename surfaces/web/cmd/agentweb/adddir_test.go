@@ -14,7 +14,7 @@ import (
 // Anyone who can reach agentweb can send a slash command, so no kind of
 // session may add a directory the server wasn't started with.
 func TestAddDirCantLeaveTheServersDirectories(t *testing.T) {
-	served, outside, cfgRoot := t.TempDir(), t.TempDir(), t.TempDir()
+	served, other, outside, cfgRoot := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	cfg := filepath.Join(t.TempDir(), "config.json")
 	if err := os.WriteFile(cfg, []byte(`{"model": {"baseUrl": "http://x", "model": "m"}, "roots": ["`+cfgRoot+`"]}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -22,14 +22,14 @@ func TestAddDirCantLeaveTheServersDirectories(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(served, "main.go"), []byte("package main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	coding := func(o codingOptions) func() (*host.App, error) {
+	coding := func(o codingOptions, pick ...string) func() (*host.App, error) {
 		o.dir, o.stateDir = codingDir(t), t.TempDir()
 		return func() (*host.App, error) {
 			prof, err := codingProfile(o)
 			if err != nil {
 				return nil, err
 			}
-			return prof.Build(context.Background(), web.SessionSpec{ID: "coding-a"})
+			return prof.Build(context.Background(), web.SessionSpec{ID: "coding-a", Sources: pick})
 		}
 	}
 	for _, c := range []struct {
@@ -44,7 +44,7 @@ func TestAddDirCantLeaveTheServersDirectories(t *testing.T) {
 			return buildSessionApp(appOptions{configPath: cfg, workspace: []string{served}},
 				&webv1.ProviderSpec{Type: "lmstudio", Model: "m"})
 		}, map[string]bool{cfgRoot: true, served: false, outside: false}},
-		{"coding on a workspace", coding(codingOptions{workspace: served}), map[string]bool{served: true, outside: false}},
+		{"coding on a workspace", coding(codingOptions{workspace: []string{served, other}}, served), map[string]bool{served: true, other: true, outside: false}},
 		{"coding on a fixture", coding(codingOptions{fixture: served}), map[string]bool{served: false, outside: false}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

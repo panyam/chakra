@@ -71,7 +71,7 @@ func main() {
 	otlpEndpoint := flag.String("otlp-endpoint", "", "OTLP gRPC endpoint (default localhost:4317)")
 	var co codingOptions
 	flag.StringVar(&co.dir, "coding", "", "also serve the coding agent at /code/, built from this directory's config.json and workspace.json (e.g. examples/coding-harness)")
-	flag.StringVar(&co.workspace, "coding-workspace", "", "with --coding, the repository every coding session works in")
+	flag.Var((*repeatedPath)(&co.workspace), "coding-workspace", "with --coding, a folder coding sessions can work in, such as a repository. Repeatable: a new session picks one or more of them, and nothing outside them")
 	flag.StringVar(&co.fixture, "coding-fixture", "", "with --coding, a directory copied into a fresh git repository for each coding session, instead of --coding-workspace")
 	flag.StringVar(&co.active, "coding-active", "", "with --coding, the connection in its config.json to use (default: that config's active)")
 	flag.StringVar(&co.model, "coding-model", "", "with --coding, override that connection's model")
