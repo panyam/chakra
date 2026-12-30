@@ -6,11 +6,11 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## At a glance
 
 - Six feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent, #711 attach (terminal, browser and phone on one live session). Each is worked in its own session and worktree. Mission #337 is paused, and #607's benchmarks are parked.
-- #711 has 12 of 16 tickets closed. Next: #706, then #707. `make attach-exercise` last ran on 2026-12-29 at 4bbf1cf3, and all 6 steps pass with agentchat and with `ATTACH_CLIENTS=go`.
-- #604 has 3 of 22 tickets closed. Next: #687, then #731 (a session picks its repositories) and #732 (its own worktrees). `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
+- #711 has 12 of 16 tickets closed. Next: #706, then #707. `make attach-exercise` last ran on 2026-12-29 at 30824788, and all 6 steps pass with agentchat and with `ATTACH_CLIENTS=go`.
+- #604 has 4 of 22 tickets closed. Next: #687 and #732 (each session gets its own worktrees). `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - Docsite follow-up: #674. mcpkit follow-up: panyam/mcpkit#1816.
-- This run: PR 730 merged and closed #728. Filed #729, #731 and #732 on #604.
+- This run: PR 734 merged and closed #731.
 
 ## Across threads
 
@@ -26,7 +26,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - **Last touched**: 2026-12-29 (local:~/newstack/chakra/main)
 - **Ticket**: none in flight here.
 - **Why**: the retriage moved work from benchmarks to five feature missions (#604, #605, #606, #623, #632). #711 came later, from using agentweb by hand.
-- **Where it stopped**: agentchat attaches to a running server with `--connect`. agentchat and agentweb both list, rename and delete the server's sessions. A phone on the same network opens agentweb by IP address with no flags. Each agentweb product (chat, the coding agent) has a sessions page and a page per session. The saved τ²-bench conversations of #568 and #595 sit, gitignored, in `benchmarks/tau2/bridge/tau2-runs/{gpt,qwen,595-gpt,595-qwen}` here, and `make tau2-rejudge TAU2_OUT=<one of them>` re-judges them.
+- **Where it stopped**: agentchat attaches to a running server with `--connect`. agentchat and agentweb both list, rename and delete the server's sessions. A phone on the same network opens agentweb by IP address with no flags. Each agentweb product (chat, the coding agent) has a sessions page and a page per session. A new coding session picks from the folders given with `--coding-workspace`, across several repositories. The saved τ²-bench conversations of #568 and #595 sit, gitignored, in `benchmarks/tau2/bridge/tau2-runs/{gpt,qwen,595-gpt,595-qwen}` here, and `make tau2-rejudge TAU2_OUT=<one of them>` re-judges them.
 - **For the next release note** (last tags are v0.10.1):
   - The generated package moved from `surfaces/web` to `server` (PR 712).
   - The JSON of task, approval and server-status events changed (PR 713).
@@ -36,7 +36,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
   - `CreateSession` returns `InvalidArgument` for a provider that the server won't use. agentweb's Delete replaces Close, and sessions hidden with Close show up again (PR 725).
   - `server.Guard` lets a page or a command-line client call the API at an IP address without an `AllowOrigins` entry. So an agentweb on every interface, its default, is open to its network unless `--access-token` is set (PR 727).
   - agentweb's chat moved from `/` to `/chat/sessions`, and `/code/` opens a list of coding sessions. `Session.path` is the session's own page, such as `/code/sessions/{id}`, and chat's `ProfileInfo.path` is `/chat/` (PR 730).
-- **Next action**: #731, several repositories in one coding session, then #732. For #711, #706 (one server for the terminal and the browser) or #710 (a link and QR code). For the other missions, #611, #616, #624 or #635, one per worktree, and #687 for #604.
+  - `git.Config.Root` is `Roots`, and `TurnDiff.Before` and `After` moved to `TurnDiff.Repos`. `server.Profile.Build` takes a `SessionSpec`, and `sources` is a reserved session label. A workspace outside git starts without git tools. A stored session that can't be rebuilt returns `FailedPrecondition` in place of `NotFound`. agentweb's `/add-dir` accepts only the server's folders (PR 734).
+- **Next action**: #732, git worktrees for each coding session. For #711, #706 (one server for the terminal and the browser) or #710 (a link and QR code). For the other missions, #611, #616, #624 or #635, one per worktree, and #687 for #604.
 - **Open questions**:
   - Which key stops a running turn in agentchat's TUI and notebook? Ctrl-C quits, and with `--connect` the turn goes on. Leaning: Esc in the TUI. The notebook uses Esc for its modes, so it needs another key. Noted on #706.
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
