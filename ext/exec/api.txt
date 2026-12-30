@@ -22,6 +22,7 @@ pkg github.com/panyam/chakra/ext/exec, method (*Extension) Close() error
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Middleware() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Name() string
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) PromptSections() []host.PromptSection
+pkg github.com/panyam/chakra/ext/exec, method (*Extension) Reach(context.Context, agent.ToolCallInfo) []agent.Reach
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) ResizeProcess(string, int, int) error
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) SetAnnounce(func(string))
