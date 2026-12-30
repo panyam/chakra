@@ -123,6 +123,7 @@ pkg github.com/panyam/chakra, func DenyToolFree(string) error
 pkg github.com/panyam/chakra, func DropUnansweredToolCalls([]Message) []Message
 pkg github.com/panyam/chakra, func EndTurn(string) error
 pkg github.com/panyam/chakra, func EnterSubAgent(context.Context, string, int) (context.Context, error)
+pkg github.com/panyam/chakra, func ExpandHome(string) string
 pkg github.com/panyam/chakra, func FreeResult(string) error
 pkg github.com/panyam/chakra, func GrantAllPreempts(Signal) bool
 pkg github.com/panyam/chakra, func HiddenCharacters(ScreenAction) MessageScreen
@@ -164,6 +165,7 @@ pkg github.com/panyam/chakra, func NewTieredApproval(...TieredOption) *TieredApp
 pkg github.com/panyam/chakra, func NewTriggerPolicy(TriggerPolicyConfig) *TriggerPolicy
 pkg github.com/panyam/chakra, func OffloadedRef(*core.ToolResult) (string, bool)
 pkg github.com/panyam/chakra, func PartNote(Part, string) string
+pkg github.com/panyam/chakra, func PathReach([]string, string, string) Reach
 pkg github.com/panyam/chakra, func RaiseSignal(context.Context, Signal) bool
 pkg github.com/panyam/chakra, func ReachAllowed(context.Context, Reach) bool
 pkg github.com/panyam/chakra, func ReadOnly() FuncOption

@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -63,5 +65,56 @@ func TestReachAllowedHoldsForTheAllowedCallOnly(t *testing.T) {
 	}
 	if ReachAllowed(context.Background(), zshrc) {
 		t.Error("the read is allowed with no gate")
+	}
+}
+
+func TestPathReach(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", filepath.Join(base, "home"))
+	for _, d := range []string{"home", "work", "lib", "work-old"} {
+		if err := os.Mkdir(filepath.Join(base, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for link, target := range map[string]string{
+		"work/out":     "../home/.zshrc",
+		"work/in":      "a.go",
+		"work/homedir": filepath.Join(base, "home"),
+		"work/loop":    "loop2",
+		"work/loop2":   "loop",
+		"alias":        "work",
+	} {
+		if err := os.Symlink(target, filepath.Join(base, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first root goes through a link, as /tmp does on macOS.
+	roots := []string{filepath.Join(base, "alias"), filepath.Join(base, "lib")}
+	for _, tc := range []struct {
+		path, id string
+		where    ReachWhere
+	}{
+		{"a.go", "work/a.go", ReachInside},
+		{".", "work", ReachInside},
+		{"new/dir/a.go", "work/new/dir/a.go", ReachInside},
+		{"../lib/x.go", "lib/x.go", ReachInside},
+		{filepath.Join(base, "work", "a.go"), "work/a.go", ReachInside},
+		{"in", "work/a.go", ReachInside},
+		{"~/.zshrc", "home/.zshrc", ReachOutside},
+		{"~", "home", ReachOutside},
+		{"../home/.zshrc", "home/.zshrc", ReachOutside},
+		{"../work-old/a.go", "work-old/a.go", ReachOutside},
+		{"out", "home/.zshrc", ReachOutside},
+		{"homedir/.zshrc", "home/.zshrc", ReachOutside},
+		{"..odd", "work/..odd", ReachInside},
+		{"loop", "work/loop", ReachInside},
+	} {
+		got := PathReach(roots, tc.path, "read")
+		if want := (Reach{Kind: ReachPath, ID: filepath.Join(base, tc.id), Action: "read", Where: tc.where}); got != want {
+			t.Errorf("PathReach(%q) = %+v, want %+v", tc.path, got, want)
+		}
 	}
 }

@@ -2,7 +2,10 @@ package agent
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // Reach is one thing a tool call touches: a file, a document, a ticket. The
@@ -67,6 +70,69 @@ func (r Reach) String() string {
 		s += ", outside this session"
 	}
 	return s
+}
+
+// PathReach reports a path that a call touches. It is inside when it is in one
+// of roots, the directories the session was given. A relative path starts at
+// the first root, and "~" is the user's home directory.
+//
+// It follows symlinks as far as the path exists. So a link inside a root that
+// points out of it is outside, and ID is the file it points to.
+func PathReach(roots []string, path, action string) Reach {
+	path = ExpandHome(path)
+	if !filepath.IsAbs(path) && len(roots) > 0 {
+		path = filepath.Join(roots[0], path)
+	}
+	r := Reach{Kind: ReachPath, ID: realPath(path), Action: action, Where: ReachOutside}
+	for _, root := range roots {
+		rel, err := filepath.Rel(realPath(root), r.ID)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			r.Where = ReachInside
+			break
+		}
+	}
+	return r
+}
+
+// ExpandHome replaces a leading "~" with the user's home directory, as a shell
+// does. It returns any other path unchanged, "~name" included.
+func ExpandHome(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	return filepath.Join(home, path[1:])
+}
+
+// realPath resolves the symlinks in the part of path that exists, and keeps
+// the rest.
+func realPath(path string) string { return followPath(path, 40) }
+
+// followPath is realPath with a cap on dangling links, which can form a loop.
+func followPath(path string, links int) string {
+	path = filepath.Clean(path)
+	rest := ""
+	for probe := path; ; {
+		if real, err := filepath.EvalSymlinks(probe); err == nil {
+			return filepath.Join(real, rest)
+		}
+		// A dangling link still says where the call would go.
+		if target, err := os.Readlink(probe); err == nil && links > 0 {
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(probe), target)
+			}
+			return filepath.Join(followPath(target, links-1), rest)
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return path
+		}
+		rest = filepath.Join(filepath.Base(probe), rest)
+		probe = parent
+	}
 }
 
 // ReachFunc reports what one call touches. It returns nil for a call to a
