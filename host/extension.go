@@ -563,6 +563,9 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
 		}
 		seen[name] = true
 
+		if fx, ok := ext.(*FoldersExtension); ok {
+			fx.app = a
+		}
 		if su, ok := ext.(SubAgentUser); ok {
 			su.UseSubAgents(SubAgentHost{
 				Provider: provider,
