@@ -1,9 +1,13 @@
 package main
 
 import (
+	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/key"
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // appKeys centralizes the surface-level key bindings. The models act on these
@@ -21,6 +25,9 @@ type appKeys struct {
 	Help     key.Binding
 	Raw      key.Binding
 	Quit     key.Binding
+	// Stop ends the running turn, from any client. The TUI also takes esc, and
+	// the notebook can't, since esc changes its mode.
+	Stop key.Binding
 
 	// notebook NAV mode
 	Select key.Binding
@@ -40,6 +47,7 @@ func newAppKeys() appKeys {
 		Help:     key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
 		Raw:      key.NewBinding(key.WithKeys("ctrl+o"), key.WithHelp("ctrl+o", "raw markdown")),
 		Quit:     key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
+		Stop:     stopBinding(defaultStopKey),
 
 		Select: key.NewBinding(key.WithKeys("up", "down", "k", "j"), key.WithHelp("↑↓/jk", "select")),
 		Fold:   key.NewBinding(key.WithKeys(" ", "enter"), key.WithHelp("space", "fold")),
@@ -48,6 +56,47 @@ func newAppKeys() appKeys {
 		Nav:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "select cells")),
 		Scroll: key.NewBinding(key.WithKeys("pgup", "pgdown"), key.WithHelp("pgup/dn", "scroll")),
 	}
+}
+
+// defaultStopKey is --stop-key's default. The input doesn't use it.
+const defaultStopKey = "ctrl+x"
+
+func stopBinding(keys ...string) key.Binding {
+	return key.NewBinding(key.WithKeys(keys...), key.WithHelp(strings.Join(keys, "/"), "stop the turn"))
+}
+
+// stopKeyName is a key that can't be typed into a message.
+var stopKeyName = regexp.MustCompile(`^(ctrl\+[a-z\\\]^_]|alt\+[a-z0-9]|f([1-9]|1[0-9]|20))$`)
+
+// checkStopKey refuses a --stop-key that could never fire, or that agentchat or
+// the input already uses.
+func checkStopKey(name string) error {
+	if !stopKeyName.MatchString(name) || name == "ctrl+i" || name == "ctrl+m" {
+		return fmt.Errorf("agentchat: --stop-key %q isn't a key it can use. Give one such as ctrl+x, alt+s or f2", name)
+	}
+	k := newAppKeys()
+	in := newPromptArea().KeyMap
+	for _, b := range []key.Binding{k.Send, k.Newline, k.Complete, k.History, k.Raw, k.Quit,
+		in.CharacterForward, in.CharacterBackward, in.WordForward, in.WordBackward, in.LineNext, in.LinePrevious,
+		in.LineStart, in.LineEnd, in.DeleteCharacterForward, in.DeleteCharacterBackward, in.DeleteWordForward,
+		in.DeleteWordBackward, in.DeleteAfterCursor, in.DeleteBeforeCursor, in.Paste, in.InputBegin, in.InputEnd,
+		in.TransposeCharacterBackward, in.CapitalizeWordForward, in.LowercaseWordForward, in.UppercaseWordForward} {
+		if slices.Contains(b.Keys(), name) {
+			return fmt.Errorf("agentchat: --stop-key %s already does something else in the input", name)
+		}
+	}
+	return nil
+}
+
+// stops reports whether msg ends the running turn. A stop key always does. Esc
+// first closes the dialog or declines the request that is open.
+func (k appKeys) stops(msg tea.KeyMsg, turn string, open bool) bool {
+	return turn != "" && key.Matches(msg, k.Stop) && (msg.Type != tea.KeyEsc || !open)
+}
+
+// runningBar is the one-line help while a turn runs.
+func (k appKeys) runningBar() []key.Binding {
+	return []key.Binding{k.Stop, k.Send, k.Help, k.Quit}
 }
 
 // insertBar is the one-line help shown while typing (inline surface + notebook
@@ -64,7 +113,7 @@ func (k appKeys) navBar() []key.Binding {
 func (k appKeys) fullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.Send, k.Newline, k.Complete},
-		{k.History, k.Raw, k.Help, k.Quit},
+		{k.History, k.Raw, k.Help, k.Quit, k.Stop},
 		{k.Nav, k.Select, k.Fold, k.Ends, k.Insert, k.Scroll},
 	}
 }
@@ -73,10 +122,10 @@ func (k appKeys) fullHelp() [][]key.Binding {
 // from the bindings above, so that section never drifts. The bubbles textarea
 // owns the readline keys in the prompt-editing section. The textarea does not
 // carry descriptions for them, so they are hand-written here.
-func renderKeyHelp() string {
+func renderKeyHelp(keys appKeys) string {
 	var b strings.Builder
 	b.WriteString("Surface keys:\n")
-	for _, grp := range newAppKeys().fullHelp() {
+	for _, grp := range keys.fullHelp() {
 		for _, bnd := range grp {
 			h := bnd.Help()
 			b.WriteString("  " + padRight(h.Key, 12) + h.Desc + "\n")

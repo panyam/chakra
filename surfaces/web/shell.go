@@ -189,6 +189,7 @@ body[data-page="session"][data-layout="mobile"] .topbar-brand { display: none; }
 .conv-ta { flex: 1; resize: none; font: inherit; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
 .conv-send { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 18px; cursor: pointer; }
 .conv-send:disabled { opacity: .4; cursor: default; }
+.conv-stop { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 14px; cursor: pointer; }
 /* Observability panels (#1198) */
 .obs { display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: 13px; }
 .obs-list { flex: 1; min-height: 0; overflow-y: auto; padding: .5rem .4rem; display: flex; flex-direction: column; gap: 2px; }

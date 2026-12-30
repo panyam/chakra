@@ -50,7 +50,7 @@ func TestKeys_HelpBarsHaveText(t *testing.T) {
 // surface binding appears in it. Adding or renaming a binding without updating
 // help fails here.
 func TestRenderKeyHelp_NoDriftFromBindings(t *testing.T) {
-	out := renderKeyHelp()
+	out := renderKeyHelp(newAppKeys())
 	for _, group := range newAppKeys().fullHelp() {
 		for _, b := range group {
 			key := b.Help().Key
@@ -109,5 +109,20 @@ func TestNotebook_QuestionMarkTogglesHelp(t *testing.T) {
 	m = send(m, qmark)
 	if !m.showAll {
 		t.Fatal("`?` in NAV should toggle full help")
+	}
+}
+
+func TestCheckStopKey(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ok   bool
+	}{
+		{defaultStopKey, true}, {"ctrl+g", true}, {"alt+s", true}, {"f2", true}, {"f12", true},
+		{"", false}, {"x", false}, {"ctrl+xx", false}, {"Ctrl+X", false}, {"f21", false}, {"esc", false},
+		{"ctrl+c", false}, {"ctrl+o", false}, {"ctrl+j", false}, {"ctrl+m", false}, {"ctrl+w", false}, {"alt+b", false},
+	} {
+		if err := checkStopKey(tc.name); (err == nil) != tc.ok {
+			t.Errorf("%q: err = %v, want ok = %v", tc.name, err, tc.ok)
+		}
 	}
 }

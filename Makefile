@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install-agentchat help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise dogfood dogfood-web coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install-agentchat help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise dogfood dogfood-serve dogfood-web dogfood-stop coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -232,37 +232,20 @@ DOGFOOD_ACTIVE ?=
 # DOGFOOD_UI is agentchat's --ui: tui, notebook or plain (line-based, no TTY tricks).
 DOGFOOD_UI ?= tui
 
-dogfood: ## Mission exercise: agentchat on this repo with files, exec, LSP (needs gopls and a model; DOGFOOD_ACTIVE=deepseek etc.)
-	@command -v gopls >/dev/null || { echo "make dogfood needs gopls on PATH: go install golang.org/x/tools/gopls@latest"; exit 1; }
-	@[ -n "$(DOGFOOD_ACTIVE)" ] || [ -n "$$ANTHROPIC_API_KEY" ] || echo "note: ANTHROPIC_API_KEY is unset; pick another connection with DOGFOOD_ACTIVE=deepseek (or openrouter, local)"
-	@mkdir -p $(DOGFOOD_DIR)
-	cd surfaces/chat && go run . \
-		--config $(CURDIR)/examples/dogfood/config.json \
-		--workspace $(CURDIR) \
-		--workspace-config $(CURDIR)/examples/dogfood/workspace.json \
-		--preset coding \
-		--checkpoint-store $(DOGFOOD_DIR)/checkpoints \
-		--session-store sqlite://$(DOGFOOD_DIR)/sessions.db \
-		$(if $(DOGFOOD_ACTIVE),--active $(DOGFOOD_ACTIVE)) \
-		--ui $(DOGFOOD_UI)
+dogfood: ## Mission exercise: attach agentchat to the dogfood server, and start one if none runs (needs gopls and a model; DOGFOOD_ACTIVE=deepseek etc.)
+	@DOGFOOD_DIR="$(DOGFOOD_DIR)" DOGFOOD_ADDR="$(DOGFOOD_ADDR)" DOGFOOD_ACTIVE="$(DOGFOOD_ACTIVE)" DOGFOOD_UI="$(DOGFOOD_UI)" bash scripts/dogfood.sh attach
 
-# The same exercise in the browser, which is where the mission runs while the
-# TUI is parked (#66). Shares the config, connections and store with dogfood.
-DOGFOOD_ADDR ?= localhost:8090
+# One server runs the agent on this repo, for browsers, phones and terminals
+# (#706). It listens on every interface, as agentweb does by default.
+DOGFOOD_ADDR ?= :8090
 
-dogfood-web: ## Mission exercise in the browser: agentweb on this repo (open http://$(DOGFOOD_ADDR)/)
-	@command -v gopls >/dev/null || { echo "make dogfood-web needs gopls on PATH: go install golang.org/x/tools/gopls@latest"; exit 1; }
-	@[ -n "$(DOGFOOD_ACTIVE)" ] || [ -n "$$ANTHROPIC_API_KEY" ] || echo "note: ANTHROPIC_API_KEY is unset; pick another connection with DOGFOOD_ACTIVE=deepseek (or openrouter, local)"
-	@mkdir -p $(DOGFOOD_DIR)
-	cd surfaces/web && go run ./cmd/agentweb \
-		--addr $(DOGFOOD_ADDR) \
-		--config $(CURDIR)/examples/dogfood/config.json \
-		--workspace $(CURDIR) \
-		--workspace-config $(CURDIR)/examples/dogfood/workspace.json \
-		--preset coding \
-		--checkpoint-store $(DOGFOOD_DIR)/checkpoints \
-		--session-store sqlite://$(DOGFOOD_DIR)/sessions.db \
-		$(if $(DOGFOOD_ACTIVE),--active $(DOGFOOD_ACTIVE))
+dogfood-serve: ## Run the dogfood server: the coding agent on this repo, for a browser, a phone and make dogfood (DOGFOOD_ACTIVE=deepseek, DOGFOOD_ADDR=localhost:8090 etc.)
+	@DOGFOOD_DIR="$(DOGFOOD_DIR)" DOGFOOD_ADDR="$(DOGFOOD_ADDR)" DOGFOOD_ACTIVE="$(DOGFOOD_ACTIVE)" bash scripts/dogfood.sh serve
+
+dogfood-web: dogfood-serve ## Another name for dogfood-serve
+
+dogfood-stop: ## Stop the dogfood server
+	@DOGFOOD_DIR="$(DOGFOOD_DIR)" bash scripts/dogfood.sh stop
 
 # Mission #604's exercise: chakra's coding agent replays closed issues from
 # CA_TASKS headless through agentchat exec, each at its PR's parent commit, and

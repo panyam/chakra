@@ -170,6 +170,11 @@ func main() {
 		serveWith(*addr, *allowOrigin, *accessToken, mgr, svcOpts)
 		return
 	}
+	folders, err := workspaceFolders("--workspace", workspace)
+	if err != nil {
+		log.Fatalf("agentweb: %v", err)
+	}
+	svcOpts = append(svcOpts, web.WithChatSources(chatSources(folders)...))
 	first := opts
 	first.sessionID = web.DefaultSessionID
 	defaultApp, err := buildApp(first)

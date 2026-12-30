@@ -2297,7 +2297,8 @@ type Session struct {
 	Owner  string        `protobuf:"bytes,7,opt,name=owner,proto3" json:"owner,omitempty"`
 	Status SessionStatus `protobuf:"varint,8,opt,name=status,proto3,enum=chakra.web.v1.SessionStatus" json:"status,omitempty"`
 	// sources are what the session was created to work on, primary first, with
-	// only id and name set. It is empty for a profile without sources.
+	// only id and name set. A chat session has the folders that the server gives
+	// every chat session. It is empty for a session with nothing of the kind.
 	Sources       []*SessionSource `protobuf:"bytes,9,rep,name=sources,proto3" json:"sources,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2402,7 +2403,8 @@ func (x *Session) GetSources() []*SessionSource {
 type SessionSource struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// id is what CreateSessionRequest.source_ids takes. A client passes it back
-	// as it is.
+	// as it is. A folder's id is its absolute path on the server's machine, so
+	// a client on that machine can tell which sessions work where it is.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// name is short and tells the profile's sources apart, such as
 	// "chakra/main".
