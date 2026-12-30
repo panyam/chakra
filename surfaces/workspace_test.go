@@ -46,8 +46,8 @@ func TestWorkspaceExtensionsCheckpointFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WorkspaceExtensions: %v", err)
 	}
-	if len(exts) != 3 {
-		t.Fatalf("expected checkpoint + files + agentsmd, got %d", len(exts))
+	if len(exts) != 4 {
+		t.Fatalf("expected checkpoint + files + agentsmd + folders, got %d", len(exts))
 	}
 	if got := exts[0].Name(); !strings.Contains(got, "checkpoint") {
 		t.Errorf("checkpoint must register first so it snapshots before the write; first was %q", got)
@@ -56,7 +56,10 @@ func TestWorkspaceExtensionsCheckpointFirst(t *testing.T) {
 		t.Errorf("expected the files extension second, got %q", got)
 	}
 	if got := exts[2].Name(); got != "agentsmd" {
-		t.Errorf("expected the instruction files last, got %q", got)
+		t.Errorf("expected the instruction files third, got %q", got)
+	}
+	if got := exts[3].Name(); got != "folders" {
+		t.Errorf("expected folders last, got %q", got)
 	}
 }
 
@@ -83,8 +86,8 @@ func TestWorkspaceExtensionsExecOrder(t *testing.T) {
 	for _, e := range exts {
 		names = append(names, e.Name())
 	}
-	if len(exts) != 4 || !strings.Contains(names[0], "checkpoint") || !strings.Contains(names[1], "file") || names[2] != "exec" || names[3] != "agentsmd" {
-		t.Fatalf("want checkpoint, files, exec, agentsmd; got %v", names)
+	if len(exts) != 5 || !strings.Contains(names[0], "checkpoint") || !strings.Contains(names[1], "file") || names[2] != "exec" || names[3] != "agentsmd" || names[4] != "folders" {
+		t.Fatalf("want checkpoint, files, exec, agentsmd, folders; got %v", names)
 	}
 }
 
@@ -106,8 +109,8 @@ func TestWorkspaceExtensionsNoCheckpoint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WorkspaceExtensions: %v", err)
 	}
-	if len(exts) != 2 || exts[1].Name() != "agentsmd" {
-		t.Fatalf("expected the files extension and agentsmd, got %d", len(exts))
+	if len(exts) != 3 || exts[1].Name() != "agentsmd" || exts[2].Name() != "folders" {
+		t.Fatalf("expected the files extension, agentsmd and folders, got %d", len(exts))
 	}
 	if got := exts[0].Name(); strings.Contains(got, "checkpoint") {
 		t.Errorf("NoCheckpoint still registered checkpoint: %q", got)

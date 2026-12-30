@@ -174,7 +174,7 @@ servers. `NewSessionManagerFor` takes a factory that gets a `SessionSpec`
 with the session's id and labels (#676). `CreateWith` writes the labels on
 the run when it creates it. After a restart, `Get` passes the factory the
 labels stored on the run, so the session gets the same App back. The names
-`owner`, `title`, `session`, `sources` and `client-messages` are reserved.
+`owner`, `title`, `session`, `sources`, `folders` and `client-messages` are reserved.
 
 `SessionManager.Accept` hands a session a message and returns once the
 session accepts it, for a POST that answers at once while the turn streams

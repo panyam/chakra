@@ -12,9 +12,11 @@ import (
 )
 
 // ErrNoRepository says that none of Config.Roots is inside a git work tree, so
-// there is nothing for the tools to work on. A caller that lets a workspace
-// have no repository leaves the extension out.
+// there is nothing for the tools to work on. Config.AllowNone accepts that.
 var ErrNoRepository = errors.New("not inside a git work tree")
+
+// errNoneYet answers a call made while there is no repository.
+var errNoneYet = errors.New("this workspace has no git repository yet")
 
 // repository is one git work tree of the workspace, with the roots that are in it.
 type repository struct {
@@ -79,7 +81,7 @@ func (r *repository) scope() []string {
 
 func (s *Source) names() []string {
 	var out []string
-	for _, r := range s.repos {
+	for _, r := range s.repoList() {
 		out = append(out, r.name)
 	}
 	return out
@@ -90,7 +92,7 @@ func (s *Source) named(name string) (*repository, error) {
 	if name == "" {
 		return nil, nil
 	}
-	for _, r := range s.repos {
+	for _, r := range s.repoList() {
 		if r.name == name {
 			return r, nil
 		}
@@ -105,10 +107,14 @@ func (s *Source) one(name string) (*repository, error) {
 	if err != nil || r != nil {
 		return r, err
 	}
-	if len(s.repos) > 1 {
-		return nil, fmt.Errorf("this workspace has %d repositories, so say which with repo (%s)", len(s.repos), strings.Join(s.names(), ", "))
+	repos := s.repoList()
+	switch len(repos) {
+	case 0:
+		return nil, errNoneYet
+	case 1:
+		return repos[0], nil
 	}
-	return s.repos[0], nil
+	return nil, fmt.Errorf("this workspace has %d repositories, so say which with repo (%s)", len(repos), strings.Join(s.names(), ", "))
 }
 
 // place is what a path argument means: a repo, a directory to run git in and a
@@ -134,7 +140,7 @@ func (s *Source) locate(name, p string) (place, error) {
 		}
 		return place{repo: r, git: r.git}, nil
 	}
-	base, repos := s.cfg.Roots[0], s.repos
+	base, repos := s.cfg.Roots[0], s.repoList()
 	if r != nil {
 		base, repos = r.roots[0], []*repository{r}
 	}
@@ -156,7 +162,7 @@ func (s *Source) locate(name, p string) (place, error) {
 	if best.repo != nil {
 		return best, nil
 	}
-	for _, root := range s.cfg.Roots {
+	for _, root := range s.rootList() {
 		if _, ok := under(root, abs); ok && r == nil {
 			return place{}, fmt.Errorf("path %q is not in a git repository", p)
 		}

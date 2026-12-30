@@ -251,7 +251,7 @@ export function Banner(props: { store: SessionsStore }) {
 
 // Sources are the checkboxes for what a new session works on. A product with
 // one source has it picked already.
-function Sources(props: { sources: SessionSource[]; picked: string[]; setPicked: (ids: string[]) => void }) {
+function Sources(props: { sources: SessionSource[]; workingIn: (id: string) => string[]; picked: string[]; setPicked: (ids: string[]) => void }) {
   const toggle = (id: string, on: boolean) =>
     // In the list's order, so the primary one doesn't depend on the clicks.
     props.setPicked(props.sources.map((x) => x.id).filter((x) => (x === id ? on : props.picked.includes(x))));
@@ -272,6 +272,9 @@ function Sources(props: { sources: SessionSource[]; picked: string[]; setPicked:
             <span class="ss-sub" title={x.detail}>
               {[x.branch, x.detail].filter(Boolean).join(" · ")}
             </span>
+            <Show when={props.workingIn(x.id).length > 0}>
+              <span class="ss-inuse">In use now by {props.workingIn(x.id).join(", ")}</span>
+            </Show>
           </label>
         )}
       </For>
@@ -300,7 +303,7 @@ function Sessions(props: { store: SessionsStore }) {
         </Show>
       </div>
       <Show when={s.source() === "server" && offered().length > 0}>
-        <Sources sources={offered()} picked={picked()} setPicked={setChosen} />
+        <Sources sources={offered()} workingIn={s.workingIn} picked={picked()} setPicked={setChosen} />
       </Show>
       <Show when={s.stale()}>
         <div class="ss-error">The server didn't answer. This list may be old.</div>

@@ -2,10 +2,12 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/panyam/mcpkit/core"
 )
@@ -20,7 +22,12 @@ type Config struct {
 	// returns ErrNoRepository. One that is in none is left out. With roots in
 	// several repositories, the reads cover all of them, and every tool takes
 	// a repo argument to name one. A relative path starts at the first root.
+	// AddRoot adds more later.
 	Roots []string
+
+	// AllowNone accepts Roots with no repository, for a workspace that may get
+	// one later, by git init or AddRoot. The source offers no tools until then.
+	AllowNone bool
 
 	// Mutations offers git_commit and git_branch. Off by default, so a
 	// workspace gets read-only git unless the wiring asks for more.
@@ -44,10 +51,19 @@ type Config struct {
 
 // Source is the git tool set over one workspace, an agent.ToolSource.
 type Source struct {
-	repos []*repository
-	cfg   Config
-	defs  []core.ToolDef
-	rev   *reviewer // nil unless Config.Review is set
+	bin string
+	cfg Config    // Roots is the starting set; rootList has the current one
+	rev *reviewer // nil unless Config.Review is set
+
+	finding sync.Mutex // held while looking for repositories
+	changed func()     // set before any turn; see look
+
+	mu    sync.RWMutex
+	roots []string
+	repos []*repository // replaced as a whole, never changed in place
+	// found has a snapshot of each repository that appeared since the last
+	// startTurn, by the top of its work tree. A turn's diff starts there.
+	found map[string]string
 }
 
 // NewSource checks that git is on PATH and that one of Roots is inside a git
@@ -73,7 +89,7 @@ func NewSource(cfg Config) (*Source, error) {
 		cfg.MaxOutput = DefaultMaxOutput
 	}
 	repos, err := findRepos(context.Background(), bin, roots)
-	if err != nil {
+	if err != nil && !(cfg.AllowNone && errors.Is(err, ErrNoRepository)) {
 		return nil, err
 	}
 	if cfg.WorktreeDir != "" {
@@ -81,32 +97,44 @@ func NewSource(cfg Config) (*Source, error) {
 			return nil, err
 		}
 	}
-	s := &Source{repos: repos, cfg: cfg}
-	s.defs = readDefs()
-	if cfg.Mutations {
-		s.defs = append(s.defs, mutationDefs()...)
-	}
-	if cfg.WorktreeDir != "" {
-		s.defs = append(s.defs, worktreeDefs()...)
-	}
+	s := &Source{bin: bin, cfg: cfg, roots: roots, repos: repos}
 	if cfg.Review != nil {
 		s.rev = &reviewer{src: s, cfg: *cfg.Review}
-		s.defs = append(s.defs, reviewDef())
-	}
-	if len(repos) > 1 {
-		for i := range s.defs {
-			s.defs[i] = withRepo(s.defs[i], repos)
-		}
 	}
 	return s, nil
 }
 
+func (s *Source) defs() []core.ToolDef {
+	defs := readDefs()
+	if s.cfg.Mutations {
+		defs = append(defs, mutationDefs()...)
+	}
+	if s.cfg.WorktreeDir != "" {
+		defs = append(defs, worktreeDefs()...)
+	}
+	if s.rev != nil {
+		defs = append(defs, reviewDef())
+	}
+	return defs
+}
+
 // Tools lists the tools Config enabled. The reads are always there, and the
-// mutation and worktree tools only when asked for.
-func (s *Source) Tools(context.Context) ([]core.ToolDef, error) {
-	out := make([]core.ToolDef, len(s.defs))
-	copy(out, s.defs)
-	return out, nil
+// mutation and worktree tools only when asked for. The host lists tools before
+// each step, so this is also where a repository made in the last step is
+// noticed. With no repository there are no tools.
+func (s *Source) Tools(ctx context.Context) ([]core.ToolDef, error) {
+	s.refresh(ctx)
+	repos := s.repoList()
+	if len(repos) == 0 {
+		return nil, nil
+	}
+	defs := s.defs()
+	if len(repos) > 1 {
+		for i := range defs {
+			defs[i] = withRepo(defs[i], repos)
+		}
+	}
+	return defs, nil
 }
 
 // Call runs one tool. A git failure, such as an unknown ref or nothing to
@@ -144,7 +172,7 @@ func (s *Source) Call(ctx context.Context, name string, args map[string]any) (*c
 }
 
 func (s *Source) offers(name string) bool {
-	for _, d := range s.defs {
+	for _, d := range s.defs() {
 		if d.Name == name {
 			return true
 		}
@@ -155,6 +183,9 @@ func (s *Source) offers(name string) bool {
 // each runs fn on every repo. A repo it fails on says so in its section, and
 // only a failure on all of them is an error.
 func each(repos []*repository, fn func(*repository) (string, error)) ([]section, error) {
+	if len(repos) == 0 {
+		return nil, errNoneYet
+	}
 	var secs []section
 	var first error
 	failed := 0
@@ -181,7 +212,7 @@ func (s *Source) status(ctx context.Context, args map[string]any) ([]section, er
 	if err != nil {
 		return nil, err
 	}
-	repos := s.repos
+	repos := s.repoList()
 	if r != nil {
 		repos = []*repository{r}
 	}
@@ -272,7 +303,7 @@ func (s *Source) diffs(ctx context.Context, t DiffTarget) ([]section, error) {
 		}
 		return []section{{repo: at.repo, text: out}}, nil
 	}
-	return each(s.repos, func(r *repository) (string, error) {
+	return each(s.repoList(), func(r *repository) (string, error) {
 		return s.diffIn(ctx, place{repo: r, git: r.git}, t)
 	})
 }

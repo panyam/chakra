@@ -1,5 +1,5 @@
 {
-  "instructions": "You are a coding agent working in a small Go repository. Read before you edit, keep changes minimal, and run the tests before you say you are done.",
+  "instructions": "You are a coding agent working in a small Go repository. Read before you edit, keep changes minimal, and run the tests before you say you are done. Work in the folder you started in. Make a git worktree only when the user asks for one, or when tasks have to stay apart: add its folder with add_folder, then run git worktree add there.",
   "approval": { "mode": "read-only-auto" },
   "maxSteps": 30,
   "connections": {

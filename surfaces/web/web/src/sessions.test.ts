@@ -269,6 +269,19 @@ describe("the server's list (#722)", () => {
     expect(calls[0].req).toEqual({ profile: "coding", sourceIds: ["/w/a"] });
   });
 
+  it("says which sessions work in a source now", async () => {
+    const on = (id: string, title: string, status: SessionStatus, ...ids: string[]) => coding(id, { title, status, sources: ids.map((x) => ({ id: x, name: x })) });
+    const { store } = listing(new MemStorage(), () => [
+      on("coding-1", "Fix sum", SessionStatus.RUNNING, "/w/a", "/w/b"),
+      on("coding-2", "Fix max", SessionStatus.WAITING, "/w/b"),
+      on("coding-3", "Last week", SessionStatus.IDLE, "/w/a", "/w/c"),
+    ], codeList);
+    await store.refresh();
+    expect(store.workingIn("/w/a")).toEqual(["Fix sum"]);
+    expect(store.workingIn("/w/b")).toEqual(["Fix sum", "Fix max"]);
+    expect(store.workingIn("/w/c")).toEqual([]);
+  });
+
   it("asks for no sources on chat's list or on a session's page", async () => {
     for (const page of [chatList, at(codeList, "coding-1")]) {
       const { store, client } = listing(new MemStorage(), () => [coding("coding-1")], page);

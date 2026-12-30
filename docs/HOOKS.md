@@ -69,11 +69,18 @@ since both act on the log and not on a turn (`host/subscribe.go`,
 A user command can also widen what an extension's tools may touch. Say the
 user types `/add-dir ../sibling` mid-session. `App.AddRoot` calls `AddRoot`
 on every extension that implements `RootAdder`, in registration order. Then
-it declares the new root to MCP servers through `SetRoots` (#506). `ext/files`
-and `ext/exec` implement it. If one refuses, the extensions before it get
-`RemoveRoot`, and the host declares nothing. No turn point fits, since the
-change belongs to the session and the model doesn't start it. A tool call
-already running may still see the old roots (`host/roots.go`).
+it declares the new root to MCP servers through `SetRoots` (#506). `ext/files`,
+`ext/exec` and `ext/git` implement it. If one refuses, the extensions before it
+get `RemoveRoot`, and the host declares nothing. No turn point fits, since the
+change belongs to the session. The model can ask for one too, with the
+`add_folder` tool, and the permission gate puts it to the user (#732,
+`host/folders.go`). A tool call already running may still see the old roots
+(`host/roots.go`).
+
+The host lists an extension's tools once and keeps the list. An extension whose
+list changes mid-session implements `ToolsChanger` and calls the function it
+gets, and the next step lists every source again. `ext/git` does so when the
+agent runs `git init` (#732).
 
 ## A turn, end to end
 

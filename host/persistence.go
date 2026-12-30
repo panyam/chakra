@@ -93,6 +93,7 @@ func (a *App) AttachRun(ctx context.Context, runID string) error {
 		a.flushEventsLocked(ctx)
 		a.events.switchRun(0, func() { a.session.setRunID(resp.RunID) })
 		a.history = nil
+		a.restoreFolders(ctx, "")
 		a.restoreRunLocked(agent.Run{ID: resp.RunID})
 		return nil
 	}
@@ -213,6 +214,7 @@ func (a *App) resumeLocked(ctx context.Context, runID string) error {
 	a.flushEventsLocked(ctx)
 	a.events.switchRun(len(resp.Run.Events), func() { a.session.setRunID(runID) })
 	a.sent.restore(resp.Run.Labels[LabelClientMessages])
+	a.restoreFolders(ctx, resp.Run.Labels[LabelFolders])
 	a.restoreRunLocked(resp.Run)
 	return nil
 }
@@ -287,6 +289,7 @@ func (a *App) ensureRunLocked(ctx context.Context) error {
 		return fmt.Errorf("host: creating run: %w", err)
 	}
 	a.session.setRunID(resp.RunID)
+	a.persistFolders(ctx)
 	a.emit(HostEvent{Kind: HostSessionChanged, RunID: resp.RunID})
 	return nil
 }

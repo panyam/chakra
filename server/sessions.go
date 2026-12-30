@@ -112,7 +112,7 @@ type CreateRequest struct {
 // reservedLabel reports whether the manager or the host writes the label.
 func reservedLabel(name string) bool {
 	switch name {
-	case LabelOwner, LabelTitle, LabelSession, LabelSources, host.LabelClientMessages:
+	case LabelOwner, LabelTitle, LabelSession, LabelSources, host.LabelClientMessages, host.LabelFolders:
 		return true
 	}
 	return false

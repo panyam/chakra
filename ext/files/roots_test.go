@@ -1,6 +1,7 @@
 package files
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -120,5 +121,35 @@ func TestAddRootDuringToolCalls(t *testing.T) {
 	wg.Wait()
 	if n := len(s.rootList()); n != 3 {
 		t.Fatalf("roots = %d, want 3", n)
+	}
+}
+
+// A model writes the path it gave git worktree add, which starts at the first
+// root.
+func TestARelativePathReachesAnotherRoot(t *testing.T) {
+	base := t.TempDir()
+	for _, d := range []string{"main", "fix/sub", "secret"} {
+		if err := os.MkdirAll(filepath.Join(base, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src, err := NewSource(Config{Roots: []string{filepath.Join(base, "main")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := src.resolve("../fix/sub/a.go"); err == nil {
+		t.Fatal("../fix resolved before it was a root")
+	}
+	if err := src.AddRoot(filepath.Join(base, "fix")); err != nil {
+		t.Fatal(err)
+	}
+	r, rel, err := src.resolve("../fix/sub/a.go")
+	if err != nil || r.abs(rel) != filepath.Join(base, "fix/sub/a.go") {
+		t.Errorf("resolve = %v %q, %v", r, rel, err)
+	}
+	for _, p := range []string{"../secret/a", "../fix/../secret/a", "../fixes/a", ".."} {
+		if _, _, err := src.resolve(p); err == nil {
+			t.Errorf("%s resolved, want a refusal", p)
+		}
 	}
 }

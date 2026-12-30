@@ -35,6 +35,7 @@ export interface SessionRow {
   provider: string;
   // sources names what the session works on, such as "chakra/main, mcpkit".
   sources: string;
+  sourceIds: string[];
 }
 
 // PageInfo is what the server wrote on the page: which page it is, and the
@@ -66,6 +67,9 @@ export interface SessionsStore {
   // sources is what a new session of this product can work on. It is null
   // until the server has said, and empty when there is nothing to pick.
   sources: Accessor<SessionSource[] | null>;
+  // workingIn is the titles of the listed sessions that are running on a
+  // source, or waiting for an answer there.
+  workingIn: (sourceId: string) => string[];
   // waiting counts the listed sessions that wait for an answer, without the
   // one on this page.
   waiting: () => number;
@@ -256,6 +260,7 @@ export function createSessionsStore(
     error,
     busy,
     sources,
+    workingIn: (id) => rows.filter((r) => r.status !== "" && r.sourceIds.includes(id)).map((r) => r.title),
     waiting: () => rows.filter((r) => r.status === "waiting" && r.id !== page.sessionId).length,
     listHref,
     sessionHref,
@@ -288,12 +293,13 @@ function serverRow(s: Session): SessionRow {
     product: s.path ? s.profile : "",
     provider: "",
     sources: (s.sources ?? []).map((x) => x.name).join(", "),
+    sourceIds: (s.sources ?? []).map((x) => x.id),
   };
 }
 
 function ownRow(s: SessionEntry): SessionRow {
   const kind = s.profile ?? "";
-  return { id: s.id, title: s.label, status: "", updated: 0, kind, product: kind, provider: s.provider, sources: "" };
+  return { id: s.id, title: s.label, status: "", updated: 0, kind, product: kind, provider: s.provider, sources: "", sourceIds: [] };
 }
 
 // ago is how long before now ms was, as short as "5m".

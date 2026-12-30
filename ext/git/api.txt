@@ -1,22 +1,30 @@
 pkg github.com/panyam/chakra/ext/git, const DefaultMaxOutput
 pkg github.com/panyam/chakra/ext/git, const DefaultRubric
+pkg github.com/panyam/chakra/ext/git, func DataDirs(context.Context, ...string) []string
 pkg github.com/panyam/chakra/ext/git, func New(Config) (*Extension, error)
 pkg github.com/panyam/chakra/ext/git, func NewSource(Config) (*Source, error)
+pkg github.com/panyam/chakra/ext/git, method (*Extension) AddRoot(string) error
 pkg github.com/panyam/chakra/ext/git, method (*Extension) Commands() []*host.Command
 pkg github.com/panyam/chakra/ext/git, method (*Extension) LastTurn() TurnDiff
+pkg github.com/panyam/chakra/ext/git, method (*Extension) Middleware() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/git, method (*Extension) Name() string
+pkg github.com/panyam/chakra/ext/git, method (*Extension) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/git, method (*Extension) SetAnnounce(func(string))
+pkg github.com/panyam/chakra/ext/git, method (*Extension) SetToolsChanged(func())
 pkg github.com/panyam/chakra/ext/git, method (*Extension) Source() *Source
 pkg github.com/panyam/chakra/ext/git, method (*Extension) Tools() (agent.ToolSource, error)
 pkg github.com/panyam/chakra/ext/git, method (*Extension) TurnEnd(context.Context, *agent.TurnResult, error)
 pkg github.com/panyam/chakra/ext/git, method (*Extension) TurnStart(context.Context) error
 pkg github.com/panyam/chakra/ext/git, method (*Extension) UseSubAgents(host.SubAgentHost)
+pkg github.com/panyam/chakra/ext/git, method (*Source) AddRoot(string) error
 pkg github.com/panyam/chakra/ext/git, method (*Source) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra/ext/git, method (*Source) Diff(context.Context, DiffTarget) (string, error)
+pkg github.com/panyam/chakra/ext/git, method (*Source) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/git, method (*Source) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra/ext/git, method (TurnDiff) Empty() bool
 pkg github.com/panyam/chakra/ext/git, method (TurnDiff) Summary() string
 pkg github.com/panyam/chakra/ext/git, type Config struct
+pkg github.com/panyam/chakra/ext/git, type Config struct, AllowNone bool
 pkg github.com/panyam/chakra/ext/git, type Config struct, MaxOutput int
 pkg github.com/panyam/chakra/ext/git, type Config struct, Mutations bool
 pkg github.com/panyam/chakra/ext/git, type Config struct, Review *ReviewConfig

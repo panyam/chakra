@@ -507,7 +507,9 @@ doesn't advertise the capability.
 | session wire | also asks after `notifications/roots/list_changed` |
 | `App.SetRoots` | swaps the list, notifies session-wire servers |
 | `App.AddRoot`, `/add-dir <path>` | adds one root for the session |
-| `WithAllowedRoots` | `AddRoot` refuses a directory outside these; agentweb sets it |
+| `NewFoldersExtension` | gives the model `add_folder`: the user approves, and a missing folder is created |
+| `WithAllowedRoots` | `AddRoot` refuses a directory outside these; agentweb sets it. `add_folder` may also create one directly beside them |
+| after a restart | the run's `folders` label has the added ones, and a resumed session gets them back. One that is gone is skipped with a warning |
 | no roots at start | can't add later; capabilities fix at initialize |
 | surfaces | agentchat, agentweb and the harness pass their file roots |
 

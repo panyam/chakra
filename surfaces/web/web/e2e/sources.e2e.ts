@@ -32,3 +32,24 @@ test("the folders fit a phone", async ({ page }) => {
   for (const box of await page.getByRole("checkbox").all()) await expect(box).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+// The stub's turns end at once, so the test marks the session as running in
+// the server's own answer.
+test("a folder says which session works in it now", async ({ page, request }) => {
+  const call = async (method: string, data: object) => (await request.post(`/chakra.web.v1.HostService/${method}`, { data })).json();
+  const { sessionId } = await call("CreateSession", { profile: "repos", sourceIds: ["/w/notes"] });
+  let busy = false;
+  await page.route(/HostService\/ListSessions$/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (busy) Object.assign(body.sessions.find((s: any) => s.sessionId === sessionId), { title: "Tidy the notes", status: "SESSION_STATUS_RUNNING" });
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto("/repos/sessions");
+  const notes = page.locator(".ss-source", { hasText: "/w/notes" });
+  await expect(page.locator(`[data-session="${sessionId}"]`)).toBeVisible();
+  await expect(notes).not.toContainText("In use now");
+  busy = true;
+  await expect(notes).toContainText("In use now by Tidy the notes", { timeout: 10_000 });
+  await expect(page.locator(".ss-source", { hasText: "api/main" })).not.toContainText("In use now");
+});

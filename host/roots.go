@@ -29,6 +29,8 @@ func WithRoots(dirs ...string) AppOption {
 // machine to a session. Paths are compared after symlinks resolve. Without
 // this option AddRoot accepts any directory, as a local terminal wants.
 //
+// The add_folder tool may also create a folder directly beside one of these.
+//
 // It doesn't limit Config.Roots, WithRoots or SetRoots, which the surface sets
 // itself.
 func WithAllowedRoots(dirs ...string) AppOption {
@@ -44,9 +46,13 @@ func WithAllowedRoots(dirs ...string) AppOption {
 type rootSet struct {
 	mu    sync.RWMutex
 	roots []core.Root
-	// limited and allowed are WithAllowedRoots.
+	// limited and allowed are WithAllowedRoots, plus the folders add_folder
+	// created. mu guards allowed.
 	limited bool
 	allowed []string
+	// added are the folders added since the host started, in order. mu guards
+	// it. A run keeps them in LabelFolders.
+	added []string
 	// change serializes AddRoot, so two /add-dir commands can't interleave
 	// their extension calls.
 	change sync.Mutex
@@ -116,10 +122,24 @@ func (r *rootSet) permit(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !insideAny(r.allowed, real) {
-		return "", fmt.Errorf("%s is outside the directories this server allows (%s)", dir, strings.Join(r.allowed, ", "))
+	if allowed := r.allowedDirs(); !insideAny(allowed, real) {
+		return "", fmt.Errorf("%s is outside the directories this server allows (%s)", dir, strings.Join(allowed, ", "))
 	}
 	return real, nil
+}
+
+func (r *rootSet) allowedDirs() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.allowed
+}
+
+// setAllowed replaces the list. The old slice is left alone, since it can be
+// shared with other sessions' hosts.
+func (r *rootSet) setAllowed(dirs []string) {
+	r.mu.Lock()
+	r.allowed = dirs
+	r.mu.Unlock()
 }
 
 // dirs returns the file:// roots as local directories, in order.
@@ -260,7 +280,23 @@ func (a *App) AddRoot(ctx context.Context, dir string) error {
 	}
 	a.roots.change.Lock()
 	defer a.roots.change.Unlock()
+	return a.addRootLocked(ctx, dir)
+}
 
+// addRootLocked is AddRoot for a caller that holds roots.change.
+func (a *App) addRootLocked(ctx context.Context, dir string) error {
+	before := len(a.roots.addedDirs())
+	if err := a.widenLocked(ctx, dir); err != nil {
+		return err
+	}
+	if len(a.roots.addedDirs()) != before {
+		a.persistFolders(ctx)
+	}
+	return nil
+}
+
+// widenLocked is addRootLocked without saving the folder to the run.
+func (a *App) widenLocked(ctx context.Context, dir string) error {
 	current := a.roots.dirs()
 	abs, err := expandRoot(dir, current)
 	if err != nil {
@@ -306,6 +342,7 @@ func (a *App) AddRoot(ctx context.Context, dir string) error {
 	if err := a.SetRoots(ctx, next...); err != nil && a.log != nil {
 		a.log.Warn("host: some servers missed the roots change", "root", abs, "err", err)
 	}
+	a.roots.setAdded(append(slices.Clone(a.roots.addedDirs()), abs))
 	return nil
 }
 
