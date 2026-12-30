@@ -32,7 +32,7 @@ type TurnStartInfo struct {
 	History []Message
 	// MaxSteps is the turn's step cap.
 	MaxSteps int
-	// Starter is who started the turn. It is never empty (see
+	// Starter is who started the turn. The Runner always sets it (see
 	// TurnRequest.Starter).
 	Starter TurnStarter
 }

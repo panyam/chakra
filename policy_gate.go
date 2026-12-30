@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -106,11 +107,12 @@ func NewPolicyGate(cfg PolicyGateConfig) (*PolicyGate, error) {
 func (g *PolicyGate) TurnStart() TurnStartHook {
 	return TurnStartHook{Name: "agent.policy_gate", Run: func(_ context.Context, info TurnStartInfo) ([]Message, error) {
 		text := ""
-		if info.Starter == StarterUser {
+		starter := cmp.Or(info.Starter, starterOf(info.History))
+		if starter == StarterUser {
 			text = lastUserText(info.History)
 		}
 		g.mu.Lock()
-		g.startedBy, g.userText, g.turnCalls = info.Starter, text, map[string]int{}
+		g.startedBy, g.userText, g.turnCalls = starter, text, map[string]int{}
 		g.mu.Unlock()
 		return nil, nil
 	}}

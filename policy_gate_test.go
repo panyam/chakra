@@ -407,3 +407,30 @@ func TestPolicyGateAUserTurnSaysTheUserStartedIt(t *testing.T) {
 		t.Errorf("UserText = %q, StartedBy = %q, want yes and %q", f.UserText, f.StartedBy, StarterUser)
 	}
 }
+
+// A benchmark that replays saved conversations calls the gate's turn-start
+// hook itself, and may not say who started the turn.
+func TestTheGateWorksOutWhoStartedATurnWhenNotTold(t *testing.T) {
+	g, err := NewPolicyGate(PolicyGateConfig{Decider: PolicyDeciderFunc(func(context.Context, PolicyRequest) (PolicyDecision, error) {
+		return PolicyDecision{Allow: true}, nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes := []Message{{Role: RoleUser, Text: "yes"}}
+	for _, c := range []struct {
+		history []Message
+		by      TurnStarter
+		text    string
+	}{
+		{yes, StarterUser, "yes"},
+		{append(yes[:1:1], Message{Role: RoleAssistant, Text: "done"}), StarterEvent, ""},
+	} {
+		if _, err := g.TurnStart().Run(context.Background(), TurnStartInfo{History: c.history}); err != nil {
+			t.Fatal(err)
+		}
+		if f := g.Facts(); f.StartedBy != c.by || f.UserText != c.text {
+			t.Errorf("StartedBy = %q, UserText = %q, want %q and %q", f.StartedBy, f.UserText, c.by, c.text)
+		}
+	}
+}
