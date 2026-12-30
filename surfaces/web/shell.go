@@ -265,6 +265,7 @@ body[data-page="session"][data-layout="mobile"] .topbar-brand { display: none; }
 .ss-source { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; cursor: pointer; }
 .ss-source .ss-name { flex: none; max-width: 60%; }
 .ss-source .ss-sub { flex: 1; min-width: 0; }
+.ss-inuse { flex: 0 1 auto; min-width: 0; font-size: 12px; color: var(--warn, #b7791f); overflow-wrap: anywhere; }
 .ss-row { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; }
 .ss-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; color: var(--fg); font: inherit; text-align: left; padding: .2rem 0; cursor: pointer; }
 .ss-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
