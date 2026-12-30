@@ -49,6 +49,7 @@ pkg github.com/panyam/chakra/host, func NewPlanSlotExtension(*agent.Slots, strin
 pkg github.com/panyam/chakra/host, func NewSlotsExtension(*agent.Slots, ...string) *SlotsExtension
 pkg github.com/panyam/chakra/host, func NewTerminalRenderer(io.Writer) Observer
 pkg github.com/panyam/chakra/host, func NewTerminalRendererColor(io.Writer, bool) Observer
+pkg github.com/panyam/chakra/host, func RootNames([]string) []string
 pkg github.com/panyam/chakra/host, func ServersFromMCPJSON([]byte) ([]ServerConfig, error)
 pkg github.com/panyam/chakra/host, func StepRouteStage([]StepRoute, func(string) (agent.Provider, error), func() string) agent.StepStage
 pkg github.com/panyam/chakra/host, func WithAllowedRoots(...string) AppOption

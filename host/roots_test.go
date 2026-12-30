@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -165,5 +166,19 @@ func TestSetRootsNotifiesTheServer(t *testing.T) {
 	if !eventually(func() bool { return rootURIs(rs.lastPushed()) == want }) {
 		got, _ := json.Marshal(rs.lastPushed())
 		t.Fatalf("server's fetch after list_changed saw %s, want %q", got, want)
+	}
+}
+
+func TestRootNamesTellSameNamedDirectoriesApart(t *testing.T) {
+	for _, c := range []struct{ dirs, want []string }{
+		{[]string{"/w/chakra"}, []string{"chakra"}},
+		{[]string{"/w/chakra/main", "/w/mcpkit/main", "/w/oneauth"}, []string{"chakra/main", "mcpkit/main", "oneauth"}},
+		{[]string{"/a/x/main", "/b/x/main", "/b/y/main"}, []string{"a/x/main", "b/x/main", "y/main"}},
+		{[]string{"/main", "/w/main"}, []string{"main", "w/main"}},
+		{nil, []string{}},
+	} {
+		if got := RootNames(c.dirs); !slices.Equal(got, c.want) {
+			t.Errorf("RootNames(%q) = %q, want %q", c.dirs, got, c.want)
+		}
 	}
 }

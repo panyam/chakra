@@ -136,9 +136,10 @@ func (r *rootSet) dirs() []string {
 }
 
 // resolveRoots turns directories into file:// roots: absolute, cleaned and
-// deduplicated, each named after its last path element.
+// deduplicated, each named by RootNames.
 func resolveRoots(dirs []string) ([]core.Root, error) {
 	var out []core.Root
+	var paths []string
 	seen := map[string]bool{}
 	for _, d := range dirs {
 		abs, err := filepath.Abs(d)
@@ -150,9 +151,47 @@ func resolveRoots(dirs []string) ([]core.Root, error) {
 		}
 		seen[abs] = true
 		u := url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}
-		out = append(out, core.Root{URI: u.String(), Name: filepath.Base(abs)})
+		out = append(out, core.Root{URI: u.String()})
+		paths = append(paths, abs)
+	}
+	for i, name := range RootNames(paths) {
+		out[i].Name = name
 	}
 	return out, nil
+}
+
+// RootNames gives each directory a short name to show a person or a model. It
+// is the last element of the path. Where two would match, each gets as many of
+// its parents as tell them apart, so checkouts at chakra/main and mcpkit/main
+// keep both parts. The names are in dirs' order, and dirs should be absolute
+// and distinct.
+func RootNames(dirs []string) []string {
+	parts := make([][]string, len(dirs))
+	depth := make([]int, len(dirs))
+	names := make([]string, len(dirs))
+	for i, d := range dirs {
+		parts[i] = strings.Split(strings.Trim(filepath.ToSlash(filepath.Clean(d)), "/"), "/")
+		depth[i] = 1
+	}
+	for {
+		same := map[string][]int{}
+		for i, p := range parts {
+			names[i] = strings.Join(p[len(p)-depth[i]:], "/")
+			same[names[i]] = append(same[names[i]], i)
+		}
+		grew := false
+		for _, is := range same {
+			for _, i := range is {
+				if len(is) > 1 && depth[i] < len(parts[i]) {
+					depth[i]++
+					grew = true
+				}
+			}
+		}
+		if !grew {
+			return names
+		}
+	}
 }
 
 // Roots returns the roots the host currently declares to MCP servers, as
