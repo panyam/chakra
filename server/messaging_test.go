@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
@@ -277,4 +279,45 @@ func TestAMessageLoadsASessionThatIsNotLoaded(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the reloaded session's turn", func() bool { return d.read(b, 1, "it's in") })
+}
+
+func TestAProgramMessagesASession(t *testing.T) {
+	ctx := context.Background()
+	d := newDesk(t, []chakratest.StubTurn{text("on it")}, nil)
+	srv := identityServer(t, d.mgr)
+	mine := d.chat(t, "ana")
+	send := func(user string, req *webv1.MessageSessionRequest) (string, connect.Code) {
+		resp, err := userClient(srv, user).MessageSession(ctx, connect.NewRequest(req))
+		if err != nil {
+			return "", connect.CodeOf(err)
+		}
+		return resp.Msg.GetMessageId(), 0
+	}
+	if id, code := send("ana", &webv1.MessageSessionRequest{SessionId: mine, FromName: "nightly build", Text: "it's green", DataJson: `{"run":7}`}); code != 0 || id == "" {
+		t.Fatalf("got id %q, code %v", id, code)
+	}
+	eventually(t, "the session's turn", func() bool { return d.read(mine, 1, "it's green") })
+	if !d.read(mine, 1, `a program, titled "nightly build"`) {
+		t.Error("the model isn't told who sent it")
+	}
+	for name, c := range map[string]struct {
+		user string
+		req  *webv1.MessageSessionRequest
+		want connect.Code
+	}{
+		"another user's session": {"ben", &webv1.MessageSessionRequest{SessionId: mine, FromName: "x", Text: "hi"}, connect.CodePermissionDenied},
+		"no sender":              {"ana", &webv1.MessageSessionRequest{SessionId: mine, Text: "hi"}, connect.CodeInvalidArgument},
+		"nothing to say":         {"ana", &webv1.MessageSessionRequest{SessionId: mine, FromName: "x"}, connect.CodeInvalidArgument},
+		"bad JSON":               {"ana", &webv1.MessageSessionRequest{SessionId: mine, FromName: "x", Event: "e", DataJson: "{"}, connect.CodeInvalidArgument},
+	} {
+		if _, code := send(c.user, c.req); code != c.want {
+			t.Errorf("%s: %v, want %v", name, code, c.want)
+		}
+	}
+	for range MaxMessagesPerHour {
+		send("ana", &webv1.MessageSessionRequest{SessionId: mine, FromName: "chatty", Text: "hi"})
+	}
+	if _, code := send("ana", &webv1.MessageSessionRequest{SessionId: mine, FromName: "chatty", Text: "hi"}); code != connect.CodeResourceExhausted {
+		t.Errorf("one message too many: %v", code)
+	}
 }

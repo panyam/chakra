@@ -86,6 +86,9 @@ const (
 	// HostServiceWriteProcessProcedure is the fully-qualified name of the HostService's WriteProcess
 	// RPC.
 	HostServiceWriteProcessProcedure = "/chakra.web.v1.HostService/WriteProcess"
+	// HostServiceMessageSessionProcedure is the fully-qualified name of the HostService's
+	// MessageSession RPC.
+	HostServiceMessageSessionProcedure = "/chakra.web.v1.HostService/MessageSession"
 )
 
 // HostServiceClient is a client for the chakra.web.v1.HostService service.
@@ -176,6 +179,12 @@ type HostServiceClient interface {
 	// process's input. It comes from the user, so it doesn't pass the approval
 	// gate, and it doesn't enter the model's context.
 	WriteProcess(context.Context, *connect.Request[v1.WriteProcessRequest]) (*connect.Response[v1.WriteProcessResponse], error)
+	// MessageSession gives a session a message that isn't from its user
+	// (App.DeliverMessage). A script says a build is done, or another server
+	// passes on what its agent said. It returns once the message is stored, and
+	// an idle session then starts a turn. A caller past the rate limit gets
+	// ResourceExhausted.
+	MessageSession(context.Context, *connect.Request[v1.MessageSessionRequest]) (*connect.Response[v1.MessageSessionResponse], error)
 }
 
 // NewHostServiceClient constructs a client for the chakra.web.v1.HostService service. By default,
@@ -309,6 +318,12 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(hostServiceMethods.ByName("WriteProcess")),
 			connect.WithClientOptions(opts...),
 		),
+		messageSession: connect.NewClient[v1.MessageSessionRequest, v1.MessageSessionResponse](
+			httpClient,
+			baseURL+HostServiceMessageSessionProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("MessageSession")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -334,6 +349,7 @@ type hostServiceClient struct {
 	deleteSession      *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
 	resizeProcess      *connect.Client[v1.ResizeProcessRequest, v1.ResizeProcessResponse]
 	writeProcess       *connect.Client[v1.WriteProcessRequest, v1.WriteProcessResponse]
+	messageSession     *connect.Client[v1.MessageSessionRequest, v1.MessageSessionResponse]
 }
 
 // Watch calls chakra.web.v1.HostService.Watch.
@@ -436,6 +452,11 @@ func (c *hostServiceClient) WriteProcess(ctx context.Context, req *connect.Reque
 	return c.writeProcess.CallUnary(ctx, req)
 }
 
+// MessageSession calls chakra.web.v1.HostService.MessageSession.
+func (c *hostServiceClient) MessageSession(ctx context.Context, req *connect.Request[v1.MessageSessionRequest]) (*connect.Response[v1.MessageSessionResponse], error) {
+	return c.messageSession.CallUnary(ctx, req)
+}
+
 // HostServiceHandler is an implementation of the chakra.web.v1.HostService service.
 type HostServiceHandler interface {
 	// Watch streams host events: the session replayed from the start, or from
@@ -524,6 +545,12 @@ type HostServiceHandler interface {
 	// process's input. It comes from the user, so it doesn't pass the approval
 	// gate, and it doesn't enter the model's context.
 	WriteProcess(context.Context, *connect.Request[v1.WriteProcessRequest]) (*connect.Response[v1.WriteProcessResponse], error)
+	// MessageSession gives a session a message that isn't from its user
+	// (App.DeliverMessage). A script says a build is done, or another server
+	// passes on what its agent said. It returns once the message is stored, and
+	// an idle session then starts a turn. A caller past the rate limit gets
+	// ResourceExhausted.
+	MessageSession(context.Context, *connect.Request[v1.MessageSessionRequest]) (*connect.Response[v1.MessageSessionResponse], error)
 }
 
 // NewHostServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -653,6 +680,12 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(hostServiceMethods.ByName("WriteProcess")),
 		connect.WithHandlerOptions(opts...),
 	)
+	hostServiceMessageSessionHandler := connect.NewUnaryHandler(
+		HostServiceMessageSessionProcedure,
+		svc.MessageSession,
+		connect.WithSchema(hostServiceMethods.ByName("MessageSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/chakra.web.v1.HostService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case HostServiceWatchProcedure:
@@ -695,6 +728,8 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 			hostServiceResizeProcessHandler.ServeHTTP(w, r)
 		case HostServiceWriteProcessProcedure:
 			hostServiceWriteProcessHandler.ServeHTTP(w, r)
+		case HostServiceMessageSessionProcedure:
+			hostServiceMessageSessionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -782,4 +817,8 @@ func (UnimplementedHostServiceHandler) ResizeProcess(context.Context, *connect.R
 
 func (UnimplementedHostServiceHandler) WriteProcess(context.Context, *connect.Request[v1.WriteProcessRequest]) (*connect.Response[v1.WriteProcessResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.WriteProcess is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) MessageSession(context.Context, *connect.Request[v1.MessageSessionRequest]) (*connect.Response[v1.MessageSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.MessageSession is not implemented"))
 }

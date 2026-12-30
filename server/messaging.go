@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -323,3 +326,39 @@ func explain(err error, id string) error {
 	}
 	return err
 }
+
+// MessageSession gives a session a message from a program. The caller must be
+// able to open the session, as for Submit. MaxMessagesPerHour counts for each
+// from_name.
+func (s *HostService) MessageSession(ctx context.Context, req *connect.Request[webv1.MessageSessionRequest]) (*connect.Response[webv1.MessageSessionResponse], error) {
+	in := req.Msg
+	if _, err := s.appFor(ctx, in.GetSessionId()); err != nil {
+		return nil, err
+	}
+	name := strings.TrimSpace(in.GetFromName())
+	if name == "" || len(name) > maxFromName {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("from_name says who is sending, in 1 to %d bytes", maxFromName))
+	}
+	msg := host.SessionMessage{From: host.SessionRef{Title: name}, Text: in.GetText(), Event: in.GetEvent()}
+	if d := in.GetDataJson(); d != "" {
+		if !json.Valid([]byte(d)) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("data_json is not JSON"))
+		}
+		msg.Data = core.NewRawJSON([]byte(d))
+	}
+	// A session id has no space, so a program's name can't use up a session's
+	// rate.
+	out, err := s.sessions.deliver(ctx, "program "+name, in.GetSessionId(), msg)
+	switch {
+	case errors.Is(err, ErrMessageRate):
+		return nil, connect.NewError(connect.CodeResourceExhausted, err)
+	case errors.Is(err, host.ErrMessageEmpty), errors.Is(err, host.ErrMessageTooLarge):
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	case err != nil:
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	return connect.NewResponse(&webv1.MessageSessionResponse{MessageId: out.ID}), nil
+}
+
+// maxFromName caps MessageSessionRequest.from_name.
+const maxFromName = 100
