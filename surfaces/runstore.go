@@ -51,13 +51,21 @@ func RunStoreFromSpec(spec string) (agent.RunStore, error) {
 		if path == "" {
 			return nil, fmt.Errorf("surfaces: --session-store sqlite:// needs a file path")
 		}
-		return openGormStore(sqlite.Open(path + "?_busy_timeout=5000"))
+		return openGormStore(openSQLite(path))
 	case isPostgres(spec):
 		// gorm's postgres driver accepts the URL DSN verbatim.
 		return openGormStore(postgres.Open(spec))
 	default:
 		return nil, fmt.Errorf("surfaces: unknown --session-store %q (want memory, sqlite://path.db, redis://host:port, or postgres://user:pass@host:port/db)", spec)
 	}
+}
+
+// openSQLite opens path so that a writer waits for another one. The timeout
+// alone isn't enough. A transaction that reads first and then writes gets
+// "database is locked" at once if another wrote in between, and the store's
+// appends do that. An immediate transaction takes the write lock at its start.
+func openSQLite(path string) gorm.Dialector {
+	return sqlite.Open(path + "?_busy_timeout=5000&_txlock=immediate")
 }
 
 // ToolResultStoreFromSpec maps a session-store spec to the store that holds
@@ -96,7 +104,7 @@ func ToolResultStoreFromSpec(spec, dir string) (agent.ToolResultStore, error) {
 		if path == "" {
 			return nil, fmt.Errorf("surfaces: --session-store sqlite:// needs a file path")
 		}
-		db, err := openGormDB(sqlite.Open(path + "?_busy_timeout=5000"))
+		db, err := openGormDB(openSQLite(path))
 		if err != nil {
 			return nil, err
 		}
