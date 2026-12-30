@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -202,4 +203,104 @@ func (a *App) addFolder(ctx context.Context, p string) (dir string, created bool
 		return "", false, err
 	}
 	return dir, missing, nil
+}
+
+// LabelFolders is the run label where a session keeps the folders added while
+// it ran, as a JSON list, so it has them again after a restart. The host owns
+// it, and trusts it: a restored folder isn't checked against WithAllowedRoots
+// again, since a folder add_folder created is no longer new. A server must not
+// let a client write it.
+const LabelFolders = "folders"
+
+func (r *rootSet) addedDirs() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.added
+}
+
+func (r *rootSet) setAdded(dirs []string) {
+	r.mu.Lock()
+	r.added = dirs
+	r.mu.Unlock()
+}
+
+// persistFolders writes the added folders to the run. Before the session has a
+// run it does nothing, and ensureRunLocked calls it again.
+func (a *App) persistFolders(ctx context.Context) {
+	runID := a.session.currentRunID()
+	if a.session.store == nil || runID == "" || a.roots == nil {
+		return
+	}
+	value := "" // an empty label is removed
+	if added := a.roots.addedDirs(); len(added) > 0 {
+		body, err := json.Marshal(added)
+		if err != nil {
+			return
+		}
+		value = string(body)
+	}
+	_, err := a.session.store.SetRunLabels(context.WithoutCancel(ctx), agent.SetRunLabelsRequest{
+		RunID: runID, Labels: map[string]string{LabelFolders: value},
+	})
+	if err != nil {
+		a.emit(HostEvent{Kind: HostSessionWarn, Err: "this session's added folders weren't saved: " + err.Error()})
+	}
+}
+
+// restoreFolders makes the added folders the ones in label, which came from
+// the run being resumed. Folders the previous run added are taken away. One
+// that is gone from the disk is skipped with a warning, since the agent or the
+// user may have removed a finished checkout.
+func (a *App) restoreFolders(ctx context.Context, label string) {
+	if a.roots == nil {
+		return
+	}
+	var want []string
+	if label != "" {
+		if err := json.Unmarshal([]byte(label), &want); err != nil {
+			a.emit(HostEvent{Kind: HostSessionWarn, Err: "this session's added folders can't be read: " + err.Error()})
+			return
+		}
+	}
+	a.roots.change.Lock()
+	defer a.roots.change.Unlock()
+	had := a.roots.addedDirs()
+	if slices.Equal(had, want) {
+		return
+	}
+	keep := a.roots.dirs()
+	for _, dir := range had {
+		if slices.Contains(want, dir) {
+			continue
+		}
+		for i := len(a.extensions) - 1; i >= 0; i-- {
+			if ra, ok := a.extensions[i].(RootAdder); ok {
+				if err := ra.RemoveRoot(dir); err != nil {
+					a.emit(HostEvent{Kind: HostSessionWarn, Err: err.Error()})
+				}
+			}
+		}
+		keep = slices.DeleteFunc(keep, func(d string) bool { return d == dir })
+	}
+	a.roots.setAdded(slices.DeleteFunc(slices.Clone(had), func(d string) bool { return !slices.Contains(want, d) }))
+	if len(keep) != len(a.roots.dirs()) {
+		if err := a.SetRoots(ctx, keep...); err != nil && a.log != nil {
+			a.log.Warn("host: some servers missed the roots change", "err", err)
+		}
+	}
+	for _, dir := range want {
+		if a.roots.limited {
+			real, err := filepath.EvalSymlinks(dir)
+			if err == nil && real != dir {
+				a.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("folder %s now links to %s, so this session no longer has it", dir, real)})
+				continue
+			}
+			if allowed := a.roots.allowedDirs(); err == nil && !insideAny(allowed, dir) {
+				a.roots.setAllowed(append(slices.Clip(allowed), dir))
+			}
+		}
+		if err := a.widenLocked(ctx, dir); err != nil {
+			a.emit(HostEvent{Kind: HostSessionWarn, Err: "this session no longer has a folder: " + err.Error()})
+		}
+	}
 }

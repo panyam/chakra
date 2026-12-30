@@ -12,6 +12,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
+	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -142,5 +143,67 @@ func TestWithoutALimitAnyFolderCanBeAsked(t *testing.T) {
 	app, asked, _ := folderTurn(t, root, other, true, WithExtension(NewFoldersExtension()))
 	if len(asked) != 1 || !slices.Contains(app.roots.dirs(), other) {
 		t.Errorf("asked %q, folders %q", asked, app.roots.dirs())
+	}
+}
+
+func TestAddedFoldersComeBackWithTheirRun(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewInMemoryRunStore()
+	root := realDir(t, "main")
+	fix, gone := filepath.Join(filepath.Dir(root), "fix"), filepath.Join(filepath.Dir(root), "gone")
+
+	// Added before the session has a run, which the first turn creates.
+	app, _, _ := folderTurn(t, root, "../fix", true, WithExtension(NewFoldersExtension()), WithAllowedRoots(root), WithRunStore(st))
+	if _, _, err := app.addFolder(ctx, "../gone"); err != nil {
+		t.Fatal(err)
+	}
+	runID := app.RunID()
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fix, "a.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	log, exts := rootExts(nil)
+	again := rootsApp(t, newRootsServer(t), []string{root}, WithExtension(append(exts, NewFoldersExtension())...), WithAllowedRoots(root), WithRunStore(st))
+	if err := again.Resume(ctx, runID); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := again.roots.dirs(), []string{root, fix}; !slices.Equal(got, want) {
+		t.Errorf("folders after a restart = %q, want %q", got, want)
+	}
+	if want := []string{"first add " + fix, "second add " + fix}; !slices.Equal(*log, want) {
+		t.Errorf("extension calls = %q, want %q", *log, want)
+	}
+
+	// Another session doesn't get them.
+	if err := again.AttachRun(ctx, "other"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := again.roots.dirs(), []string{root}; !slices.Equal(got, want) {
+		t.Errorf("another session's folders = %q, want %q", got, want)
+	}
+}
+
+// Somebody can replace a folder with a link while the server is down.
+func TestARestoredFolderThatBecameALinkIsLeftOut(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewInMemoryRunStore()
+	root, secret := realDir(t, "main"), realDir(t, "secret")
+	fix := filepath.Join(filepath.Dir(root), "fix")
+	app, _, _ := folderTurn(t, root, "../fix", true, WithExtension(NewFoldersExtension()), WithAllowedRoots(root), WithRunStore(st))
+	if err := os.Remove(fix); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, fix); err != nil {
+		t.Fatal(err)
+	}
+	again := rootsApp(t, newRootsServer(t), []string{root}, WithExtension(NewFoldersExtension()), WithAllowedRoots(root), WithRunStore(st))
+	if err := again.Resume(ctx, app.RunID()); err != nil {
+		t.Fatal(err)
+	}
+	if got := again.roots.dirs(); len(got) != 1 {
+		t.Errorf("folders = %q, want only %s", got, root)
 	}
 }

@@ -48,6 +48,9 @@ type rootSet struct {
 	// created. mu guards allowed.
 	limited bool
 	allowed []string
+	// added are the folders added since the host started, in order. mu guards
+	// it. A run keeps them in LabelFolders.
+	added []string
 	// change serializes AddRoot, so two /add-dir commands can't interleave
 	// their extension calls.
 	change sync.Mutex
@@ -280,6 +283,18 @@ func (a *App) AddRoot(ctx context.Context, dir string) error {
 
 // addRootLocked is AddRoot for a caller that holds roots.change.
 func (a *App) addRootLocked(ctx context.Context, dir string) error {
+	before := len(a.roots.addedDirs())
+	if err := a.widenLocked(ctx, dir); err != nil {
+		return err
+	}
+	if len(a.roots.addedDirs()) != before {
+		a.persistFolders(ctx)
+	}
+	return nil
+}
+
+// widenLocked is addRootLocked without saving the folder to the run.
+func (a *App) widenLocked(ctx context.Context, dir string) error {
 	current := a.roots.dirs()
 	abs, err := expandRoot(dir, current)
 	if err != nil {
@@ -325,6 +340,7 @@ func (a *App) addRootLocked(ctx context.Context, dir string) error {
 	if err := a.SetRoots(ctx, next...); err != nil && a.log != nil {
 		a.log.Warn("host: some servers missed the roots change", "root", abs, "err", err)
 	}
+	a.roots.setAdded(append(slices.Clone(a.roots.addedDirs()), abs))
 	return nil
 }
 
