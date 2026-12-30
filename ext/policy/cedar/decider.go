@@ -18,15 +18,23 @@
 //     calls (a record of how often each tool ran), user_text (the user's
 //     latest message, "" without the gate's TurnStart hook), and turn_calls
 //     (calls since that message, in the same shape as calls).
+//     started_by is "user" or "event", and "" without the hook.
+//   - context.reach: what the call touches (agent.Reach). outside and unknown
+//     are Booleans, and items is a Set of {kind, id, action, where}. unknown
+//     says that the tool can't tell what the call touches.
 //   - context.extra: whatever Config.Context returns, and an empty record
 //     without it.
 //
 // Cedar denies a request no policy permits, so a policy file that means
 // "allow unless" starts with `permit(principal, action, resource);`.
 //
-// Two annotations shape the decision. @id("...") sets
+// Two annotations describe the decision. @id("...") sets
 // PolicyDecision.Policy, and @reason("...") sets the text the model reads
 // when the policy denies a call. A policy without @id gets "<document>#<n>".
+//
+// Cedar only permits and forbids. @answer("ask") on a forbid policy asks the
+// user instead (agent.PolicyDecision.Ask). Another forbid that matches the
+// same call still denies it.
 package cedar
 
 import (
@@ -36,6 +44,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 
 	cedargo "github.com/cedar-policy/cedar-go"
@@ -85,6 +94,7 @@ type Decider struct {
 	policies *cedargo.PolicySet
 	order    map[cedargo.PolicyID]int
 	reasons  map[cedargo.PolicyID]string
+	asks     map[cedargo.PolicyID]bool
 }
 
 var _ agent.PolicyDecider = (*Decider)(nil)
@@ -92,6 +102,7 @@ var _ agent.PolicyDecider = (*Decider)(nil)
 const (
 	annotationID     = "id"
 	annotationReason = "reason"
+	annotationAnswer = "answer"
 )
 
 // New parses cfg.Policies. It fails on a parse error, on two policies with
@@ -102,6 +113,7 @@ func New(cfg Config) (*Decider, error) {
 		policies: cedargo.NewPolicySet(),
 		order:    map[cedargo.PolicyID]int{},
 		reasons:  map[cedargo.PolicyID]string{},
+		asks:     map[cedargo.PolicyID]bool{},
 	}
 	for _, doc := range cfg.Policies {
 		list, err := cedargo.NewPolicyListFromBytes(doc.Name, doc.Text)
@@ -116,6 +128,12 @@ func New(cfg Config) (*Decider, error) {
 			if !d.policies.Add(id, p) {
 				return nil, fmt.Errorf("cedar: %s: two policies have the ID %q", doc.Name, id)
 			}
+			if v, ok := p.Annotations()[annotationAnswer]; ok {
+				if v != "ask" || p.Effect() != cedargo.Forbid {
+					return nil, fmt.Errorf("cedar: %s: policy %s has @answer(%q); only @answer(\"ask\") on a forbid means anything", doc.Name, id, v)
+				}
+				d.asks[id] = true
+			}
 			d.order[id] = len(d.order)
 			d.reasons[id] = string(p.Annotations()[annotationReason])
 		}
@@ -129,6 +147,7 @@ func New(cfg Config) (*Decider, error) {
 // Decide evaluates req against the policies.
 //
 // A forbid policy that matches denies the call, and the decision names it.
+// When every forbid that matches has @answer("ask"), the decision asks.
 // When no forbid matches, Decide fails closed: if any policy raised an
 // evaluation error, such as reading an argument the call didn't send, it
 // returns an error, and the gate denies the call. Cedar alone would skip that
@@ -141,8 +160,9 @@ func (d *Decider) Decide(ctx context.Context, req agent.PolicyRequest) (agent.Po
 	}
 	decision, diag := d.policies.IsAuthorized(entities, creq)
 
-	if decision == cedargo.Deny && len(diag.Reasons) > 0 {
-		id := d.first(diag.Reasons)
+	denials := slices.DeleteFunc(slices.Clone(diag.Reasons), func(r cedargo.DiagnosticReason) bool { return d.asks[r.PolicyID] })
+	if decision == cedargo.Deny && len(denials) > 0 {
+		id := d.first(denials)
 		reason := d.reasons[id]
 		if reason == "" {
 			reason = fmt.Sprintf("policy %s forbids %s", id, req.Call.Call.Name)
@@ -152,6 +172,10 @@ func (d *Decider) Decide(ctx context.Context, req agent.PolicyRequest) (agent.Po
 	if len(diag.Errors) > 0 {
 		e := diag.Errors[0]
 		return agent.PolicyDecision{}, fmt.Errorf("cedar policy %s: %s", e.PolicyID, e.Message)
+	}
+	if decision == cedargo.Deny && len(diag.Reasons) > 0 {
+		id := d.first(diag.Reasons)
+		return agent.PolicyDecision{Ask: true, Policy: string(id), Reason: d.reasons[id]}, nil
 	}
 	if decision == cedargo.Deny {
 		return agent.PolicyDecision{Reason: "no policy permits " + req.Call.Call.Name}, nil
@@ -225,6 +249,7 @@ func (d *Decider) request(ctx context.Context, req agent.PolicyRequest) (cedargo
 		Context: cedargo.NewRecord(cedargo.RecordMap{
 			"args":    args,
 			"session": sessionRecord(req.Session),
+			"reach":   reachRecord(req.Reaches),
 			"extra":   cedargo.NewRecord(extra),
 		}),
 	}
@@ -243,8 +268,29 @@ func sessionRecord(f agent.SessionFacts) cedargo.Record {
 		"saw_untrusted": cedargo.Boolean(f.SawUntrusted()),
 		"seen":          cedargo.NewSet(seen...),
 		"calls":         countsRecord(f.Calls),
+		"started_by":    cedargo.String(f.StartedBy),
 		"user_text":     cedargo.String(f.UserText),
 		"turn_calls":    countsRecord(f.TurnCalls),
+	})
+}
+
+func reachRecord(reaches []agent.Reach) cedargo.Record {
+	var outside, unknown bool
+	items := make([]cedargo.Value, 0, len(reaches))
+	for _, r := range reaches {
+		outside = outside || r.Where == agent.ReachOutside
+		unknown = unknown || r.Where == agent.ReachUnknown
+		items = append(items, cedargo.NewRecord(cedargo.RecordMap{
+			"kind":   cedargo.String(r.Kind),
+			"id":     cedargo.String(r.ID),
+			"action": cedargo.String(r.Action),
+			"where":  cedargo.String(r.Where),
+		}))
+	}
+	return cedargo.NewRecord(cedargo.RecordMap{
+		"outside": cedargo.Boolean(outside),
+		"unknown": cedargo.Boolean(unknown),
+		"items":   cedargo.NewSet(items...),
 	})
 }
 
