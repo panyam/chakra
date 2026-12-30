@@ -45,7 +45,11 @@ export function parseView(search: string): SessionView {
 // It leaves out the defaults, and keeps other parameters such as ?layout=.
 export function viewQuery(view: SessionView, search: string): string {
   const p = new URLSearchParams(search);
-  const set = (k: string, v: string) => (v ? p.set(k, v) : p.delete(k));
+  // Always in this order, so one view has one URL.
+  const set = (k: string, v: string) => {
+    p.delete(k);
+    if (v) p.set(k, v);
+  };
   const isDefault = view.sort === DEFAULT_VIEW.sort && view.desc === DEFAULT_VIEW.desc;
   set("sort", isDefault ? "" : (view.desc ? "-" : "") + view.sort);
   set("q", view.q.trim());
