@@ -303,6 +303,7 @@ func newPromptArea() textarea.Model {
 func newTUIModel(l *link, surface *tuiObserver, window int) tuiModel {
 	m := tuiModel{link: l, out: &printer{}, surface: surface, ta: newPromptArea(), keys: newAppKeys(), help: help.New(), window: window}
 	m.histIdx = 0
+	m.keys.Stop = stopBinding("esc", l.stopName())
 	if l != nil {
 		m.asks.respond = l.answer
 	}
@@ -406,6 +407,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key.Matches(msg, m.keys.Quit) {
 			return m, tea.Quit
 		}
+		if m.keys.stops(msg, m.turn, m.asks.asking() || m.active()) {
+			m.link.stop(m.turn)
+			return m, nil
+		}
 		if m.asks.asking() {
 			line, cmd := m.asks.key(msg)
 			return m, tea.Batch(m.out.print(line), cmd)
@@ -501,7 +506,11 @@ func (m tuiModel) View() string {
 	if m.showAll {
 		b.WriteString(m.help.FullHelpView(m.keys.fullHelp()))
 	} else {
-		b.WriteString(m.help.ShortHelpView(m.keys.insertBar()))
+		bar := m.keys.insertBar()
+		if m.turn != "" {
+			bar = m.keys.runningBar()
+		}
+		b.WriteString(m.help.ShortHelpView(bar))
 	}
 	b.WriteString("\n")
 	b.WriteString(m.ta.View())
@@ -539,7 +548,7 @@ func (m tuiModel) submit(line string) (tea.Model, tea.Cmd) {
 	// /keys is a terminal-only cheatsheet. Prompt editing is a TUI concern, so
 	// it is not a surface-agnostic host command. Print it without a turn.
 	if line == "/keys" {
-		return m, m.out.print(renderKeyHelp())
+		return m, m.out.print(renderKeyHelp(m.keys))
 	}
 	if strings.HasPrefix(line, "/") {
 		m.running = true

@@ -21,7 +21,7 @@ import (
 // App, and the server already has its own.
 var connectFlags = map[string]bool{
 	"connect": true, "token": true, "session": true, "ui": true,
-	"notebook-max-lines": true, "context-window": true, "no-color": true,
+	"notebook-max-lines": true, "stop-key": true, "context-window": true, "no-color": true,
 }
 
 // checkConnectFlags refuses flags that would do nothing. It looks only at typed
@@ -160,12 +160,14 @@ func (m *modeRunner) run(ctx context.Context, s *hostclient.Session, sessions *s
 		surface := newTUIObserver(m.color)
 		l := newLink(ctx, s, surface)
 		l.sessions = sessions
+		l.stopKey = m.v.GetString("stop-key")
 		err := runTUI(l, surface, window)
 		return l.next, err
 	case "notebook":
 		surface := newNBObserver(m.color)
 		l := newLink(ctx, s, surface)
 		l.sessions = sessions
+		l.stopKey = m.v.GetString("stop-key")
 		err := runNotebook(l, surface, m.v.GetInt("notebook-max-lines"), window)
 		return l.next, err
 	}

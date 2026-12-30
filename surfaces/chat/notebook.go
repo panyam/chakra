@@ -318,6 +318,7 @@ func newNotebookModel(l *link, surface *nbObserver, maxLines, window int) notebo
 	}
 	m := notebookModel{link: l, surface: surface, ta: newPromptArea(), keys: newAppKeys(), help: help.New(), atBottom: true, maxLines: maxLines, window: window}
 	m.histIdx = 0
+	m.keys.Stop = stopBinding(l.stopName())
 	if l != nil {
 		m.asks.respond = l.answer
 	}
@@ -464,6 +465,10 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		if msg.Type == tea.KeyCtrlC {
 			return m, tea.Quit
+		}
+		if m.keys.stops(msg, m.turn, false) {
+			m.link.stop(m.turn)
+			return m, nil
 		}
 		if m.asks.asking() {
 			// The request's text is a cell, and a long one needs scrolling.
@@ -653,6 +658,8 @@ func (m notebookModel) statusBar() string {
 		hint = m.help.FullHelpView(m.keys.fullHelp())
 	} else if m.nav {
 		hint = "NAV  " + m.help.ShortHelpView(m.keys.navBar())
+	} else if m.turn != "" {
+		hint = "INS  " + m.help.ShortHelpView(m.keys.runningBar())
 	} else {
 		hint = "INS  " + m.help.ShortHelpView(m.keys.insertBar())
 	}
@@ -810,7 +817,7 @@ func (m notebookModel) steerTurn() (tea.Model, tea.Cmd) {
 // goroutine, mirroring the inline TUI. /keys is a terminal-only cheatsheet.
 func (m notebookModel) submit(line string) (tea.Model, tea.Cmd) {
 	if line == "/keys" {
-		m.cells = append(m.cells, nbCell{label: "info", body: renderKeyHelp()})
+		m.cells = append(m.cells, nbCell{label: "info", body: renderKeyHelp(m.keys)})
 		m.refresh()
 		return m, nil
 	}

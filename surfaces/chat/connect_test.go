@@ -18,7 +18,7 @@ func TestConnectFlags(t *testing.T) {
 		args string
 		bad  string // empty when the flags are fine
 	}{
-		{"--connect http://h --session s --token t --ui plain --no-color --context-window 5 --notebook-max-lines 3", ""},
+		{"--connect http://h --session s --token t --ui plain --no-color --context-window 5 --notebook-max-lines 3 --stop-key f2", ""},
 		{"--connect http://h --config c.json --workspace w --memory", "--config, --memory, --workspace"},
 		{"--connect http://h --session-store memory", "--session-store"},
 		{"--token t", "--token needs --connect"},

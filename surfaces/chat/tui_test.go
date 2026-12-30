@@ -282,7 +282,7 @@ func TestKeyMap_WordNavHasCtrlArrows(t *testing.T) {
 }
 
 func TestRenderKeyHelp_ListsEditingBindings(t *testing.T) {
-	h := renderKeyHelp()
+	h := renderKeyHelp(newAppKeys())
 	for _, want := range []string{"ctrl+←", "ctrl+a / e", "ctrl+w", "ctrl+k / u", "Option-as-Meta"} {
 		if !strings.Contains(h, want) {
 			t.Fatalf("renderKeyHelp() missing %q:\n%s", want, h)

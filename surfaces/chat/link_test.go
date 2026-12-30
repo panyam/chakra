@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -209,4 +210,53 @@ func TestInteractiveModesDontUseTheApp(t *testing.T) {
 	if checked < 5 {
 		t.Errorf("checked %d files", checked)
 	}
+}
+
+const (
+	ctrlX = "\x18"
+	esc   = "\x1b"
+)
+
+// The key stops a turn that another client started, and the other client sees
+// it end.
+func TestStopKeyEndsTheTurnForEveryClient(t *testing.T) {
+	for _, tc := range []struct{ mode, key, setting string }{
+		{"tui", esc, ""},
+		{"tui", ctrlX, ""},
+		{"notebook", ctrlX, ""},
+		{"notebook", "\x07", "ctrl+g"},
+	} {
+		t.Run(tc.mode+" "+tc.setting+strconv.QuoteToASCII(tc.key), func(t *testing.T) {
+			d := serve(t, "allow", toolCall("deploy"), chakratest.StubTurn{Text: "never said"})
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			f := openWith(t, tc.mode, ctx, d.client.Session(""), func(l *link) { l.stopKey = tc.setting })
+			other := d.terminal(t)
+			other.shows(t, "> ")
+			io.WriteString(other.keys, "ship it\n")
+			<-d.started
+			f.shows(t, "stop the turn")
+			io.WriteString(f.keys, tc.key)
+			other.shows(t, "cancelled")
+			f.shows(t, "cancelled")
+			f.shows(t, "history") // the help of an idle prompt
+		})
+	}
+}
+
+// Esc declines the request that is open, and the turn goes on. The stop key ends
+// the turn and takes the request away.
+func TestStopKeyWithAnOpenRequest(t *testing.T) {
+	bothModes(t, func(t *testing.T, mode string) {
+		for _, tc := range []struct{ key, want string }{{esc, "went on"}, {ctrlX, "cancelled"}} {
+			d := serve(t, "ask", toolCall("deploy"), chakratest.StubTurn{Text: "went on"})
+			f := open(t, mode, d.client.Session(""))
+			f.shows(t, "message, or /command")
+			io.WriteString(f.keys, "ship it\r")
+			f.shows(t, "confirm (y/n)")
+			io.WriteString(f.keys, tc.key)
+			f.shows(t, tc.want)
+			f.shows(t, "history")
+		}
+	})
 }

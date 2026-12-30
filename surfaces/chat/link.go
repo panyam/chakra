@@ -28,6 +28,9 @@ type link struct {
 	sessions *switcher
 	next     *hostclient.Session
 
+	// stopKey is --stop-key, or empty for the default.
+	stopKey string
+
 	mu   sync.Mutex
 	mine map[string]bool // ids of the messages this terminal sent
 }
@@ -208,6 +211,24 @@ func (l *link) switchSession(line string) {
 		l.post(noticeMsg(res.message))
 	}
 	l.post(turnDoneMsg{})
+}
+
+// stop ends the turn, for every client. The turn's last event shows that it
+// ended. It does nothing to a turn that is already over.
+func (l *link) stop(turn string) {
+	go func() {
+		if _, err := l.s.Cancel(l.ctx, turn); err != nil && l.ctx.Err() == nil {
+			l.post(noticeMsg("the turn couldn't be stopped: " + printable(err.Error())))
+		}
+	}()
+}
+
+// stopName is the key that stops a turn.
+func (l *link) stopName() string {
+	if l == nil || l.stopKey == "" {
+		return defaultStopKey
+	}
+	return l.stopKey
 }
 
 func (l *link) answer(id int64, res core.ElicitationResult) error {
