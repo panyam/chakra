@@ -18,7 +18,7 @@ const findingsJSON = `{"findings":[{"title":"Second line lost its meaning","body
 // are recorded.
 func reviewed(t *testing.T, dir string) (*Source, *chakratest.StubProvider, *[]agent.SubAgentEvent) {
 	t.Helper()
-	s := source(t, Config{Root: dir, Review: &ReviewConfig{}})
+	s := source(t, Config{Roots: []string{dir}, Review: &ReviewConfig{}})
 	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "one finding"}, chakratest.StubTurn{Text: findingsJSON})
 	var events []agent.SubAgentEvent
 	s.rev.host = host.SubAgentHost{Provider: stub, ReadOnlyTools: s, OnEvent: func(e agent.SubAgentEvent) { events = append(events, e) }}
@@ -116,11 +116,11 @@ func TestReviewWithNothingToReviewOrNoProvider(t *testing.T) {
 
 func TestReviewIsOffOrOnByConfig(t *testing.T) {
 	dir := repo(t)
-	got, _ := source(t, Config{Root: dir}).Tools(context.Background())
+	got, _ := source(t, Config{Roots: []string{dir}}).Tools(context.Background())
 	if strings.Contains(names(got), "review") {
 		t.Errorf("review offered without Config.Review")
 	}
-	x, err := New(Config{Root: dir})
+	x, err := New(Config{Roots: []string{dir}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestReviewIsOffOrOnByConfig(t *testing.T) {
 			t.Errorf("/review registered without Config.Review")
 		}
 	}
-	got, _ = source(t, Config{Root: dir, Review: &ReviewConfig{}}).Tools(context.Background())
+	got, _ = source(t, Config{Roots: []string{dir}, Review: &ReviewConfig{}}).Tools(context.Background())
 	if !strings.HasSuffix(names(got), "review") {
 		t.Errorf("review not offered: %s", names(got))
 	}
@@ -152,7 +152,7 @@ func TestReviewCommand(t *testing.T) {
 	}
 	dir := repo(t)
 	write(t, dir, "a.txt", "one\nTWO\n")
-	x, err := New(Config{Root: dir, Review: &ReviewConfig{}})
+	x, err := New(Config{Roots: []string{dir}, Review: &ReviewConfig{}})
 	if err != nil {
 		t.Fatal(err)
 	}

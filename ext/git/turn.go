@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 )
 
 // TurnDiff records what a turn changed in the workspace. It is the difference
@@ -13,18 +14,33 @@ import (
 // It counts every file git would see, whichever tool or command wrote it.
 // Untracked files are included and ignored ones are left out.
 type TurnDiff struct {
+	// Repos has one entry for each repository the turn changed, in the order
+	// of Config.Roots. It is empty when the turn changed nothing.
+	Repos []RepoDiff
+	// Stat is git's per-file summary, and Patch the unified diff. In a
+	// workspace with several repositories, each one it changed has a heading
+	// in both. Both are empty when the turn changed nothing.
+	Stat, Patch string
+	// Files, Added and Deleted count the changed files and lines, over every
+	// repository.
+	Files, Added, Deleted int
+}
+
+// RepoDiff is what a turn changed in one repository.
+type RepoDiff struct {
+	// Name is what a tool's repo argument calls the repository, and Top is
+	// the top directory of its work tree.
+	Name, Top string
 	// Before and After are the snapshots' git tree ids, so a caller can ask
 	// git for more (git diff Before After -- path).
 	Before, After string
-	// Stat is git's per-file summary, and Patch the unified diff. Both are
-	// empty when the turn changed nothing.
-	Stat, Patch string
-	// Files, Added and Deleted count the changed files and lines.
+	Stat, Patch   string
+
 	Files, Added, Deleted int
 }
 
 // Empty reports whether the turn changed nothing.
-func (d TurnDiff) Empty() bool { return d.Before == d.After }
+func (d TurnDiff) Empty() bool { return len(d.Repos) == 0 }
 
 // Summary is the one line the extension announces, such as "this turn
 // changed 3 files (+12 -4)".
@@ -36,22 +52,73 @@ func (d TurnDiff) Summary() string {
 	if d.Files == 1 {
 		noun = "file"
 	}
-	return fmt.Sprintf("this turn changed %d %s (+%d -%d)", d.Files, noun, d.Added, d.Deleted)
+	where := ""
+	if n := len(d.Repos); n > 1 {
+		where = fmt.Sprintf(" in %d repositories", n)
+	}
+	return fmt.Sprintf("this turn changed %d %s%s (+%d -%d)", d.Files, noun, where, d.Added, d.Deleted)
 }
 
-// snapshot records the workspace as a git tree without touching the user's
+// snapshots records every repo at once, so a workspace with several takes as
+// long as its slowest. A repo that can't be recorded is left out, and then the
+// turn's diff doesn't cover it.
+func (s *Source) snapshots(ctx context.Context) map[*repository]string {
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	out := map[*repository]string{}
+	for _, r := range s.repos {
+		wg.Go(func() {
+			tree, err := r.snapshot(ctx)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			out[r] = tree
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+// since reports what changed between two sets of snapshots.
+func (s *Source) since(ctx context.Context, before, after map[*repository]string) TurnDiff {
+	var d TurnDiff
+	var stats, patches []section
+	for _, r := range s.repos {
+		b, a := before[r], after[r]
+		if b == "" || a == "" {
+			continue
+		}
+		rd, err := r.diffTrees(ctx, b, a)
+		if err != nil || rd.Files == 0 {
+			continue
+		}
+		d.Repos = append(d.Repos, rd)
+		d.Files, d.Added, d.Deleted = d.Files+rd.Files, d.Added+rd.Added, d.Deleted+rd.Deleted
+		stats = append(stats, section{repo: r, text: rd.Stat})
+		patches = append(patches, section{repo: r, text: rd.Patch})
+	}
+	if !d.Empty() {
+		heads := len(s.repos) > 1
+		d.Stat, d.Patch = join(stats, 0, heads), join(patches, 0, heads)
+	}
+	return d
+}
+
+// snapshot records the repo as a git tree without touching the user's
 // index or files. It copies the real index to a scratch file, so git only
 // rehashes files whose stat changed. It stages everything into the copy and
 // writes the copy as a tree. The blobs go into the repository's object store
 // unreferenced, and git's own gc removes them in time.
-func (s *Source) snapshot(ctx context.Context) (string, error) {
+func (r *repository) snapshot(ctx context.Context) (string, error) {
 	tmp, err := os.CreateTemp("", "chakra-git-index-*")
 	if err != nil {
 		return "", err
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
-	if real, err := s.git.run(ctx, nil, "rev-parse", "--path-format=absolute", "--git-path", "index"); err == nil {
+	if real, err := r.git.run(ctx, nil, "rev-parse", "--path-format=absolute", "--git-path", "index"); err == nil {
 		if f, err := os.Open(strings.TrimSpace(real)); err == nil {
 			_, err = io.Copy(tmp, f)
 			f.Close()
@@ -68,11 +135,7 @@ func (s *Source) snapshot(ctx context.Context) (string, error) {
 	if fi, _ := os.Stat(tmpName); fi.Size() == 0 {
 		os.Remove(tmpName) // git refuses an empty file as an index; none at all is a fresh one
 	}
-	top, err := workTree(ctx, s.git.bin, s.cfg.Root)
-	if err != nil {
-		return "", err
-	}
-	whole := runner{bin: s.git.bin, root: top, max: s.git.max}
+	whole := r.in(r.top)
 	if _, err := whole.run(ctx, env, "add", "-A", "--", "."); err != nil {
 		return "", err
 	}
@@ -83,21 +146,26 @@ func (s *Source) snapshot(ctx context.Context) (string, error) {
 	return strings.TrimSpace(tree), nil
 }
 
-// diffTrees reports what changed from one snapshot to the next, under Root.
-func (s *Source) diffTrees(ctx context.Context, before, after string) (TurnDiff, error) {
-	d := TurnDiff{Before: before, After: after}
-	if d.Empty() {
+// diffTrees reports what changed from one snapshot to the next, under the
+// repo's roots.
+func (r *repository) diffTrees(ctx context.Context, before, after string) (RepoDiff, error) {
+	d := RepoDiff{Name: r.name, Top: r.top, Before: before, After: after}
+	if before == after {
 		return d, nil
 	}
-	scope := []string{"--", "."}
+	git := r.in(r.top)
+	diff := func(args ...string) (string, error) {
+		args = append([]string{"diff", "--no-ext-diff", "--no-textconv"}, args...)
+		return git.run(ctx, nil, append(append(args, before, after, "--"), r.scope()...)...)
+	}
 	var err error
-	if d.Stat, err = s.git.run(ctx, nil, append([]string{"diff", "--no-ext-diff", "--no-textconv", "--stat", before, after}, scope...)...); err != nil {
+	if d.Stat, err = diff("--stat"); err != nil {
 		return d, err
 	}
-	if d.Patch, err = s.git.run(ctx, nil, append([]string{"diff", "--no-ext-diff", "--no-textconv", before, after}, scope...)...); err != nil {
+	if d.Patch, err = diff(); err != nil {
 		return d, err
 	}
-	nums, err := s.git.run(ctx, nil, append([]string{"diff", "--numstat", before, after}, scope...)...)
+	nums, err := diff("--numstat")
 	if err != nil {
 		return d, err
 	}
@@ -112,11 +180,6 @@ func (s *Source) diffTrees(ctx context.Context, before, after string) (TurnDiff,
 			d.Added += a
 			d.Deleted += del
 		}
-	}
-	if d.Files == 0 {
-		// the trees differ only outside Root
-		d.Before = d.After
-		d.Stat, d.Patch = "", ""
 	}
 	return d, nil
 }

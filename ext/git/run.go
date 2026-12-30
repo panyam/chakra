@@ -3,7 +3,6 @@ package git
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	osexec "os/exec"
@@ -23,7 +22,6 @@ const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 type runner struct {
 	bin  string // git, resolved on PATH at construction
 	root string // the workspace root, where git runs
-	max  int    // output cap in bytes
 }
 
 func (r runner) run(ctx context.Context, env []string, args ...string) (string, error) {
@@ -46,13 +44,15 @@ func (r runner) run(ctx context.Context, env []string, args ...string) (string, 
 	return out.String(), nil
 }
 
-// capped trims s to the runner's cap, saying how much was left out, so a huge
+// cut trims s to max bytes, saying how much was left out, so a huge
 // diff reaches the model as a readable head rather than not at all.
-func (r runner) capped(s string) string {
-	if len(s) <= r.max {
+//
+// A max of 0 keeps everything.
+func cut(s string, max int) string {
+	if max <= 0 || len(s) <= max {
 		return s
 	}
-	return s[:r.max] + fmt.Sprintf("\n[output truncated: %d of %d bytes shown; narrow it with path or stat]\n", r.max, len(s))
+	return s[:max] + fmt.Sprintf("\n[output truncated: %d of %d bytes shown; narrow it with path or stat]\n", max, len(s))
 }
 
 var refPattern = regexp.MustCompile(`^[A-Za-z0-9._/@{}~^-]+$`)
@@ -93,7 +93,7 @@ func workTree(ctx context.Context, bin, root string) (string, error) {
 	r := runner{bin: bin, root: root}
 	out, err := r.run(ctx, nil, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return "", errors.New("git: " + root + " is not inside a git work tree")
+		return "", fmt.Errorf("git: %s is %w", root, ErrNoRepository)
 	}
 	return strings.TrimSpace(out), nil
 }

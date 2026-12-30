@@ -9,7 +9,7 @@ import (
 )
 
 func TestNewSourceNeedsAWorkTree(t *testing.T) {
-	if _, err := NewSource(Config{Root: t.TempDir()}); err == nil || !strings.Contains(err.Error(), "not inside a git work tree") {
+	if _, err := NewSource(Config{Roots: []string{t.TempDir()}}); err == nil || !strings.Contains(err.Error(), "not inside a git work tree") {
 		t.Errorf("a plain directory: %v", err)
 	}
 	if _, err := NewSource(Config{}); err == nil {
@@ -22,11 +22,11 @@ func TestNewSourceNeedsAWorkTree(t *testing.T) {
 // destructive, so the gate asks before they run.
 func TestToolsOfferedAndTheirHints(t *testing.T) {
 	dir := repo(t)
-	got, _ := source(t, Config{Root: dir}).Tools(context.Background())
+	got, _ := source(t, Config{Roots: []string{dir}}).Tools(context.Background())
 	if names(got) != "git_status git_diff git_log" {
 		t.Errorf("default tools: %s", names(got))
 	}
-	all, _ := source(t, Config{Root: dir, Mutations: true, WorktreeDir: t.TempDir()}).Tools(context.Background())
+	all, _ := source(t, Config{Roots: []string{dir}, Mutations: true, WorktreeDir: t.TempDir()}).Tools(context.Background())
 	if names(all) != "git_status git_diff git_log git_commit git_branch git_worktree_add git_worktree_remove" {
 		t.Errorf("all tools: %s", names(all))
 	}
@@ -37,14 +37,14 @@ func TestToolsOfferedAndTheirHints(t *testing.T) {
 			t.Errorf("%s: readOnly %v, destructive %v", d.Name, read, destroy)
 		}
 	}
-	if _, err := source(t, Config{Root: dir}).Call(context.Background(), "git_commit", map[string]any{"message": "x"}); err == nil {
+	if _, err := source(t, Config{Roots: []string{dir}}).Call(context.Background(), "git_commit", map[string]any{"message": "x"}); err == nil {
 		t.Errorf("control: git_commit ran without Mutations")
 	}
 }
 
 func TestStatusShowsChangesAndSaysWhenClean(t *testing.T) {
 	dir := repo(t)
-	s := source(t, Config{Root: dir})
+	s := source(t, Config{Roots: []string{dir}})
 	if out, _ := call(t, s, "git_status", nil); !strings.Contains(out, "## main") || !strings.Contains(out, "(clean") {
 		t.Errorf("clean: %q", out)
 	}
@@ -61,7 +61,7 @@ func TestStatusShowsChangesAndSaysWhenClean(t *testing.T) {
 // diff, and stat summarises it.
 func TestDiffOfUncommittedChanges(t *testing.T) {
 	dir := repo(t)
-	s := source(t, Config{Root: dir})
+	s := source(t, Config{Roots: []string{dir}})
 	if out, _ := call(t, s, "git_diff", nil); out != "(no changes)\n" {
 		t.Errorf("clean: %q", out)
 	}
@@ -95,7 +95,7 @@ func TestDiffAgainstABaseAndOfOneCommit(t *testing.T) {
 	sh(t, dir, "commit", "-qam", "main moved on")
 	sh(t, dir, "switch", "-q", "feature")
 	write(t, dir, "lib/c.go", "package lib\n")
-	s := source(t, Config{Root: dir})
+	s := source(t, Config{Roots: []string{dir}})
 
 	out, isErr := call(t, s, "git_diff", map[string]any{"base": "main"})
 	if isErr || !strings.Contains(out, "+feature") || strings.Contains(out, "main moved on") {
@@ -113,7 +113,7 @@ func TestDiffAgainstABaseAndOfOneCommit(t *testing.T) {
 // control, a plain ref goes through.
 func TestDiffRefusesWhatGitWouldMisread(t *testing.T) {
 	dir := repo(t)
-	s := source(t, Config{Root: dir})
+	s := source(t, Config{Roots: []string{dir}})
 	out := filepath.Join(dir, "leaked")
 	for _, args := range []map[string]any{
 		{"base": "--output=" + out},
@@ -141,7 +141,7 @@ func TestDiffRefusesWhatGitWouldMisread(t *testing.T) {
 func TestPathsStayUnderARootInsideTheRepository(t *testing.T) {
 	dir := repo(t)
 	write(t, dir, "a.txt", "changed\n")
-	s := source(t, Config{Root: filepath.Join(dir, "lib")})
+	s := source(t, Config{Roots: []string{filepath.Join(dir, "lib")}})
 	if out, isErr := call(t, s, "git_diff", map[string]any{"path": "../a.txt"}); !isErr {
 		t.Errorf("../a.txt from lib was accepted:\n%s", out)
 	}
@@ -157,7 +157,7 @@ func TestLogListsCommitsForAPath(t *testing.T) {
 	dir := repo(t)
 	write(t, dir, "a.txt", "changed\n")
 	sh(t, dir, "commit", "-qam", "touch a")
-	s := source(t, Config{Root: dir})
+	s := source(t, Config{Roots: []string{dir}})
 	out, _ := call(t, s, "git_log", nil)
 	if lines := strings.Count(out, "\n"); lines != 2 || !strings.Contains(out, "touch a") {
 		t.Errorf("log:\n%s", out)
@@ -177,7 +177,7 @@ func TestAnEmptyRepository(t *testing.T) {
 	sh(t, dir, "init", "-q")
 	write(t, dir, "x.txt", "x\n")
 	sh(t, dir, "add", "x.txt")
-	s := source(t, Config{Root: dir})
+	s := source(t, Config{Roots: []string{dir}})
 	if out, isErr := call(t, s, "git_diff", nil); isErr || !strings.Contains(out, "+x") {
 		t.Errorf("diff:\n%s", out)
 	}
@@ -188,7 +188,7 @@ func TestAnEmptyRepository(t *testing.T) {
 
 func TestCommitAndBranch(t *testing.T) {
 	dir := repo(t)
-	s := source(t, Config{Root: dir, Mutations: true})
+	s := source(t, Config{Roots: []string{dir}, Mutations: true})
 	if _, isErr := call(t, s, "git_commit", map[string]any{"message": "nothing"}); !isErr {
 		t.Errorf("nothing to commit was accepted")
 	}
@@ -211,7 +211,7 @@ func TestCommitAndBranch(t *testing.T) {
 func TestWorktreesLandUnderTheirDirectory(t *testing.T) {
 	dir := repo(t)
 	wt := t.TempDir()
-	s := source(t, Config{Root: dir, WorktreeDir: wt})
+	s := source(t, Config{Roots: []string{dir}, WorktreeDir: wt})
 	if _, isErr := call(t, s, "git_worktree_add", map[string]any{"name": "../escape"}); !isErr {
 		t.Errorf("a name with a path in it was accepted")
 	}
