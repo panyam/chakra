@@ -88,6 +88,8 @@ pkg github.com/panyam/chakra, const SlotAppend SlotMode
 pkg github.com/panyam/chakra, const SlotReplace SlotMode
 pkg github.com/panyam/chakra, const SlotToolName
 pkg github.com/panyam/chakra, const SpawnAgentToolName
+pkg github.com/panyam/chakra, const StarterEvent TurnStarter
+pkg github.com/panyam/chakra, const StarterUser TurnStarter
 pkg github.com/panyam/chakra, const StuckAlternate
 pkg github.com/panyam/chakra, const StuckRepeat
 pkg github.com/panyam/chakra, const StuckSameError
@@ -773,6 +775,7 @@ pkg github.com/panyam/chakra, type ServerAgentConfig struct, TracerProvider core
 pkg github.com/panyam/chakra, type SessionFacts struct
 pkg github.com/panyam/chakra, type SessionFacts struct, Calls map[string]int
 pkg github.com/panyam/chakra, type SessionFacts struct, Seen []ContentSource
+pkg github.com/panyam/chakra, type SessionFacts struct, StartedBy TurnStarter
 pkg github.com/panyam/chakra, type SessionFacts struct, TurnCalls map[string]int
 pkg github.com/panyam/chakra, type SessionFacts struct, UserText string
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct
@@ -975,6 +978,7 @@ pkg github.com/panyam/chakra, type TurnRequest struct, Generation GenerationPara
 pkg github.com/panyam/chakra, type TurnRequest struct, History []Message
 pkg github.com/panyam/chakra, type TurnRequest struct, ResponseGuided *GuidedDecoding
 pkg github.com/panyam/chakra, type TurnRequest struct, ResponseSchema core.RawJSON
+pkg github.com/panyam/chakra, type TurnRequest struct, Starter TurnStarter
 pkg github.com/panyam/chakra, type TurnRequest struct, TurnID string
 pkg github.com/panyam/chakra, type TurnResult struct
 pkg github.com/panyam/chakra, type TurnResult struct, FinishReason string
@@ -993,6 +997,8 @@ pkg github.com/panyam/chakra, type TurnStartHook struct, Run func(context.Contex
 pkg github.com/panyam/chakra, type TurnStartInfo struct
 pkg github.com/panyam/chakra, type TurnStartInfo struct, History []Message
 pkg github.com/panyam/chakra, type TurnStartInfo struct, MaxSteps int
+pkg github.com/panyam/chakra, type TurnStartInfo struct, Starter TurnStarter
+pkg github.com/panyam/chakra, type TurnStarter string
 pkg github.com/panyam/chakra, type Usage struct
 pkg github.com/panyam/chakra, type Usage struct, CachedInputTokens int
 pkg github.com/panyam/chakra, type Usage struct, InputTokens int

@@ -65,12 +65,18 @@ type SessionFacts struct {
 	// that returned an error.
 	Calls map[string]int
 
-	// UserText is the user's latest message, which started this turn. A rule
-	// such as "change a booking only after the user says yes" reads it
-	// (#568). It is empty until the gate's TurnStart hook has run.
+	// StartedBy is who started this turn. It is empty until the gate's
+	// TurnStart hook has run.
+	StartedBy TurnStarter
+
+	// UserText is the user's message that started this turn. A rule such as
+	// "change a booking only after the user says yes" reads it (#568). It is
+	// empty when something else started the turn, so an old yes can't cover
+	// a new change (#737). It is also empty until the gate's TurnStart hook
+	// has run.
 	UserText string
 
-	// TurnCalls counts each tool's calls since UserText, the way Calls does
+	// TurnCalls counts each tool's calls this turn, the way Calls does
 	// for the whole session. So "one yes covers one change" checks that
 	// TurnCalls has no change yet.
 	TurnCalls map[string]int

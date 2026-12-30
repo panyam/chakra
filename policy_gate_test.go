@@ -341,3 +341,69 @@ func TestPolicyGateRestoreKeepsTheTurn(t *testing.T) {
 		t.Errorf("facts = %+v, want the last user message, 1 book this turn, 2 in all", f)
 	}
 }
+
+// An event can start a turn with no new message from the user. The user's
+// last "yes" already covered one booking, so it must not cover another.
+func TestPolicyGateAnEventTurnDoesNotReuseTheYes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		starter TurnStarter
+		// failed drops the assistant's answer, as when the user's turn failed.
+		failed bool
+	}{
+		{name: "the host says an event started it", starter: StarterEvent},
+		{name: "the host says so after a failed turn", starter: StarterEvent, failed: true},
+		{name: "the history shows it"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := NewFuncSource()
+			booked := 0
+			if err := AddFunc(src, "book", "books a flight", func(context.Context, struct{}) (string, error) {
+				booked++
+				return "booked", nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			g := newGate(t, PolicyGateConfig{Decider: confirmBeforeWrite})
+			stub := NewStubProvider(
+				StubTurn{ToolCalls: []ToolCall{{ID: "c1", Name: "book", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+				StubTurn{Text: "I need your yes first."},
+			)
+			r, err := NewRunner(RunnerConfig{Provider: stub, Tools: src, ToolMiddleware: []ToolMiddleware{g.WrapToolCall}, TurnStart: []TurnStartHook{g.TurnStart()}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			history := []Message{{Role: RoleUser, Text: "yes"}}
+			if !tc.failed {
+				history = append(history, Message{Role: RoleAssistant, Text: "Booked."})
+			}
+			history = append(history, Message{Role: RoleSystem, Text: "Another seat opened up. Book it."})
+			if _, err := r.RunTurn(context.Background(), TurnRequest{History: history, Starter: tc.starter}); err != nil {
+				t.Fatal(err)
+			}
+			if booked != 0 {
+				t.Errorf("an event's turn booked %d times on the user's old yes", booked)
+			}
+			if f := g.Facts(); f.UserText != "" || f.StartedBy != StarterEvent {
+				t.Errorf("UserText = %q, StartedBy = %q, want no text and %q", f.UserText, f.StartedBy, StarterEvent)
+			}
+		})
+	}
+}
+
+// A context block woven in after the user's message doesn't make the turn
+// someone else's.
+func TestPolicyGateAUserTurnSaysTheUserStartedIt(t *testing.T) {
+	g := newGate(t, PolicyGateConfig{Decider: confirmBeforeWrite})
+	r, err := NewRunner(RunnerConfig{Provider: NewStubProvider(StubTurn{Text: "ok"}), TurnStart: []TurnStartHook{g.TurnStart()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := []Message{{Role: RoleUser, Text: "yes"}, {Role: RoleSystem, Text: "recalled: prefers aisle seats"}}
+	if _, err := r.Run(context.Background(), history, nil); err != nil {
+		t.Fatal(err)
+	}
+	if f := g.Facts(); f.UserText != "yes" || f.StartedBy != StarterUser {
+		t.Errorf("UserText = %q, StartedBy = %q, want yes and %q", f.UserText, f.StartedBy, StarterUser)
+	}
+}

@@ -61,7 +61,8 @@ type PolicyGate struct {
 	mu    sync.Mutex
 	seen  []ContentSource
 	calls map[string]int
-	// userText and turnCalls describe the current turn.
+	// startedBy, userText and turnCalls describe the current turn.
+	startedBy TurnStarter
 	userText  string
 	turnCalls map[string]int
 	// running counts allowed calls that haven't returned yet.
@@ -78,13 +79,18 @@ func NewPolicyGate(cfg PolicyGateConfig) (*PolicyGate, error) {
 }
 
 // TurnStart returns the hook that tells the gate a turn began. Put it in
-// RunnerConfig.TurnStart. It records the user's message that started the
-// turn as SessionFacts.UserText, and starts SessionFacts.TurnCalls at zero.
-// Without it, both stay empty. It shows the model nothing.
+// RunnerConfig.TurnStart. It records who started the turn as
+// SessionFacts.StartedBy, and the user's message as SessionFacts.UserText if
+// the user did. It starts SessionFacts.TurnCalls at zero. Without the hook all
+// three are empty. It shows the model nothing.
 func (g *PolicyGate) TurnStart() TurnStartHook {
 	return TurnStartHook{Name: "agent.policy_gate", Run: func(_ context.Context, info TurnStartInfo) ([]Message, error) {
+		text := ""
+		if info.Starter == StarterUser {
+			text = lastUserText(info.History)
+		}
 		g.mu.Lock()
-		g.userText, g.turnCalls = lastUserText(info.History), map[string]int{}
+		g.startedBy, g.userText, g.turnCalls = info.Starter, text, map[string]int{}
 		g.mu.Unlock()
 		return nil, nil
 	}}
@@ -192,7 +198,7 @@ func (g *PolicyGate) Facts() SessionFacts {
 		calls[tool] += n
 		turn[tool] += n
 	}
-	return SessionFacts{Seen: slices.Clone(g.seen), Calls: calls, UserText: g.userText, TurnCalls: turn}
+	return SessionFacts{Seen: slices.Clone(g.seen), Calls: calls, StartedBy: g.startedBy, UserText: g.userText, TurnCalls: turn}
 }
 
 // Reset forgets the session facts. Call it when the history no longer holds
@@ -200,7 +206,7 @@ func (g *PolicyGate) Facts() SessionFacts {
 func (g *PolicyGate) Reset() {
 	g.mu.Lock()
 	g.seen, g.calls = nil, map[string]int{}
-	g.userText, g.turnCalls = "", map[string]int{}
+	g.startedBy, g.userText, g.turnCalls = "", "", map[string]int{}
 	g.mu.Unlock()
 }
 
@@ -219,7 +225,7 @@ func (g *PolicyGate) Restore(history []Message) {
 	for _, m := range history {
 		if m.Role == RoleUser {
 			g.mu.Lock()
-			g.userText, g.turnCalls = m.Text, map[string]int{}
+			g.startedBy, g.userText, g.turnCalls = StarterUser, m.Text, map[string]int{}
 			g.mu.Unlock()
 			continue
 		}
@@ -239,6 +245,9 @@ func (f SessionFacts) String() string {
 		seen = append(seen, fmt.Sprintf("%s:%s", s.Provenance, s.Tool))
 	}
 	out := fmt.Sprintf("seen=[%s] calls=%v", strings.Join(seen, " "), f.Calls)
+	if f.StartedBy != "" {
+		out += fmt.Sprintf(" started_by=%s", f.StartedBy)
+	}
 	if f.UserText != "" {
 		out += fmt.Sprintf(" turn_calls=%v", f.TurnCalls)
 	}

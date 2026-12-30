@@ -462,6 +462,13 @@ type TurnRequest struct {
 	// Empty leaves messages and events without ids.
 	TurnID string
 
+	// Starter says who started the turn, and TurnStartInfo passes it to the
+	// turn's hooks. A policy that acts only on the user's own "yes" reads it.
+	// Empty works it out from History: the user started the turn when no
+	// assistant message follows their last one. Set it for a turn an event
+	// starts, since a failed turn before it leaves no assistant message.
+	Starter TurnStarter
+
 	// ResponseGuided overrides RunnerConfig.ResponseGuided for this turn. It
 	// suits a caller whose grammar differs per request, for example a grammar
 	// built from the vocabulary of one query. Nil keeps the config's. A
@@ -571,7 +578,11 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 	ids := messageIDs{turn: req.TurnID}
 	chain := r.stepChain(emit)
 	if len(r.cfg.TurnStart) > 0 {
-		start, err := runTurnStart(ctx, r.cfg.TurnStart, TurnStartInfo{History: history, MaxSteps: r.cfg.MaxSteps})
+		starter := req.Starter
+		if starter == "" {
+			starter = starterOf(history)
+		}
+		start, err := runTurnStart(ctx, r.cfg.TurnStart, TurnStartInfo{History: history, MaxSteps: r.cfg.MaxSteps, Starter: starter})
 		if err != nil {
 			return nil, r.failSpan(emit, turnSpan, err)
 		}
