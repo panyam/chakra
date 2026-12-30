@@ -377,6 +377,11 @@ message CreateSessionRequest {
   // server's default, and "coding" is the coding agent when the server has
   // one (agentweb --coding). An unknown profile is InvalidArgument.
   string profile = 2;
+  // source_ids are what the session works on, from the profile's
+  // ProfileInfo.sources. The first is primary, and relative paths start there.
+  // Empty picks the only source of a profile with one, and is InvalidArgument
+  // for a profile with several. So is an id the profile doesn't have.
+  repeated string source_ids = 3;
 }
 message CreateSessionResponse {
   // session_id of the freshly created conversation (App).
@@ -460,6 +465,26 @@ message Session {
   // identity function, and empty otherwise.
   string owner = 7;
   SessionStatus status = 8;
+  // sources are what the session was created to work on, primary first, with
+  // only id and name set. It is empty for a profile without sources.
+  repeated SessionSource sources = 9;
+}
+
+// SessionSource is something a session can work on, such as a folder on the
+// server's machine. The server turns it into the session's workspace, so a
+// client picks a source by id and never sends a path.
+message SessionSource {
+  // id is what CreateSessionRequest.source_ids takes. A client passes it back
+  // as it is.
+  string id = 1;
+  // name is short and tells the profile's sources apart, such as
+  // "chakra/main".
+  string name = 2;
+  // detail is a longer line for a picker, such as the folder's path.
+  string detail = 3;
+  // branch is the git branch it is on, and empty when it isn't in a git
+  // repository or is on none.
+  string branch = 4;
 }
 
 message ListProfilesRequest {}
@@ -478,6 +503,10 @@ message ProfileInfo {
   // none.
   string title = 3;
   string description = 4;
+  // sources are what this profile's sessions can work on. Empty when there is
+  // nothing to pick, or when the server needs a sign-in and the caller has
+  // none.
+  repeated SessionSource sources = 5;
 }
 
 message CloseSessionRequest {
