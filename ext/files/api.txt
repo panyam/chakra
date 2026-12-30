@@ -8,6 +8,7 @@ pkg github.com/panyam/chakra/ext/files, method (*Extension) ApprovalChoosers() [
 pkg github.com/panyam/chakra/ext/files, method (*Extension) ApprovalRenderers() []host.ApprovalRenderer
 pkg github.com/panyam/chakra/ext/files, method (*Extension) Name() string
 pkg github.com/panyam/chakra/ext/files, method (*Extension) PromptSections() []host.PromptSection
+pkg github.com/panyam/chakra/ext/files, method (*Extension) Reach(context.Context, agent.ToolCallInfo) []agent.Reach
 pkg github.com/panyam/chakra/ext/files, method (*Extension) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/files, method (*Extension) Tools() (agent.ToolSource, error)
 pkg github.com/panyam/chakra/ext/files, method (*Extension) WritePaths(map[string]any) []string
