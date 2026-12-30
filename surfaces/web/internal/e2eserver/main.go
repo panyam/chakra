@@ -102,7 +102,7 @@ func (f *fakeProcs) Tools() (agent.ToolSource, error) {
 	return src, err
 }
 
-func codingApp(context.Context, string) (*host.App, error) {
+func codingApp(context.Context, web.SessionSpec) (*host.App, error) {
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "coding", Model: "stub-coder"}}
 	stub := chakratest.NewStubProvider(
 		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "run_demo", Args: core.NewRawJSON([]byte(`{}`))}}},
@@ -125,7 +125,7 @@ func (lookupTool) Tools() (agent.ToolSource, error) {
 	return src, err
 }
 
-func elementApp(context.Context, string) (*host.App, error) {
+func elementApp(context.Context, web.SessionSpec) (*host.App, error) {
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "element", Model: "stub-element"}, Approval: &host.ApprovalConfig{Mode: "ask"}}
 	stub := chakratest.NewStubProvider(
 		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "l1", Name: "lookup", Args: core.NewRawJSON([]byte(`{}`))}}},

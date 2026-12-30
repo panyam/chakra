@@ -12,13 +12,13 @@ import (
 	"github.com/panyam/chakra/host"
 )
 
-func noApp(context.Context, string) (*host.App, error) {
+func noApp(context.Context, SessionSpec) (*host.App, error) {
 	return nil, errors.New("no session is built here")
 }
 
 func pageServer(t *testing.T, opts ...Option) *httptest.Server {
 	t.Helper()
-	mgr := NewSessionManager(func(ctx context.Context) (*host.App, error) { return noApp(ctx, "") })
+	mgr := NewSessionManager(func(ctx context.Context) (*host.App, error) { return noApp(ctx, SessionSpec{}) })
 	t.Cleanup(mgr.CloseAll)
 	srv := httptest.NewServer(HandlerWithSessions(mgr, opts...))
 	t.Cleanup(srv.Close)

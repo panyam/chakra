@@ -28,6 +28,8 @@ type (
 	SessionManager = server.SessionManager
 	// SessionSpec is server.SessionSpec.
 	SessionSpec = server.SessionSpec
+	// Source is server.Source.
+	Source = server.Source
 	// SessionInfo is server.SessionInfo.
 	SessionInfo = server.SessionInfo
 	// CreateRequest is server.CreateRequest.
@@ -43,11 +45,13 @@ const (
 	DefaultSessionID = server.DefaultSessionID
 	LabelOwner       = server.LabelOwner
 	LabelSession     = server.LabelSession
+	LabelSources     = server.LabelSources
 	LabelTitle       = server.LabelTitle
 )
 
 // These are the server package's errors, so errors.Is matches either name.
 var (
+	ErrBadSource        = server.ErrBadSource
 	ErrDefaultSession   = server.ErrDefaultSession
 	ErrNoSessionFactory = server.ErrNoSessionFactory
 	ErrReservedLabel    = server.ErrReservedLabel

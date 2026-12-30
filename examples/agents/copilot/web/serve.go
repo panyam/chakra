@@ -205,7 +205,7 @@ func buildApp(appURL string, issuer *devIssuer, user string, p agent.Provider, o
 // carries a login token from issuer, which names the session's owner. Each
 // session the page creates is a fresh App from buildApp for that owner.
 func newAgent(appURL, agentURL string, issuer *devIssuer, p agent.Provider) (http.Handler, func()) {
-	build := func(ctx context.Context, _ string) (*host.App, error) {
+	build := func(ctx context.Context, _ web.SessionSpec) (*host.App, error) {
 		user, ok := web.SubjectFrom(ctx)
 		if !ok {
 			return nil, errNotSignedIn

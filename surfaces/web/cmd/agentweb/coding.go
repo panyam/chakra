@@ -86,7 +86,8 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 	if err != nil {
 		return web.Profile{}, err
 	}
-	build := func(ctx context.Context, id string) (*host.App, error) {
+	build := func(ctx context.Context, session web.SessionSpec) (*host.App, error) {
+		id := session.ID
 		dir := filepath.Join(base, id)
 		_, err := os.Stat(dir)
 		resuming := err == nil

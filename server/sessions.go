@@ -29,8 +29,8 @@ const DefaultSessionID = "default"
 var ErrNoSessionFactory = errors.New("web: session manager has no factory; cannot create sessions")
 
 // ErrReservedLabel is CreateWith refusing a label the manager or the host
-// keeps on a session's run itself: LabelOwner, LabelTitle, LabelSession
-// and host.LabelClientMessages.
+// keeps on a session's run itself: LabelOwner, LabelTitle, LabelSession,
+// LabelSources and host.LabelClientMessages.
 var ErrReservedLabel = errors.New("web: label is reserved")
 
 // ErrSessionNotFound is returned by SetTitle and Delete for a session the
@@ -52,6 +52,9 @@ const (
 	// LabelSession scopes a private session's runs to the session itself
 	// (WithPrivateSessions), so its /sessions sees no other session's runs.
 	LabelSession = "session"
+	// LabelSources holds what a profile session works on, as a JSON list of
+	// ids and names.
+	LabelSources = "sources"
 )
 
 // titleRunes caps the title made from the first user message.
@@ -74,6 +77,9 @@ type SessionInfo struct {
 	// manager and the host keep (see ErrReservedLabel). With a store they
 	// come from the run, so they survive a restart. Nil when there are none.
 	Labels map[string]string
+	// Sources are what a profile session was created to work on, primary
+	// first, with only ID and Name set. Nil for a profile without sources.
+	Sources []Source
 	// Activity is what the session is doing as Sessions or Info returns. A
 	// session that isn't loaded is host.ActivityIdle.
 	Activity host.Activity
@@ -89,6 +95,10 @@ type SessionSpec struct {
 	// When Get rebuilds a session after a restart, they come from the stored
 	// run, so the factory sees the same labels it saw at Create.
 	Labels map[string]string
+	// Sources are the ids of the profile's sources the session works on,
+	// primary first. The profile has each of them, also when a session is
+	// rebuilt after a restart. Empty for a profile without Sources.
+	Sources []string
 }
 
 // CreateRequest is what SessionManager.CreateWith takes.
@@ -102,7 +112,7 @@ type CreateRequest struct {
 // reservedLabel reports whether the manager or the host writes the label.
 func reservedLabel(name string) bool {
 	switch name {
-	case LabelOwner, LabelTitle, LabelSession, host.LabelClientMessages:
+	case LabelOwner, LabelTitle, LabelSession, LabelSources, host.LabelClientMessages:
 		return true
 	}
 	return false
@@ -254,7 +264,7 @@ func (m *SessionManager) create(ctx context.Context, owner string, labels map[st
 	if err != nil {
 		return "", nil, err
 	}
-	if err := m.adoptAs(ctx, id, app, owner, labels); err != nil {
+	if err := m.adoptAs(ctx, id, app, SessionInfo{Owner: owner, Labels: labels}); err != nil {
 		return "", nil, err
 	}
 	return id, app, nil
@@ -270,21 +280,25 @@ func (m *SessionManager) Adopt(ctx context.Context, app *host.App) (string, erro
 
 func (m *SessionManager) adopt(ctx context.Context, app *host.App, owner string) (string, error) {
 	id := m.mintID()
-	if err := m.adoptAs(ctx, id, app, owner, nil); err != nil {
+	if err := m.adoptAs(ctx, id, app, SessionInfo{Owner: owner}); err != nil {
 		return "", err
 	}
 	return id, nil
 }
 
 // adoptAs stores app under id, attaching a run first when there is a store.
-// owner, when set, goes on the run as LabelOwner. extra are the caller's
-// labels, already checked against the reserved names.
-func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App, owner string, extra map[string]string) error {
+// with has the owner, the sources and the caller's labels, already checked
+// against the reserved names. With a store they all go on the run.
+func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App, with SessionInfo) error {
+	owner := with.Owner
 	if m.store != nil {
 		// session_id == run id. The manager creates the run itself, so its
 		// labels are written with it, and AttachRun then resumes it. A later
 		// Get can rehydrate it from the durable roster.
-		labels := agent.MergeLabels(maps.Clone(extra), m.scopeFor(id, owner))
+		labels := agent.MergeLabels(maps.Clone(with.Labels), m.scopeFor(id, owner))
+		if len(with.Sources) > 0 {
+			labels = agent.MergeLabels(labels, map[string]string{LabelSources: encodeSources(with.Sources)})
+		}
 		if owner != "" {
 			labels = agent.MergeLabels(labels, map[string]string{LabelOwner: owner})
 		}
@@ -303,7 +317,8 @@ func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App, 
 	now := time.Now()
 	m.mu.Lock()
 	m.sessions[id] = app
-	m.infos[id] = &SessionInfo{ID: id, Owner: owner, CreatedAt: now, UpdatedAt: now, Labels: extra}
+	with.ID, with.CreatedAt, with.UpdatedAt = id, now, now
+	m.infos[id] = &with
 	m.mu.Unlock()
 	return nil
 }
@@ -335,16 +350,27 @@ func (m *SessionManager) scopeFor(id, owner string) map[string]string {
 // The App build and resume run outside the manager lock, so a slow factory
 // does not serialize concurrent session access. A lost race closes the
 // redundant App.
+//
+// A session that exists but can't be rebuilt, because its factory or profile
+// returned an error, is also found=false. HostService tells its caller that
+// error.
 func (m *SessionManager) Get(ctx context.Context, id string) (*host.App, bool) {
+	app, err := m.load(ctx, id)
+	return app, err == nil
+}
+
+// load is Get with the reason. ErrSessionNotFound means there is no such
+// session, and any other error says why it can't be rebuilt.
+func (m *SessionManager) load(ctx context.Context, id string) (*host.App, error) {
 	rid := resolve(id)
 	m.mu.Lock()
 	app, ok := m.sessions[rid]
 	m.mu.Unlock()
 	if ok {
-		return app, true
+		return app, nil
 	}
 	if m.store == nil {
-		return nil, false
+		return nil, ErrSessionNotFound
 	}
 	// The id says which kind of session to rebuild. A profile builds on the
 	// folders it used before the restart, which it finds by the id.
@@ -354,9 +380,21 @@ func (m *SessionManager) Get(ctx context.Context, id string) (*host.App, bool) {
 		p, ok := m.profiles[name]
 		m.mu.Unlock()
 		if !ok {
-			return nil, false
+			return nil, ErrSessionNotFound
 		}
-		build = func(ctx context.Context) (*host.App, error) { return p.Build(ctx, rid) }
+		build = func(ctx context.Context) (*host.App, error) {
+			// Build makes a folder for the id, so check that the session
+			// exists first.
+			info, ok := m.Info(ctx, rid)
+			if !ok {
+				return nil, ErrSessionNotFound
+			}
+			chosen, err := p.reopen(ctx, info.Sources)
+			if err != nil {
+				return nil, err
+			}
+			return p.Build(ctx, SessionSpec{ID: rid, Sources: sourceIDs(chosen)})
+		}
 	} else if m.factory != nil {
 		// The factory gets the labels the session was created with, so it
 		// rebuilds the App it built at Create.
@@ -369,28 +407,28 @@ func (m *SessionManager) Get(ctx context.Context, id string) (*host.App, bool) {
 		}
 	}
 	if build == nil {
-		return nil, false
+		return nil, ErrSessionNotFound
 	}
 	app, err := build(ctx)
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 	if m.scoped {
 		info, ok := m.Info(ctx, rid)
 		if !ok {
 			app.Close()
-			return nil, false
+			return nil, ErrSessionNotFound
 		}
 		if err := app.ScopeRuns(m.scopeFor(rid, info.Owner)); err != nil {
 			app.Close()
-			return nil, false
+			return nil, err
 		}
 	}
 	if err := app.Resume(ctx, rid); err != nil {
 		// An unknown run or a load failure counts as not found. The caller maps
 		// it to a Connect CodeNotFound, exactly as for a never-created session.
 		app.Close()
-		return nil, false
+		return nil, ErrSessionNotFound
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -398,10 +436,10 @@ func (m *SessionManager) Get(ctx context.Context, id string) (*host.App, bool) {
 	// winner and drop ours so only one live App backs a session.
 	if existing, ok := m.sessions[rid]; ok {
 		app.Close()
-		return existing, true
+		return existing, nil
 	}
 	m.sessions[rid] = app
-	return app, true
+	return app, nil
 }
 
 // List returns the ids of every session, newest UpdatedAt first. It is
@@ -527,21 +565,29 @@ func (m *SessionManager) addProfile(p Profile) error {
 // starts with the name. With a store it attaches a run, as Create does, so the
 // session survives a restart. On a build or AttachRun error nothing is stored
 // and the profile's Close removes what the build left.
-func (m *SessionManager) CreateProfile(ctx context.Context, name string) (string, error) {
-	return m.createProfile(ctx, name, "")
+//
+// sources are ids from the profile's Sources, primary first. None picks the
+// only source of a profile with one. An id the profile doesn't have, or none
+// for a profile with several, is ErrBadSource.
+func (m *SessionManager) CreateProfile(ctx context.Context, name string, sources ...string) (string, error) {
+	return m.createProfile(ctx, name, "", sources)
 }
 
-func (m *SessionManager) createProfile(ctx context.Context, name, owner string) (string, error) {
+func (m *SessionManager) createProfile(ctx context.Context, name, owner string, sources []string) (string, error) {
 	m.mu.Lock()
 	p, ok := m.profiles[name]
 	m.mu.Unlock()
 	if !ok {
 		return "", fmt.Errorf("web: no profile %q", name)
 	}
+	chosen, err := p.choose(ctx, sources)
+	if err != nil {
+		return "", err
+	}
 	id := name + "-" + m.mintID()
-	app, err := p.Build(ctx, id)
+	app, err := p.Build(ctx, SessionSpec{ID: id, Sources: sourceIDs(chosen)})
 	if err == nil {
-		err = m.adoptAs(ctx, id, app, owner, nil)
+		err = m.adoptAs(ctx, id, app, SessionInfo{Owner: owner, Sources: chosen})
 	}
 	if err != nil {
 		if p.Close != nil {
@@ -630,7 +676,7 @@ func (m *SessionManager) info(ctx context.Context, rid string) (SessionInfo, boo
 }
 
 func infoFromRunInfo(r agent.RunInfo) SessionInfo {
-	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Labels: callerLabels(r.Labels)}
+	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Labels: callerLabels(r.Labels), Sources: decodeSources(r.Labels[LabelSources])}
 }
 
 // SetTitle replaces the session's title, for example with one a model wrote

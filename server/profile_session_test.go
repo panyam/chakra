@@ -27,7 +27,8 @@ func (r *recordingProfile) profile(st agent.RunStore) Profile {
 	return Profile{
 		Name: "coding",
 		Path: "/code/",
-		Build: func(_ context.Context, id string) (*host.App, error) {
+		Build: func(_ context.Context, spec SessionSpec) (*host.App, error) {
+			id := spec.ID
 			r.mu.Lock()
 			r.built = append(r.built, id)
 			r.mu.Unlock()

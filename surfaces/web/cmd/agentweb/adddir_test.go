@@ -8,6 +8,7 @@ import (
 
 	"github.com/panyam/chakra/host"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
+	web "github.com/panyam/chakra/surfaces/web"
 )
 
 // Anyone who can reach agentweb can send a slash command, so no kind of
@@ -28,7 +29,7 @@ func TestAddDirCantLeaveTheServersDirectories(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
-			return prof.Build(context.Background(), "coding-a")
+			return prof.Build(context.Background(), web.SessionSpec{ID: "coding-a"})
 		}
 	}
 	for _, c := range []struct {

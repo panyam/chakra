@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	web "github.com/panyam/chakra/surfaces/web"
 )
 
 func codingDir(t *testing.T) string {
@@ -54,7 +56,7 @@ func TestEachCodingSessionGetsItsOwnFixtureCopy(t *testing.T) {
 	}
 	var roots []string
 	for _, id := range []string{"coding-a", "coding-b"} {
-		app, err := prof.Build(context.Background(), id)
+		app, err := prof.Build(context.Background(), web.SessionSpec{ID: id})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +94,7 @@ func TestCodingSessionResumesOnItsOwnFolder(t *testing.T) {
 	}
 	rootOf := func(id string) string {
 		t.Helper()
-		app, err := prof.Build(context.Background(), id)
+		app, err := prof.Build(context.Background(), web.SessionSpec{ID: id})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,7 +118,7 @@ func TestCodingSessionResumesOnItsOwnFolder(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(state, "coding-y"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := prof.Build(context.Background(), "coding-y"); err == nil || !strings.Contains(err.Error(), "fixture is gone") {
+	if _, err := prof.Build(context.Background(), web.SessionSpec{ID: "coding-y"}); err == nil || !strings.Contains(err.Error(), "fixture is gone") {
 		t.Errorf("resuming with no fixture copy: err = %v, want a refusal", err)
 	}
 }
