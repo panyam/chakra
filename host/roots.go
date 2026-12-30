@@ -23,12 +23,30 @@ func WithRoots(dirs ...string) AppOption {
 	return func(o *appOptions) { o.roots = append(o.roots, dirs...) }
 }
 
+// WithAllowedRoots limits AddRoot, and so /add-dir, to these directories and
+// the ones inside them. A server that takes commands over a network needs it.
+// Otherwise anyone who can reach the server can add any directory on its
+// machine to a session. Paths are compared after symlinks resolve. Without
+// this option AddRoot accepts any directory, as a local terminal wants.
+//
+// It doesn't limit Config.Roots, WithRoots or SetRoots, which the surface sets
+// itself.
+func WithAllowedRoots(dirs ...string) AppOption {
+	return func(o *appOptions) {
+		o.limitRoots = true
+		o.allowedRoots = append(o.allowedRoots, dirs...)
+	}
+}
+
 // rootSet is the host's answer to roots/list. The handler reads it on every
 // request, so SetRoots changes what the next roots/list returns without
 // reconnecting.
 type rootSet struct {
 	mu    sync.RWMutex
 	roots []core.Root
+	// limited and allowed are WithAllowedRoots.
+	limited bool
+	allowed []string
 	// change serializes AddRoot, so two /add-dir commands can't interleave
 	// their extension calls.
 	change sync.Mutex
@@ -63,16 +81,45 @@ func (r *rootSet) resolve(p string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("no file %s", p)
 	}
+	if insideAny(dirs, real) {
+		return real, nil
+	}
+	return "", fmt.Errorf("%s is outside the workspace roots (%s)", p, strings.Join(dirs, ", "))
+}
+
+// insideAny reports whether real, a path with its symlinks resolved, is one
+// of dirs or under one.
+func insideAny(dirs []string, real string) bool {
 	for _, d := range dirs {
-		rd, err := filepath.EvalSymlinks(d)
+		rd, err := filepath.Abs(d)
 		if err != nil {
 			continue
 		}
+		if rd, err = filepath.EvalSymlinks(rd); err != nil {
+			continue
+		}
 		if rel, err := filepath.Rel(rd, real); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return real, nil
+			return true
 		}
 	}
-	return "", fmt.Errorf("%s is outside the workspace roots (%s)", p, strings.Join(dirs, ", "))
+	return false
+}
+
+// permit applies WithAllowedRoots to dir, an absolute path that exists. It
+// returns the path to add. Under a limit that is the resolved one, so
+// replacing dir with a link later can't move the root.
+func (r *rootSet) permit(dir string) (string, error) {
+	if !r.limited {
+		return dir, nil
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
+	}
+	if !insideAny(r.allowed, real) {
+		return "", fmt.Errorf("%s is outside the directories this server allows (%s)", dir, strings.Join(r.allowed, ", "))
+	}
+	return real, nil
 }
 
 // dirs returns the file:// roots as local directories, in order.
@@ -160,7 +207,8 @@ func (a *App) SetRoots(ctx context.Context, dirs ...string) error {
 // A relative dir resolves against the first root rather than the process's
 // working directory, so it means the same thing in agentchat and agentweb. A
 // leading ~/ expands to the home directory. Adding a directory that is
-// already a root does nothing and succeeds.
+// already a root does nothing and succeeds. WithAllowedRoots limits which
+// directories it accepts.
 //
 // The change is all or nothing. If an extension refuses dir, the extensions
 // before it get RemoveRoot, and the error names the one that refused. A
@@ -183,6 +231,12 @@ func (a *App) AddRoot(ctx context.Context, dir string) error {
 		return fmt.Errorf("host: add root %s: %w", dir, err)
 	} else if !info.IsDir() {
 		return fmt.Errorf("host: add root %s: not a directory", dir)
+	}
+	if slices.Contains(current, abs) {
+		return nil
+	}
+	if abs, err = a.roots.permit(abs); err != nil {
+		return fmt.Errorf("host: add root %s: %w", dir, err)
 	}
 	if slices.Contains(current, abs) {
 		return nil

@@ -51,6 +51,7 @@ pkg github.com/panyam/chakra/host, func NewTerminalRenderer(io.Writer) Observer
 pkg github.com/panyam/chakra/host, func NewTerminalRendererColor(io.Writer, bool) Observer
 pkg github.com/panyam/chakra/host, func ServersFromMCPJSON([]byte) ([]ServerConfig, error)
 pkg github.com/panyam/chakra/host, func StepRouteStage([]StepRoute, func(string) (agent.Provider, error), func() string) agent.StepStage
+pkg github.com/panyam/chakra/host, func WithAllowedRoots(...string) AppOption
 pkg github.com/panyam/chakra/host, func WithBrowserOpener(func(string) error) AppOption
 pkg github.com/panyam/chakra/host, func WithConfigOverlay(string) AppOption
 pkg github.com/panyam/chakra/host, func WithConnectionTypes(ConnectionTypes) AppOption

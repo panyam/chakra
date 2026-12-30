@@ -237,6 +237,8 @@ type AppOption func(*appOptions)
 type appOptions struct {
 	skillDirs       []SkillDir
 	roots           []string
+	limitRoots      bool
+	allowedRoots    []string
 	provider        agent.Provider
 	ui              agent.ElicitationUI
 	tp              core.TracerProvider
@@ -545,7 +547,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		if err != nil {
 			return nil, err
 		}
-		app.roots = &rootSet{roots: roots}
+		app.roots = &rootSet{roots: roots, limited: o.limitRoots, allowed: o.allowedRoots}
 	}
 	if o.configPath != "" {
 		app.overlay = &configOverlay{path: overlayPathFor(o.configPath)}

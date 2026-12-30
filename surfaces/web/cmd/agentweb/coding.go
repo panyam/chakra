@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
@@ -103,6 +104,8 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 				return nil, err
 			}
 		}
+		spec := o.spec
+		spec.Options = append(slices.Clone(spec.Options), host.WithAllowedRoots(root))
 		return coding.Profile{
 			Dir:             o.dir,
 			Root:            root,
@@ -112,7 +115,7 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 			Instructions:    o.instructions,
 			CheckpointStore: filepath.Join(dir, "checkpoints"),
 			RunStore:        o.store,
-			Spec:            o.spec,
+			Spec:            spec,
 		}.Build(ctx)
 	}
 	remove := func(id string) { os.RemoveAll(filepath.Join(base, id)) }
