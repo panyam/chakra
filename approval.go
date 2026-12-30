@@ -60,6 +60,23 @@ const (
 // AskFunc makes every ask resolve to a refusal (fail-closed).
 type AskFunc func(ctx context.Context, info ToolCallInfo) (bool, error)
 
+// AskAnswer is the user's answer to a policy's question.
+type AskAnswer int
+
+const (
+	// AskDeclined refuses the call.
+	AskDeclined AskAnswer = iota
+	// AskOnce approves this call.
+	AskOnce
+	// AskSession approves this call and the same thing for the rest of the
+	// session. PolicyGate says what "the same thing" is.
+	AskSession
+)
+
+// PolicyAskFunc puts a policy's question to the user. The question is on
+// info.PolicyAsk.
+type PolicyAskFunc func(ctx context.Context, info ToolCallInfo) (AskAnswer, error)
+
 // ChooseFunc answers an ask with more than yes or no. It may approve part of
 // a call, such as some of an edit's hunks. It runs where the AskFunc would and
 // replaces it for any call it claims, so the user is still asked once. It does
@@ -227,6 +244,7 @@ type TieredApproval struct {
 	mode     ApprovalMode
 	rules    map[string]ToolRule
 	ask      AskFunc
+	polAsk   PolicyAskFunc
 	choose   ChooseFunc
 	remember bool
 	key      RememberKeyFunc
@@ -256,6 +274,13 @@ func WithToolRule(tool string, rule ToolRule) TieredOption {
 // coord.Confirm to route asks through the shared ElicitationCoordinator.
 func WithAsk(ask AskFunc) TieredOption {
 	return func(t *TieredApproval) { t.ask = ask }
+}
+
+// WithPolicyAsk supplies the seam that puts a policy's question to the user
+// (PolicyDecision.Ask). Without it the AskFunc asks, and a yes covers one
+// call.
+func WithPolicyAsk(ask PolicyAskFunc) TieredOption {
+	return func(t *TieredApproval) { t.polAsk = ask }
 }
 
 // WithChooser supplies the seam that can approve part of a call. The chooser
@@ -368,6 +393,11 @@ func (t *TieredApproval) DefaultMode() ApprovalMode {
 // AskFunc wired. The Runner feeds the Reason back to the model and continues
 // the turn.
 //
+// A policy's question (ToolCallInfo.PolicyAsk) comes after the refusals and
+// before everything else. The user sees the whole call in it, so a yes also
+// answers any ask that would follow. No mode, grant or remembered approval
+// skips it.
+//
 // It rewrites arguments only when a ChooseFunc narrows a call to the approved
 // part. Every other rewrite is left to earlier middleware, so this one can run
 // last and still see exactly what will execute. The user's own answer is the
@@ -383,13 +413,20 @@ func (t *TieredApproval) WrapToolCall(ctx context.Context, info ToolCallInfo, ne
 				return nil, DenyTool(reason)
 			}
 			info = info.classified(c)
-			if c.Disposition == DispositionAlwaysAsk {
+			if c.Disposition == DispositionAlwaysAsk && info.PolicyAsk == nil {
 				if r, ok := t.rules[info.Call.Name]; ok && r == RuleDeny {
 					return nil, DenyTool("denied by approval policy")
 				}
 				return t.doAsk(ctx, info, next)
 			}
 		}
+	}
+
+	if info.PolicyAsk != nil {
+		if r, ok := t.rules[info.Call.Name]; ok && r == RuleDeny {
+			return nil, DenyTool("denied by approval policy")
+		}
+		return t.askPolicy(ctx, info, next)
 	}
 
 	t.mu.Lock()
@@ -436,6 +473,37 @@ func (t *TieredApproval) WrapToolCall(ctx context.Context, info ToolCallInfo, ne
 	default: // ModeAlwaysAsk
 		return t.doAsk(ctx, info, next)
 	}
+}
+
+// askPolicy puts a policy's question to the user. The chooser and the
+// remember cache take no part. The policy gate keeps its own approvals.
+func (t *TieredApproval) askPolicy(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
+	answer := AskDeclined
+	var err error
+	switch {
+	case t.polAsk != nil:
+		answer, err = t.polAsk(ctx, info)
+	case t.ask != nil:
+		var yes bool
+		if yes, err = t.ask(ctx, info); yes {
+			answer = AskOnce
+		}
+	default:
+		return nil, DenyTool("no approval UI available")
+	}
+	if err != nil {
+		return nil, err
+	}
+	switch answer {
+	case AskOnce:
+	case AskSession:
+		if info.PolicyAsk.approve != nil {
+			info.PolicyAsk.approve()
+		}
+	default:
+		return nil, userDeclined(info, "")
+	}
+	return next(ctx, info)
 }
 
 func (t *TieredApproval) doAsk(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
@@ -509,8 +577,15 @@ func userDeclined(info ToolCallInfo, note string) error {
 		reason += ": " + note
 	}
 	model := reason + ". The call did not run. Tell the user plainly that it was declined, and don't ask to run it again unless they bring it up."
-	if info.Class != nil && info.Class.Reason != "" {
-		model = reason + ". The call did not run. It was flagged: " + info.Class.Reason +
+	why := ""
+	if info.PolicyAsk != nil {
+		why = info.PolicyAsk.Reason
+	}
+	if why == "" && info.Class != nil {
+		why = info.Class.Reason
+	}
+	if why != "" {
+		model = reason + ". The call did not run. It was flagged: " + why +
 			". The user's own request still stands. Finish the rest of it without this call, then tell the user what you skipped and why. Don't ask to run it again unless they bring it up."
 	}
 	return &ToolDeniedError{Reason: reason, ModelReason: model}

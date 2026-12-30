@@ -110,8 +110,14 @@ type ContentSource struct {
 
 // PolicyDecision is a decider's answer for one call.
 type PolicyDecision struct {
-	// Allow lets the call run. False denies it.
+	// Allow lets the call run. False denies it, unless Ask is set.
 	Allow bool
+
+	// Ask puts the call to the user, and the user's answer decides. It wins
+	// over Allow. PolicyGateConfig.Approval does the asking, and with none
+	// the call is denied. The user reads Reason in the question, so it
+	// should say what the call reaches.
+	Ask bool
 
 	// Policy identifies the rule that decided, such as a Cedar policy ID. It
 	// may be empty for an allow that no rule matched.
@@ -135,6 +141,10 @@ type DecisionRecord struct {
 	// call and Decision describes that denial.
 	Decision PolicyDecision
 
+	// Remembered says that Decision asks, and the user had already approved
+	// this for the session. Nobody was asked again.
+	Remembered bool
+
 	// Err is the decider's error, if it failed.
 	Err error
 }
@@ -147,8 +157,8 @@ type DecisionRecorder interface {
 	Record(ctx context.Context, rec DecisionRecord)
 }
 
-// SlogRecorder logs each decision through slog: an allow at Info, and a
-// denial at Warn. Each line has the tool, the decision, the policy, the
+// SlogRecorder logs each decision through slog: an allow or an ask at Info, and
+// a denial at Warn. Each line has the tool, the decision, the policy, the
 // reason, the principal, and the session facts the decider saw.
 type SlogRecorder struct {
 	// Logger receives the lines. Nil uses slog.Default().
@@ -162,7 +172,12 @@ func (r SlogRecorder) Record(ctx context.Context, rec DecisionRecord) {
 		l = slog.Default()
 	}
 	level, msg := slog.LevelInfo, "tool call allowed"
-	if !rec.Decision.Allow {
+	switch {
+	case rec.Remembered:
+		msg = "tool call allowed, approved earlier for the session"
+	case rec.Decision.Ask:
+		msg = "tool call needs the user's approval"
+	case !rec.Decision.Allow:
 		level, msg = slog.LevelWarn, "tool call denied"
 	}
 	attrs := []slog.Attr{

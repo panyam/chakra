@@ -111,6 +111,10 @@ type ToolCallInfo struct {
 	// ReadOnly, Destructive and Idempotent already reflect it. Middleware
 	// before the gate always sees nil.
 	Class *CallClass
+
+	// PolicyAsk is set when a policy wants the user's approval for this call.
+	// PolicyGate sets it, and TieredApproval asks. It is nil everywhere else.
+	PolicyAsk *PolicyAsk
 }
 
 // classified returns info with c applied. It sets Class. Unless c has no

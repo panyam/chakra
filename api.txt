@@ -1,3 +1,6 @@
+pkg github.com/panyam/chakra, const AskDeclined AskAnswer
+pkg github.com/panyam/chakra, const AskOnce AskAnswer
+pkg github.com/panyam/chakra, const AskSession AskAnswer
 pkg github.com/panyam/chakra, const AwaitAgentToolName
 pkg github.com/panyam/chakra, const CancelAgentToolName
 pkg github.com/panyam/chakra, const DefaultListRunsLimit
@@ -197,6 +200,7 @@ pkg github.com/panyam/chakra, func WithFileInputs(func(string) (string, error)) 
 pkg github.com/panyam/chakra, func WithGrants(GrantFunc) TieredOption
 pkg github.com/panyam/chakra, func WithInputHandler(client.InputHandler) ClientSourceOption
 pkg github.com/panyam/chakra, func WithPartNotes(string, []Part, string) string
+pkg github.com/panyam/chakra, func WithPolicyAsk(PolicyAskFunc) TieredOption
 pkg github.com/panyam/chakra, func WithRememberApprovals(bool) TieredOption
 pkg github.com/panyam/chakra, func WithRememberKey(RememberKeyFunc) TieredOption
 pkg github.com/panyam/chakra, func WithResolver(Resolver) MultiOption
@@ -339,6 +343,7 @@ pkg github.com/panyam/chakra, type AppendMessagesRequest struct, RunID string
 pkg github.com/panyam/chakra, type AppendMessagesResponse struct
 pkg github.com/panyam/chakra, type AppendMessagesResponse struct, Found bool
 pkg github.com/panyam/chakra, type ApprovalMode int
+pkg github.com/panyam/chakra, type AskAnswer int
 pkg github.com/panyam/chakra, type AskFunc func(context.Context, ToolCallInfo) (bool, error)
 pkg github.com/panyam/chakra, type AsyncAgentSource struct
 pkg github.com/panyam/chakra, type AsyncAgentSourceConfig struct
@@ -410,6 +415,7 @@ pkg github.com/panyam/chakra, type DecisionRecord struct
 pkg github.com/panyam/chakra, type DecisionRecord struct, At time.Time
 pkg github.com/panyam/chakra, type DecisionRecord struct, Decision PolicyDecision
 pkg github.com/panyam/chakra, type DecisionRecord struct, Err error
+pkg github.com/panyam/chakra, type DecisionRecord struct, Remembered bool
 pkg github.com/panyam/chakra, type DecisionRecord struct, Request PolicyRequest
 pkg github.com/panyam/chakra, type DecisionRecorder interface
 pkg github.com/panyam/chakra, type DecisionRecorder interface, Record(context.Context, DecisionRecord)
@@ -615,15 +621,22 @@ pkg github.com/panyam/chakra, type PlanStep struct
 pkg github.com/panyam/chakra, type PlanStep struct, Status string
 pkg github.com/panyam/chakra, type PlanStep struct, Step string
 pkg github.com/panyam/chakra, type PlanTool struct
+pkg github.com/panyam/chakra, type PolicyAsk struct
+pkg github.com/panyam/chakra, type PolicyAsk struct, Policy string
+pkg github.com/panyam/chakra, type PolicyAsk struct, Reaches []Reach
+pkg github.com/panyam/chakra, type PolicyAsk struct, Reason string
+pkg github.com/panyam/chakra, type PolicyAskFunc func(context.Context, ToolCallInfo) (AskAnswer, error)
 pkg github.com/panyam/chakra, type PolicyDecider interface
 pkg github.com/panyam/chakra, type PolicyDecider interface, Decide(context.Context, PolicyRequest) (PolicyDecision, error)
 pkg github.com/panyam/chakra, type PolicyDeciderFunc func(context.Context, PolicyRequest) (PolicyDecision, error)
 pkg github.com/panyam/chakra, type PolicyDecision struct
 pkg github.com/panyam/chakra, type PolicyDecision struct, Allow bool
+pkg github.com/panyam/chakra, type PolicyDecision struct, Ask bool
 pkg github.com/panyam/chakra, type PolicyDecision struct, Policy string
 pkg github.com/panyam/chakra, type PolicyDecision struct, Reason string
 pkg github.com/panyam/chakra, type PolicyGate struct
 pkg github.com/panyam/chakra, type PolicyGateConfig struct
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Approval *TieredApproval
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Classify func(ToolCallInfo) Provenance
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Decider PolicyDecider
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Principal func(context.Context) *core.Claims
@@ -924,6 +937,7 @@ pkg github.com/panyam/chakra, type ToolCallInfo struct, Call ToolCall
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Class *CallClass
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Destructive bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Idempotent bool
+pkg github.com/panyam/chakra, type ToolCallInfo struct, PolicyAsk *PolicyAsk
 pkg github.com/panyam/chakra, type ToolCallInfo struct, ReadOnly bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Scope RunScope
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Step int
