@@ -52,6 +52,8 @@ type HostService struct {
 	// profiles are the other kinds of session this server builds. See
 	// WithProfile.
 	profiles []Profile
+	// chatSources are what every chat session works on. See WithChatSources.
+	chatSources []Source
 	// identity names the caller of each request. See WithIdentity.
 	identity Identity
 }
@@ -104,6 +106,14 @@ const ChatPath = "/chat/"
 // sessions' ids start with the name and a dash, so the name can't hold a dash.
 func WithProfile(p Profile) Option {
 	return func(s *HostService) { s.profiles = append(s.profiles, p) }
+}
+
+// WithChatSources says what every chat session works on, such as the folders the
+// server's default App has. ListSessions returns them for each chat session, so
+// a client can group its list by folder. They change nothing a session can
+// reach, and a client can't pick among them. A folder's ID is its absolute path.
+func WithChatSources(sources ...Source) Option {
+	return func(s *HostService) { s.chatSources = sources }
 }
 
 // SessionBuilder makes a session's App from the provider in a CreateSession
@@ -794,6 +804,10 @@ func (s *HostService) SessionPath(id string) string {
 
 // sessionProto is a session as the RPCs return it.
 func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
+	sources := info.Sources
+	if profileOf(info.ID) == "" {
+		sources = s.chatSources
+	}
 	return &webv1.Session{
 		SessionId: info.ID,
 		Profile:   profileOf(info.ID),
@@ -803,7 +817,7 @@ func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
 		UpdatedAt: timestampOf(info.UpdatedAt),
 		Owner:     info.Owner,
 		Status:    sessionStatuses[info.Activity],
-		Sources:   sourceProtos(info.Sources),
+		Sources:   sourceProtos(sources),
 	}
 }
 

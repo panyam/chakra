@@ -12,6 +12,7 @@ pkg github.com/panyam/chakra/surfaces/web, func NewSessionManager(func(context.C
 pkg github.com/panyam/chakra/surfaces/web, func NewSessionManagerFor(func(context.Context, SessionSpec) (*host.App, error), agent.RunStore) *SessionManager
 pkg github.com/panyam/chakra/surfaces/web, func NewSessionManagerWithStore(func(context.Context) (*host.App, error), agent.RunStore) *SessionManager
 pkg github.com/panyam/chakra/surfaces/web, func SubjectFrom(context.Context) (string, bool)
+pkg github.com/panyam/chakra/surfaces/web, func WithChatSources(...Source) Option
 pkg github.com/panyam/chakra/surfaces/web, func WithIdentity(Identity) Option
 pkg github.com/panyam/chakra/surfaces/web, func WithPrivateSessions() Option
 pkg github.com/panyam/chakra/surfaces/web, func WithProfile(Profile) Option

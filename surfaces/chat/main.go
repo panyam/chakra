@@ -98,6 +98,9 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 			if err := checkConnectFlags(cmd.Flags(), v); err != nil {
 				return err
 			}
+			if err := checkStopKey(v.GetString("stop-key")); err != nil {
+				return err
+			}
 			return runChat(v)
 		},
 	}
@@ -123,6 +126,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.String("session", "", "the session to resume: with --connect one of the server's (empty = pick one, or a new one in plain mode), otherwise one in --session-store")
 	fl.String("ui", "auto", "interface: auto (TUI when interactive) | tui (inline) | notebook (alt-screen, foldable cells) | plain")
 	fl.Int("notebook-max-lines", 20, "with --ui notebook, max rows the auto-growing prompt expands to")
+	fl.String("stop-key", defaultStopKey, "with --ui tui or notebook, the key that stops the running turn, such as ctrl+x, alt+s or f2. The TUI also takes esc")
 	fl.Int("context-window", 0, "model context window in tokens; enables a 'N% context left' gauge in the status line (0 = show token counts only)")
 	fl.Bool("no-color", false, "disable color/ANSI styling on every surface (also honored via NO_COLOR / TERM=dumb)")
 	fl.Int("offload-threshold", 0, "offload tool results at/over N bytes to a store, feeding the model a stub + read_tool_result (0 = off; blobs use --session-store's backend)")

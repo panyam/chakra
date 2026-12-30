@@ -117,8 +117,9 @@ Say agentweb has a session open in a browser, and you want to go on with it in a
 agentchat --connect http://localhost:8090
 ```
 
-The TUI and the notebook list the server's sessions, with a new one at the top. Plain mode starts a
-new session. `--session <id>` skips the list.
+The TUI and the notebook list the server's sessions, with a new one at the top. The sessions of the
+folder you are in come next, then the other folders by their latest session. Plain mode starts a new
+session. `--session <id>` skips the list.
 
 The terminal and the browser then show the same turns and the same approval prompts. Either one can
 answer, and the prompt closes in both.
@@ -126,7 +127,7 @@ answer, and the prompt closes in both.
 | To | Do |
 |---|---|
 | leave the session running | `/quit`, `ctrl+c` in the TUI and the notebook, or close the terminal |
-| stop a turn | `ctrl+c` in plain mode. The TUI and the notebook have no key for it |
+| stop a turn | `ctrl+x`, or `esc` in the TUI. `ctrl+c` in plain mode. It ends for every client |
 | move to another session | `/sessions`, then `enter`. Other clients don't move |
 | rename or delete a session | `/sessions`, then `r` or `d`, then `enter` |
 | give the server's access token | `AGENTCHAT_TOKEN`, or `--token` |
@@ -248,6 +249,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--session-store` | off | `memory`, `sqlite://`, `redis://` or `postgres://` URL |
 | `--connect` | | attaches to the chakra server at this URL |
 | `--token` | | the server's access token; needs `--connect` |
+| `--stop-key` | `ctrl+x` | the key that stops a turn in the TUI and the notebook, such as `alt+s` or `f2`. `AGENTCHAT_STOP_KEY` in a shell profile sets it for good |
 | `--session` | | run id to create or resume; needs `--session-store`. With `--connect`, the server's session to open |
 | `--ui` | `auto` | `auto`, `tui`, `notebook` or `plain` |
 | `--notebook-max-lines` | 20 | rows the notebook prompt grows to |
@@ -645,7 +647,7 @@ A relative folder is read under every workspace root.
 | `/quit`, `/exit` | exits |
 | `/d`, `/c` | during elicitation: decline, cancel |
 
-`ctrl+c` cancels the running turn in `plain`, and quits the other two. `/servers` opens as an overlay, except in `plain`. Sessions sort by recency, except on redis, which lists them in SCAN order.
+`ctrl+c` cancels the running turn in `plain`, and quits the other two. There `ctrl+x` stops the turn (`--stop-key`), and `esc` does too in the TUI. `/servers` opens as an overlay, except in `plain`. Sessions sort by recency, except on redis, which lists them in SCAN order.
 
 ### Keys
 
@@ -661,6 +663,7 @@ A help bar sits under the status line. `?` on an empty prompt expands it, and in
 | `ctrl+home` / `ctrl+end`, `alt+<` / `alt+>` | start / end of input |
 | `↑` / `↓` | command history |
 | `Tab` / `Enter` / `ctrl+c` | complete / send / quit |
+| `ctrl+x` | stop the running turn; `--stop-key` changes it. `esc` works too in the TUI |
 | `ctrl+o` | raw markdown |
 
 `alt+*` keys need the terminal to send Option as Meta. The `ctrl+*` keys work without it.

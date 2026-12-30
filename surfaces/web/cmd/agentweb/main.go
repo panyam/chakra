@@ -177,6 +177,11 @@ func main() {
 		serveWith(*addr, *allowOrigin, *accessToken, mgr, svcOpts)
 		return
 	}
+	folders, err := workspaceFolders("--workspace", workspace)
+	if err != nil {
+		log.Fatalf("agentweb: %v", err)
+	}
+	svcOpts = append(svcOpts, web.WithChatSources(chatSources(folders)...))
 	defaultApp, err := factory(context.Background())
 	if err != nil {
 		log.Fatalf("agentweb: %v", err)

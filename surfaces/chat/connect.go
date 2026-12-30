@@ -21,7 +21,7 @@ import (
 // App, and the server already has its own.
 var connectFlags = map[string]bool{
 	"connect": true, "token": true, "session": true, "ui": true,
-	"notebook-max-lines": true, "context-window": true, "no-color": true,
+	"notebook-max-lines": true, "stop-key": true, "context-window": true, "no-color": true,
 }
 
 // checkConnectFlags refuses flags that would do nothing. It looks only at typed
@@ -68,7 +68,7 @@ func attach(ctx context.Context, v *viper.Viper, c *hostclient.Client) (*hostcli
 	case id != "":
 		s = c.Session(id)
 	case wantTUI(v.GetString("ui")):
-		s, err = (&switcher{c: c}).chooseSession(ctx)
+		s, err = newSwitcher(c, "").chooseSession(ctx)
 	default:
 		s, err = c.CreateSession(ctx, hostclient.CreateOptions{})
 	}
@@ -115,7 +115,7 @@ func runConnected(ctx context.Context, v *viper.Viper) error {
 	m := newModeRunner(ctx, v)
 	for {
 		fmt.Printf("agentchat: attached to session %s. /quit leaves it running.\n", s.ID())
-		next, err := m.run(ctx, s, &switcher{c: c, current: s.ID()})
+		next, err := m.run(ctx, s, newSwitcher(c, s.ID()))
 		if err != nil {
 			return err
 		}
@@ -160,12 +160,14 @@ func (m *modeRunner) run(ctx context.Context, s *hostclient.Session, sessions *s
 		surface := newTUIObserver(m.color)
 		l := newLink(ctx, s, surface)
 		l.sessions = sessions
+		l.stopKey = m.v.GetString("stop-key")
 		err := runTUI(l, surface, window)
 		return l.next, err
 	case "notebook":
 		surface := newNBObserver(m.color)
 		l := newLink(ctx, s, surface)
 		l.sessions = sessions
+		l.stopKey = m.v.GetString("stop-key")
 		err := runNotebook(l, surface, m.v.GetInt("notebook-max-lines"), window)
 		return l.next, err
 	}

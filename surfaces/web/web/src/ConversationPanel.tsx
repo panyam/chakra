@@ -138,6 +138,11 @@ export function Conversation(props: { store: ConversationStore; compact?: boolea
           }}
           onKeyDown={onKeyDown}
         />
+        <Show when={s.running()}>
+          <button type="button" class="conv-stop" aria-label="Stop the turn" title="Stop the turn" onClick={() => void s.stop()}>
+            ■
+          </button>
+        </Show>
         <button type="button" class="conv-send" disabled={!text().trim() || (s.busy() && !s.awaiting())} aria-label="Send" onClick={send}>
           ↑
         </button>

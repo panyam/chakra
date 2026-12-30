@@ -67,6 +67,10 @@ export interface ConversationStore {
   error: Accessor<string>;
   busy: Accessor<boolean>;
   awaiting: Accessor<boolean>;
+  // running is the id of the turn that runs now, from any client, or "".
+  running: Accessor<string>;
+  // stop ends that turn for every client. Its turn-cancelled event follows.
+  stop: () => Promise<void>;
   ingest: (ev: Frame) => void;
   submit: (input: string) => Promise<void>;
   respondToAsk: (action: "accept" | "decline" | "cancel") => Promise<void>;
@@ -134,6 +138,8 @@ export function createConversationStore(client: Client<typeof HostService>): Con
   // loading cell while the reply is still on its way.
   const [awaiting, setAwaiting] = createSignal(false);
 
+  const [running, setRunning] = createSignal("");
+
   // answeredByMe records ask offsets this surface responded to, so a resolved
   // frame naming "web" can tell this tab's own answer apart from another tab's.
   const answeredByMe = new Set<number>();
@@ -167,6 +173,20 @@ export function createConversationStore(client: Client<typeof HostService>): Con
 
   const ingest = (ev: Frame): void => {
     const e = ev.event;
+    switch (e.case) {
+      case "userInput":
+      case "triggerFired":
+        setRunning(e.value.turnId);
+        break;
+      case "turnDone":
+      case "turnFailed":
+      case "turnCancelled":
+        if (running() && e.value.turnId === running()) {
+          setRunning("");
+          setAsk(null); // a stopped turn leaves its ask without an answer
+        }
+        break;
+    }
     switch (e.case) {
       case "runnerEvent": {
         const re = e.value.event;
@@ -336,6 +356,16 @@ export function createConversationStore(client: Client<typeof HostService>): Con
     }
   };
 
+  const stop = async (): Promise<void> => {
+    const turnId = running();
+    if (!turnId) return;
+    try {
+      await client.cancel({ turnId });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const respondToAsk = async (action: "accept" | "decline" | "cancel"): Promise<void> => {
     const pending = ask();
     if (!pending) return;
@@ -366,6 +396,8 @@ export function createConversationStore(client: Client<typeof HostService>): Con
     error,
     busy,
     awaiting,
+    running,
+    stop,
     ingest,
     submit,
     respondToAsk,
