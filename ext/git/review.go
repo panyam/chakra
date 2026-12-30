@@ -139,7 +139,7 @@ func (r *reviewer) review(ctx context.Context, t DiffTarget, instructions string
 	if err != nil {
 		return "", nil, err
 	}
-	res, err := child.Call(ctx, "review", map[string]any{"task": reviewTask(t, instructions, diffs, r.src.cfg.MaxOutput, len(r.src.repos) > 1)})
+	res, err := child.Call(ctx, "review", map[string]any{"task": reviewTask(t, instructions, diffs, r.src.cfg.MaxOutput, len(r.src.repoList()) > 1)})
 	if err != nil {
 		return "", nil, err
 	}

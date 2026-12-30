@@ -51,6 +51,18 @@ git tools, and `New` returns `ErrNoRepository` when every root is.
 A repository is named by its directory. Two called `main` are `chakra/main`
 and `mcpkit/main`. With one repository the definitions have no `repo`.
 
+## Repositories that appear later
+
+`AddRoot` widens the tools to another directory mid-session, and the host calls
+it for `/add-dir`. The source also looks again before each step, so it finds a
+repository made by `git init`, `git clone` or `git worktree add`. Set
+`Config.AllowNone` for a workspace that starts with no repository. It offers no
+git tools until there is one.
+
+The turn's diff covers such a repository too. In a clone or a worktree, it
+starts from the files as they were when the source found them. In a new project
+with no commit yet, every file is new.
+
 ## What a turn changed
 
 The extension snapshots the work tree when a turn starts and again when it

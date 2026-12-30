@@ -62,12 +62,12 @@ func (d TurnDiff) Summary() string {
 
 // snapshots records every repo at once, so a workspace with several takes as
 // long as its slowest. A repo that can't be recorded is left out, and then the
-// turn's diff doesn't cover it.
-func (s *Source) snapshots(ctx context.Context) map[*repository]string {
+// turn's diff doesn't cover it. The keys are the tops of the work trees.
+func (s *Source) snapshots(ctx context.Context) map[string]string {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	out := map[*repository]string{}
-	for _, r := range s.repos {
+	out := map[string]string{}
+	for _, r := range s.repoList() {
 		wg.Go(func() {
 			tree, err := r.snapshot(ctx)
 			if err != nil {
@@ -75,7 +75,7 @@ func (s *Source) snapshots(ctx context.Context) map[*repository]string {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			out[r] = tree
+			out[r.top] = tree
 		})
 	}
 	wg.Wait()
@@ -83,11 +83,12 @@ func (s *Source) snapshots(ctx context.Context) map[*repository]string {
 }
 
 // since reports what changed between two sets of snapshots.
-func (s *Source) since(ctx context.Context, before, after map[*repository]string) TurnDiff {
+func (s *Source) since(ctx context.Context, before, after map[string]string) TurnDiff {
+	repos := s.repoList()
 	var d TurnDiff
 	var stats, patches []section
-	for _, r := range s.repos {
-		b, a := before[r], after[r]
+	for _, r := range repos {
+		b, a := before[r.top], after[r.top]
 		if b == "" || a == "" {
 			continue
 		}
@@ -101,7 +102,7 @@ func (s *Source) since(ctx context.Context, before, after map[*repository]string
 		patches = append(patches, section{repo: r, text: rd.Patch})
 	}
 	if !d.Empty() {
-		heads := len(s.repos) > 1
+		heads := len(repos) > 1
 		d.Stat, d.Patch = join(stats, 0, heads), join(patches, 0, heads)
 	}
 	return d

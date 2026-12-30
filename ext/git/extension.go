@@ -22,14 +22,14 @@ type Extension struct {
 	src *Source
 
 	mu       sync.Mutex
-	before   map[*repository]string // TurnStart's snapshots, without the ones that failed
-	ended    bool                   // a turn has ended, so last is about one
+	before   map[string]string // TurnStart's snapshots, without the ones that failed
+	ended    bool              // a turn has ended, so last is about one
 	last     TurnDiff
 	announce func(string)
 }
 
 // New builds the extension over Config.Roots. At least one must be inside a git
-// work tree, or New returns ErrNoRepository.
+// work tree, or New returns ErrNoRepository, unless Config.AllowNone is set.
 func New(cfg Config) (*Extension, error) {
 	src, err := NewSource(cfg)
 	if err != nil {
@@ -64,7 +64,7 @@ func (e *Extension) SetAnnounce(fn func(string)) { e.announce = fn }
 // unreported rather than failing it, since the turn's work doesn't depend on
 // it.
 func (e *Extension) TurnStart(ctx context.Context) error {
-	before := e.src.snapshots(ctx)
+	before := e.src.startTurn(ctx)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.before = before
@@ -72,7 +72,8 @@ func (e *Extension) TurnStart(ctx context.Context) error {
 }
 
 // TurnEnd implements host.TurnEnder. It snapshots again, keeps the diff from
-// TurnStart's snapshot, and announces its summary when anything changed. A
+// TurnStart's snapshot, or from when a repository appeared during the turn,
+// and announces its summary when anything changed. A
 // failed or partial turn is reported too, since its writes happened all the
 // same.
 func (e *Extension) TurnEnd(ctx context.Context, _ *agent.TurnResult, _ error) {
@@ -80,14 +81,10 @@ func (e *Extension) TurnEnd(ctx context.Context, _ *agent.TurnResult, _ error) {
 	before := e.before
 	e.before = nil
 	e.mu.Unlock()
-	if len(before) == 0 {
+	d, ok := e.src.endTurn(ctx, before)
+	if !ok {
 		return
 	}
-	after := e.src.snapshots(ctx)
-	if len(after) == 0 {
-		return
-	}
-	d := e.src.since(ctx, before, after)
 	e.mu.Lock()
 	e.last, e.ended = d, true
 	e.mu.Unlock()
