@@ -323,9 +323,17 @@ visible page reads it again every 5 seconds.
 | To | Do |
 |---|---|
 | see which session waits for an approval | look for the orange dot on the list. Blue means a turn is running. A session's page counts the others that wait beside **← Sessions** |
+| change the order | click a column's header, and again to reverse it. The last used session is first by default. A phone has a **Sort by** menu |
+| find a session | type in the search box. It looks at titles, folders, providers and ids, and every word has to match |
+| see only some | the **Status**, **Folder** and **Used** menus. **Clear** shows everything again |
 | start a session | **New session** |
 | rename one | **Rename**. Every client gets the new title |
 | delete one, with its history | **Delete**, then **Delete for good**. The default session has no Delete |
+
+The order, the search and the filters are in the URL, so a reload and the Back button keep them. For
+example, bookmark `/code/sessions?status=waiting` for the coding sessions that wait for you. The page
+sorts and filters in the browser, over every session that `ListSessions` returns. The search doesn't
+look inside conversations.
 
 A `--byok` server refuses to list its sessions. The page then lists the ones this browser made, and
 has the Providers form for their keys. A server with its own model refuses a provider, so the form
@@ -369,7 +377,9 @@ Layout map (`web/src/`):
 | `main.ts` | boot: starts the page once the DOM is ready |
 | `settings.ts` | what the browser keeps in localStorage: access token, and for a `--byok` server its providers, keys and sessions |
 | `sessions.ts` | the session list and lifecycle: refresh, start, rename, delete, links, and why there's nothing to show |
-| `SessionsPage.tsx` | the list page over it, the token form and the banner |
+| `sessionView.ts` | the list's order, search and filters, and their form in the URL, with no DOM |
+| `SessionTable.tsx` | the table of sessions and its controls |
+| `SessionsPage.tsx` | the list page around the table, the token form and the banner |
 | `SessionNav.tsx` | the session page's back link and banner |
 | `HomePage.tsx`, `products.ts` | the home page |
 

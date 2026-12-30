@@ -35,7 +35,9 @@ export interface SessionRow {
   provider: string;
   // sources names what the session works on, such as "chakra/main, mcpkit".
   sources: string;
+  // sourceIds and sourceNames go together, primary first.
   sourceIds: string[];
+  sourceNames: string[];
 }
 
 // PageInfo is what the server wrote on the page: which page it is, and the
@@ -294,12 +296,13 @@ function serverRow(s: Session): SessionRow {
     provider: "",
     sources: (s.sources ?? []).map((x) => x.name).join(", "),
     sourceIds: (s.sources ?? []).map((x) => x.id),
+    sourceNames: (s.sources ?? []).map((x) => x.name),
   };
 }
 
 function ownRow(s: SessionEntry): SessionRow {
   const kind = s.profile ?? "";
-  return { id: s.id, title: s.label, status: "", updated: 0, kind, product: kind, provider: s.provider, sources: "", sourceIds: [] };
+  return { id: s.id, title: s.label, status: "", updated: 0, kind, product: kind, provider: s.provider, sources: "", sourceIds: [], sourceNames: [] };
 }
 
 // ago is how long before now ms was, as short as "5m".
