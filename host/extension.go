@@ -197,6 +197,17 @@ type Announcer interface {
 	SetAnnounce(announce func(message string))
 }
 
+// ToolsChanger is an optional interface an Extension implements when its tool
+// list can change while a session runs, as ext/git's does once the agent runs
+// git init. The host keeps the merged tool list between steps, and calling
+// changed makes the next step ask every source again. The host calls
+// SetToolsChanged once, while applying extensions and before any turn. Don't
+// call changed from inside the source's own Tools or while holding a lock that
+// Tools takes, since the host holds its own lock while it lists.
+type ToolsChanger interface {
+	SetToolsChanged(changed func())
+}
+
 // RunRestorer is an optional interface an Extension implements to rebuild
 // state it keeps for a session when the session switches runs. Imagine slots
 // written during yesterday's turns (#279). The messages come back with
@@ -587,6 +598,9 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
 		}
 		if an, ok := ext.(Announcer); ok {
 			an.SetAnnounce(func(msg string) { a.emit(HostEvent{Kind: HostMessage, Message: msg}) })
+		}
+		if tc, ok := ext.(ToolsChanger); ok {
+			tc.SetToolsChanged(a.sources.Invalidate)
 		}
 		if pr, ok := ext.(ProcessReporter); ok {
 			pr.SetProcessOutput(func(o ProcessOutput) { a.emit(HostEvent{Kind: HostProcessOutput, ProcessOutput: &o}) })
