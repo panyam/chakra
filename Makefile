@@ -232,19 +232,8 @@ DOGFOOD_ACTIVE ?=
 # DOGFOOD_UI is agentchat's --ui: tui, notebook or plain (line-based, no TTY tricks).
 DOGFOOD_UI ?= tui
 
-dogfood: ## Mission exercise: agentchat on this repo with files, exec, LSP (needs gopls and a model; DOGFOOD_ACTIVE=deepseek etc.)
-	@command -v gopls >/dev/null || { echo "make dogfood needs gopls on PATH: go install golang.org/x/tools/gopls@latest"; exit 1; }
-	@[ -n "$(DOGFOOD_ACTIVE)" ] || [ -n "$$ANTHROPIC_API_KEY" ] || echo "note: ANTHROPIC_API_KEY is unset; pick another connection with DOGFOOD_ACTIVE=deepseek (or openrouter, local)"
-	@mkdir -p $(DOGFOOD_DIR)
-	cd surfaces/chat && go run . \
-		--config $(CURDIR)/examples/dogfood/config.json \
-		--workspace $(CURDIR) \
-		--workspace-config $(CURDIR)/examples/dogfood/workspace.json \
-		--preset coding \
-		--checkpoint-store $(DOGFOOD_DIR)/checkpoints \
-		--session-store sqlite://$(DOGFOOD_DIR)/sessions.db \
-		$(if $(DOGFOOD_ACTIVE),--active $(DOGFOOD_ACTIVE)) \
-		--ui $(DOGFOOD_UI)
+dogfood: ## Mission exercise: attach agentchat to the dogfood server, and start one if none runs (needs gopls and a model; DOGFOOD_ACTIVE=deepseek etc.)
+	@DOGFOOD_DIR="$(DOGFOOD_DIR)" DOGFOOD_ADDR="$(DOGFOOD_ADDR)" DOGFOOD_ACTIVE="$(DOGFOOD_ACTIVE)" DOGFOOD_UI="$(DOGFOOD_UI)" bash scripts/dogfood.sh attach
 
 # One server runs the agent on this repo, for browsers, phones and terminals
 # (#706). It listens on every interface, as agentweb does by default.

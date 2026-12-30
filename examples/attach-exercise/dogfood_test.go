@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -111,4 +112,91 @@ func TestDogfoodServeRefusesATakenPort(t *testing.T) {
 	d.listenElsewhere()
 	out, err := d.run("", "serve")
 	says(t, out, err, false, "make dogfood didn't start it")
+}
+
+// titles are the server's sessions, by the start of their first message.
+func (d *dogfood) titles() []string {
+	d.t.Helper()
+	list, err := d.client().Sessions(context.Background())
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	var out []string
+	for _, s := range list {
+		if s.GetTitle() != "" {
+			out = append(out, s.GetTitle())
+		}
+	}
+	return out
+}
+
+// The first terminal starts the server, and closing it leaves the server and
+// its session for the next terminal.
+func TestDogfoodAttachStartsAServerThatOutlivesIt(t *testing.T) {
+	d := newDogfood(t)
+	out, err := d.run("hello\n", "attach")
+	says(t, out, err, true, "starting a server")
+	says(t, out, err, true, "keeps running at http://"+d.addr)
+	if got := d.titles(); len(got) != 1 || got[0] != "hello" {
+		t.Errorf("sessions = %q, want the terminal's", got)
+	}
+	out, err = d.run("/sessions\n/quit\n", "attach")
+	says(t, out, err, true, "hello")
+	if strings.Contains(out, "starting a server") {
+		t.Errorf("a second server started:\n%s", out)
+	}
+}
+
+func TestTwoTerminalsAtOnceStartOneServer(t *testing.T) {
+	d := newDogfood(t)
+	outs := make(chan string, 2)
+	for range 2 {
+		go func() {
+			out, err := d.run("/quit\n", "attach")
+			if err != nil {
+				out += err.Error()
+			}
+			outs <- out
+		}()
+	}
+	all := <-outs + <-outs
+	if strings.Count(all, "starting a server") != 1 || strings.Count(all, "attached to session") != 2 {
+		t.Errorf("want one server and two terminals:\n%s", all)
+	}
+}
+
+func TestDogfoodAttachRefusesAServerItDidntStart(t *testing.T) {
+	d := newDogfood(t)
+	d.listenElsewhere()
+	out, err := d.run("", "attach")
+	says(t, out, err, false, "make dogfood didn't start it")
+}
+
+func TestDogfoodAttachRefusesAnotherCheckout(t *testing.T) {
+	d := newDogfood(t)
+	d.serve()
+	record := filepath.Join(d.dir, "server")
+	b, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(b), "\n")
+	lines[2] = "/another/checkout"
+	if err := os.WriteFile(record, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := d.run("", "attach")
+	says(t, out, err, false, "works on /another/checkout")
+}
+
+// The record of a server that was killed can have the id of some other process
+// by now. This test's own process stands in for it.
+func TestDogfoodAttachIgnoresALeftoverRecord(t *testing.T) {
+	d := newDogfood(t)
+	record := strconv.Itoa(os.Getpid()) + "\nhttp://" + d.addr + "\n/another/checkout\n"
+	if err := os.WriteFile(filepath.Join(d.dir, "server"), []byte(record), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := d.run("/quit\n", "attach")
+	says(t, out, err, true, "starting a server")
 }

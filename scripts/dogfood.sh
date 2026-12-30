@@ -105,6 +105,49 @@ serve() {
 	exec "$DIR/agentweb" "${ARGS[@]}"
 }
 
+# start runs the server in the background. A session of its own keeps it alive
+# after Ctrl-C or a closed terminal. The caller holds the lock.
+start() {
+	server_args
+	check_port
+	echo "dogfood: starting a server for $ROOT"
+	build agentweb surfaces/web ./cmd/agentweb
+	python3 -c 'import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])' \
+		"$DIR/agentweb" "${ARGS[@]}" </dev/null >"$DIR/server.log" 2>&1 9>&- &
+	record $!
+}
+
+# ready waits until server PID answers at URL, however it was started.
+ready() {
+	for _ in $(seq 300); do
+		! answers "$URL" || return 0
+		kill -0 "$PID" 2>/dev/null || break
+		sleep 0.1
+	done
+	[ ! -f "$DIR/server.log" ] || tail -20 "$DIR/server.log" >&2
+	die "the server at $URL doesn't answer"
+}
+
+attach() {
+	build agentchat surfaces/chat .
+	lock
+	if running; then
+		[ "$CHECKOUT" = "$ROOT" ] ||
+			die "the server at $URL works on $CHECKOUT, not on this checkout. Stop it with make dogfood-stop, or run a second one with DOGFOOD_DIR and DOGFOOD_ADDR set"
+		[ -z "$ACTIVE" ] || echo "dogfood: the server is already running, so DOGFOOD_ACTIVE does nothing. /provider $ACTIVE switches a session"
+	else
+		start
+		{ read -r PID && read -r URL; } <"$RECORD"
+		# Another terminal sees this server as running only once it is agentweb.
+		ready
+	fi
+	unlock
+	ready
+	echo "dogfood: browser at $URL"
+	"$DIR/agentchat" --connect "$URL" --ui "${DOGFOOD_UI:-tui}"
+	echo "dogfood: the server keeps running at $URL. make dogfood-stop stops it"
+}
+
 stop() {
 	lock
 	running || {
@@ -124,9 +167,9 @@ stop() {
 }
 
 case "${1:-}" in
-serve | stop) "$1" ;;
+serve | attach | stop) "$1" ;;
 *)
-	echo "usage: $0 serve | stop" >&2
+	echo "usage: $0 serve | attach | stop" >&2
 	exit 2
 	;;
 esac
