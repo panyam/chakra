@@ -693,8 +693,13 @@ func (s *Source) resolve(path string) (*workspaceRoot, string, error) {
 		return nil, "", fmt.Errorf("empty path")
 	}
 	roots := s.rootList()
-	if filepath.IsAbs(path) {
-		clean := filepath.Clean(path)
+	clean := filepath.Clean(path)
+	leaves := clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator))
+	if leaves {
+		// ../fix/a.go leaves the first root and can land in another one.
+		clean = filepath.Join(roots[0].path, clean)
+	}
+	if leaves || filepath.IsAbs(path) {
 		for _, r := range roots {
 			rel, err := filepath.Rel(r.path, clean)
 			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
@@ -704,11 +709,7 @@ func (s *Source) resolve(path string) (*workspaceRoot, string, error) {
 		}
 		return nil, "", fmt.Errorf("refusing %s: outside every workspace root", path)
 	}
-	rel := filepath.Clean(path)
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return nil, "", fmt.Errorf("refusing %s: outside every workspace root", path)
-	}
-	return roots[0], rel, nil
+	return roots[0], clean, nil
 }
 
 // abs renders a resolved path back to the model. Results are absolute because
