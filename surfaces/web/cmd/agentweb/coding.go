@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
@@ -19,10 +22,10 @@ import (
 type codingOptions struct {
 	// dir holds the coding agent's config.json and workspace.json.
 	dir string
-	// workspace is the repository every coding session works in. fixture is
-	// copied into a fresh repository for each session instead. Exactly one
-	// is set.
-	workspace string
+	// workspace lists the folders a coding session can work in, and each
+	// session picks one or more of them. fixture is copied into a fresh
+	// repository for each session instead. Exactly one is set.
+	workspace []string
 	fixture   string
 	// active and model pick the config's connection and its model.
 	active string
@@ -64,12 +67,16 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 		}
 	}
 	switch {
-	case o.workspace == "" && o.fixture == "":
-		return web.Profile{}, errors.New("--coding needs --coding-workspace (a repository to work in) or --coding-fixture (copied fresh for each session)")
-	case o.workspace != "" && o.fixture != "":
+	case len(o.workspace) == 0 && o.fixture == "":
+		return web.Profile{}, errors.New("--coding needs --coding-workspace (a folder to work in) or --coding-fixture (copied fresh for each session)")
+	case len(o.workspace) > 0 && o.fixture != "":
 		return web.Profile{}, errors.New("--coding-workspace and --coding-fixture can't both be set")
 	}
 	if err := checkInstructions(o.instructions); err != nil {
+		return web.Profile{}, err
+	}
+	folders, err := workspaceFolders(o.workspace)
+	if err != nil {
 		return web.Profile{}, err
 	}
 	base := o.stateDir
@@ -81,20 +88,24 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 	}
 	// The file tools compare resolved paths, and macOS temp dirs sit behind
 	// a /var -> /private/var symlink.
-	base, err := filepath.EvalSymlinks(base)
+	base, err = filepath.EvalSymlinks(base)
 	if err != nil {
 		return web.Profile{}, err
 	}
-	build := func(ctx context.Context, id string) (*host.App, error) {
+	build := func(ctx context.Context, session web.SessionSpec) (*host.App, error) {
+		id := session.ID
 		dir := filepath.Join(base, id)
 		_, err := os.Stat(dir)
 		resuming := err == nil
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
 		}
-		root := o.workspace
+		// A source's id is its folder, and the server checked that the folder
+		// is still on the list.
+		roots, allowed := session.Sources, folders
 		if o.fixture != "" {
-			root = filepath.Join(dir, "repo")
+			root := filepath.Join(dir, "repo")
+			roots, allowed = []string{root}, []string{root}
 			if resuming {
 				if _, err := os.Stat(root); err != nil {
 					return nil, fmt.Errorf("session %s: its copy of the fixture is gone: %w", id, err)
@@ -103,22 +114,71 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 				return nil, err
 			}
 		}
+		spec := o.spec
+		spec.Options = append(slices.Clone(spec.Options), host.WithAllowedRoots(allowed...))
+		spec.Workspace.Roots = roots[1:]
 		return coding.Profile{
 			Dir:             o.dir,
-			Root:            root,
+			Root:            roots[0],
 			Provider:        o.provider(),
 			Active:          o.active,
 			Model:           o.model,
 			Instructions:    o.instructions,
 			CheckpointStore: filepath.Join(dir, "checkpoints"),
 			RunStore:        o.store,
-			Spec:            o.spec,
+			Spec:            spec,
 		}.Build(ctx)
 	}
 	remove := func(id string) { os.RemoveAll(filepath.Join(base, id)) }
+	var sources func(context.Context) []web.Source
+	if len(folders) > 0 {
+		sources = func(ctx context.Context) []web.Source { return folderSources(ctx, folders) }
+	}
 	return web.Profile{
-		Name: "coding", Path: "/code/",
+		Sources: sources,
+		Name:    "coding", Path: "/code/",
 		Title: "Coding agent", Description: "Edits a repository, runs its commands and asks before the risky ones",
 		Build: build, Close: remove,
 	}, nil
+}
+
+// workspaceFolders makes the --coding-workspace folders absolute, and drops
+// repeats. One that is missing fails here, before a session needs it.
+func workspaceFolders(dirs []string) ([]string, error) {
+	var out []string
+	for _, d := range dirs {
+		abs, err := filepath.Abs(d)
+		if err != nil {
+			return nil, err
+		}
+		if info, err := os.Stat(abs); err != nil {
+			return nil, fmt.Errorf("--coding-workspace %s: %w", d, err)
+		} else if !info.IsDir() {
+			return nil, fmt.Errorf("--coding-workspace %s: not a directory", d)
+		}
+		if !slices.Contains(out, abs) {
+			out = append(out, abs)
+		}
+	}
+	return out, nil
+}
+
+// folderSources describes the folders for the "new session" picker. A
+// folder's id is its path, which stays the same when the list changes and its
+// short name doesn't.
+func folderSources(ctx context.Context, folders []string) []web.Source {
+	out := make([]web.Source, len(folders))
+	for i, name := range host.RootNames(folders) {
+		out[i] = web.Source{ID: folders[i], Name: name, Detail: folders[i], Branch: gitBranch(ctx, folders[i])}
+	}
+	return out
+}
+
+// gitBranch is the branch dir is on, or "" outside git and on a detached HEAD.
+func gitBranch(ctx context.Context, dir string) string {
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "branch", "--show-current").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }

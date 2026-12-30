@@ -1,6 +1,7 @@
 pkg github.com/panyam/chakra/surfaces/web, const DefaultSessionID
 pkg github.com/panyam/chakra/surfaces/web, const LabelOwner
 pkg github.com/panyam/chakra/surfaces/web, const LabelSession
+pkg github.com/panyam/chakra/surfaces/web, const LabelSources
 pkg github.com/panyam/chakra/surfaces/web, const LabelTitle
 pkg github.com/panyam/chakra/surfaces/web, func Handler(*host.App) http.Handler
 pkg github.com/panyam/chakra/surfaces/web, func HandlerWithSessions(*SessionManager, ...Option) http.Handler
@@ -25,8 +26,10 @@ pkg github.com/panyam/chakra/surfaces/web, type SessionBuilder = server.SessionB
 pkg github.com/panyam/chakra/surfaces/web, type SessionInfo = server.SessionInfo
 pkg github.com/panyam/chakra/surfaces/web, type SessionManager = server.SessionManager
 pkg github.com/panyam/chakra/surfaces/web, type SessionSpec = server.SessionSpec
+pkg github.com/panyam/chakra/surfaces/web, type Source = server.Source
 pkg github.com/panyam/chakra/surfaces/web, type SubmitRequest = server.SubmitRequest
 pkg github.com/panyam/chakra/surfaces/web, type SubmitResponse = server.SubmitResponse
+pkg github.com/panyam/chakra/surfaces/web, var ErrBadSource
 pkg github.com/panyam/chakra/surfaces/web, var ErrDefaultSession
 pkg github.com/panyam/chakra/surfaces/web, var ErrNoSessionFactory
 pkg github.com/panyam/chakra/surfaces/web, var ErrReservedLabel

@@ -59,7 +59,7 @@ type WorkspaceFile struct {
 	//	           "description": "commands, paths and constraints you'll need again"}]
 	Slots []agent.SlotSpec `json:"slots,omitempty"`
 
-	// Git enables ext/git over the first root. Absent means none.
+	// Git enables ext/git over the roots that are in a git repository. Absent means none.
 	//
 	//	"git": {"review": true}
 	Git *GitFile `json:"git,omitempty"`

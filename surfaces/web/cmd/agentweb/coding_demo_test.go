@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	web "github.com/panyam/chakra/surfaces/web"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -115,7 +116,7 @@ func TestCodingDemoSessionFixesTheFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := prof.Build(context.Background(), "coding-demo")
+	app, err := prof.Build(context.Background(), web.SessionSpec{ID: "coding-demo"})
 	if err != nil {
 		t.Fatal(err)
 	}

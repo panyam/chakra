@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/panyam/chakra"
@@ -95,12 +96,18 @@ func (r *reviewer) review(ctx context.Context, t DiffTarget, instructions string
 	if r.host.Provider == nil {
 		return "", nil, errors.New("git: review needs the host's provider, and this host lent none")
 	}
-	diff, err := r.src.Diff(ctx, t)
+	diffs, err := r.src.diffs(ctx, t)
 	if err != nil {
 		return "", nil, err
 	}
-	if strings.TrimSpace(diff) == "(no changes)" {
+	diffs = slices.DeleteFunc(diffs, func(s section) bool { return s.text == noChanges })
+	if len(diffs) == 0 {
 		return "", nil, ErrNothingToReview
+	}
+	// With base main, one repository may have changes and another no main. The
+	// reviewer then sees both, and only a diff makes a review worth its cost.
+	if !slices.ContainsFunc(diffs, func(s section) bool { return s.err == nil }) {
+		return "", nil, fmt.Errorf("git: %s: %w", diffs[0].repo.name, diffs[0].err)
 	}
 	rubric := r.cfg.Rubric
 	if rubric == "" {
@@ -132,7 +139,7 @@ func (r *reviewer) review(ctx context.Context, t DiffTarget, instructions string
 	if err != nil {
 		return "", nil, err
 	}
-	res, err := child.Call(ctx, "review", map[string]any{"task": reviewTask(t, instructions, r.src.git.capped(diff))})
+	res, err := child.Call(ctx, "review", map[string]any{"task": reviewTask(t, instructions, diffs, r.src.cfg.MaxOutput, len(r.src.repos) > 1)})
 	if err != nil {
 		return "", nil, err
 	}
@@ -152,13 +159,17 @@ func (r *reviewer) review(ctx context.Context, t DiffTarget, instructions string
 
 // reviewTask builds the reviewer's user turn. It states what is being
 // reviewed, then the caller's own instructions, then the diff.
-func reviewTask(t DiffTarget, instructions, diff string) string {
+func reviewTask(t DiffTarget, instructions string, diffs []section, max int, several bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Review %s.\n", describeTarget(t))
 	if s := strings.TrimSpace(instructions); s != "" {
 		fmt.Fprintf(&b, "\nAlso: %s\n", s)
 	}
-	fmt.Fprintf(&b, "\n<diff>\n%s</diff>\n", diff)
+	if several {
+		// Two repositories can both hold a main.go.
+		b.WriteString("\nThe workspace has several repositories. Each one in the diff has a heading with its name and directory. Give a finding's file as a full path, starting with that directory.\n")
+	}
+	fmt.Fprintf(&b, "\n<diff>\n%s</diff>\n", join(diffs, max, several))
 	return b.String()
 }
 
@@ -190,7 +201,8 @@ func (r *reviewer) call(ctx context.Context, args map[string]any) *core.ToolResu
 	base, _ := args["base"].(string)
 	commit, _ := args["commit"].(string)
 	instr, _ := args["instructions"].(string)
-	text, _, err := r.review(ctx, DiffTarget{Base: base, Commit: commit}, instr)
+	name, _ := args["repo"].(string)
+	text, _, err := r.review(ctx, DiffTarget{Repo: name, Base: base, Commit: commit}, instr)
 	if errors.Is(err, ErrNothingToReview) {
 		return &core.ToolResult{Content: []core.Content{{Type: "text", Text: err.Error()}}}
 	}
@@ -203,11 +215,15 @@ func (r *reviewer) call(ctx context.Context, args map[string]any) *core.ToolResu
 }
 
 // parseReviewArgs reads /review's arguments: nothing for the uncommitted
-// changes, "base REF" or "commit REF", then optionally "-- instructions".
+// changes, "base REF" or "commit REF", then "in REPO" for one repository of
+// several, then optionally "-- instructions".
 func parseReviewArgs(args string) (DiffTarget, string, error) {
 	target, instr, _ := strings.Cut(args, "--")
 	f := strings.Fields(target)
 	var t DiffTarget
+	if n := len(f); n >= 2 && f[n-2] == "in" {
+		t.Repo, f = f[n-1], f[:n-2]
+	}
 	switch {
 	case len(f) == 0:
 	case len(f) == 2 && f[0] == "base":
@@ -215,7 +231,7 @@ func parseReviewArgs(args string) (DiffTarget, string, error) {
 	case len(f) == 2 && f[0] == "commit":
 		t.Commit = f[1]
 	default:
-		return t, "", fmt.Errorf("usage: /review [base REF | commit REF] [-- instructions]")
+		return t, "", fmt.Errorf("usage: /review [base REF | commit REF] [in REPO] [-- instructions]")
 	}
 	return t, strings.TrimSpace(instr), nil
 }

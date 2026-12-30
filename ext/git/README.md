@@ -28,9 +28,28 @@ Every call runs `git` with pathspecs taken literally. It also turns off the
 repository's pager, colour, external diff and textconv drivers, and fsmonitor
 hook. The extension refuses a ref that starts with `-` before git sees it. It
 also refuses a ref holding anything that no ref, commit id or rev expression
-can hold. Every path is confined to `Config.Root`, which can be a directory
-inside the repository. `git_commit` runs the repository's commit hooks. That
+can hold. Every path is confined to `Config.Roots`, and a root can be a
+directory inside its repository. `git_commit` runs the repository's commit hooks. That
 is one reason it is destructive and off by default.
+
+## Several repositories
+
+`Config.Roots` can span repositories, such as a library and the program that
+calls it. Two roots in one repository count as one. A root outside git gets no
+git tools, and `New` returns `ErrNoRepository` when every root is.
+
+| Call | With several repositories |
+|---|---|
+| `git_status`, `git_diff`, `review` | cover all of them, each under a heading |
+| `repo` argument | narrows any tool to one, by the name in its heading |
+| a relative `path` | starts at the first root, or at `repo` |
+| an absolute `path` | picks the repository it is in |
+| `git_log`, one `commit`, and every tool that changes something | need `repo`, or a `path` where they take one |
+| `/review ... in REPO` | reviews one |
+| `Config.MaxOutput` | is shared, so one large diff leaves room for the others |
+
+A repository is named by its directory. Two called `main` are `chakra/main`
+and `mcpkit/main`. With one repository the definitions have no `repo`.
 
 ## What a turn changed
 
@@ -38,7 +57,7 @@ The extension snapshots the work tree when a turn starts and again when it
 ends, and reports the difference three ways. Every surface gets a one-line
 summary ("git: this turn changed 3 files (+2 -2); /diff shows it"). `/diff`
 shows the patch, and `/diff stat` shows the summary. Code can call
-`Extension.LastTurn()`.
+`Extension.LastTurn()`, which has an entry for each repository the turn changed.
 
 A snapshot is a git tree written from a copy of the index, so the user's own
 index and files are never touched. If the user staged a change before the

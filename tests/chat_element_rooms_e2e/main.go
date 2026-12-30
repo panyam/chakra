@@ -95,8 +95,8 @@ func awaitSurface(ctx context.Context, _ core.ElicitationRequest) (core.Elicitat
 	return core.ElicitationResult{}, ctx.Err()
 }
 
-func roomsApp(appURL string) func(context.Context, string) (*host.App, error) {
-	return func(context.Context, string) (*host.App, error) {
+func roomsApp(appURL string) func(context.Context, web.SessionSpec) (*host.App, error) {
+	return func(context.Context, web.SessionSpec) (*host.App, error) {
 		cfg := &host.Config{
 			Model:    host.ModelConfig{BaseURL: "rooms", Model: "stub-rooms"},
 			Approval: &host.ApprovalConfig{Mode: "allow"},

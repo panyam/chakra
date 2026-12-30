@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/panyam/mcpkit/core"
@@ -14,9 +15,12 @@ const DefaultMaxOutput = 64 << 10
 
 // Config configures the git tools.
 type Config struct {
-	// Root is the workspace directory. It must be inside a git work tree,
-	// and every path a tool takes is confined to it. Required.
-	Root string
+	// Roots are the workspace directories, and every path a tool takes is
+	// confined to them. At least one must be inside a git work tree, or New
+	// returns ErrNoRepository. One that is in none is left out. With roots in
+	// several repositories, the reads cover all of them, and every tool takes
+	// a repo argument to name one. A relative path starts at the first root.
+	Roots []string
 
 	// Mutations offers git_commit and git_branch. Off by default, so a
 	// workspace gets read-only git unless the wiring asks for more.
@@ -24,7 +28,7 @@ type Config struct {
 
 	// WorktreeDir offers git_worktree_add and git_worktree_remove when set.
 	// Those tools create and remove worktrees as directories directly under
-	// it, and the call names each one. It's kept apart from Root, so a
+	// it, and the call names each one. It's kept apart from Roots, so a
 	// worktree is never created inside the tree it came from.
 	WorktreeDir string
 
@@ -40,39 +44,44 @@ type Config struct {
 
 // Source is the git tool set over one workspace, an agent.ToolSource.
 type Source struct {
-	git  runner
-	cfg  Config
-	defs []core.ToolDef
-	rev  *reviewer // nil unless Config.Review is set
+	repos []*repository
+	cfg   Config
+	defs  []core.ToolDef
+	rev   *reviewer // nil unless Config.Review is set
 }
 
-// NewSource checks that git is on PATH and that Root is inside a git work
-// tree, and returns the tools Config asks for.
+// NewSource checks that git is on PATH and that one of Roots is inside a git
+// work tree, and returns the tools Config asks for.
 func NewSource(cfg Config) (*Source, error) {
-	if cfg.Root == "" {
-		return nil, fmt.Errorf("git: Config.Root is required")
+	if len(cfg.Roots) == 0 || slices.Contains(cfg.Roots, "") {
+		return nil, fmt.Errorf("git: Config.Roots needs at least one directory, and no empty one")
 	}
-	root, err := filepath.Abs(cfg.Root)
-	if err != nil {
-		return nil, err
+	roots := make([]string, len(cfg.Roots))
+	for i, r := range cfg.Roots {
+		abs, err := filepath.Abs(r)
+		if err != nil {
+			return nil, err
+		}
+		roots[i] = abs
 	}
+	cfg.Roots = roots
 	bin, err := lookGit()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := workTree(context.Background(), bin, root); err != nil {
-		return nil, err
-	}
 	if cfg.MaxOutput <= 0 {
 		cfg.MaxOutput = DefaultMaxOutput
+	}
+	repos, err := findRepos(context.Background(), bin, roots)
+	if err != nil {
+		return nil, err
 	}
 	if cfg.WorktreeDir != "" {
 		if cfg.WorktreeDir, err = filepath.Abs(cfg.WorktreeDir); err != nil {
 			return nil, err
 		}
 	}
-	cfg.Root = root
-	s := &Source{git: runner{bin: bin, root: root, max: cfg.MaxOutput}, cfg: cfg}
+	s := &Source{repos: repos, cfg: cfg}
 	s.defs = readDefs()
 	if cfg.Mutations {
 		s.defs = append(s.defs, mutationDefs()...)
@@ -83,6 +92,11 @@ func NewSource(cfg Config) (*Source, error) {
 	if cfg.Review != nil {
 		s.rev = &reviewer{src: s, cfg: *cfg.Review}
 		s.defs = append(s.defs, reviewDef())
+	}
+	if len(repos) > 1 {
+		for i := range s.defs {
+			s.defs[i] = withRepo(s.defs[i], repos)
+		}
 	}
 	return s, nil
 }
@@ -105,28 +119,28 @@ func (s *Source) Call(ctx context.Context, name string, args map[string]any) (*c
 	if name == "review" {
 		return s.rev.call(ctx, args), nil
 	}
-	var out string
+	var out []section
 	var err error
 	switch name {
 	case "git_status":
-		out, err = s.status(ctx)
+		out, err = s.status(ctx, args)
 	case "git_diff":
 		out, err = s.diff(ctx, args)
 	case "git_log":
 		out, err = s.log(ctx, args)
 	case "git_commit":
-		out, err = s.commit(ctx, args)
+		out, err = s.mutate(args, func(r *repository) (string, error) { return s.commit(ctx, r, args) })
 	case "git_branch":
-		out, err = s.branch(ctx, args)
+		out, err = s.mutate(args, func(r *repository) (string, error) { return s.branch(ctx, r, args) })
 	case "git_worktree_add":
-		out, err = s.worktreeAdd(ctx, args)
+		out, err = s.mutate(args, func(r *repository) (string, error) { return s.worktreeAdd(ctx, r, args) })
 	case "git_worktree_remove":
-		out, err = s.worktreeRemove(ctx, args)
+		out, err = s.mutate(args, func(r *repository) (string, error) { return s.worktreeRemove(ctx, r, args) })
 	}
 	if err != nil {
 		return &core.ToolResult{Content: []core.Content{{Type: "text", Text: err.Error()}}, IsError: true}, nil
 	}
-	return &core.ToolResult{Content: []core.Content{{Type: "text", Text: s.git.capped(out)}}}, nil
+	return &core.ToolResult{Content: []core.Content{{Type: "text", Text: join(out, s.cfg.MaxOutput, len(out) > 1)}}}, nil
 }
 
 func (s *Source) offers(name string) bool {
@@ -138,67 +152,143 @@ func (s *Source) offers(name string) bool {
 	return false
 }
 
-func (s *Source) status(ctx context.Context) (string, error) {
-	out, err := s.git.run(ctx, nil, "status", "--porcelain=v1", "--branch", "--untracked-files=all")
-	if err != nil {
-		return "", err
+// each runs fn on every repo. A repo it fails on says so in its section, and
+// only a failure on all of them is an error.
+func each(repos []*repository, fn func(*repository) (string, error)) ([]section, error) {
+	var secs []section
+	var first error
+	failed := 0
+	for _, r := range repos {
+		out, err := fn(r)
+		if err != nil {
+			if first == nil {
+				first = err
+			}
+			failed++
+			out = err.Error() + "\n"
+		}
+		secs = append(secs, section{repo: r, text: out, err: err})
 	}
-	if strings.Count(out, "\n") <= 1 {
-		out += "(clean: nothing changed, nothing untracked)\n"
+	if failed == len(repos) {
+		return nil, first
 	}
-	return out, nil
+	return secs, nil
 }
 
-func (s *Source) diff(ctx context.Context, args map[string]any) (string, error) {
+func (s *Source) status(ctx context.Context, args map[string]any) ([]section, error) {
+	name, _ := args["repo"].(string)
+	r, err := s.named(name)
+	if err != nil {
+		return nil, err
+	}
+	repos := s.repos
+	if r != nil {
+		repos = []*repository{r}
+	}
+	return each(repos, func(r *repository) (string, error) {
+		out, err := r.git.run(ctx, nil, "status", "--porcelain=v1", "--branch", "--untracked-files=all")
+		if err != nil {
+			return "", err
+		}
+		if strings.Count(out, "\n") <= 1 {
+			out += "(clean: nothing changed, nothing untracked)\n"
+		}
+		return out, nil
+	})
+}
+
+func (s *Source) diff(ctx context.Context, args map[string]any) ([]section, error) {
 	base, _ := args["base"].(string)
 	commit, _ := args["commit"].(string)
 	stat, _ := args["stat"].(bool)
 	p, _ := args["path"].(string)
-	return s.Diff(ctx, DiffTarget{Base: base, Commit: commit, Path: p, Stat: stat})
+	name, _ := args["repo"].(string)
+	return s.diffs(ctx, DiffTarget{Repo: name, Base: base, Commit: commit, Path: p, Stat: stat})
 }
 
 // DiffTarget says which changes Diff reports. With neither Base nor Commit
 // set, it's the uncommitted ones.
 type DiffTarget struct {
+	// Repo names one repository of the workspace. Empty means all of them, or
+	// the one Path is in. With several repositories, a Commit needs Repo or
+	// Path.
+	Repo string
 	// Base diffs the working tree against the merge base of HEAD and this
 	// branch or commit. So only this branch's changes show. If Base gained
 	// commits since then, they don't show.
 	Base string
 	// Commit is that one commit's change.
 	Commit string
-	// Path narrows the diff to a file or directory under the root.
+	// Path narrows the diff to a file or directory under one of the roots.
 	Path string
 	// Stat reports files and line counts instead of the patch.
 	Stat bool
 }
 
+// noChanges is a diff's text when there are none.
+const noChanges = "(no changes)\n"
+
 // Diff returns the changes that t names, as git prints them. After an
 // uncommitted diff it lists untracked files, since git diff leaves them out.
-// The text matches git_diff's answer, uncapped.
+// With several repositories each has its own heading. The text matches
+// git_diff's answer, uncapped.
 func (s *Source) Diff(ctx context.Context, t DiffTarget) (string, error) {
-	if t.Base != "" && t.Commit != "" {
-		return "", fmt.Errorf("give base or commit, not both")
-	}
-	rel, err := relPath(s.cfg.Root, t.Path)
+	secs, err := s.diffs(ctx, t)
 	if err != nil {
 		return "", err
 	}
+	return join(secs, 0, len(secs) > 1), nil
+}
+
+func (s *Source) diffs(ctx context.Context, t DiffTarget) ([]section, error) {
+	if t.Base != "" && t.Commit != "" {
+		return nil, fmt.Errorf("give base or commit, not both")
+	}
+	if t.Commit != "" {
+		if err := checkRef("commit", t.Commit); err != nil {
+			return nil, err
+		}
+	}
+	if t.Base != "" {
+		if err := checkRef("base", t.Base); err != nil {
+			return nil, err
+		}
+	}
+	at, err := s.locate(t.Repo, t.Path)
+	if err != nil {
+		return nil, err
+	}
+	if at.repo == nil && t.Commit != "" {
+		// A commit is in one repository, and HEAD means another in each.
+		if at.repo, err = s.one(""); err != nil {
+			return nil, err
+		}
+		at.git = at.repo.git
+	}
+	if at.repo != nil {
+		out, err := s.diffIn(ctx, at, t)
+		if err != nil {
+			return nil, err
+		}
+		return []section{{repo: at.repo, text: out}}, nil
+	}
+	return each(s.repos, func(r *repository) (string, error) {
+		return s.diffIn(ctx, place{repo: r, git: r.git}, t)
+	})
+}
+
+// diffIn is t's diff in one place, whatever t's Repo and Path say.
+func (s *Source) diffIn(ctx context.Context, at place, t DiffTarget) (string, error) {
 	args := []string{"diff", "--no-ext-diff", "--no-textconv"}
 	switch {
 	case t.Commit != "":
-		if err := checkRef("commit", t.Commit); err != nil {
-			return "", err
-		}
 		args = []string{"show", "--no-ext-diff", "--no-textconv", "--format=commit %H%nAuthor: %an <%ae>%nDate:   %ad%n%n%w(0,4,4)%B"}
 		if t.Stat {
 			args = append(args, "--stat")
 		}
 		args = append(args, t.Commit)
 	case t.Base != "":
-		if err := checkRef("base", t.Base); err != nil {
-			return "", err
-		}
-		mb, err := s.git.run(ctx, nil, "merge-base", t.Base, "HEAD")
+		mb, err := at.git.run(ctx, nil, "merge-base", t.Base, "HEAD")
 		if err != nil {
 			return "", err
 		}
@@ -210,17 +300,17 @@ func (s *Source) Diff(ctx context.Context, t DiffTarget) (string, error) {
 		if t.Stat {
 			args = append(args, "--stat")
 		}
-		args = append(args, s.head(ctx))
+		args = append(args, at.git.head(ctx))
 	}
-	if rel != "" {
-		args = append(args, "--", rel)
+	if at.rel != "" {
+		args = append(args, "--", at.rel)
 	}
-	out, err := s.git.run(ctx, nil, args...)
+	out, err := at.git.run(ctx, nil, args...)
 	if err != nil {
 		return "", err
 	}
 	if t.Commit == "" && t.Base == "" {
-		untracked, err := s.untracked(ctx, rel)
+		untracked, err := untracked(ctx, at)
 		if err != nil {
 			return "", err
 		}
@@ -229,25 +319,32 @@ func (s *Source) Diff(ctx context.Context, t DiffTarget) (string, error) {
 		}
 	}
 	if out == "" {
-		out = "(no changes)\n"
+		out = noChanges
 	}
 	return out, nil
 }
 
 // head is HEAD, or the empty tree in a repository with no commits yet.
-func (s *Source) head(ctx context.Context) string {
-	if _, err := s.git.run(ctx, nil, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
+func (r runner) head(ctx context.Context) string {
+	if _, err := r.run(ctx, nil, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
 		return emptyTree
 	}
 	return "HEAD"
 }
 
-func (s *Source) untracked(ctx context.Context, rel string) (string, error) {
-	args := []string{"ls-files", "--others", "--exclude-standard"}
-	if rel != "" {
-		args = append(args, "--", rel)
+// untracked lists at's untracked files, one per line. git lists only those
+// under the directory it runs in, so a repo with several roots is listed from
+// its top.
+func untracked(ctx context.Context, at place) (string, error) {
+	args, git := []string{"ls-files", "--others", "--exclude-standard"}, at.git
+	switch {
+	case at.rel != "":
+		args = append(args, "--", at.rel)
+	case len(at.repo.roots) > 1:
+		git = at.repo.in(at.repo.top)
+		args = append(append(args, "--"), at.repo.scope()...)
 	}
-	out, err := s.git.run(ctx, nil, args...)
+	out, err := git.run(ctx, nil, args...)
 	if err != nil {
 		return "", err
 	}
@@ -260,48 +357,75 @@ func (s *Source) untracked(ctx context.Context, rel string) (string, error) {
 	return b.String(), nil
 }
 
-func (s *Source) log(ctx context.Context, args map[string]any) (string, error) {
+func (s *Source) log(ctx context.Context, args map[string]any) ([]section, error) {
 	n := 20
 	if v, ok := args["limit"].(float64); ok && v >= 1 {
 		n = min(int(v), 200)
 	}
 	p, _ := args["path"].(string)
-	rel, err := relPath(s.cfg.Root, p)
+	name, _ := args["repo"].(string)
+	at, err := s.locate(name, p)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if s.head(ctx) == emptyTree {
-		return "(no commits yet)\n", nil
+	if at.repo == nil {
+		if at.repo, err = s.one(""); err != nil {
+			return nil, err
+		}
+		at.git = at.repo.git
+	}
+	if at.git.head(ctx) == emptyTree {
+		return only(at.repo, "(no commits yet)\n", nil)
 	}
 	a := []string{"log", "--date=short", "--format=%h %ad %an  %s", fmt.Sprintf("-n%d", n)}
-	if rel != "" {
-		a = append(a, "--", rel)
+	if at.rel != "" {
+		a = append(a, "--", at.rel)
 	}
-	return s.git.run(ctx, nil, a...)
+	out, err := at.git.run(ctx, nil, a...)
+	return only(at.repo, out, err)
 }
 
-func (s *Source) commit(ctx context.Context, args map[string]any) (string, error) {
+// only is the answer of a tool that works on one repo.
+func only(r *repository, out string, err error) ([]section, error) {
+	if err != nil {
+		return nil, err
+	}
+	return []section{{repo: r, text: out}}, nil
+}
+
+// mutate runs fn, a tool that changes one repo, on the repo args names.
+func (s *Source) mutate(args map[string]any, fn func(*repository) (string, error)) ([]section, error) {
+	name, _ := args["repo"].(string)
+	r, err := s.one(name)
+	if err != nil {
+		return nil, err
+	}
+	out, err := fn(r)
+	return only(r, out, err)
+}
+
+func (s *Source) commit(ctx context.Context, r *repository, args map[string]any) (string, error) {
 	msg, _ := args["message"].(string)
 	if strings.TrimSpace(msg) == "" {
 		return "", fmt.Errorf("a commit needs a message")
 	}
 	if all, _ := args["all"].(bool); all {
-		if _, err := s.git.run(ctx, nil, "add", "-A"); err != nil {
+		if _, err := r.git.run(ctx, nil, "add", "-A"); err != nil {
 			return "", err
 		}
 	}
-	if _, err := s.git.run(ctx, nil, "commit", "-m", msg); err != nil {
+	if _, err := r.git.run(ctx, nil, "commit", "-m", msg); err != nil {
 		return "", err
 	}
-	return s.git.run(ctx, nil, "log", "-1", "--format=committed %h %s", "--stat")
+	return r.git.run(ctx, nil, "log", "-1", "--format=committed %h %s", "--stat")
 }
 
-func (s *Source) branch(ctx context.Context, args map[string]any) (string, error) {
+func (s *Source) branch(ctx context.Context, r *repository, args map[string]any) (string, error) {
 	name, _ := args["name"].(string)
-	if _, err := s.git.run(ctx, nil, "check-ref-format", "--branch", name); err != nil || strings.HasPrefix(name, "-") {
+	if _, err := r.git.run(ctx, nil, "check-ref-format", "--branch", name); err != nil || strings.HasPrefix(name, "-") {
 		return "", fmt.Errorf("%q is not a branch name git accepts", name)
 	}
-	if _, err := s.git.run(ctx, nil, "switch", "-c", name); err != nil {
+	if _, err := r.git.run(ctx, nil, "switch", "-c", name); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("created branch %s from HEAD and switched to it\n", name), nil
@@ -315,7 +439,7 @@ func (s *Source) worktreePath(args map[string]any) (string, string, error) {
 	return name, filepath.Join(s.cfg.WorktreeDir, name), nil
 }
 
-func (s *Source) worktreeAdd(ctx context.Context, args map[string]any) (string, error) {
+func (s *Source) worktreeAdd(ctx context.Context, r *repository, args map[string]any) (string, error) {
 	name, dir, err := s.worktreePath(args)
 	if err != nil {
 		return "", err
@@ -324,16 +448,16 @@ func (s *Source) worktreeAdd(ctx context.Context, args map[string]any) (string, 
 	if branch == "" {
 		branch = name
 	}
-	if _, err := s.git.run(ctx, nil, "check-ref-format", "--branch", branch); err != nil || strings.HasPrefix(branch, "-") {
+	if _, err := r.git.run(ctx, nil, "check-ref-format", "--branch", branch); err != nil || strings.HasPrefix(branch, "-") {
 		return "", fmt.Errorf("%q is not a branch name git accepts", branch)
 	}
-	if _, err := s.git.run(ctx, nil, "worktree", "add", "-b", branch, dir, "HEAD"); err != nil {
+	if _, err := r.git.run(ctx, nil, "worktree", "add", "-b", branch, dir, "HEAD"); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("created worktree %s on new branch %s, from HEAD\n", dir, branch), nil
 }
 
-func (s *Source) worktreeRemove(ctx context.Context, args map[string]any) (string, error) {
+func (s *Source) worktreeRemove(ctx context.Context, r *repository, args map[string]any) (string, error) {
 	_, dir, err := s.worktreePath(args)
 	if err != nil {
 		return "", err
@@ -342,7 +466,7 @@ func (s *Source) worktreeRemove(ctx context.Context, args map[string]any) (strin
 	if force, _ := args["force"].(bool); force {
 		a = append(a, "--force")
 	}
-	if _, err := s.git.run(ctx, nil, append(a, dir)...); err != nil {
+	if _, err := r.git.run(ctx, nil, append(a, dir)...); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("removed worktree %s (its branch is kept)\n", dir), nil

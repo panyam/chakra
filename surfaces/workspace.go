@@ -2,6 +2,7 @@ package surfaces
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -109,8 +110,9 @@ type WorkspaceConfig struct {
 
 	// Git adds ext/git. That always means read-only git tools and a per-turn
 	// diff, and its fields can add commit and branch tools, worktrees and
-	// review. Nil adds nothing. WorkspaceExtensions overwrites its Root with
-	// this config's first root.
+	// review. Nil adds nothing, and so does a workspace with no root in a git
+	// repository. WorkspaceExtensions overwrites its Roots with this config's
+	// Roots.
 	Git *git.Config
 
 	// Offloading says host.Config.Offload is set, so the host stores large
@@ -274,12 +276,17 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 
 	if cfg.Git != nil {
 		gc := *cfg.Git
-		gc.Root = cfg.Roots[0]
+		gc.Roots = cfg.Roots
 		gx, err := git.New(gc)
-		if err != nil {
+		switch {
+		case errors.Is(err, git.ErrNoRepository):
+			// One config serves every workspace, and a folder of notes is one
+			// too.
+		case err != nil:
 			return nil, fmt.Errorf("workspace git: %w", err)
+		default:
+			exts = append(exts, gx)
 		}
-		exts = append(exts, gx)
 	}
 
 	if !cfg.NoInstructions {

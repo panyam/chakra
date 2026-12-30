@@ -3,6 +3,7 @@ package git
 import (
 	"fmt"
 	osexec "os/exec"
+	"strings"
 
 	"github.com/panyam/mcpkit/core"
 )
@@ -70,6 +71,32 @@ func readDefs() []core.ToolDef {
 			}),
 		},
 	}
+}
+
+// withRepo adds the repo argument to d, for a workspace with several
+// repositories. A workspace with one keeps the shorter definitions.
+func withRepo(d core.ToolDef, repos []*repository) core.ToolDef {
+	var names, where []string
+	for _, r := range repos {
+		names = append(names, r.name)
+		where = append(where, r.name+" at "+r.top)
+	}
+	how := "Needs repo to say which one."
+	switch d.Name {
+	case "git_status":
+		how = "Without repo it covers all of them."
+	case "review":
+		how = "Without repo it covers all of them, except that commit needs one."
+	case "git_diff":
+		how = "Without repo or path it covers all of them, except that commit needs one."
+	case "git_log":
+		how = "Needs repo or path to say which one."
+	}
+	d.Description += fmt.Sprintf(" This workspace has %d repositories: %s. %s", len(repos), strings.Join(where, ", "), how)
+	d.InputSchema.(map[string]any)["properties"].(map[string]any)["repo"] = map[string]any{
+		"type": "string", "enum": names, "description": "Which repository.",
+	}
+	return d
 }
 
 func mutationDefs() []core.ToolDef {

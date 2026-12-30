@@ -55,7 +55,7 @@ func TestTheTurnDiffIsWhatExtFilesWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gx, err := git.New(git.Config{Root: dir})
+	gx, err := git.New(git.Config{Roots: []string{dir}})
 	if err != nil {
 		t.Fatal(err)
 	}

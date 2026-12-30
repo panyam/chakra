@@ -66,7 +66,7 @@ sequenceDiagram
 | `WithStepStages` | step stages for the main agent |
 | `WithExtension` | extensions: tools, middleware, renderers, stages |
 | `WithMemoryStore` | the working-memory store; in memory by default |
-| `WithSkillDirs`, `WithRoots` | local skill folders, workspace roots |
+| `WithSkillDirs`, `WithRoots`, `WithAllowedRoots` | local skill folders, workspace roots, what `/add-dir` may add |
 | `WithSystemPromptBuilder` | edits to the computed system prompt |
 | `WithObserver` | a `HostEvent` listener; replaces the terminal renderer |
 | `WithElicitationUI`, `WithBrowserOpener` | how the user is asked; how an OAuth URL opens |
@@ -507,6 +507,7 @@ doesn't advertise the capability.
 | session wire | also asks after `notifications/roots/list_changed` |
 | `App.SetRoots` | swaps the list, notifies session-wire servers |
 | `App.AddRoot`, `/add-dir <path>` | adds one root for the session |
+| `WithAllowedRoots` | `AddRoot` refuses a directory outside these; agentweb sets it |
 | no roots at start | can't add later; capabilities fix at initialize |
 | surfaces | agentchat, agentweb and the harness pass their file roots |
 

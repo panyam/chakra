@@ -46,7 +46,7 @@ Connect under `gen/go/`.
 | `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
 | `ListSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times, owner and status |
 | `UpdateSession` | `SessionManager.SetTitle` | change the session fields named in `update_mask`, `title` for now |
-| `ListProfiles` | (the `WithProfile` list) | the kinds of session `CreateSession` can build, `chat` first, for a "new session" picker |
+| `ListProfiles` | (the `WithProfile` list) | the kinds of session `CreateSession` can build, `chat` first, for a "new session" picker. A profile with `Sources` lists what its sessions can work on, and `CreateSession.source_ids` picks from them |
 | `CloseSession` | `SessionManager.Close` | close one conversation's App; with a store, the run is kept, and the next call resumes it |
 | `DeleteSession` | `SessionManager.Delete` | close one conversation and delete its run, so nothing finds it again (#544) |
 | `ResizeProcess` | `App.ResizeProcess` | fit a tty process's terminal to the Tools panel's terminal view (#218) |
@@ -138,7 +138,8 @@ envelope, and that field selects which App handles the request. A
 `SessionManager` in `sessions.go` owns the Apps, keyed by id. It builds new ones
 on demand from a factory, which makes a fresh App from the server's config.
 `HostService` routes each RPC through it, and an unknown `session_id` gets
-`CodeNotFound`. An **empty** `session_id` resolves to a default session created
+`CodeNotFound`. A stored session that can't be rebuilt, such as one on a folder
+the server no longer lists, gets `CodeFailedPrecondition` with the reason. An **empty** `session_id` resolves to a default session created
 at startup. Some clients predate multi-session and send no `session_id`, and the
 current frontend is one of them. Those clients keep working unchanged.
 
@@ -173,7 +174,7 @@ servers. `NewSessionManagerFor` takes a factory that gets a `SessionSpec`
 with the session's id and labels (#676). `CreateWith` writes the labels on
 the run when it creates it. After a restart, `Get` passes the factory the
 labels stored on the run, so the session gets the same App back. The names
-`owner`, `title`, `session` and `client-messages` are reserved.
+`owner`, `title`, `session`, `sources` and `client-messages` are reserved.
 
 `SessionManager.Accept` hands a session a message and returns once the
 session accepts it, for a POST that answers at once while the turn streams

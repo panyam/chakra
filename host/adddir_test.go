@@ -136,3 +136,43 @@ func TestAddDirNeedsAHostWithRoots(t *testing.T) {
 		t.Fatalf("extension calls = %q, want none", *log)
 	}
 }
+
+// A surface that anyone on the network can reach lists the directories
+// /add-dir may add. Without the list, `/add-dir /etc` works from a browser.
+func TestAddDirStaysInsideTheAllowedRoots(t *testing.T) {
+	a, b, outside := t.TempDir(), t.TempDir(), t.TempDir()
+	sub := filepath.Join(b, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(a, "link")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, dir string
+		ok        bool
+	}{
+		{"an allowed directory", b, true},
+		{"a directory inside one", sub, true},
+		{"a directory outside", outside, false},
+		{"the parent of an allowed one", filepath.Dir(b), false},
+		{"a link that leaves", link, false},
+		{"a relative path that leaves", "../" + filepath.Base(outside), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			log, exts := rootExts(nil)
+			app := rootsApp(t, newRootsServer(t), []string{a}, WithExtension(exts...), WithAllowedRoots(a, b))
+			_, err := app.Dispatch(context.Background(), "/add-dir "+c.dir)
+			if (err == nil) != c.ok {
+				t.Fatalf("/add-dir %s: err = %v, want ok = %v", c.dir, err, c.ok)
+			}
+			if c.ok != (len(*log) > 0) {
+				t.Errorf("extension calls = %q", *log)
+			}
+			if want := map[bool]int{true: 2, false: 1}[c.ok]; len(app.Roots()) != want {
+				t.Errorf("roots = %v, want %d", app.Roots(), want)
+			}
+		})
+	}
+}

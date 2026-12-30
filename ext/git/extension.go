@@ -22,13 +22,14 @@ type Extension struct {
 	src *Source
 
 	mu       sync.Mutex
-	before   string // the snapshot TurnStart took, "" when it couldn't
+	before   map[*repository]string // TurnStart's snapshots, without the ones that failed
+	ended    bool                   // a turn has ended, so last is about one
 	last     TurnDiff
 	announce func(string)
 }
 
-// New builds the extension over Config.Root, which must be inside a git work
-// tree.
+// New builds the extension over Config.Roots. At least one must be inside a git
+// work tree, or New returns ErrNoRepository.
 func New(cfg Config) (*Extension, error) {
 	src, err := NewSource(cfg)
 	if err != nil {
@@ -59,17 +60,14 @@ func (e *Extension) UseSubAgents(h host.SubAgentHost) {
 // SetAnnounce implements host.Announcer.
 func (e *Extension) SetAnnounce(fn func(string)) { e.announce = fn }
 
-// TurnStart snapshots the work tree. A snapshot that fails leaves this turn
+// TurnStart snapshots each repository. A snapshot that fails leaves this turn
 // unreported rather than failing it, since the turn's work doesn't depend on
 // it.
 func (e *Extension) TurnStart(ctx context.Context) error {
-	tree, err := e.src.snapshot(ctx)
+	before := e.src.snapshots(ctx)
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.before = ""
-	if err == nil {
-		e.before = tree
-	}
+	e.before = before
 	return nil
 }
 
@@ -80,21 +78,18 @@ func (e *Extension) TurnStart(ctx context.Context) error {
 func (e *Extension) TurnEnd(ctx context.Context, _ *agent.TurnResult, _ error) {
 	e.mu.Lock()
 	before := e.before
-	e.before = ""
+	e.before = nil
 	e.mu.Unlock()
-	if before == "" {
+	if len(before) == 0 {
 		return
 	}
-	after, err := e.src.snapshot(ctx)
-	if err != nil {
+	after := e.src.snapshots(ctx)
+	if len(after) == 0 {
 		return
 	}
-	d, err := e.src.diffTrees(ctx, before, after)
-	if err != nil {
-		return
-	}
+	d := e.src.since(ctx, before, after)
 	e.mu.Lock()
-	e.last = d
+	e.last, e.ended = d, true
 	e.mu.Unlock()
 	if !d.Empty() && e.announce != nil {
 		e.announce("git: " + d.Summary() + "; /diff shows it")
@@ -122,7 +117,7 @@ func (e *Extension) Commands() []*host.Command {
 	if e.src.rev != nil {
 		cmds = append(cmds, &host.Command{
 			Name: "review",
-			Help: "have a reviewer sub-agent check the uncommitted changes (/review base REF, /review commit REF, then -- instructions)",
+			Help: "have a reviewer sub-agent check the uncommitted changes (/review base REF, /review commit REF, then in REPO for one of several, then -- instructions)",
 			Run:  e.reviewCommand,
 		})
 	}
@@ -147,9 +142,11 @@ func (e *Extension) reviewCommand(ctx context.Context, args string) (host.CmdRes
 }
 
 func (e *Extension) diffText(args string) string {
-	d := e.LastTurn()
+	e.mu.Lock()
+	d, ended := e.last, e.ended
+	e.mu.Unlock()
 	switch {
-	case d.Before == "":
+	case !ended:
 		return "no turn has ended yet"
 	case d.Empty():
 		return d.Summary()

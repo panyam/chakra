@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 # make coding-harness-web: agentweb with chat at /chat/ and the coding agent at
 # /code/ (#178), both from examples/coding-harness's config. Each coding session
-# works in a fresh copy of the fixture, unless CH_WORKSPACE names a directory
-# for every session to share.
+# works in a fresh copy of the fixture, unless CH_WORKSPACE names the folders a
+# session can pick, separated by colons.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EX="$ROOT/examples/coding-harness"
 ADDR="${CH_ADDR:-localhost:8091}"
 
 if [ -n "${CH_WORKSPACE:-}" ]; then
-	WS_FLAG=(--coding-workspace "$(cd "$CH_WORKSPACE" && pwd)")
+	WS_FLAG=()
+	IFS=: read -ra DIRS <<<"$CH_WORKSPACE"
+	for d in "${DIRS[@]}"; do
+		d="$(cd "$d" && pwd)"
+		WS_FLAG+=(--coding-workspace "$d")
+	done
 else
 	WS_FLAG=(--coding-fixture "$EX/testdata/fixture")
 fi

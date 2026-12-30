@@ -17,6 +17,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -70,7 +71,7 @@ func main() {
 	otlpEndpoint := flag.String("otlp-endpoint", "", "OTLP gRPC endpoint (default localhost:4317)")
 	var co codingOptions
 	flag.StringVar(&co.dir, "coding", "", "also serve the coding agent at /code/, built from this directory's config.json and workspace.json (e.g. examples/coding-harness)")
-	flag.StringVar(&co.workspace, "coding-workspace", "", "with --coding, the repository every coding session works in")
+	flag.Var((*repeatedPath)(&co.workspace), "coding-workspace", "with --coding, a folder coding sessions can work in, such as a repository. Repeatable: a new session picks one or more of them, and nothing outside them")
 	flag.StringVar(&co.fixture, "coding-fixture", "", "with --coding, a directory copied into a fresh git repository for each coding session, instead of --coding-workspace")
 	flag.StringVar(&co.active, "coding-active", "", "with --coding, the connection in its config.json to use (default: that config's active)")
 	flag.StringVar(&co.model, "coding-model", "", "with --coding, override that connection's model")
@@ -328,6 +329,7 @@ func buildApp(o appOptions) (*host.App, error) {
 		if err := spec.Workspace.LoadFile(o.workspaceConfig); err != nil {
 			return nil, err
 		}
+		spec.Options = append(spec.Options, allowedRoots(spec.Config, o.workspace...))
 		return agentsurfaces.BuildApp(spec)
 	}
 	if o.demo {
@@ -399,7 +401,14 @@ func buildSessionApp(o appOptions, spec *webv1.ProviderSpec) (*host.App, error) 
 	// The surfaces show this model label. The provider makes the model calls.
 	cfg.Model = host.ModelConfig{BaseURL: "byok://" + spec.GetType(), Model: spec.GetModel()}
 	// A visitor's session gets no workspace, even when --workspace is set.
-	return agentsurfaces.BuildApp(o.spec(cfg, host.WithProvider(p), host.WithElicitationUI(awaitSurface)))
+	return agentsurfaces.BuildApp(o.spec(cfg, host.WithProvider(p), host.WithElicitationUI(awaitSurface), allowedRoots(cfg)))
+}
+
+// allowedRoots keeps /add-dir inside the directories a session of cfg was
+// given: the config's own roots and dirs. Anyone who can reach the server can
+// send the command.
+func allowedRoots(cfg *host.Config, dirs ...string) host.AppOption {
+	return host.WithAllowedRoots(append(slices.Clone(cfg.Roots), dirs...)...)
 }
 
 // awaitSurface is the local elicitation responder outside --demo. agentweb has

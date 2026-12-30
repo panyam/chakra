@@ -189,16 +189,40 @@ the release's version, so a client and a server with the same version agree on
 `config.json` and `workspace.json`:
 
 ```
-go run ./cmd/agentweb --config chat.json \
-  --coding ../../examples/coding-harness --coding-fixture ../../examples/coding-harness/testdata/fixture
+go run ./cmd/agentweb --config chat.json --coding ../../examples/coding-harness \
+  --coding-workspace ~/src/mylib --coding-workspace ~/src/myapp
 ```
 
 The coding agent is a [product](#pages) with its own list at `/code/sessions`. **New session** there
 calls `CreateSession` with `profile: "coding"`, and the server builds one. The origin check and the
 access token cover its API calls too.
 
-Each coding session works in `--coding-workspace` or in a fresh git copy of `--coding-fixture`.
-Its file snapshots, and its fixture copy, go to a folder named by its session id under
+#### The folders a session works in
+
+`--coding-workspace` names a folder that sessions can work in, and it repeats. The list page has
+them as checkboxes, each with its git branch, and a new session works in the ticked ones.
+
+| Rule | Detail |
+|---|---|
+| one folder | it is ticked already |
+| several | none is, and a session needs at least one |
+| the first ticked folder | is primary: relative paths and commands start there |
+| names | the folder's own name, with parents where two match (`mylib/main`, `myapp/main`) |
+| git | the diff, `/diff` and review cover every repository. A folder outside git gets no git tools |
+| `/add-dir` | accepts a folder on the list, or one inside it |
+| after a restart | the session has the same folders. If the server no longer lists one, the session won't open and says which |
+
+A session edits files only in its folders. The sandbox in this example's `workspace.json` holds its
+commands to them too, apart from the temp and cache paths in `ext/exec`'s README. A command can still
+read outside them. The API has the same choice: `ListProfiles` returns each folder as a source, and
+`CreateSession` takes the ids of the chosen ones, never a path.
+
+`--coding-fixture <dir>` takes the place of `--coding-workspace`. Each session then works in a fresh
+git copy of `dir`, which suits a demo or an exercise.
+
+#### State, models and the demo
+
+A session's file snapshots, and its fixture copy, go to a folder named by its session id under
 `--coding-state` (default: `agentweb-coding` in the system temp dir), outside the workspace. With
 `--session-store`, coding sessions persist like chat ones, and a config that sets `offload` keeps
 offloaded tool results in the same backend. After a restart the next request

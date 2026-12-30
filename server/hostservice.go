@@ -75,12 +75,19 @@ type Profile struct {
 	// sessions/{id}. Empty serves no pages. It can't be ChatPath.
 	Path string
 
-	// Build makes the App for session id. Its error goes back to the caller
-	// as FailedPrecondition, so it should say what the server is missing.
-	// With a session store, Build also rebuilds a session after a restart,
-	// under the same id, so anything it keeps on disk should be found by the
-	// id. Session ids are unpredictable and safe to use as a directory name.
-	Build func(ctx context.Context, id string) (*host.App, error)
+	// Sources lists what a session can work on, for a "new session" picker,
+	// and CreateSession takes their ids. It is called for each request, so
+	// the list and a source's branch can change. Nil means there is nothing
+	// to pick.
+	Sources func(ctx context.Context) []Source
+
+	// Build makes the App for the session, on spec.Sources. Its error goes
+	// back to the caller as FailedPrecondition, so it should say what the
+	// server is missing. With a session store, Build also rebuilds a session
+	// after a restart, under the same id, so anything it keeps on disk should
+	// be found by the id. Session ids are unpredictable and safe to use as a
+	// directory name.
+	Build func(ctx context.Context, spec SessionSpec) (*host.App, error)
 
 	// Close removes what Build left on disk for session id. It runs once the
 	// session can't come back: when CloseSession closes it or the server shuts
@@ -294,9 +301,12 @@ func (s *HostService) appFor(ctx context.Context, sessionID string) (*host.App, 
 	if err := s.authorize(ctx, sessionID); err != nil {
 		return nil, err
 	}
-	app, ok := s.sessions.Get(ctx, sessionID)
-	if !ok {
+	app, err := s.sessions.load(ctx, sessionID)
+	if errors.Is(err, ErrSessionNotFound) {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", sessionID))
+	}
+	if err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("this session can't open: %w", err))
 	}
 	return app, nil
 }
@@ -641,7 +651,10 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("this server picks the model itself and takes no provider"))
 	}
 	if profiled {
-		return s.createProfileSession(ctx, name, owner)
+		return s.createProfileSession(ctx, name, owner, req.Msg.GetSourceIds())
+	}
+	if len(req.Msg.GetSourceIds()) > 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a chat session has no sources to pick"))
 	}
 	if s.build != nil {
 		app, err := s.build(ctx, req.Msg.GetProvider())
@@ -667,14 +680,17 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 // createProfileSession builds a session of the named profile and adds it to
 // the roster. An unknown name is InvalidArgument, and it lists the names this
 // server has.
-func (s *HostService) createProfileSession(ctx context.Context, name, owner string) (*connect.Response[webv1.CreateSessionResponse], error) {
+func (s *HostService) createProfileSession(ctx context.Context, name, owner string, sources []string) (*connect.Response[webv1.CreateSessionResponse], error) {
 	var have []string
 	for _, p := range s.profiles {
 		if p.Name != name {
 			have = append(have, p.Name)
 			continue
 		}
-		id, err := s.sessions.createProfile(ctx, name, owner)
+		id, err := s.sessions.createProfile(ctx, name, owner, sources)
+		if errors.Is(err, ErrBadSource) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
 		if err != nil {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("profile %q: %w", name, err))
 		}
@@ -787,7 +803,16 @@ func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
 		UpdatedAt: timestampOf(info.UpdatedAt),
 		Owner:     info.Owner,
 		Status:    sessionStatuses[info.Activity],
+		Sources:   sourceProtos(info.Sources),
 	}
+}
+
+func sourceProtos(ss []Source) []*webv1.SessionSource {
+	var out []*webv1.SessionSource
+	for _, s := range ss {
+		out = append(out, &webv1.SessionSource{Id: s.ID, Name: s.Name, Detail: s.Detail, Branch: s.Branch})
+	}
+	return out
 }
 
 var sessionStatuses = map[host.Activity]webv1.SessionStatus{
@@ -805,11 +830,18 @@ func timestampOf(t time.Time) *timestamppb.Timestamp {
 
 // ListProfiles returns the default chat profile, then each registered
 // profile in the order WithProfile added them. It needs no session and no
-// signed-in user, so a page can show the picker before anything else.
-func (s *HostService) ListProfiles(context.Context, *connect.Request[webv1.ListProfilesRequest]) (*connect.Response[webv1.ListProfilesResponse], error) {
+// signed-in user, so a page can show the picker before anything else. Sources
+// can hold paths on the server's machine, so with WithIdentity only a
+// signed-in caller gets them.
+func (s *HostService) ListProfiles(ctx context.Context, _ *connect.Request[webv1.ListProfilesRequest]) (*connect.Response[webv1.ListProfilesResponse], error) {
 	resp := &webv1.ListProfilesResponse{Profiles: []*webv1.ProfileInfo{{Name: "chat", Path: ChatPath, Title: "Chat"}}}
+	_, err := s.subject(ctx)
 	for _, p := range s.profiles {
-		resp.Profiles = append(resp.Profiles, &webv1.ProfileInfo{Name: p.Name, Path: p.Path, Title: p.Title, Description: p.Description})
+		info := &webv1.ProfileInfo{Name: p.Name, Path: p.Path, Title: p.Title, Description: p.Description}
+		if err == nil {
+			info.Sources = sourceProtos(p.sources(ctx))
+		}
+		resp.Profiles = append(resp.Profiles, info)
 	}
 	return connect.NewResponse(resp), nil
 }
