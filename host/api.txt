@@ -1,6 +1,7 @@
 pkg github.com/panyam/chakra/host, const ActivityIdle Activity
 pkg github.com/panyam/chakra/host, const ActivityRunning Activity
 pkg github.com/panyam/chakra/host, const ActivityWaiting Activity
+pkg github.com/panyam/chakra/host, const AddFolderTool
 pkg github.com/panyam/chakra/host, const CmdApproval CmdKind
 pkg github.com/panyam/chakra/host, const CmdHealth CmdKind
 pkg github.com/panyam/chakra/host, const CmdHistory CmdKind
@@ -38,12 +39,14 @@ pkg github.com/panyam/chakra/host, const HostTurnDone HostEventKind
 pkg github.com/panyam/chakra/host, const HostTurnFailed HostEventKind
 pkg github.com/panyam/chakra/host, const HostUserInput HostEventKind
 pkg github.com/panyam/chakra/host, const LabelClientMessages
+pkg github.com/panyam/chakra/host, const LabelFolders
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)
 pkg github.com/panyam/chakra/host, func LoadConfig(string) (*Config, error)
 pkg github.com/panyam/chakra/host, func LoadConfigWithOverlay(string) (*Config, error)
 pkg github.com/panyam/chakra/host, func NewApp(*Config, io.Writer, io.Reader, ...AppOption) (*App, error)
 pkg github.com/panyam/chakra/host, func NewAskForm(core.ElicitationRequest) (*AskForm, error)
+pkg github.com/panyam/chakra/host, func NewFoldersExtension() *FoldersExtension
 pkg github.com/panyam/chakra/host, func NewPlanExtension() *PlanExtension
 pkg github.com/panyam/chakra/host, func NewPlanSlotExtension(*agent.Slots, string) *PlanExtension
 pkg github.com/panyam/chakra/host, func NewSlotsExtension(*agent.Slots, ...string) *SlotsExtension
@@ -124,6 +127,11 @@ pkg github.com/panyam/chakra/host, method (*CommandRegistry) Register(*Command)
 pkg github.com/panyam/chakra/host, method (*Config) APIKey() string
 pkg github.com/panyam/chakra/host, method (*Config) Validate() error
 pkg github.com/panyam/chakra/host, method (*ConnectionsConfig) EmbedderConnection() (ConnectionConfig, bool)
+pkg github.com/panyam/chakra/host, method (*FoldersExtension) ApprovalClassifiers() []ApprovalClassifier
+pkg github.com/panyam/chakra/host, method (*FoldersExtension) ApprovalRenderers() []ApprovalRenderer
+pkg github.com/panyam/chakra/host, method (*FoldersExtension) Name() string
+pkg github.com/panyam/chakra/host, method (*FoldersExtension) PromptSections() []PromptSection
+pkg github.com/panyam/chakra/host, method (*FoldersExtension) Tools() (agent.ToolSource, error)
 pkg github.com/panyam/chakra/host, method (*PlanExtension) Latest() *agent.Plan
 pkg github.com/panyam/chakra/host, method (*PlanExtension) Name() string
 pkg github.com/panyam/chakra/host, method (*PlanExtension) StepStages() []agent.StepStage
@@ -283,6 +291,8 @@ pkg github.com/panyam/chakra/host, type FanOutGroupConfig struct
 pkg github.com/panyam/chakra/host, type FanOutGroupConfig struct, Description string
 pkg github.com/panyam/chakra/host, type FanOutGroupConfig struct, Members []SubAgentConfig
 pkg github.com/panyam/chakra/host, type FanOutGroupConfig struct, Name string
+pkg github.com/panyam/chakra/host, type FoldersExtension struct
+pkg github.com/panyam/chakra/host, type FoldersExtension struct, embedded BaseExtension
 pkg github.com/panyam/chakra/host, type HostEvent struct
 pkg github.com/panyam/chakra/host, type HostEvent struct, AskID int64
 pkg github.com/panyam/chakra/host, type HostEvent struct, By string
@@ -470,6 +480,8 @@ pkg github.com/panyam/chakra/host, type ThinkingHint = connection.ThinkingHint
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct, Arguments map[string]any
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct, Name string
+pkg github.com/panyam/chakra/host, type ToolsChanger interface
+pkg github.com/panyam/chakra/host, type ToolsChanger interface, SetToolsChanged(func())
 pkg github.com/panyam/chakra/host, type TriggerConfig struct
 pkg github.com/panyam/chakra/host, type TriggerConfig struct, CooldownSec int
 pkg github.com/panyam/chakra/host, type TriggerConfig struct, Event string
