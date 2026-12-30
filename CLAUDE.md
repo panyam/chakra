@@ -115,7 +115,8 @@ nothing loads code at runtime.
   shapes. It offers one `run_*` tool per allowlisted command, judged by annotations, and the opt-in
   `shell` tool, judged per call by prefix rules.
 - **Tools are re-listed every step**, not once per turn, and `RunnerConfig.Selector` narrows the
-  offered set per step. A context-varying tool set is already supported, and needs nothing new.
+  offered set per step. The host caches
+  the merged list, so an extension whose own list changes implements `ToolsChanger` (#732).
 - **An exec command's `argv[0]` resolves from the launching process, not the workspace root.**
   `exec` looks it up on PATH at construction, and `shell` looks it up on the same PATH per call. So
   `scripts/foo.sh` only works if agentchat was started in the repo. Write `["sh", "scripts/foo.sh"]`

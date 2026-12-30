@@ -264,7 +264,7 @@ type TurnEnder interface {
 
 // RootAdder is an optional interface an Extension implements when it confines
 // its tools to the workspace roots, as ext/files and ext/exec do. Say the user
-// types /add-dir ../sibling mid-session. The host calls AddRoot on every
+// types /add-dir ../sibling mid-session, or approves add_folder. The host calls AddRoot on every
 // RootAdder, in registration order, with the directory as an absolute path.
 // Then it declares the new root to MCP servers through SetRoots.
 //

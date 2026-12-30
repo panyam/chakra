@@ -208,9 +208,14 @@ them as checkboxes, each with its git branch, and a new session works in the tic
 | several | none is, and a session needs at least one |
 | the first ticked folder | is primary: relative paths and commands start there |
 | names | the folder's own name, with parents where two match (`mylib/main`, `myapp/main`) |
-| git | the diff, `/diff` and review cover every repository. A folder outside git gets no git tools |
+| git | the diff, `/diff` and review cover every repository, also one the agent makes. Without any there are no git tools |
 | `/add-dir` | accepts a folder on the list, or one inside it |
-| after a restart | the session has the same folders. If the server no longer lists one, the session won't open and says which |
+| the agent needs another folder | it calls `add_folder` and you approve. It can be inside a listed folder, or a new one directly beside it |
+| two sessions in one folder | allowed. The list says "In use now by" while another session runs or waits there |
+| after a restart | the session has the same folders, with the added ones. If the server no longer lists one, the session won't open and says which |
+
+The server makes no worktrees or branches of its own. Ask for them in the prompt, such as "fix both
+tickets, each in its own worktree", and the agent makes them with git.
 
 A session edits files only in its folders. The sandbox in this example's `workspace.json` holds its
 commands to them too, apart from the temp and cache paths in `ext/exec`'s README. A command can still

@@ -54,14 +54,22 @@ and `mcpkit/main`. With one repository the definitions have no `repo`.
 ## Repositories that appear later
 
 `AddRoot` widens the tools to another directory mid-session, and the host calls
-it for `/add-dir`. The source also looks again before each step, so it finds a
-repository made by `git init`, `git clone` or `git worktree add`. Set
-`Config.AllowNone` for a workspace that starts with no repository. It offers no
-git tools until there is one.
+it for `/add-dir` and `add_folder`. The extension also looks again after each
+tool call, so it finds a repository made by `git init`, `git clone` or
+`git worktree add`. An added folder that is in no repository can hold several,
+one directory down. Set `Config.AllowNone` for a workspace that starts with no
+repository. It offers no git tools until there is one.
 
 The turn's diff covers such a repository too. In a clone or a worktree, it
-starts from the files as they were when the source found them. In a new project
-with no commit yet, every file is new.
+starts from the files as they were when the extension found them. In a new
+project, which has no remote, every file is new.
+
+## Commits from a linked worktree
+
+A linked worktree's commits go to the original repository, outside the folder a
+sandbox allows. `DataDirs` lists the directories git writes there. It leaves out
+the repository's hooks, config and files. `surfaces.WorkspaceExtensions` adds
+them to `ext/exec`'s `WritePaths`.
 
 ## What a turn changed
 

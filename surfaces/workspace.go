@@ -109,9 +109,9 @@ type WorkspaceConfig struct {
 
 	// Git adds ext/git. That always means read-only git tools and a per-turn
 	// diff, and its fields can add commit and branch tools, worktrees and
-	// review. Nil adds nothing, and so does a workspace with no root in a git
-	// repository. WorkspaceExtensions overwrites its Roots with this config's
-	// Roots.
+	// review. Nil adds nothing. A workspace with no root in a git repository
+	// has no git tools until the agent makes one. WorkspaceExtensions
+	// overwrites its Roots with this config's Roots, and sets AllowNone.
 	Git *git.Config
 
 	// Offloading says host.Config.Offload is set, so the host stores large

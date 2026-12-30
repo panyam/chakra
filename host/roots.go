@@ -29,6 +29,8 @@ func WithRoots(dirs ...string) AppOption {
 // machine to a session. Paths are compared after symlinks resolve. Without
 // this option AddRoot accepts any directory, as a local terminal wants.
 //
+// The add_folder tool may also create a folder directly beside one of these.
+//
 // It doesn't limit Config.Roots, WithRoots or SetRoots, which the surface sets
 // itself.
 func WithAllowedRoots(dirs ...string) AppOption {
