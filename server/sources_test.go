@@ -173,3 +173,29 @@ func TestListProfilesReturnsSourcesToASignedInCaller(t *testing.T) {
 		})
 	}
 }
+
+// Chat sessions have the server's folders, and a coding session has its own.
+func TestListSessionsGivesChatSessionsTheServersFolders(t *testing.T) {
+	st := store.NewInMemoryRunStore()
+	var built [][]string
+	client := sourceServer(t, st, WithProfile(sourced(st, &built, apiSource)), WithChatSources(Source{ID: "/w/app", Name: "app"}))
+	ctx := context.Background()
+	for _, profile := range []string{"", "coding"} {
+		if _, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Profile: profile})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp, err := client.ListSessions(ctx, connect.NewRequest(&webv1.ListSessionsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, s := range resp.Msg.GetSessions() {
+		for _, src := range s.GetSources() {
+			got[s.GetProfile()] += src.GetId() + " " + src.GetName()
+		}
+	}
+	if len(got) != 2 || got[""] != "/w/app app" || got["coding"] != "/w/api api" {
+		t.Errorf("sources = %v", got)
+	}
+}

@@ -75,7 +75,7 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 	if err := checkInstructions(o.instructions); err != nil {
 		return web.Profile{}, err
 	}
-	folders, err := workspaceFolders(o.workspace)
+	folders, err := workspaceFolders("--coding-workspace", o.workspace)
 	if err != nil {
 		return web.Profile{}, err
 	}
@@ -142,9 +142,9 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 	}, nil
 }
 
-// workspaceFolders makes the --coding-workspace folders absolute, and drops
+// workspaceFolders makes the folders of a repeated flag absolute, and drops
 // repeats. One that is missing fails here, before a session needs it.
-func workspaceFolders(dirs []string) ([]string, error) {
+func workspaceFolders(flag string, dirs []string) ([]string, error) {
 	var out []string
 	for _, d := range dirs {
 		abs, err := filepath.Abs(d)
@@ -152,9 +152,9 @@ func workspaceFolders(dirs []string) ([]string, error) {
 			return nil, err
 		}
 		if info, err := os.Stat(abs); err != nil {
-			return nil, fmt.Errorf("--coding-workspace %s: %w", d, err)
+			return nil, fmt.Errorf("%s %s: %w", flag, d, err)
 		} else if !info.IsDir() {
-			return nil, fmt.Errorf("--coding-workspace %s: not a directory", d)
+			return nil, fmt.Errorf("%s %s: not a directory", flag, d)
 		}
 		if !slices.Contains(out, abs) {
 			out = append(out, abs)
@@ -170,6 +170,15 @@ func folderSources(ctx context.Context, folders []string) []web.Source {
 	out := make([]web.Source, len(folders))
 	for i, name := range host.RootNames(folders) {
 		out[i] = web.Source{ID: folders[i], Name: name, Detail: folders[i], Branch: gitBranch(ctx, folders[i])}
+	}
+	return out
+}
+
+// chatSources is the --workspace folders, which every chat session has.
+func chatSources(folders []string) []web.Source {
+	out := make([]web.Source, len(folders))
+	for i, name := range host.RootNames(folders) {
+		out[i] = web.Source{ID: folders[i], Name: name}
 	}
 	return out
 }

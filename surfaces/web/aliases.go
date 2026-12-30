@@ -96,6 +96,9 @@ func WithPrivateSessions() Option { return server.WithPrivateSessions() }
 // WithProfile is server.WithProfile.
 func WithProfile(p Profile) Option { return server.WithProfile(p) }
 
+// WithChatSources is server.WithChatSources.
+func WithChatSources(sources ...Source) Option { return server.WithChatSources(sources...) }
+
 // WithSessionBuilder is server.WithSessionBuilder.
 func WithSessionBuilder(b SessionBuilder) Option { return server.WithSessionBuilder(b) }
 
