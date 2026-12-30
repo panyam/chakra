@@ -99,12 +99,16 @@ func TestDogfoodServesOnce(t *testing.T) {
 	says(t, out, err, true, "no server is running")
 }
 
-// listenElsewhere is a program on the port that dogfood.sh didn't start.
+// listenElsewhere is a program on the port that dogfood.sh didn't start. It
+// takes a new port and keeps it, since a parallel test can take the one
+// newDogfood closed.
 func (d *dogfood) listenElsewhere() {
-	ln, err := net.Listen("tcp", d.addr)
+	d.t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		d.t.Fatal(err)
 	}
+	d.addr = ln.Addr().String()
 	d.t.Cleanup(func() { ln.Close() })
 }
 
