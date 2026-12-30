@@ -1826,7 +1826,8 @@ export type Session = Message<"chakra.web.v1.Session"> & {
 
   /**
    * sources are what the session was created to work on, primary first, with
-   * only id and name set. It is empty for a profile without sources.
+   * only id and name set. A chat session has the folders that the server gives
+   * every chat session. It is empty for a session with nothing of the kind.
    *
    * @generated from field: repeated chakra.web.v1.SessionSource sources = 9;
    */
@@ -1898,7 +1899,8 @@ export type SessionJson = {
 
   /**
    * sources are what the session was created to work on, primary first, with
-   * only id and name set. It is empty for a profile without sources.
+   * only id and name set. A chat session has the folders that the server gives
+   * every chat session. It is empty for a session with nothing of the kind.
    *
    * @generated from field: repeated chakra.web.v1.SessionSource sources = 9;
    */
@@ -1922,7 +1924,8 @@ export const SessionSchema: GenMessage<Session, {jsonType: SessionJson}> = /*@__
 export type SessionSource = Message<"chakra.web.v1.SessionSource"> & {
   /**
    * id is what CreateSessionRequest.source_ids takes. A client passes it back
-   * as it is.
+   * as it is. A folder's id is its absolute path on the server's machine, so
+   * a client on that machine can tell which sessions work where it is.
    *
    * @generated from field: string id = 1;
    */
@@ -1962,7 +1965,8 @@ export type SessionSource = Message<"chakra.web.v1.SessionSource"> & {
 export type SessionSourceJson = {
   /**
    * id is what CreateSessionRequest.source_ids takes. A client passes it back
-   * as it is.
+   * as it is. A folder's id is its absolute path on the server's machine, so
+   * a client on that machine can tell which sessions work where it is.
    *
    * @generated from field: string id = 1;
    */
