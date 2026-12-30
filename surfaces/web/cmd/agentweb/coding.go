@@ -40,6 +40,8 @@ type codingOptions struct {
 	// store is the server's session store, so coding sessions persist like
 	// chat ones. Nil keeps them in memory.
 	store agent.RunStore
+	// sessions lets a coding session message the server's other sessions.
+	sessions *web.SessionManager
 	// spec is what coding sessions share with chat ones: the tool-result
 	// store, memory, compaction and telemetry.
 	spec agentsurfaces.AppSpec
@@ -116,6 +118,9 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 		}
 		spec := o.spec
 		spec.Options = append(slices.Clone(spec.Options), host.WithAllowedRoots(allowed...))
+		if o.sessions != nil {
+			spec.Options = append(spec.Options, host.WithExtension(o.sessions.Messaging(id)))
+		}
 		spec.Workspace.Roots = roots[1:]
 		return coding.Profile{
 			Dir:             o.dir,

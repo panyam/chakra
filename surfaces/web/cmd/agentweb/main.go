@@ -97,7 +97,7 @@ func main() {
 		log.Fatalf("agentweb: %v", err)
 	}
 
-	// One factory builds a fresh App per web session from the same config, so a
+	// One manager builds a fresh App per web session from the same config, so a
 	// CreateSession over the wire mints an independent conversation. Every App
 	// attaches the same store (buildApp), so a session it hosts persists. The
 	// SessionManager holds them all. It creates a default session at startup,
@@ -138,21 +138,14 @@ func main() {
 	if err := checkInstructions(opts.instructions); err != nil {
 		log.Fatalf("agentweb: %v", err)
 	}
-	factory := func(ctx context.Context) (*host.App, error) {
-		return buildApp(opts)
-	}
-	var mgr *web.SessionManager
-	if store != nil {
-		mgr = web.NewSessionManagerWithStore(factory, store)
-	} else {
-		mgr = web.NewSessionManager(factory)
-	}
+	mgr := newSessionManager(&opts)
 	svcOpts := []web.Option{web.WithWatchWindow(*watchWindow)}
 	if co.dir != "" {
 		if *byok {
 			log.Fatalf("agentweb: --coding needs the server's own keys, so it can't be used with --byok")
 		}
 		co.store = store
+		co.sessions = mgr
 		// Coding sessions share chat's stores, memory flags and telemetry.
 		// They have --coding-instructions of their own.
 		co.spec = opts.spec(nil)
@@ -177,7 +170,9 @@ func main() {
 		serveWith(*addr, *allowOrigin, *accessToken, mgr, svcOpts)
 		return
 	}
-	defaultApp, err := factory(context.Background())
+	first := opts
+	first.sessionID = web.DefaultSessionID
+	defaultApp, err := buildApp(first)
 	if err != nil {
 		log.Fatalf("agentweb: %v", err)
 	}
@@ -283,6 +278,21 @@ type appOptions struct {
 	memory          *agentsurfaces.MemorySpec
 	compaction      *host.CompactionConfig
 	telemetry       *telemetry.Providers
+	// sessions and sessionID let the session message the server's others.
+	// A --byok session has no sessionID here, since its sessions are private.
+	sessions  *web.SessionManager
+	sessionID string
+}
+
+// newSessionManager makes the manager of chat sessions built from o. It sets
+// o.sessions, so each one can message the others.
+func newSessionManager(o *appOptions) *web.SessionManager {
+	o.sessions = web.NewSessionManagerFor(func(_ context.Context, s web.SessionSpec) (*host.App, error) {
+		each := *o
+		each.sessionID = s.ID
+		return buildApp(each)
+	}, o.store)
+	return o.sessions
 }
 
 // spec is what every session of this server shares. options are the ones a
@@ -298,6 +308,9 @@ func (o appOptions) spec(cfg *host.Config, options ...host.AppOption) agentsurfa
 		Options:      options,
 		// The shell reads outside the workspace, so the file tools do too.
 		Outside: host.OutsideAllow,
+	}
+	if o.sessions != nil && o.sessionID != "" {
+		s.Options = append(s.Options, host.WithExtension(o.sessions.Messaging(o.sessionID)))
 	}
 	if o.telemetry != nil {
 		s.TracerProvider, s.MeterProvider, s.Logger = o.telemetry.Tracer, o.telemetry.Meter, o.telemetry.Logger
