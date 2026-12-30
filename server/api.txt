@@ -343,6 +343,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetRun
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetRunnerEvent() *RunnerEvent
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetServerStateChanged() *ServerStateChanged
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetSessionChanged() *SessionChanged
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetSessionMessage() *SessionMessage
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetSessionWarn() *SessionWarn
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetSkillSkipped() *SkillSkipped
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Frame) GetSkillsLoaded() *SkillsLoaded
@@ -780,6 +781,26 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionChange
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionChanged) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionChanged) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionChanged) String() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) GetDataJson() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) GetEvent() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) GetFrom() *SessionRef
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) GetHandled() bool
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) GetId() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) GetText() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) GetTime() *timestamppb.Timestamp
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) ProtoMessage()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) Reset()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionMessage) String() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionRef) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionRef) GetProduct() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionRef) GetSessionId() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionRef) GetTitle() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionRef) ProtoMessage()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionRef) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionRef) Reset()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionRef) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionSource) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionSource) GetBranch() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*SessionSource) GetDetail() string
@@ -1281,6 +1302,8 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame_ServerState
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame_ServerStateChanged struct, ServerStateChanged *ServerStateChanged
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame_SessionChanged struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame_SessionChanged struct, SessionChanged *SessionChanged
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame_SessionMessage struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame_SessionMessage struct, SessionMessage *SessionMessage
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame_SessionWarn struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame_SessionWarn struct, SessionWarn *SessionWarn
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Frame_SkillSkipped struct
@@ -1551,6 +1574,18 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, S
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Title string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, UpdatedAt *timestamppb.Timestamp
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionChanged struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionMessage struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionMessage struct, DataJson string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionMessage struct, Event string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionMessage struct, From *SessionRef
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionMessage struct, Handled bool
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionMessage struct, Id string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionMessage struct, Text string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionMessage struct, Time *timestamppb.Timestamp
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionRef struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionRef struct, Product string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionRef struct, SessionId string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionRef struct, Title string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionSource struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionSource struct, Branch string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type SessionSource struct, Detail string

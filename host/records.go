@@ -18,6 +18,8 @@ const (
 	recordTurnDone      = "chakra.turn-done"
 	recordTurnFailed    = "chakra.turn-failed"
 	recordTurnCancelled = "chakra.turn-cancelled"
+	// recordSessionMessage holds a sessionMessageRecord.
+	recordSessionMessage = "chakra.session-message"
 )
 
 // ErrReservedRecordKind is App.Record's answer to a record whose kind is
@@ -151,6 +153,13 @@ func (r *replayer) next(e agent.Event) (HostEvent, bool) {
 	if !strings.HasPrefix(e.Record.Kind, "chakra.") {
 		rec := *e.Record
 		return HostEvent{Kind: HostRecord, Record: &rec, TurnID: rec.TurnID}, true
+	}
+	if e.Record.Kind == recordSessionMessage {
+		var r sessionMessageRecord
+		if json.Unmarshal(e.Record.Data.Raw(), &r) != nil {
+			return HostEvent{}, false
+		}
+		return HostEvent{Kind: HostSessionMessage, SessionMessage: &r.Message}, true
 	}
 	var kind HostEventKind
 	for k, rk := range framingKinds {

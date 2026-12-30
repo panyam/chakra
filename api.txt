@@ -96,6 +96,7 @@ pkg github.com/panyam/chakra, const SlotReplace SlotMode
 pkg github.com/panyam/chakra, const SlotToolName
 pkg github.com/panyam/chakra, const SpawnAgentToolName
 pkg github.com/panyam/chakra, const StarterEvent TurnStarter
+pkg github.com/panyam/chakra, const StarterSession TurnStarter
 pkg github.com/panyam/chakra, const StarterUser TurnStarter
 pkg github.com/panyam/chakra, const StuckAlternate
 pkg github.com/panyam/chakra, const StuckRepeat
@@ -255,6 +256,7 @@ pkg github.com/panyam/chakra, method (*PlanTool) StepStage() StepStage
 pkg github.com/panyam/chakra, method (*PlanTool) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*PlanTool) WriteTo(*Slots, string) *PlanTool
 pkg github.com/panyam/chakra, method (*PolicyGate) Facts() SessionFacts
+pkg github.com/panyam/chakra, method (*PolicyGate) NoteContent(ContentSource)
 pkg github.com/panyam/chakra, method (*PolicyGate) Reset()
 pkg github.com/panyam/chakra, method (*PolicyGate) Restore([]Message)
 pkg github.com/panyam/chakra, method (*PolicyGate) TurnStart() TurnStartHook
@@ -276,6 +278,7 @@ pkg github.com/panyam/chakra, method (*Slots) Write(context.Context, string, str
 pkg github.com/panyam/chakra, method (*SummarizingCompactor) Compact(context.Context, []Message) ([]Message, error)
 pkg github.com/panyam/chakra, method (*SummarizingCompactor) Fits([]Message) bool
 pkg github.com/panyam/chakra, method (*Taint) Classify(context.Context, ToolCallInfo) (CallClass, bool)
+pkg github.com/panyam/chakra, method (*Taint) Note(string)
 pkg github.com/panyam/chakra, method (*Taint) Reset()
 pkg github.com/panyam/chakra, method (*Taint) Restore([]Message)
 pkg github.com/panyam/chakra, method (*Taint) Tainted() []string

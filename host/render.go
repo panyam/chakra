@@ -409,6 +409,11 @@ func (r *renderer) On(ev HostEvent) {
 		r.sessionWarn(errors.New(ev.Err))
 	case HostTriggerFired:
 		r.triggerFired(ev.Label)
+	case HostSessionMessage:
+		if ev.SessionMessage != nil {
+			r.breakLine()
+			fmt.Fprintf(r.out, "%s\n", r.dim("✉ "+ev.SessionMessage.String()))
+		}
 	case HostSkillsLoaded:
 		r.skillsLoaded(ev.ServerID, ev.Loaded, ev.Skipped)
 	case HostSkillSkipped:

@@ -1,5 +1,6 @@
 import { createSignal, type Accessor } from "solid-js";
 import type { Frame, RunnerEvent } from "@panyam/chakra-web";
+import { sessionMessageText } from "./messages.js";
 
 // timeline.ts projects the whole event stream into a scrollable, filterable
 // ledger: one entry per event, tagged by kind with a short human summary. It is
@@ -83,6 +84,8 @@ function summarizeHost(ev: Frame): string {
       return e.value.error || "persistence degraded";
     case "triggerFired":
       return e.value.label || "trigger";
+    case "sessionMessage":
+      return sessionMessageText(e.value);
     case "skillsLoaded":
       return `${e.value.serverId}: ${e.value.loaded} loaded, ${e.value.skipped} skipped`;
     case "skillSkipped":

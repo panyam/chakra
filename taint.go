@@ -89,6 +89,14 @@ func (t *Taint) add(tool string) {
 	}
 }
 
+// Note taints the context with content that no tool call returned, such as a
+// message from another agent. source names it, as Tainted returns it.
+func (t *Taint) Note(source string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.add(source)
+}
+
 // Tainted names the tools whose untrusted output is in context, in the order
 // each first returned some. It is empty before any has.
 func (t *Taint) Tainted() []string {

@@ -78,9 +78,31 @@ func EventToProto(ev host.HostEvent) *webv1.Frame {
 		f.Event = &webv1.Frame_ProcessOutput{ProcessOutput: o}
 	case host.HostRecord:
 		f.Event = &webv1.Frame_Record{Record: record(ev.Record)}
+	case host.HostSessionMessage:
+		f.Event = &webv1.Frame_SessionMessage{SessionMessage: sessionMessage(ev.SessionMessage)}
 	}
 	fixUTF8(f.ProtoReflect())
 	return f
+}
+
+func sessionMessage(m *host.SessionMessage) *webv1.SessionMessage {
+	if m == nil {
+		return nil
+	}
+	return &webv1.SessionMessage{
+		Id: m.ID, From: &webv1.SessionRef{SessionId: m.From.ID, Title: m.From.Title, Product: m.From.Product},
+		Text: m.Text, Event: m.Event, DataJson: string(m.Data.Raw()), Time: stamp(m.Time), Handled: m.Handled,
+	}
+}
+
+func toSessionMessage(m *webv1.SessionMessage) *host.SessionMessage {
+	if m == nil {
+		return nil
+	}
+	return &host.SessionMessage{
+		ID: m.GetId(), From: host.SessionRef{ID: m.GetFrom().GetSessionId(), Title: m.GetFrom().GetTitle(), Product: m.GetFrom().GetProduct()},
+		Text: m.GetText(), Event: m.GetEvent(), Data: rawJSON(m.GetDataJson()), Time: toTime(m.GetTime()), Handled: m.GetHandled(),
+	}
 }
 
 // EventFromProto returns the event a frame stands for. A frame from a newer
@@ -140,6 +162,8 @@ func EventFromProto(f *webv1.Frame) host.HostEvent {
 		}
 	case *webv1.Frame_Record:
 		ev.Record, ev.TurnID = toRecord(v.Record), v.Record.GetTurnId()
+	case *webv1.Frame_SessionMessage:
+		ev.SessionMessage = toSessionMessage(v.SessionMessage)
 	}
 	return ev
 }

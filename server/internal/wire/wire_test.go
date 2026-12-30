@@ -49,6 +49,7 @@ var (
 		host.HostHandoff:            {"From", "To"},
 		host.HostProcessOutput:      {"ProcessOutput"},
 		host.HostRecord:             {"TurnID", "Record"},
+		host.HostSessionMessage:     {"SessionMessage"},
 	}
 
 	runnerFields = map[agent.EventKind][]string{
