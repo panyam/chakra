@@ -27,7 +27,7 @@ prefixed with the rule's name, and devloop also writes it to `logs/<rule>.log`.
 | Rule | Address | What it is |
 |---|---|---|
 | `index` | `:8088` | the page that lists the demos and checks each one every 5 seconds |
-| `agentweb` | `:8090` | agentweb on this repo, as `make dogfood-web` runs it |
+| `agentweb` | `:8090` | agentweb on this repo, as `make dogfood-serve` runs it |
 | `coding` | `:8096/code/` | the coding agent on a fresh copy of `examples/coding-harness`'s fixture, with chat beside it at `/chat/` |
 | `copilot` | `:8781`, `:8782` | the kanban board, with copilot on the second port |
 | `host-exercise` | `:8790/mcp` | the host exercise's MCP server, with no page |

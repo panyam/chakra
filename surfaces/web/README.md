@@ -40,6 +40,9 @@ agentweb listens on every interface and has no sign-in. At startup it prints the
 addresses that open it. Open one on a phone on the same network, and the phone
 shows the same sessions.
 
+The Stop button beside Send shows while a turn runs. It ends the turn for every
+client, also one that a terminal started.
+
 Anyone who can reach the server can send prompts and approve tool calls. With
 `--workspace` and exec on, they can run commands on your machine. To restrict it:
 

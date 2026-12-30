@@ -1,17 +1,39 @@
 # dogfood
 
-This is the exercise for the dogfood mission (issue 57). In it, agentchat works
-as a coding agent on this repository. It finds code, edits it, runs the tests,
+Here chakra's agent works as a coding agent on this repository. It finds code, edits it, runs the tests,
 reads the failures and fixes them, with `/undo` available if a change goes
 wrong.
 
 ```bash
-make dogfood-web DOGFOOD_ACTIVE=deepseek   # then open http://localhost:8090/
+make dogfood DOGFOOD_ACTIVE=deepseek   # a terminal; it prints the browser's URL
 ```
 
-`make dogfood` runs the same setup in the agentchat TUI, and `DOGFOOD_UI=plain`
-gives a line-based one. To have both at once, run `make dogfood-web` and attach
-a terminal with `agentchat --connect http://localhost:8090`.
+One server runs the agent, and every terminal, browser and phone attaches to it.
+They show the same live turns, and any of them can type, approve or stop.
+
+| To | Run |
+|---|---|
+| work in a terminal | `make dogfood`. It starts the server in the background if none runs |
+| work in a browser | open `http://localhost:8090/` once the server runs |
+| see the server's log as it runs | `make dogfood-serve`, before `make dogfood` |
+| work on a phone | `make dogfood-serve` prints the address for your network |
+| use a line-based terminal | `make dogfood DOGFOOD_UI=plain` |
+| stop the server | `make dogfood-stop` |
+
+`make dogfood` lists the sessions, with this folder's first. Pick one that is
+open elsewhere to share it, or start a new one. Two sessions run at the same
+time in one checkout, so they can edit the same file. Ask each to work in a git
+worktree of its own if that matters.
+
+Closing the terminal leaves the turn running. To stop a turn, press `esc` or
+`ctrl+x`, or the Stop button in a browser.
+
+The server listens on every interface, and anyone on your network can use the
+agent. `DOGFOOD_ADDR=localhost:8090` keeps it to this machine.
+
+`make dogfood` attaches only to a server that it or `make dogfood-serve`
+started, on this checkout. Set `DOGFOOD_DIR` and
+`DOGFOOD_ADDR` to other values to run a second checkout beside it.
 
 ## What you need
 
@@ -59,7 +81,7 @@ using the agent, but not for a repeatable exercise. For a clean run, give each
 run its own directory. Both the session and the checkpoints then start empty:
 
 ```bash
-make dogfood-web DOGFOOD_DIR=$(mktemp -d)
+make dogfood DOGFOOD_DIR=$(mktemp -d) DOGFOOD_ADDR=:8098
 ```
 
 ## Running the exercise
@@ -75,5 +97,5 @@ Ask for a small, real change that has a test, then watch. Slash commands
 5. Does `/undo` put the files back? Repeating it steps back one more turn each
    time.
 
-Post the result on issue 57 as a mission log comment, and file each failure as
-a ticket on the mission.
+Post what you find on #711 if it is about sharing a session, and on #604 if it is
+about the coding agent.
