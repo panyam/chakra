@@ -1964,6 +1964,10 @@ it.
   `curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:7317/runs/<id>/rerun`
   queues a run that updates both. The run's page at `http://127.0.0.1:7317/runs/<id>` has the step
   logs. Timing tests in `ext/exec` can flake while a live exercise shares the machine (#592).
+- **Nothing checks a dependabot PR.** The pre-push hook runs local CI, and dependabot pushes from
+  GitHub, where every job is skipped. PR 733 raised a dependency in one module only, and
+  `dep-consistency` then failed on `main` and on the next PR. Run `make ci` on the branch before
+  merging. To repair a split, run `python3 scripts/check_dep_consistency.py --fix && make tidy-all`.
 - **Run agent tests with `-race`.** The concurrency-shaped tests (`signal_test.go`,
   `agent_pool_test.go`, `interruptible_test.go`) exist to catch races. `-race` is the default in
   `GOTESTFLAGS` rather than a per-module opt-in. Those three tests are in the root module, and the
