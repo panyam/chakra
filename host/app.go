@@ -97,6 +97,9 @@ type App struct {
 	injection *agent.EventInjectionPolicy
 	triggers  *agent.TriggerPolicy
 	approval  *agent.TieredApproval
+	// policy runs before approval, and calls it. Nil without WithPolicy or
+	// approval.outside.
+	policy *agent.PolicyGate
 	// screen checks each user message before the turn runs (#83). Nil when
 	// screening.hidden is off and no judge is set.
 	screen *agent.ScreenChain
@@ -257,6 +260,7 @@ type appOptions struct {
 	serverTokens    func(serverID string) core.TokenSource
 	toolSources     []namedToolSource
 	stepStages      []agent.StepStage
+	policy          *PolicyConfig
 }
 
 // WithStepStages adds step stages to the main agent's Runner (#658). They run
@@ -572,7 +576,21 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		app.taint = agent.NewTaint(agent.TaintConfig{Classify: app.classifyTool(cfg.Spotlight.labels())})
 		classify = agent.CombineClassifiers(app.classifyApproval, app.taint.Classify)
 	}
-	app.approval = cfg.Approval.buildApproval(ask, choose, app.rememberKey, classify, app.grantCovers)
+	policyAsk := agent.WithPolicyAsk(app.askPolicy(agent.ElicitationUI(coord.Handler())))
+	app.approval = cfg.Approval.buildApproval(ask, choose, app.rememberKey, classify, app.grantCovers, policyAsk)
+	policy, err := policyConfig(cfg, o.policy)
+	if err != nil {
+		return nil, err
+	}
+	if policy != nil {
+		approval := app.approval
+		if approval == nil {
+			approval = (&ApprovalConfig{Mode: "allow"}).buildApproval(ask, choose, app.rememberKey, classify, app.grantCovers, policyAsk)
+		}
+		if app.policy, err = app.buildPolicyGate(policy, approval, cfg.Spotlight.labels()); err != nil {
+			return nil, err
+		}
+	}
 
 	// serverTools mirrors only the server sources, with no meta-tools and no
 	// sub-agents. A sub-agent or fan-out persona gets this filtered view of the
@@ -980,7 +998,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// rewritten them (see agent.RunnerConfig.ToolMiddleware). Appended only
 	// when a policy exists, since a method value on a nil *TieredApproval
 	// would panic on the first call rather than allow it.
-	if app.approval != nil {
+	// A policy gate runs in its place and calls it.
+	if app.policy != nil {
+		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, app.policy.WrapToolCall)
+		runnerCfg.TurnStart = append(runnerCfg.TurnStart, app.policy.TurnStart())
+	} else if app.approval != nil {
 		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, app.approval.WrapToolCall)
 	}
 	if cfg.Compaction != nil {

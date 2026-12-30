@@ -230,6 +230,10 @@ func (a *App) restoreRunLocked(run agent.Run) {
 		// back, so the taint follows the messages.
 		a.taint.Restore(run.Messages)
 	}
+	if a.policy != nil {
+		// The user's approvals were for the run being left, and go.
+		a.policy.Restore(run.Messages)
+	}
 	for _, ext := range a.extensions {
 		if r, ok := ext.(RunRestorer); ok {
 			r.RestoreRun(run)

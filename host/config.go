@@ -485,6 +485,17 @@ type ApprovalConfig struct {
 	// taint back from its history. Off by default, because once a page is
 	// read, every later destructive call asks, the user's own included.
 	TaintGate bool `json:"taintGate,omitempty"`
+
+	// Outside answers a call that reaches outside the session, such as
+	// read_file or cat on ~/.zshrc: "allow", "ask" or "refuse" (#737). It
+	// answers a call that may do so the same way, such as a script passed to
+	// python3 -c. Empty runs no check. The file tools then refuse such a
+	// path, and the shell reads it.
+	//
+	// The check reads a call's arguments. A command can still open a file
+	// its arguments don't show, and only the sandbox's DenyRead stops that.
+	// WithPolicy replaces this with a policy of the caller's own.
+	Outside string `json:"outside,omitempty"`
 }
 
 // SpotlightConfig is the host's view of prompt-injection spotlighting. It maps
@@ -628,7 +639,7 @@ func parseToolRule(s string) (agent.ToolRule, bool) {
 // buildApproval turns the config into a live policy whose ask seam presents
 // through the shared elicitation coordinator. Returns nil when no approval is
 // configured (the Runner then runs every call).
-func (c *ApprovalConfig) buildApproval(confirm agent.AskFunc, choose agent.ChooseFunc, key agent.RememberKeyFunc, classify agent.ClassifyFunc, grant agent.GrantFunc) *agent.TieredApproval {
+func (c *ApprovalConfig) buildApproval(confirm agent.AskFunc, choose agent.ChooseFunc, key agent.RememberKeyFunc, classify agent.ClassifyFunc, grant agent.GrantFunc, more ...agent.TieredOption) *agent.TieredApproval {
 	if c == nil {
 		return nil
 	}
@@ -641,6 +652,7 @@ func (c *ApprovalConfig) buildApproval(confirm agent.AskFunc, choose agent.Choos
 		agent.WithClassifier(classify),
 		agent.WithGrants(grant),
 	}
+	opts = append(opts, more...)
 	for tool, r := range c.Rules {
 		if rule, ok := parseToolRule(r); ok {
 			opts = append(opts, agent.WithToolRule(tool, rule))

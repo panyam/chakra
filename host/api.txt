@@ -40,6 +40,9 @@ pkg github.com/panyam/chakra/host, const HostTurnFailed HostEventKind
 pkg github.com/panyam/chakra/host, const HostUserInput HostEventKind
 pkg github.com/panyam/chakra/host, const LabelClientMessages
 pkg github.com/panyam/chakra/host, const LabelFolders
+pkg github.com/panyam/chakra/host, const OutsideAllow
+pkg github.com/panyam/chakra/host, const OutsideAsk
+pkg github.com/panyam/chakra/host, const OutsideRefuse
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)
 pkg github.com/panyam/chakra/host, func LoadConfig(string) (*Config, error)
@@ -52,6 +55,7 @@ pkg github.com/panyam/chakra/host, func NewPlanSlotExtension(*agent.Slots, strin
 pkg github.com/panyam/chakra/host, func NewSlotsExtension(*agent.Slots, ...string) *SlotsExtension
 pkg github.com/panyam/chakra/host, func NewTerminalRenderer(io.Writer) Observer
 pkg github.com/panyam/chakra/host, func NewTerminalRendererColor(io.Writer, bool) Observer
+pkg github.com/panyam/chakra/host, func OutsideDecider(string) (agent.PolicyDecider, error)
 pkg github.com/panyam/chakra/host, func RootNames([]string) []string
 pkg github.com/panyam/chakra/host, func ServersFromMCPJSON([]byte) ([]ServerConfig, error)
 pkg github.com/panyam/chakra/host, func StepRouteStage([]StepRoute, func(string) (agent.Provider, error), func() string) agent.StepStage
@@ -65,6 +69,7 @@ pkg github.com/panyam/chakra/host, func WithLogger(*slog.Logger) AppOption
 pkg github.com/panyam/chakra/host, func WithMemoryStore(agent.MemoryStore) AppOption
 pkg github.com/panyam/chakra/host, func WithMeterProvider(core.MeterProvider) AppOption
 pkg github.com/panyam/chakra/host, func WithObserver(Observer) AppOption
+pkg github.com/panyam/chakra/host, func WithPolicy(PolicyConfig) AppOption
 pkg github.com/panyam/chakra/host, func WithProvider(agent.Provider) AppOption
 pkg github.com/panyam/chakra/host, func WithProviderBuilder(ProviderBuilder) AppOption
 pkg github.com/panyam/chakra/host, func WithRoots(...string) AppOption
@@ -172,6 +177,7 @@ pkg github.com/panyam/chakra/host, type ApprovalChooser func(context.Context, ag
 pkg github.com/panyam/chakra/host, type ApprovalClassifier func(context.Context, agent.ToolCallInfo) (agent.CallClass, bool)
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Mode string
+pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Outside string
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Remember bool
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Rules map[string]string
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, TaintGate bool
@@ -360,6 +366,11 @@ pkg github.com/panyam/chakra/host, type OffloadConfig struct, PreviewLen int
 pkg github.com/panyam/chakra/host, type OffloadConfig struct, ThresholdBytes int
 pkg github.com/panyam/chakra/host, type PlanExtension struct
 pkg github.com/panyam/chakra/host, type PlanExtension struct, embedded BaseExtension
+pkg github.com/panyam/chakra/host, type PolicyConfig struct
+pkg github.com/panyam/chakra/host, type PolicyConfig struct, Decider agent.PolicyDecider
+pkg github.com/panyam/chakra/host, type PolicyConfig struct, Principal func(context.Context) *core.Claims
+pkg github.com/panyam/chakra/host, type PolicyConfig struct, Reach agent.ReachFunc
+pkg github.com/panyam/chakra/host, type PolicyConfig struct, Recorder agent.DecisionRecorder
 pkg github.com/panyam/chakra/host, type Price = connection.Price
 pkg github.com/panyam/chakra/host, type ProcessController interface
 pkg github.com/panyam/chakra/host, type ProcessController interface, ResizeProcess(string, int, int) error
@@ -382,6 +393,8 @@ pkg github.com/panyam/chakra/host, type PromptSection interface
 pkg github.com/panyam/chakra/host, type PromptSection interface, Section(context.Context) string
 pkg github.com/panyam/chakra/host, type PromptSectionFunc func(context.Context) string
 pkg github.com/panyam/chakra/host, type ProviderBuilder = connection.Builder
+pkg github.com/panyam/chakra/host, type ReachReporter interface
+pkg github.com/panyam/chakra/host, type ReachReporter interface, Reach(context.Context, agent.ToolCallInfo) []agent.Reach
 pkg github.com/panyam/chakra/host, type RootAdder interface
 pkg github.com/panyam/chakra/host, type RootAdder interface, AddRoot(string) error
 pkg github.com/panyam/chakra/host, type RootAdder interface, RemoveRoot(string) error
