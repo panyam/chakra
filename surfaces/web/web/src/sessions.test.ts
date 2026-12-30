@@ -247,6 +247,39 @@ describe("the server's list (#722)", () => {
     expect(code.went).toEqual(["/code/sessions/s1"]);
   });
 
+  it("offers the product's sources, and starts a session on the picked ones", async () => {
+    const { store, client, calls } = listing(new MemStorage(), () => [coding("coding-1", { sources: [{ id: "/w/a", name: "a" }, { id: "/w/b", name: "b" }] })], codeList);
+    const a = { id: "/w/a", name: "a", detail: "/w/a", branch: "main" };
+    let asked = 0;
+    client.listProfiles = async () => {
+      if (++asked === 1) throw new ConnectError("down", Code.Unavailable);
+      return { profiles: [{ name: "chat", sources: [] }, { name: "coding", sources: [a] }] };
+    };
+    expect(store.sources()).toBe(null);
+    await store.refresh();
+    expect(store.sources()).toBe(null);
+    expect(store.stale()).toBe(true);
+    await store.refresh();
+    await store.refresh();
+    expect(store.stale()).toBe(false);
+    expect(store.sources()).toEqual([a]);
+    expect(asked).toBe(2);
+    expect(store.rows[0].sources).toBe("a, b");
+    await store.start(["/w/a"]);
+    expect(calls[0].req).toEqual({ profile: "coding", sourceIds: ["/w/a"] });
+  });
+
+  it("asks for no sources on chat's list or on a session's page", async () => {
+    for (const page of [chatList, at(codeList, "coding-1")]) {
+      const { store, client } = listing(new MemStorage(), () => [coding("coding-1")], page);
+      client.listProfiles = async () => {
+        throw new Error("asked");
+      };
+      await store.refresh();
+      expect(store.error()).toBe("");
+    }
+  });
+
   it("stays put and says why when a session can't start", async () => {
     const { store, client, went } = listing(new MemStorage(), () => []);
     client.createSession = async () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { countText, productsOf } from "./products.js";
 import type { SessionRow } from "./sessions.js";
 
-const row = (id: string, product: string, status: SessionRow["status"] = ""): SessionRow => ({ id, title: id, status, updated: 0, kind: product, product, provider: "" });
+const row = (id: string, product: string, status: SessionRow["status"] = ""): SessionRow => ({ id, title: id, status, updated: 0, kind: product, product, provider: "", sources: "" });
 
 describe("the home page (#728)", () => {
   it("counts each product's sessions and skips a profile with no pages", () => {

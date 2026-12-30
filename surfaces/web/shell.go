@@ -260,6 +260,11 @@ body[data-page="session"][data-layout="mobile"] .topbar-brand { display: none; }
 .ss-banner { margin: .6rem; padding: .6rem .7rem; border-radius: 8px; background: var(--sys); border: 1px solid var(--line); }
 .ss-error { margin: .4rem .6rem; color: var(--err); font-size: 12px; overflow-wrap: anywhere; }
 .ss-head { display: flex; align-items: center; justify-content: space-between; padding: .4rem .6rem 0 0; }
+.ss-sources { margin: .5rem .6rem; padding: .4rem .7rem .5rem; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.ss-sources legend { padding: 0 .3rem; font-size: 12px; color: var(--muted); }
+.ss-source { display: flex; align-items: center; gap: .5rem; padding: .3rem 0; cursor: pointer; }
+.ss-source .ss-name { flex: none; max-width: 60%; }
+.ss-source .ss-sub { flex: 1; min-width: 0; }
 .ss-row { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; }
 .ss-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; color: var(--fg); font: inherit; text-align: left; padding: .2rem 0; cursor: pointer; }
 .ss-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

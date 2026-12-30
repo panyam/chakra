@@ -2,7 +2,7 @@ import { createSignal, type Accessor } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import { SessionStatus, type HostService, type Session } from "@panyam/chakra-web";
+import { SessionStatus, type HostService, type Session, type SessionSource } from "@panyam/chakra-web";
 import { loadSettings, saveSettings, type ProviderEntry, type SessionEntry, type Settings, type SettingsStorage } from "./settings.js";
 
 // Problem is why the page can't show its sessions: the server wants an access
@@ -33,6 +33,8 @@ export interface SessionRow {
   // provider is the browser's provider that the session runs on, on a server
   // that keeps sessions private.
   provider: string;
+  // sources names what the session works on, such as "chakra/main, mcpkit".
+  sources: string;
 }
 
 // PageInfo is what the server wrote on the page: which page it is, and the
@@ -61,6 +63,9 @@ export interface SessionsStore {
   problem: Accessor<Problem>;
   error: Accessor<string>;
   busy: Accessor<boolean>;
+  // sources is what a new session of this product can work on. It is null
+  // until the server has said, and empty when there is nothing to pick.
+  sources: Accessor<SessionSource[] | null>;
   // waiting counts the listed sessions that wait for an answer, without the
   // one on this page.
   waiting: () => number;
@@ -73,8 +78,8 @@ export interface SessionsStore {
   saveProvider: (p: ProviderEntry) => void;
   removeProvider: (id: string) => void;
   // start makes a session of this product on the server's own model, and opens
-  // its page.
-  start: () => Promise<void>;
+  // its page. sourceIds are the picked sources, primary first.
+  start: (sourceIds?: string[]) => Promise<void>;
   // create does so on one of the browser's providers. A server with its own
   // model refuses that.
   create: (label: string, providerId: string) => Promise<void>;
@@ -103,6 +108,7 @@ export function createSessionsStore(
   const [busy, setBusy] = createSignal(false);
   const [source, setSource] = createSignal<ListSource>("");
   const [stale, setStale] = createSignal(false);
+  const [sources, setSources] = createSignal<SessionSource[] | null>(page.profile ? null : []);
   const [rows, setRows] = createStore<SessionRow[]>([]);
 
   const listHref = `${page.base}sessions${page.query}`;
@@ -149,7 +155,19 @@ export function createSessionsStore(
     }
   };
 
-  const start = () => open(async () => (await client.createSession({ profile: page.profile })).sessionId);
+  const start = (sourceIds: string[] = []) =>
+    open(async () => (await client.createSession({ profile: page.profile, ...(sourceIds.length ? { sourceIds } : {}) })).sessionId);
+
+  // readSources asks once. The next refresh asks again after a failure.
+  const readSources = async (): Promise<void> => {
+    if (page.page !== "list" || sources()) return;
+    try {
+      const { profiles } = await client.listProfiles({});
+      setSources(profiles.find((p) => p.name === page.profile)?.sources ?? []);
+    } catch {
+      setStale(true);
+    }
+  };
 
   const create = async (label: string, providerId: string): Promise<void> => {
     const p = settings().providers.find((x) => x.id === providerId);
@@ -224,6 +242,7 @@ export function createSessionsStore(
     // The server has the list now, so the browser's copy can go.
     if (settings().sessions.length) update((s) => ({ ...s, sessions: [] }));
     show(list.map(serverRow));
+    await readSources();
     if (page.sessionId && !problem() && !list.some((x) => x.sessionId === page.sessionId)) setProblem("gone");
   };
 
@@ -236,6 +255,7 @@ export function createSessionsStore(
     problem,
     error,
     busy,
+    sources,
     waiting: () => rows.filter((r) => r.status === "waiting" && r.id !== page.sessionId).length,
     listHref,
     sessionHref,
@@ -267,12 +287,13 @@ function serverRow(s: Session): SessionRow {
     kind: s.profile,
     product: s.path ? s.profile : "",
     provider: "",
+    sources: (s.sources ?? []).map((x) => x.name).join(", "),
   };
 }
 
 function ownRow(s: SessionEntry): SessionRow {
   const kind = s.profile ?? "";
-  return { id: s.id, title: s.label, status: "", updated: 0, kind, product: kind, provider: s.provider };
+  return { id: s.id, title: s.label, status: "", updated: 0, kind, product: kind, provider: s.provider, sources: "" };
 }
 
 // ago is how long before now ms was, as short as "5m".
