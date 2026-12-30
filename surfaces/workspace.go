@@ -2,7 +2,6 @@ package surfaces
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -223,6 +222,12 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 	if cfg.Exec != nil {
 		ec := *cfg.Exec
 		ec.Roots = cfg.Roots
+		if dirs := git.DataDirs(context.Background(), cfg.Roots...); len(dirs) > 0 {
+			if ec.WritePaths == nil {
+				ec.WritePaths = exec.DefaultWritePaths
+			}
+			ec.WritePaths = append(slices.Clone(ec.WritePaths), dirs...)
+		}
 		if cfg.Offloading && ec.InlineOutput == 0 {
 			ec.InlineOutput = -1
 		}
@@ -277,16 +282,14 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 	if cfg.Git != nil {
 		gc := *cfg.Git
 		gc.Roots = cfg.Roots
+		// One config serves every workspace. A folder of notes is one too, and
+		// a new project has no repository until the agent makes it.
+		gc.AllowNone = true
 		gx, err := git.New(gc)
-		switch {
-		case errors.Is(err, git.ErrNoRepository):
-			// One config serves every workspace, and a folder of notes is one
-			// too.
-		case err != nil:
+		if err != nil {
 			return nil, fmt.Errorf("workspace git: %w", err)
-		default:
-			exts = append(exts, gx)
 		}
+		exts = append(exts, gx)
 	}
 
 	if !cfg.NoInstructions {
@@ -305,7 +308,7 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		exts = append(exts, ax)
 	}
 
-	return exts, nil
+	return append(exts, host.NewFoldersExtension()), nil
 }
 
 // fileWrites lists the files tools that write. The checkpoint snapshots their
