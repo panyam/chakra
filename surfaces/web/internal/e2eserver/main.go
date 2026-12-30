@@ -43,7 +43,9 @@ func chatApp() (*host.App, error) {
 			"deepseek": {Type: "openai", Model: "deepseek-chat"},
 		},
 	}}
-	build := func(host.ConnectionConfig) (agent.Provider, error) { return chakratest.NewStubProvider(chakratest.StubTurn{Text: "on it"}), nil }
+	build := func(host.ConnectionConfig) (agent.Provider, error) {
+		return chakratest.NewStubProvider(chakratest.StubTurn{Text: "on it"}), nil
+	}
 	return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProviderBuilder(build))
 }
 
