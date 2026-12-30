@@ -117,6 +117,8 @@ test("a session that is gone says so and leads to the list", async ({ page }) =>
 test("a saved layout loses the Sessions panel and shows Usage", async ({ page }) => {
   await page.goto("/chat/sessions/default");
   await expect(page.locator(".dv-tab", { hasText: "Usage" })).toBeVisible();
+  // The page saves its layout a moment after it draws the tabs.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("agentweb-dock-layout"))).toContain('"Usage"');
   // The layout as the page saved it when it had a Sessions panel in place of
   // Memory, and called Usage Budget.
   await page.evaluate(() => {
