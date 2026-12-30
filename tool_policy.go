@@ -48,6 +48,22 @@ type PolicyRequest struct {
 
 	// Session summarises what the session did before this call.
 	Session SessionFacts
+
+	// Reaches is what the call touches, as PolicyGateConfig.Reach reported
+	// it. It is empty for a tool that reports nothing.
+	Reaches []Reach
+}
+
+// NotGiven returns the entries of Reaches that the session wasn't given, or
+// that the tool can't tell about.
+func (r PolicyRequest) NotGiven() []Reach {
+	var out []Reach
+	for _, reach := range r.Reaches {
+		if reach.Where != ReachInside {
+			out = append(out, reach)
+		}
+	}
+	return out
 }
 
 // SessionFacts is what a policy can know about the session before a call.
@@ -156,6 +172,9 @@ func (r SlogRecorder) Record(ctx context.Context, rec DecisionRecord) {
 		slog.String("reason", rec.Decision.Reason),
 		slog.String("principal", core.PrincipalFor(rec.Request.Principal)),
 		slog.String("session", rec.Request.Session.String()),
+	}
+	if out := rec.Request.NotGiven(); len(out) > 0 {
+		attrs = append(attrs, slog.Any("not_given", out))
 	}
 	if rec.Err != nil {
 		attrs = append(attrs, slog.String("error", rec.Err.Error()))

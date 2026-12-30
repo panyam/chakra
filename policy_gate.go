@@ -27,6 +27,10 @@ type PolicyGateConfig struct {
 	// ProvenanceWorld.
 	Classify func(ToolCallInfo) Provenance
 
+	// Reach reports what each call touches, for PolicyRequest.Reaches. Nil
+	// reports nothing.
+	Reach ReachFunc
+
 	// Recorder receives one DecisionRecord per call. Nil records nothing.
 	Recorder DecisionRecorder
 }
@@ -118,6 +122,9 @@ func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next T
 	if g.cfg.Principal != nil {
 		req.Principal = g.cfg.Principal(ctx)
 	}
+	if g.cfg.Reach != nil {
+		req.Reaches = g.cfg.Reach(ctx, info)
+	}
 	dec, err := g.cfg.Decider.Decide(ctx, req)
 	if err != nil {
 		dec = PolicyDecision{Reason: "the policy couldn't be checked: " + err.Error()}
@@ -135,6 +142,9 @@ func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next T
 	g.mu.Unlock()
 	g.decide.Unlock()
 
+	if len(req.Reaches) > 0 {
+		ctx = withAllowedReach(ctx, req.Reaches)
+	}
 	res, err := next(ctx, info)
 	g.mu.Lock()
 	if g.running[tool]--; g.running[tool] == 0 {

@@ -66,6 +66,10 @@ pkg github.com/panyam/chakra, const ProvenanceAgent Provenance
 pkg github.com/panyam/chakra, const ProvenanceOperator Provenance
 pkg github.com/panyam/chakra, const ProvenanceServer Provenance
 pkg github.com/panyam/chakra, const ProvenanceWorld Provenance
+pkg github.com/panyam/chakra, const ReachInside ReachWhere
+pkg github.com/panyam/chakra, const ReachOutside ReachWhere
+pkg github.com/panyam/chakra, const ReachPath
+pkg github.com/panyam/chakra, const ReachUnknown ReachWhere
 pkg github.com/panyam/chakra, const ReadToolResultName
 pkg github.com/panyam/chakra, const RoleAssistant Role
 pkg github.com/panyam/chakra, const RoleSystem Role
@@ -109,6 +113,7 @@ pkg github.com/panyam/chakra, func BeforeToolCall(func(context.Context, *ToolCal
 pkg github.com/panyam/chakra, func CapabilitiesOf(Provider) Capabilities
 pkg github.com/panyam/chakra, func CollapseStuckSteps(StuckKeyFunc) StuckPolicy
 pkg github.com/panyam/chakra, func CombineClassifiers(...ClassifyFunc) ClassifyFunc
+pkg github.com/panyam/chakra, func CombineReach(...ReachFunc) ReachFunc
 pkg github.com/panyam/chakra, func DefaultStuckKey(StepRecord) (StuckKey, bool)
 pkg github.com/panyam/chakra, func DenyTool(string) error
 pkg github.com/panyam/chakra, func DenyToolFree(string) error
@@ -157,6 +162,7 @@ pkg github.com/panyam/chakra, func NewTriggerPolicy(TriggerPolicyConfig) *Trigge
 pkg github.com/panyam/chakra, func OffloadedRef(*core.ToolResult) (string, bool)
 pkg github.com/panyam/chakra, func PartNote(Part, string) string
 pkg github.com/panyam/chakra, func RaiseSignal(context.Context, Signal) bool
+pkg github.com/panyam/chakra, func ReachAllowed(context.Context, Reach) bool
 pkg github.com/panyam/chakra, func ReadOnly() FuncOption
 pkg github.com/panyam/chakra, func RefuseEffort(string, []string, string) error
 pkg github.com/panyam/chakra, func RefusePenalties(*SamplingPenalties, []string, string) error
@@ -295,6 +301,8 @@ pkg github.com/panyam/chakra, method (Part) Size() int
 pkg github.com/panyam/chakra, method (Plan) String() string
 pkg github.com/panyam/chakra, method (Plan) Validate() error
 pkg github.com/panyam/chakra, method (PolicyDeciderFunc) Decide(context.Context, PolicyRequest) (PolicyDecision, error)
+pkg github.com/panyam/chakra, method (PolicyRequest) NotGiven() []Reach
+pkg github.com/panyam/chakra, method (Reach) String() string
 pkg github.com/panyam/chakra, method (Recorders) Record(context.Context, DecisionRecord)
 pkg github.com/panyam/chakra, method (RunScope) Depth() int
 pkg github.com/panyam/chakra, method (SessionFacts) SawUntrusted() bool
@@ -619,10 +627,12 @@ pkg github.com/panyam/chakra, type PolicyGateConfig struct
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Classify func(ToolCallInfo) Provenance
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Decider PolicyDecider
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Principal func(context.Context) *core.Claims
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Reach ReachFunc
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Recorder DecisionRecorder
 pkg github.com/panyam/chakra, type PolicyRequest struct
 pkg github.com/panyam/chakra, type PolicyRequest struct, Call ToolCallInfo
 pkg github.com/panyam/chakra, type PolicyRequest struct, Principal *core.Claims
+pkg github.com/panyam/chakra, type PolicyRequest struct, Reaches []Reach
 pkg github.com/panyam/chakra, type PolicyRequest struct, Session SessionFacts
 pkg github.com/panyam/chakra, type Provenance string
 pkg github.com/panyam/chakra, type Provider interface
@@ -656,6 +666,14 @@ pkg github.com/panyam/chakra, type PutToolResultRequest struct
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Ref string
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Result core.ToolResult
 pkg github.com/panyam/chakra, type PutToolResultResponse struct
+pkg github.com/panyam/chakra, type Reach struct
+pkg github.com/panyam/chakra, type Reach struct, Action string
+pkg github.com/panyam/chakra, type Reach struct, ID string
+pkg github.com/panyam/chakra, type Reach struct, Kind string
+pkg github.com/panyam/chakra, type Reach struct, Note string
+pkg github.com/panyam/chakra, type Reach struct, Where ReachWhere
+pkg github.com/panyam/chakra, type ReachFunc func(context.Context, ToolCallInfo) []Reach
+pkg github.com/panyam/chakra, type ReachWhere string
 pkg github.com/panyam/chakra, type Record struct
 pkg github.com/panyam/chakra, type Record struct, Data core.RawJSON
 pkg github.com/panyam/chakra, type Record struct, Kind string
