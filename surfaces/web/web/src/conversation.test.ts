@@ -84,6 +84,46 @@ describe("ConversationStore.ingest", () => {
   });
 });
 
+describe("ConversationStore stop", () => {
+  const started = (turnId: string) => frame({ case: "userInput", value: { text: "go", turnId } });
+
+  it("stops the running turn, from any client, by its id", () =>
+    createRoot(async (dispose) => {
+      const cancelled: unknown[] = [];
+      const store = createConversationStore({ cancel: async (req: unknown) => (cancelled.push(req), {}) } as never);
+      await store.stop();
+      expect(cancelled).toEqual([]);
+      store.ingest(started("m1"));
+      expect(store.running()).toBe("m1");
+      await store.stop();
+      expect(cancelled).toEqual([{ turnId: "m1" }]);
+      store.ingest(frame({ case: "turnCancelled", value: { turnId: "m1" } }));
+      expect(store.running()).toBe("");
+      dispose();
+    }));
+
+  it("keeps the turn running when a command fails or an older turn ends", () =>
+    createRoot((dispose) => {
+      const store = createConversationStore({} as never);
+      store.ingest(frame({ case: "triggerFired", value: { turnId: "m2" } }));
+      store.ingest(frame({ case: "turnFailed", value: { turnId: "", error: "no such command" } }));
+      store.ingest(frame({ case: "turnDone", value: { turnId: "m1" } }));
+      expect(store.running()).toBe("m2");
+      store.ingest(frame({ case: "turnDone", value: { turnId: "m2" } }));
+      expect(store.running()).toBe("");
+      dispose();
+    }));
+
+  it("shows an error when the server can't be reached", () =>
+    createRoot(async (dispose) => {
+      const store = createConversationStore({ cancel: async () => Promise.reject(new Error("offline")) } as never);
+      store.ingest(started("m1"));
+      await store.stop();
+      expect(store.error()).toBe("offline");
+      dispose();
+    }));
+});
+
 describe("ConversationStore multi-surface elicitation retraction", () => {
   it("retracts and shows an 'answered on terminal' receipt when the terminal answers", () => {
     // request shown → resolved by another surface → retracted with a receipt.
