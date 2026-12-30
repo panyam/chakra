@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
@@ -268,5 +269,38 @@ func TestReviewCoversEveryRepository(t *testing.T) {
 	}
 	if target, _, err := parseReviewArgs("commit HEAD in app -- look"); err != nil || target != (DiffTarget{Commit: "HEAD", Repo: "app"}) {
 		t.Errorf("parsed %+v, %v", target, err)
+	}
+}
+
+// git compares a file's size and time with its index, and reads the file only
+// when the index is no newer than that time. A turn can edit a file in the
+// second it was committed and keep its size. The snapshot works on a copy of
+// the index, so the copy needs the index's own time for git to look.
+func TestASnapshotSeesASameSizeEditInTheSecondOfTheCommit(t *testing.T) {
+	dir := repo(t)
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	touch := func(rel string) {
+		t.Helper()
+		if err := os.Chtimes(filepath.Join(dir, rel), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A test can't set a file's change time, so git leaves it out here.
+	sh(t, dir, "config", "core.trustctime", "false")
+	touch("a.txt")
+	sh(t, dir, "add", "-A")
+	touch(".git/index")
+	x, err := New(Config{Roots: []string{dir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := x.TurnStart(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "a.txt", "one\nTWO\n")
+	touch("a.txt")
+	x.TurnEnd(context.Background(), nil, nil)
+	if d := x.LastTurn(); d.Files != 1 || !strings.Contains(d.Patch, "+TWO") {
+		t.Errorf("turn = %+v, want a.txt's edit", d)
 	}
 }

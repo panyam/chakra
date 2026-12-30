@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 )
 
 // TurnDiff records what a turn changed in the workspace. It is the difference
@@ -118,9 +119,13 @@ func (r *repository) snapshot(ctx context.Context) (string, error) {
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
+	var stamp time.Time
 	if real, err := r.git.run(ctx, nil, "rev-parse", "--path-format=absolute", "--git-path", "index"); err == nil {
 		if f, err := os.Open(strings.TrimSpace(real)); err == nil {
 			_, err = io.Copy(tmp, f)
+			if fi, serr := f.Stat(); serr == nil {
+				stamp = fi.ModTime()
+			}
 			f.Close()
 			if err != nil {
 				tmp.Close()
@@ -130,6 +135,14 @@ func (r *repository) snapshot(ctx context.Context) (string, error) {
 	}
 	if err := tmp.Close(); err != nil {
 		return "", err
+	}
+	if !stamp.IsZero() {
+		// git rereads a file whose time isn't older than its index's, since an
+		// edit in the same second can keep the size. A copy with a newer time
+		// would turn that check off.
+		if err := os.Chtimes(tmpName, stamp, stamp); err != nil {
+			return "", err
+		}
 	}
 	env := []string{"GIT_INDEX_FILE=" + tmpName}
 	if fi, _ := os.Stat(tmpName); fi.Size() == 0 {
