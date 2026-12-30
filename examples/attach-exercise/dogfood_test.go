@@ -23,6 +23,7 @@ type dogfood struct {
 
 func newDogfood(t *testing.T) *dogfood {
 	t.Helper()
+	t.Parallel()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -142,6 +143,7 @@ func TestDogfoodAttachStartsAServerThatOutlivesIt(t *testing.T) {
 	}
 	out, err = d.run("/sessions\n/quit\n", "attach")
 	says(t, out, err, true, "hello")
+	says(t, out, err, true, "(this folder)")
 	if strings.Contains(out, "starting a server") {
 		t.Errorf("a second server started:\n%s", out)
 	}

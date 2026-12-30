@@ -39,9 +39,10 @@ build() {
 }
 
 # server_args sets ARGS, agentweb's flags. DOGFOOD_DEMO=1 runs its offline demo
-# model with no workspace, for the tests.
+# model with only the file tools, for the tests.
 server_args() {
-	ARGS=(--addr "$ADDR" --session-store "sqlite://$DIR/sessions.db")
+	ARGS=(--addr "$ADDR" --workspace "$ROOT"
+		--session-store "sqlite://$DIR/sessions.db" --checkpoint-store "$DIR/checkpoints")
 	if [ -n "${DOGFOOD_DEMO:-}" ]; then
 		ARGS+=(--demo)
 		return
@@ -50,8 +51,8 @@ server_args() {
 	[ -n "$ACTIVE" ] || [ -n "${ANTHROPIC_API_KEY:-}" ] ||
 		echo "note: ANTHROPIC_API_KEY is unset; pick another connection with DOGFOOD_ACTIVE=deepseek (or openrouter, local)" >&2
 	ARGS+=(--config "$ROOT/examples/dogfood/config.json"
-		--workspace "$ROOT" --workspace-config "$ROOT/examples/dogfood/workspace.json"
-		--preset coding --checkpoint-store "$DIR/checkpoints" ${ACTIVE:+--active "$ACTIVE"})
+		--workspace-config "$ROOT/examples/dogfood/workspace.json"
+		--preset coding ${ACTIVE:+--active "$ACTIVE"})
 }
 
 # url is where a browser or terminal on this machine reaches address $1.
