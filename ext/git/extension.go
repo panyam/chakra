@@ -8,6 +8,7 @@ import (
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/mcpkit/core"
 )
 
 // Extension contributes the git tools, and reports what each turn changed in
@@ -59,6 +60,20 @@ func (e *Extension) UseSubAgents(h host.SubAgentHost) {
 
 // SetAnnounce implements host.Announcer.
 func (e *Extension) SetAnnounce(fn func(string)) { e.announce = fn }
+
+// SetToolsChanged implements host.ToolsChanger.
+func (e *Extension) SetToolsChanged(fn func()) { e.src.changed = fn }
+
+// Middleware looks for new repositories after each tool call. Any tool can
+// make one, such as a shell running git worktree add, and the turn's diff
+// needs its files as they were before the next call edits them.
+func (e *Extension) Middleware() []agent.ToolMiddleware {
+	return []agent.ToolMiddleware{func(ctx context.Context, info agent.ToolCallInfo, next agent.ToolCallFunc) (*core.ToolResult, error) {
+		res, err := next(ctx, info)
+		e.src.look(ctx)
+		return res, err
+	}}
+}
 
 // TurnStart snapshots each repository. A snapshot that fails leaves this turn
 // unreported rather than failing it, since the turn's work doesn't depend on

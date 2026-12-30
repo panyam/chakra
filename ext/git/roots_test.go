@@ -62,6 +62,49 @@ func TestATurnsDiffCoversAWorktreeTheModelMade(t *testing.T) {
 	has(t, "/diff", d.Patch, "=== calc-fix (", "+FIXED")
 }
 
+func TestOneAddedFolderHoldsSeveralWorktrees(t *testing.T) {
+	main := repoAt(t, "calc")
+	x := start(t, Config{Roots: []string{main}})
+	all := filepath.Join(filepath.Dir(main), "calc [wt]")
+	if err := os.Mkdir(all, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.AddRoot(all); err != nil {
+		t.Fatal(err)
+	}
+	step(t, x)
+	for _, n := range []string{"one", "two"} {
+		sh(t, main, "worktree", "add", "-q", "-b", n, filepath.Join(all, n))
+		step(t, x)
+		write(t, filepath.Join(all, n), "a.txt", "fixed "+n+"\n")
+	}
+	x.TurnEnd(context.Background(), nil, nil)
+	d := x.LastTurn()
+	if len(d.Repos) != 2 {
+		t.Errorf("turn changed %d repositories, want 2: %+v", len(d.Repos), d.Repos)
+	}
+	has(t, "/diff", d.Patch, "=== one (", "+fixed one", "=== two (", "+fixed two")
+	sh(t, main, "worktree", "remove", "--force", filepath.Join(all, "one"))
+	step(t, x)
+	out, _ := call(t, x.src, "git_status", nil)
+	has(t, "status", out, "=== two (")
+	hasNot(t, "status", out, "=== one (")
+}
+
+// One command often does both, so no step sees the repository without a commit.
+func TestARepositoryMadeAndCommittedInOneCommand(t *testing.T) {
+	dir := t.TempDir()
+	x := start(t, Config{Roots: []string{dir}, AllowNone: true})
+	step(t, x)
+	write(t, dir, "hello.go", "package hello\n")
+	sh(t, dir, "init", "-q")
+	sh(t, dir, "add", "-A")
+	sh(t, dir, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "first")
+	step(t, x)
+	x.TurnEnd(context.Background(), nil, nil)
+	has(t, "/diff", x.LastTurn().Patch, "+package hello")
+}
+
 func TestARepositoryMadeDuringATurn(t *testing.T) {
 	dir := t.TempDir()
 	x := start(t, Config{Roots: []string{dir}, AllowNone: true})

@@ -56,6 +56,7 @@ type Source struct {
 	rev *reviewer // nil unless Config.Review is set
 
 	finding sync.Mutex // held while looking for repositories
+	changed func()     // set before any turn; see look
 
 	mu    sync.RWMutex
 	roots []string

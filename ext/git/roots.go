@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 func (s *Source) rootList() []string {
@@ -26,6 +27,10 @@ func (s *Source) repoList() []*repository {
 // once it is, such as after git worktree add or git init there. A repository's
 // short name can change when another joins it, and the tool definitions have
 // the current names. Adding a directory twice does nothing and succeeds.
+//
+// If dir is in no repository, the ones directly inside it count, so one folder
+// can hold a checkout per task. Config.Roots don't work that way. A folder of
+// every project the user has would make each turn record all of them.
 func (s *Source) AddRoot(dir string) error {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
@@ -38,7 +43,7 @@ func (s *Source) AddRoot(dir string) error {
 	}
 	s.roots = append(slices.Clip(s.roots), abs)
 	s.mu.Unlock()
-	s.refresh(context.Background())
+	s.look(context.Background())
 	return nil
 }
 
@@ -52,6 +57,7 @@ func (s *Source) RemoveRoot(dir string) error {
 	if slices.Contains(s.cfg.Roots, abs) {
 		return fmt.Errorf("git: %s is a configured root and can't be removed", dir)
 	}
+	defer s.tell(s.repoList()) // after finding is unlocked, since Tools takes it
 	s.finding.Lock()
 	defer s.finding.Unlock()
 	s.mu.Lock()
@@ -64,7 +70,7 @@ func (s *Source) RemoveRoot(dir string) error {
 	if i < 0 {
 		return nil
 	}
-	repos, _ := findRepos(context.Background(), s.bin, roots)
+	repos, _ := findRepos(context.Background(), s.bin, s.expand(context.Background(), roots))
 	s.mu.Lock()
 	s.repos = repos
 	s.mu.Unlock()
@@ -76,18 +82,21 @@ func (s *Source) RemoveRoot(dir string) error {
 func (s *Source) refresh(ctx context.Context) {
 	s.finding.Lock()
 	defer s.finding.Unlock()
-	roots, old := s.rootList(), s.repoList()
+	roots, old := s.expand(ctx, s.rootList()), s.repoList()
 	covered := map[string]bool{}
 	for _, r := range old {
 		for _, root := range r.roots {
 			covered[root] = true
 		}
 	}
-	if !slices.ContainsFunc(roots, func(root string) bool {
-		_, err := os.Stat(root)
+	gone := slices.ContainsFunc(old, func(r *repository) bool {
+		return slices.ContainsFunc(r.roots, func(root string) bool { _, err := os.Stat(root); return err != nil })
+	})
+	if !gone && !slices.ContainsFunc(roots, func(root string) bool {
 		if covered[root] {
-			return err != nil
+			return false
 		}
+		_, err := os.Stat(root)
 		if err != nil {
 			return false
 		}
@@ -115,13 +124,41 @@ func (s *Source) refresh(ctx context.Context) {
 	maps.Copy(s.found, found)
 }
 
+// expand replaces an added root that is in no repository with the directories
+// in it that have a .git, if there are any.
+func (s *Source) expand(ctx context.Context, roots []string) []string {
+	var out []string
+	for _, root := range roots {
+		inside := []string{root}
+		if !slices.Contains(s.cfg.Roots, root) {
+			if _, err := workTree(ctx, s.bin, root); err != nil {
+				if found, _ := filepath.Glob(filepath.Join(globEscape(root), "*", ".git")); len(found) > 0 {
+					inside = nil
+					for _, f := range found {
+						inside = append(inside, filepath.Dir(f))
+					}
+				}
+			}
+		}
+		out = append(out, inside...)
+	}
+	return out
+}
+
+var globEscape = strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace
+
 // baseline is where the turn's diff starts for a repository that just
-// appeared. One with commits is a clone or a worktree, so its files as they are
-// now are the start. One without is a new project, and all of its files are
-// new. It returns "" when git fails.
+// appeared. A clone or a linked worktree brought its files along, so they are
+// the start as they are now. Any other repository is a new project, and all of
+// its files are new, even when the command that ran git init also committed. A
+// clone has a remote, and a linked worktree has a file for .git. It returns ""
+// when git fails.
 func (r *repository) baseline(ctx context.Context) string {
-	if _, err := r.git.run(ctx, nil, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
-		return emptyTree
+	info, err := os.Stat(filepath.Join(r.top, ".git"))
+	if err == nil && info.IsDir() {
+		if remotes, err := r.git.run(ctx, nil, "remote"); err == nil && strings.TrimSpace(remotes) == "" {
+			return emptyTree
+		}
 	}
 	tree, err := r.snapshot(ctx)
 	if err != nil {
@@ -130,9 +167,23 @@ func (r *repository) baseline(ctx context.Context) string {
 	return tree
 }
 
+// look refreshes the repositories, and says so when they changed, because the
+// tool definitions list them. Tools calls refresh instead. The host is listing
+// tools then, and holds the lock that changed takes.
+func (s *Source) look(ctx context.Context) {
+	defer s.tell(s.repoList())
+	s.refresh(ctx)
+}
+
+func (s *Source) tell(before []*repository) {
+	if s.changed != nil && !slices.Equal(before, s.repoList()) {
+		s.changed()
+	}
+}
+
 // startTurn records every repository, for endTurn.
 func (s *Source) startTurn(ctx context.Context) map[string]string {
-	s.refresh(ctx)
+	s.look(ctx)
 	s.mu.Lock()
 	s.found = nil
 	s.mu.Unlock()
@@ -142,7 +193,7 @@ func (s *Source) startTurn(ctx context.Context) map[string]string {
 // endTurn reports what changed since startTurn returned before. It is false
 // when there was nothing to compare.
 func (s *Source) endTurn(ctx context.Context, before map[string]string) (TurnDiff, bool) {
-	s.refresh(ctx)
+	s.look(ctx)
 	s.mu.Lock()
 	start := maps.Clone(s.found)
 	s.found = nil
