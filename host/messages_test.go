@@ -98,7 +98,7 @@ func TestAMessageStartsATurnInAnIdleSession(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("the model read the message %d times, want once", len(got))
 	}
-	for _, want := range []string{`session "s-a"`, `titled "Fix the library"`, "a coding session", "The user did not write it"} {
+	for _, want := range []string{`session "s-a"`, `titled "Fix the library"`, "a coding session", "The user did not write it", "go on with that work now"} {
 		if !strings.Contains(got[0], want) {
 			t.Errorf("the model isn't told %q:\n%s", want, got[0])
 		}
