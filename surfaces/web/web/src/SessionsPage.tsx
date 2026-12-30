@@ -2,7 +2,7 @@ import { For, Show, createSignal } from "solid-js";
 import { SolidIsland } from "@panyam/tsappkit-solid";
 import type { EventBus } from "@panyam/tsappkit";
 import type { SessionSource } from "@panyam/chakra-web";
-import { Row } from "./SessionTable.js";
+import { SessionTable } from "./SessionTable.js";
 import type { SessionsStore } from "./sessions.js";
 import { PROVIDER_TYPES, maskKey, newId } from "./settings.js";
 
@@ -225,9 +225,7 @@ function Sessions(props: { store: SessionsStore }) {
       <Show when={s.stale()}>
         <div class="ss-error">The server didn't answer. This list may be old.</div>
       </Show>
-      <For each={s.rows} fallback={<div class="obs-empty">{s.source() === "browser" ? "None yet. Add a provider, then start a session with it." : "None yet."}</div>}>
-        {(x) => <Row store={s} row={x} />}
-      </For>
+      <SessionTable store={s} />
       <Show when={s.source() === "browser"}>
         <Providers store={s} />
       </Show>
