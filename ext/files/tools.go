@@ -351,7 +351,7 @@ func (s *Source) Tools(context.Context) ([]core.ToolDef, error) {
 func (s *Source) Call(ctx context.Context, name string, args map[string]any) (*core.ToolResult, error) {
 	switch name {
 	case "read_file":
-		return s.read(args), nil
+		return s.read(ctx, args), nil
 	case "edit_file":
 		return s.edit(args), nil
 	case PatchTool:
@@ -361,23 +361,24 @@ func (s *Source) Call(ctx context.Context, name string, args map[string]any) (*c
 	case "delete_file":
 		return s.delete(args), nil
 	case "list_files":
-		return s.list(args), nil
+		return s.list(ctx, args), nil
 	case "search_files":
-		return s.search(args), nil
+		return s.search(ctx, args), nil
 	default:
 		return nil, fmt.Errorf("files: unknown tool %q", name)
 	}
 }
 
-func (s *Source) read(args map[string]any) *core.ToolResult {
+func (s *Source) read(ctx context.Context, args map[string]any) *core.ToolResult {
 	path, ok := args["path"].(string)
 	if !ok || path == "" {
 		return toolError("read_file needs a path")
 	}
-	wr, rel, err := s.resolve(path)
+	wr, rel, done, err := s.resolveRead(ctx, path, actionRead)
 	if err != nil {
 		return toolError(err.Error())
 	}
+	defer done()
 	b, err := wr.h.ReadFile(rel)
 	if err != nil {
 		return toolError(escapeMessage(path, err))
@@ -462,7 +463,7 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 	if err != nil {
 		return toolError(err.Error())
 	}
-	wr, rel, err := s.resolve(path)
+	wr, rel, err := s.resolveWrite(path)
 	if err != nil {
 		return toolError(err.Error())
 	}
@@ -517,7 +518,7 @@ func (s *Source) write(args map[string]any) *core.ToolResult {
 	}
 	expect, _ := args["expect_hash"].(string)
 
-	wr, rel, err := s.resolve(path)
+	wr, rel, err := s.resolveWrite(path)
 	if err != nil {
 		return toolError(err.Error())
 	}
@@ -600,7 +601,7 @@ func (s *Source) delete(args map[string]any) *core.ToolResult {
 		return toolError("delete_file needs expect_hash; read the file first and pass the hash it returned")
 	}
 
-	wr, rel, err := s.resolve(path)
+	wr, rel, err := s.resolveWrite(path)
 	if err != nil {
 		return toolError(err.Error())
 	}
@@ -693,6 +694,7 @@ func (s *Source) resolve(path string) (*workspaceRoot, string, error) {
 		return nil, "", fmt.Errorf("empty path")
 	}
 	roots := s.rootList()
+	path = agent.ExpandHome(path)
 	clean := filepath.Clean(path)
 	leaves := clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator))
 	if leaves {
@@ -710,6 +712,16 @@ func (s *Source) resolve(path string) (*workspaceRoot, string, error) {
 		return nil, "", fmt.Errorf("refusing %s: outside every workspace root", path)
 	}
 	return roots[0], clean, nil
+}
+
+// resolveWrite is resolve for a tool that changes a file. No policy opens the
+// outside to a write, so the refusal says what would.
+func (s *Source) resolveWrite(path string) (*workspaceRoot, string, error) {
+	wr, rel, err := s.resolve(path)
+	if err != nil {
+		err = fmt.Errorf("%w. Its folder has to be added to the session before you can change it", err)
+	}
+	return wr, rel, err
 }
 
 // abs renders a resolved path back to the model. Results are absolute because

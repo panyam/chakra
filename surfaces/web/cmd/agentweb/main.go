@@ -301,6 +301,8 @@ func (o appOptions) spec(cfg *host.Config, options ...host.AppOption) agentsurfa
 		Memory:       o.memory,
 		Compaction:   o.compaction,
 		Options:      options,
+		// The shell reads outside the workspace, so the file tools do too.
+		Outside: host.OutsideAllow,
 	}
 	if o.telemetry != nil {
 		s.TracerProvider, s.MeterProvider, s.Logger = o.telemetry.Tracer, o.telemetry.Meter, o.telemetry.Logger

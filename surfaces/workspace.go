@@ -354,6 +354,15 @@ func (r restorable) RemoveRoot(dir string) error {
 	return nil
 }
 
+// Reach passes the files extension's report through, as AddRoot does. Without
+// it a policy never learns that read_file leaves the workspace.
+func (r restorable) Reach(ctx context.Context, info agent.ToolCallInfo) []agent.Reach {
+	if rr, ok := r.Extension.(host.ReachReporter); ok {
+		return rr.Reach(ctx, info)
+	}
+	return nil
+}
+
 type restorableSource struct{ agent.ToolSource }
 
 func (s restorableSource) Tools(ctx context.Context) ([]core.ToolDef, error) {

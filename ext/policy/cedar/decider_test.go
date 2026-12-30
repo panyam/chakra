@@ -315,3 +315,81 @@ func TestPoliciesWithoutIDsGetOneFromTheirDocument(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// Who is asking decides about a call outside the session: a lead reads it, a
+// member is asked, and anyone else is refused. Nobody reads a key.
+func TestReachAndWhoIsAsking(t *testing.T) {
+	d := newDecider(t, Config{}, base+`
+@id("keys-stay-closed") @reason("nobody reads keys here")
+forbid(principal, action, resource)
+when { context.reach.items.contains({kind: "path", id: "/home/u/.ssh/id", action: "read", where: "outside"}) };
+
+@id("ask-members") @answer("ask") @reason("it is outside this session")
+forbid(principal, action, resource)
+when { context.reach.outside || context.reach.unknown }
+unless { principal.scopes.contains("lead") };
+
+@id("no-guests")
+forbid(principal, action, resource)
+when { context.reach.outside && principal.scopes.isEmpty() };`)
+
+	outside := func(id string) []agent.Reach {
+		return []agent.Reach{{Kind: agent.ReachPath, ID: id, Action: "read", Where: agent.ReachOutside}}
+	}
+	inside := []agent.Reach{{Kind: agent.ReachPath, ID: "/w/a.go", Action: "read", Where: agent.ReachInside}}
+	unknown := []agent.Reach{{Where: agent.ReachUnknown}}
+	for _, c := range []struct {
+		who     string
+		scopes  []string
+		reaches []agent.Reach
+		policy  string
+		allow   bool
+		ask     bool
+	}{
+		{"a member inside", []string{"member"}, inside, "base", true, false},
+		{"a member outside", []string{"member"}, outside("/home/u/.zshrc"), "ask-members", false, true},
+		{"a member, can't tell", []string{"member"}, unknown, "ask-members", false, true},
+		{"a member and a key", []string{"member"}, outside("/home/u/.ssh/id"), "keys-stay-closed", false, false},
+		{"a lead outside", []string{"lead"}, outside("/home/u/.zshrc"), "base", true, false},
+		{"a lead and a key", []string{"lead"}, outside("/home/u/.ssh/id"), "keys-stay-closed", false, false},
+		{"a guest outside", nil, outside("/home/u/.zshrc"), "no-guests", false, false},
+	} {
+		got := decide(t, d, agent.PolicyRequest{Call: call("read_file", `{}`), Principal: &core.Claims{Subject: "u", Scopes: c.scopes}, Reaches: c.reaches})
+		if got.Policy != c.policy || got.Allow != c.allow || got.Ask != c.ask {
+			t.Errorf("%s: %+v, want %s, allow %v, ask %v", c.who, got, c.policy, c.allow, c.ask)
+		}
+	}
+}
+
+// A policy that fails might have denied the call, so an ask doesn't win.
+func TestAnAskWithAFailedPolicyIsAnError(t *testing.T) {
+	d := newDecider(t, Config{}, base+`
+@answer("ask") forbid(principal, action, resource);
+forbid(principal, action, resource) when { context.args.missing == "x" };`)
+	if got, err := d.Decide(context.Background(), agent.PolicyRequest{Call: call("read_file", `{}`)}); err == nil {
+		t.Errorf("decided %+v", got)
+	}
+}
+
+func TestAnAnswerThatMeansNothingFailsToLoad(t *testing.T) {
+	for _, p := range []string{
+		`@answer("maybe") forbid(principal, action, resource);`,
+		`@answer("ask") permit(principal, action, resource);`,
+	} {
+		if _, err := New(Config{Policies: []Document{{Name: "p", Text: []byte(p)}}}); err == nil {
+			t.Errorf("%s loaded", p)
+		}
+	}
+}
+
+func TestWhoStartedTheTurnReachesTheContext(t *testing.T) {
+	d := newDecider(t, Config{}, base+`
+@id("events-dont-pay")
+forbid(principal, action == Action::"pay", resource)
+when { context.session.started_by != "user" };`)
+	for by, allow := range map[agent.TurnStarter]bool{agent.StarterUser: true, agent.StarterEvent: false} {
+		if got := decide(t, d, agent.PolicyRequest{Call: call("pay", `{}`), Session: agent.SessionFacts{StartedBy: by}}); got.Allow != allow {
+			t.Errorf("a turn %s started: %+v", by, got)
+		}
+	}
+}

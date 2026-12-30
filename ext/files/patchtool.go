@@ -111,7 +111,7 @@ func (s *Source) applyPatch(args map[string]any) *core.ToolResult {
 func (s *Source) planPatch(patches []filePatch) ([]patchOp, error) {
 	ops := make([]patchOp, 0, len(patches))
 	for _, fp := range patches {
-		wr, rel, err := s.resolve(fp.Path)
+		wr, rel, err := s.resolveWrite(fp.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -153,7 +153,7 @@ func (s *Source) planPatch(patches []filePatch) ([]patchOp, error) {
 				op.nw = nw
 			}
 			if fp.MoveTo != "" {
-				to, toRel, err := s.resolve(fp.MoveTo)
+				to, toRel, err := s.resolveWrite(fp.MoveTo)
 				if err != nil {
 					return nil, err
 				}

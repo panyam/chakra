@@ -1,0 +1,6 @@
+{
+  "about": "A policy asks about a call that reaches outside the session (#737). The second box covers the rest of the session. It starts empty, and Approve leaves it so.",
+  "schema": {"type": "object", "properties": {"confirm": {"type": "boolean", "title": "Allow this call"}, "session": {"type": "boolean", "title": "Also allow it for the rest of this session", "default": false}}, "required": ["confirm"]},
+  "untick": [],
+  "result": {"action": "accept", "content": {"confirm": true, "session": false}}
+}

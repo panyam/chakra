@@ -25,6 +25,18 @@ make exercise            # the whole ladder, table at the end
 - **Tools:** `lookup_order`, `refund_order`, `change_address`, and from the
   fifth step `escalate_to_human`.
 
+## The desk: who may open whose order
+
+`desk.go` is the same shop as a session for one customer (#737). It is given Ana's order, and the
+agent then goes for Ben's. The policy goes by who sits at the desk.
+
+```
+cd examples/agents
+go run ./support/desk -who lead    # opens it
+go run ./support/desk -who clerk   # asks you first
+go run ./support/desk -who temp    # is refused
+```
+
 ## The customers
 
 Each case is an opening message and a goal. `eval.ModelUser` plays the

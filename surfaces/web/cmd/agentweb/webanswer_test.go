@@ -3,9 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -115,5 +120,40 @@ func TestWebPerHunkAnswerNarrowsTheEdit(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(root, "f.txt"))
 	if err != nil || string(b) != "ALPHA\nbeta\nGAMMA\n" {
 		t.Fatalf("f.txt = %q, %v; want changes 1 and 3 only", b, err)
+	}
+}
+
+// A policy's question about a file outside the session (#737). Approve in the
+// web UI lets the call run.
+func TestWebApproveReadsAFileOutsideTheSession(t *testing.T) {
+	fx := loadAsk(t, "outside")
+	file := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(file, []byte("from outside\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args, err := json.Marshal(map[string]string{"path": file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := fakeModelCalling(t, "read_file", string(args))
+	var sent string // the last request, with the tool's result in it
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		sent = string(b)
+		r.Body = io.NopCloser(strings.NewReader(sent))
+		model.Config.Handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	cfg := writeConfig(t, fmt.Sprintf(`{"model": {"baseUrl": %q, "model": "m"}, "approval": {"mode": "allow", "outside": "ask"}}`, srv.URL))
+	app, err := buildApp(appOptions{configPath: cfg, workspace: []string{t.TempDir()}, noCheckpoint: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { app.Close() })
+	if schema := answerAsWeb(t, app, fx.Result); !sameJSON(t, schema, fx.Schema) {
+		t.Errorf("the host asked with %s, but the fixture the UI is tested against has %s", schema, fx.Schema)
+	}
+	if !strings.Contains(sent, "from outside") {
+		t.Errorf("an approved read sent the model %s", sent)
 	}
 }

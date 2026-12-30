@@ -179,6 +179,7 @@ func (a *App) runProactiveTurn(ctx context.Context, firing *agent.TriggerFiring)
 		History: a.history,
 		Emit:    func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}) },
 		TurnID:  turnID,
+		Starter: agent.StarterEvent,
 	})
 	if err != nil {
 		a.endExtensionTurns(ctx, nil, err)

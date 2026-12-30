@@ -48,6 +48,22 @@ type PolicyRequest struct {
 
 	// Session summarises what the session did before this call.
 	Session SessionFacts
+
+	// Reaches is what the call touches, as PolicyGateConfig.Reach reported
+	// it. It is empty for a tool that reports nothing.
+	Reaches []Reach
+}
+
+// NotGiven returns the entries of Reaches that the session wasn't given, or
+// that the tool can't tell about.
+func (r PolicyRequest) NotGiven() []Reach {
+	var out []Reach
+	for _, reach := range r.Reaches {
+		if reach.Where != ReachInside {
+			out = append(out, reach)
+		}
+	}
+	return out
 }
 
 // SessionFacts is what a policy can know about the session before a call.
@@ -65,12 +81,18 @@ type SessionFacts struct {
 	// that returned an error.
 	Calls map[string]int
 
-	// UserText is the user's latest message, which started this turn. A rule
-	// such as "change a booking only after the user says yes" reads it
-	// (#568). It is empty until the gate's TurnStart hook has run.
+	// StartedBy is who started this turn. It is empty until the gate's
+	// TurnStart hook has run.
+	StartedBy TurnStarter
+
+	// UserText is the user's message that started this turn. A rule such as
+	// "change a booking only after the user says yes" reads it (#568). It is
+	// empty when something else started the turn, so an old yes can't cover
+	// a new change (#737). It is also empty until the gate's TurnStart hook
+	// has run.
 	UserText string
 
-	// TurnCalls counts each tool's calls since UserText, the way Calls does
+	// TurnCalls counts each tool's calls this turn, the way Calls does
 	// for the whole session. So "one yes covers one change" checks that
 	// TurnCalls has no change yet.
 	TurnCalls map[string]int
@@ -88,8 +110,14 @@ type ContentSource struct {
 
 // PolicyDecision is a decider's answer for one call.
 type PolicyDecision struct {
-	// Allow lets the call run. False denies it.
+	// Allow lets the call run. False denies it, unless Ask is set.
 	Allow bool
+
+	// Ask puts the call to the user, and the user's answer decides. It wins
+	// over Allow. PolicyGateConfig.Approval does the asking, and with none
+	// the call is denied. The user reads Reason in the question, so it
+	// should say what the call reaches.
+	Ask bool
 
 	// Policy identifies the rule that decided, such as a Cedar policy ID. It
 	// may be empty for an allow that no rule matched.
@@ -113,6 +141,10 @@ type DecisionRecord struct {
 	// call and Decision describes that denial.
 	Decision PolicyDecision
 
+	// Remembered says that Decision asks, and the user had already approved
+	// this for the session. Nobody was asked again.
+	Remembered bool
+
 	// Err is the decider's error, if it failed.
 	Err error
 }
@@ -125,8 +157,8 @@ type DecisionRecorder interface {
 	Record(ctx context.Context, rec DecisionRecord)
 }
 
-// SlogRecorder logs each decision through slog: an allow at Info, and a
-// denial at Warn. Each line has the tool, the decision, the policy, the
+// SlogRecorder logs each decision through slog: an allow or an ask at Info, and
+// a denial at Warn. Each line has the tool, the decision, the policy, the
 // reason, the principal, and the session facts the decider saw.
 type SlogRecorder struct {
 	// Logger receives the lines. Nil uses slog.Default().
@@ -140,7 +172,12 @@ func (r SlogRecorder) Record(ctx context.Context, rec DecisionRecord) {
 		l = slog.Default()
 	}
 	level, msg := slog.LevelInfo, "tool call allowed"
-	if !rec.Decision.Allow {
+	switch {
+	case rec.Remembered:
+		msg = "tool call allowed, approved earlier for the session"
+	case rec.Decision.Ask:
+		msg = "tool call needs the user's approval"
+	case !rec.Decision.Allow:
 		level, msg = slog.LevelWarn, "tool call denied"
 	}
 	attrs := []slog.Attr{
@@ -150,6 +187,9 @@ func (r SlogRecorder) Record(ctx context.Context, rec DecisionRecord) {
 		slog.String("reason", rec.Decision.Reason),
 		slog.String("principal", core.PrincipalFor(rec.Request.Principal)),
 		slog.String("session", rec.Request.Session.String()),
+	}
+	if out := rec.Request.NotGiven(); len(out) > 0 {
+		attrs = append(attrs, slog.Any("not_given", out))
 	}
 	if rec.Err != nil {
 		attrs = append(attrs, slog.String("error", rec.Err.Error()))

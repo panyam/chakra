@@ -36,6 +36,12 @@ type AppSpec struct {
 	// With no Roots it adds nothing. BuildApp sets its Offloading.
 	Workspace WorkspaceConfig
 
+	// Outside answers a call that reaches outside the workspace when the
+	// config's approval.outside is empty. It takes the same values. It applies
+	// only to a workspace with the shell tool. Without a shell, "allow" would
+	// open files that no other tool can read. Empty adds no answer.
+	Outside string
+
 	// Instructions names the agentsmd preset that loads AGENTS.md and the
 	// like, over Workspace's choice. "off" loads none, and empty keeps
 	// Workspace's.
@@ -156,6 +162,15 @@ func BuildApp(spec AppSpec) (*host.App, error) {
 	skillDirs, err := WorkspaceSkillDirs(ws)
 	if err != nil {
 		return nil, err
+	}
+	if spec.Outside != "" && ws.Exec != nil && ws.Exec.Shell != nil && cfg.Team == nil && (cfg.Approval == nil || cfg.Approval.Outside == "") {
+		// An Approval block here would also turn on the permission gate, so
+		// this is a policy of its own.
+		dec, err := host.OutsideDecider(spec.Outside)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, host.WithPolicy(host.PolicyConfig{Decider: dec}))
 	}
 	opts = append(opts, host.WithExtension(exts...), host.WithSkillDirs(skillDirs...), host.WithRoots(ws.Roots...))
 

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,6 +28,17 @@ type PolicyGateConfig struct {
 	// ProvenanceWorld.
 	Classify func(ToolCallInfo) Provenance
 
+	// Reach reports what each call touches, for PolicyRequest.Reaches. Nil
+	// reports nothing.
+	Reach ReachFunc
+
+	// Approval is the permission gate that runs after the policy. It asks the
+	// user when a decision says Ask, and otherwise decides as it would alone.
+	// Set it here and leave it out of RunnerConfig.ToolMiddleware, or the
+	// user is asked twice. Nil allows what the policy allows and denies an
+	// Ask.
+	Approval *TieredApproval
+
 	// Recorder receives one DecisionRecord per call. Nil records nothing.
 	Recorder DecisionRecorder
 }
@@ -42,9 +54,16 @@ type PolicyGateConfig struct {
 // email.
 //
 // One PolicyGate covers one conversation, as a Taint does. Put WrapToolCall
-// in RunnerConfig.ToolMiddleware before any approval gate, so a call the
-// policy forbids never reaches a human prompt. Its methods are safe to call
-// from any goroutine.
+// in RunnerConfig.ToolMiddleware after everything that rewrites arguments. An
+// approval gate goes in PolicyGateConfig.Approval, or after this one, so a
+// call the policy forbids never reaches a human prompt. Its methods are safe
+// to call from any goroutine.
+//
+// A policy can also answer "ask" (#737). The user then approves this call, or
+// the same thing for the rest of the session. "The same thing" is one action
+// on one item outside the session, such as reading ~/.zshrc. For a call with
+// no such item, it is the same tool with the same arguments. The gate forgets
+// these approvals when it forgets the session's facts.
 //
 // The gate decides one call at a time, even for calls a step runs in
 // parallel. A call counts in Facts().Calls from when the gate allows it, so
@@ -61,11 +80,14 @@ type PolicyGate struct {
 	mu    sync.Mutex
 	seen  []ContentSource
 	calls map[string]int
-	// userText and turnCalls describe the current turn.
+	// startedBy, userText and turnCalls describe the current turn.
+	startedBy TurnStarter
 	userText  string
 	turnCalls map[string]int
 	// running counts allowed calls that haven't returned yet.
 	running map[string]int
+	// approved holds what the user approved for the session (approvalKeys).
+	approved map[string]bool
 }
 
 // NewPolicyGate returns a gate with no session facts yet. It fails without a
@@ -74,17 +96,23 @@ func NewPolicyGate(cfg PolicyGateConfig) (*PolicyGate, error) {
 	if cfg.Decider == nil {
 		return nil, errors.New("agent: PolicyGateConfig.Decider is required")
 	}
-	return &PolicyGate{cfg: cfg, calls: map[string]int{}, turnCalls: map[string]int{}, running: map[string]int{}}, nil
+	return &PolicyGate{cfg: cfg, calls: map[string]int{}, turnCalls: map[string]int{}, running: map[string]int{}, approved: map[string]bool{}}, nil
 }
 
 // TurnStart returns the hook that tells the gate a turn began. Put it in
-// RunnerConfig.TurnStart. It records the user's message that started the
-// turn as SessionFacts.UserText, and starts SessionFacts.TurnCalls at zero.
-// Without it, both stay empty. It shows the model nothing.
+// RunnerConfig.TurnStart. It records who started the turn as
+// SessionFacts.StartedBy, and the user's message as SessionFacts.UserText if
+// the user did. It starts SessionFacts.TurnCalls at zero. Without the hook all
+// three are empty. It shows the model nothing.
 func (g *PolicyGate) TurnStart() TurnStartHook {
 	return TurnStartHook{Name: "agent.policy_gate", Run: func(_ context.Context, info TurnStartInfo) ([]Message, error) {
+		text := ""
+		starter := cmp.Or(info.Starter, starterOf(info.History))
+		if starter == StarterUser {
+			text = lastUserText(info.History)
+		}
 		g.mu.Lock()
-		g.userText, g.turnCalls = lastUserText(info.History), map[string]int{}
+		g.startedBy, g.userText, g.turnCalls = starter, text, map[string]int{}
 		g.mu.Unlock()
 		return nil, nil
 	}}
@@ -112,14 +140,23 @@ func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next T
 	if g.cfg.Principal != nil {
 		req.Principal = g.cfg.Principal(ctx)
 	}
+	if g.cfg.Reach != nil {
+		req.Reaches = g.cfg.Reach(ctx, info)
+	}
 	dec, err := g.cfg.Decider.Decide(ctx, req)
 	if err != nil {
 		dec = PolicyDecision{Reason: "the policy couldn't be checked: " + err.Error()}
 	}
+	keys := approvalKeys(dec, req)
+	remembered := dec.Ask && err == nil && g.isApproved(keys)
 	if g.cfg.Recorder != nil {
-		g.cfg.Recorder.Record(ctx, DecisionRecord{At: time.Now(), Request: req, Decision: dec, Err: err})
+		g.cfg.Recorder.Record(ctx, DecisionRecord{At: time.Now(), Request: req, Decision: dec, Remembered: remembered, Err: err})
 	}
-	if !dec.Allow {
+	ask := dec.Ask && !remembered
+	if ask && g.cfg.Approval == nil {
+		dec.Reason = strings.TrimPrefix(dec.Reason+"; it needs the user's approval, and there is no way to ask", "; ")
+	}
+	if ask && g.cfg.Approval == nil || !dec.Ask && !dec.Allow {
 		g.decide.Unlock()
 		reason := denialText(dec)
 		return nil, &ToolDeniedError{Reason: reason, ModelReason: reason + policyRecovery}
@@ -129,7 +166,18 @@ func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next T
 	g.mu.Unlock()
 	g.decide.Unlock()
 
-	res, err := next(ctx, info)
+	if len(req.Reaches) > 0 {
+		ctx = withAllowedReach(ctx, req.Reaches)
+	}
+	if ask {
+		info.PolicyAsk = &PolicyAsk{Policy: dec.Policy, Reason: dec.Reason, Reaches: req.NotGiven(), approve: func() { g.approve(keys) }}
+	}
+	var res *core.ToolResult
+	if g.cfg.Approval != nil {
+		res, err = g.cfg.Approval.WrapToolCall(ctx, info, next)
+	} else {
+		res, err = next(ctx, info)
+	}
 	g.mu.Lock()
 	if g.running[tool]--; g.running[tool] == 0 {
 		delete(g.running, tool)
@@ -140,6 +188,57 @@ func (g *PolicyGate) WrapToolCall(ctx context.Context, info ToolCallInfo, next T
 	}
 	g.note(tool, g.provenance(info))
 	return res, nil
+}
+
+// PolicyAsk is a policy's question about one call. The permission gate finds
+// it on ToolCallInfo.PolicyAsk.
+type PolicyAsk struct {
+	// Policy is the rule that asks, and may be empty.
+	Policy string
+
+	// Reason says why, in words for the user.
+	Reason string
+
+	// Reaches is what the session wasn't given, or what the tool can't tell
+	// about. It is empty when the policy asks for some other reason.
+	Reaches []Reach
+
+	approve func()
+}
+
+// approvalKeys lists what an approval of req for the session covers. Every
+// key must be approved for a later call to skip the question.
+func approvalKeys(dec PolicyDecision, req PolicyRequest) []string {
+	if !dec.Ask {
+		return nil
+	}
+	exact := strings.Join([]string{dec.Policy, "call", req.Call.Call.Name, string(req.Call.Call.Args.Raw())}, "\x00")
+	var keys []string
+	for _, r := range req.NotGiven() {
+		if r.Where == ReachUnknown {
+			keys = append(keys, exact)
+			continue
+		}
+		keys = append(keys, strings.Join([]string{dec.Policy, "reach", r.Kind, r.ID, r.Action}, "\x00"))
+	}
+	if len(keys) == 0 {
+		keys = []string{exact}
+	}
+	return keys
+}
+
+func (g *PolicyGate) isApproved(keys []string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return !slices.ContainsFunc(keys, func(k string) bool { return !g.approved[k] })
+}
+
+func (g *PolicyGate) approve(keys []string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, k := range keys {
+		g.approved[k] = true
+	}
 }
 
 // policyRecovery follows the reason in what the model reads. Told only that a
@@ -192,15 +291,15 @@ func (g *PolicyGate) Facts() SessionFacts {
 		calls[tool] += n
 		turn[tool] += n
 	}
-	return SessionFacts{Seen: slices.Clone(g.seen), Calls: calls, UserText: g.userText, TurnCalls: turn}
+	return SessionFacts{Seen: slices.Clone(g.seen), Calls: calls, StartedBy: g.startedBy, UserText: g.userText, TurnCalls: turn}
 }
 
-// Reset forgets the session facts. Call it when the history no longer holds
+// Reset forgets the session facts and the user's approvals. Call it when the history no longer holds
 // what they describe, such as for a new session or after /clear.
 func (g *PolicyGate) Reset() {
 	g.mu.Lock()
-	g.seen, g.calls = nil, map[string]int{}
-	g.userText, g.turnCalls = "", map[string]int{}
+	g.seen, g.calls, g.approved = nil, map[string]int{}, map[string]bool{}
+	g.startedBy, g.userText, g.turnCalls = "", "", map[string]int{}
 	g.mu.Unlock()
 }
 
@@ -219,7 +318,7 @@ func (g *PolicyGate) Restore(history []Message) {
 	for _, m := range history {
 		if m.Role == RoleUser {
 			g.mu.Lock()
-			g.userText, g.turnCalls = m.Text, map[string]int{}
+			g.startedBy, g.userText, g.turnCalls = StarterUser, m.Text, map[string]int{}
 			g.mu.Unlock()
 			continue
 		}
@@ -239,6 +338,9 @@ func (f SessionFacts) String() string {
 		seen = append(seen, fmt.Sprintf("%s:%s", s.Provenance, s.Tool))
 	}
 	out := fmt.Sprintf("seen=[%s] calls=%v", strings.Join(seen, " "), f.Calls)
+	if f.StartedBy != "" {
+		out += fmt.Sprintf(" started_by=%s", f.StartedBy)
+	}
 	if f.UserText != "" {
 		out += fmt.Sprintf(" turn_calls=%v", f.TurnCalls)
 	}

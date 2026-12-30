@@ -2,9 +2,11 @@ package files
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io/fs"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -218,21 +220,39 @@ func targetLabel(targets []walkTarget) string {
 // Absent means every root. A workspace is the set of roots, and a listing that
 // silently covered only the first would read as complete. A dir
 // names one subtree of one root, resolved the same way every other path is.
-func (s *Source) walkTargets(args map[string]any) ([]walkTarget, error) {
-	d, _ := args["dir"].(string)
-	if d == "" || d == "." || d == "/" {
+func (s *Source) walkTargets(ctx context.Context, args map[string]any, action string) (targets []walkTarget, done func(), err error) {
+	d, ok := dirArg(args)
+	if !ok {
 		roots := s.rootList()
 		out := make([]walkTarget, 0, len(roots))
 		for _, r := range roots {
 			out = append(out, walkTarget{root: r, dir: "."})
 		}
-		return out, nil
+		return out, func() {}, nil
 	}
-	wr, rel, err := s.resolve(d)
+	wr, rel, done, err := s.resolveRead(ctx, d, action)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return []walkTarget{{root: wr, dir: rel}}, nil
+	return []walkTarget{{root: wr, dir: rel}}, done, nil
+}
+
+// dirArg reads the optional dir argument. ok is false when it asks for the
+// whole workspace.
+func dirArg(args map[string]any) (dir string, ok bool) {
+	d, _ := args["dir"].(string)
+	return d, d != "" && d != "." && d != "/"
+}
+
+// locate finds the target that a walked path came from.
+func locate(targets []walkTarget, path string) (*workspaceRoot, string, bool) {
+	for _, t := range targets {
+		rel, err := filepath.Rel(t.root.path, path)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return t.root, rel, true
+		}
+	}
+	return nil, "", false
 }
 
 // walkAll traverses every target and renders results as absolute paths.
@@ -280,11 +300,12 @@ func limitArg(args map[string]any, def int) int {
 	return def
 }
 
-func (s *Source) list(args map[string]any) *core.ToolResult {
-	targets, err := s.walkTargets(args)
+func (s *Source) list(ctx context.Context, args map[string]any) *core.ToolResult {
+	targets, done, err := s.walkTargets(ctx, args, actionList)
 	if err != nil {
 		return toolError(err.Error())
 	}
+	defer done()
 	dir := targetLabel(targets)
 	limit := limitArg(args, defaultListLimit)
 
@@ -311,17 +332,18 @@ func (s *Source) list(args map[string]any) *core.ToolResult {
 	}
 }
 
-func (s *Source) search(args map[string]any) *core.ToolResult {
+func (s *Source) search(ctx context.Context, args map[string]any) *core.ToolResult {
 	query, _ := args["query"].(string)
 	literal, _ := args["literal"].(bool)
 	re, err := compilePattern(query, literal)
 	if err != nil {
 		return toolError(err.Error())
 	}
-	targets, err := s.walkTargets(args)
+	targets, done, err := s.walkTargets(ctx, args, actionRead)
 	if err != nil {
 		return toolError(err.Error())
 	}
+	defer done()
 	dir := targetLabel(targets)
 	limit := limitArg(args, defaultSearchLimit)
 
@@ -338,8 +360,8 @@ func (s *Source) search(args map[string]any) *core.ToolResult {
 	total := 0
 
 	for _, p := range walked.paths {
-		wr, rel, rerr := s.resolve(p)
-		if rerr != nil {
+		wr, rel, found := locate(targets, p)
+		if !found {
 			unreadable++
 			continue
 		}

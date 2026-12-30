@@ -1,0 +1,192 @@
+package host
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/mcpkit/core"
+)
+
+// PolicyConfig puts a written policy in front of the main agent's tool calls
+// (#737). See WithPolicy.
+type PolicyConfig struct {
+	// Decider allows a call, asks the user about it, or refuses it. It is
+	// required.
+	Decider agent.PolicyDecider
+
+	// Principal returns who the session acts for, so the policy can tell who
+	// is asking. A server that builds an App per session returns that
+	// session's owner. Nil gives the policy no principal.
+	Principal func(context.Context) *core.Claims
+
+	// Reach reports what a call to one of the caller's own tools touches,
+	// such as whose order it opens. Extensions report theirs through
+	// ReachReporter.
+	Reach agent.ReachFunc
+
+	// Recorder receives one record per call. Nil records nothing.
+	Recorder agent.DecisionRecorder
+}
+
+// WithPolicy runs every tool call of the main agent past a policy. The policy
+// sees the call, who the session acts for, what the session did so far, and
+// what the call reaches outside the session.
+//
+// An "ask" puts one question to the user, through the same queue as an
+// approval. The user approves the call, or the same thing for the rest of the
+// session. These approvals and the session's facts follow the run. A new or
+// resumed run has no approvals, and a resumed one gets its facts back from
+// its history.
+//
+// The policy runs right before the permission gate, and that gate still
+// decides about a call the policy allows. A session with no
+// Config.Approval gets a permission gate that asks only when the policy does.
+// Sub-agents don't run the policy. A team replaces the main agent, so NewApp
+// refuses the two together.
+func WithPolicy(cfg PolicyConfig) AppOption {
+	return func(o *appOptions) { o.policy = &cfg }
+}
+
+// ReachReporter is an optional interface an Extension implements to report
+// what a call to one of its tools touches, and whether the session was given
+// it. A policy reads the report (WithPolicy). Reach returns nil for a tool
+// the extension doesn't own. It gets the arguments as they will execute, and
+// it must not change anything.
+type ReachReporter interface {
+	Reach(ctx context.Context, info agent.ToolCallInfo) []agent.Reach
+}
+
+// The answers ApprovalConfig.Outside takes.
+const (
+	OutsideAllow  = "allow"
+	OutsideAsk    = "ask"
+	OutsideRefuse = "refuse"
+)
+
+// OutsideDecider answers every call that reaches outside the session, or that
+// may do so, with one of OutsideAllow, OutsideAsk and OutsideRefuse. It allows
+// every other call. ApprovalConfig.Outside uses it.
+func OutsideDecider(answer string) (agent.PolicyDecider, error) {
+	dec := agent.PolicyDecision{Policy: "outside-" + answer}
+	switch answer {
+	case OutsideAllow:
+		dec.Allow = true
+	case OutsideAsk:
+		dec.Ask = true
+	case OutsideRefuse:
+	default:
+		return nil, fmt.Errorf("host: approval.outside is %q, want %s, %s or %s", answer, OutsideAllow, OutsideAsk, OutsideRefuse)
+	}
+	return agent.PolicyDeciderFunc(func(_ context.Context, req agent.PolicyRequest) (agent.PolicyDecision, error) {
+		out := req.NotGiven()
+		if len(out) == 0 {
+			return agent.PolicyDecision{Allow: true}, nil
+		}
+		d := dec
+		d.Reason = reachText(out, "; ")
+		return d, nil
+	}), nil
+}
+
+// policyConfig is the session's policy: WithPolicy's, or the one
+// approval.outside asks for. It is nil with neither.
+func policyConfig(cfg *Config, given *PolicyConfig) (*PolicyConfig, error) {
+	outside := ""
+	if cfg.Approval != nil {
+		outside = cfg.Approval.Outside
+	}
+	switch {
+	case given != nil && outside != "":
+		return nil, errors.New("host: set WithPolicy or approval.outside, not both")
+	case outside != "":
+		dec, err := OutsideDecider(outside)
+		if err != nil {
+			return nil, err
+		}
+		given = &PolicyConfig{Decider: dec}
+	case given == nil:
+		return nil, nil
+	}
+	if cfg.Team != nil {
+		return nil, errors.New("host: a team can't run under a policy, since its members have no permission gate")
+	}
+	return given, nil
+}
+
+// buildPolicyGate makes the gate that runs p and then approval.
+func (a *App) buildPolicyGate(p *PolicyConfig, approval *agent.TieredApproval, labels map[string]agent.Provenance) (*agent.PolicyGate, error) {
+	return agent.NewPolicyGate(agent.PolicyGateConfig{
+		Decider:   p.Decider,
+		Principal: p.Principal,
+		Classify:  a.classifyTool(labels),
+		Reach:     agent.CombineReach(p.Reach, a.extensionReach),
+		Approval:  approval,
+		Recorder:  p.Recorder,
+	})
+}
+
+func (a *App) extensionReach(ctx context.Context, info agent.ToolCallInfo) []agent.Reach {
+	var out []agent.Reach
+	for _, ext := range a.extensions {
+		if r, ok := ext.(ReachReporter); ok {
+			out = append(out, r.Reach(ctx, info)...)
+		}
+	}
+	return out
+}
+
+// policyAskSchema is a plain approval with one more box. The box starts empty,
+// so an approval covers one call unless the user says otherwise.
+var policyAskSchema = json.RawMessage(`{"type":"object","properties":{` +
+	`"confirm":{"type":"boolean","title":"Allow this call"},` +
+	`"session":{"type":"boolean","title":"Also allow it for the rest of this session","default":false}},` +
+	`"required":["confirm"]}`)
+
+// askPolicy puts a policy's question to the user through present.
+func (a *App) askPolicy(present agent.ElicitationUI) agent.PolicyAskFunc {
+	return func(ctx context.Context, info agent.ToolCallInfo) (agent.AskAnswer, error) {
+		res, err := present(ctx, core.ElicitationRequest{Message: a.renderPolicyAsk(ctx, info), RequestedSchema: policyAskSchema})
+		if err != nil {
+			return agent.AskDeclined, err
+		}
+		if yes, _ := res.Content["confirm"].(bool); res.Action != "accept" || !yes {
+			return agent.AskDeclined, nil
+		}
+		a.noteApprovedSkillLoad(info)
+		if session, _ := res.Content["session"].(bool); session {
+			return agent.AskSession, nil
+		}
+		return agent.AskOnce, nil
+	}
+}
+
+// renderPolicyAsk is the call as an approval shows it, then what it reaches
+// outside the session. The host writes the second part itself, so the user
+// reads it whatever the policy's own reason says.
+func (a *App) renderPolicyAsk(ctx context.Context, info agent.ToolCallInfo) string {
+	text := a.renderApproval(ctx, info)
+	ask := info.PolicyAsk
+	if len(ask.Reaches) > 0 {
+		text += "\n\n" + reachText(ask.Reaches, "\n")
+	}
+	if ask.Reason != "" && ask.Reason != reachText(ask.Reaches, "; ") {
+		text += "\n\n" + ask.Reason
+	}
+	return text
+}
+
+// reachText lists what a call reaches, each thing once.
+func reachText(reaches []agent.Reach, sep string) string {
+	var lines []string
+	for _, r := range reaches {
+		if line := r.String(); !slices.Contains(lines, line) {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, sep)
+}

@@ -25,6 +25,7 @@ pkg github.com/panyam/chakra/surfaces, type AppSpec struct, MeterProvider core.M
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Model string
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Options []host.AppOption
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Out io.Writer
+pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Outside string
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, RunStore agent.RunStore
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, ToolResults agent.ToolResultStore
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, TracerProvider core.TracerProvider

@@ -1,3 +1,6 @@
+pkg github.com/panyam/chakra, const AskDeclined AskAnswer
+pkg github.com/panyam/chakra, const AskOnce AskAnswer
+pkg github.com/panyam/chakra, const AskSession AskAnswer
 pkg github.com/panyam/chakra, const AwaitAgentToolName
 pkg github.com/panyam/chakra, const CancelAgentToolName
 pkg github.com/panyam/chakra, const DefaultListRunsLimit
@@ -66,6 +69,10 @@ pkg github.com/panyam/chakra, const ProvenanceAgent Provenance
 pkg github.com/panyam/chakra, const ProvenanceOperator Provenance
 pkg github.com/panyam/chakra, const ProvenanceServer Provenance
 pkg github.com/panyam/chakra, const ProvenanceWorld Provenance
+pkg github.com/panyam/chakra, const ReachInside ReachWhere
+pkg github.com/panyam/chakra, const ReachOutside ReachWhere
+pkg github.com/panyam/chakra, const ReachPath
+pkg github.com/panyam/chakra, const ReachUnknown ReachWhere
 pkg github.com/panyam/chakra, const ReadToolResultName
 pkg github.com/panyam/chakra, const RoleAssistant Role
 pkg github.com/panyam/chakra, const RoleSystem Role
@@ -88,6 +95,8 @@ pkg github.com/panyam/chakra, const SlotAppend SlotMode
 pkg github.com/panyam/chakra, const SlotReplace SlotMode
 pkg github.com/panyam/chakra, const SlotToolName
 pkg github.com/panyam/chakra, const SpawnAgentToolName
+pkg github.com/panyam/chakra, const StarterEvent TurnStarter
+pkg github.com/panyam/chakra, const StarterUser TurnStarter
 pkg github.com/panyam/chakra, const StuckAlternate
 pkg github.com/panyam/chakra, const StuckRepeat
 pkg github.com/panyam/chakra, const StuckSameError
@@ -107,12 +116,14 @@ pkg github.com/panyam/chakra, func BeforeToolCall(func(context.Context, *ToolCal
 pkg github.com/panyam/chakra, func CapabilitiesOf(Provider) Capabilities
 pkg github.com/panyam/chakra, func CollapseStuckSteps(StuckKeyFunc) StuckPolicy
 pkg github.com/panyam/chakra, func CombineClassifiers(...ClassifyFunc) ClassifyFunc
+pkg github.com/panyam/chakra, func CombineReach(...ReachFunc) ReachFunc
 pkg github.com/panyam/chakra, func DefaultStuckKey(StepRecord) (StuckKey, bool)
 pkg github.com/panyam/chakra, func DenyTool(string) error
 pkg github.com/panyam/chakra, func DenyToolFree(string) error
 pkg github.com/panyam/chakra, func DropUnansweredToolCalls([]Message) []Message
 pkg github.com/panyam/chakra, func EndTurn(string) error
 pkg github.com/panyam/chakra, func EnterSubAgent(context.Context, string, int) (context.Context, error)
+pkg github.com/panyam/chakra, func ExpandHome(string) string
 pkg github.com/panyam/chakra, func FreeResult(string) error
 pkg github.com/panyam/chakra, func GrantAllPreempts(Signal) bool
 pkg github.com/panyam/chakra, func HiddenCharacters(ScreenAction) MessageScreen
@@ -154,7 +165,9 @@ pkg github.com/panyam/chakra, func NewTieredApproval(...TieredOption) *TieredApp
 pkg github.com/panyam/chakra, func NewTriggerPolicy(TriggerPolicyConfig) *TriggerPolicy
 pkg github.com/panyam/chakra, func OffloadedRef(*core.ToolResult) (string, bool)
 pkg github.com/panyam/chakra, func PartNote(Part, string) string
+pkg github.com/panyam/chakra, func PathReach([]string, string, string) Reach
 pkg github.com/panyam/chakra, func RaiseSignal(context.Context, Signal) bool
+pkg github.com/panyam/chakra, func ReachAllowed(context.Context, Reach) bool
 pkg github.com/panyam/chakra, func ReadOnly() FuncOption
 pkg github.com/panyam/chakra, func RefuseEffort(string, []string, string) error
 pkg github.com/panyam/chakra, func RefusePenalties(*SamplingPenalties, []string, string) error
@@ -189,6 +202,7 @@ pkg github.com/panyam/chakra, func WithFileInputs(func(string) (string, error)) 
 pkg github.com/panyam/chakra, func WithGrants(GrantFunc) TieredOption
 pkg github.com/panyam/chakra, func WithInputHandler(client.InputHandler) ClientSourceOption
 pkg github.com/panyam/chakra, func WithPartNotes(string, []Part, string) string
+pkg github.com/panyam/chakra, func WithPolicyAsk(PolicyAskFunc) TieredOption
 pkg github.com/panyam/chakra, func WithRememberApprovals(bool) TieredOption
 pkg github.com/panyam/chakra, func WithRememberKey(RememberKeyFunc) TieredOption
 pkg github.com/panyam/chakra, func WithResolver(Resolver) MultiOption
@@ -293,6 +307,8 @@ pkg github.com/panyam/chakra, method (Part) Size() int
 pkg github.com/panyam/chakra, method (Plan) String() string
 pkg github.com/panyam/chakra, method (Plan) Validate() error
 pkg github.com/panyam/chakra, method (PolicyDeciderFunc) Decide(context.Context, PolicyRequest) (PolicyDecision, error)
+pkg github.com/panyam/chakra, method (PolicyRequest) NotGiven() []Reach
+pkg github.com/panyam/chakra, method (Reach) String() string
 pkg github.com/panyam/chakra, method (Recorders) Record(context.Context, DecisionRecord)
 pkg github.com/panyam/chakra, method (RunScope) Depth() int
 pkg github.com/panyam/chakra, method (SessionFacts) SawUntrusted() bool
@@ -329,6 +345,7 @@ pkg github.com/panyam/chakra, type AppendMessagesRequest struct, RunID string
 pkg github.com/panyam/chakra, type AppendMessagesResponse struct
 pkg github.com/panyam/chakra, type AppendMessagesResponse struct, Found bool
 pkg github.com/panyam/chakra, type ApprovalMode int
+pkg github.com/panyam/chakra, type AskAnswer int
 pkg github.com/panyam/chakra, type AskFunc func(context.Context, ToolCallInfo) (bool, error)
 pkg github.com/panyam/chakra, type AsyncAgentSource struct
 pkg github.com/panyam/chakra, type AsyncAgentSourceConfig struct
@@ -400,6 +417,7 @@ pkg github.com/panyam/chakra, type DecisionRecord struct
 pkg github.com/panyam/chakra, type DecisionRecord struct, At time.Time
 pkg github.com/panyam/chakra, type DecisionRecord struct, Decision PolicyDecision
 pkg github.com/panyam/chakra, type DecisionRecord struct, Err error
+pkg github.com/panyam/chakra, type DecisionRecord struct, Remembered bool
 pkg github.com/panyam/chakra, type DecisionRecord struct, Request PolicyRequest
 pkg github.com/panyam/chakra, type DecisionRecorder interface
 pkg github.com/panyam/chakra, type DecisionRecorder interface, Record(context.Context, DecisionRecord)
@@ -605,22 +623,31 @@ pkg github.com/panyam/chakra, type PlanStep struct
 pkg github.com/panyam/chakra, type PlanStep struct, Status string
 pkg github.com/panyam/chakra, type PlanStep struct, Step string
 pkg github.com/panyam/chakra, type PlanTool struct
+pkg github.com/panyam/chakra, type PolicyAsk struct
+pkg github.com/panyam/chakra, type PolicyAsk struct, Policy string
+pkg github.com/panyam/chakra, type PolicyAsk struct, Reaches []Reach
+pkg github.com/panyam/chakra, type PolicyAsk struct, Reason string
+pkg github.com/panyam/chakra, type PolicyAskFunc func(context.Context, ToolCallInfo) (AskAnswer, error)
 pkg github.com/panyam/chakra, type PolicyDecider interface
 pkg github.com/panyam/chakra, type PolicyDecider interface, Decide(context.Context, PolicyRequest) (PolicyDecision, error)
 pkg github.com/panyam/chakra, type PolicyDeciderFunc func(context.Context, PolicyRequest) (PolicyDecision, error)
 pkg github.com/panyam/chakra, type PolicyDecision struct
 pkg github.com/panyam/chakra, type PolicyDecision struct, Allow bool
+pkg github.com/panyam/chakra, type PolicyDecision struct, Ask bool
 pkg github.com/panyam/chakra, type PolicyDecision struct, Policy string
 pkg github.com/panyam/chakra, type PolicyDecision struct, Reason string
 pkg github.com/panyam/chakra, type PolicyGate struct
 pkg github.com/panyam/chakra, type PolicyGateConfig struct
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Approval *TieredApproval
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Classify func(ToolCallInfo) Provenance
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Decider PolicyDecider
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Principal func(context.Context) *core.Claims
+pkg github.com/panyam/chakra, type PolicyGateConfig struct, Reach ReachFunc
 pkg github.com/panyam/chakra, type PolicyGateConfig struct, Recorder DecisionRecorder
 pkg github.com/panyam/chakra, type PolicyRequest struct
 pkg github.com/panyam/chakra, type PolicyRequest struct, Call ToolCallInfo
 pkg github.com/panyam/chakra, type PolicyRequest struct, Principal *core.Claims
+pkg github.com/panyam/chakra, type PolicyRequest struct, Reaches []Reach
 pkg github.com/panyam/chakra, type PolicyRequest struct, Session SessionFacts
 pkg github.com/panyam/chakra, type Provenance string
 pkg github.com/panyam/chakra, type Provider interface
@@ -654,6 +681,14 @@ pkg github.com/panyam/chakra, type PutToolResultRequest struct
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Ref string
 pkg github.com/panyam/chakra, type PutToolResultRequest struct, Result core.ToolResult
 pkg github.com/panyam/chakra, type PutToolResultResponse struct
+pkg github.com/panyam/chakra, type Reach struct
+pkg github.com/panyam/chakra, type Reach struct, Action string
+pkg github.com/panyam/chakra, type Reach struct, ID string
+pkg github.com/panyam/chakra, type Reach struct, Kind string
+pkg github.com/panyam/chakra, type Reach struct, Note string
+pkg github.com/panyam/chakra, type Reach struct, Where ReachWhere
+pkg github.com/panyam/chakra, type ReachFunc func(context.Context, ToolCallInfo) []Reach
+pkg github.com/panyam/chakra, type ReachWhere string
 pkg github.com/panyam/chakra, type Record struct
 pkg github.com/panyam/chakra, type Record struct, Data core.RawJSON
 pkg github.com/panyam/chakra, type Record struct, Kind string
@@ -773,6 +808,7 @@ pkg github.com/panyam/chakra, type ServerAgentConfig struct, TracerProvider core
 pkg github.com/panyam/chakra, type SessionFacts struct
 pkg github.com/panyam/chakra, type SessionFacts struct, Calls map[string]int
 pkg github.com/panyam/chakra, type SessionFacts struct, Seen []ContentSource
+pkg github.com/panyam/chakra, type SessionFacts struct, StartedBy TurnStarter
 pkg github.com/panyam/chakra, type SessionFacts struct, TurnCalls map[string]int
 pkg github.com/panyam/chakra, type SessionFacts struct, UserText string
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct
@@ -903,6 +939,7 @@ pkg github.com/panyam/chakra, type ToolCallInfo struct, Call ToolCall
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Class *CallClass
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Destructive bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Idempotent bool
+pkg github.com/panyam/chakra, type ToolCallInfo struct, PolicyAsk *PolicyAsk
 pkg github.com/panyam/chakra, type ToolCallInfo struct, ReadOnly bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Scope RunScope
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Step int
@@ -975,6 +1012,7 @@ pkg github.com/panyam/chakra, type TurnRequest struct, Generation GenerationPara
 pkg github.com/panyam/chakra, type TurnRequest struct, History []Message
 pkg github.com/panyam/chakra, type TurnRequest struct, ResponseGuided *GuidedDecoding
 pkg github.com/panyam/chakra, type TurnRequest struct, ResponseSchema core.RawJSON
+pkg github.com/panyam/chakra, type TurnRequest struct, Starter TurnStarter
 pkg github.com/panyam/chakra, type TurnRequest struct, TurnID string
 pkg github.com/panyam/chakra, type TurnResult struct
 pkg github.com/panyam/chakra, type TurnResult struct, FinishReason string
@@ -993,6 +1031,8 @@ pkg github.com/panyam/chakra, type TurnStartHook struct, Run func(context.Contex
 pkg github.com/panyam/chakra, type TurnStartInfo struct
 pkg github.com/panyam/chakra, type TurnStartInfo struct, History []Message
 pkg github.com/panyam/chakra, type TurnStartInfo struct, MaxSteps int
+pkg github.com/panyam/chakra, type TurnStartInfo struct, Starter TurnStarter
+pkg github.com/panyam/chakra, type TurnStarter string
 pkg github.com/panyam/chakra, type Usage struct
 pkg github.com/panyam/chakra, type Usage struct, CachedInputTokens int
 pkg github.com/panyam/chakra, type Usage struct, InputTokens int

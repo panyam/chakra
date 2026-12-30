@@ -26,11 +26,40 @@ type TurnStartHook struct {
 
 // TurnStartInfo is what a TurnStartHook reads.
 type TurnStartInfo struct {
-	// History is what the turn was given, the user's new message last.
+	// History is what the turn was given. The user's new message is last when
+	// Starter is StarterUser, unless the caller wove context in after it.
 	// Hooks must not modify it.
 	History []Message
 	// MaxSteps is the turn's step cap.
 	MaxSteps int
+	// Starter is who started the turn. The Runner always sets it (see
+	// TurnRequest.Starter).
+	Starter TurnStarter
+}
+
+// TurnStarter says who or what started a turn.
+type TurnStarter string
+
+const (
+	// StarterUser is a turn the user's own message started.
+	StarterUser TurnStarter = "user"
+	// StarterEvent is a turn the host started for an event, with no new
+	// message from the user.
+	StarterEvent TurnStarter = "event"
+)
+
+// starterOf works out who started a turn from its history, for a caller that
+// didn't say. A user message that no assistant message follows is a new one.
+func starterOf(history []Message) TurnStarter {
+	for i := len(history) - 1; i >= 0; i-- {
+		switch history[i].Role {
+		case RoleUser:
+			return StarterUser
+		case RoleAssistant:
+			return StarterEvent
+		}
+	}
+	return StarterEvent
 }
 
 // runTurnStart runs hooks in order and returns their messages joined.

@@ -125,6 +125,10 @@ func (f *AskForm) Answer(line string) (res core.ElicitationResult, done bool, pr
 			return res, false, problem
 		}
 		f.content[p.name] = value
+		if value == false && p.name == "confirm" && f.at+1 < len(f.fields) {
+			// The rest of the form is about a call that won't run.
+			return core.ElicitationResult{Action: "decline"}, true, ""
+		}
 	}
 	if f.at++; f.at < len(f.fields) {
 		return res, false, ""
