@@ -1,8 +1,9 @@
-import { For, Show, createSignal, untrack } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import { SolidIsland } from "@panyam/tsappkit-solid";
 import type { EventBus } from "@panyam/tsappkit";
 import type { SessionSource } from "@panyam/chakra-web";
-import { DEFAULT_ID, ago, type SessionRow, type SessionsStore } from "./sessions.js";
+import { Row } from "./SessionTable.js";
+import type { SessionsStore } from "./sessions.js";
 import { PROVIDER_TYPES, maskKey, newId } from "./settings.js";
 
 // SessionsPage is a product's list of sessions. It also holds the browser's own
@@ -124,90 +125,6 @@ function Providers(props: { store: SessionsStore }) {
       <ProviderForm store={s} />
       <div class="ss-note">Keys stay in this browser. A key goes to the server only to start a session, and lives in that session's memory until it ends.</div>
     </>
-  );
-}
-
-const STATUS_TEXT = { "": "", running: "running", waiting: "waiting for an answer" };
-
-function Rename(props: { store: SessionsStore; row: SessionRow; done: () => void }) {
-  // The input starts from the title now, and a refresh doesn't change it.
-  const [title, setTitle] = createSignal(untrack(() => props.row.title));
-  const save = async () => {
-    if (await props.store.rename(props.row.id, title())) props.done();
-  };
-  return (
-    <form
-      class="ss-rename"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") props.done();
-      }}
-    >
-      <input
-        class="ss-input"
-        aria-label="Session title"
-        value={title()}
-        ref={(el) => queueMicrotask(() => el.select())}
-        onInput={(e) => setTitle(e.currentTarget.value)}
-      />
-      <button type="submit" class="ss-btn ss-primary" disabled={!title().trim()}>
-        Save
-      </button>
-      <button type="button" class="ss-btn" onClick={() => props.done()}>
-        Cancel
-      </button>
-    </form>
-  );
-}
-
-function Row(props: { store: SessionsStore; row: SessionRow }) {
-  const s = props.store;
-  // Deleting can't be undone, so it takes a second click.
-  const [mode, setMode] = createSignal<"" | "rename" | "delete">("");
-  const detail = () =>
-    [
-      STATUS_TEXT[props.row.status],
-      props.row.kind === s.page.profile ? "" : props.row.kind,
-      props.row.provider,
-      props.row.sources,
-      props.row.updated ? ago(props.row.updated) : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  return (
-    <div class="ss-row" data-session={props.row.id} data-status={props.row.status}>
-      <Show when={mode() !== "rename"} fallback={<Rename store={s} row={props.row} done={() => setMode("")} />}>
-        <a class="ss-row-main" title={props.row.title} href={s.sessionHref(props.row.id)}>
-          <span class="ss-name">{props.row.title}</span>
-          <span class="ss-sub">{detail()}</span>
-        </a>
-        <Show
-          when={mode() === "delete"}
-          fallback={
-            <>
-              <button type="button" class="ss-btn" onClick={() => setMode("rename")}>
-                Rename
-              </button>
-              <Show when={props.row.id !== DEFAULT_ID}>
-                <button type="button" class="ss-btn" onClick={() => setMode("delete")}>
-                  Delete
-                </button>
-              </Show>
-            </>
-          }
-        >
-          <button type="button" class="ss-btn ss-danger" onClick={() => void s.remove(props.row.id).then(() => setMode(""))}>
-            Delete for good
-          </button>
-          <button type="button" class="ss-btn" onClick={() => setMode("")}>
-            Keep
-          </button>
-        </Show>
-      </Show>
-    </div>
   );
 }
 
