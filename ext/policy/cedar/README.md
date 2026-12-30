@@ -37,7 +37,7 @@ unless { context.args.to like "*@work.example" };
 | `action` | `Action::"<tool name>"` |
 | `resource` | `Tool::"<tool name>"`, with `read_only`, `destructive` and `idempotent` from the tool's annotations |
 | `context.args` | The call's arguments. An array becomes a Set, and a null field is left out. |
-| `context.session` | `saw_untrusted`, `seen` (a Set of `{tool, provenance}`), `calls` (runs per tool), `turn_calls`, `user_text`, and `started_by` (`"user"` or `"event"`) |
+| `context.session` | `saw_untrusted`, `seen` (a Set of `{tool, provenance}`), `calls` (runs per tool), `turn_calls`, `user_text`, and `started_by` (`"user"`, `"event"` or `"session"`) |
 | `context.reach` | `outside` and `unknown`, Booleans, and `items`, a Set of `{kind, id, action, where}` |
 | `context.extra` | What `Config.Context` returns |
 

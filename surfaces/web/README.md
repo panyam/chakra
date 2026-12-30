@@ -58,6 +58,13 @@ IP address that calls that same address. A hostname needs a flag:
 go run ./cmd/agentweb --allow-origin mymac.local --config ...
 ```
 
+### Sessions that message each other
+
+Chat and coding sessions can list the server's other sessions and message them. Tell one "when the
+parser fix is in, tell the release-note session", and that session starts its next step by itself. The
+page shows who sent the message. See "Messages between sessions" in `server/README.md`. A `--byok`
+server turns this off, because its sessions are private.
+
 ### Memory, compaction and telemetry
 
 These flags mean what they mean in [agentchat](../chat/README.md#configure-it):
