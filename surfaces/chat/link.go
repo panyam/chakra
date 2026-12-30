@@ -202,7 +202,7 @@ func (l *link) switchSession(line string) {
 		l.surface.program().Quit()
 		return
 	case res.list != nil:
-		l.post(openOverlayMsg{ov: pickerOverlay(res.list, l.sessions.current, false)})
+		l.post(openOverlayMsg{ov: l.sessions.overlay(res.list, false)})
 	default:
 		l.post(closeOverlaysMsg{})
 		l.post(noticeMsg(res.message))

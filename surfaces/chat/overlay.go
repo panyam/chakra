@@ -30,6 +30,9 @@ type overlayAction struct {
 // overlayItem is one selectable row: a label, a dimmed detail (state, message
 // count), and the actions available on it.
 type overlayItem struct {
+	// Group is the heading of the rows around this one. Items of a group are
+	// next to each other, and an empty Group has no heading.
+	Group   string
 	Label   string
 	Detail  string
 	Actions []overlayAction
@@ -229,6 +232,10 @@ func (o *overlayModel) View() string {
 		}
 		for i := o.top; i < end; i++ {
 			it := o.items[i]
+			if it.Group != "" && (i == o.top || it.Group != o.items[i-1].Group) {
+				b.WriteString(dim.Render(it.Group))
+				b.WriteString("\n")
+			}
 			row := fmt.Sprintf("%-24s %s", it.Label, dim.Render(it.Detail))
 			if i == o.cursor {
 				b.WriteString(sel.Render("▸ " + row))

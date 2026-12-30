@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,6 +22,14 @@ import (
 type switcher struct {
 	c       *hostclient.Client
 	current string
+	// here is the folder this terminal is in. The picker puts its sessions
+	// first.
+	here string
+}
+
+func newSwitcher(c *hostclient.Client, current string) *switcher {
+	here, _ := os.Getwd()
+	return &switcher{c: c, current: current, here: here}
 }
 
 // switched is the outcome of a session command. One field is set.
@@ -161,13 +171,81 @@ func ago(d time.Duration) string {
 	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 }
 
-// pickerOverlay is the list of sessions, with a new one at the top. r and d put
-// a command in the input, so deleting takes an Enter of its own. They are left
+// listed is a session in the picker, under the heading of its folder.
+type listed struct {
+	*webv1.Session
+	heading string
+}
+
+// byFolder groups the sessions by folder. The folder that here is in comes
+// first, then the others by their latest session, then the sessions without a
+// folder. Each group keeps the server's order, latest first. A session on
+// several folders goes under here if one of them is here, and else under its
+// primary one. A server on another machine has other paths, so there nothing
+// matches here.
+func byFolder(list []*webv1.Session, here string) []listed {
+	const none = "no folder"
+	groups := map[string][]listed{}
+	var order []string // the other folders
+	for _, s := range list {
+		id, heading := "", none
+		if srcs := s.GetSources(); len(srcs) > 0 {
+			id, heading = srcs[0].GetId(), printable(srcs[0].GetName())
+			for _, src := range srcs {
+				if inFolder(here, src.GetId()) {
+					id, heading = here, printable(src.GetName())+" (this folder)"
+					break
+				}
+			}
+		}
+		if id != "" && id != here && groups[id] == nil {
+			order = append(order, id)
+		}
+		if g := groups[id]; g != nil {
+			heading = g[0].heading
+		}
+		groups[id] = append(groups[id], listed{s, heading})
+	}
+	if len(groups) == 1 && groups[""] != nil {
+		for i := range groups[""] {
+			groups[""][i].heading = ""
+		}
+	}
+	var out []listed
+	if here != "" {
+		out = groups[here]
+	}
+	for _, id := range order {
+		out = append(out, groups[id]...)
+	}
+	return append(out, groups[""]...)
+}
+
+// inFolder reports whether dir is folder or inside it. A source that isn't a
+// folder has no absolute path as its id.
+func inFolder(dir, folder string) bool {
+	if dir == "" || !filepath.IsAbs(folder) {
+		return false
+	}
+	rel, err := filepath.Rel(realPath(folder), realPath(dir))
+	return err == nil && filepath.IsLocal(rel)
+}
+
+// realPath follows links, so /tmp and /private/tmp are one folder on macOS.
+func realPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return p
+}
+
+// overlay is the list of sessions, with a new one at the top. r and d put a
+// command in the input, so deleting takes an Enter of its own. They are left
 // out at startup, when there is no input yet.
-func pickerOverlay(list []*webv1.Session, current string, startup bool) *overlayModel {
+func (w *switcher) overlay(list []*webv1.Session, startup bool) *overlayModel {
 	items := []overlayItem{{Label: "+ new session", Actions: []overlayAction{{Label: "start", Line: "/sessions new"}}}}
 	cursor := 0
-	for _, s := range list {
+	for _, s := range byFolder(list, w.here) {
 		id := s.GetSessionId()
 		acts := []overlayAction{{Label: "open", Line: "/resume " + id}}
 		if !startup {
@@ -175,21 +253,26 @@ func pickerOverlay(list []*webv1.Session, current string, startup bool) *overlay
 				overlayAction{Key: "r", Label: "rename", Line: "/sessions rename " + id + " ", Edit: true},
 				overlayAction{Key: "d", Label: "delete", Line: "/sessions delete " + id, Edit: true})
 		}
-		if id == current {
+		if id == w.current {
 			cursor = len(items)
 		}
-		items = append(items, overlayItem{Label: sessionTitle(s), Detail: sessionDetail(s, current), Actions: acts})
+		items = append(items, overlayItem{Group: s.heading, Label: sessionTitle(s.Session), Detail: sessionDetail(s.Session, w.current), Actions: acts})
 	}
 	o := newOverlay("sessions", items)
 	o.move(cursor)
 	return o
 }
 
-// listSessions is the picker for plain mode.
-func listSessions(list []*webv1.Session, current string) string {
+// text is the picker for plain mode.
+func (w *switcher) text(list []*webv1.Session) string {
 	var b strings.Builder
-	for _, s := range list {
-		fmt.Fprintf(&b, "  %-40s  %s\n", sessionTitle(s), sessionDetail(s, current))
+	heading := ""
+	for _, s := range byFolder(list, w.here) {
+		if s.heading != heading {
+			heading = s.heading
+			fmt.Fprintf(&b, "%s\n", heading)
+		}
+		fmt.Fprintf(&b, "  %-40s  %s\n", sessionTitle(s.Session), sessionDetail(s.Session, w.current))
 	}
 	if len(list) == 0 {
 		b.WriteString("  no sessions\n")
@@ -230,7 +313,7 @@ func (w *switcher) chooseSession(ctx context.Context, opts ...tea.ProgramOption)
 	if err != nil {
 		return nil, err
 	}
-	end, err := tea.NewProgram(startupPicker{list: pickerOverlay(list, "", true)}, opts...).Run()
+	end, err := tea.NewProgram(startupPicker{list: w.overlay(list, true)}, opts...).Run()
 	if err != nil {
 		return nil, err
 	}

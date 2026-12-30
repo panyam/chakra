@@ -4,6 +4,10 @@ import (
 	"context"
 	"io"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -210,5 +214,66 @@ func TestSessionTitleIsPrintable(t *testing.T) {
 	}
 	if got := sessionTitle(&webv1.Session{Title: strings.Repeat("é", 60)}); len([]rune(got)) != 40 {
 		t.Errorf("long title = %q", got)
+	}
+}
+
+func TestSessionsAreGroupedByFolder(t *testing.T) {
+	repo := t.TempDir()
+	here := filepath.Join(repo, "sub")
+	if err := os.Mkdir(here, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	on := func(id string, folders ...string) *webv1.Session {
+		s := &webv1.Session{SessionId: id, Title: id}
+		for _, f := range folders {
+			s.Sources = append(s.Sources, &webv1.SessionSource{Id: f, Name: filepath.Base(f)})
+		}
+		return s
+	}
+	name := filepath.Base(repo)
+	for _, tc := range []struct {
+		name, here string
+		list       []*webv1.Session // latest first
+		want       []string         // "heading: ids"
+	}{
+		{"this folder, then the latest, then none", here,
+			[]*webv1.Session{on("a", "/w/api"), on("n"), on("b", "/w/app"), on("c", repo), on("d", "/w/api"), on("e", repo)},
+			[]string{name + " (this folder): c e", "api: a d", "app: b", "no folder: n"}},
+		{"this folder is the second of two", here,
+			[]*webv1.Session{on("a", "/w/api"), on("b", "/w/api", repo)},
+			[]string{name + " (this folder): b", "api: a"}},
+		{"a folder with a longer name isn't this one", repo,
+			[]*webv1.Session{on("a", repo+"-2")}, []string{name + "-2: a"}},
+		{"a source that isn't a folder", repo,
+			[]*webv1.Session{on("a", "design-7")}, []string{"design-7: a"}},
+		{"no folders, no headings", repo,
+			[]*webv1.Session{on("a"), on("b")}, []string{": a b"}},
+	} {
+		var got []string
+		last := "-"
+		for _, s := range byFolder(tc.list, tc.here) {
+			if s.heading != last {
+				got, last = append(got, s.heading+":"), s.heading
+			}
+			got[len(got)-1] += " " + s.GetSessionId()
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The heading stays in view when the list scrolls into the middle of a group.
+func TestPickerShowsTheFolderOfItsRows(t *testing.T) {
+	var list []*webv1.Session
+	for i := range 15 {
+		list = append(list, &webv1.Session{SessionId: strconv.Itoa(i), Title: "t" + strconv.Itoa(i), Sources: []*webv1.SessionSource{{Id: "/w/api", Name: "api"}}})
+	}
+	w := &switcher{current: "14"}
+	if v := w.overlay(list, false).View(); strings.Count(v, "api") != 1 || !strings.Contains(v, "t14") {
+		t.Errorf("view:\n%s", v)
+	}
+	if out := w.text(list); strings.Count(out, "api\n") != 1 {
+		t.Errorf("text:\n%s", out)
 	}
 }

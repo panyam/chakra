@@ -297,7 +297,7 @@ func (p *plain) switched(res switched, err error) {
 	case res.next != nil:
 		p.next, p.quit = res.next, true
 	case res.list != nil:
-		p.show(listSessions(res.list, p.sessions.current))
+		p.show(p.sessions.text(res.list))
 	default:
 		p.say(res.message)
 	}

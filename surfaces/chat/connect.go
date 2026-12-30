@@ -68,7 +68,7 @@ func attach(ctx context.Context, v *viper.Viper, c *hostclient.Client) (*hostcli
 	case id != "":
 		s = c.Session(id)
 	case wantTUI(v.GetString("ui")):
-		s, err = (&switcher{c: c}).chooseSession(ctx)
+		s, err = newSwitcher(c, "").chooseSession(ctx)
 	default:
 		s, err = c.CreateSession(ctx, hostclient.CreateOptions{})
 	}
@@ -115,7 +115,7 @@ func runConnected(ctx context.Context, v *viper.Viper) error {
 	m := newModeRunner(ctx, v)
 	for {
 		fmt.Printf("agentchat: attached to session %s. /quit leaves it running.\n", s.ID())
-		next, err := m.run(ctx, s, &switcher{c: c, current: s.ID()})
+		next, err := m.run(ctx, s, newSwitcher(c, s.ID()))
 		if err != nil {
 			return err
 		}
