@@ -64,6 +64,7 @@ sequenceDiagram
 | `WithToolResultStore` | where offloaded tool results live |
 | `WithToolSource` | a Go tool source beside the servers |
 | `WithStepStages` | step stages for the main agent |
+| `WithPolicy` | a policy that allows, asks about or refuses each tool call |
 | `WithExtension` | extensions: tools, middleware, renderers, stages |
 | `WithMemoryStore` | the working-memory store; in memory by default |
 | `WithSkillDirs`, `WithRoots`, `WithAllowedRoots` | local skill folders, workspace roots, what `/add-dir` may add |
@@ -401,6 +402,78 @@ taint gate on, the host asks the user first.
 | resumed run | taint rebuilt from history |
 
 It is off by default, because it also asks before the user's own requests.
+
+## Calls outside the session
+
+Say a session works in one project folder, and the user asks what aliases they have in `~/.zshrc`.
+`approval.outside` answers every call that reaches outside the session's folders.
+
+```json
+"approval": {"mode": "read-only-auto", "outside": "ask"}
+```
+
+| `outside` | `read_file ~/.zshrc` | `cat ~/.zshrc` in the shell | `python3 -c "..."` in the shell |
+|---|---|---|---|
+| unset | refused | the rules and the mode decide | the rules and the mode decide |
+| `allow` | reads it | the rules and the mode decide | the rules and the mode decide |
+| `ask` | asks first | asks first | asks: "can't tell what this reaches" |
+| `refuse` | refused | refused | refused |
+
+agentweb uses `allow` for a workspace with a shell. An approval covers this call, or the same action
+on the same file for the rest of the session. Tools that write still refuse a path outside the
+folders, whatever the answer.
+
+### A policy that goes by who is asking
+
+```go
+package main
+
+import (
+	"context"
+	"slices"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/host"
+	"github.com/panyam/mcpkit/core"
+)
+
+func policyFor(owner *core.Claims) host.AppOption {
+	return host.WithPolicy(host.PolicyConfig{
+		Principal: func(context.Context) *core.Claims { return owner },
+		Decider: agent.PolicyDeciderFunc(func(_ context.Context, req agent.PolicyRequest) (agent.PolicyDecision, error) {
+			switch {
+			case len(req.NotGiven()) == 0, slices.Contains(req.Principal.Scopes, "admin"):
+				return agent.PolicyDecision{Allow: true}, nil
+			case slices.Contains(req.Principal.Scopes, "member"):
+				return agent.PolicyDecision{Ask: true, Reason: "Only admins skip this question."}, nil
+			}
+			return agent.PolicyDecision{Reason: "guests stay in the session's folders"}, nil
+		}),
+	})
+}
+
+func main() { _ = policyFor(&core.Claims{Subject: "sam", Scopes: []string{"member"}}) }
+```
+
+| Need | Use |
+|---|---|
+| rules in a file | `ext/policy/cedar`, with `context.reach` and `@answer("ask")` |
+| what your own tool reaches, such as an order | `PolicyConfig.Reach` |
+| what an extension's tool reaches | `ReachReporter` on the extension |
+| a log of each decision | `PolicyConfig.Recorder` |
+
+`examples/agents/support/desk.go` does this for a shop's orders.
+
+### What the check promises
+
+| Case | What stops it |
+|---|---|
+| a path in the arguments, in any spelling | the check |
+| a script nobody can read, such as `python3 -c` | the check, which says it can't tell |
+| `go test ./...` or a script in the workspace opens `~/.zshrc` | only the sandbox's `DenyRead` |
+| a sub-agent's call | nothing here; it has only the tools you gave it |
+
+Put a file that must stay closed in `DenyRead`.
 
 ## Input transforms
 

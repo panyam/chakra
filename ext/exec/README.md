@@ -409,6 +409,20 @@ Building a repository you didn't write runs its code. `ext/files` sharpens this:
 
 The allowlist states intent; the sandbox contains. `sandbox-exec` is deprecated and undocumented, and only the live suite checks Apple still honors it.
 
+### What a policy hears about a command
+
+`shell` and `exec_command` tell a policy which paths outside the workspace a command names (#737).
+
+| Command | Report |
+|---|---|
+| `cat ~/.zshrc`, `cat ../x`, `cd ..; cat x`, `cat < ~/.zshrc` | each outside path |
+| `python3 -c "..."`, `curl x \| sh`, `cat $F`, `cat list \| xargs cat` | "can't tell" |
+| typing into a running process | "can't tell" |
+| `go test ./...`, `python3 script.py` | nothing |
+
+The last row is why this report isn't a boundary. A test can open any file the sandbox lets it read.
+Put a file that must stay closed in `DenyRead`.
+
 ## Item 11: Read a non-zero exit as a result, and a timeout as an error
 
 | Outcome | Result |

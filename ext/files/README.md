@@ -78,6 +78,11 @@ refusing ../../etc/passwd: outside every workspace root
 refusing innocent.md: outside every workspace root      # a symlink pointing out
 ```
 
+A policy can open the outside to `read_file`, `list_files` and `search_files` (#737). They report the
+path, with its symlinks resolved, and open exactly that path when the policy allows it. With no
+policy they refuse it, as above. The tools that write refuse it under every policy. See "Calls
+outside the session" in `host/README.md`.
+
 ## The tools
 
 **`read_file`** returns the content, its line count, and a hash of it.

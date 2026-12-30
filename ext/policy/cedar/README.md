@@ -8,7 +8,7 @@ A plain Go function plugs into the same gate through `agent.PolicyDeciderFunc` (
 ```go
 d, err := cedar.New(cedar.Config{Policies: []cedar.Document{{Name: "rules.cedar", Text: rules}}})
 gate, err := agent.NewPolicyGate(agent.PolicyGateConfig{Decider: d, Classify: classify})
-cfg.ToolMiddleware = append(cfg.ToolMiddleware, gate.WrapToolCall) // before the permission gate
+cfg.ToolMiddleware = append(cfg.ToolMiddleware, gate.WrapToolCall) // last; Approval holds the permission gate
 ```
 
 With these rules, a payment runs until the session reads outside content, and an email
@@ -37,11 +37,28 @@ unless { context.args.to like "*@work.example" };
 | `action` | `Action::"<tool name>"` |
 | `resource` | `Tool::"<tool name>"`, with `read_only`, `destructive` and `idempotent` from the tool's annotations |
 | `context.args` | The call's arguments. An array becomes a Set, and a null field is left out. |
-| `context.session` | `saw_untrusted`, `seen` (a Set of `{tool, provenance}`), and `calls` (runs per tool) |
+| `context.session` | `saw_untrusted`, `seen` (a Set of `{tool, provenance}`), `calls` (runs per tool), `turn_calls`, `user_text`, and `started_by` (`"user"` or `"event"`) |
+| `context.reach` | `outside` and `unknown`, Booleans, and `items`, a Set of `{kind, id, action, where}` |
 | `context.extra` | What `Config.Context` returns |
 
 `@id` sets the policy's ID in the decision record. `@reason` sets the text the model reads when
 the policy denies a call.
+
+## Asking the user
+
+`@answer("ask")` turns a forbid into a question. A plain forbid still wins when both match a call.
+
+```cedar
+@id("ask-outside")
+@answer("ask")
+@reason("it is outside this session")
+forbid(principal, action, resource)
+when { context.reach.outside || context.reach.unknown }
+unless { principal.scopes.contains("lead") };
+```
+
+The gate needs `PolicyGateConfig.Approval` to ask, and refuses the call without it. On the host,
+`host.WithPolicy` sets it.
 
 ## Two differences from Cedar alone
 
