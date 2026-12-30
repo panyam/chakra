@@ -168,6 +168,8 @@ type SessionManager struct {
 	// scoped narrows each App's runs to its owner, or to itself when
 	// private (see scopeFor). HostService sets it from its options.
 	scoped bool
+	// messaging tracks messages between sessions; see SendMessage.
+	messaging messaging
 }
 
 // NewSessionManager returns a manager whose Create builds fresh Apps from
@@ -601,6 +603,7 @@ func (m *SessionManager) createProfile(ctx context.Context, name, owner string, 
 // CloseAll closes every live session and empties the roster. It is used to tear
 // the whole server down.
 func (m *SessionManager) CloseAll() {
+	m.messaging.close()
 	m.mu.Lock()
 	apps := make(map[string]*host.App, len(m.sessions))
 	for id, app := range m.sessions {

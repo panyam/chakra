@@ -1,9 +1,12 @@
 pkg github.com/panyam/chakra/server, const ChatPath
 pkg github.com/panyam/chakra/server, const DefaultSessionID
+pkg github.com/panyam/chakra/server, const EventSessionFinished
+pkg github.com/panyam/chakra/server, const EventSessionNeedsAnswer
 pkg github.com/panyam/chakra/server, const LabelOwner
 pkg github.com/panyam/chakra/server, const LabelSession
 pkg github.com/panyam/chakra/server, const LabelSources
 pkg github.com/panyam/chakra/server, const LabelTitle
+pkg github.com/panyam/chakra/server, const MaxMessagesPerHour
 pkg github.com/panyam/chakra/server, func Guard(http.Handler, GuardOptions) http.Handler
 pkg github.com/panyam/chakra/server, func Handler(*host.App) http.Handler
 pkg github.com/panyam/chakra/server, func HandlerWithSessions(*SessionManager, ...Option) http.Handler
@@ -53,10 +56,14 @@ pkg github.com/panyam/chakra/server, method (*SessionManager) Delete(context.Con
 pkg github.com/panyam/chakra/server, method (*SessionManager) Get(context.Context, string) (*host.App, bool)
 pkg github.com/panyam/chakra/server, method (*SessionManager) Info(context.Context, string) (SessionInfo, bool)
 pkg github.com/panyam/chakra/server, method (*SessionManager) List(context.Context) []string
+pkg github.com/panyam/chakra/server, method (*SessionManager) Messaging(string) host.Extension
+pkg github.com/panyam/chakra/server, method (*SessionManager) Peers(context.Context, string) []SessionInfo
+pkg github.com/panyam/chakra/server, method (*SessionManager) SendMessage(context.Context, string, string, host.SessionMessage) (host.SessionMessage, error)
 pkg github.com/panyam/chakra/server, method (*SessionManager) Sessions(context.Context) []SessionInfo
 pkg github.com/panyam/chakra/server, method (*SessionManager) SetDefault(*host.App)
 pkg github.com/panyam/chakra/server, method (*SessionManager) SetTitle(context.Context, string, string) error
 pkg github.com/panyam/chakra/server, method (*SessionManager) Submit(context.Context, SubmitRequest) (SubmitResponse, error)
+pkg github.com/panyam/chakra/server, method (*SessionManager) TellWhenDone(context.Context, string, string) (host.Rest, bool, error)
 pkg github.com/panyam/chakra/server, type CreateRequest struct
 pkg github.com/panyam/chakra/server, type CreateRequest struct, Labels map[string]string
 pkg github.com/panyam/chakra/server, type GuardOptions struct
@@ -102,6 +109,8 @@ pkg github.com/panyam/chakra/server, type SubmitResponse struct
 pkg github.com/panyam/chakra/server, type SubmitResponse struct, Steered bool
 pkg github.com/panyam/chakra/server, var ErrBadSource
 pkg github.com/panyam/chakra/server, var ErrDefaultSession
+pkg github.com/panyam/chakra/server, var ErrMessageRate
+pkg github.com/panyam/chakra/server, var ErrMessageSelf
 pkg github.com/panyam/chakra/server, var ErrNoSessionFactory
 pkg github.com/panyam/chakra/server, var ErrReservedLabel
 pkg github.com/panyam/chakra/server, var ErrSessionNotFound
