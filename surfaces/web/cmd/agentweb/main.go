@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -21,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/panyam/chakra"
@@ -32,6 +34,7 @@ import (
 	agentsurfaces "github.com/panyam/chakra/surfaces"
 	"github.com/panyam/chakra/surfaces/coding"
 	"github.com/panyam/chakra/surfaces/internal/telemetry"
+	"github.com/panyam/chakra/surfaces/profiles"
 	web "github.com/panyam/chakra/surfaces/web"
 	"github.com/panyam/mcpkit/core"
 )
@@ -49,6 +52,7 @@ func main() {
 	configPath := flag.String("config", "", "path to a host config JSON (servers, model, policies)")
 	// A host that can't pass flags (App Engine's app.yaml sets env_variables)
 	// sets these two through AGENTWEB_DEMO and AGENTWEB_ALLOW_ORIGIN instead.
+	profile := flag.String("profile", "", "a folder with config.json and workspace.json, such as examples/dogfood, or a name under ~/.agentchat. Sessions go in ~/.agentchat/<name>, or in $"+profiles.FolderEnv+". One server runs a profile at a time, and agentchat up attaches to it. A flag wins over the profile")
 	demo := flag.Bool("demo", os.Getenv("AGENTWEB_DEMO") != "", "run over an offline streaming demo provider (no config needed; default on when AGENTWEB_DEMO is set)")
 	sessionStore := flag.String("session-store", "", "session persistence backend: memory | sqlite://path.db | redis://host:port | postgres://user:pass@host:port/db (empty = off, sessions live only in memory)")
 	var workspace repeatedPath
@@ -83,6 +87,10 @@ func main() {
 	flag.StringVar(&co.stateDir, "coding-state", "", "with --coding, the directory that holds a folder per coding session, with its checkpoints and fixture copy (default: agentweb-coding in the system temp dir)")
 	flag.Parse()
 	if err := public.fromEnv(); err != nil {
+		log.Fatalf("agentweb: %v", err)
+	}
+	claim, err := useProfile(flag.CommandLine, *profile, *demo, workspace)
+	if err != nil {
 		log.Fatalf("agentweb: %v", err)
 	}
 
@@ -173,7 +181,7 @@ func main() {
 				return buildSessionApp(opts, spec)
 			}),
 			web.WithPrivateSessions())
-		serveWith(*addr, *allowOrigin, *accessToken, public, mgr, svcOpts)
+		serveWith(*addr, *allowOrigin, *accessToken, public, mgr, claim, svcOpts)
 		return
 	}
 	folders, err := workspaceFolders("--workspace", workspace)
@@ -196,17 +204,26 @@ func main() {
 		}
 	}
 	mgr.SetDefault(defaultApp)
-	serveWith(*addr, *allowOrigin, *accessToken, public, mgr, svcOpts)
+	serveWith(*addr, *allowOrigin, *accessToken, public, mgr, claim, svcOpts)
 }
 
 // serveWith listens on addr and serves mgr's sessions behind the origin guard
 // and, when token is set, the token guard, until the process is stopped.
-func serveWith(addr, allowOrigin, token string, public []string, mgr *web.SessionManager, svcOpts []web.Option) {
+// claim, when there is a profile, gets the server's address.
+func serveWith(addr, allowOrigin, token string, public []string, mgr *web.SessionManager, claim *profiles.Claim, svcOpts []web.Option) {
 	ln, err := net.Listen("tcp", addr)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		log.Fatalf("agentweb: another program is listening on %s. Stop it, or pick another port with --addr", addr)
+	}
 	if err != nil {
 		log.Fatalf("agentweb: %v", err)
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
+	if claim != nil {
+		if err := claim.Listening(strings.TrimSuffix(serveURLs(addr, port, nil)[0], "/")); err != nil {
+			log.Fatalf("agentweb: %v", err)
+		}
+	}
 	svcOpts = append(svcOpts, web.WithLinks(web.Links{
 		Addresses:     func() []string { return linkAddresses(addr, port, interfaces(), mainIP(), public) },
 		TokenRequired: token != "",
