@@ -159,11 +159,11 @@ func TestListEvents_WithoutAStore(t *testing.T) {
 	}
 }
 
-// Two sessions share a result store. Each one reads its own offloaded result
-// and not the other's.
+// Two sessions share a run store and its blobs. Each one reads its own
+// offloaded result and not the other's.
 func TestToolResult_OnlyForARefTheSessionSaw(t *testing.T) {
 	ctx := context.Background()
-	results, runs := store.NewInMemoryToolResultStore(), store.NewInMemoryRunStore()
+	runs := store.WithBlobs(store.NewInMemoryRunStore(), store.NewInMemoryBlobStore())
 	run := func(text string) (*App, string) {
 		srv := testutil.NewTestServer()
 		srv.Register(core.TextTool[struct{}]("dump", "Dumps", func(core.ToolContext, struct{}) (string, error) { return text, nil }))
@@ -171,7 +171,7 @@ func TestToolResult_OnlyForARefTheSessionSaw(t *testing.T) {
 		t.Cleanup(ts.Close)
 		cfg := testConfig(ts.URL)
 		cfg.Offload = &OffloadConfig{}
-		app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithRunStore(runs), WithToolResultStore(results), WithProvider(chakratest.NewStubProvider(
+		app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithRunStore(runs), WithProvider(chakratest.NewStubProvider(
 			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "dump", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
 			chakratest.StubTurn{Text: "done"})))
 		if err != nil {

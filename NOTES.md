@@ -26,7 +26,7 @@ a proactive turn) is agent-layer.
 
 By that test, task polling, `BackgroundTask`, and `StreamChan` live in `client/`, while
 `EventInjectionPolicy`, `TriggerPolicy`, and the Runner live here. The same test puts `RunStore`,
-`ToolResultStore`, and `MemoryStore` in `chakra` rather than a root `stores/`. They
+`BlobStore`, and `MemoryStore` in `chakra` rather than a root `stores/`. They
 traffic in `agent.Message` / `core.ToolResult` / `MemoryItem`, so moving them to the root would
 make the root depend on agent.
 
@@ -275,15 +275,18 @@ host does this when `Config.Offload != nil`. **An `IsError` result is never offl
 an error is worse than its size. A per-tool threshold of `0` pins a tool inline. Size is measured on
 `toolResultText`, **text only**, so a large base64 blob will not trip it yet (#979).
 
-`ToolResultStore` (`agent/toolresultstore.go`) is `Put`/`Get` with an in-memory default. **Retention
-is deliberately not in the interface.** Imagine the model still holds a stub, and the backend evicts
-its ref. The model calls `read_tool_result` on it and gets "no longer available" with
-`IsError:false`, and the turn carries on. So any backend may evict. Redis uses native TTL, and gorm
-uses a caller-driven `PruneExpired`. The dep-free `store.FileToolResultStore` is in `chakra` itself. It
-uses only the stdlib, writes one JSON file per ref with temp-then-rename, and escapes ref→filename
-injectively. It suits a local coding agent with no server, because the blobs are files the agent can
-read directly. The gorm backend supports bring-your-own-table via `WithToolResultTableName`,
-resolved through `db.Table`.
+A result goes in its session's blobs (`BlobStore`, #755), as JSON, with each image in a blob of its
+own. The ref is the first 12 digits of the JSON's hash. `FindBlob` turns it back into the whole hash,
+as git does for a short commit. A stub can outlive its blob, and a model can mistype a ref. Then
+`read_tool_result` answers "no longer available" with `IsError:false`, and the turn carries on.
+
+**Blobs belong to a run, and are not shared between runs.** Two sessions with one screenshot store
+it twice. A delete then removes one folder, with no count of who else uses a file. And a session
+can't read another's blob by its hash. A fork gets hard links, so it takes no more space.
+
+**`store.WithBlobs` puts `blob:sha256:...` in the data field itself.** Base64 has no colon, so the
+two can't be mixed up, and no type or proto message needed a new field. It copies a message before it
+changes it, since the host goes on using the slices it appended.
 
 `read_tool_result` takes `{ref, offset?, limit?, pattern?, context?}`: a char window or a regex grep
 *into* the blob. Query, don't page. Text-only today.
@@ -1983,7 +1986,7 @@ it.
   `runner_test.go` is the "child that blocks until cancelled".
 - **The root package's tests can't import its sub-packages** (#315). `chakratest`, `store` and the
   rest import the root, and Go refuses that cycle even in an internal test. So the root's tests use
-  `stub_test.go`, a copy of the stub, and `fakestores_test.go`, a map-backed ToolResultStore. A
+  `stub_test.go`, a copy of the stub, and `fakestores_test.go`, a map-backed BlobStore. A
   root test that needs a real store is an external `agent_test` file, and `export_test.go` hands
   it the internal helpers it needs. Keep `stub_test.go` in step with `chakratest/stub_provider.go`.
 - **A regex rename also rewrites strings and comments.** #315's pass that renamed locals named

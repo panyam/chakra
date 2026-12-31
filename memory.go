@@ -19,7 +19,7 @@ type MemoryItem struct {
 // MemoryStore is the persistence seam for working memory. It pairs with the
 // agent-only MemorySource, which provides the model-facing tools. So it lives
 // here and takes and returns MemoryItem. The A6 rationale matches
-// ToolResultStore and RunStore. A model-facing type keeps the seam out of
+// BlobStore and RunStore. A model-facing type keeps the seam out of
 // mcpkit's stores/.
 //
 // API shape follows the storage-seam convention in docs/DESIGN.md,

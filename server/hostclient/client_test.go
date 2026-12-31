@@ -537,10 +537,10 @@ func TestListingASessionThenFollowingIt(t *testing.T) {
 	}
 }
 
-// Alice and Bob have sessions on one server that share a result store. Bob
+// Alice and Bob have sessions on one server that share a run store and its blobs. Bob
 // learns Alice's ref and asks his own session for it.
 func TestAToolResultFromAnotherUsersSessionIsNotFound(t *testing.T) {
-	results := store.NewInMemoryToolResultStore()
+	runs := store.WithBlobs(store.NewInMemoryRunStore(), store.NewInMemoryBlobStore())
 	names := make(chan string, 2)
 	names <- "alice"
 	names <- "bob"
@@ -553,7 +553,7 @@ func TestAToolResultFromAnotherUsersSessionIsNotFound(t *testing.T) {
 			return nil, err
 		}
 		return host.NewApp(&host.Config{Model: host.ModelConfig{BaseURL: "http://stub", Model: "m"}, Offload: &host.OffloadConfig{}}, io.Discard, strings.NewReader(""),
-			host.WithToolSource("site", tools), host.WithToolResultStore(results),
+			host.WithToolSource("site", tools), host.WithRunStore(runs),
 			host.WithProvider(chakratest.NewStubProvider(
 				chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "dump", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
 				chakratest.StubTurn{Text: "done"})))

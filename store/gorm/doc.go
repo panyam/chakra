@@ -30,10 +30,8 @@
 // DEPLOYMENT.md in mcpkit's events SDK (experimental/ext/events) gives the
 // rationale.
 //
-// The package also ships two agent-memory backends:
-//
-//	ToolResultStore        agent.ToolResultStore (Postgres or SQLite)
-//	SemanticMemoryStore    agent.MemoryStore, Postgres + pgvector ONLY
+// The package also has SemanticMemoryStore, an agent.MemoryStore for Postgres
+// with pgvector only.
 //
 // SemanticMemoryStore is the durable counterpart to
 // agent.InMemorySemanticStore. It embeds notes and queries client-side

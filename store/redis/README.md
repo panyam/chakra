@@ -1,13 +1,12 @@
 # store/redis
 
-`store/redis` keeps runs, offloaded tool results and working memory in Redis, so they survive a
+`store/redis` keeps runs and working memory in Redis, so they survive a
 restart and several processes can share them. It implements the same seams as the in-process
 stores in [`store`](../README.md).
 
 | Type | Seam | Layout |
 |---|---|---|
 | `RunStore` (`New`) | `agent.RunStore` | `<prefix>:<runID>:meta`, `:messages` and `:events`, with JSON entries |
-| `ToolResultStore` | `agent.ToolResultStore` | one key per result, with an optional TTL |
 | `MemoryStore` | `agent.MemoryStore` | one hash per namespace. Recall matches by substring, like `store.InMemoryMemoryStore` |
 
 `CreateRun` claims an ID with `SETNX`, so two processes that pick the same ID cannot overwrite

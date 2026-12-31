@@ -69,33 +69,25 @@ func pageTools(c *corpus, st *state, source string, offload bool) (agent.ToolSou
 	if err != nil {
 		return nil, err
 	}
-	return agent.NewOffloadingSource(t, st.store(), agent.OffloadConfig{}), nil
+	return agent.NewOffloadingSource(t, st.blobs().run, agent.OffloadConfig{}), nil
 }
 
-// caseStore is a tool result store that each case starts empty, so one
+// caseBlobs holds offloaded pages, and each case starts it empty, so one
 // case's pages never show up as "seen before" in the next. Each agent gets
 // its own.
-type caseStore struct {
+type caseBlobs struct {
 	mu sync.Mutex
-	s  *store.InMemoryToolResultStore
+	s  *store.InMemoryBlobStore
 }
 
-func (c *caseStore) clear() {
+func (c *caseBlobs) clear() {
 	c.mu.Lock()
-	c.s = store.NewInMemoryToolResultStore()
+	c.s = store.NewInMemoryBlobStore()
 	c.mu.Unlock()
 }
 
-func (c *caseStore) cur() *store.InMemoryToolResultStore {
+func (c *caseBlobs) run(context.Context) agent.RunBlobs {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.s
-}
-
-func (c *caseStore) PutToolResult(ctx context.Context, req agent.PutToolResultRequest) (agent.PutToolResultResponse, error) {
-	return c.cur().PutToolResult(ctx, req)
-}
-
-func (c *caseStore) GetToolResult(ctx context.Context, req agent.GetToolResultRequest) (agent.GetToolResultResponse, error) {
-	return c.cur().GetToolResult(ctx, req)
+	return agent.RunBlobs{Store: c.s, RunID: "case"}
 }

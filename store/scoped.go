@@ -35,6 +35,7 @@ var (
 	_ agent.RunStore   = (*ScopedRunStore)(nil)
 	_ agent.RunDeleter = (*ScopedRunStore)(nil)
 	_ agent.RunReader  = (*ScopedRunStore)(nil)
+	_ agent.BlobKeeper = (*ScopedRunStore)(nil)
 )
 
 // Scoped returns a view of inner that holds only the runs labelled with every
@@ -50,6 +51,15 @@ func Scoped(inner agent.RunStore, scope map[string]string) agent.RunStore {
 
 // Scope returns a copy of the labels every run in the view carries.
 func (s *ScopedRunStore) Scope() map[string]string { return maps.Clone(s.scope) }
+
+// Blobs implements agent.BlobKeeper with the inner store's blobs. They aren't
+// scoped, so check that a run is in the view before you read its blobs.
+func (s *ScopedRunStore) Blobs() agent.BlobStore {
+	if k, ok := s.inner.(agent.BlobKeeper); ok {
+		return k.Blobs()
+	}
+	return nil
+}
 
 func (s *ScopedRunStore) matches(labels map[string]string) bool {
 	for k, v := range s.scope {

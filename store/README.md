@@ -6,8 +6,9 @@ driver or a server, so they suit tests, a single process, and a first build of a
 | Type | Seam | Keeps |
 |---|---|---|
 | `InMemoryRunStore` | `agent.RunStore` | each session's messages and events, for resume and fork |
-| `InMemoryToolResultStore` | `agent.ToolResultStore` | large tool results that `OffloadingSource` moved out of the context |
-| `FileToolResultStore` | `agent.ToolResultStore` | the same, on disk under one directory, so they survive a restart |
+| `InMemoryBlobStore` | `agent.BlobStore` | each session's images, files and big tool results |
+| `FileBlobStore` | `agent.BlobStore` | the same, on disk in a folder per session, so they survive a restart |
+| `BlobRunStore` (`WithBlobs`) | `agent.RunStore` | nothing itself: it joins any run store to a blob store |
 | `InMemoryMemoryStore` | `agent.MemoryStore` | the model's working-memory notes, matched by substring |
 | `InMemorySemanticStore` | `agent.MemoryStore` | the same notes, ranked by embedding similarity |
 
@@ -35,8 +36,21 @@ conversation. `DeleteRun` removes its messages, events and labels, so `LoadRun` 
 no longer find it, also after a restart. A fork of it keeps its own copy. The memory, gorm and
 redis stores implement it, and each runs `chakratest.CheckRunDeleter`. A `Scoped` view deletes
 only its own runs. Delete a run nothing is still writing to: an append racing the delete can leave
-entries behind. DeleteRun leaves offloaded tool results in place, since they are stored by content
-hash and runs share them.
+entries behind.
+
+## Images and big tool results
+
+`WithBlobs(runs, blobs)` keeps the bytes of images and files out of the run store (#755). Say a tool
+returns a screenshot. The turn saves it twice, in the event and in the message for the model. With
+blobs, each one has `blob:sha256:...` in its data field, and the bytes are in one file:
+
+```
+sessions/<session id>/blobs/<hash>
+```
+
+Loading the run puts the bytes back. A fork gets its own links to the files, and `DeleteRun` deletes
+the session's folder. `OffloadingSource` puts big tool results in the same place, once the host has
+such a run store. A backend of your own passes `chakratest.CheckBlobStore`.
 
 When the data has to outlive the process or be shared between processes, use a satellite module.
 [`store/redis`](redis) and [`store/gorm`](gorm) implement the same seams over Redis and SQL. They

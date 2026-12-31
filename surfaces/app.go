@@ -47,11 +47,10 @@ type AppSpec struct {
 	// Workspace's.
 	Instructions string
 
-	// RunStore persists the session's turns, and ToolResults holds offloaded
-	// tool results. Apps in one process can share them. Nil keeps each in
-	// the App's memory.
-	RunStore    agent.RunStore
-	ToolResults agent.ToolResultStore
+	// RunStore persists the session's turns, and its blobs hold the images
+	// and offloaded tool results (SessionStoreFromSpec). Apps in one process
+	// can share it. Nil keeps the session in the App's memory.
+	RunStore agent.RunStore
 
 	// Memory turns on working memory, over the config's own memory block.
 	Memory *MemorySpec
@@ -127,9 +126,6 @@ func BuildApp(spec AppSpec) (*host.App, error) {
 	}
 	if spec.RunStore != nil {
 		opts = append(opts, host.WithRunStore(spec.RunStore))
-	}
-	if spec.ToolResults != nil {
-		opts = append(opts, host.WithToolResultStore(spec.ToolResults))
 	}
 	if spec.Compaction != nil {
 		cfg.Compaction = spec.Compaction

@@ -201,9 +201,9 @@ type Config struct {
 	// Offload configures tool-result offloading. Nil means off, and tool
 	// results flow into the conversation verbatim. Set it to store
 	// over-threshold results out of band and hand the model a compact
-	// stub plus a read_tool_result tool. The backing ToolResultStore is
-	// supplied by the surface via WithToolResultStore (in-memory when
-	// omitted), the same split as WithRunStore.
+	// stub plus a read_tool_result tool. The results go in
+	// the session's blobs when the surface's RunStore keeps them
+	// (store.WithBlobs), and in memory otherwise.
 	Offload *OffloadConfig `json:"offload,omitempty"`
 
 	// Memory enables model-managed working memory. The model reads and
@@ -211,7 +211,7 @@ type Config struct {
 	// off.
 	// The backing MemoryStore is supplied by the surface via
 	// WithMemoryStore (in-memory when omitted), the same split as
-	// WithRunStore and WithToolResultStore.
+	// WithRunStore.
 	Memory *MemoryConfig `json:"memory,omitempty"`
 
 	// Compaction enables history compaction. Before each turn, if the

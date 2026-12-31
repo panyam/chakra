@@ -16,8 +16,6 @@ import (
 
 	agent "github.com/panyam/chakra"
 
-	"github.com/panyam/chakra/store"
-
 	"github.com/panyam/chakra/memory"
 	"github.com/panyam/chakra/provider"
 	gocurrent "github.com/panyam/gocurrent"
@@ -133,9 +131,9 @@ type App struct {
 	// uniform.
 	session sessionState
 
-	// toolResultStore backs tool-result offloading when Config.Offload
-	// is set; nil when offloading is off.
-	toolResultStore agent.ToolResultStore
+	// blobs returns the active run's blobs. It is nil unless Config.Offload
+	// is set.
+	blobs func(context.Context) agent.RunBlobs
 
 	// memory is the working-memory source when Config.Memory is set; nil
 	// when memory is off. Held so RunTurn can inject its summary and the
@@ -253,7 +251,6 @@ type appOptions struct {
 	mp              core.MeterProvider
 	logger          *slog.Logger
 	store           agent.RunStore
-	toolResultStore agent.ToolResultStore
 	memoryStore     agent.MemoryStore
 	providerBuilder ProviderBuilder
 	connectionTypes ConnectionTypes
@@ -882,18 +879,14 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		app.activeTeamAgent = team.StartAgent()
 	}
 
-	// Offloading wraps the whole aggregate, so one read_tool_result and
-	// one store cover every server's tools. Offloading substitutes a stub,
+	// Offloading wraps the whole aggregate, so one read_tool_result covers
+	// every server's tools. Offloading substitutes a stub,
 	// and the stub is a normal ToolResult. So the transcript and persisted
 	// log see exactly what the model saw.
 	var runnerTools agent.ToolSource = multi
 	if cfg.Offload != nil {
-		st := o.toolResultStore
-		if st == nil {
-			st = store.NewInMemoryToolResultStore()
-		}
-		app.toolResultStore = st
-		runnerTools = agent.NewOffloadingSource(multi, st, cfg.Offload.toAgent())
+		app.blobs = app.runBlobs()
+		runnerTools = agent.NewOffloadingSource(multi, app.blobs, cfg.Offload.toAgent())
 	}
 
 	// The default system prompt is base instructions followed by the connected

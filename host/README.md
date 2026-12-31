@@ -61,7 +61,6 @@ sequenceDiagram
 | `WithProviderBuilder`, `WithConnectionTypes` | how connections become providers |
 | `WithRunStore` | session persistence: resume, fork, attach |
 | `WithServerTokens` | this App's own bearer token per server |
-| `WithToolResultStore` | where offloaded tool results live |
 | `WithToolSource` | a Go tool source beside the servers |
 | `WithStepStages` | step stages for the main agent |
 | `WithInbox` | how messages from other sessions arrive |
@@ -135,11 +134,17 @@ the store. The model gets a stub plus a `read_tool_result` tool.
 | `perTool` | cutoffs for single tools |
 | `mediaThresholdBytes` | the image, audio and blob cutoff; 1 MB per item |
 
-| Store | Needs |
+A stored result goes in its session's blobs. They come with the run store:
+
+```go sketch
+blobs, err := store.NewFileBlobStore("sessions")
+app, err := host.NewApp(cfg, out, in, host.WithRunStore(store.WithBlobs(runs, blobs)))
+```
+
+| Run store | Where results and images go |
 |---|---|
-| none given | nothing; in memory, lost on restart |
-| `store.NewFileToolResultStore(dir)` | nothing; blobs are files the agent can read |
-| `store/redis`, `store/gorm` | a server or a database |
+| none, or one without `store.WithBlobs` | results in memory, lost on restart. Images inline in the run store |
+| `store.WithBlobs(runs, blobs)` | `sessions/<session id>/blobs/`. A fork keeps them, and deleting the session deletes them |
 
 A big screenshot becomes a line such as `part 1: image/png, 3.0 MB`.
 `read_tool_result(ref, part=1)` returns the image itself.

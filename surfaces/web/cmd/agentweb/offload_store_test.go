@@ -15,15 +15,15 @@ import (
 	"github.com/panyam/mcpkit/core"
 )
 
-// countingStore counts the blobs a turn offloads into it.
-type countingStore struct {
-	agent.ToolResultStore
+// countingBlobs counts the blobs a turn puts in it.
+type countingBlobs struct {
+	agent.BlobStore
 	puts atomic.Int32
 }
 
-func (c *countingStore) PutToolResult(ctx context.Context, req agent.PutToolResultRequest) (agent.PutToolResultResponse, error) {
+func (c *countingBlobs) PutBlob(ctx context.Context, req agent.PutBlobRequest) (agent.PutBlobResponse, error) {
 	c.puts.Add(1)
-	return c.ToolResultStore.PutToolResult(ctx, req)
+	return c.BlobStore.PutBlob(ctx, req)
 }
 
 // longExt offers one tool whose result is over any small offload threshold.
@@ -39,12 +39,12 @@ func (longExt) Tools() (agent.ToolSource, error) {
 	return src, err
 }
 
-// #93. Every App agentweb builds takes its stores from spec. An
-// offloaded result has to land in the store built from --session-store, which
+// #93. Every App agentweb builds takes its store from spec. An offloaded
+// result has to go in the blobs of the store built from --session-store, which
 // all sessions share, so a rehydrated or restarted session's stubs resolve.
 func TestSpecOffloadsIntoTheSharedStore(t *testing.T) {
-	st := &countingStore{ToolResultStore: store.NewInMemoryToolResultStore()}
-	o := appOptions{store: store.NewInMemoryRunStore(), toolResults: st}
+	st := &countingBlobs{BlobStore: store.NewInMemoryBlobStore()}
+	o := appOptions{store: store.WithBlobs(store.NewInMemoryRunStore(), st)}
 	stub := chakratest.NewStubProvider(
 		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "long", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
 		chakratest.StubTurn{Text: "done"},

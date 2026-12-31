@@ -31,6 +31,6 @@ cd "$ROOT/surfaces/chat"
 go run . \
 	--config "$ROOT/examples/playground/playground.json" \
 	--session-store "sqlite://$DATA/pg.db" \
-	--offload-dir "$DATA/pg-blobs" \
+	--blob-dir "$DATA/pg-blobs" \
 	--offload-threshold 4096 \
 	--ui tui

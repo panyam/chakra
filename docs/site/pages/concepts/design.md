@@ -20,7 +20,7 @@ flowchart LR
 | Tools | `ToolSource` | `ClientSource`, `FuncSource`, `MultiSource`, `FilterSource` |
 | User questions | `ElicitationUI` | `ElicitationCoordinator` |
 | Outside events | injection and trigger policies | none by default |
-| Storage | `RunStore`, `ToolResultStore`, `MemoryStore` | `store/redis`, `store/gorm` |
+| Storage | `RunStore`, `BlobStore`, `MemoryStore` | `store/redis`, `store/gorm` |
 
 ## Item 1: Keep history in the host, and send every request cold
 

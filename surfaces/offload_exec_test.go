@@ -59,7 +59,8 @@ func offloadedExec(t *testing.T, offloading bool) agent.ToolSource {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return agent.NewOffloadingSource(src, store.NewInMemoryToolResultStore(), agent.OffloadConfig{Threshold: 16 << 10})
+		blobs := agent.RunBlobs{Store: store.NewInMemoryBlobStore(), RunID: "r"}
+		return agent.NewOffloadingSource(src, func(context.Context) agent.RunBlobs { return blobs }, agent.OffloadConfig{Threshold: 16 << 10})
 	}
 	t.Fatal("no exec extension")
 	return nil

@@ -51,6 +51,7 @@ func main() {
 	// sets these two through AGENTWEB_DEMO and AGENTWEB_ALLOW_ORIGIN instead.
 	demo := flag.Bool("demo", os.Getenv("AGENTWEB_DEMO") != "", "run over an offline streaming demo provider (no config needed; default on when AGENTWEB_DEMO is set)")
 	sessionStore := flag.String("session-store", "", "session persistence backend: memory | sqlite://path.db | redis://host:port | postgres://user:pass@host:port/db (empty = off, sessions live only in memory)")
+	blobDir := flag.String("blob-dir", "", "with -session-store, keep each session's images and big tool results in <dir>/<session id>/blobs (empty = a folder beside the sqlite file; with redis or postgres, images are stored inline and big results only in memory)")
 	var workspace repeatedPath
 	flag.Var(&workspace, "workspace", "expose file tools (read/edit/write/list/search) confined to these directories, plus checkpoint /undo. Repeatable: a session that spans repositories passes each one. The first is primary (empty = off; there is no default directory on purpose)")
 	instructions := flag.String("instructions", "", "with --workspace, how AGENTS.md and the like load: chakra, codex, claude, cursor, or off (default: the workspace config's \"instructions\", else chakra)")
@@ -90,19 +91,10 @@ func main() {
 	// is a run id. When a restart drops a session, the next request rehydrates
 	// it from the store. An empty spec leaves the manager as a pure in-memory
 	// cache.
-	store, err := agentsurfaces.RunStoreFromSpec(*sessionStore)
+	store, err := agentsurfaces.SessionStoreFromSpec(*sessionStore, *blobDir)
 	if err != nil {
 		log.Fatalf("agentweb: %v", err)
 	}
-	// Offloaded tool results go in the same backend, and every App shares the
-	// one store. A session's stubs then resolve after a restart, or after the
-	// manager drops and rehydrates it (#93). The host reads it only when the
-	// App's config sets Offload.
-	toolResults, err := agentsurfaces.ToolResultStoreFromSpec(*sessionStore, "")
-	if err != nil {
-		log.Fatalf("agentweb: %v", err)
-	}
-
 	// One manager builds a fresh App per web session from the same config, so a
 	// CreateSession over the wire mints an independent conversation. Every App
 	// attaches the same store (buildApp), so a session it hosts persists. The
@@ -115,7 +107,6 @@ func main() {
 		active:          *active,
 		model:           *model,
 		store:           store,
-		toolResults:     toolResults,
 		workspace:       workspace,
 		workspaceConfig: *workspaceConfig,
 		checkpointStore: *checkpointStore,
@@ -289,7 +280,6 @@ type appOptions struct {
 	active          string
 	model           string
 	store           agent.RunStore
-	toolResults     agent.ToolResultStore
 	workspace       []string
 	workspaceConfig string
 	checkpointStore string
@@ -323,7 +313,6 @@ func (o appOptions) spec(cfg *host.Config, options ...host.AppOption) agentsurfa
 		Config:       cfg,
 		Instructions: o.instructions,
 		RunStore:     o.store,
-		ToolResults:  o.toolResults,
 		Memory:       o.memory,
 		Compaction:   o.compaction,
 		Options:      options,

@@ -41,12 +41,22 @@ func (a *App) ScopeRuns(labels map[string]string) error {
 	return nil
 }
 
-// WithToolResultStore supplies the backing store for tool-result
-// offloading (Config.Offload). Without it, offloading uses an in-memory
-// store. Pass a durable one (store/redis, store/gorm) so offloaded blobs
-// survive restarts. Ignored when Config.Offload is nil.
-func WithToolResultStore(store agent.ToolResultStore) AppOption {
-	return func(o *appOptions) { o.toolResultStore = store }
+// runBlobs returns where offloaded tool results go. With a RunStore that keeps
+// blobs (store.WithBlobs), they join the active run's, and a resumed session
+// can still read them. Without one, they are in memory and go with the App.
+//
+// The run is read on each call, since a session can resume another run or
+// fork. It doesn't take turnMu, which the running turn holds.
+func (a *App) runBlobs() func(context.Context) agent.RunBlobs {
+	if k, ok := a.session.store.(agent.BlobKeeper); ok {
+		if blobs := k.Blobs(); blobs != nil {
+			return func(context.Context) agent.RunBlobs {
+				return agent.RunBlobs{Store: blobs, RunID: a.session.currentRunID()}
+			}
+		}
+	}
+	mem := agent.RunBlobs{Store: store.NewInMemoryBlobStore(), RunID: "app"}
+	return func(context.Context) agent.RunBlobs { return mem }
 }
 
 // WithConnectionTypes builds the connections of the Types in t with t's

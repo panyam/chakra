@@ -257,7 +257,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--context-window` | 0 | tokens; adds a `N% context left` gauge |
 | `--no-color` | off | no ANSI styling on any surface |
 | `--offload-threshold` | 0 (off) | offloads tool results at or over N bytes |
-| `--offload-dir` | | offloaded results as files; overrides `--session-store` for blobs |
+| `--blob-dir` | beside the SQLite file | where images and big results go, as `<dir>/<session id>/blobs/`; needs `--session-store` |
 | `--compact-tokens` | 0 (off) | summarizes the history head past N tokens |
 | `--compact-keep-recent` | 6 | messages kept verbatim when compacting |
 | `--memory` | off | `remember`, `recall`, `forget` tools, in-memory store |
@@ -568,7 +568,7 @@ go run . --config chat.json --workspace ~/code/project \
 | `unconfined` | for a process already isolated, such as a container |
 | sandbox defaults | network off, build caches writable, credentials unreadable |
 | output to the model | 32 KiB per stream |
-| with offloading | the store keeps all output; `--offload-dir`, else the session store |
+| with offloading | the store keeps all output; in the session's blobs, see `--blob-dir` |
 | `processes: {"detach": true}` | `exec_command` may outlive the session |
 | `apply_patch` | multi-file `*** Begin Patch` format (`ext/files/README.md`) |
 | `git: {"review": true}` | a `review` tool and `/review` |

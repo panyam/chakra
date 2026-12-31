@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/panyam/chakra"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -142,46 +141,16 @@ func jsonSize(ev HostEvent) int {
 // (Config.Offload). The session's events have a preview of it and a ref, such
 // as "res:ab12cd34ef56", and agent.OffloadedRef reads the ref from an event.
 //
-// Sessions share one ToolResultStore, and a ref is a hash of the content. So
-// ToolResult looks for the ref in this session's own events first, and
-// Found=false covers a ref that isn't there, a result the store evicted, and a
-// session without offloading.
+// It looks only in the session's own blobs, so another session's ref is
+// Found=false. So is a ref that isn't there, and every ref in a session
+// without offloading.
 func (a *App) ToolResult(ctx context.Context, ref string) (result core.ToolResult, found bool, err error) {
-	if a.toolResultStore == nil || ref == "" {
+	if a.blobs == nil {
 		return core.ToolResult{}, false, nil
 	}
-	mine, err := a.hasRef(ctx, ref)
-	if err != nil || !mine {
-		return core.ToolResult{}, false, err
+	run := a.blobs(ctx)
+	if run.RunID == "" {
+		return core.ToolResult{}, false, nil
 	}
-	resp, err := a.toolResultStore.GetToolResult(ctx, agent.GetToolResultRequest{Ref: ref})
-	if err != nil {
-		return core.ToolResult{}, false, err
-	}
-	return resp.Result, resp.Found, nil
-}
-
-// hasRef reports whether a tool result in the session's events is the stub for
-// ref.
-func (a *App) hasRef(ctx context.Context, ref string) (bool, error) {
-	req := ListEventsRequest{Kinds: []string{string(agent.EventToolEnd), string(HostSubAgentEvent)}, Limit: scanPage}
-	for {
-		page, err := a.ListEvents(ctx, req)
-		if err != nil {
-			return false, err
-		}
-		for _, ev := range page.Events {
-			res := ev.RunnerEvent.ToolResult
-			if ev.Kind == HostSubAgentEvent {
-				res = ev.SubAgent.Event.ToolResult
-			}
-			if got, ok := agent.OffloadedRef(res); ok && got == ref {
-				return true, nil
-			}
-		}
-		if !page.More {
-			return false, nil
-		}
-		req.After = page.Next
-	}
+	return run.OffloadedResult(ctx, ref)
 }

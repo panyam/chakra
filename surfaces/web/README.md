@@ -268,8 +268,9 @@ git copy of `dir`, which suits a demo or an exercise.
 
 A session's file snapshots, and its fixture copy, go to a folder named by its session id under
 `--coding-state` (default: `agentweb-coding` in the system temp dir), outside the workspace. With
-`--session-store`, coding sessions persist like chat ones, and a config that sets `offload` keeps
-offloaded tool results in the same backend. After a restart the next request
+`--session-store`, coding sessions persist like chat ones, and each session's
+images and big tool results go in `<session id>/blobs/`, in a folder beside the SQLite file
+(`--blob-dir`). After a restart the next request
 rebuilds the session on the same folder, so its fixture copy keeps the agent's edits. A session
 whose folder is gone can't be resumed, and its page says so. Without a store, closing a
 session, or stopping the server, removes its folder.

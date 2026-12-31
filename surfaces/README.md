@@ -7,10 +7,11 @@ flag or a config file means the same thing in each.
 - `BuildApp` turns one `AppSpec` into a `host.App`: the connection, workspace, stores, memory,
   compaction and telemetry. `agentchat`, `agentweb` and the coding agent all build their sessions
   with it, so the same config gives the same agent in each.
-- `RunStoreFromSpec` and `ToolResultStoreFromSpec` turn a spec string into a store: `""` for
+- `RunStoreFromSpec` turns a spec string into a store: `""` for
   none, `memory`, `sqlite://path.db`, `redis://host:port` or `postgres://...`. They pick from
   [`store`](../store/README.md), [`store/redis`](../store/redis/README.md) and
-  [`store/gorm`](../store/gorm/README.md).
+  [`store/gorm`](../store/gorm/README.md). `SessionStoreFromSpec` adds a blob folder per session for
+  images and big tool results.
 - `WorkspaceExtensions` builds the coding extensions for a set of roots: file tools,
   checkpoints, and exec, language servers and git when configured. It wires them together, so the
   checkpoint and the language server see the same file paths as the file tools.

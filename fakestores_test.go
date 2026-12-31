@@ -1,34 +1,62 @@
 package agent
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"strings"
 	"sync"
 
 	"github.com/panyam/mcpkit/core"
 )
 
-// memResults is a ToolResultStore for this package's own tests. The real
+// memBlobs is a one-run BlobStore for this package's own tests. The real
 // in-memory store is in package store, which imports this package, so these
 // tests can't use it.
-type memResults struct {
+type memBlobs struct {
+	BlobStore
 	mu sync.Mutex
-	m  map[string]core.ToolResult
+	m  map[string][]byte
 }
 
-func newMemResults() *memResults { return &memResults{m: map[string]core.ToolResult{}} }
+func newMemBlobs() *memBlobs { return &memBlobs{m: map[string][]byte{}} }
 
-func (s *memResults) PutToolResult(_ context.Context, req PutToolResultRequest) (PutToolResultResponse, error) {
+func (s *memBlobs) run(context.Context) RunBlobs { return RunBlobs{Store: s, RunID: "r"} }
+
+func (s *memBlobs) count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.m[req.Ref] = req.Result
-	return PutToolResultResponse{}, nil
+	return len(s.m)
 }
 
-func (s *memResults) GetToolResult(_ context.Context, req GetToolResultRequest) (GetToolResultResponse, error) {
+func (s *memBlobs) PutBlob(_ context.Context, req PutBlobRequest) (PutBlobResponse, error) {
+	b, err := io.ReadAll(req.Body)
+	if err != nil {
+		return PutBlobResponse{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, ok := s.m[req.Ref]
-	return GetToolResultResponse{Result: r, Found: ok}, nil
+	h := BlobHash(b)
+	s.m[h] = b
+	return PutBlobResponse{Hash: h, Size: int64(len(b))}, nil
+}
+
+func (s *memBlobs) GetBlob(_ context.Context, req GetBlobRequest) (GetBlobResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.m[req.Hash]
+	return GetBlobResponse{Body: io.NopCloser(bytes.NewReader(b)), Size: int64(len(b)), Found: ok}, nil
+}
+
+func (s *memBlobs) FindBlob(_ context.Context, req FindBlobRequest) (FindBlobResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for h := range s.m {
+		if strings.HasPrefix(h, req.Prefix) {
+			return FindBlobResponse{Hash: h, Found: true}, nil
+		}
+	}
+	return FindBlobResponse{}, nil
 }
 
 func textResult(s string) core.ToolResult {

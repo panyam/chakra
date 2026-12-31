@@ -14,7 +14,7 @@ import (
 )
 
 // DefaultMemoryKeyPrefix namespaces every key the MemoryStore writes. It
-// differs from the RunStore and ToolResultStore prefixes, so all three can
+// differs from the RunStore prefix, so both can
 // share one Redis without collision.
 const DefaultMemoryKeyPrefix = "mcpkit.agent.memory"
 
@@ -41,8 +41,8 @@ type MemoryStore struct {
 
 var _ agent.MemoryStore = (*MemoryStore)(nil)
 
-// MemoryOption customizes a MemoryStore. Distinct from the RunStore and
-// ToolResultStore option types so the stores' options never mix.
+// MemoryOption customizes a MemoryStore. Distinct from the RunStore
+// option type so the stores' options never mix.
 type MemoryOption func(*MemoryStore)
 
 // WithMemoryKeyPrefix overrides DefaultMemoryKeyPrefix.

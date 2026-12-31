@@ -8,7 +8,6 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
-	"github.com/panyam/chakra/store"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -38,10 +37,9 @@ func TestAppOffloadsLargeToolResult(t *testing.T) {
 		}}},
 		chakratest.StubTurn{Text: "done"},
 	)
-	st := store.NewInMemoryToolResultStore()
 	var out strings.Builder
 	app, err := NewApp(offloadConfig(ts.URL), &out, strings.NewReader(""),
-		WithProvider(stub), WithToolResultStore(st))
+		WithProvider(stub))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +72,11 @@ func TestAppOffloadsLargeToolResult(t *testing.T) {
 	// the blob is retrievable and complete
 	ref := fed[strings.Index(fed, "res:"):]
 	ref = ref[:strings.IndexFunc(ref, func(r rune) bool { return r == ']' || r == '\n' || r == ' ' })]
-	resp, err := st.GetToolResult(context.Background(), agent.GetToolResultRequest{Ref: ref})
-	if err != nil || !resp.Found {
-		t.Fatalf("offloaded blob %q not in store: %v", ref, err)
+	full, found, err := app.ToolResult(context.Background(), ref)
+	if err != nil || !found {
+		t.Fatalf("offloaded blob %q not found: %v", ref, err)
 	}
-	if !strings.Contains(resp.Result.Content[0].Text, big) {
+	if !strings.Contains(full.Content[0].Text, big) {
 		t.Fatal("stored blob does not contain the full payload")
 	}
 }
