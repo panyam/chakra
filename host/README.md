@@ -383,7 +383,7 @@ func inbox(rendered func(clip string)) host.AppOption {
 func main() { _ = inbox(func(string) {}) }
 ```
 
-A team session takes no messages. `App.AwaitRest` tells a program when a session finishes its turn or
+A team session takes no messages. `App.AwaitPause` tells a program when a session finishes its turn or
 waits for its user.
 
 ## Sampling requests from servers

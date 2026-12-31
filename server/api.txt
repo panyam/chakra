@@ -65,7 +65,7 @@ pkg github.com/panyam/chakra/server, method (*SessionManager) Sessions(context.C
 pkg github.com/panyam/chakra/server, method (*SessionManager) SetDefault(*host.App)
 pkg github.com/panyam/chakra/server, method (*SessionManager) SetTitle(context.Context, string, string) error
 pkg github.com/panyam/chakra/server, method (*SessionManager) Submit(context.Context, SubmitRequest) (SubmitResponse, error)
-pkg github.com/panyam/chakra/server, method (*SessionManager) TellWhenDone(context.Context, string, string) (host.Rest, bool, error)
+pkg github.com/panyam/chakra/server, method (*SessionManager) TellWhenDone(context.Context, string, string) (host.Pause, bool, error)
 pkg github.com/panyam/chakra/server, type CreateRequest struct
 pkg github.com/panyam/chakra/server, type CreateRequest struct, Labels map[string]string
 pkg github.com/panyam/chakra/server, type GuardOptions struct

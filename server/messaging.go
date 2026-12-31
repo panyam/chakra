@@ -158,34 +158,34 @@ func (m *SessionManager) deliver(ctx context.Context, sender, to string, msg hos
 
 // TellWhenDone sends session from one message when session to finishes its
 // turn, or when it needs an answer from its user. It returns at once. If to
-// is already at rest it returns that, and sends nothing. A second call before
+// is already paused it returns that, and sends nothing. A second call before
 // the message arrives changes nothing. The wait is in memory, so it ends if
 // the server restarts, as the turn it waits for does.
-func (m *SessionManager) TellWhenDone(ctx context.Context, from, to string) (rest host.Rest, now bool, err error) {
+func (m *SessionManager) TellWhenDone(ctx context.Context, from, to string) (pause host.Pause, now bool, err error) {
 	if _, err := m.peer(ctx, from, to); err != nil {
-		return host.Rest{}, false, err
+		return host.Pause{}, false, err
 	}
 	app, err := m.load(ctx, to)
 	if err != nil {
-		return host.Rest{}, false, err
+		return host.Pause{}, false, err
 	}
 	if app.Activity() != host.ActivityRunning {
-		rest, err := app.AwaitRest(ctx)
-		return rest, true, err
+		pause, err := app.AwaitPause(ctx)
+		return pause, true, err
 	}
 	k := [2]string{resolve(from), to}
 	bg := m.messaging.background()
 	m.messaging.mu.Lock()
 	defer m.messaging.mu.Unlock()
 	if m.messaging.waits[k] {
-		return host.Rest{}, false, nil
+		return host.Pause{}, false, nil
 	}
 	if m.messaging.waits == nil {
 		m.messaging.waits = map[[2]string]bool{}
 	}
 	m.messaging.waits[k] = true
 	go func() {
-		rest, err := app.AwaitRest(bg)
+		pause, err := app.AwaitPause(bg)
 		m.messaging.mu.Lock()
 		delete(m.messaging.waits, k)
 		m.messaging.mu.Unlock()
@@ -198,38 +198,38 @@ func (m *SessionManager) TellWhenDone(ctx context.Context, from, to string) (res
 			return
 		}
 		// The session asked for this one, so it doesn't count as to's.
-		if _, err := waiting.DeliverMessage(bg, restMessage(info, rest)); err == nil {
+		if _, err := waiting.DeliverMessage(bg, pauseMessage(info, pause)); err == nil {
 			m.noteTurn(bg, k[0], "")
 		}
 	}()
-	return host.Rest{}, false, nil
+	return host.Pause{}, false, nil
 }
 
-// restRunes caps how much of a session's last answer goes to another.
-const restRunes = 2000
+// pauseRunes caps how much of a session's last answer goes to another.
+const pauseRunes = 2000
 
-func restMessage(info SessionInfo, rest host.Rest) host.SessionMessage {
-	msg := host.SessionMessage{From: refOf(info), Event: EventSessionFinished, Text: restText(rest)}
-	if rest.Activity == host.ActivityWaiting {
+func pauseMessage(info SessionInfo, pause host.Pause) host.SessionMessage {
+	msg := host.SessionMessage{From: refOf(info), Event: EventSessionFinished, Text: pauseText(pause)}
+	if pause.Activity == host.ActivityWaiting {
 		msg.Event = EventSessionNeedsAnswer
 	}
-	msg.Data, _ = core.MarshalRawJSON(map[string]string{"session_id": info.ID, "ended": string(rest.Ended)})
+	msg.Data, _ = core.MarshalRawJSON(map[string]string{"session_id": info.ID, "ended": string(pause.Ended)})
 	return msg
 }
 
-func restText(rest host.Rest) string {
-	text := rest.Text
-	if r := []rune(text); len(r) > restRunes {
-		text = string(r[:restRunes]) + "…"
+func pauseText(pause host.Pause) string {
+	text := pause.Text
+	if r := []rune(text); len(r) > pauseRunes {
+		text = string(r[:pauseRunes]) + "…"
 	}
 	switch {
-	case rest.Activity == host.ActivityWaiting:
+	case pause.Activity == host.ActivityWaiting:
 		return "It is waiting for its user to answer: " + text
-	case rest.Ended == host.HostTurnFailed:
+	case pause.Ended == host.HostTurnFailed:
 		return "Its turn failed: " + text
-	case rest.Ended == host.HostTurnCancelled:
+	case pause.Ended == host.HostTurnCancelled:
 		return "Its user cancelled the turn."
-	case rest.Ended == "":
+	case pause.Ended == "":
 		return "It is idle."
 	}
 	return "It finished its turn. Its last reply: " + text
@@ -307,12 +307,12 @@ func (e *messagingExt) Tools() (agent.ToolSource, error) {
 		func(ctx context.Context, in struct {
 			SessionID string `json:"session_id" jsonschema_description:"the session's id, from list_sessions"`
 		}) (string, error) {
-			rest, now, err := e.m.TellWhenDone(ctx, e.id, in.SessionID)
+			pause, now, err := e.m.TellWhenDone(ctx, e.id, in.SessionID)
 			if err != nil {
 				return "", explain(err, in.SessionID)
 			}
 			if now {
-				return "It isn't running now, so no message will come. " + restText(rest), nil
+				return "It isn't running now, so no message will come. " + pauseText(pause), nil
 			}
 			return "You'll get a message when it finishes or needs an answer.", nil
 		}, agent.ReadOnly())

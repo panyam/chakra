@@ -91,7 +91,7 @@ pkg github.com/panyam/chakra/host, method (*App) Accept(context.Context, string,
 pkg github.com/panyam/chakra/host, method (*App) Activity() Activity
 pkg github.com/panyam/chakra/host, method (*App) AddRoot(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) AttachRun(context.Context, string) error
-pkg github.com/panyam/chakra/host, method (*App) AwaitRest(context.Context) (Rest, error)
+pkg github.com/panyam/chakra/host, method (*App) AwaitPause(context.Context) (Pause, error)
 pkg github.com/panyam/chakra/host, method (*App) CancelTurn(string) bool
 pkg github.com/panyam/chakra/host, method (*App) Close()
 pkg github.com/panyam/chakra/host, method (*App) Commands() *CommandRegistry
@@ -379,6 +379,10 @@ pkg github.com/panyam/chakra/host, type OffloadConfig struct, MediaThresholdByte
 pkg github.com/panyam/chakra/host, type OffloadConfig struct, PerTool map[string]int
 pkg github.com/panyam/chakra/host, type OffloadConfig struct, PreviewLen int
 pkg github.com/panyam/chakra/host, type OffloadConfig struct, ThresholdBytes int
+pkg github.com/panyam/chakra/host, type Pause struct
+pkg github.com/panyam/chakra/host, type Pause struct, Activity Activity
+pkg github.com/panyam/chakra/host, type Pause struct, Ended HostEventKind
+pkg github.com/panyam/chakra/host, type Pause struct, Text string
 pkg github.com/panyam/chakra/host, type PlanExtension struct
 pkg github.com/panyam/chakra/host, type PlanExtension struct, embedded BaseExtension
 pkg github.com/panyam/chakra/host, type PolicyConfig struct
@@ -410,10 +414,6 @@ pkg github.com/panyam/chakra/host, type PromptSectionFunc func(context.Context) 
 pkg github.com/panyam/chakra/host, type ProviderBuilder = connection.Builder
 pkg github.com/panyam/chakra/host, type ReachReporter interface
 pkg github.com/panyam/chakra/host, type ReachReporter interface, Reach(context.Context, agent.ToolCallInfo) []agent.Reach
-pkg github.com/panyam/chakra/host, type Rest struct
-pkg github.com/panyam/chakra/host, type Rest struct, Activity Activity
-pkg github.com/panyam/chakra/host, type Rest struct, Ended HostEventKind
-pkg github.com/panyam/chakra/host, type Rest struct, Text string
 pkg github.com/panyam/chakra/host, type RootAdder interface
 pkg github.com/panyam/chakra/host, type RootAdder interface, AddRoot(string) error
 pkg github.com/panyam/chakra/host, type RootAdder interface, RemoveRoot(string) error

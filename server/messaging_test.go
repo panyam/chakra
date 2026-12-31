@@ -177,8 +177,8 @@ func TestTellMeWhenDoneSendsOneMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rest, now, err := d.mgr.TellWhenDone(ctx, a, b); err != nil || !now || rest.Activity != host.ActivityIdle {
-		t.Fatalf("an idle session: %+v, %v, %v", rest, now, err)
+	if pause, now, err := d.mgr.TellWhenDone(ctx, a, b); err != nil || !now || pause.Activity != host.ActivityIdle {
+		t.Fatalf("an idle session: %+v, %v, %v", pause, now, err)
 	}
 	go app.RunTurn(ctx, "render the clips")
 	<-p.started
@@ -205,11 +205,11 @@ func TestTellMeWhenDoneSaysASessionNeedsAnAnswer(t *testing.T) {
 	defer cancel()
 	go d.mgr.Submit(turn, SubmitRequest{SessionID: b, Input: "go"})
 	eventually(t, "the question", func() bool { i, _ := d.mgr.Info(ctx, b); return i.Activity == host.ActivityWaiting })
-	rest, now, err := d.mgr.TellWhenDone(ctx, a, b)
-	if err != nil || !now || rest.Activity != host.ActivityWaiting || !strings.Contains(rest.Text, "message_session") {
-		t.Errorf("got %+v, now=%v, %v; want the question", rest, now, err)
+	pause, now, err := d.mgr.TellWhenDone(ctx, a, b)
+	if err != nil || !now || pause.Activity != host.ActivityWaiting || !strings.Contains(pause.Text, "message_session") {
+		t.Errorf("got %+v, now=%v, %v; want the question", pause, now, err)
 	}
-	if m := restMessage(SessionInfo{ID: b}, rest); m.Event != EventSessionNeedsAnswer {
+	if m := pauseMessage(SessionInfo{ID: b}, pause); m.Event != EventSessionNeedsAnswer {
 		t.Errorf("event = %q", m.Event)
 	}
 }
