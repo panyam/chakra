@@ -72,8 +72,15 @@ const (
 // runPlain runs the session in line mode until /quit or the end of in. A value
 // on interrupt is a Ctrl-C.
 func runPlain(ctx context.Context, s *hostclient.Session, in io.Reader, out io.Writer, color bool, interrupt <-chan os.Signal) error {
-	_, err := plainLoop(ctx, s, nil, readLines(ctx, in), out, color, interrupt, &fileLinks{s: s})
+	_, err := plainLoop(ctx, s, nil, readLines(ctx, in), out, color, interrupt, localResults(s, color))
 	return err
+}
+
+// localResults is for a session in this process, without pictures.
+func localResults(s *hostclient.Session, color bool) *results {
+	r := newResults(color)
+	r.files = &fileLinks{s: s}
+	return r
 }
 
 // readLines sends in's lines until it ends. One reader serves every session of
@@ -96,14 +103,15 @@ func readLines(ctx context.Context, in io.Reader) <-chan string {
 
 // plainLoop runs one session, and returns the next one when the user switches.
 // sessions may be nil.
-func plainLoop(ctx context.Context, s *hostclient.Session, sessions *switcher, lines <-chan string, out io.Writer, color bool, interrupt <-chan os.Signal, files *fileLinks) (*hostclient.Session, error) {
+func plainLoop(ctx context.Context, s *hostclient.Session, sessions *switcher, lines <-chan string, out io.Writer, color bool, interrupt <-chan os.Signal, results *results) (*hostclient.Session, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	p := &plain{s: s, sessions: sessions, out: out, buf: &bytes.Buffer{}, mine: map[string]bool{}, size: stdoutSize, done: make(chan func())}
-	p.results = newResults(color)
-	p.results.files = files
+	p.results = results
 	if cols, _, ok := p.size(); ok {
 		p.results.setWidth(cols)
+	} else {
+		p.results.pics.ready()
 	}
 	p.render = host.NewTerminalRendererColor(p.buf, color, host.WithToolResults(p.results.draw))
 

@@ -119,3 +119,26 @@ func (f *fileLinks) save(ctx context.Context, p part) (string, error) {
 	}
 	return path, nil
 }
+
+// maxRead limits what read takes into memory.
+const maxRead = maxPictureBytes
+
+// read returns p's bytes, which a server or the event itself has.
+func (f *fileLinks) read(ctx context.Context, p part) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, saveTimeout)
+	defer cancel()
+	path, err := f.save(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	in, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
+	raw, err := io.ReadAll(io.LimitReader(in, maxRead+1))
+	if err == nil && len(raw) > maxRead {
+		err = errors.New("it is too big")
+	}
+	return raw, err
+}

@@ -11,8 +11,10 @@ import (
 	"syscall"
 
 	"connectrpc.com/connect"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
+	"golang.org/x/term"
 
 	"github.com/panyam/chakra/server/hostclient"
 )
@@ -21,7 +23,7 @@ import (
 // App, and the server already has its own.
 var connectFlags = map[string]bool{
 	"connect": true, "token": true, "session": true, "ui": true,
-	"notebook-max-lines": true, "stop-key": true, "context-window": true, "no-color": true,
+	"notebook-max-lines": true, "stop-key": true, "context-window": true, "no-color": true, "pictures": true, "draw": true,
 }
 
 // checkConnectFlags refuses flags that would do nothing. It looks only at typed
@@ -112,7 +114,10 @@ func runConnected(ctx context.Context, v *viper.Viper) error {
 	if s == nil || err != nil {
 		return err
 	}
-	m := newModeRunner(ctx, v)
+	m, err := newModeRunner(ctx, v)
+	if err != nil {
+		return err
+	}
 	for {
 		fmt.Printf("agentchat: attached to session %s. /quit leaves it running.\n", s.ID())
 		next, err := m.run(ctx, s, newSwitcher(c, s.ID()))
@@ -134,10 +139,11 @@ type modeRunner struct {
 	mode      string
 	color     bool
 	lines     <-chan string // plain mode's input
+	draws     *drawings
 	interrupt chan os.Signal
 }
 
-func newModeRunner(ctx context.Context, v *viper.Viper) *modeRunner {
+func newModeRunner(ctx context.Context, v *viper.Viper) (*modeRunner, error) {
 	// One color decision (flag, then NO_COLOR, then TERM=dumb) goes to the
 	// lipgloss chrome, the event renderer and glamour (issue 1063).
 	m := &modeRunner{v: v, mode: uiMode(v.GetString("ui")), color: resolveColorEnabled(v.GetBool("no-color"), os.LookupEnv)}
@@ -147,7 +153,24 @@ func newModeRunner(ctx context.Context, v *viper.Viper) *modeRunner {
 		signal.Notify(m.interrupt, syscall.SIGINT)
 		m.lines = readLines(ctx, os.Stdin)
 	}
-	return m
+	// A script that reads the output has no use for pictures.
+	if term.IsTerminal(int(os.Stdout.Fd())) {
+		var err error
+		if m.draws, err = newDrawings(v.GetStringSlice("draw"), findChrome(), lipgloss.HasDarkBackground()); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
+}
+
+// fill gives r what this terminal can do. Each session gets its own pictures,
+// since the notebook's screen loses them when it closes.
+func (m *modeRunner) fill(r *results, files *fileLinks) *results {
+	r.files, r.draws = files, m.draws
+	if m.draws != nil && m.color {
+		r.pics = newPictures(os.Stdout, m.v.GetString("pictures"), os.Getenv, tmuxPassthrough)
+	}
+	return r
 }
 
 // run returns when the user leaves, with the session they switch to, if any.
@@ -159,7 +182,7 @@ func (m *modeRunner) run(ctx context.Context, s *hostclient.Session, sessions *s
 	switch m.mode {
 	case "tui":
 		surface := newTUIObserver(m.color)
-		surface.results.files = files
+		m.fill(surface.results, files)
 		l := newLink(ctx, s, surface)
 		l.sessions = sessions
 		l.stopKey = m.v.GetString("stop-key")
@@ -167,12 +190,12 @@ func (m *modeRunner) run(ctx context.Context, s *hostclient.Session, sessions *s
 		return l.next, err
 	case "notebook":
 		surface := newNBObserver(m.color)
-		surface.results.files = files
+		m.fill(surface.results, files)
 		l := newLink(ctx, s, surface)
 		l.sessions = sessions
 		l.stopKey = m.v.GetString("stop-key")
 		err := runNotebook(l, surface, m.v.GetInt("notebook-max-lines"), window)
 		return l.next, err
 	}
-	return plainLoop(ctx, s, sessions, m.lines, os.Stdout, m.color, m.interrupt, files)
+	return plainLoop(ctx, s, sessions, m.lines, os.Stdout, m.color, m.interrupt, m.fill(newResults(m.color), files))
 }

@@ -107,7 +107,7 @@ func (s *nbObserver) shown() *results { return s.results }
 func (s *nbObserver) cell(label, body string) nbCellMsg {
 	c := nbCellMsg{label: label, body: strings.TrimRight(body, "\n")}
 	if label == "assistant" {
-		c.rendered = s.renderMD(c.body)
+		c.rendered = s.results.prose(c.body, s.renderMD)
 	}
 	return c
 }
@@ -118,7 +118,7 @@ func (s *nbObserver) cell(label, body string) nbCellMsg {
 func (s *nbObserver) assistantCell(prose, footer string) nbCellMsg {
 	prose = strings.TrimRight(prose, "\n")
 	footer = strings.TrimRight(footer, "\n")
-	body, rendered := prose, s.renderMD(prose)
+	body, rendered := prose, s.results.prose(prose, s.renderMD)
 	if footer != "" {
 		if body != "" {
 			body += "\n"
