@@ -6,6 +6,7 @@ import (
 
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect"
+	"github.com/panyam/chakra/server/internal/wire"
 )
 
 // Handler serves HostService for one App, as the default session. It serves
@@ -34,11 +35,17 @@ func apiOnly(svc *HostService) http.Handler {
 }
 
 // Handler returns the path the RPCs are served under and their handler, to
-// pass to http.ServeMux.Handle beside a surface's own pages. The handler
+// pass to http.ServeMux.Handle beside a surface's own pages. A session's
+// images and files are under the same path, at blobs/{hash}, so whatever guards
+// the RPCs guards them too. The handler
 // resolves the caller when WithIdentity is set. A service with an identity
 // that is mounted any other way refuses every call.
 func (s *HostService) Handler() (string, http.Handler) {
-	path, h := webv1connect.NewHostServiceHandler(s)
+	path, rpc := webv1connect.NewHostServiceHandler(s)
+	mux := http.NewServeMux()
+	mux.Handle(path, rpc)
+	mux.HandleFunc("GET "+wire.BlobPath+"{hash}", s.serveBlob)
+	var h http.Handler = mux
 	if s.identity != nil {
 		h = withCaller(s.identity, h)
 	}

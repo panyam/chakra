@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"strings"
 
 	"connectrpc.com/connect"
 	agent "github.com/panyam/chakra"
@@ -68,6 +71,44 @@ func (s *Session) ToolResult(ctx context.Context, ref string) (core.ToolResult, 
 		return core.ToolResult{}, err
 	}
 	return wire.ToolResultFromProto(resp.Msg.GetResult()), nil
+}
+
+// ErrNoBlob means the session has no file with that hash.
+var ErrNoBlob = errors.New("hostclient: no such file")
+
+// BlobURL is the address of one of the session's images or files, for a
+// browser. Without a mimeType, or with one that a browser shouldn't show by
+// itself, the browser downloads it. A server with an access token refuses a
+// browser there, since a link has no token.
+func (s *Session) BlobURL(hash, mimeType string) string {
+	return strings.TrimRight(s.c.base, "/") + wire.BlobURL(s.id, hash, mimeType)
+}
+
+// Blob opens one of the session's images or files. An event has it as
+// agent.BlobData in a Data field, and agent.ParseBlobData reads the hash. The
+// caller closes the body.
+func (s *Session) Blob(ctx context.Context, hash string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.BlobURL(hash, ""), nil)
+	if err != nil {
+		return nil, err
+	}
+	if s.c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+s.c.token)
+	}
+	resp, err := s.c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusOK {
+		return resp.Body, nil
+	}
+	defer resp.Body.Close()
+	why, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
+	err = fmt.Errorf("hostclient: %s: %s", resp.Status, strings.TrimSpace(string(why)))
+	if resp.StatusCode == http.StatusNotFound {
+		err = fmt.Errorf("%w: %w", ErrNoBlob, err)
+	}
+	return nil, err
 }
 
 // ToolStatus is where a tool call is.

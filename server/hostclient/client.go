@@ -50,6 +50,8 @@ type Options struct {
 // Client calls one server. It is safe for concurrent use.
 type Client struct {
 	rpc   webv1connect.HostServiceClient
+	http  connect.HTTPClient
+	token string
 	delay func(int) time.Duration
 	base  string
 	by    string
@@ -71,7 +73,7 @@ func New(baseURL string, o Options) *Client {
 	if o.Token != "" {
 		opts = append(opts, connect.WithInterceptors(bearer(o.Token)))
 	}
-	return &Client{rpc: webv1connect.NewHostServiceClient(hc, baseURL, opts...), delay: delay, by: o.By, base: baseURL}
+	return &Client{rpc: webv1connect.NewHostServiceClient(hc, baseURL, opts...), http: hc, token: o.Token, delay: delay, by: o.By, base: baseURL}
 }
 
 func backoff(attempt int) time.Duration {
