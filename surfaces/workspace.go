@@ -142,6 +142,15 @@ type WorkspaceConfig struct {
 	// SkillsPreset names the starting list when SkillDirs is nil: "chakra"
 	// (the default), "codex" or "claude".
 	SkillsPreset string
+
+	// From names other coding agents whose home folders to read: "claude",
+	// "codex", "copilot" or "cursor". Each adds the instructions, rules and
+	// skills the user keeps there, on top of Instructions and the skill
+	// folders above. chakra reads them in place, so an edit there applies
+	// here too. NoInstructions leaves out the instructions and rules. It
+	// doesn't read an agent's hooks, permissions or MCP servers, since those
+	// run code or widen access.
+	From []string
 }
 
 // WorkspaceExtensions builds the file and checkpoint extensions for cfg, plus
@@ -292,6 +301,10 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		exts = append(exts, gx)
 	}
 
+	from, err := fromAgents(cfg.From)
+	if err != nil {
+		return nil, err
+	}
 	if !cfg.NoInstructions {
 		profile := cfg.Instructions
 		if profile == nil {
@@ -301,7 +314,9 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 			}
 			profile = &p
 		}
-		ax, err := agentsmd.New(agentsmd.Config{Roots: cfg.Roots, Profile: *profile})
+		p := *profile
+		p.GlobalRules = append(slices.Clone(p.GlobalRules), from.rules...)
+		ax, err := agentsmd.New(agentsmd.Config{Roots: cfg.Roots, Profile: p, Personal: from.instructions})
 		if err != nil {
 			return nil, fmt.Errorf("workspace instructions: %w", err)
 		}
