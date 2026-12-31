@@ -1963,6 +1963,11 @@ it.
   `curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:7317/runs/<id>/rerun`
   queues a run that updates both. The run's page at `http://127.0.0.1:7317/runs/<id>` has the step
   logs. Timing tests in `ext/exec` can flake while a live exercise shares the machine (#592).
+- **Two PRs can each pass CI and break `main` together.** `TestSpecRunsOnThisCheckout` in
+  `examples/coding-agent` reads the repo's own files, such as `AGENTS.md`, `.devloop.yaml` and what
+  make targets print. PR 752 added a case that read `CLAUDE.md`, and PR 754 emptied that file. If
+  `main` has moved under such a PR, merge it in and run that test before merging. When later work
+  changes a case's behavior on purpose, set the case's `Changed`.
 - **Nothing checks a dependabot PR.** The pre-push hook runs local CI, and dependabot pushes from
   GitHub, where every job is skipped. PR 733 raised a dependency in one module only, and
   `dep-consistency` then failed on `main` and on the next PR. Run `make ci` on the branch before

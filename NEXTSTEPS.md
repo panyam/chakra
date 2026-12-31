@@ -7,16 +7,16 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - Five feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent. Each is worked in its own session and worktree. Mission #337 is paused, and #607's benchmarks are parked.
 - #711 (terminal, browser and phone on one live session) closed on 2026-12-31, after the user tried it on their phone. `make attach-exercise` passed all 7 steps at c891f4fa.
-- #604 has 6 of 26 tickets closed. In flight: #687 (PR 759), #755 on `blob-store`, and #753's second PR on `profiles`. `make coding-harness-exercise` matches its expected results at 50883a93. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
+- #604 has 7 of 26 tickets closed. In flight: #755 on `blob-store` (PR 761), and #753's second PR on `profiles`. Next: #691, which unblocks 3. `make coding-harness-exercise` matches its expected results at 50883a93. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps. It now prints a spec score in place of `checks=`, so the next live run sets the baseline. The stub run passes at 9bc04277.
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - Docsite follow-up: #674. mcpkit follow-up: panyam/mcpkit#1816.
 - #632 has 3 of 9 tickets closed. Next: #635, which builds `make work-agent-exercise`.
-- This run: PRs 750, 754 and 757 merged. 757 is the first of two for #753, and also repaired CI on main.
+- This run: PR 759 merged and closed #687. #760 is new and waiting: two clients that switch the model at once can leave the wrong name on every status line.
 
 ## Across threads
 
 - The checkout lives at `~/newstack/chakra/<branch>`. chakra requires released mcpkit versions, so a worktree can sit at any path (AGENTS.md Traps).
-- #234, #258, #329, #433, #468, #565, #579, #696, #697 and #726 are `waiting` on the trigger each issue names.
+- #234, #258, #329, #433, #468, #565, #579, #696, #697, #726 and #760 are `waiting` on the trigger each issue names.
 - Live runs load `~/personal/envvars` for `GEMINI_API_KEY` and `ANTHROPIC_API_KEY`. The Gemini key has used Google's billed tier since 2026-11-29. Since 2026-12-05 the Anthropic key gets `invalid x-api-key`, so haiku can't run. `OPENAI_API_KEY` works, and #690's gpt-5.5 runs used it.
 - Every session's qwen3-4b live runs share one llama-server on :8092. Don't stop a server another session's run is using. `make llm-serve MODEL=qwen3-4b` starts it with 32k-token slots, and leaves a running one alone.
 - `gh pr merge --delete-branch` run from the main checkout also removes the PR's worktree, and any gitignored run output inside it. Point `TAU2_OUT` and other run folders outside the worktree, or copy them out before merging.
@@ -51,7 +51,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
   - agentweb and `<chakra-chat>` show each tool result under its call, drawn by content type: images, JSON, code, diffs and markdown. A result starts at 10 lines, with Expand, Shorten and Minimize buttons. `tool-results="off"` hides them in `<chakra-chat>`. New: `registerContent` in `@panyam/chakra-web/view`. A tool's own failure now shows as an error, and tool lines stay after the next message (PR 756).
   - Sandboxed commands can't change git's hooks or config, and no command inherits variables such as `*KEY*` and `*TOKEN*`. A host whose commands need one sets `exec.denyEnv`. The file tools refuse to write inside `.git`. `make install` replaces `make install-agentchat`, and installs agentweb too. New: `exec.Config.DenyEnv`, `exec.Policy.DenyWrite` (PR 750).
   - `"from": ["claude"]` in the workspace file reads the user's instructions, rules and skills for another agent (`claude`, `codex`, `copilot`, `cursor`). A skill whose folder is a symlink now loads, so linked skills in `~/.agents/skills` show up in every workspace session. A repository's skill can't link outside the workspace root. A folder skill with no `allowed-tools` loads without asking under `read-only-auto`. New: `WorkspaceConfig.From`, `agentsmd.Config.Personal`, `host.SkillDir.Within` (PR 757).
-- **Next action**: #611, #616, #624 or #635, one per worktree, and #687 for #604. #755 (blob store) comes before #758 (results in the terminal), whose links use the blob URLs. #753's second PR (profiles, `agentchat up`) is in progress on `profiles`. Not tried for real yet: the dogfood agent opening a PR with `gh pr create`. panyam/diffpp#176 waits for the next release.
+- **Next action**: #611, #616, #624 or #635, one per worktree, and #691 for #604. Before #691, run `make coding-agent-exercise LIVE=deepseek`, then again with `CA_SPEC_GIVEN=1`, which no live model has run yet. #755 (blob store) comes before #758 (results in the terminal), whose links use the blob URLs. #753's second PR (profiles, `agentchat up`) is in progress on `profiles`. Not tried for real yet: the dogfood agent opening a PR with `gh pr create`. panyam/diffpp#176 waits for the next release.
 - **Open questions**:
   - #646 plans an "inbox API" for approvals that wait for a person. `host.WithInbox` is what the model hasn't read (PR 740). Which one gets another name?
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.

@@ -50,7 +50,8 @@ A new issue gets one of `P0`–`P3` (P1 is capped at 5 per mission), plus either
 label with a blocked-by link from the mission, or `waiting` with its trigger named in the body.
 Trackers are `epic`. `~/.claude/skills/retriage/queue.sh` computes the order.
 A PR that closes two issues needs the keyword before each one ("Closes #266, closes #267").
-GitHub closes only #266 for "Closes #266 and #267".
+GitHub closes only #266 for "Closes #266 and #267". It also closes #687 for "The third PR closes #687",
+so write "Part of #687" until the last one.
 
 ## The invariants that cause wrong edits when missed
 
