@@ -2018,6 +2018,9 @@ it.
   and nowhere else. **Adding a module is one edit.** Before the split it was three edits, in three
   files. A module missing from the workflow builds fine locally and never runs in CI, so the gap
   reports itself as a pass.
+- **In a browser test, look for chat text inside `page.getByRole("log")`.** The chat is a component
+  with a shadow root, and Playwright searches the page around it first. So `getByText(...).first()`
+  finds the hidden Activity panel's copy of the same text (PR 747).
 - **After a change to `HostService`, run `make test-web`, not only the page's tests.** The TypeScript
   client in `surfaces/web/ts` has its own tests. A new call with a `session_id` also needs a line in
   `SESSION_METHODS` there, or a scoped client sends it without the session (PR 743).
