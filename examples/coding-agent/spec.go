@@ -51,8 +51,57 @@ type Case struct {
 	Source  Source
 	Assumes string
 	Config  string
-	Script  []SpecReply
-	Check   func(Run) error
+
+	// Alt holds other configs that say the same thing. The case passes when
+	// Check holds on Config or on any of these. Use it when the issue asks
+	// for a setting and doesn't give its key.
+	Alt []string
+
+	Script []SpecReply
+
+	// Stdin, when set, runs agentchat's plain REPL on these lines in place
+	// of exec, so a case can type slash commands between turns. The run has
+	// no frames then. Its Check reads Requests, MCP and Output.
+	Stdin string
+
+	Args  []string          // more agentchat flags
+	Env   []string          // more NAME=value pairs
+	Files map[string]string // files to write in the run's directory first
+	Tools []SpecTool        // tools the MCP server lists beside echo
+
+	Check func(Run) error
+
+	// Changed says how later work changed this behavior on purpose. Such a
+	// case still grades the task's own trees, and the test that runs every
+	// spec on this checkout skips it.
+	Changed string
+}
+
+// SpecTool is a tool the stub MCP server lists. It returns Result.
+type SpecTool struct {
+	Name     string
+	Result   string
+	ReadOnly bool
+}
+
+// input is what one agentchat run needs. In its strings, {dir} is the run's
+// directory and {mcp} is the stub MCP server's URL.
+type input struct {
+	Config string
+	Script []SpecReply
+	Stdin  string
+	Args   []string
+	Env    []string
+	Files  map[string]string
+	Tools  []SpecTool
+}
+
+// workspaceArgs gives agentchat the folder ws in the run's directory, with
+// ws.json as its workspace file. A case that uses them writes both in Files.
+var workspaceArgs = []string{"--workspace", "{dir}/ws", "--workspace-config", "{dir}/ws.json"}
+
+func (c Case) input(config string) input {
+	return input{Config: config, Script: c.Script, Stdin: c.Stdin, Args: c.Args, Env: c.Env, Files: c.Files, Tools: c.Tools}
 }
 
 // Fuzz generates a config and a script from a seed, runs them, and checks
@@ -116,8 +165,45 @@ func describe(script []SpecReply) string {
 type Run struct {
 	Events   []RunEvent
 	Requests []modelRequest
+	MCP      []MCPRequest // what the stub MCP server received
 	Exit     int
+	Stdout   string
 	Stderr   string
+	Dir      string // the run's directory
+}
+
+// Output is everything agentchat printed.
+func (r Run) Output() string { return r.Stdout + r.Stderr }
+
+// LastResult is the text of the last tool result in the model's final
+// request, or "" when it has none.
+func (r Run) LastResult() string {
+	if len(r.Requests) == 0 {
+		return ""
+	}
+	res := r.Requests[len(r.Requests)-1].ToolResults
+	if len(res) == 0 {
+		return ""
+	}
+	return res[len(res)-1]
+}
+
+// Exists reports whether the run's directory has a file called name.
+func (r Run) Exists(name string) bool {
+	_, err := os.Stat(filepath.Join(r.Dir, name))
+	return err == nil
+}
+
+// Sent returns the MCP server's tools/call requests for tool. A call that a
+// gate refused, or a tool the host hides, never gets there.
+func (r Run) Sent(tool string) []MCPRequest {
+	var out []MCPRequest
+	for _, m := range r.MCP {
+		if m.Method == "tools/call" && m.Tool == tool {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // RunEvent is a runner event from the main agent (Agent "main") or a child
@@ -280,18 +366,52 @@ func prepareTree(ctx context.Context, repo, commit, diff, dir, label string) (*t
 			return nil, fmt.Errorf("apply %s: %v\n%s", diff, err, out)
 		}
 	}
-	bin := filepath.Join(dir, "agentchat")
+	return buildTree(dir, filepath.Join(dir, "agentchat"), label)
+}
+
+// buildTree builds the source tree at dir's agentchat into bin.
+func buildTree(dir, bin, label string) (*tree, error) {
+	bin, err := filepath.Abs(bin)
+	if err != nil {
+		return nil, err
+	}
 	if out, err := run(filepath.Join(dir, "surfaces", "chat"), "go", "build", "-o", bin, "."); err != nil {
 		return nil, fmt.Errorf("build agentchat in %s: %v\n%s", label, err, out)
 	}
 	return &tree{Label: label, Dir: dir, Agentchat: bin}, nil
 }
 
-// runScript runs one config and script on one tree, and keeps its config,
-// frames, requests and stderr in dir.
-func runScript(ctx context.Context, t *tree, config string, script []SpecReply, dir string) (Run, error) {
-	mcp := specMCPServer()
+// runScript runs one input on one tree in dir, which it empties first. It
+// leaves the config, frames, requests and stderr there.
+func runScript(ctx context.Context, t *tree, in input, dir string) (Run, error) {
+	// A session store left by an earlier run would change this one.
+	if err := os.RemoveAll(dir); err != nil {
+		return Run{}, err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return Run{}, err
+	}
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return Run{}, err
+	}
+	// A temp directory on macOS is behind a symlink, and a workspace root
+	// is compared by its real path.
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		return Run{}, err
+	}
+	mcp := specMCPServer(in.Tools)
 	defer mcp.Close()
+	fill := strings.NewReplacer("{dir}", dir, "{mcp}", mcp.URL+"/mcp").Replace
+
+	script := make([]SpecReply, len(in.Script))
+	for i, rep := range in.Script {
+		script[i] = SpecReply{Text: fill(rep.Text)}
+		for _, c := range rep.Calls {
+			c.Args = fill(c.Args)
+			script[i].Calls = append(script[i].Calls, c)
+		}
+	}
 	model := scriptedModel(script)
 	defer model.Close()
 
@@ -302,48 +422,75 @@ func runScript(ctx context.Context, t *tree, config string, script []SpecReply, 
 		}},
 		"servers": []any{map[string]any{"id": "test", "url": mcp.URL + "/mcp"}},
 	}
-	if config != "" {
+	if in.Config != "" {
 		var extra map[string]any
-		if err := json.Unmarshal([]byte(config), &extra); err != nil {
+		if err := json.Unmarshal([]byte(fill(in.Config)), &extra); err != nil {
 			return Run{}, fmt.Errorf("config: %w", err)
 		}
 		for k, v := range extra {
 			cfg[k] = v
 		}
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return Run{}, err
-	}
 	cfgPath := filepath.Join(dir, "config.json")
 	b, _ := json.MarshalIndent(cfg, "", "  ")
 	if err := os.WriteFile(cfgPath, b, 0o644); err != nil {
 		return Run{}, err
 	}
+	for name, body := range in.Files {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return Run{}, err
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			return Run{}, err
+		}
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, t.Agentchat, "exec", "--config", cfgPath, "-p", "go", "--json", "--approve", "allow")
+	args := []string{"exec", "--config", cfgPath, "-p", "go", "--json", "--approve", "allow"}
+	if in.Stdin != "" {
+		args = []string{"--config", cfgPath, "--ui", "plain", "--no-color"}
+	}
+	for _, a := range in.Args {
+		args = append(args, fill(a))
+	}
+	cmd := exec.CommandContext(ctx, t.Agentchat, args...)
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), in.Env...)
+	cmd.Stdin = strings.NewReader(fill(in.Stdin))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	runErr := cmd.Run()
 	os.WriteFile(filepath.Join(dir, "frames.jsonl"), stdout.Bytes(), 0o644)
 	os.WriteFile(filepath.Join(dir, "stderr.log"), stderr.Bytes(), 0o644)
-	var reqs bytes.Buffer
-	for _, req := range model.seen() {
-		b, _ := json.Marshal(req)
-		reqs.Write(append(b, '\n'))
-	}
-	os.WriteFile(filepath.Join(dir, "requests.jsonl"), reqs.Bytes(), 0o644)
+	writeLines(filepath.Join(dir, "requests.jsonl"), model.seen())
+	writeLines(filepath.Join(dir, "mcp.jsonl"), mcp.seen())
 
 	r := decodeRun(stdout.Bytes())
-	r.Requests = model.seen()
-	r.Stderr = stderr.String()
+	r.Requests, r.MCP = model.seen(), mcp.seen()
+	r.Stdout, r.Stderr, r.Dir = stdout.String(), stderr.String(), dir
+	if in.Stdin != "" {
+		if cmd.ProcessState == nil || ctx.Err() != nil {
+			return r, fmt.Errorf("agentchat didn't finish: %v", runErr)
+		}
+		r.Exit = cmd.ProcessState.ExitCode()
+		return r, nil
+	}
 	if r.Exit < 0 {
 		return r, fmt.Errorf("no summary frame (%v): %s", runErr, firstLine(r.Stderr))
 	}
 	return r, nil
+}
+
+func writeLines[T any](path string, vs []T) {
+	var b bytes.Buffer
+	for _, v := range vs {
+		line, _ := json.Marshal(v)
+		b.Write(append(line, '\n'))
+	}
+	os.WriteFile(path, b.Bytes(), 0o644)
 }
 
 func firstLine(s string) string {
@@ -354,16 +501,52 @@ func firstLine(s string) string {
 	return s
 }
 
-// runCase runs c on t and returns "" when its check holds, else why not.
+// runCase runs c on t and returns "" when its check holds on any of its
+// configs, else why the first one failed.
 func runCase(ctx context.Context, t *tree, c Case, dir string) string {
-	r, err := runScript(ctx, t, c.Config, c.Script, dir)
-	if err != nil {
-		return err.Error()
+	try := func(config, dir string) string {
+		r, err := runScript(ctx, t, c.input(config), dir)
+		if err == nil {
+			err = c.Check(r)
+		}
+		if err != nil {
+			return err.Error()
+		}
+		return ""
 	}
-	if err := c.Check(r); err != nil {
-		return err.Error()
+	why := try(c.Config, dir)
+	for i, alt := range c.Alt {
+		if why == "" {
+			break
+		}
+		if try(alt, filepath.Join(dir, fmt.Sprintf("alt-%d", i+1))) == "" {
+			why = ""
+		}
 	}
-	return ""
+	return why
+}
+
+// runCases runs every case on every tree, a few at a time. whys[c][t] is
+// runCase's answer for case c on tree t. Each run has its own directory,
+// model and server, so runs don't affect each other.
+func runCases(ctx context.Context, cases []Case, trees []*tree, runs string) (whys [][]string) {
+	whys = make([][]string, len(cases))
+	slots := make(chan struct{}, max(1, runtime.NumCPU()/2))
+	var wg sync.WaitGroup
+	for c := range cases {
+		whys[c] = make([]string, len(trees))
+		for t := range trees {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				whys[c][t] = runCase(ctx, trees[t], cases[c], filepath.Join(runs, trees[t].Label, cases[c].ID))
+			}()
+		}
+	}
+	wg.Wait()
+	return whys
 }
 
 // fuzzResult counts a fuzzer's failing seeds on one tree, and keeps the
@@ -391,7 +574,7 @@ func runFuzz(ctx context.Context, t *tree, f Fuzz, seeds int, dir string) fuzzRe
 			for seed := range work {
 				config, script := f.Gen(rand.New(rand.NewPCG(uint64(seed), 0)))
 				o := outcome{script: describe(script)}
-				r, err := runScript(ctx, t, config, script, filepath.Join(dir, fmt.Sprint(seed)))
+				r, err := runScript(ctx, t, input{Config: config, Script: script}, filepath.Join(dir, fmt.Sprint(seed)))
 				if err != nil {
 					o.why = err.Error()
 				} else if err := f.Check(config, script, r); err != nil {
@@ -458,8 +641,8 @@ func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []c
 }
 
 // reportSpec runs every case and fuzzer of spec on each tree, and writes
-// the table.
-func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) {
+// the table. It returns how many cases passed on each tree.
+func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) []int {
 	fmt.Fprintf(w, "#%d spec: %d cases, %d fuzzers x %d seeds\n", issue, len(spec.Cases), len(spec.Fuzz), seeds)
 	row := func(name, source string, cells []string) {
 		line := fmt.Sprintf("  %-34s %-9s", name, source)
@@ -482,11 +665,12 @@ func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds
 		notes = append(notes, fmt.Sprintf("  * %s assumes %s", id, assumes))
 		return "*"
 	}
-	for _, c := range spec.Cases {
+	whys := runCases(ctx, spec.Cases, trees, runs)
+	for ci, c := range spec.Cases {
 		src := c.Source.Kind + mark(c.ID, c.Assumes)
 		var cells []string
 		for i, t := range trees {
-			why := runCase(ctx, t, c, filepath.Join(runs, t.Label, c.ID))
+			why := whys[ci][i]
 			if why == "" {
 				pass[i]++
 				cells = append(cells, "PASS")
@@ -522,4 +706,5 @@ func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds
 		fmt.Fprintln(w, f)
 	}
 	fmt.Fprintf(w, "  frames: %s\n", runs)
+	return pass
 }
