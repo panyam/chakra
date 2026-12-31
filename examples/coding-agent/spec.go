@@ -110,13 +110,17 @@ func (c Case) input(config string) input {
 	return input{Config: config, Script: c.Script, Stdin: c.Stdin, Args: c.Args, Env: c.Env, Files: c.Files, Tools: c.Tools}
 }
 
-// Fuzz generates a config and a script from a seed, runs them, and checks
-// the run against a reference model. A failing seed replays its script.
+// Fuzz generates an input from a seed, runs it, and checks the run against
+// a reference model. A failing seed replays its input.
 type Fuzz struct {
 	ID      string
 	Assumes string
-	Gen     func(*rand.Rand) (config string, script []SpecReply)
-	Check   func(config string, script []SpecReply, r Run) error
+	Gen     func(*rand.Rand) input
+	Check   func(input, Run) error
+
+	// Do, when set, replaces Gen and Check. It makes up its steps as it
+	// goes, and returns them with why the tree fails them.
+	Do func(*Lab, *rand.Rand) (steps string, err error)
 }
 
 // SpecReply is one scripted model turn: tool calls, or the final text.
@@ -164,6 +168,22 @@ func describe(script []SpecReply) string {
 		}
 	}
 	return strings.Join(parts, " → ")
+}
+
+// describe says what the run was given: its config, its REPL lines and its
+// script.
+func (in input) describe() string {
+	s := describe(in.Script)
+	if in.Stdin != "" {
+		s = fmt.Sprintf("%q, model: %s", strings.Split(strings.TrimSpace(in.Stdin), "\n"), s)
+	}
+	if in.Config != "" {
+		s = strings.Join(strings.Fields(in.Config), " ") + ", " + s
+	}
+	if len(in.Env) > 0 {
+		s = strings.Join(in.Env, " ") + ", " + s
+	}
+	return s
 }
 
 // Run is what one case produced: agentchat's frames, decoded, and what the
@@ -591,7 +611,7 @@ func firstLine(s string) string {
 // configs, else why the first one failed.
 func runCase(ctx context.Context, t *tree, c Case, dir string) string {
 	if c.Do != nil {
-		return runDo(ctx, t, c, dir)
+		return runDo(ctx, t, c.Do, dir)
 	}
 	try := func(config, dir string) string {
 		r, err := runScript(ctx, t, c.input(config), dir)
@@ -618,7 +638,7 @@ func runCase(ctx context.Context, t *tree, c Case, dir string) string {
 // labTimeout is how long a case's Do can take, with the builds it asks for.
 const labTimeout = 5 * time.Minute
 
-func runDo(ctx context.Context, t *tree, c Case, dir string) string {
+func runDo(ctx context.Context, t *tree, do func(*Lab) error, dir string) string {
 	ctx, cancel := context.WithTimeout(ctx, labTimeout)
 	defer cancel()
 	l, err := newLab(ctx, t, dir)
@@ -626,7 +646,7 @@ func runDo(ctx context.Context, t *tree, c Case, dir string) string {
 		return err.Error()
 	}
 	defer l.close()
-	if err := c.Do(l); err != nil {
+	if err := do(l); err != nil {
 		return err.Error()
 	}
 	return ""
@@ -655,21 +675,40 @@ func runCases(ctx context.Context, cases []Case, trees []*tree, runs string) (wh
 	return whys
 }
 
+// runSeed runs one seed of f on t in dir. It returns what the seed made up,
+// and why the tree fails it, or "".
+func runSeed(ctx context.Context, t *tree, f Fuzz, seed int, dir string) (what, why string) {
+	rng := rand.New(rand.NewPCG(uint64(seed), 0))
+	if f.Do != nil {
+		why = runDo(ctx, t, func(l *Lab) (err error) {
+			what, err = f.Do(l, rng)
+			return err
+		}, dir)
+		return what, why
+	}
+	in := f.Gen(rng)
+	r, err := runScript(ctx, t, in, dir)
+	if err == nil {
+		err = f.Check(in, r)
+	}
+	if err != nil {
+		why = err.Error()
+	}
+	return in.describe(), why
+}
+
 // fuzzResult counts a fuzzer's failing seeds on one tree, and keeps the
 // first failure for the report.
 type fuzzResult struct {
 	Fail      int
 	FirstSeed int
 	First     string
-	Script    string
+	Input     string
 }
 
 // runFuzz runs seeds 0..seeds-1 of f on t, a few at a time.
 func runFuzz(ctx context.Context, t *tree, f Fuzz, seeds int, dir string) fuzzResult {
-	type outcome struct {
-		why    string
-		script string
-	}
+	type outcome struct{ why, input string }
 	results := make([]outcome, seeds)
 	work := make(chan int)
 	var wg sync.WaitGroup
@@ -678,15 +717,7 @@ func runFuzz(ctx context.Context, t *tree, f Fuzz, seeds int, dir string) fuzzRe
 		go func() {
 			defer wg.Done()
 			for seed := range work {
-				config, script := f.Gen(rand.New(rand.NewPCG(uint64(seed), 0)))
-				o := outcome{script: describe(script)}
-				r, err := runScript(ctx, t, input{Config: config, Script: script}, filepath.Join(dir, fmt.Sprint(seed)))
-				if err != nil {
-					o.why = err.Error()
-				} else if err := f.Check(config, script, r); err != nil {
-					o.why = err.Error()
-				}
-				results[seed] = o
+				results[seed].input, results[seed].why = runSeed(ctx, t, f, seed, filepath.Join(dir, fmt.Sprint(seed)))
 			}
 		}()
 	}
@@ -702,7 +733,7 @@ func runFuzz(ctx context.Context, t *tree, f Fuzz, seeds int, dir string) fuzzRe
 		}
 		res.Fail++
 		if res.FirstSeed < 0 {
-			res.FirstSeed, res.First, res.Script = seed, o.why, o.script
+			res.FirstSeed, res.First, res.Input = seed, o.why, o.input
 		}
 	}
 	return res
@@ -799,8 +830,8 @@ func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds
 			res := runFuzz(ctx, t, f, seeds, filepath.Join(runs, t.Label, "fuzz-"+f.ID))
 			cells = append(cells, fmt.Sprintf("%d/%d", seeds-res.Fail, seeds))
 			if res.Fail > 0 {
-				fails = append(fails, fmt.Sprintf("  fuzz %s on %s: %d seeds fail; seed %d: %s\n      script: %s",
-					f.ID, t.Label, res.Fail, res.FirstSeed, res.First, res.Script))
+				fails = append(fails, fmt.Sprintf("  fuzz %s on %s: %d seeds fail; seed %d: %s\n      input: %s",
+					f.ID, t.Label, res.Fail, res.FirstSeed, res.First, res.Input))
 			}
 		}
 		row("fuzz "+f.ID, src, cells)

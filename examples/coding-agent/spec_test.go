@@ -103,8 +103,7 @@ func TestSourcesMatch(t *testing.T) {
 func TestFuzzersAreSeeded(t *testing.T) {
 	for _, f := range spec661.Fuzz {
 		gen := func(seed uint64) string {
-			cfg, s := f.Gen(rand.New(rand.NewPCG(seed, 0)))
-			return cfg + describe(s)
+			return f.Gen(rand.New(rand.NewPCG(seed, 0))).describe()
 		}
 		if gen(7) != gen(7) {
 			t.Errorf("%s: seed 7 gives two scripts", f.ID)
@@ -115,7 +114,7 @@ func TestFuzzersAreSeeded(t *testing.T) {
 	}
 	collide := false
 	for seed := range 30 {
-		_, s := spec661.Fuzz[0].Gen(rand.New(rand.NewPCG(uint64(seed), 0)))
+		s := spec661.Fuzz[0].Gen(rand.New(rand.NewPCG(uint64(seed), 0))).Script
 		for i := 0; i+1 < len(s); i++ {
 			a, b := s[i], s[i+1]
 			if len(a.Calls) > 0 && len(b.Calls) > 0 && a.Calls[0].Tool != "echo" && b.Calls[0].ID == a.Calls[0].ID {
@@ -194,7 +193,7 @@ func TestSpecRunsOnThisCheckout(t *testing.T) {
 	for issue, spec := range specs {
 		for _, f := range spec.Fuzz {
 			if res := runFuzz(ctx, tr, f, 4, t.TempDir()); res.Fail > 0 {
-				t.Errorf("#%d fuzz %s: %d of 4 seeds fail; seed %d: %s\n  script: %s", issue, f.ID, res.Fail, res.FirstSeed, res.First, res.Script)
+				t.Errorf("#%d fuzz %s: %d of 4 seeds fail; seed %d: %s\n  input: %s", issue, f.ID, res.Fail, res.FirstSeed, res.First, res.Input)
 			}
 		}
 	}

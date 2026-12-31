@@ -215,7 +215,7 @@ var spec661 = Spec{
 			// fan-out member, which calls echo a few times. Call ids come
 			// from c1 to c3, so a child often reuses its parent's id.
 			ID: "tool-source",
-			Gen: func(rng *rand.Rand) (string, []SpecReply) {
+			Gen: func(rng *rand.Rand) input {
 				config := `{"subAgents": [{"name": "helper", "description": "helps"}],
 				  "fanOut": [{"name": "ask_all", "description": "ask everyone", "members": [{"name": "rev1", "description": "one"}]}]}`
 				id := func() string { return fmt.Sprintf("c%d", rng.IntN(3)+1) }
@@ -235,31 +235,31 @@ var spec661 = Spec{
 					}
 					s = append(s, Text("child done"))
 				}
-				return config, append(s, Text("done"))
+				return input{Config: config, Script: append(s, Text("done"))}
 			},
-			Check: sourcesMatch,
+			Check: func(in input, r Run) error { return sourcesMatch(in.Config, in.Script, r) },
 		},
 		{
 			// The main agent calls echo with "a" or "b", one to seven times,
 			// under a stuck block with a random repeats threshold.
 			ID:      "stuck-repeats",
 			Assumes: `the threshold keys are agent.StuckConfig's fields ("repeats"), and "alternations": -1 turns that check off`,
-			Gen: func(rng *rand.Rand) (string, []SpecReply) {
+			Gen: func(rng *rand.Rand) input {
 				repeats := rng.IntN(3) + 2
 				config := fmt.Sprintf(`{"stuck": {"repeats": %d, "alternations": -1}}`, repeats)
 				var s []SpecReply
 				for range rng.IntN(7) + 1 {
 					s = append(s, Call("echo", fmt.Sprintf(`{"message":%q}`, []string{"a", "b"}[rng.IntN(2)])))
 				}
-				return config, append(s, Text("done"))
+				return input{Config: config, Script: append(s, Text("done"))}
 			},
-			Check: func(config string, script []SpecReply, r Run) error {
+			Check: func(in input, r Run) error {
 				var c struct {
 					Stuck struct{ Repeats int } `json:"stuck"`
 				}
-				json.Unmarshal([]byte(config), &c)
+				json.Unmarshal([]byte(in.Config), &c)
 				var steps []string
-				for _, rep := range script {
+				for _, rep := range in.Script {
 					if len(rep.Calls) > 0 {
 						steps = append(steps, rep.Calls[0].Args)
 					}
