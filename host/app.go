@@ -94,9 +94,8 @@ type App struct {
 	watchCtx  context.Context
 	watchStop context.CancelFunc
 
-	injection *agent.EventInjectionPolicy
-	triggers  *agent.TriggerPolicy
-	approval  *agent.TieredApproval
+	triggers *agent.TriggerPolicy
+	approval *agent.TieredApproval
 	// policy runs before approval, and calls it. Nil without WithPolicy or
 	// approval.outside.
 	policy *agent.PolicyGate
@@ -715,7 +714,8 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	app.watchCtx, app.watchStop = context.WithCancel(context.Background())
 	// Before the group starts: a server that is ready at once installs its
 	// event hints from the ready-observer, which needs the policy to exist.
-	app.injection = agent.NewEventInjectionPolicy(agent.EventInjectionConfig{Hints: hintOverrides(cfg)})
+	app.inbox.events = agent.NewEventInjectionPolicy(agent.EventInjectionConfig{Hints: hintOverrides(cfg)})
+	app.inbox.source = app.eventSource(cfg.Spotlight.labels())
 	// The fan-in always exists, because App.Deliver feeds it even when no
 	// server has events configured.
 	app.streams.ctx, app.streams.stop = context.WithCancel(context.Background())
@@ -905,11 +905,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	app.inbox.cfg = o.inbox
 
 	// The pre-turn context pipeline, in declared order. Built after the
-	// producers exist (injection above, memory below) so a nil producer
+	// producers exist (the inbox above, memory below) so a nil producer
 	// contributes no stage at all rather than a stage that no-ops. See
 	// contextPipeline for the order's rationale and where a new stage goes.
 	app.context = contextPipeline{
-		durable:   []ContextStage{app.injectionStage()},
+		durable:   []ContextStage{app.inboxAtStart()},
 		transient: app.memoryStages(),
 	}
 
@@ -919,7 +919,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		Tools:            runnerTools,
 		InstructionsFunc: app.promptBuilder.Build,
 		MaxSteps:         cfg.MaxSteps,
-		StepStages:       append(stepStages(cfg), app.steerStage(), app.criticalEventStage(), app.inboxStage()),
+		StepStages:       append(stepStages(cfg), app.steerStage(), app.inboxMidTurn()),
 		TracerProvider:   o.tp,
 		MeterProvider:    o.mp,
 		// Only the main Runner sets the tree budget; sub-agent / fan-out /
@@ -1176,11 +1176,14 @@ func (a *App) RunTurnWith(ctx context.Context, input string, opts TurnOptions) e
 	return a.runTurns(ctx, turnID, turnInput{text: input, opts: opts, starter: agent.StarterUser})
 }
 
-// turnInput is what a turn starts with. A turn that another session's message
-// starts has only the starter, and the inbox stage brings the message.
+// turnInput is what a turn starts with.
 type turnInput struct {
+	// text is the user's message, or a trigger's instructions. It is empty for
+	// a turn that another session's message starts. The inbox has the message.
 	text string
-	opts TurnOptions
+	// label says what started a turn that the user didn't.
+	label string
+	opts  TurnOptions
 	// announced says the input's user-input event was already emitted, which
 	// is true of steers that missed their turn.
 	announced bool
@@ -1210,12 +1213,13 @@ func (a *App) runOneTurn(ctx context.Context, turnID string, in turnInput) (late
 	input, opts, fromUser := in.text, in.opts, in.starter == agent.StarterUser
 	if fromUser {
 		a.inbox.userSpoke()
-	} else {
-		// The turn that just ended may have read every message.
-		a.inbox.woken()
-		if !a.inbox.startTurn() {
-			return nil, nil
-		}
+	} else if in.starter == agent.StarterSession && !a.inbox.startTurn() {
+		// The turn that just ended read every message.
+		return nil, nil
+	}
+	if !fromUser {
+		// The turn printed over the REPL's input marker.
+		defer a.promptREPL()
 	}
 	kept := false
 	defer func() { a.inbox.settle(kept) }()
@@ -1248,7 +1252,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID string, in turnInput) (late
 	}
 	if !fromUser {
 		// A surface learns of the turn here, as for a trigger's.
-		a.emit(HostEvent{Kind: HostTriggerFired, Label: "session message", TurnID: turnID})
+		a.emit(HostEvent{Kind: HostTriggerFired, Label: in.label, TurnID: turnID})
 	}
 	if fromUser && !in.announced {
 		a.emit(HostEvent{Kind: HostUserInput, Message: input, TurnID: turnID, ClientMessageID: opts.ClientMessageID})
@@ -1280,16 +1284,23 @@ func (a *App) runOneTurn(ctx context.Context, turnID string, in turnInput) (late
 		}
 		input = transformed
 	}
-	var said []agent.Message
-	if fromUser {
-		said = []agent.Message{{ID: turnID, Role: agent.RoleUser, Text: input}}
+	var given []agent.Message
+	switch {
+	case fromUser:
+		given = []agent.Message{{ID: turnID, Role: agent.RoleUser, Text: input}}
+	case input != "":
+		given = []agent.Message{{Role: agent.RoleSystem, Text: input}}
 	}
-	a.history = a.context.runDurable(ctx, a.history, said...)
+	// said is what the turn adds to history before the model runs. It is
+	// stored with the answer, or rolled back with the turn.
+	before := len(a.history)
+	a.history = a.context.runDurable(ctx, a.history, given...)
+	said := slices.Clone(a.history[before:])
 
 	persist := a.session.store != nil
 	if persist {
 		if err := a.ensureRunLocked(ctx); err != nil {
-			a.history = a.history[:len(a.history)-len(said)]
+			a.history = a.history[:before]
 			return nil, a.failTurn(ctx, turnID, err)
 		}
 	}
@@ -1350,7 +1361,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID string, in turnInput) (late
 			a.endExtensionTurns(ctx, result, err)
 			return nil, a.failTurn(ctx, turnID, err)
 		}
-		a.history = a.history[:len(a.history)-len(said)]
+		a.history = a.history[:before]
 		a.endExtensionTurns(ctx, nil, err)
 		return nil, a.failTurn(ctx, turnID, err)
 	}

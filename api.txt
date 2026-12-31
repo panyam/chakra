@@ -534,6 +534,7 @@ pkg github.com/panyam/chakra, type IncomingEvent struct, Time time.Time
 pkg github.com/panyam/chakra, type InjectedContext struct
 pkg github.com/panyam/chakra, type InjectedContext struct, Event IncomingEvent
 pkg github.com/panyam/chakra, type InjectedContext struct, Priority string
+pkg github.com/panyam/chakra, type InjectedContext struct, Retained bool
 pkg github.com/panyam/chakra, type InjectedContext struct, Text string
 pkg github.com/panyam/chakra, type JudgeScreenConfig struct
 pkg github.com/panyam/chakra, type JudgeScreenConfig struct, AllowOnError bool

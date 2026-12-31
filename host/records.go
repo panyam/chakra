@@ -15,6 +15,7 @@ import (
 // from. The "chakra." prefix is reserved for the host (agent.Record).
 const (
 	recordUserInput     = "chakra.user-input"
+	recordTriggerFired  = "chakra.trigger-fired"
 	recordTurnDone      = "chakra.turn-done"
 	recordTurnFailed    = "chakra.turn-failed"
 	recordTurnCancelled = "chakra.turn-cancelled"
@@ -71,6 +72,7 @@ type framingRecord struct {
 // kind.
 var framingKinds = map[HostEventKind]string{
 	HostUserInput:     recordUserInput,
+	HostTriggerFired:  recordTriggerFired,
 	HostTurnDone:      recordTurnDone,
 	HostTurnFailed:    recordTurnFailed,
 	HostTurnCancelled: recordTurnCancelled,
@@ -120,13 +122,13 @@ type replayer struct {
 }
 
 // at returns the host event for stored event seq of run, with its TurnStart,
-// and false for a record it doesn't know. A turn opens at its user-input
-// record, or at its runner turn-begin when it has none, as a turn that runs
+// and false for a record it doesn't know. A turn opens at its user-input or
+// trigger-fired record, or at its runner turn-begin when it has none, as a turn that runs
 // a late steer does. That matches the TurnStart the live event had, because
 // the stored event before the turn is the same either way.
 func (r *replayer) at(run string, seq int, e agent.Event) (HostEvent, bool) {
 	opens := r.turnStart == "" && (e.Kind == agent.EventTurnBegin ||
-		e.Kind == agent.EventRecord && e.Record != nil && e.Record.Kind == recordUserInput)
+		e.Kind == agent.EventRecord && e.Record != nil && (e.Record.Kind == recordUserInput || e.Record.Kind == recordTriggerFired))
 	if opens {
 		r.turnStart = cursor{run: run, seq: seq - 1}.String()
 	}
