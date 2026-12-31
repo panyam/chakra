@@ -191,8 +191,9 @@ var spec661 = Spec{
 		{
 			ID:      "stuck-collapse-switch",
 			Source:  Issue(q661Block),
-			Assumes: `the switch is "policy": "collapse", PR #669's form; the issue doesn't give a key`,
+			Assumes: `the switch is "policy": "collapse", as PR #669 wrote it, or "collapse": true, as every agent run did; the issue doesn't give a key`,
 			Config:  `{"stuck": {"policy": "collapse"}}`,
+			Alt:     []string{`{"stuck": {"collapse": true}}`},
 			Script:  repeatEcho(5, echoSame),
 			Check: func(r Run) error {
 				// The detector trips after step 3, so requests 4 to 6 come after.
