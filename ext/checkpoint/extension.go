@@ -272,7 +272,11 @@ func (e *Extension) runUndo(ctx context.Context, args string) (host.CmdResult, e
 	if extra := e.offerProposals(ctx, e.gaps()); extra != "" {
 		report += "\n\n" + extra
 	}
-	return host.CmdResult{Kind: host.CmdMessage, Message: report}, nil
+	out := host.CmdResult{Kind: host.CmdMessage, Message: report}
+	if n := len(res.Restored); n > 0 {
+		out.Changed = fmt.Sprintf("undo: %d file(s) restored", n)
+	}
+	return out, nil
 }
 
 // nextUndoTarget picks which checkpoint a bare /undo restores. It goes one turn

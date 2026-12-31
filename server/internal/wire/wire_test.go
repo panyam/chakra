@@ -50,6 +50,7 @@ var (
 		host.HostProcessOutput:      {"ProcessOutput"},
 		host.HostRecord:             {"TurnID", "Record"},
 		host.HostSessionMessage:     {"SessionMessage"},
+		host.HostSessionUpdated:     {"Message", "By", "ClientMessageID", "Settings"},
 	}
 
 	runnerFields = map[agent.EventKind][]string{
@@ -116,10 +117,10 @@ func TestEveryRunnerEventFieldSurvives(t *testing.T) {
 }
 
 func TestEveryCommandFieldSurvives(t *testing.T) {
-	covers(t, commandFields, "../../../host/commands.go", "CmdKind", reflect.TypeFor[host.CmdResult](), []string{"Kind", "Message", "Quit"})
+	covers(t, commandFields, "../../../host/commands.go", "CmdKind", reflect.TypeFor[host.CmdResult](), []string{"Kind", "Message", "Quit", "Changed"})
 	for kind, fields := range commandFields {
 		r := host.CmdResult{Kind: kind}
-		fillFields(t, &r, append(fields, "Message", "Quit"))
+		fillFields(t, &r, append(fields, "Message", "Quit", "Changed"))
 		t.Run(string(kind), func(t *testing.T) {
 			got := CommandFromProto(resend(t, CommandToProto(r)))
 			if g, w := canonical(t, got), canonical(t, r); !reflect.DeepEqual(g, w) {

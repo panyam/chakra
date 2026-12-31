@@ -52,7 +52,7 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 		go func() {
 			res, err := local(localCtx, req)
 			if localCtx.Err() == nil {
-				a.events.log.Resolve(off, elicitResolution{res: res, err: err, by: "local"})
+				a.events.log.Resolve(off, elicitResolution{res: res, err: err, by: localSurface})
 			}
 		}()
 
@@ -78,6 +78,9 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 		}
 	}
 }
+
+// localSurface is the By of the App's own terminal.
+const localSurface = "local"
 
 // askCancelled is the resolver tag for a turn cancelled before any surface
 // answered; it unblocks the AwaitResolution goroutine without emitting a

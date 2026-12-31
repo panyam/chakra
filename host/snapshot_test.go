@@ -102,6 +102,7 @@ func TestEveryHostEventSurvivesJSON(t *testing.T) {
 		{Kind: HostUserInput, TurnID: "t1", Message: "hi", ClientMessageID: "m1", Cursor: "c", TurnStart: "s"},
 		{Kind: HostProcessOutput, ProcessOutput: &ProcessOutput{Source: "exec", ID: "p1", Text: "line\n", Exited: true, ExitCode: 2}},
 		{Kind: HostSessionMessage, SessionMessage: &SessionMessage{ID: "smsg-1", From: SessionRef{ID: "s1", Title: "Fix the library", Product: "coding"}, Text: "it's in", Event: "fix.merged", Data: core.NewRawJSON([]byte(`{"pr":7}`)), Time: time.Unix(1700000000, 0).UTC(), Handled: true}},
+		{Kind: HostSessionUpdated, Message: "model: claude", By: "phone", ClientMessageID: "m2", Settings: &SessionSettings{ModelLabel: "claude", ActiveProvider: "claude", ApprovalMode: "ask"}},
 		{Kind: HostRecord, Record: &agent.Record{Kind: "receipt", Data: core.NewRawJSON([]byte(`{"n":1}`))}},
 	}
 	seen := map[string]bool{}

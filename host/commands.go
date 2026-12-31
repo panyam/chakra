@@ -73,6 +73,11 @@ type CmdResult struct {
 	Kind    CmdKind
 	Message string
 
+	// Changed says in one line what the command changed for everybody on the
+	// session, such as "model: claude". Dispatch announces it as a
+	// HostSessionUpdated. Empty means the command only read something.
+	Changed string
+
 	Providers      []string
 	ActiveProvider string
 	RunID          string
@@ -168,13 +173,35 @@ func (r *CommandRegistry) Match(prefix string) []string {
 // so the caller can distinguish "not a command, treat as a turn" from a
 // command that failed.
 func (a *App) Dispatch(ctx context.Context, line string) (CmdResult, error) {
+	return a.DispatchWith(ctx, line, DispatchOptions{})
+}
+
+// DispatchOptions says who runs a slash command.
+type DispatchOptions struct {
+	// By is the client's label, such as "terminal" or "phone". Every client
+	// sees it on the HostSessionUpdated that the command causes.
+	By string
+	// ClientMessageID is an id the client made for this command. It comes back
+	// on that event, so the client knows its own change. It doesn't stop a
+	// command sent twice from running twice.
+	ClientMessageID string
+}
+
+// DispatchWith is Dispatch with the client that runs the command. When the
+// command changed the session (CmdResult.Changed), every observer gets a
+// HostSessionUpdated before DispatchWith returns.
+func (a *App) DispatchWith(ctx context.Context, line string, opts DispatchOptions) (CmdResult, error) {
 	line = strings.TrimSpace(line)
 	word, args, _ := strings.Cut(line, " ")
 	cmd, ok := a.commands.Lookup(word)
 	if !ok {
 		return CmdResult{}, ErrUnknownCommand
 	}
-	return cmd.Run(ctx, strings.TrimSpace(args))
+	res, err := cmd.Run(ctx, strings.TrimSpace(args))
+	if err == nil && res.Changed != "" {
+		a.announceUpdate(res.Changed, opts)
+	}
+	return res, err
 }
 
 // Commands exposes the registry so a surface can list commands or drive
@@ -245,8 +272,12 @@ func (a *App) registerBuiltinCommands() {
 
 	r.Register(&Command{Name: "approve", Help: "show or set approval mode (allow | reversible-auto | read-only-auto | ask)",
 		Run: func(_ context.Context, args string) (CmdResult, error) {
+			var changed string
 			if args != "" && a.approval != nil {
 				mode := parseApprovalMode(args)
+				if mode != a.approval.DefaultMode() {
+					changed = "approval mode: " + approvalModeName(mode)
+				}
 				a.approval.SetDefaultMode(mode)
 				a.persistOverlay("approval mode", func(o *configOverlay) error {
 					return o.setApprovalMode(approvalModeName(mode))
@@ -258,7 +289,7 @@ func (a *App) registerBuiltinCommands() {
 				return CmdResult{Kind: CmdApproval, Message: "approval gate off"}, nil
 			}
 			mode := approvalModeName(a.approval.DefaultMode())
-			return CmdResult{Kind: CmdApproval, Approval: &ApprovalStatus{Mode: mode}, Message: "approval mode: " + mode}, nil
+			return CmdResult{Kind: CmdApproval, Approval: &ApprovalStatus{Mode: mode}, Message: "approval mode: " + mode, Changed: changed}, nil
 		}})
 
 	r.Register(&Command{Name: "servers", Aliases: []string{"mcp"}, Help: "list MCP servers and their state; /servers reconnect <name> retries one; /servers tools <name> lists one server's tools",
@@ -375,41 +406,55 @@ func (a *App) registerBuiltinCommands() {
 			if strings.TrimSpace(args) == "" {
 				return CmdResult{}, errors.New("usage: /add-dir <path>")
 			}
+			before := 0
+			if a.roots != nil {
+				before = len(a.roots.dirs())
+			}
 			if err := a.AddRoot(ctx, args); err != nil {
 				return CmdResult{}, err
 			}
-			return CmdResult{Kind: CmdMessage, Message: "workspace roots: " + strings.Join(a.roots.dirs(), ", ")}, nil
+			dirs := a.roots.dirs()
+			res := CmdResult{Kind: CmdMessage, Message: "workspace roots: " + strings.Join(dirs, ", ")}
+			if len(dirs) > before {
+				res.Changed = "added folder " + dirs[len(dirs)-1]
+			}
+			return res, nil
 		}})
 
 	r.Register(&Command{Name: "resume", Help: "switch to an existing session: /resume <id>",
 		Run: func(ctx context.Context, args string) (CmdResult, error) {
-			if err := a.Resume(ctx, args); err != nil {
+			if err := a.resume(ctx, args); err != nil {
 				return CmdResult{}, err
 			}
-			return CmdResult{Kind: CmdSession, RunID: args}, nil
+			return CmdResult{Kind: CmdSession, RunID: args, Changed: runChanged(args)}, nil
 		}})
 
 	r.Register(&Command{Name: "fork", Help: "fork the current session: /fork [new-id]",
 		Run: func(ctx context.Context, args string) (CmdResult, error) {
-			id, err := a.Fork(ctx, args, 0)
+			id, err := a.fork(ctx, args, 0)
 			if err != nil {
 				return CmdResult{}, err
 			}
-			return CmdResult{Kind: CmdSession, RunID: id}, nil
+			return CmdResult{Kind: CmdSession, RunID: id, Changed: runChanged(id)}, nil
 		}})
 
 	r.Register(&Command{Name: "provider", Help: "list or switch model connections: /provider [name]",
 		Run: func(_ context.Context, args string) (CmdResult, error) {
+			var changed string
 			if args != "" {
-				if err := a.SwitchProvider(args); err != nil {
+				_, was := a.Providers()
+				if err := a.switchProvider(args); err != nil {
 					return CmdResult{}, err
+				}
+				if was != args {
+					changed = "model: " + a.ModelLabel()
 				}
 				a.persistOverlay("provider", func(o *configOverlay) error {
 					return o.setActiveConnection(args)
 				})
 			}
 			names, active := a.Providers()
-			return CmdResult{Kind: CmdProviders, Providers: names, ActiveProvider: active}, nil
+			return CmdResult{Kind: CmdProviders, Providers: names, ActiveProvider: active, Changed: changed}, nil
 		},
 		Complete: func(prefix string) []string {
 			names, _ := a.Providers()

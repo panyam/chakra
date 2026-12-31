@@ -194,6 +194,14 @@ func (a *App) SearchSessions(ctx context.Context, query string) ([]agent.RunInfo
 // unknown runID is an error and changes nothing, so a typo cannot silently
 // start an empty session. Use AttachRun for create-or-resume.
 func (a *App) Resume(ctx context.Context, runID string) error {
+	if err := a.resume(ctx, runID); err != nil {
+		return err
+	}
+	a.announceUpdate(runChanged(runID), DispatchOptions{})
+	return nil
+}
+
+func (a *App) resume(ctx context.Context, runID string) error {
 	a.turnMu.Lock()
 	defer a.turnMu.Unlock()
 	if a.session.store == nil {
@@ -253,6 +261,14 @@ func (a *App) restoreRunLocked(run agent.Run) {
 // whole log. History is already the shared prefix then, so no reload is
 // needed.
 func (a *App) Fork(ctx context.Context, newRunID string, atMessage int) (string, error) {
+	id, err := a.fork(ctx, newRunID, atMessage)
+	if err == nil {
+		a.announceUpdate(runChanged(id), DispatchOptions{})
+	}
+	return id, err
+}
+
+func (a *App) fork(ctx context.Context, newRunID string, atMessage int) (string, error) {
 	a.turnMu.Lock()
 	defer a.turnMu.Unlock()
 	if a.session.store == nil {

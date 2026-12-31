@@ -80,6 +80,12 @@ func EventToProto(ev host.HostEvent) *webv1.Frame {
 		f.Event = &webv1.Frame_Record{Record: record(ev.Record)}
 	case host.HostSessionMessage:
 		f.Event = &webv1.Frame_SessionMessage{SessionMessage: sessionMessage(ev.SessionMessage)}
+	case host.HostSessionUpdated:
+		u := &webv1.SessionUpdated{Text: ev.Message, By: ev.By, ClientMessageId: ev.ClientMessageID}
+		if s := ev.Settings; s != nil {
+			u.ModelLabel, u.ActiveProvider, u.ApprovalMode = s.ModelLabel, s.ActiveProvider, s.ApprovalMode
+		}
+		f.Event = &webv1.Frame_SessionUpdated{SessionUpdated: u}
 	}
 	fixUTF8(f.ProtoReflect())
 	return f
@@ -164,6 +170,10 @@ func EventFromProto(f *webv1.Frame) host.HostEvent {
 		ev.Record, ev.TurnID = toRecord(v.Record), v.Record.GetTurnId()
 	case *webv1.Frame_SessionMessage:
 		ev.SessionMessage = toSessionMessage(v.SessionMessage)
+	case *webv1.Frame_SessionUpdated:
+		u := v.SessionUpdated
+		ev.Message, ev.By, ev.ClientMessageID = u.GetText(), u.GetBy(), u.GetClientMessageId()
+		ev.Settings = &host.SessionSettings{ModelLabel: u.GetModelLabel(), ActiveProvider: u.GetActiveProvider(), ApprovalMode: u.GetApprovalMode()}
 	}
 	return ev
 }

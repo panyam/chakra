@@ -220,6 +220,9 @@ type App struct {
 	// through (Dispatch / Commands). Built in NewApp.
 	commands *CommandRegistry
 
+	// updateMu orders HostSessionUpdated events (announceUpdate).
+	updateMu sync.Mutex
+
 	// promptBuilder assembles the per-turn system prompt from ordered sections
 	// (base instructions + per-server skills by default; customizable via
 	// WithSystemPromptBuilder). Wired as RunnerConfig.InstructionsFunc.
@@ -1414,7 +1417,16 @@ func (a *App) ModelLabel() string {
 // turns. An unknown name or a build failure leaves the current provider
 // in place (the error says which). The swap takes effect on the next
 // model call; a turn already streaming finishes on its original provider.
+// Every observer gets a HostSessionUpdated.
 func (a *App) SwitchProvider(name string) error {
+	if err := a.switchProvider(name); err != nil {
+		return err
+	}
+	a.announceUpdate("model: "+a.ModelLabel(), DispatchOptions{})
+	return nil
+}
+
+func (a *App) switchProvider(name string) error {
 	if a.connections == nil {
 		return fmt.Errorf("host: no connections configured")
 	}
@@ -1466,7 +1478,7 @@ func (a *App) REPL(ctx context.Context, in io.Reader, turnCtx func() (context.Co
 		switch {
 		case line == "":
 		case strings.HasPrefix(line, "/"):
-			res, err := a.Dispatch(ctx, line)
+			res, err := a.DispatchWith(ctx, line, DispatchOptions{By: localSurface})
 			if errors.Is(err, ErrUnknownCommand) {
 				a.emit(HostEvent{Kind: HostTurnFailed, Err: fmt.Sprintf("unknown command %q (try /tools, /provider, /session, /quit)", line)})
 			} else if err != nil {
