@@ -15,7 +15,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 ## Across threads
 
-- The checkout lives at `~/newstack/chakra/<branch>`. chakra requires released mcpkit versions, so a worktree can sit at any path (CLAUDE.md Traps).
+- The checkout lives at `~/newstack/chakra/<branch>`. chakra requires released mcpkit versions, so a worktree can sit at any path (AGENTS.md Traps).
 - #234, #258, #329, #433, #468, #565, #579, #696, #697 and #726 are `waiting` on the trigger each issue names.
 - Live runs load `~/personal/envvars` for `GEMINI_API_KEY` and `ANTHROPIC_API_KEY`. The Gemini key has used Google's billed tier since 2026-11-29. Since 2026-12-05 the Anthropic key gets `invalid x-api-key`, so haiku can't run. `OPENAI_API_KEY` works, and #690's gpt-5.5 runs used it.
 - Every session's qwen3-4b live runs share one llama-server on :8092. Don't stop a server another session's run is using. `make llm-serve MODEL=qwen3-4b` starts it with 32k-token slots, and leaves a running one alone.
@@ -52,4 +52,4 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - **Open questions**:
   - #646 plans an "inbox API" for approvals that wait for a person. `host.WithInbox` is what the model hasn't read (PR 740). Which one gets another name?
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
-  - `CLAUDE.md` is at about 9,000 characters, against an aim of 6,000. Should the closed missions' exercise list move to `benchmarks/README.md`?
+  - `AGENTS.md` is at about 9,000 characters, against an aim of 6,000. Should the closed missions' exercise list move to `benchmarks/README.md`?

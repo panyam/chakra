@@ -150,7 +150,7 @@ purpose. Here it should never be in that state.
 
 ## Where knowledge lives
 
-- `CLAUDE.md` — the traps that cause wrong edits. Read before editing.
+- `AGENTS.md` — the traps that cause wrong edits. Read before editing.
 - `CONSTRAINTS.md` — enforceable invariants (A1 through A10), each with a verify recipe.
 - `NOTES.md` — why the code is shaped this way and what bit us.
 - `docs/` — design frames (`DESIGN.md`, `COMPOSITION.md`, `MEMORY_FLOW.md`),
