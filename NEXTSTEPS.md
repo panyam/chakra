@@ -7,11 +7,11 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - Five feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent. Each is worked in its own session and worktree. Mission #337 is paused, and #607's benchmarks are parked.
 - #711 (terminal, browser and phone on one live session) closed on 2026-12-31, after the user tried it on their phone. `make attach-exercise` passed all 7 steps at c891f4fa.
-- #604 has 9 of 26 tickets closed. In flight: #758, with its text half in PR 764 on `terminal-results` and pictures on `terminal-pictures`. Next: #691 (it unblocks 3). `make attach-exercise` and `make coding-harness-exercise` pass at 71aaf42b. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps. It now prints a spec score in place of `checks=`, so the next live run sets the baseline.
+- #604 has 9 of 26 tickets closed. In flight: #758, with its second half in PR 765 on `terminal-pictures`. Next: #691 (it unblocks 3). `make attach-exercise` and `make coding-harness-exercise` pass at 4d00385c. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps. It now prints a spec score in place of `checks=`, so the next live run sets the baseline.
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - Docsite follow-up: #674. mcpkit follow-up: panyam/mcpkit#1816.
 - #632 has 3 of 9 tickets closed. Next: #635, which builds `make work-agent-exercise`.
-- This run: PRs 761 and 763 merged and closed #755. PR 762 merged and closed #753.
+- This run: PR 764 merged, the first half of #758.
 
 ## Across threads
 
@@ -54,6 +54,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
   - Each session keeps its images and big tool results as files in its own folder, and deleting the session deletes them. `agent.BlobStore` replaces `ToolResultStore`, and `NewOffloadingSource` takes a `RunBlobs` function. Sessions saved before this aren't converted. New: `store.WithBlobs`, `store.NewFileBlobStore`, `chakratest.CheckBlobStore` (PR 761).
   - `--profile <name>` gives agentchat and agentweb a config, a workspace file and a place for sessions. `agentchat up` attaches to a profile's server and starts one if none runs, and `agentchat down` stops it. `CHAKRA_PROFILE_FOLDER` wins over `--profile`. The new `make dogfood-stop` can't see a server that the old script started, so stop that one by hand once (PR 762).
   - An event has a hash and a size for an image or a file, and no bytes. `Data` in an event is now a reference, and a client opens it with `App.Blob` or `hostclient.Session.Blob`. The server has each file at `/chakra.web.v1.HostService/blobs/{hash}`. New: `Content.stored` in the protos, `Session.BlobURL`, and `sessionFiles` and `ChakraChatView.files` in `@panyam/chakra-web` (PR 763).
+  - agentchat shows about 10 lines of each tool result, drawn by its type, with a link for an image or a file. `/show <n>` prints a whole result, and space opens it in the notebook. New: `host.WithToolResults` and `host.TerminalOption` (PR 764).
 - **Next action**: #611, #616, #624 or #635, one per worktree, and #691 for #604. Before #691, run `make coding-agent-exercise LIVE=deepseek`, then again with `CA_SPEC_GIVEN=1`. No live model has run that yet. Not tried for real yet: the dogfood agent opening a PR with `gh pr create`. panyam/diffpp#176 waits for the next release.
 - **Open questions**:
   - #646 plans an "inbox API" for approvals that wait for a person. `host.WithInbox` is what the model hasn't read (PR 740). Which one gets another name?
@@ -63,8 +64,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## terminal-pictures
 
 - **Last touched**: 2026-12-31 (local:~/newstack/chakra/terminal-pictures)
-- **Ticket**: #758, second half. PR 764 (`terminal-results`) is the first half and merges before it.
+- **Ticket**: #758, second half, in draft PR 765. PR 764 was the first half.
 - **Why**: an image, a Mermaid diagram or an SVG shows in the terminal itself.
-- **Where it stopped**: the worktree exists, and has no code yet. `charmbracelet/x/ansi` already has encoders for iTerm2's and Kitty's image protocols.
-- **Next action**: try one PNG in iTerm2 and in Ghostty, with and without tmux, through bubbletea's inline mode.
-- **Decided**: a hidden Chrome draws diagrams when it is installed, a setting can give another command for each type (`mmdc`, `dot`), and otherwise only links show. Anything drawn gets a `picture` link and a `source` link.
+- **Where it stopped**: the code, tests and docs are in the PR. An image is Kitty's placeholder characters, and iTerm2 3.7 showed those correctly in a trial. A hidden Chrome draws the diagrams. The PR also fixes `TestMakeDogfood`. That test needs gopls, and GitHub's machines have none, so a run of main there is red until the PR merges.
+- **Next action**: the user looks at agentchat in Ghostty and iTerm2, in the TUI, the notebook and tmux. Then mark the PR ready.
+- **Watch**: `TestTheConversationSoFar/notebook` ran out of time once in CI on PR 764 and passed on the rerun. If it fails again, look for a lost last redraw before blaming load.
