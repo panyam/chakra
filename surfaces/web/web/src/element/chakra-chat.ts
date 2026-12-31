@@ -1,5 +1,5 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
-import { hostClient, scoped } from "@panyam/chakra-web";
+import { hostClient, scoped, type Frame } from "@panyam/chakra-web";
 import { createConversationStore, type ConversationStore } from "../conversation.js";
 import { WatchStream } from "@panyam/chakra-web";
 import { emptyActivity, foldActivity, type Activity } from "./activity.js";
@@ -200,7 +200,7 @@ export class ChakraChat extends HTMLElement {
       this.watch = new WatchStream(session, (ev) => {
         store.ingest(ev);
         const a = setActivity((a) => foldActivity(a, ev, store.turns().length));
-        setCards((c) => foldCards(c, ev, a.anchor, (name) => this.renderers.has(name)));
+        setCards((c) => foldCards(c, ev, transcriptAnchor(a, ev), (name) => this.renderers.has(name)));
       });
       this.watch.start();
       createEffect(() => this.render(store, activity(), cards(), prompts()));
@@ -260,14 +260,14 @@ export class ChakraChat extends HTMLElement {
     const log = this.root.querySelector(".log")!;
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
     const turns = store.turns().map((t) => (t.answer ? null : line(t.role, t.text, t.steer ? "steer" : "", t.from)));
-    // Each turn's tool activity and cards go before the transcript line at
-    // their anchor, so they sit after the question and before the answer.
+    // Thinking, tool calls and cards go before the transcript line at their
+    // anchor, so a call sits between the messages around it.
     const between = (i: number): Node[] => [
       ...(i === activity.anchor && activity.thinking ? [thinking(activity.thinking)] : []),
-      ...(i === activity.anchor ? activity.tools.map((t) => line("tool", `${t.name} · ${t.status}`, t.status)) : []),
+      ...activity.tools.filter((t) => t.anchor === i).map((t) => line("tool", `${t.name} · ${t.status}`, t.status)),
       ...cards.filter((c) => c.anchor === i).flatMap((c) => this.cardView(c) ?? []),
     ];
-    const last = Math.max(turns.length, activity.anchor, ...cards.map((c) => c.anchor));
+    const last = Math.max(turns.length, activity.anchor, ...activity.tools.map((t) => t.anchor), ...cards.map((c) => c.anchor));
     const transcript: Node[] = [];
     for (let i = 0; i <= last; i++) transcript.push(...between(i), ...(turns[i] ? [turns[i]!] : []));
     log.replaceChildren(
@@ -339,6 +339,13 @@ export class ChakraChat extends HTMLElement {
     el.textContent = text;
     el.hidden = !text;
   }
+}
+
+// transcriptAnchor is where a finished call's card goes, beside the call.
+function transcriptAnchor(a: Activity, ev: Frame): number {
+  const re = ev.event.case === "runnerEvent" ? ev.event.value.event : undefined;
+  const id = re?.case === "toolEnd" ? re.value.call?.id : undefined;
+  return a.tools.find((t) => t.id === id)?.anchor ?? a.anchor;
 }
 
 function line(role: string, text: string, extra: string, from = ""): HTMLElement {

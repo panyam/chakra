@@ -551,6 +551,26 @@ describe("ConversationStore steering", () => {
   });
 });
 
+describe("a turn with several model steps", () => {
+  const twoSteps = [
+    runner({ case: "textDelta", value: { text: "Let me look." } }, 1),
+    runner({ case: "stepDone", value: {} }, 1),
+    runner({ case: "toolBegin", value: { call: { id: "c", name: "read_file" } } }, 1),
+    runner({ case: "toolEnd", value: { call: { id: "c", name: "read_file" } } }, 1),
+    runner({ case: "textDelta", value: { text: "## Found it" } }, 2),
+  ];
+
+  it("ends a message at each step, so the next one starts on its own", () => {
+    const store = createRoot(() => createConversationStore({} as any));
+    twoSteps.forEach(store.ingest);
+    expect(store.turns()).toEqual([{ role: "assistant", text: "Let me look." }]);
+    expect(store.streaming()).toBe("## Found it");
+    store.ingest(runner({ case: "stepDone", value: {} }, 2));
+    store.ingest(runner({ case: "turnEnd", value: {} }, 2));
+    expect(store.turns().map((t) => t.text)).toEqual(["Let me look.", "## Found it"]);
+  });
+});
+
 describe("/share", () => {
   const lines: string[] = [];
   const client: any = {

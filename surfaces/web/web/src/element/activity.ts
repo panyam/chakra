@@ -5,6 +5,9 @@ export interface ToolLine {
   id: string;
   name: string;
   status: "running" | "done" | "error" | "denied" | "cancelled";
+  // anchor is how many transcript lines existed when the call began. A turn
+  // can have a message, a call, then another message.
+  anchor: number;
 }
 
 // Activity is what the element shows for the latest turn besides the
@@ -12,7 +15,7 @@ export interface ToolLine {
 // the transcript, and this keeps the rest. A new turn clears it, so the tools
 // of the last turn stay visible until the next one starts. anchor is how many
 // transcript lines existed when the turn began. The element draws the
-// activity there, so it sits after the question and before the answer.
+// thinking there, after the question, and each call at its own anchor.
 export interface Activity {
   thinking: string;
   tools: ToolLine[];
@@ -30,8 +33,8 @@ const endStatus = {
 } as const;
 
 // foldActivity applies one host event. transcriptLength is the number of
-// transcript lines after the event, and a turn-begin records it as the
-// anchor. Events it doesn't use return the same object, so a caller can skip
+// transcript lines after the event. A turn-begin and a tool-begin record it as
+// their anchor. Events it doesn't use return the same object, so a caller can skip
 // a render.
 export function foldActivity(a: Activity, ev: Frame, transcriptLength = 0): Activity {
   if (ev.event.case !== "runnerEvent") return a;
@@ -43,7 +46,7 @@ export function foldActivity(a: Activity, ev: Frame, transcriptLength = 0): Acti
       return { ...a, thinking: a.thinking + re.value.text };
     case "toolBegin": {
       const id = re.value.call?.id || String(a.tools.length);
-      return { ...a, tools: [...a.tools, { id, name: re.value.call?.name || "tool", status: "running" }] };
+      return { ...a, tools: [...a.tools, { id, name: re.value.call?.name || "tool", status: "running", anchor: transcriptLength }] };
     }
     case "toolEnd":
     case "toolError":

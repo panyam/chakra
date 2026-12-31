@@ -214,6 +214,7 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
           case "toolEnd":
             setActivity("");
             break;
+          case "stepDone": // the model can speak again after its tool calls
           case "turnEnd":
             commitAssistant();
             break;
