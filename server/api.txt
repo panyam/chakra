@@ -318,6 +318,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ElicitRequest
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ElicitRequest) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ElicitResolved) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ElicitResolved) GetAction() AskAction
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ElicitResolved) GetApproval() bool
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ElicitResolved) GetAskId() int64
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ElicitResolved) GetBy() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ElicitResolved) GetQuestion() string
@@ -1312,6 +1313,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitRequest str
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitRequest struct, Request *Elicitation
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitResolved struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitResolved struct, Action AskAction
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitResolved struct, Approval bool
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitResolved struct, AskId int64
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitResolved struct, By string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ElicitResolved struct, Question string

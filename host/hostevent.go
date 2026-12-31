@@ -221,8 +221,10 @@ type HostEvent struct {
 	Elicit *core.ElicitationRequest
 	By     string
 	// Action is accept, decline or cancel on HostElicitResolved, as in MCP.
-	// It is empty when the prompt itself failed.
-	Action string
+	// It is empty when the prompt itself failed. Approval says the ask was a
+	// yes or no on a call, not another form such as "which branch?".
+	Action   string
+	Approval bool
 
 	// ProcessOutput is the output on HostProcessOutput.
 	ProcessOutput *ProcessOutput

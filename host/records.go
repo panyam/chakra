@@ -77,10 +77,11 @@ type answerRecord struct {
 	Question string `json:"question"`
 	Action   string `json:"action"`
 	By       string `json:"by,omitempty"`
+	Approval bool   `json:"approval,omitempty"`
 }
 
 func answerEvent(ev HostEvent) (agent.Event, bool) {
-	data, err := json.Marshal(answerRecord{Question: ev.Message, Action: ev.Action, By: ev.By})
+	data, err := json.Marshal(answerRecord{Question: ev.Message, Action: ev.Action, By: ev.By, Approval: ev.Approval})
 	if err != nil {
 		return agent.Event{}, false
 	}
@@ -187,7 +188,7 @@ func (r *replayer) next(e agent.Event) (HostEvent, bool) {
 		if json.Unmarshal(e.Record.Data.Raw(), &r) != nil {
 			return HostEvent{}, false
 		}
-		return HostEvent{Kind: HostElicitResolved, AskID: -1, By: r.By, Action: r.Action, Message: r.Question}, true
+		return HostEvent{Kind: HostElicitResolved, AskID: -1, By: r.By, Action: r.Action, Approval: r.Approval, Message: r.Question}, true
 	}
 	var kind HostEventKind
 	for k, rk := range framingKinds {

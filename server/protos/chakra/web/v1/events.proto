@@ -135,6 +135,9 @@ message ElicitResolved {
   AskAction action = 3;
   // question is the ask's message.
   string question = 4;
+  // approval is true when the ask was a yes or no on a call, and false for
+  // another form, such as "which branch?".
+  bool approval = 5;
 }
 
 // AskAction is what the user did with an ask, as in MCP's elicitation.

@@ -318,6 +318,7 @@ pkg github.com/panyam/chakra/host, type FoldersExtension struct
 pkg github.com/panyam/chakra/host, type FoldersExtension struct, embedded BaseExtension
 pkg github.com/panyam/chakra/host, type HostEvent struct
 pkg github.com/panyam/chakra/host, type HostEvent struct, Action string
+pkg github.com/panyam/chakra/host, type HostEvent struct, Approval bool
 pkg github.com/panyam/chakra/host, type HostEvent struct, AskID int64
 pkg github.com/panyam/chakra/host, type HostEvent struct, By string
 pkg github.com/panyam/chakra/host, type HostEvent struct, ClientMessageID string

@@ -38,7 +38,7 @@ var (
 		host.HostTriggerFired:       {"TurnID", "Label"},
 		host.HostMessage:            {"Message"},
 		host.HostElicitRequest:      {"AskID", "Elicit"},
-		host.HostElicitResolved:     {"AskID", "By", "Action", "Message"},
+		host.HostElicitResolved:     {"AskID", "By", "Action", "Approval", "Message"},
 		host.HostSkillsLoaded:       {"ServerID", "Loaded", "Skipped"},
 		host.HostSkillSkipped:       {"ServerID", "URI", "Err"},
 		host.HostEventDropped:       {"ServerID", "EventName"},

@@ -94,7 +94,7 @@ func TestAnAnswerSurvivesARestart(t *testing.T) {
 				}
 			}
 		}()
-		_, _ = app.barrierElicit(waitForever)(actx, core.ElicitationRequest{Message: "run rm -rf build?"})
+		_, _ = app.barrierElicit(waitForever)(actx, core.ElicitationRequest{Message: "run rm -rf build?", RequestedSchema: []byte(`{"properties":{"confirm":{"type":"boolean"}}}`)})
 	}
 	ext := pokeExt{onCall: func() {
 		actx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -136,7 +136,7 @@ func TestAnAnswerSurvivesARestart(t *testing.T) {
 	sub, cancel := context.WithCancel(ctx)
 	defer cancel()
 	back := answers(drain(t, again.Subscribe(sub), HostTurnDone, 1))
-	if len(back) != 1 || back[0].Action != "decline" || back[0].Message != "run rm -rf build?" || back[0].By != "phone" || back[0].AskID != -1 || back[0].Cursor != live[0].Cursor {
+	if len(back) != 1 || back[0].Action != "decline" || back[0].Message != "run rm -rf build?" || back[0].By != "phone" || !back[0].Approval || back[0].AskID != -1 || back[0].Cursor != live[0].Cursor {
 		t.Fatalf("after a restart: %+v\nlive: %+v", back, live)
 	}
 }
@@ -156,8 +156,9 @@ func TestAnApprovalWithoutConfirmReadsAsADecline(t *testing.T) {
 		{"cancel", confirm, core.ElicitationResult{Action: "cancel"}, "cancel"},
 		{"a form with no confirm box", form, core.ElicitationResult{Action: "accept", Content: map[string]any{"branch": "main"}}, "accept"},
 	} {
-		if got := decided(tc.req, tc.res); got != tc.want {
-			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		wantApproval := tc.req.Message == confirm.Message
+		if got, approval := decided(tc.req, tc.res); got != tc.want || approval != wantApproval {
+			t.Errorf("%s: %q, approval %v, want %q, %v", tc.name, got, approval, tc.want, wantApproval)
 		}
 	}
 	a := newAskApp()
@@ -168,7 +169,7 @@ func TestAnApprovalWithoutConfirmReadsAsADecline(t *testing.T) {
 	if res, err := a.barrierElicit(no)(context.Background(), confirm); err != nil || res.Action != "accept" {
 		t.Fatalf("the caller got %+v, err %v, and needs the form as it was", res, err)
 	}
-	if got := answers(rec.evs); len(got) != 1 || got[0].Action != "decline" {
+	if got := answers(rec.evs); len(got) != 1 || got[0].Action != "decline" || !got[0].Approval {
 		t.Errorf("announced %+v", got)
 	}
 }

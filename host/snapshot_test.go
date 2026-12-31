@@ -98,7 +98,7 @@ func TestEveryHostEventSurvivesJSON(t *testing.T) {
 		{Kind: HostServerStateChanged, ServerID: "srv", ServerState: "failed", Err: "refused"},
 		{Kind: HostHandoff, From: "a", To: "b"},
 		{Kind: HostElicitRequest, AskID: 3, Elicit: &core.ElicitationRequest{Message: "run it?"}},
-		{Kind: HostElicitResolved, AskID: 3, By: "phone", Action: "accept", Message: "run it?"},
+		{Kind: HostElicitResolved, AskID: 3, By: "phone", Action: "accept", Approval: true, Message: "run it?"},
 		{Kind: HostUserInput, TurnID: "t1", Message: "hi", ClientMessageID: "m1", Cursor: "c", TurnStart: "s"},
 		{Kind: HostProcessOutput, ProcessOutput: &ProcessOutput{Source: "exec", ID: "p1", Text: "line\n", Exited: true, ExitCode: 2}},
 		{Kind: HostSessionMessage, SessionMessage: &SessionMessage{ID: "smsg-1", From: SessionRef{ID: "s1", Title: "Fix the library", Product: "coding"}, Text: "it's in", Event: "fix.merged", Data: core.NewRawJSON([]byte(`{"pr":7}`)), Time: time.Unix(1700000000, 0).UTC(), Handled: true}},

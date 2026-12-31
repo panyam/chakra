@@ -50,7 +50,7 @@ func EventToProto(ev host.HostEvent) *webv1.Frame {
 	case host.HostElicitRequest:
 		f.Event = &webv1.Frame_ElicitRequest{ElicitRequest: &webv1.ElicitRequest{AskId: ev.AskID, Request: elicitation(ev.Elicit)}}
 	case host.HostElicitResolved:
-		f.Event = &webv1.Frame_ElicitResolved{ElicitResolved: &webv1.ElicitResolved{AskId: ev.AskID, By: ev.By, Action: AskActionToProto(ev.Action), Question: ev.Message}}
+		f.Event = &webv1.Frame_ElicitResolved{ElicitResolved: &webv1.ElicitResolved{AskId: ev.AskID, By: ev.By, Action: AskActionToProto(ev.Action), Question: ev.Message, Approval: ev.Approval}}
 	case host.HostSkillsLoaded:
 		f.Event = &webv1.Frame_SkillsLoaded{SkillsLoaded: &webv1.SkillsLoaded{ServerId: ev.ServerID, Loaded: int32(ev.Loaded), Skipped: int32(ev.Skipped)}}
 	case host.HostSkillSkipped:
@@ -168,6 +168,7 @@ func EventFromProto(f *webv1.Frame) host.HostEvent {
 	case *webv1.Frame_ElicitResolved:
 		ev.AskID, ev.By = v.ElicitResolved.GetAskId(), v.ElicitResolved.GetBy()
 		ev.Action, ev.Message = AskActionFromProto(v.ElicitResolved.GetAction()), v.ElicitResolved.GetQuestion()
+		ev.Approval = v.ElicitResolved.GetApproval()
 	case *webv1.Frame_SkillsLoaded:
 		ev.ServerID, ev.Loaded, ev.Skipped = v.SkillsLoaded.GetServerId(), int(v.SkillsLoaded.GetLoaded()), int(v.SkillsLoaded.GetSkipped())
 	case *webv1.Frame_SkillSkipped:

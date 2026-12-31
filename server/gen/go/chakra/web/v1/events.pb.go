@@ -1068,7 +1068,10 @@ type ElicitResolved struct {
 	// action is the answer. It is unspecified when the prompt itself failed.
 	Action AskAction `protobuf:"varint,3,opt,name=action,proto3,enum=chakra.web.v1.AskAction" json:"action,omitempty"`
 	// question is the ask's message.
-	Question      string `protobuf:"bytes,4,opt,name=question,proto3" json:"question,omitempty"`
+	Question string `protobuf:"bytes,4,opt,name=question,proto3" json:"question,omitempty"`
+	// approval is true when the ask was a yes or no on a call, and false for
+	// another form, such as "which branch?".
+	Approval      bool `protobuf:"varint,5,opt,name=approval,proto3" json:"approval,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1129,6 +1132,13 @@ func (x *ElicitResolved) GetQuestion() string {
 		return x.Question
 	}
 	return ""
+}
+
+func (x *ElicitResolved) GetApproval() bool {
+	if x != nil {
+		return x.Approval
+	}
+	return false
 }
 
 // SessionUpdated is a change somebody made to the session outside a turn, such
@@ -5376,12 +5386,13 @@ const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\\\n" +
 	"\rElicitRequest\x12\x15\n" +
 	"\x06ask_id\x18\x01 \x01(\x03R\x05askId\x124\n" +
-	"\arequest\x18\x02 \x01(\v2\x1a.chakra.web.v1.ElicitationR\arequest\"\x85\x01\n" +
+	"\arequest\x18\x02 \x01(\v2\x1a.chakra.web.v1.ElicitationR\arequest\"\xa1\x01\n" +
 	"\x0eElicitResolved\x12\x15\n" +
 	"\x06ask_id\x18\x01 \x01(\x03R\x05askId\x12\x0e\n" +
 	"\x02by\x18\x02 \x01(\tR\x02by\x120\n" +
 	"\x06action\x18\x03 \x01(\x0e2\x18.chakra.web.v1.AskActionR\x06action\x12\x1a\n" +
-	"\bquestion\x18\x04 \x01(\tR\bquestion\"\xcf\x01\n" +
+	"\bquestion\x18\x04 \x01(\tR\bquestion\x12\x1a\n" +
+	"\bapproval\x18\x05 \x01(\bR\bapproval\"\xcf\x01\n" +
 	"\x0eSessionUpdated\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x0e\n" +
 	"\x02by\x18\x02 \x01(\tR\x02by\x12*\n" +

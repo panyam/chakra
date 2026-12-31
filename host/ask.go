@@ -70,8 +70,9 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 			if r.by == askCancelled {
 				return core.ElicitationResult{}, r.err
 			}
+			action, approval := decided(req, r.res)
 			a.emit(HostEvent{
-				Kind: HostElicitResolved, AskID: int64(off), By: r.by, Action: decided(req, r.res), Message: req.Message,
+				Kind: HostElicitResolved, AskID: int64(off), By: r.by, Action: action, Approval: approval, Message: req.Message,
 				persist: a.session.store != nil && r.err == nil,
 			})
 			return r.res, r.err
@@ -83,22 +84,21 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 	}
 }
 
-// decided is the action a surface shows for res. A plain approval is a form
-// with one "confirm" box, so a no can arrive as an accepted form that says
+// decided is the action a surface shows for res, and whether req was an
+// approval. An approval is a form
+// with a "confirm" box, so a no can arrive as an accepted form that says
 // confirm: false. That call is refused, and it reads as a decline.
-func decided(req core.ElicitationRequest, res core.ElicitationResult) string {
+func decided(req core.ElicitationRequest, res core.ElicitationResult) (action string, approval bool) {
 	var schema struct {
 		Properties map[string]struct {
 			Type string `json:"type"`
 		} `json:"properties"`
 	}
-	if res.Action != "accept" || json.Unmarshal(req.RequestedSchema, &schema) != nil || schema.Properties["confirm"].Type != "boolean" {
-		return res.Action
+	approval = json.Unmarshal(req.RequestedSchema, &schema) == nil && schema.Properties["confirm"].Type == "boolean"
+	if yes, _ := res.Content["confirm"].(bool); approval && res.Action == "accept" && !yes {
+		return "decline", approval
 	}
-	if yes, _ := res.Content["confirm"].(bool); !yes {
-		return "decline"
-	}
-	return res.Action
+	return res.Action, approval
 }
 
 // localSurface is the By of the App's own terminal.
