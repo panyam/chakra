@@ -275,4 +275,4 @@ var spec661 = Spec{
 }
 
 // specs maps an issue to its spec.
-var specs = map[int]*Spec{545: &spec545, 661: &spec661}
+var specs = map[int]*Spec{506: &spec506, 545: &spec545, 661: &spec661}
