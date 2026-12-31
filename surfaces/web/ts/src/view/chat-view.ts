@@ -230,7 +230,7 @@ export class ChakraChatView extends HTMLElement {
     el.dataset.role = item.role;
     if (item.tool) el.dataset.tool = item.tool;
     if (item.role === "thinking") el.append(make("summary", "", "thinking"));
-    if (item.from) el.append(make("span", "from", item.from));
+    if (item.from) el.dataset.from = item.from; // a label, so it stays out of copied text
     if (item.node) {
       el.dataset.node = "";
       el.append(item.node);
@@ -387,8 +387,8 @@ const TEMPLATE = `
   .log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
   .line { flex: none; max-width: 46rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   .user { align-self: flex-end; background: var(--cv-user); padding: 6px 10px; border-radius: 10px; max-width: min(85%, 46rem); }
-  .system, .tool, .thinking, .from, .note { color: var(--cv-muted); font-size: 12px; }
-  .from { display: block; }
+  .system, .tool, .thinking, .note, .line[data-from]::before { color: var(--cv-muted); font-size: 12px; }
+  .line[data-from]::before { content: attr(data-from); display: block; }
   .note { display: block; font-style: italic; }
   .tool::before { content: "⚙ "; }
   .tool.error, .tool.denied { color: var(--cv-error); }

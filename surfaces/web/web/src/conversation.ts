@@ -1,9 +1,10 @@
-import { createSignal, type Accessor } from "solid-js";
+import { batch, createSignal, type Accessor } from "solid-js";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import type { HostService } from "@panyam/chakra-web";
 import { AskAction, type CommandResult, type ElicitResolved, type Frame } from "@panyam/chakra-web";
 import { askFields, askResult, parseSchema, type AskField } from "./asks.js";
 import { clientName, isMine, messageId, otherClient, type ClientName } from "./client-name.js";
+import { emptyActivity, foldActivity, type Activity } from "./element/activity.js";
 import { sessionMessageText } from "./messages.js";
 
 // Turn is one committed line of the conversation transcript. from is the client
@@ -66,6 +67,8 @@ export interface ConversationStore {
   turns: Accessor<Turn[]>;
   streaming: Accessor<string>;
   activity: Accessor<string>;
+  // work is the latest turn's thinking and tool calls.
+  work: Accessor<Activity>;
   status: Accessor<Status>;
   ask: Accessor<PendingAsk | null>;
   resolved: Accessor<ResolvedNotice | null>;
@@ -138,6 +141,7 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
   const [turns, setTurns] = createSignal<Turn[]>([]);
   const [streaming, setStreaming] = createSignal("");
   const [activity, setActivity] = createSignal("");
+  const [work, setWork] = createSignal<Activity>(emptyActivity);
   const [status, setStatus] = createSignal<Status>({ model: "", session: "" });
   const [ask, setAsk] = createSignal<PendingAsk | null>(null);
   const [resolved, setResolved] = createSignal<ResolvedNotice | null>(null);
@@ -185,7 +189,15 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
     if (text) push({ role: "assistant", text });
   };
 
-  const ingest = (ev: Frame): void => {
+  // One event can end the streaming text and add a message, and a view should
+  // see both at once.
+  const ingest = (ev: Frame): void =>
+    batch(() => {
+      apply(ev);
+      setWork((w) => foldActivity(w, ev, turns().length));
+    });
+
+  const apply = (ev: Frame): void => {
     const e = ev.event;
     switch (e.case) {
       case "userInput":
@@ -398,6 +410,7 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
     turns,
     streaming,
     activity,
+    work,
     status,
     ask,
     resolved,
