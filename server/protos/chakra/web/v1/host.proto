@@ -253,6 +253,10 @@ message SubmitRequest {
   // also after the server restarts. The same id with other input is
   // AlreadyExists. Empty runs the message every time.
   string client_message_id = 4;
+  // by is a label for this client, such as "terminal" or "phone". Every
+  // client shows it beside the message. Any client can send any label, so it
+  // grants nothing. More than 64 bytes is INVALID_ARGUMENT.
+  string by = 5;
 }
 message SubmitResponse {
   // steered is true when a turn was already running: the input was queued
@@ -326,6 +330,13 @@ message DispatchRequest {
   string line = 1;
   // session_id selects the conversation (App). Empty routes to the default.
   string session_id = 2;
+  // by is a label for this client, as in SubmitRequest. It comes back on the
+  // session-updated event when the command changes the session.
+  string by = 3;
+  // client_message_id is an id the client made for this command. It comes
+  // back on that event too, so the client knows its own change. A command
+  // sent twice still runs twice.
+  string client_message_id = 4;
 }
 message DispatchResponse {
   CommandResult result = 1;
@@ -333,6 +344,7 @@ message DispatchResponse {
 
 message RespondToAskRequest {
   int64 ask_id = 1;
+  // by is a label for this client, as in SubmitRequest. Empty is "web".
   string by = 2;
   // session_id selects the conversation (App) whose ask is being answered.
   // Empty routes to the default.
@@ -342,14 +354,6 @@ message RespondToAskRequest {
   // requested_schema_json. A plain approval has one boolean, "confirm", and
   // the host refuses the call without it.
   google.protobuf.Struct content = 5;
-}
-// AskAction is what the user did with an ask, as in MCP's elicitation.
-enum AskAction {
-  ASK_ACTION_UNSPECIFIED = 0;
-  ASK_ACTION_ACCEPT = 1;
-  ASK_ACTION_DECLINE = 2;
-  // CANCEL is a prompt closed without an answer.
-  ASK_ACTION_CANCEL = 3;
 }
 message RespondToAskResponse {}
 
@@ -388,6 +392,9 @@ message GetStatusResponse {
   // "list-events", "get-tool-result" and "update-session" mean that RPC
   // exists.
   repeated string features = 5;
+  // approval_mode is the mode /approve sets, such as "ask". It is empty when
+  // the session has no approval gate.
+  string approval_mode = 6;
 }
 
 message CreateSessionRequest {
