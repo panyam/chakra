@@ -141,6 +141,38 @@ func TestAnAnswerSurvivesARestart(t *testing.T) {
 	}
 }
 
+func TestAnApprovalWithoutConfirmReadsAsADecline(t *testing.T) {
+	confirm := core.ElicitationRequest{Message: "run it?", RequestedSchema: []byte(`{"type":"object","properties":{"confirm":{"type":"boolean"}},"required":["confirm"]}`)}
+	form := core.ElicitationRequest{Message: "which branch?", RequestedSchema: []byte(`{"type":"object","properties":{"branch":{"type":"string"}}}`)}
+	for _, tc := range []struct {
+		name string
+		req  core.ElicitationRequest
+		res  core.ElicitationResult
+		want string
+	}{
+		{"yes", confirm, core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}}, "accept"},
+		{"no", confirm, core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": false}}, "decline"},
+		{"confirm left out", confirm, core.ElicitationResult{Action: "accept"}, "decline"},
+		{"cancel", confirm, core.ElicitationResult{Action: "cancel"}, "cancel"},
+		{"a form with no confirm box", form, core.ElicitationResult{Action: "accept", Content: map[string]any{"branch": "main"}}, "accept"},
+	} {
+		if got := decided(tc.req, tc.res); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	a := newAskApp()
+	rec := askRecorder(a)
+	no := func(context.Context, core.ElicitationRequest) (core.ElicitationResult, error) {
+		return core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": false}}, nil
+	}
+	if res, err := a.barrierElicit(no)(context.Background(), confirm); err != nil || res.Action != "accept" {
+		t.Fatalf("the caller got %+v, err %v, and needs the form as it was", res, err)
+	}
+	if got := answers(rec.evs); len(got) != 1 || got[0].Action != "decline" {
+		t.Errorf("announced %+v", got)
+	}
+}
+
 // waitForever is a local prompt that nobody answers.
 func waitForever(ctx context.Context, _ core.ElicitationRequest) (core.ElicitationResult, error) {
 	<-ctx.Done()

@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/mcpkit/core"
@@ -70,7 +71,7 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 				return core.ElicitationResult{}, r.err
 			}
 			a.emit(HostEvent{
-				Kind: HostElicitResolved, AskID: int64(off), By: r.by, Action: r.res.Action, Message: req.Message,
+				Kind: HostElicitResolved, AskID: int64(off), By: r.by, Action: decided(req, r.res), Message: req.Message,
 				persist: a.session.store != nil && r.err == nil,
 			})
 			return r.res, r.err
@@ -80,6 +81,24 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 			return core.ElicitationResult{}, ctx.Err()
 		}
 	}
+}
+
+// decided is the action a surface shows for res. A plain approval is a form
+// with one "confirm" box, so a no can arrive as an accepted form that says
+// confirm: false. That call is refused, and it reads as a decline.
+func decided(req core.ElicitationRequest, res core.ElicitationResult) string {
+	var schema struct {
+		Properties map[string]struct {
+			Type string `json:"type"`
+		} `json:"properties"`
+	}
+	if res.Action != "accept" || json.Unmarshal(req.RequestedSchema, &schema) != nil || schema.Properties["confirm"].Type != "boolean" {
+		return res.Action
+	}
+	if yes, _ := res.Content["confirm"].(bool); !yes {
+		return "decline"
+	}
+	return res.Action
 }
 
 // localSurface is the By of the App's own terminal.
