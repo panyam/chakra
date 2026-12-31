@@ -1,13 +1,12 @@
 # store/gorm
 
-`store/gorm` keeps runs, offloaded tool results and semantic memory in a SQL database through
-GORM. Postgres is the target. SQLite also works for runs and tool results, and the tests use it by
+`store/gorm` keeps runs and semantic memory in a SQL database through
+GORM. Postgres is the target. SQLite also works for runs, and the tests use it by
 default. It implements the same seams as the in-process stores in [`store`](../README.md).
 
 | Type | Seam | Tables |
 |---|---|---|
 | `RunStore` (`New`) | `agent.RunStore` | `agent_runs`, `agent_run_messages`, `agent_run_events`, with one JSON body per row |
-| `ToolResultStore` | `agent.ToolResultStore` | `agent_tool_results`, with an optional retention window |
 | `SemanticMemoryStore` | `agent.MemoryStore` | `agent_memories`, ranked by pgvector similarity. Postgres only, with the `vector` extension already created |
 
 Each constructor creates its tables unless you pass its `Without...AutoMigrate` option. Use that

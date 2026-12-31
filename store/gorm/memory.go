@@ -44,8 +44,8 @@ const DefaultEmbeddingDimensions = 1536
 // the backend. Swapping it in makes recall similarity-ranked and durable,
 // with no change to the model-facing tools.
 //
-// The store is Postgres-only. RunStore and ToolResultStore in this module
-// have a SQLite path, and this store has none, because the vector column,
+// The store is Postgres-only. RunStore in this module has a
+// SQLite path, and this store has none, because the vector column,
 // the "<=>" cosine-distance operator and the HNSW index are pgvector
 // features. The store needs the "vector" extension but does not install it.
 // CREATE EXTENSION needs privileges the store should not assume. The init
@@ -92,7 +92,7 @@ type memoryConfig struct {
 }
 
 // MemoryOption customizes a SemanticMemoryStore. Distinct from the RunStore
-// and ToolResultStore option types so the stores' options never mix.
+// option type so the stores' options never mix.
 type MemoryOption func(*memoryConfig)
 
 // WithMemoryTableName points the store at a specific table, so it can live

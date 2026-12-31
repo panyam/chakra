@@ -106,7 +106,7 @@ The permission gate (`TieredApproval`) is a third. It runs last among the tool m
 
 ## Storage seams
 
-`RunStore`, `ToolResultStore` and `MemoryStore` share one API shape. mcpkit's events extension
+`RunStore`, `BlobStore` and `MemoryStore` share one API shape. mcpkit's events extension
 set it first, in
 [`STORAGE_SEAMS.md`](https://github.com/panyam/mcpkit/blob/main/experimental/ext/events/STORAGE_SEAMS.md).
 

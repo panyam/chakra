@@ -13,7 +13,7 @@ import (
 // InMemoryMemoryStore is the default MemoryStore: a mutex-guarded map with
 // stable insertion ordering, safe for concurrent use. Nothing survives
 // process exit. A durable, session-scoped backend is a sibling-module
-// follow-up, like the ToolResultStore redis/gorm arc. An optional entry cap
+// follow-up. An optional entry cap
 // (WithMaxMemories) evicts the oldest item when exceeded.
 type InMemoryMemoryStore struct {
 	mu sync.Mutex

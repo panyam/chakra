@@ -15,7 +15,7 @@ PG_USER := "postgres"
 PG_PASSWORD := "testpassword"
 PG_DB := "mcpkit_agent_test"
 # pgvector image (superset of Postgres) so `testpg` also covers the pgvector
-# semantic MemoryStore; the plain RunStore/ToolResultStore tests ignore the
+# semantic MemoryStore; the plain RunStore tests ignore the
 # extension. The semantic tests CREATE EXTENSION vector themselves and skip
 # if it is unavailable, so a non-pgvector Postgres still runs the rest.
 PG_IMAGE := "pgvector/pgvector:pg16"
