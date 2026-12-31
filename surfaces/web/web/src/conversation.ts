@@ -1,14 +1,14 @@
 import { createSignal, type Accessor } from "solid-js";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import type { HostService } from "@panyam/chakra-web";
-import { AskAction, type CommandResult, type Frame } from "@panyam/chakra-web";
+import { AskAction, type CommandResult, type ElicitResolved, type Frame } from "@panyam/chakra-web";
 import { askFields, askResult, parseSchema, type AskField } from "./asks.js";
+import { clientName, isMine, messageId, otherClient, type ClientName } from "./client-name.js";
 import { sessionMessageText } from "./messages.js";
 
-// Turn is one committed line of the conversation transcript. from names the
-// surface a turn originated on when it was NOT this browser (e.g. a turn started
-// on the terminal streams here over Watch with no local user bubble); it is
-// undefined for a turn this surface submitted.
+// Turn is one committed line of the conversation transcript. from is the client
+// that sent a user's message, such as "terminal" or "another browser". It is
+// undefined for a message from this browser, and for a client with no label.
 export interface Turn {
   role: "user" | "assistant" | "system";
   text: string;
@@ -16,6 +16,9 @@ export interface Turn {
   // steer marks user input sent while a turn was running: the host queued it
   // for that turn's next model call instead of starting a new turn.
   steer?: boolean;
+  // answer marks the line that says how an ask ended. <chakra-chat> leaves it
+  // out, since the page around it decides what to show.
+  answer?: boolean;
 }
 
 // PendingAsk is a live elicitation/approval the host broadcast to every surface.
@@ -45,11 +48,13 @@ export interface Status {
   session: string;
   providers?: string[];
   active?: string;
+  // approval is the mode /approve sets, and "" with no approval gate.
+  approval?: string;
 }
 
 // statusFrom maps a GetStatus response onto Status.
-export function statusFrom(st: { modelLabel: string; runId: string; providers?: string[]; activeProvider?: string }): Status {
-  return { model: st.modelLabel, session: st.runId, providers: st.providers ?? [], active: st.activeProvider ?? "" };
+export function statusFrom(st: { modelLabel: string; runId: string; providers?: string[]; activeProvider?: string; approvalMode?: string }): Status {
+  return { model: st.modelLabel, session: st.runId, providers: st.providers ?? [], active: st.activeProvider ?? "", approval: st.approvalMode ?? "" };
 }
 
 // ConversationStore is the shared, framework-light state behind every surface
@@ -64,7 +69,6 @@ export interface ConversationStore {
   status: Accessor<Status>;
   ask: Accessor<PendingAsk | null>;
   resolved: Accessor<ResolvedNotice | null>;
-  fromOther: Accessor<boolean>;
   error: Accessor<string>;
   busy: Accessor<boolean>;
   awaiting: Accessor<boolean>;
@@ -83,31 +87,33 @@ export interface ConversationStore {
   switchProvider: (name: string) => Promise<void>;
 }
 
-// surfaceLabel maps a resolving-surface tag (ElicitResolved.by) to a display noun.
-// The terminal responder resolves as "local" (App.barrierElicit); a web RPC
-// defaults to "web". Unknown tags render verbatim.
-function surfaceLabel(by: string): string {
-  switch (by) {
-    case "local":
-    case "tui":
-    case "terminal":
-      return "terminal";
-    case "web":
-    case "browser":
-      return "browser";
-    case "":
-      return "another surface";
+// verdict says how an ask ended, such as "approved".
+function verdict(r: ElicitResolved): string {
+  switch (r.action) {
+    case AskAction.ACCEPT:
+      return r.approval ? "approved" : "answered";
+    case AskAction.DECLINE:
+      return "declined";
+    case AskAction.CANCEL:
+      return "cancelled";
     default:
-      return by;
+      return "answered";
   }
 }
 
-// resolutionText renders the "answered elsewhere" receipt. This is only reached
-// when another surface answered (a self-answer suppresses the notice), so a
-// "web" tag here is necessarily a different browser tab on the same host.
-function resolutionText(by: string): string {
-  if (by === "web") return "answered in another browser tab";
-  return `answered on ${surfaceLabel(by)}`;
+// answerLine is an answer in the transcript. It shows the question's first line,
+// since the rest can be a whole diff.
+function answerLine(me: ClientName, r: ElicitResolved, mine: boolean): string {
+  const where = mine ? me.label : otherClient(me, r.by);
+  const question = r.question.split("\n", 1)[0];
+  return `${verdict(r)}${where ? ` on ${where}` : ""}${question ? `: ${question}` : ""}`;
+}
+
+// receipt is the "answered elsewhere" notice. "web" is a client that sent no
+// label.
+function receipt(me: ClientName, r: ElicitResolved): string {
+  if (r.by === "web") return `${verdict(r)} in another browser tab`;
+  return `${verdict(r)} on ${otherClient(me, r.by) || "another surface"}`;
 }
 
 // cmdText renders a command's result as one transcript line. Most commands
@@ -123,14 +129,14 @@ export function cmdText(cmd: CommandResult | undefined, line: string): string {
 
 const askActions = { accept: AskAction.ACCEPT, decline: AskAction.DECLINE, cancel: AskAction.CANCEL };
 
-export function createConversationStore(client: Client<typeof HostService>): ConversationStore {
+// me is this client's name, which goes on everything it sends.
+export function createConversationStore(client: Client<typeof HostService>, me: ClientName = clientName("browser")): ConversationStore {
   const [turns, setTurns] = createSignal<Turn[]>([]);
   const [streaming, setStreaming] = createSignal("");
   const [activity, setActivity] = createSignal("");
   const [status, setStatus] = createSignal<Status>({ model: "", session: "" });
   const [ask, setAsk] = createSignal<PendingAsk | null>(null);
   const [resolved, setResolved] = createSignal<ResolvedNotice | null>(null);
-  const [fromOther, setFromOther] = createSignal(false);
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   // awaiting is true from this surface's submit until the turn's done or failed
@@ -141,35 +147,34 @@ export function createConversationStore(client: Client<typeof HostService>): Con
 
   const [running, setRunning] = createSignal("");
 
-  // answeredByMe records ask offsets this surface responded to, so a resolved
-  // frame naming "web" can tell this tab's own answer apart from another tab's.
+  // answeredByMe records the asks this page answered, so a resolved frame with
+  // this page's label isn't taken for another browser's.
   const answeredByMe = new Set<number>();
+  // unconfirmed holds answers taken for this page's own until RespondToAsk
+  // returns. Two browsers have the same label, and the call says who won.
+  const unconfirmed = new Map<number, ElicitResolved>();
   // activeAskId is the offset of the ask currently in play. It is kept after an
   // optimistic retract so a late resolved frame (another surface won the race)
   // still matches and shows the correct receipt.
   let activeAskId: number | null = null;
-  // pendingLocalTurns counts turns this surface submitted whose turn-begin has
-  // not yet arrived over Watch. A turn-begin with none pending came from another
-  // surface. Best-effort: two surfaces submitting within the same instant can
-  // mis-attribute one marker, which is cosmetic (this is a subtle origin badge,
-  // not a correctness barrier — the ask barrier is what serializes control).
-  let pendingLocalTurns = 0;
-  // localEchoes are inputs this surface already put in the transcript when it
-  // submitted them, oldest first, so their user-input events don't add them
-  // again. Any other user-input (a replay after a reload, another tab) is shown.
-  const localEchoes: string[] = [];
+  // localEchoes are the ids of messages this page put in the transcript when it
+  // sent them, so their user-input events don't add them again. Any other
+  // user-input (a replay after a reload, another client) is shown.
+  const localEchoes = new Set<string>();
+  const echo = (): string => {
+    const id = messageId(me);
+    localEchoes.add(id);
+    return id;
+  };
 
   const push = (t: Turn) => setTurns((prev) => [...prev, t]);
 
-  // commitAssistant flushes the in-progress assistant text into a committed turn,
-  // tagging it with the surface it came from when the turn was not local.
+  // commitAssistant flushes the in-progress assistant text into a committed turn.
   const commitAssistant = () => {
     const text = streaming().trim();
-    const other = fromOther();
     setStreaming("");
     setActivity("");
-    setFromOther(false);
-    if (text) push({ role: "assistant", text, ...(other ? { from: "another surface" } : {}) });
+    if (text) push({ role: "assistant", text });
   };
 
   const ingest = (ev: Frame): void => {
@@ -192,16 +197,6 @@ export function createConversationStore(client: Client<typeof HostService>): Con
       case "runnerEvent": {
         const re = e.value.event;
         switch (re.case) {
-          case "turnBegin":
-            // A turn-begin this surface did not submit is a turn from elsewhere;
-            // mark the streaming turn so the transcript shows where it came from.
-            if (pendingLocalTurns > 0) {
-              pendingLocalTurns--;
-              setFromOther(false);
-            } else {
-              setFromOther(true);
-            }
-            break;
           case "textDelta":
             setStreaming((s) => s + re.value.text);
             break;
@@ -237,26 +232,21 @@ export function createConversationStore(client: Client<typeof HostService>): Con
       case "sessionMessage":
         push({ role: "system", text: sessionMessageText(e.value) });
         break;
-      case "triggerFired":
-        // A turn the user didn't start. The host says so here, so its reply
-        // didn't come from another surface.
-        pendingLocalTurns++;
+      case "sessionUpdated": {
+        const { text, by, clientMessageId, modelLabel, activeProvider, approvalMode } = e.value;
+        setStatus((s) => ({ ...s, session: ev.runId || s.session, model: modelLabel, active: activeProvider, approval: approvalMode }));
+        // The result of this browser's own command is already on the page that
+        // ran it.
+        if (isMine(me, clientMessageId)) break;
+        const from = otherClient(me, by);
+        push({ role: "system", text: from ? `${text} (from ${from})` : text });
         break;
+      }
       case "userInput": {
-        const { text } = e.value;
-        if (localEchoes.length > 0 && localEchoes[0] === text) {
-          localEchoes.shift();
-          break;
-        }
-        if (e.value.steer) {
-          // Another surface steered the running turn; no new turn follows.
-          push({ role: "user", text, steer: true });
-          break;
-        }
-        push({ role: "user", text });
-        // The transcript now shows who asked, so the reply needs no "from
-        // another surface" marker: count it as a known turn.
-        pendingLocalTurns++;
+        const { text, steer, by, clientMessageId } = e.value;
+        if (localEchoes.delete(clientMessageId)) break;
+        const from = isMine(me, clientMessageId) ? "" : otherClient(me, by);
+        push({ role: "user", text, ...(from ? { from } : {}), ...(steer ? { steer } : {}) });
         break;
       }
       case "sessionChanged":
@@ -272,15 +262,16 @@ export function createConversationStore(client: Client<typeof HostService>): Con
       }
       case "elicitResolved": {
         const id = Number(e.value.askId);
+        const answeredHere = e.value.by === me.label && answeredByMe.has(id);
+        push({ role: "system", text: answerLine(me, e.value, answeredHere), answer: true });
         // Ignore a resolved frame for an ask this surface never tracked.
         if (id !== activeAskId && !answeredByMe.has(id)) return;
-        const { by } = e.value;
-        const answeredHere = by === "web" && answeredByMe.has(id);
         setAsk(null); // retract everywhere the moment any surface answered
         // Show a receipt only when someone else answered; a self-answer just
         // retracts. This also settles the race where this tab clicked but
         // another surface won first (by names the winner, not this tab).
-        setResolved(answeredHere ? null : { by, text: resolutionText(by) });
+        setResolved(answeredHere ? null : { by: e.value.by, text: receipt(me, e.value) });
+        if (answeredHere) unconfirmed.set(id, e.value);
         answeredByMe.delete(id);
         activeAskId = null;
         break;
@@ -294,7 +285,7 @@ export function createConversationStore(client: Client<typeof HostService>): Con
   // message that merely starts with "/" still reaches the model.
   const runCommand = async (text: string): Promise<boolean> => {
     try {
-      const resp = await client.dispatch({ line: text });
+      const resp = await client.dispatch({ line: text, by: me.label, clientMessageId: messageId(me) });
       push({ role: "system", text: cmdText(resp.result, text) });
       // A command can change what the status line names (/provider switches
       // the model), and its result comes back here rather than on the Watch.
@@ -313,12 +304,11 @@ export function createConversationStore(client: Client<typeof HostService>): Con
   // next model call and Submit returns at once, so nothing here waits on it.
   const steer = async (text: string): Promise<void> => {
     push({ role: "user", text, steer: true });
-    localEchoes.push(text);
+    const id = echo();
     try {
-      await client.submit({ input: text });
+      await client.submit({ input: text, by: me.label, clientMessageId: id });
     } catch (e) {
-      const i = localEchoes.indexOf(text);
-      if (i >= 0) localEchoes.splice(i, 1);
+      localEchoes.delete(id);
       setError(e instanceof Error ? e.message : String(e));
     }
   };
@@ -340,20 +330,13 @@ export function createConversationStore(client: Client<typeof HostService>): Con
       setBusy(false);
       if (claimed) return;
     }
-    pendingLocalTurns++; // this surface expects the next turn-begin
-    localEchoes.push(text);
+    const id = echo();
     setBusy(true);
     setAwaiting(true);
     try {
-      await client.submit({ input: text });
+      await client.submit({ input: text, by: me.label, clientMessageId: id });
     } catch (e) {
-      // The turn never started on the host, so no turn-begin will arrive for it;
-      // release the pending-turn credit so a later remote turn is not mislabeled.
-      pendingLocalTurns = Math.max(0, pendingLocalTurns - 1);
-      // The host may or may not have announced it before failing; drop the
-      // echo only if it's still waiting, so a later identical input still shows.
-      const i = localEchoes.indexOf(text);
-      if (i >= 0) localEchoes.splice(i, 1);
+      localEchoes.delete(id);
       setAwaiting(false);
       // A cancelled turn shows as its turn-cancelled frame, so it isn't an error.
       if (ConnectError.from(e).code === Code.Canceled) return;
@@ -382,11 +365,15 @@ export function createConversationStore(client: Client<typeof HostService>): Con
     setAsk(null); // optimistic retract; the elicit-resolved frame confirms it
     const { content } = askResult(action, pending.schema, pending.fields);
     try {
-      await client.respondToAsk({ askId: BigInt(pending.id), action: askActions[action], content, by: "web" });
+      await client.respondToAsk({ askId: BigInt(pending.id), action: askActions[action], content, by: me.label });
     } catch {
-      // Another surface won the ask first (ErrAlreadyResolved) — the resolved
-      // frame that named the winner will replace the optimistic retract with the
-      // correct receipt, so nothing to do here.
+      // Another client won. Its resolved frame shows the receipt, either now or
+      // when it arrives.
+      answeredByMe.delete(pending.id);
+      const theirs = unconfirmed.get(pending.id);
+      if (theirs) setResolved({ by: theirs.by, text: receipt(me, theirs) });
+    } finally {
+      unconfirmed.delete(pending.id);
     }
   };
 
@@ -401,7 +388,6 @@ export function createConversationStore(client: Client<typeof HostService>): Con
     status,
     ask,
     resolved,
-    fromOther,
     error,
     busy,
     awaiting,

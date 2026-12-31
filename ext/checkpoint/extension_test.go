@@ -75,6 +75,12 @@ func TestCaptureAndUndoRestoresFile(t *testing.T) {
 	if !strings.Contains(res.Message, "1 file(s) restored") {
 		t.Fatalf("undo report = %q", res.Message)
 	}
+	if res.Changed != "undo: 1 file(s) restored" {
+		t.Fatalf("the other clients are told %q", res.Changed)
+	}
+	if res, err = e.runUndo(context.Background(), ""); err != nil || res.Changed != "" {
+		t.Fatalf("an undo with nothing left says it changed %q, err %v", res.Changed, err)
+	}
 }
 
 // TestSubAgentWritesDoNotCheckpoint is the reason RunScope (#1259) exists. A

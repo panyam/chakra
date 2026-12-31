@@ -12,5 +12,6 @@ export function pickerOptions(s: Status): string[] {
 export function statusText(s: Status): string {
   if (!s.model && !s.session && !s.providers) return "connecting…";
   const sess = s.session ? ` · session ${s.session}` : "";
-  return `model ${s.model || "—"}${sess}`;
+  const approvals = s.approval ? ` · approvals ${s.approval}` : "";
+  return `model ${s.model || "—"}${approvals}${sess}`;
 }

@@ -50,12 +50,14 @@ type (
 	// userInputMsg is what somebody sent. mine is true for this terminal.
 	userInputMsg struct {
 		text        string
+		by          string // the sender's label
 		mine, steer bool
 	}
 	// turnDoneMsg ends the turn id. An empty id is the end of a command.
 	turnDoneMsg struct{ id string }
-	// statusMsg is the session's model and run, for the status line.
-	statusMsg struct{ model, session string }
+	// statusMsg is the session's model, run and approval mode, for the status
+	// line.
+	statusMsg struct{ model, session, approval string }
 	// noticeMsg is a line about the connection.
 	noticeMsg string
 	// restartMsg says the session's events come again from the start.
@@ -79,7 +81,10 @@ func (l *link) follow() error {
 	return l.s.Events(l.ctx, hostclient.EventOptions{
 		Event: func(ev host.HostEvent) {
 			sizer.On(ev)
-			l.surface.On(ev)
+			// The result of this terminal's own command says what it changed.
+			if ev.Kind != host.HostSessionUpdated || !l.isMine(ev.ClientMessageID) {
+				l.surface.On(ev)
+			}
 			l.event(ev)
 		},
 		Reset: func() {
@@ -94,20 +99,32 @@ func (l *link) follow() error {
 	})
 }
 
+// own makes an id for something this terminal sends, so its event is known.
+func (l *link) own() string {
+	id := rand.Text()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.mine[id] = true
+	return id
+}
+
+func (l *link) isMine(id string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.mine[id]
+}
+
 func (l *link) event(ev host.HostEvent) {
 	switch ev.Kind {
 	case host.HostUserInput:
-		l.mu.Lock()
-		mine := l.mine[ev.ClientMessageID]
-		l.mu.Unlock()
 		l.post(turnBeganMsg{id: ev.TurnID})
-		l.post(userInputMsg{text: printable(ev.Message), mine: mine, steer: ev.Label == "steer"})
+		l.post(userInputMsg{text: printable(ev.Message), by: ev.By, mine: l.isMine(ev.ClientMessageID), steer: ev.Label == "steer"})
 	case host.HostTriggerFired:
 		l.post(turnBeganMsg{id: ev.TurnID})
 	case host.HostTurnDone, host.HostTurnFailed, host.HostTurnCancelled:
 		l.post(turnDoneMsg{id: ev.TurnID})
 		l.refresh()
-	case host.HostSessionChanged:
+	case host.HostSessionChanged, host.HostSessionUpdated:
 		l.refresh()
 	}
 	if m := askMessage(ev); m != nil {
@@ -126,7 +143,7 @@ func (l *link) refresh() {
 				// store has no run id.
 				id = l.s.ID()
 			}
-			l.post(statusMsg{model: st.GetModelLabel(), session: id})
+			l.post(statusMsg{model: st.GetModelLabel(), session: id, approval: st.GetApprovalMode()})
 		}
 	}()
 }
@@ -137,10 +154,7 @@ func (l *link) send(text string) string {
 	if l == nil {
 		return ""
 	}
-	id := rand.Text()
-	l.mu.Lock()
-	l.mine[id] = true
-	l.mu.Unlock()
+	id := l.own()
 	go func() {
 		res, err := l.s.Submit(l.ctx, text, hostclient.SubmitOptions{MessageID: id})
 		if l.ctx.Err() != nil || res.Steered {
@@ -171,7 +185,7 @@ func (l *link) run(line string) {
 		return
 	}
 	go func() {
-		res, err := l.s.Dispatch(l.ctx, line)
+		res, err := l.s.DispatchWith(l.ctx, line, hostclient.DispatchOptions{MessageID: l.own()})
 		switch {
 		case errors.Is(err, host.ErrUnknownCommand):
 			l.surface.On(host.HostEvent{Kind: host.HostTurnFailed, Err: "unknown command " + line})
@@ -232,7 +246,7 @@ func (l *link) stopName() string {
 }
 
 func (l *link) answer(id int64, res core.ElicitationResult) error {
-	return l.s.RespondToAsk(l.ctx, id, res, answeredBy)
+	return l.s.RespondToAsk(l.ctx, id, res, "")
 }
 
 // complete completes a slash command's name, or its argument, when only one

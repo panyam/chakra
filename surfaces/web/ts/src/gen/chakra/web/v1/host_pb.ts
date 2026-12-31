@@ -4,7 +4,7 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { CommandResult, CommandResultJson, Frame, FrameJson, FrameSchema, RunInfo, RunInfoJson } from "./events_pb.js";
+import type { AskAction, AskActionJson, CommandResult, CommandResultJson, Frame, FrameJson, FrameSchema, RunInfo, RunInfoJson } from "./events_pb.js";
 import { file_chakra_web_v1_events } from "./events_pb.js";
 import type { ToolResult, ToolResultJson } from "./tools_pb.js";
 import { file_chakra_web_v1_tools } from "./tools_pb.js";
@@ -16,7 +16,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file chakra/web/v1/host.proto.
  */
 export const file_chakra_web_v1_host: GenFile = /*@__PURE__*/
-  fileDesc("ChhjaGFrcmEvd2ViL3YxL2hvc3QucHJvdG8SDWNoYWtyYS53ZWIudjEibgoVTWVzc2FnZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEQoJZnJvbV9uYW1lGAIgASgJEgwKBHRleHQYAyABKAkSDQoFZXZlbnQYBCABKAkSEQoJZGF0YV9qc29uGAUgASgJIiwKFk1lc3NhZ2VTZXNzaW9uUmVzcG9uc2USEgoKbWVzc2FnZV9pZBgBIAEoCSJqChRSZXNpemVQcm9jZXNzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBnNvdXJjZRgCIAEoCRISCgpwcm9jZXNzX2lkGAMgASgJEgwKBGNvbHMYBCABKAUSDAoEcm93cxgFIAEoBSIXChVSZXNpemVQcm9jZXNzUmVzcG9uc2UiWwoTV3JpdGVQcm9jZXNzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBnNvdXJjZRgCIAEoCRISCgpwcm9jZXNzX2lkGAMgASgJEgwKBGRhdGEYBCABKAkiFgoUV3JpdGVQcm9jZXNzUmVzcG9uc2UiUwoMV2F0Y2hSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSGAoMcmVzdW1lX2FmdGVyGAIgASgEQgIYARIVCg1yZXN1bWVfY3Vyc29yGAMgASgJIlQKEUxpc3RFdmVudHNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDQoFa2luZHMYAiADKAkSDQoFYWZ0ZXIYAyABKAkSDQoFbGltaXQYBCABKAUiXQoSTGlzdEV2ZW50c1Jlc3BvbnNlEiQKBmZyYW1lcxgBIAMoCzIULmNoYWtyYS53ZWIudjEuRnJhbWUSEwoLbmV4dF9jdXJzb3IYAiABKAkSDAoEbW9yZRgDIAEoCCI3ChRHZXRUb29sUmVzdWx0UmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgsKA3JlZhgCIAEoCSJCChVHZXRUb29sUmVzdWx0UmVzcG9uc2USKQoGcmVzdWx0GAEgASgLMhkuY2hha3JhLndlYi52MS5Ub29sUmVzdWx0ImYKDVN1Ym1pdFJlcXVlc3QSDQoFaW5wdXQYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCRIXCg9yZXNwb25zZV9zY2hlbWEYAyABKAkSGQoRY2xpZW50X21lc3NhZ2VfaWQYBCABKAkiIQoOU3VibWl0UmVzcG9uc2USDwoHc3RlZXJlZBgBIAEoCCI0Cg1DYW5jZWxSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDwoHdHVybl9pZBgCIAEoCSIjCg5DYW5jZWxSZXNwb25zZRIRCgljYW5jZWxsZWQYASABKAgiUgoZSW50ZXJydXB0VG9vbENhbGxzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg8KB3R1cm5faWQYAiABKAkSEAoIY2FsbF9pZHMYAyADKAkiLgoaSW50ZXJydXB0VG9vbENhbGxzUmVzcG9uc2USEAoIY2FsbF9pZHMYASADKAkiKQoTTGlzdENvbW1hbmRzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIkQKFExpc3RDb21tYW5kc1Jlc3BvbnNlEiwKCGNvbW1hbmRzGAEgAygLMhouY2hha3JhLndlYi52MS5Db21tYW5kSW5mbyJNCgtDb21tYW5kSW5mbxIMCgRuYW1lGAEgASgJEg8KB2FsaWFzZXMYAiADKAkSDAoEaGVscBgDIAEoCRIRCgljb21wbGV0ZXMYBCABKAgiSgoWQ29tcGxldGVDb21tYW5kUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGcHJlZml4GAMgASgJIikKF0NvbXBsZXRlQ29tbWFuZFJlc3BvbnNlEg4KBnZhbHVlcxgBIAMoCSIzCg9EaXNwYXRjaFJlcXVlc3QSDAoEbGluZRgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJIkAKEERpc3BhdGNoUmVzcG9uc2USLAoGcmVzdWx0GAEgASgLMhwuY2hha3JhLndlYi52MS5Db21tYW5kUmVzdWx0IpkBChNSZXNwb25kVG9Bc2tSZXF1ZXN0Eg4KBmFza19pZBgBIAEoAxIKCgJieRgCIAEoCRISCgpzZXNzaW9uX2lkGAMgASgJEigKBmFjdGlvbhgEIAEoDjIYLmNoYWtyYS53ZWIudjEuQXNrQWN0aW9uEigKB2NvbnRlbnQYBSABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IhYKFFJlc3BvbmRUb0Fza1Jlc3BvbnNlIjUKD0xpc3RSdW5zUmVxdWVzdBIOCgZjdXJzb3IYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCSJkChBMaXN0UnVuc1Jlc3BvbnNlEiQKBHJ1bnMYASADKAsyFi5jaGFrcmEud2ViLnYxLlJ1bkluZm8SEwoLbmV4dF9jdXJzb3IYAiABKAkSFQoNYWN0aXZlX3J1bl9pZBgDIAEoCSImChBHZXRTdGF0dXNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkidgoRR2V0U3RhdHVzUmVzcG9uc2USEwoLbW9kZWxfbGFiZWwYASABKAkSDgoGcnVuX2lkGAIgASgJEhEKCXByb3ZpZGVycxgDIAMoCRIXCg9hY3RpdmVfcHJvdmlkZXIYBCABKAkSEAoIZmVhdHVyZXMYBSADKAkiagoUQ3JlYXRlU2Vzc2lvblJlcXVlc3QSLQoIcHJvdmlkZXIYASABKAsyGy5jaGFrcmEud2ViLnYxLlByb3ZpZGVyU3BlYxIPCgdwcm9maWxlGAIgASgJEhIKCnNvdXJjZV9pZHMYAyADKAkiKwoVQ3JlYXRlU2Vzc2lvblJlc3BvbnNlEhIKCnNlc3Npb25faWQYASABKAkiTgoMUHJvdmlkZXJTcGVjEgwKBHR5cGUYASABKAkSEAoIYmFzZV91cmwYAiABKAkSDQoFbW9kZWwYAyABKAkSDwoHYXBpX2tleRgEIAEoCSI8ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJIlkKFExpc3RTZXNzaW9uc1Jlc3BvbnNlEigKCHNlc3Npb25zGAEgAygLMhYuY2hha3JhLndlYi52MS5TZXNzaW9uEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKEAQoUVXBkYXRlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRInCgdzZXNzaW9uGAIgASgLMhYuY2hha3JhLndlYi52MS5TZXNzaW9uEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayJAChVVcGRhdGVTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmNoYWtyYS53ZWIudjEuU2Vzc2lvbiKXAgoHU2Vzc2lvbhISCgpzZXNzaW9uX2lkGAEgASgJEg8KB3Byb2ZpbGUYAiABKAkSDAoEcGF0aBgDIAEoCRINCgV0aXRsZRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVvd25lchgHIAEoCRIsCgZzdGF0dXMYCCABKA4yHC5jaGFrcmEud2ViLnYxLlNlc3Npb25TdGF0dXMSLQoHc291cmNlcxgJIAMoCzIcLmNoYWtyYS53ZWIudjEuU2Vzc2lvblNvdXJjZSJJCg1TZXNzaW9uU291cmNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGZGV0YWlsGAMgASgJEg4KBmJyYW5jaBgEIAEoCSIVChNMaXN0UHJvZmlsZXNSZXF1ZXN0IkQKFExpc3RQcm9maWxlc1Jlc3BvbnNlEiwKCHByb2ZpbGVzGAEgAygLMhouY2hha3JhLndlYi52MS5Qcm9maWxlSW5mbyJ8CgtQcm9maWxlSW5mbxIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSDQoFdGl0bGUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSLQoHc291cmNlcxgFIAMoCzIcLmNoYWtyYS53ZWIudjEuU2Vzc2lvblNvdXJjZSIpChNDbG9zZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiFgoUQ2xvc2VTZXNzaW9uUmVzcG9uc2UiKgoURGVsZXRlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSIXChVEZWxldGVTZXNzaW9uUmVzcG9uc2UqbQoJQXNrQWN0aW9uEhoKFkFTS19BQ1RJT05fVU5TUEVDSUZJRUQQABIVChFBU0tfQUNUSU9OX0FDQ0VQVBABEhYKEkFTS19BQ1RJT05fREVDTElORRACEhUKEUFTS19BQ1RJT05fQ0FOQ0VMEAMqgAEKDVNlc3Npb25TdGF0dXMSHgoaU0VTU0lPTl9TVEFUVVNfVU5TUEVDSUZJRUQQABIXChNTRVNTSU9OX1NUQVRVU19JRExFEAESGgoWU0VTU0lPTl9TVEFUVVNfUlVOTklORxACEhoKFlNFU1NJT05fU1RBVFVTX1dBSVRJTkcQAzKkDgoLSG9zdFNlcnZpY2USPAoFV2F0Y2gSGy5jaGFrcmEud2ViLnYxLldhdGNoUmVxdWVzdBoULmNoYWtyYS53ZWIudjEuRnJhbWUwARJRCgpMaXN0RXZlbnRzEiAuY2hha3JhLndlYi52MS5MaXN0RXZlbnRzUmVxdWVzdBohLmNoYWtyYS53ZWIudjEuTGlzdEV2ZW50c1Jlc3BvbnNlEloKDUdldFRvb2xSZXN1bHQSIy5jaGFrcmEud2ViLnYxLkdldFRvb2xSZXN1bHRSZXF1ZXN0GiQuY2hha3JhLndlYi52MS5HZXRUb29sUmVzdWx0UmVzcG9uc2USRQoGU3VibWl0EhwuY2hha3JhLndlYi52MS5TdWJtaXRSZXF1ZXN0Gh0uY2hha3JhLndlYi52MS5TdWJtaXRSZXNwb25zZRJFCgZDYW5jZWwSHC5jaGFrcmEud2ViLnYxLkNhbmNlbFJlcXVlc3QaHS5jaGFrcmEud2ViLnYxLkNhbmNlbFJlc3BvbnNlEksKCERpc3BhdGNoEh4uY2hha3JhLndlYi52MS5EaXNwYXRjaFJlcXVlc3QaHy5jaGFrcmEud2ViLnYxLkRpc3BhdGNoUmVzcG9uc2USaQoSSW50ZXJydXB0VG9vbENhbGxzEiguY2hha3JhLndlYi52MS5JbnRlcnJ1cHRUb29sQ2FsbHNSZXF1ZXN0GikuY2hha3JhLndlYi52MS5JbnRlcnJ1cHRUb29sQ2FsbHNSZXNwb25zZRJXCgxMaXN0Q29tbWFuZHMSIi5jaGFrcmEud2ViLnYxLkxpc3RDb21tYW5kc1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLkxpc3RDb21tYW5kc1Jlc3BvbnNlEmAKD0NvbXBsZXRlQ29tbWFuZBIlLmNoYWtyYS53ZWIudjEuQ29tcGxldGVDb21tYW5kUmVxdWVzdBomLmNoYWtyYS53ZWIudjEuQ29tcGxldGVDb21tYW5kUmVzcG9uc2USVwoMUmVzcG9uZFRvQXNrEiIuY2hha3JhLndlYi52MS5SZXNwb25kVG9Bc2tSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5SZXNwb25kVG9Bc2tSZXNwb25zZRJLCghMaXN0UnVucxIeLmNoYWtyYS53ZWIudjEuTGlzdFJ1bnNSZXF1ZXN0Gh8uY2hha3JhLndlYi52MS5MaXN0UnVuc1Jlc3BvbnNlEk4KCUdldFN0YXR1cxIfLmNoYWtyYS53ZWIudjEuR2V0U3RhdHVzUmVxdWVzdBogLmNoYWtyYS53ZWIudjEuR2V0U3RhdHVzUmVzcG9uc2USWgoNQ3JlYXRlU2Vzc2lvbhIjLmNoYWtyYS53ZWIudjEuQ3JlYXRlU2Vzc2lvblJlcXVlc3QaJC5jaGFrcmEud2ViLnYxLkNyZWF0ZVNlc3Npb25SZXNwb25zZRJXCgxMaXN0U2Vzc2lvbnMSIi5jaGFrcmEud2ViLnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlEloKDVVwZGF0ZVNlc3Npb24SIy5jaGFrcmEud2ViLnYxLlVwZGF0ZVNlc3Npb25SZXF1ZXN0GiQuY2hha3JhLndlYi52MS5VcGRhdGVTZXNzaW9uUmVzcG9uc2USVwoMTGlzdFByb2ZpbGVzEiIuY2hha3JhLndlYi52MS5MaXN0UHJvZmlsZXNSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5MaXN0UHJvZmlsZXNSZXNwb25zZRJXCgxDbG9zZVNlc3Npb24SIi5jaGFrcmEud2ViLnYxLkNsb3NlU2Vzc2lvblJlcXVlc3QaIy5jaGFrcmEud2ViLnYxLkNsb3NlU2Vzc2lvblJlc3BvbnNlEloKDURlbGV0ZVNlc3Npb24SIy5jaGFrcmEud2ViLnYxLkRlbGV0ZVNlc3Npb25SZXF1ZXN0GiQuY2hha3JhLndlYi52MS5EZWxldGVTZXNzaW9uUmVzcG9uc2USWgoNUmVzaXplUHJvY2VzcxIjLmNoYWtyYS53ZWIudjEuUmVzaXplUHJvY2Vzc1JlcXVlc3QaJC5jaGFrcmEud2ViLnYxLlJlc2l6ZVByb2Nlc3NSZXNwb25zZRJXCgxXcml0ZVByb2Nlc3MSIi5jaGFrcmEud2ViLnYxLldyaXRlUHJvY2Vzc1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLldyaXRlUHJvY2Vzc1Jlc3BvbnNlEl0KDk1lc3NhZ2VTZXNzaW9uEiQuY2hha3JhLndlYi52MS5NZXNzYWdlU2Vzc2lvblJlcXVlc3QaJS5jaGFrcmEud2ViLnYxLk1lc3NhZ2VTZXNzaW9uUmVzcG9uc2VCPFo6Z2l0aHViLmNvbS9wYW55YW0vY2hha3JhL3NlcnZlci9nZW4vZ28vY2hha3JhL3dlYi92MTt3ZWJ2MWIGcHJvdG8z", [file_chakra_web_v1_events, file_chakra_web_v1_tools, file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChhjaGFrcmEvd2ViL3YxL2hvc3QucHJvdG8SDWNoYWtyYS53ZWIudjEibgoVTWVzc2FnZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEQoJZnJvbV9uYW1lGAIgASgJEgwKBHRleHQYAyABKAkSDQoFZXZlbnQYBCABKAkSEQoJZGF0YV9qc29uGAUgASgJIiwKFk1lc3NhZ2VTZXNzaW9uUmVzcG9uc2USEgoKbWVzc2FnZV9pZBgBIAEoCSJqChRSZXNpemVQcm9jZXNzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBnNvdXJjZRgCIAEoCRISCgpwcm9jZXNzX2lkGAMgASgJEgwKBGNvbHMYBCABKAUSDAoEcm93cxgFIAEoBSIXChVSZXNpemVQcm9jZXNzUmVzcG9uc2UiWwoTV3JpdGVQcm9jZXNzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBnNvdXJjZRgCIAEoCRISCgpwcm9jZXNzX2lkGAMgASgJEgwKBGRhdGEYBCABKAkiFgoUV3JpdGVQcm9jZXNzUmVzcG9uc2UiUwoMV2F0Y2hSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSGAoMcmVzdW1lX2FmdGVyGAIgASgEQgIYARIVCg1yZXN1bWVfY3Vyc29yGAMgASgJIlQKEUxpc3RFdmVudHNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDQoFa2luZHMYAiADKAkSDQoFYWZ0ZXIYAyABKAkSDQoFbGltaXQYBCABKAUiXQoSTGlzdEV2ZW50c1Jlc3BvbnNlEiQKBmZyYW1lcxgBIAMoCzIULmNoYWtyYS53ZWIudjEuRnJhbWUSEwoLbmV4dF9jdXJzb3IYAiABKAkSDAoEbW9yZRgDIAEoCCI3ChRHZXRUb29sUmVzdWx0UmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgsKA3JlZhgCIAEoCSJCChVHZXRUb29sUmVzdWx0UmVzcG9uc2USKQoGcmVzdWx0GAEgASgLMhkuY2hha3JhLndlYi52MS5Ub29sUmVzdWx0InIKDVN1Ym1pdFJlcXVlc3QSDQoFaW5wdXQYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCRIXCg9yZXNwb25zZV9zY2hlbWEYAyABKAkSGQoRY2xpZW50X21lc3NhZ2VfaWQYBCABKAkSCgoCYnkYBSABKAkiIQoOU3VibWl0UmVzcG9uc2USDwoHc3RlZXJlZBgBIAEoCCI0Cg1DYW5jZWxSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDwoHdHVybl9pZBgCIAEoCSIjCg5DYW5jZWxSZXNwb25zZRIRCgljYW5jZWxsZWQYASABKAgiUgoZSW50ZXJydXB0VG9vbENhbGxzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg8KB3R1cm5faWQYAiABKAkSEAoIY2FsbF9pZHMYAyADKAkiLgoaSW50ZXJydXB0VG9vbENhbGxzUmVzcG9uc2USEAoIY2FsbF9pZHMYASADKAkiKQoTTGlzdENvbW1hbmRzUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIkQKFExpc3RDb21tYW5kc1Jlc3BvbnNlEiwKCGNvbW1hbmRzGAEgAygLMhouY2hha3JhLndlYi52MS5Db21tYW5kSW5mbyJNCgtDb21tYW5kSW5mbxIMCgRuYW1lGAEgASgJEg8KB2FsaWFzZXMYAiADKAkSDAoEaGVscBgDIAEoCRIRCgljb21wbGV0ZXMYBCABKAgiSgoWQ29tcGxldGVDb21tYW5kUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGcHJlZml4GAMgASgJIikKF0NvbXBsZXRlQ29tbWFuZFJlc3BvbnNlEg4KBnZhbHVlcxgBIAMoCSJaCg9EaXNwYXRjaFJlcXVlc3QSDAoEbGluZRgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEgoKAmJ5GAMgASgJEhkKEWNsaWVudF9tZXNzYWdlX2lkGAQgASgJIkAKEERpc3BhdGNoUmVzcG9uc2USLAoGcmVzdWx0GAEgASgLMhwuY2hha3JhLndlYi52MS5Db21tYW5kUmVzdWx0IpkBChNSZXNwb25kVG9Bc2tSZXF1ZXN0Eg4KBmFza19pZBgBIAEoAxIKCgJieRgCIAEoCRISCgpzZXNzaW9uX2lkGAMgASgJEigKBmFjdGlvbhgEIAEoDjIYLmNoYWtyYS53ZWIudjEuQXNrQWN0aW9uEigKB2NvbnRlbnQYBSABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IhYKFFJlc3BvbmRUb0Fza1Jlc3BvbnNlIjUKD0xpc3RSdW5zUmVxdWVzdBIOCgZjdXJzb3IYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCSJkChBMaXN0UnVuc1Jlc3BvbnNlEiQKBHJ1bnMYASADKAsyFi5jaGFrcmEud2ViLnYxLlJ1bkluZm8SEwoLbmV4dF9jdXJzb3IYAiABKAkSFQoNYWN0aXZlX3J1bl9pZBgDIAEoCSImChBHZXRTdGF0dXNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkijQEKEUdldFN0YXR1c1Jlc3BvbnNlEhMKC21vZGVsX2xhYmVsGAEgASgJEg4KBnJ1bl9pZBgCIAEoCRIRCglwcm92aWRlcnMYAyADKAkSFwoPYWN0aXZlX3Byb3ZpZGVyGAQgASgJEhAKCGZlYXR1cmVzGAUgAygJEhUKDWFwcHJvdmFsX21vZGUYBiABKAkiagoUQ3JlYXRlU2Vzc2lvblJlcXVlc3QSLQoIcHJvdmlkZXIYASABKAsyGy5jaGFrcmEud2ViLnYxLlByb3ZpZGVyU3BlYxIPCgdwcm9maWxlGAIgASgJEhIKCnNvdXJjZV9pZHMYAyADKAkiKwoVQ3JlYXRlU2Vzc2lvblJlc3BvbnNlEhIKCnNlc3Npb25faWQYASABKAkiTgoMUHJvdmlkZXJTcGVjEgwKBHR5cGUYASABKAkSEAoIYmFzZV91cmwYAiABKAkSDQoFbW9kZWwYAyABKAkSDwoHYXBpX2tleRgEIAEoCSI8ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhEKCXBhZ2Vfc2l6ZRgBIAEoBRISCgpwYWdlX3Rva2VuGAIgASgJIlkKFExpc3RTZXNzaW9uc1Jlc3BvbnNlEigKCHNlc3Npb25zGAEgAygLMhYuY2hha3JhLndlYi52MS5TZXNzaW9uEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKEAQoUVXBkYXRlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRInCgdzZXNzaW9uGAIgASgLMhYuY2hha3JhLndlYi52MS5TZXNzaW9uEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayJAChVVcGRhdGVTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmNoYWtyYS53ZWIudjEuU2Vzc2lvbiKXAgoHU2Vzc2lvbhISCgpzZXNzaW9uX2lkGAEgASgJEg8KB3Byb2ZpbGUYAiABKAkSDAoEcGF0aBgDIAEoCRINCgV0aXRsZRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVvd25lchgHIAEoCRIsCgZzdGF0dXMYCCABKA4yHC5jaGFrcmEud2ViLnYxLlNlc3Npb25TdGF0dXMSLQoHc291cmNlcxgJIAMoCzIcLmNoYWtyYS53ZWIudjEuU2Vzc2lvblNvdXJjZSJJCg1TZXNzaW9uU291cmNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGZGV0YWlsGAMgASgJEg4KBmJyYW5jaBgEIAEoCSIVChNMaXN0UHJvZmlsZXNSZXF1ZXN0IkQKFExpc3RQcm9maWxlc1Jlc3BvbnNlEiwKCHByb2ZpbGVzGAEgAygLMhouY2hha3JhLndlYi52MS5Qcm9maWxlSW5mbyJ8CgtQcm9maWxlSW5mbxIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkSDQoFdGl0bGUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSLQoHc291cmNlcxgFIAMoCzIcLmNoYWtyYS53ZWIudjEuU2Vzc2lvblNvdXJjZSIpChNDbG9zZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiFgoUQ2xvc2VTZXNzaW9uUmVzcG9uc2UiKgoURGVsZXRlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSIXChVEZWxldGVTZXNzaW9uUmVzcG9uc2UqgAEKDVNlc3Npb25TdGF0dXMSHgoaU0VTU0lPTl9TVEFUVVNfVU5TUEVDSUZJRUQQABIXChNTRVNTSU9OX1NUQVRVU19JRExFEAESGgoWU0VTU0lPTl9TVEFUVVNfUlVOTklORxACEhoKFlNFU1NJT05fU1RBVFVTX1dBSVRJTkcQAzKkDgoLSG9zdFNlcnZpY2USPAoFV2F0Y2gSGy5jaGFrcmEud2ViLnYxLldhdGNoUmVxdWVzdBoULmNoYWtyYS53ZWIudjEuRnJhbWUwARJRCgpMaXN0RXZlbnRzEiAuY2hha3JhLndlYi52MS5MaXN0RXZlbnRzUmVxdWVzdBohLmNoYWtyYS53ZWIudjEuTGlzdEV2ZW50c1Jlc3BvbnNlEloKDUdldFRvb2xSZXN1bHQSIy5jaGFrcmEud2ViLnYxLkdldFRvb2xSZXN1bHRSZXF1ZXN0GiQuY2hha3JhLndlYi52MS5HZXRUb29sUmVzdWx0UmVzcG9uc2USRQoGU3VibWl0EhwuY2hha3JhLndlYi52MS5TdWJtaXRSZXF1ZXN0Gh0uY2hha3JhLndlYi52MS5TdWJtaXRSZXNwb25zZRJFCgZDYW5jZWwSHC5jaGFrcmEud2ViLnYxLkNhbmNlbFJlcXVlc3QaHS5jaGFrcmEud2ViLnYxLkNhbmNlbFJlc3BvbnNlEksKCERpc3BhdGNoEh4uY2hha3JhLndlYi52MS5EaXNwYXRjaFJlcXVlc3QaHy5jaGFrcmEud2ViLnYxLkRpc3BhdGNoUmVzcG9uc2USaQoSSW50ZXJydXB0VG9vbENhbGxzEiguY2hha3JhLndlYi52MS5JbnRlcnJ1cHRUb29sQ2FsbHNSZXF1ZXN0GikuY2hha3JhLndlYi52MS5JbnRlcnJ1cHRUb29sQ2FsbHNSZXNwb25zZRJXCgxMaXN0Q29tbWFuZHMSIi5jaGFrcmEud2ViLnYxLkxpc3RDb21tYW5kc1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLkxpc3RDb21tYW5kc1Jlc3BvbnNlEmAKD0NvbXBsZXRlQ29tbWFuZBIlLmNoYWtyYS53ZWIudjEuQ29tcGxldGVDb21tYW5kUmVxdWVzdBomLmNoYWtyYS53ZWIudjEuQ29tcGxldGVDb21tYW5kUmVzcG9uc2USVwoMUmVzcG9uZFRvQXNrEiIuY2hha3JhLndlYi52MS5SZXNwb25kVG9Bc2tSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5SZXNwb25kVG9Bc2tSZXNwb25zZRJLCghMaXN0UnVucxIeLmNoYWtyYS53ZWIudjEuTGlzdFJ1bnNSZXF1ZXN0Gh8uY2hha3JhLndlYi52MS5MaXN0UnVuc1Jlc3BvbnNlEk4KCUdldFN0YXR1cxIfLmNoYWtyYS53ZWIudjEuR2V0U3RhdHVzUmVxdWVzdBogLmNoYWtyYS53ZWIudjEuR2V0U3RhdHVzUmVzcG9uc2USWgoNQ3JlYXRlU2Vzc2lvbhIjLmNoYWtyYS53ZWIudjEuQ3JlYXRlU2Vzc2lvblJlcXVlc3QaJC5jaGFrcmEud2ViLnYxLkNyZWF0ZVNlc3Npb25SZXNwb25zZRJXCgxMaXN0U2Vzc2lvbnMSIi5jaGFrcmEud2ViLnYxLkxpc3RTZXNzaW9uc1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlEloKDVVwZGF0ZVNlc3Npb24SIy5jaGFrcmEud2ViLnYxLlVwZGF0ZVNlc3Npb25SZXF1ZXN0GiQuY2hha3JhLndlYi52MS5VcGRhdGVTZXNzaW9uUmVzcG9uc2USVwoMTGlzdFByb2ZpbGVzEiIuY2hha3JhLndlYi52MS5MaXN0UHJvZmlsZXNSZXF1ZXN0GiMuY2hha3JhLndlYi52MS5MaXN0UHJvZmlsZXNSZXNwb25zZRJXCgxDbG9zZVNlc3Npb24SIi5jaGFrcmEud2ViLnYxLkNsb3NlU2Vzc2lvblJlcXVlc3QaIy5jaGFrcmEud2ViLnYxLkNsb3NlU2Vzc2lvblJlc3BvbnNlEloKDURlbGV0ZVNlc3Npb24SIy5jaGFrcmEud2ViLnYxLkRlbGV0ZVNlc3Npb25SZXF1ZXN0GiQuY2hha3JhLndlYi52MS5EZWxldGVTZXNzaW9uUmVzcG9uc2USWgoNUmVzaXplUHJvY2VzcxIjLmNoYWtyYS53ZWIudjEuUmVzaXplUHJvY2Vzc1JlcXVlc3QaJC5jaGFrcmEud2ViLnYxLlJlc2l6ZVByb2Nlc3NSZXNwb25zZRJXCgxXcml0ZVByb2Nlc3MSIi5jaGFrcmEud2ViLnYxLldyaXRlUHJvY2Vzc1JlcXVlc3QaIy5jaGFrcmEud2ViLnYxLldyaXRlUHJvY2Vzc1Jlc3BvbnNlEl0KDk1lc3NhZ2VTZXNzaW9uEiQuY2hha3JhLndlYi52MS5NZXNzYWdlU2Vzc2lvblJlcXVlc3QaJS5jaGFrcmEud2ViLnYxLk1lc3NhZ2VTZXNzaW9uUmVzcG9uc2VCPFo6Z2l0aHViLmNvbS9wYW55YW0vY2hha3JhL3NlcnZlci9nZW4vZ28vY2hha3JhL3dlYi92MTt3ZWJ2MWIGcHJvdG8z", [file_chakra_web_v1_events, file_chakra_web_v1_tools, file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message chakra.web.v1.MessageSessionRequest
@@ -634,6 +634,15 @@ export type SubmitRequest = Message<"chakra.web.v1.SubmitRequest"> & {
    * @generated from field: string client_message_id = 4;
    */
   clientMessageId: string;
+
+  /**
+   * by is a label for this client, such as "terminal" or "phone". Every
+   * client shows it beside the message. Any client can send any label, so it
+   * grants nothing. More than 64 bytes is INVALID_ARGUMENT.
+   *
+   * @generated from field: string by = 5;
+   */
+  by: string;
 };
 
 /**
@@ -673,6 +682,15 @@ export type SubmitRequestJson = {
    * @generated from field: string client_message_id = 4;
    */
   clientMessageId?: string;
+
+  /**
+   * by is a label for this client, such as "terminal" or "phone". Every
+   * client shows it beside the message. Any client can send any label, so it
+   * grants nothing. More than 64 bytes is INVALID_ARGUMENT.
+   *
+   * @generated from field: string by = 5;
+   */
+  by?: string;
 };
 
 /**
@@ -1127,6 +1145,23 @@ export type DispatchRequest = Message<"chakra.web.v1.DispatchRequest"> & {
    * @generated from field: string session_id = 2;
    */
   sessionId: string;
+
+  /**
+   * by is a label for this client, as in SubmitRequest. It comes back on the
+   * session-updated event when the command changes the session.
+   *
+   * @generated from field: string by = 3;
+   */
+  by: string;
+
+  /**
+   * client_message_id is an id the client made for this command. It comes
+   * back on that event too, so the client knows its own change. A command
+   * sent twice still runs twice.
+   *
+   * @generated from field: string client_message_id = 4;
+   */
+  clientMessageId: string;
 };
 
 /**
@@ -1144,6 +1179,23 @@ export type DispatchRequestJson = {
    * @generated from field: string session_id = 2;
    */
   sessionId?: string;
+
+  /**
+   * by is a label for this client, as in SubmitRequest. It comes back on the
+   * session-updated event when the command changes the session.
+   *
+   * @generated from field: string by = 3;
+   */
+  by?: string;
+
+  /**
+   * client_message_id is an id the client made for this command. It comes
+   * back on that event too, so the client knows its own change. A command
+   * sent twice still runs twice.
+   *
+   * @generated from field: string client_message_id = 4;
+   */
+  clientMessageId?: string;
 };
 
 /**
@@ -1190,6 +1242,8 @@ export type RespondToAskRequest = Message<"chakra.web.v1.RespondToAskRequest"> &
   askId: bigint;
 
   /**
+   * by is a label for this client, as in SubmitRequest. Empty is "web".
+   *
    * @generated from field: string by = 2;
    */
   by: string;
@@ -1227,6 +1281,8 @@ export type RespondToAskRequestJson = {
   askId?: string;
 
   /**
+   * by is a label for this client, as in SubmitRequest. Empty is "web".
+   *
    * @generated from field: string by = 2;
    */
   by?: string;
@@ -1454,6 +1510,14 @@ export type GetStatusResponse = Message<"chakra.web.v1.GetStatusResponse"> & {
    * @generated from field: repeated string features = 5;
    */
   features: string[];
+
+  /**
+   * approval_mode is the mode /approve sets, such as "ask". It is empty when
+   * the session has no approval gate.
+   *
+   * @generated from field: string approval_mode = 6;
+   */
+  approvalMode: string;
 };
 
 /**
@@ -1497,6 +1561,14 @@ export type GetStatusResponseJson = {
    * @generated from field: repeated string features = 5;
    */
   features?: string[];
+
+  /**
+   * approval_mode is the mode /approve sets, such as "ask". It is empty when
+   * the session has no approval gate.
+   *
+   * @generated from field: string approval_mode = 6;
+   */
+  approvalMode?: string;
 };
 
 /**
@@ -2353,48 +2425,6 @@ export const DeleteSessionResponseSchema: GenMessage<DeleteSessionResponse, {jso
   messageDesc(file_chakra_web_v1_host, 45);
 
 /**
- * AskAction is what the user did with an ask, as in MCP's elicitation.
- *
- * @generated from enum chakra.web.v1.AskAction
- */
-export enum AskAction {
-  /**
-   * @generated from enum value: ASK_ACTION_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * @generated from enum value: ASK_ACTION_ACCEPT = 1;
-   */
-  ACCEPT = 1,
-
-  /**
-   * @generated from enum value: ASK_ACTION_DECLINE = 2;
-   */
-  DECLINE = 2,
-
-  /**
-   * CANCEL is a prompt closed without an answer.
-   *
-   * @generated from enum value: ASK_ACTION_CANCEL = 3;
-   */
-  CANCEL = 3,
-}
-
-/**
- * AskAction is what the user did with an ask, as in MCP's elicitation.
- *
- * @generated from enum chakra.web.v1.AskAction
- */
-export type AskActionJson = "ASK_ACTION_UNSPECIFIED" | "ASK_ACTION_ACCEPT" | "ASK_ACTION_DECLINE" | "ASK_ACTION_CANCEL";
-
-/**
- * Describes the enum chakra.web.v1.AskAction.
- */
-export const AskActionSchema: GenEnum<AskAction, AskActionJson> = /*@__PURE__*/
-  enumDesc(file_chakra_web_v1_host, 0);
-
-/**
  * SessionStatus is what a session is doing right now (App.Activity).
  *
  * @generated from enum chakra.web.v1.SessionStatus
@@ -2439,7 +2469,7 @@ export type SessionStatusJson = "SESSION_STATUS_UNSPECIFIED" | "SESSION_STATUS_I
  * Describes the enum chakra.web.v1.SessionStatus.
  */
 export const SessionStatusSchema: GenEnum<SessionStatus, SessionStatusJson> = /*@__PURE__*/
-  enumDesc(file_chakra_web_v1_host, 1);
+  enumDesc(file_chakra_web_v1_host, 0);
 
 /**
  * HostService is the web bridge over agent/host.App: the same surface-agnostic

@@ -414,6 +414,12 @@ func (r *renderer) On(ev HostEvent) {
 			r.breakLine()
 			fmt.Fprintf(r.out, "%s\n", r.dim("✉ "+ev.SessionMessage.String()))
 		}
+	case HostSessionUpdated:
+		// This terminal's own command already printed its result.
+		if ev.By != localSurface {
+			r.breakLine()
+			fmt.Fprintf(r.out, "%s\n", r.dim(ev.UpdateText()))
+		}
 	case HostSkillsLoaded:
 		r.skillsLoaded(ev.ServerID, ev.Loaded, ev.Skipped)
 	case HostSkillSkipped:

@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/mcpkit/core"
@@ -52,7 +53,7 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 		go func() {
 			res, err := local(localCtx, req)
 			if localCtx.Err() == nil {
-				a.events.log.Resolve(off, elicitResolution{res: res, err: err, by: "local"})
+				a.events.log.Resolve(off, elicitResolution{res: res, err: err, by: localSurface})
 			}
 		}()
 
@@ -69,7 +70,11 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 			if r.by == askCancelled {
 				return core.ElicitationResult{}, r.err
 			}
-			a.emit(HostEvent{Kind: HostElicitResolved, AskID: int64(off), By: r.by})
+			action, approval := decided(req, r.res)
+			a.emit(HostEvent{
+				Kind: HostElicitResolved, AskID: int64(off), By: r.by, Action: action, Approval: approval, Message: req.Message,
+				persist: a.session.store != nil && r.err == nil,
+			})
 			return r.res, r.err
 		case <-ctx.Done():
 			a.asks.Add(-1)
@@ -78,6 +83,26 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 		}
 	}
 }
+
+// decided is the action a surface shows for res, and whether req was an
+// approval. An approval is a form
+// with a "confirm" box, so a no can arrive as an accepted form that says
+// confirm: false. That call is refused, and it reads as a decline.
+func decided(req core.ElicitationRequest, res core.ElicitationResult) (action string, approval bool) {
+	var schema struct {
+		Properties map[string]struct {
+			Type string `json:"type"`
+		} `json:"properties"`
+	}
+	approval = json.Unmarshal(req.RequestedSchema, &schema) == nil && schema.Properties["confirm"].Type == "boolean"
+	if yes, _ := res.Content["confirm"].(bool); approval && res.Action == "accept" && !yes {
+		return "decline", approval
+	}
+	return res.Action, approval
+}
+
+// localSurface is the By of the App's own terminal.
+const localSurface = "local"
 
 // askCancelled is the resolver tag for a turn cancelled before any surface
 // answered; it unblocks the AwaitResolution goroutine without emitting a

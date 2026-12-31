@@ -21,6 +21,8 @@ const (
 	recordTurnCancelled = "chakra.turn-cancelled"
 	// recordSessionMessage holds a sessionMessageRecord.
 	recordSessionMessage = "chakra.session-message"
+	// recordAnswer holds an answerRecord.
+	recordAnswer = "chakra.answer"
 )
 
 // ErrReservedRecordKind is App.Record's answer to a record whose kind is
@@ -66,6 +68,24 @@ type framingRecord struct {
 	Label           string `json:"label,omitempty"`
 	ClientMessageID string `json:"clientMessageId,omitempty"`
 	Err             string `json:"err,omitempty"`
+	By              string `json:"by,omitempty"`
+}
+
+// answerRecord is the Data of a HostElicitResolved in the store. The user's
+// form values are not in it. The tool call has what it needed of them.
+type answerRecord struct {
+	Question string `json:"question"`
+	Action   string `json:"action"`
+	By       string `json:"by,omitempty"`
+	Approval bool   `json:"approval,omitempty"`
+}
+
+func answerEvent(ev HostEvent) (agent.Event, bool) {
+	data, err := json.Marshal(answerRecord{Question: ev.Message, Action: ev.Action, By: ev.By, Approval: ev.Approval})
+	if err != nil {
+		return agent.Event{}, false
+	}
+	return agent.Event{Kind: agent.EventRecord, Record: &agent.Record{Kind: recordAnswer, Data: core.NewRawJSON(data)}}, true
 }
 
 // framingKinds maps each host event kind that frames a turn to its record
@@ -104,7 +124,7 @@ func framingEvent(ev HostEvent) (agent.Event, bool) {
 	if !ok {
 		return agent.Event{}, false
 	}
-	data, err := json.Marshal(framingRecord{Message: ev.Message, Label: ev.Label, ClientMessageID: ev.ClientMessageID, Err: ev.Err})
+	data, err := json.Marshal(framingRecord{Message: ev.Message, Label: ev.Label, ClientMessageID: ev.ClientMessageID, Err: ev.Err, By: ev.By})
 	if err != nil {
 		return agent.Event{}, false
 	}
@@ -163,6 +183,13 @@ func (r *replayer) next(e agent.Event) (HostEvent, bool) {
 		}
 		return HostEvent{Kind: HostSessionMessage, SessionMessage: &r.Message}, true
 	}
+	if e.Record.Kind == recordAnswer {
+		var r answerRecord
+		if json.Unmarshal(e.Record.Data.Raw(), &r) != nil {
+			return HostEvent{}, false
+		}
+		return HostEvent{Kind: HostElicitResolved, AskID: -1, By: r.By, Action: r.Action, Approval: r.Approval, Message: r.Question}, true
+	}
 	var kind HostEventKind
 	for k, rk := range framingKinds {
 		if rk == e.Record.Kind {
@@ -178,7 +205,7 @@ func (r *replayer) next(e agent.Event) (HostEvent, bool) {
 			return HostEvent{}, false
 		}
 	}
-	ev := HostEvent{Kind: kind, TurnID: e.Record.TurnID, Message: d.Message, Label: d.Label, ClientMessageID: d.ClientMessageID, Err: d.Err}
+	ev := HostEvent{Kind: kind, TurnID: e.Record.TurnID, Message: d.Message, Label: d.Label, ClientMessageID: d.ClientMessageID, Err: d.Err, By: d.By}
 	if kind == HostTurnDone {
 		ev.Result = r.lastResult
 	}

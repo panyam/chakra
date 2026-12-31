@@ -45,6 +45,7 @@ func TestStepsCanFail(t *testing.T) {
 		{"nothing asks for approval", setup{newA: attachGo, noApproval: true}, 3},
 		{"the turn ends before the kill", setup{newA: attachGo, noWait: true}, 5},
 		{"A shows the turn twice", setup{newA: secondTimeDoubled()}, 6},
+		{"B changes nothing", setup{newA: attachGo, noChange: true}, 7},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -68,7 +69,7 @@ func TestStepsCanFail(t *testing.T) {
 func secondTimeDoubled() newClient {
 	n := 0
 	return func(ctx context.Context, url, session string) (participant, error) {
-		c, err := attach(ctx, url, session)
+		c, err := attach(ctx, url, session, "terminal")
 		if n++; err != nil || n == 1 {
 			return c, err
 		}

@@ -102,6 +102,8 @@ function summarizeHost(ev: Frame): string {
       return e.value.request?.message || "ask";
     case "elicitResolved":
       return `resolved by ${e.value.by || "?"}`;
+    case "sessionUpdated":
+      return `${e.value.text}${e.value.by ? ` (from ${e.value.by})` : ""}`;
     default:
       return "";
   }

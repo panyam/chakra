@@ -161,6 +161,8 @@ flowchart LR
 | cancel | `App.CancelTurn(id)`; a no-op once the turn ended |
 | send once | `App.Submit` with a `ClientMessageID`; a resend gets the first result |
 | accept and return | `App.Accept` returns once the message is accepted, with `Resent` and `Steered`; the turn runs in the background and reports to the observers (#677) |
+| who sent it | `TurnOptions.By`, the client's label; on `HostUserInput`, and kept in the store (#708) |
+| tell every client about a change | set `CmdResult.Changed` in a command; `App.DispatchWith` then emits `HostSessionUpdated` with `App.Settings` (#707) |
 | servers still connecting | `turnWaitServersSec` moves the first-connect wait from `NewApp` to the turn (#678) |
 | dedupe across `App.Resume` | the run's `client-messages` label keeps the last 16 ids |
 | message ids | the turn id, then `<turnID>.<n>`, on `Event.MessageID` |

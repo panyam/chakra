@@ -306,22 +306,19 @@ watches it stream.
 On the web side, `web/src/conversation.ts` projects the one Watch stream.
 - **Retraction with a receipt.** A `HostElicitResolved{AskID, By}` retracts the shown prompt. If
   another surface answered, it also shows a receipt. The terminal responder resolves as `local`,
-  which shows `answered on terminal`. A peer web surface resolves as `web`, which shows
-  `answered in another browser tab`. A self-answer just retracts, with no receipt. Suppose this tab
+  which shows `approved on terminal`. A second browser shows `approved on another browser`. A self-answer just retracts, with no receipt. Suppose this tab
   clicked, but another surface won first. The reducer keeps `activeAskId` after an optimistic
   retract and tracks the offsets this tab answered, so it still shows the correct receipt. `By`
   names the winner, not the clicker.
-- **Symmetric submission.** Picture a `turn-begin` arriving with no local submit pending. That turn
-  came from elsewhere, and the transcript tags it (`· from another surface`) on the streaming bubble
-  and on the committed turn. Local turns are untagged. The origin badge is best-effort. Two surfaces
-  submitting in the same instant can mis-attribute one cosmetic badge. Serializing control is the
-  ask barrier's job, not the badge's.
+- **Symmetric submission.** A user's message has its sender's label (#708), so the transcript tags it
+  (`· from terminal`, or `· from another browser` for a second browser). This browser's own messages
+  are untagged, and it knows them by their ids.
 - Vitest covers both reducers (`conversation.test.ts`): request → resolved-by-other → retracted +
   receipt; the local-answer path; the this-tab-clicked-but-terminal-won race; stale-receipt clearing;
-  and the remote-vs-local origin tagging.
+  and the sender labels.
 - `--demo` gates the `researcher` delegate behind an approval `ask`. It also stands in a scripted
   terminal responder, `demoElicitUI`, which auto-accepts after 8s. So a single browser shows the
-  prompt and the cross-surface "answered on terminal" retraction, with no second surface to script.
+  prompt and the cross-surface "approved on terminal" retraction, with no second surface to script.
 - Accept: an approval-ladder prompt answered in the browser dismisses the TUI prompt and vice versa;
   two near-simultaneous turn submissions serialize cleanly and both surfaces see both turns.
 

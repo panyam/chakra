@@ -259,7 +259,7 @@ export class ChakraChat extends HTMLElement {
   private render(store: ConversationStore, activity: Activity, cards: ToolCard[], prompts: Prompt[]): void {
     const log = this.root.querySelector(".log")!;
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
-    const turns = store.turns().map((t) => line(t.role, t.text, t.steer ? "steer" : ""));
+    const turns = store.turns().map((t) => (t.answer ? null : line(t.role, t.text, t.steer ? "steer" : "", t.from)));
     // Each turn's tool activity and cards go before the transcript line at
     // their anchor, so they sit after the question and before the answer.
     const between = (i: number): Node[] => [
@@ -269,7 +269,7 @@ export class ChakraChat extends HTMLElement {
     ];
     const last = Math.max(turns.length, activity.anchor, ...cards.map((c) => c.anchor));
     const transcript: Node[] = [];
-    for (let i = 0; i <= last; i++) transcript.push(...between(i), ...(i < turns.length ? [turns[i]] : []));
+    for (let i = 0; i <= last; i++) transcript.push(...between(i), ...(turns[i] ? [turns[i]!] : []));
     log.replaceChildren(
       ...transcript,
       ...(store.streaming() ? [line("assistant", store.streaming(), "streaming")] : []),
@@ -341,11 +341,12 @@ export class ChakraChat extends HTMLElement {
   }
 }
 
-function line(role: string, text: string, extra: string): HTMLElement {
+function line(role: string, text: string, extra: string, from = ""): HTMLElement {
   const el = document.createElement("div");
   el.className = `line ${role}${extra ? " " + extra : ""}`;
   el.dataset.role = role;
   el.textContent = text;
+  if (from) el.dataset.from = `from ${from}`;
   return el;
 }
 
@@ -409,6 +410,7 @@ const TEMPLATE = `
   .tool::before { content: "⚙ "; }
   .tool.error, .tool.denied { color: var(--chakra-error); }
   .card { white-space: normal; }
+  .line[data-from]::before { content: attr(data-from); display: block; color: var(--chakra-muted); font-size: 12px; }
   .steer::after { content: " (steer)"; color: var(--chakra-muted); font-size: 12px; }
   .ask { margin: 0 12px 8px; padding: 8px 10px; border: 1px solid var(--chakra-accent); border-radius: 8px; }
   .ask p { margin: 0 0 6px; }

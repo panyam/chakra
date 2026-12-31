@@ -31,6 +31,11 @@ type Options struct {
 	// server with WithIdentity. It goes on every call.
 	Token string
 
+	// By is this client's label, such as "terminal". Every client on a session
+	// sees it beside the messages, commands and answers this one sends. It is
+	// for people, and it grants nothing.
+	By string
+
 	// HTTPClient sends the requests. Nil uses one of the Client's own. It
 	// must have no Timeout, because Events holds one request open for the
 	// life of the session and Submit for the length of a turn.
@@ -46,6 +51,7 @@ type Options struct {
 type Client struct {
 	rpc   webv1connect.HostServiceClient
 	delay func(int) time.Duration
+	by    string
 }
 
 // New returns a client for the server at baseURL, such as
@@ -64,7 +70,7 @@ func New(baseURL string, o Options) *Client {
 	if o.Token != "" {
 		opts = append(opts, connect.WithInterceptors(bearer(o.Token)))
 	}
-	return &Client{rpc: webv1connect.NewHostServiceClient(hc, baseURL, opts...), delay: delay}
+	return &Client{rpc: webv1connect.NewHostServiceClient(hc, baseURL, opts...), delay: delay, by: o.By}
 }
 
 func backoff(attempt int) time.Duration {

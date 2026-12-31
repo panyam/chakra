@@ -76,7 +76,7 @@ func (q *steerQueue) end() []string {
 // is queued, so every surface can show it in place.
 //
 // A steer joins a turn that is already running, so of opts only
-// ClientMessageID applies to it. Its user-input event has the running turn's
+// ClientMessageID and By apply to it. Its user-input event has the running turn's
 // TurnID.
 //
 // Team mode runs its own loop with no steer stage, so there a steer waits
@@ -110,7 +110,7 @@ func (a *App) trySteer(input string, opts TurnOptions) bool {
 		return false
 	}
 	a.emit(HostEvent{Kind: HostUserInput, Message: input, Label: "steer",
-		TurnID: a.turns.current(), ClientMessageID: opts.ClientMessageID})
+		TurnID: a.turns.current(), ClientMessageID: opts.ClientMessageID, By: opts.By})
 	return true
 }
 

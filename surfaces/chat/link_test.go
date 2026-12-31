@@ -87,7 +87,7 @@ func TestATurnFromAnotherClient(t *testing.T) {
 		f.shows(t, "confirm (y/n)")
 		phone.shows(t, "confirm (y/n)")
 		io.WriteString(phone.keys, "y\n")
-		f.shows(t, "answered by terminal")
+		f.shows(t, "approved on terminal")
 		<-d.started
 		close(d.release)
 		f.shows(t, "all done")
