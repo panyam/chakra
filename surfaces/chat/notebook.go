@@ -54,6 +54,11 @@ type nbCell struct {
 	body      string
 	rendered  string
 	collapsed bool
+
+	// cut has the numbers of the results that body shows only the start of.
+	// short is body while the cell shows them whole, and is empty otherwise.
+	cut   []int
+	short string
 }
 
 // nbObserver is the host.Observer for notebook mode. It reuses the terminal
@@ -69,6 +74,7 @@ type nbObserver struct {
 
 	md       *mdRenderer
 	renderMD func(string) string // == md.render; swapped in tests
+	results  *results
 
 	// openTools/toolLabel track the current tool cell. A turn is split so each
 	// tool call (or a parallel batch) folds on its own, and the text before and
@@ -81,12 +87,19 @@ type nbObserver struct {
 func newNBObserver(colorEnabled bool) *nbObserver {
 	buf := &bytes.Buffer{}
 	md := newMDRenderer(colorEnabled)
-	return &nbObserver{buf: buf, term: host.NewTerminalRendererColor(buf, colorEnabled), md: md, renderMD: md.render}
+	res := newResults(colorEnabled)
+	return &nbObserver{buf: buf, results: res, term: host.NewTerminalRendererColor(buf, colorEnabled, host.WithToolResults(res.draw)), md: md, renderMD: md.render}
 }
 
 // setWidth fans the terminal width to the markdown renderer so assistant cells
 // word-wrap to the current width (called from tea.WindowSizeMsg).
-func (s *nbObserver) setWidth(w int) { s.md.setWidth(w) }
+func (s *nbObserver) setWidth(w int) {
+	s.md.setWidth(w)
+	s.results.setWidth(w - 2) // a cell's own indent
+}
+
+// shown implements linkSurface.
+func (s *nbObserver) shown() *results { return s.results }
 
 // cell builds a boundary cell, rendering assistant prose through glamour once
 // (issue 1063 B2). Non-assistant cells (tools, commands, info) pass through.
@@ -130,6 +143,7 @@ func (s *nbObserver) restart() {
 	defer s.mu.Unlock()
 	s.buf.Reset()
 	s.openTools, s.toolLabel = 0, ""
+	s.results.reset()
 }
 
 func (s *nbObserver) program() *tea.Program {
@@ -223,7 +237,9 @@ func (s *nbObserver) render(ev host.HostEvent) []tea.Msg {
 				s.openTools--
 			}
 			if s.openTools == 0 {
-				msgs = append(msgs, s.cell(s.toolLabel, seg()))
+				c := s.cell(s.toolLabel, seg())
+				c.cut = s.results.takeCut()
+				msgs = append(msgs, c)
 				s.buf.Reset()
 			} else {
 				msgs = append(msgs, nbLiveMsg(seg()))
@@ -425,6 +441,23 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case noticeMsg:
 		return m.note("info", string(msg)), nil
 
+	case resultMsg:
+		m = m.note("result", string(msg))
+		m.scrollTo(len(m.cells) - 1)
+		return m, nil
+
+	case nbWholeMsg:
+		if msg.err != nil {
+			return m.note("error", "the result can't be shown: "+printable(msg.err.Error())), nil
+		}
+		for i := range m.cells {
+			if c := &m.cells[i]; len(c.cut) > 0 && c.cut[0] == msg.cut && c.short == "" {
+				c.short, c.body = c.body, msg.body
+				m.scrollTo(i)
+			}
+		}
+		return m, nil
+
 	case shareMsg:
 		return m.note("share", shareText(msg.links, m.contentWidth()-2, m.vp.Height)), nil
 
@@ -564,7 +597,7 @@ func (m notebookModel) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case key.Matches(msg, m.keys.Fold):
 		if m.sel >= 0 && m.sel < len(m.cells) {
-			m.cells[m.sel].collapsed = !m.cells[m.sel].collapsed
+			return m.fold()
 		}
 	case key.Matches(msg, m.keys.Scroll):
 		if msg.String() == "pgup" {
@@ -575,6 +608,37 @@ func (m notebookModel) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	m.refresh()
 	return m, nil
+}
+
+// nbWholeMsg has a cell's body with whole results in it. cut finds the cell.
+type nbWholeMsg struct {
+	cut  int
+	body string
+	err  error
+}
+
+// fold steps the selected cell through its forms. Most have two, folded and
+// open. A cell with shortened results has a third, where they show whole.
+func (m notebookModel) fold() (tea.Model, tea.Cmd) {
+	c := &m.cells[m.sel]
+	var cmd tea.Cmd
+	switch {
+	case c.collapsed:
+		c.collapsed = false
+	case len(c.cut) > 0 && c.short == "" && m.link != nil:
+		ctx, results, body, cut := m.link.ctx, m.surface.results, c.body, c.cut
+		cmd = func() tea.Msg {
+			whole, err := results.expand(ctx, body, cut)
+			return nbWholeMsg{cut: cut[0], body: whole, err: err}
+		}
+	default:
+		c.collapsed = true
+		if c.short != "" {
+			c.body, c.short = c.short, ""
+		}
+	}
+	m.refresh()
+	return m, cmd
 }
 
 // updateInsert handles keys while typing: submit, complete, history, scroll the
@@ -743,6 +807,24 @@ func (m notebookModel) renderCells() string {
 	return b.String()
 }
 
+// scrollTo puts the start of cell i at the top of the screen. A long result is
+// read from its start.
+func (m *notebookModel) scrollTo(i int) {
+	m.atBottom = false
+	m.refresh()
+	m.vp.SetYOffset(m.lineOf(i))
+	m.atBottom = m.vp.AtBottom()
+}
+
+// lineOf is the transcript line that cell i starts on.
+func (m notebookModel) lineOf(i int) int {
+	if i == 0 {
+		return 0
+	}
+	m.cells, m.live = m.cells[:i], ""
+	return strings.Count(m.renderCells(), "\n") + 1 // the rule
+}
+
 // contentWidth is the viewport width for the transcript. It falls back to the
 // last window width, then to a floor. Both the hrule and cell wrapping measure
 // against this one width.
@@ -819,6 +901,7 @@ func (m notebookModel) steerTurn() (tea.Model, tea.Cmd) {
 // submit adds the user's line as a cell and runs it (command or turn) on a
 // goroutine, mirroring the inline TUI. /keys is a terminal-only cheatsheet.
 func (m notebookModel) submit(line string) (tea.Model, tea.Cmd) {
+	m.atBottom = true // what comes next is the answer to this line
 	if line == "/keys" {
 		m.cells = append(m.cells, nbCell{label: "info", body: renderKeyHelp(m.keys)})
 		m.refresh()

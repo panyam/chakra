@@ -155,9 +155,11 @@ func (m *modeRunner) run(ctx context.Context, s *hostclient.Session, sessions *s
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	window := m.v.GetInt("context-window")
+	files := &fileLinks{s: s, remote: m.v.GetString("connect") != "", secret: m.v.GetString("token") != ""}
 	switch m.mode {
 	case "tui":
 		surface := newTUIObserver(m.color)
+		surface.results.files = files
 		l := newLink(ctx, s, surface)
 		l.sessions = sessions
 		l.stopKey = m.v.GetString("stop-key")
@@ -165,11 +167,12 @@ func (m *modeRunner) run(ctx context.Context, s *hostclient.Session, sessions *s
 		return l.next, err
 	case "notebook":
 		surface := newNBObserver(m.color)
+		surface.results.files = files
 		l := newLink(ctx, s, surface)
 		l.sessions = sessions
 		l.stopKey = m.v.GetString("stop-key")
 		err := runNotebook(l, surface, m.v.GetInt("notebook-max-lines"), window)
 		return l.next, err
 	}
-	return plainLoop(ctx, s, sessions, m.lines, os.Stdout, m.color, m.interrupt)
+	return plainLoop(ctx, s, sessions, m.lines, os.Stdout, m.color, m.interrupt, files)
 }

@@ -41,6 +41,8 @@ type linkSurface interface {
 	program() *tea.Program
 	// restart drops a half-drawn turn, because the events come again.
 	restart()
+	// shown has the tool results on the screen.
+	shown() *results
 }
 
 // Messages from a link to its model.
@@ -60,6 +62,8 @@ type (
 	statusMsg struct{ model, session, approval string }
 	// noticeMsg is a line about the connection.
 	noticeMsg string
+	// resultMsg is a tool's whole result, for /show.
+	resultMsg string
 	// restartMsg says the session's events come again from the start.
 	restartMsg struct{}
 	// completedMsg is a completion of the input from.
@@ -184,6 +188,10 @@ func (l *link) run(line string) {
 		go l.share()
 		return
 	}
+	if isShow(line) {
+		go l.show(line)
+		return
+	}
 	if l.local(line) {
 		go l.switchSession(line)
 		return
@@ -211,7 +219,18 @@ func (l *link) run(line string) {
 }
 
 // local reports whether line is a command that this terminal runs itself.
-func (l *link) local(line string) bool { return l != nil && (isShare(line) || l.sessions.owns(line)) }
+func (l *link) local(line string) bool {
+	return l != nil && (isShare(line) || isShow(line) || l.sessions.owns(line))
+}
+
+func (l *link) show(line string) {
+	if text, err := l.surface.shown().show(l.ctx, line); err != nil {
+		l.post(noticeMsg("error: " + printable(err.Error())))
+	} else {
+		l.post(resultMsg(text))
+	}
+	l.post(turnDoneMsg{})
+}
 
 func (l *link) share() {
 	if l.sessions == nil {
@@ -291,8 +310,10 @@ func (l *link) complete(typed string) tea.Cmd {
 			return nil
 		}
 		var fits []string
-		if strings.HasPrefix("share", name) {
-			fits = append(fits, "share")
+		for _, own := range []string{"share", "show"} {
+			if strings.HasPrefix(own, name) {
+				fits = append(fits, own)
+			}
 		}
 		for _, c := range cmds {
 			if strings.HasPrefix(c.GetName(), name) {

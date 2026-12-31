@@ -91,9 +91,10 @@ type tuiObserver struct {
 
 	md       *mdRenderer
 	renderMD func(string) string // == md.render; swapped in tests
-	blocks   []segBlock          // the current turn's committed blocks
-	prose    strings.Builder     // the open assistant-prose run (raw markdown)
-	lastRaw  string              // raw markdown of the last committed assistant turn (ctrl+o, 1083)
+	results  *results
+	blocks   []segBlock      // the current turn's committed blocks
+	prose    strings.Builder // the open assistant-prose run (raw markdown)
+	lastRaw  string          // raw markdown of the last committed assistant turn (ctrl+o, 1083)
 }
 
 // segBlock is one span of a committed turn: assistant prose (raw markdown,
@@ -107,12 +108,19 @@ type segBlock struct {
 func newTUIObserver(colorEnabled bool) *tuiObserver {
 	buf := &bytes.Buffer{}
 	md := newMDRenderer(colorEnabled)
-	return &tuiObserver{buf: buf, term: host.NewTerminalRendererColor(buf, colorEnabled), md: md, renderMD: md.render}
+	res := newResults(colorEnabled)
+	return &tuiObserver{buf: buf, results: res, term: host.NewTerminalRendererColor(buf, colorEnabled, host.WithToolResults(res.draw)), md: md, renderMD: md.render}
 }
 
 // setWidth fans the terminal width to the markdown renderer so committed
 // blocks word-wrap to the current terminal (called from tea.WindowSizeMsg).
-func (s *tuiObserver) setWidth(w int) { s.md.setWidth(w) }
+func (s *tuiObserver) setWidth(w int) {
+	s.md.setWidth(w)
+	s.results.setWidth(w)
+}
+
+// shown implements linkSurface.
+func (s *tuiObserver) shown() *results { return s.results }
 
 // flushProse closes any open assistant-prose run into a block.
 func (s *tuiObserver) flushProse() {
@@ -184,6 +192,7 @@ func (s *tuiObserver) restart() {
 	s.buf.Reset()
 	s.blocks = nil
 	s.prose.Reset()
+	s.results.reset()
 }
 
 func (s *tuiObserver) program() *tea.Program {
@@ -388,6 +397,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.out.print(line)
 
 	case noticeMsg:
+		return m, m.out.print(string(msg))
+
+	case resultMsg:
 		return m, m.out.print(string(msg))
 
 	case shareMsg:
