@@ -130,6 +130,7 @@ answer, and the prompt closes in both.
 | stop a turn | `ctrl+x`, or `esc` in the TUI. `ctrl+c` in plain mode. It ends for every client |
 | move to another session | `/sessions`, then `enter`. Other clients don't move |
 | rename or delete a session | `/sessions`, then `r` or `d`, then `enter` |
+| open the session on a phone | `/share`, then scan a [QR code](../web/README.md#open-a-session-on-a-phone) |
 | give the server's access token | `AGENTCHAT_TOKEN`, or `--token` |
 
 The server has its own model, tools and store, so agentchat refuses `--config`, `--workspace` and the
