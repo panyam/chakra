@@ -53,6 +53,11 @@ func mainErr(argv []string, stdout io.Writer) error {
 		}
 		*out = d
 	}
+	// agentchat's --workspace and go tool covdata's -i split on commas, so
+	// every case under such a directory fails.
+	if strings.Contains(*out, ",") {
+		return fmt.Errorf("-out %q has a comma, which splits a path in two", *out)
+	}
 	o := options{agentchat: *agentchat, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
 
 	var tf *TaskFile

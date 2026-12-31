@@ -26,6 +26,13 @@ func TestStubRun(t *testing.T) {
 	}
 }
 
+func TestOutWithACommaIsRefused(t *testing.T) {
+	err := mainErr([]string{"-out", filepath.Join(t.TempDir(), "506,531")}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "comma") {
+		t.Errorf("err = %v, want one about the comma", err)
+	}
+}
+
 // TestStubRunWithoutTheFixFails shows the grade comes from the PR's tests:
 // an agent that only reads and runs the tests passes the existing tests,
 // fails the overlaid ones, and passes only the spec's guard.
