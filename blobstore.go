@@ -11,7 +11,7 @@ import (
 )
 
 // BlobStore keeps a run's images, audio and big tool results outside its
-// message and event logs (#755). The logs refer to a blob by its BlobRef.
+// message and event logs (#755). The logs refer to a blob with BlobData.
 //
 // Blobs belong to a run. Say two sessions read the same screenshot. Each run
 // keeps its own copy, so deleting one session can't break the other, and a
@@ -50,17 +50,6 @@ var (
 	// ErrInvalidBlobRun is a BlobStore call without a run id.
 	ErrInvalidBlobRun = errors.New("agent: a blob needs a run id")
 )
-
-// BlobRef refers to a blob from a message or an event. The bytes alone don't
-// say what they are, so the reference has their type.
-type BlobRef struct {
-	// Hash is the blob's BlobHash.
-	Hash string `json:"hash"`
-	// MimeType is the content's media type, such as image/png.
-	MimeType string `json:"mimeType,omitempty"`
-	// Size is the content's length in bytes.
-	Size int64 `json:"size"`
-}
 
 // PutBlobRequest is the content to store under a run.
 type PutBlobRequest struct {
@@ -123,4 +112,21 @@ func CheckBlobHash(hash string) error {
 		return fmt.Errorf("%w: %q", ErrInvalidBlobHash, hash)
 	}
 	return nil
+}
+
+const blobDataPrefix = "blob:"
+
+// BlobData returns what stands in a Data field for the blob named hash:
+// "blob:" and the hash. It fits where base64 goes, in Part.Data and in a tool
+// result's Data and Resource.Blob, since base64 has no colon.
+func BlobData(hash string) string { return blobDataPrefix + hash }
+
+// BlobDataHash returns the hash in a Data field that BlobData wrote. ok is
+// false for anything else, such as base64.
+func BlobDataHash(data string) (hash string, ok bool) {
+	hash, ok = strings.CutPrefix(data, blobDataPrefix)
+	if !ok || CheckBlobHash(hash) != nil {
+		return "", false
+	}
+	return hash, true
 }
