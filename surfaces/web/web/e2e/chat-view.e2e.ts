@@ -146,3 +146,15 @@ test("Copy takes the code, and an unchanged message keeps its element", async ({
   await set(page, { items: [{ role: "assistant", text: answer }, { role: "tool", text: "read_file · done", status: "done" }], streaming: "x" });
   expect(await page.locator(".line.assistant").first().evaluate((l) => (l as any).mine)).toBe(true);
 });
+
+test("a page draws its own kind of block, and a block that fails shows its source", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await set(page, { items: [{ role: "assistant", text: "```shout\nhi there\n```\n\n```broken\nsource stays\n```" }] });
+  const blocks = page.locator(".code");
+  await expect(blocks.nth(0).locator("b")).toHaveText("HI THERE");
+  await expect(blocks.nth(1).locator("pre")).toHaveText("source stays");
+  await expect(blocks.nth(1)).toContainText("This broken block can't be drawn: no such shape");
+  await blocks.nth(0).getByRole("button", { name: "Copy" }).click();
+  await expect(blocks.nth(0).getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("hi there");
+});

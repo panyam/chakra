@@ -1,5 +1,5 @@
 import { copyText } from "./clipboard.js";
-import { markdownTree, mdNodes } from "./markdown.js";
+import { blockSource, drawMessage, make } from "./message.js";
 
 // ChatItem is one entry of the log.
 export interface ChatItem {
@@ -244,27 +244,16 @@ export class ChakraChatView extends HTMLElement {
     return el;
   }
 
-  // format returns text's markdown as elements, or the text itself if it can't
-  // be read.
   private format(text: string): HTMLElement {
-    const body = document.createElement("div");
-    body.className = "md";
-    try {
-      body.append(...mdNodes(markdownTree(text, { pathLinks: this.pathLinks })));
-    } catch {
-      body.className = "raw";
-      body.textContent = text;
-      return body;
-    }
-    for (const table of body.querySelectorAll("table")) wrap(table, "table");
-    for (const pre of body.querySelectorAll("pre")) {
-      const bar = make("div", "code-bar", "");
-      const copy = make("button", "copy", "Copy") as HTMLButtonElement;
-      copy.type = "button";
-      bar.append(make("span", "", pre.dataset.lang ?? ""), copy);
-      wrap(pre, "code").prepend(bar);
-    }
-    return body;
+    return drawMessage(text, { pathLinks: this.pathLinks, dark: () => this.isDark(), changed: () => this.toEnd() });
+  }
+
+  // isDark reads the background that shows, since a page can set its own colors
+  // whatever the system's theme is.
+  private isDark(): boolean {
+    const [r, g, b, a] = (getComputedStyle(this).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+    if (b === undefined || a === 0) return matchMedia("(prefers-color-scheme: dark)").matches;
+    return r! * 0.3 + g! * 0.6 + b * 0.1 < 128;
   }
 
   private drawAsk(): void {
@@ -304,8 +293,7 @@ export class ChakraChatView extends HTMLElement {
     if (at.matches(".stop")) this.send("chat-stop");
     else if (at.matches(".dismiss")) this.send("chat-dismiss");
     else if (at.matches(".copy")) {
-      const code = at.closest(".code")?.querySelector("code")?.textContent ?? "";
-      void copyText(code, this.root).then((ok) => {
+      void copyText(blockSource(at), this.root).then((ok) => {
         at.textContent = ok ? "Copied" : "Copy failed";
         setTimeout(() => (at.textContent = "Copy"), 2000);
       });
@@ -333,20 +321,6 @@ function findParts(root: ShadowRoot) {
     stop: q(".stop"),
     submit: q<HTMLButtonElement>("button[type=submit]"),
   };
-}
-
-function make(tag: string, className: string, text: string): HTMLElement {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  el.textContent = text;
-  return el;
-}
-
-function wrap(el: HTMLElement, className: string): HTMLElement {
-  const box = make("div", className, "");
-  el.replaceWith(box);
-  box.append(el);
-  return box;
 }
 
 // plain updates the element of a line that has no item, and drops it when the
@@ -418,6 +392,7 @@ const TEMPLATE = `
   .code pre { margin: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; overflow-wrap: normal; }
   .code pre code { background: none; padding: 0; }
   .code-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 10px; color: var(--cv-muted); font-size: 12px; border-bottom: 1px solid var(--cv-border); }
+  .block-error { padding: 4px 10px; border-top: 1px solid var(--cv-border); color: var(--cv-error); font-size: 12px; white-space: pre-wrap; }
   .copy { border: 0; padding: 2px 6px; font-size: 12px; color: inherit; }
 
   .ask { flex: 0 1 auto; min-height: 0; max-height: 75%; margin: 0 12px 8px; padding: 10px; border: 1px solid var(--cv-accent); border-radius: 8px;
