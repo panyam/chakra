@@ -28,8 +28,14 @@ func mapOver(t *testing.T, s stubScript) (string, []string) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	m := ext.repoMap.get()
+	// The last didClose has no reply. Close waits for the stub to answer
+	// shutdown, and by then it has logged everything before it.
+	if err := ext.Close(); err != nil {
+		t.Fatal(err)
+	}
 	raw, _ := os.ReadFile(filepath.Join(root, stubDocLogFile))
-	return ext.repoMap.get(), strings.Fields(strings.ReplaceAll(string(raw), "\n", " \n "))
+	return m, strings.Fields(strings.ReplaceAll(string(raw), "\n", " \n "))
 }
 
 func docLines(log []string) []string {

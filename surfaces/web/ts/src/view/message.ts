@@ -24,18 +24,28 @@ export function blockSource(el: Element): string {
 // drawMessage returns text's markdown as elements, or the text itself if it
 // can't be read. Its blocks are drawn after it returns.
 export function drawMessage(text: string, opts: MessageOptions): HTMLElement {
+  const { el, more } = drawMarkdown(text, opts);
+  if (more) el.append(expandButton(text));
+  return el;
+}
+
+// drawMarkdown is drawMessage without the Expand button. more is true when it
+// shows only the start.
+export function drawMarkdown(text: string, opts: MessageOptions): { el: HTMLElement; more: boolean } {
   const body = make("div", "md", "");
   const pres: [HTMLElement, string][] = [];
+  let more = false;
   try {
-    const { tree, more } = markdownStart(text, opts.maxLines, opts, (lang) => !!blockType(lang)?.whole);
-    body.append(...mdNodes(tree, (e, n) => n.source !== undefined && pres.push([e, n.source])));
-    if (more) body.append(expandButton(text));
+    const start = markdownStart(text, opts.maxLines, opts, (lang) => !!blockType(lang)?.whole);
+    more = start.more;
+    body.append(...mdNodes(start.tree, (e, n) => n.source !== undefined && pres.push([e, n.source])));
   } catch {
-    return drawText(text, opts.maxLines);
+    more = textHeight(text) > opts.maxLines * 1.25;
+    return { el: make("div", "raw", more ? textStart(text, opts.maxLines) : text), more };
   }
   for (const table of body.querySelectorAll("table")) wrap(table, "table");
   for (const [pre, source] of pres) drawBlock(pre, source, opts);
-  return body;
+  return { el: body, more };
 }
 
 // drawText returns text as it is, cut like a message.

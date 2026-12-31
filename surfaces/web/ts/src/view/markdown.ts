@@ -190,12 +190,17 @@ function inline(tokens: Token[], opts: MarkdownOptions, inLink = false): MdNode[
   });
 }
 
+// webLink is a link that is safe to open, or null when href isn't one.
+export function webLink(href: string, children: MdNode[]): MdNode[] | null {
+  if (!/^(https?:\/\/|mailto:)/i.test(href) || !URL.canParse(href)) return null;
+  // The title shows where the link goes, whatever its text says.
+  return [el("a", children, { href, title: href, target: "_blank", rel: "noopener noreferrer" })];
+}
+
 function link(written: string, children: MdNode[], raw: string, opts: MarkdownOptions): MdNode[] {
   const href = entities(written); // before the check, so a code can't hide a scheme
-  if (/^(https?:\/\/|mailto:)/i.test(href) && URL.canParse(href)) {
-    // The title shows where the link goes, whatever its text says.
-    return [el("a", children, { href, title: href, target: "_blank", rel: "noopener noreferrer" })];
-  }
+  const web = webLink(href, children);
+  if (web) return web;
   // A path has no scheme, and doesn't start with // or \\, which a browser
   // takes for another host.
   if (/^[a-z][a-z0-9+.-]*:(?!\d+(?::\d+)?$)/i.test(href) || /^[\\/]{2}/.test(href) || /[\u0000-\u001f]/.test(href)) return [raw];

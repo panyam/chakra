@@ -1,7 +1,7 @@
 import { make } from "./message.js";
 import { fit, zoomAt, type PanZoom } from "./panzoom.js";
 
-// Viewer is the full-screen view of a diagram or a long message. It drops what
+// Viewer is the full-screen view of a picture or a long message. It drops what
 // it showed when it closes.
 export class Viewer {
   readonly el = document.createElement("dialog");
@@ -30,10 +30,10 @@ export class Viewer {
 
   // showImage opens the view on a copy of img. A drag moves it. The wheel, the
   // buttons and two fingers zoom.
-  showImage(img: HTMLImageElement, dark: boolean): void {
+  showImage(img: HTMLImageElement, dark: boolean, title = "Diagram"): void {
     const pic = img.cloneNode() as HTMLImageElement;
     const [width, height] = [img.width || img.naturalWidth, img.height || img.naturalHeight].map(Number) as [number, number];
-    const size = { width: Number(img.getAttribute("width")) || width, height: Number(img.getAttribute("height")) || height };
+    const size = { width: Number(img.getAttribute("width")) || width || 300, height: Number(img.getAttribute("height")) || height || 150 };
     const stage = make("div", dark ? "stage dark" : "stage", "");
     stage.append(pic);
     let at: PanZoom = { scale: 1, x: 0, y: 0 };
@@ -46,7 +46,7 @@ export class Viewer {
     };
     const reset = () => move(fit(size.width, size.height, stage.clientWidth, stage.clientHeight));
     const zoom = (factor: number) => move(zoomAt(at, factor, stage.clientWidth / 2, stage.clientHeight / 2));
-    this.show("Diagram", stage, [
+    this.show(title, stage, [
       button("Zoom out", "−", () => zoom(1 / 1.25)),
       button("Reset the view", "⟲", reset),
       button("Zoom in", "+", () => zoom(1.25)),

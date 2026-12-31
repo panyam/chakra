@@ -50,6 +50,12 @@ type WorkspaceFile struct {
 	//	"skills": {"dirs": [".agents/skills", "~/my-skills"]}
 	Skills *SkillsFile `json:"skills,omitempty"`
 
+	// From reads what the user keeps for other coding agents; see
+	// WorkspaceConfig.From.
+	//
+	//	"from": ["claude", "codex"]
+	From []string `json:"from,omitempty"`
+
 	// Plan adds update_plan; see WorkspaceConfig.Plan.
 	Plan bool `json:"plan,omitempty"`
 
@@ -315,6 +321,10 @@ func (f *WorkspaceFile) Apply(cfg *WorkspaceConfig) error {
 			cfg.SkillDirs = f.Skills.Dirs
 		}
 	}
+	if _, err := fromAgents(f.From); err != nil {
+		return err
+	}
+	cfg.From = f.From
 	for _, ls := range f.LanguageServers {
 		cfg.LanguageServers = append(cfg.LanguageServers, lsp.ServerSpec{
 			Command:    ls.Command,

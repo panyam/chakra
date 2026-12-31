@@ -185,7 +185,7 @@ func TestGlobalRulesComeFromHome(t *testing.T) {
 	})
 	root := tree(t, map[string]string{"CLAUDE.md": "Claude file.", ".claude/rules/proj.md": "Project rule."})
 	e := newExt(t, preset(t, "claude"), home, root)
-	inOrder(t, "prompt", prompt(e), "Claude file.", "mine.md (your rule, applies always)", "My own rule.", "Project rule.")
+	inOrder(t, "prompt", prompt(e), "# The user's own instructions", "mine.md (your rule, applies always)", "My own rule.", "# Project instructions", "Claude file.", "Project rule.")
 	absent(t, "prompt", prompt(e), "Run gofmt everywhere.")
 	call(t, e, map[string]any{"path": "cmd/x/main.go"})
 	inOrder(t, "block", block(t, e), "cmd/x/main.go matches **/*.go", "Run gofmt everywhere.")

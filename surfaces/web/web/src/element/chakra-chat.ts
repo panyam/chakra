@@ -43,11 +43,16 @@ interface ToolRoomLike {
 //   chat-tools  "off" skips the element's own room tools, ask_yes_no and
 //               ask_choice, which show a question in the panel and return
 //               the user's pick to the agent.
+//   tool-results  "off" shows that a tool ran, and not what it returned. The
+//               browser still gets the results, so this hides them from the
+//               panel and doesn't keep them secret.
 //
 // A page shows a tool's result as a card in the transcript with renderTool
 // (#496):
 //
 //   chat.renderTool("search_cars", (result) => carList(result.structuredContent));
+//
+// A tool without a renderer shows the start of its result under its line.
 //
 // Changing any attribute reconnects, except the element setting session-id
 // on itself after it creates the session. The page needs to be on an origin
@@ -59,7 +64,7 @@ interface ToolRoomLike {
 // with agentweb's page. It never touches the page's DOM or globals, so a page
 // built on React, Solid or anything else hosts the element unchanged.
 export class ChakraChat extends HTMLElement {
-  static observedAttributes = ["server-url", "profile", "session-id", "token", "room-join", "chat-tools"];
+  static observedAttributes = ["server-url", "profile", "session-id", "token", "room-join", "chat-tools", "tool-results"];
 
   private root: ShadowRoot;
   private view: ChakraChatView;
@@ -147,7 +152,7 @@ export class ChakraChat extends HTMLElement {
   }
 
   // renderTool shows each later successful result of the named tool as a
-  // card in the transcript. render gets the tool's result (content,
+  // card in the transcript, in place of the panel's own view of it. render gets the tool's result (content,
   // structuredContent) and its call, and returns a node, or null for no card.
   // The element calls it once per result and keeps the node, so the node can
   // hold its own state. A card sits where its turn's tool calls are, and stays
@@ -281,7 +286,7 @@ export class ChakraChat extends HTMLElement {
       const item = this.cardItem(c, `card ${i}`);
       return item ? [{ anchor: c.anchor, item }] : [];
     });
-    const state = chatState(store, { answers: false, actions, extra });
+    const state = chatState(store, { answers: false, actions, extra, hideResult: (t) => this.getAttribute("tool-results") === "off" || (t.status === "done" && this.renderers.has(t.name)) });
     this.base = { ...state, items: [...state.items, ...prompts.map((p) => this.promptItem(p))] };
     this.show();
   }
@@ -324,7 +329,8 @@ const actions = (["accept", "decline", "cancel"] as const).map((action) => ({ ac
 function transcriptAnchor(a: Activity, ev: Frame): number {
   const re = ev.event.case === "runnerEvent" ? ev.event.value.event : undefined;
   const id = re?.case === "toolEnd" ? re.value.call?.id : undefined;
-  return a.tools.find((t) => t.id === id)?.anchor ?? a.anchor;
+  // From the end, since an earlier turn can have a call with the same id.
+  return a.tools.filter((t) => t.id === id).at(-1)?.anchor ?? a.anchor;
 }
 
 function promptCard(p: Prompt): HTMLElement {

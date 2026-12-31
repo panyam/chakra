@@ -1,9 +1,11 @@
 import { copyText } from "./clipboard.js";
+import type { ChatResult } from "./content.js";
 import "./diff.js";
 import "./highlight.js";
 import "./mermaid.js";
 import { Viewer } from "./viewer.js";
-import { blockSource, drawMessage, drawQuestion, drawText, make } from "./message.js";
+import { drawResult } from "./result.js";
+import { blockSource, drawMessage, drawQuestion, drawText, make, type MessageOptions } from "./message.js";
 
 // ChatItem is one entry of the log.
 export interface ChatItem {
@@ -26,6 +28,13 @@ export interface ChatItem {
   status?: string;
   // tool is the tool that a card belongs to.
   tool?: string;
+  // result is what the tool returned. It shows under text, drawn by its content
+  // type. Give the same object each time, since a new one is drawn again and
+  // goes back to its preview.
+  result?: ChatResult;
+  // loadResult gets the whole result, when result is only its start. The view
+  // calls it when the user expands the result.
+  loadResult?: () => Promise<ChatResult>;
   // node is shown in place of text. The page makes it, and can keep updating
   // it.
   node?: Node;
@@ -102,6 +111,10 @@ export class ChakraChatView extends HTMLElement {
   // message whole. Set it before state.
   maxLines = 40;
 
+  // resultLines is about how many lines of a tool's result show before the user
+  // expands it. Set it before state.
+  resultLines = 10;
+
   private root: ShadowRoot;
   private parts: ReturnType<typeof findParts>;
   private current: ChatState = { items: [] };
@@ -124,9 +137,7 @@ export class ChakraChatView extends HTMLElement {
     this.parts = findParts(this.root);
     this.root.append(this.viewer.el);
     const { log, form, input } = this.parts;
-    log.addEventListener("scroll", () => {
-      if (log.clientHeight) this.following = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
-    });
+    log.addEventListener("scroll", () => this.checkEnd());
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const text = input.value.trim();
@@ -154,7 +165,11 @@ export class ChakraChatView extends HTMLElement {
   connectedCallback(): void {
     // The log changes height when a phone's keyboard opens, and when a hidden
     // panel shows again.
-    this.resize = new ResizeObserver(() => this.toEnd());
+    this.resize = new ResizeObserver(() => {
+      const { log } = this.parts;
+      log.style.setProperty("--cv-log", `${log.clientHeight}px`);
+      this.toEnd();
+    });
     this.resize.observe(this.parts.log);
     this.systemTheme.addEventListener("change", this.onTheme);
     this.drawTheme();
@@ -194,6 +209,11 @@ export class ChakraChatView extends HTMLElement {
     const { input } = this.parts;
     input.style.height = "auto";
     if (input.value) input.style.height = `${Math.min(input.scrollHeight + 2, 160)}px`;
+  }
+
+  private checkEnd(): void {
+    const { log } = this.parts;
+    if (log.clientHeight) this.following = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
   }
 
   private toEnd(): void {
@@ -254,7 +274,11 @@ export class ChakraChatView extends HTMLElement {
       return el;
     }
     const text = item.text ?? "";
-    if (isMarkdown(item)) el.append(this.format(text, this.maxLines));
+    if (item.result) {
+      // A result that the user opened can be longer than the log. checkEnd
+      // keeps the log at its top.
+      el.append(...drawResult(text, item.result, { ...this.options(this.resultLines), load: item.loadResult, toggled: () => this.checkEnd() }));
+    } else if (isMarkdown(item)) el.append(this.format(text, this.maxLines));
     else if (item.role === "thinking") el.append(make("div", "", text));
     else el.append(drawText(text, this.maxLines));
     if (item.note) el.append(make("span", "note", item.note));
@@ -271,8 +295,11 @@ export class ChakraChatView extends HTMLElement {
   }
 
   private format(text: string, maxLines: number): HTMLElement {
-    return drawMessage(text, {
-      maxLines, pathLinks: this.pathLinks, dark: () => this.isDark(), changed: () => this.toEnd() });
+    return drawMessage(text, this.options(maxLines));
+  }
+
+  private options(maxLines: number): MessageOptions {
+    return { maxLines, pathLinks: this.pathLinks, dark: () => this.isDark(), changed: () => this.toEnd() };
   }
 
   // drawTheme picks the colors of code and diffs.
@@ -321,12 +348,13 @@ export class ChakraChatView extends HTMLElement {
   }
 
   private clicked(e: MouseEvent): void {
-    const at = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches("a, .copy, .stop, .dismiss, .diagram, .expand"));
+    const at = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches("a, .copy, .stop, .dismiss, .diagram, .picture, .expand"));
     if (!at || at.getRootNode() !== this.root || at.closest("[data-node]")) return; // the page's own
     if (at.matches(".stop")) this.send("chat-stop");
     else if (at.matches(".dismiss")) this.send("chat-dismiss");
     else if (at.matches(".expand")) this.expand(at);
     else if (at.matches(".diagram")) this.viewer.showImage(at.querySelector("img")!, at.matches(".dark"));
+    else if (at.matches(".picture")) this.viewer.showImage(at.querySelector("img")!, this.isDark(), "Image");
     else if (at.matches(".copy")) {
       void copyText(blockSource(at), at.closest("dialog") ?? this.root).then((ok) => {
         at.textContent = ok ? "Copied" : "Copy failed";
@@ -401,7 +429,27 @@ const TEMPLATE = `
   .system, .tool, .thinking, .note, .line[data-from]::before { color: var(--cv-muted); font-size: 12px; }
   .line[data-from]::before { content: attr(data-from); display: block; }
   .note { display: block; font-style: italic; }
-  .tool::before { content: "⚙ "; }
+  .tool:not(:has(> .result-head))::before, .tool > .result-head::before { content: "⚙ "; white-space: pre; }
+  .result-head { display: flex; align-items: center; }
+  .result-title { min-width: 0; }
+  .result-title.closed { cursor: pointer; }
+  .result-buttons { flex: none; display: flex; margin-left: auto; padding-left: 8px; }
+  .icon { display: flex; padding: 4px; border: 0; color: var(--cv-muted); }
+  .icon:hover, .icon[aria-pressed=true] { color: var(--cv-accent); }
+  .icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .result { margin-top: 2px; padding: 6px 10px; border: 1px solid var(--cv-border); border-radius: 8px; background: var(--cv-panel); color: var(--cv-fg);
+    display: flex; flex-direction: column; gap: 8px; }
+  .result > * { flex: none; max-width: 100%; }
+  .result.full { max-height: min(70vh, max(10rem, calc(var(--cv-log, 100vh) * .7))); overflow-y: auto; overscroll-behavior: contain; }
+  .error .result, .denied .result { color: var(--cv-error); }
+  .result pre { margin: 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .result pre code { font: inherit; }
+  .result .md { font-size: 13px; }
+  .result .code { background: var(--cv-bg); }
+  .about { color: var(--cv-muted); }
+  .picture { display: block; padding: 0; border: 0; border-radius: 0; cursor: zoom-in; max-width: 100%; }
+  .picture img { display: block; max-width: 100%; max-height: 240px; }
+  .result.full .picture img { max-height: none; }
   .tool.error, .tool.denied { color: var(--cv-error); }
   .card, .prompt { white-space: normal; }
   .prompt { padding: 8px 10px; border: 1px solid var(--cv-accent); border-radius: 8px; }
@@ -471,7 +519,7 @@ const TEMPLATE = `
   .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
   .notice { display: flex; align-items: center; gap: 6px; color: var(--cv-muted); font-size: 12px; padding: 0 12px 4px; }
   .dismiss { border: 0; padding: 0 4px; color: inherit; }
-  .error { flex: none; color: var(--cv-error); font-size: 12px; padding: 0 12px 6px; overflow-wrap: anywhere; }
+  .error[role=alert] { flex: none; color: var(--cv-error); font-size: 12px; padding: 0 12px 6px; overflow-wrap: anywhere; }
   form { flex: none; display: flex; align-items: flex-end; gap: 6px; padding: 8px; border-top: 1px solid var(--cv-border); }
   textarea { flex: 1; min-width: 0; resize: none; font: inherit; color: inherit; background: transparent;
     border: 1px solid var(--cv-border); border-radius: 6px; padding: 6px 8px; min-height: 2.4em; }
@@ -479,7 +527,7 @@ const TEMPLATE = `
   button[type=submit], button.primary { background: var(--cv-accent); border-color: var(--cv-accent); color: var(--cv-bg); }
   button:disabled { opacity: .45; cursor: default; }
   /* A phone zooms in on an input box whose text is smaller than this. */
-  @media (pointer: coarse) { textarea { font-size: 16px; } }
+  @media (pointer: coarse) { textarea { font-size: 16px; } .icon { padding: 9px; } .icon svg { width: 16px; height: 16px; } }
 </style>
 <slot name="header"></slot>
 <div class="log" role="log" aria-live="polite"></div>

@@ -98,6 +98,49 @@ elements from it and don't put it in `innerHTML`.
 A message over about 40 lines shows its start and an Expand button. The page has no elements for the
 rest until someone opens it. Set `maxLines` to change the limit, or to `Infinity` to turn it off.
 
+### Tool results
+
+Give a tool's item a `result`, and the view shows about 10 lines of it under the tool's line. An MCP
+`CallToolResult` fits as it is:
+
+```ts
+items.push({ role: "tool", text: "list_users · done", result: { content: [{ type: "text", text: '[{"id":1}]' }] } });
+```
+
+Icon buttons expand it in place, shorten it again, and minimize it to its line. The MIME type picks
+how it looks:
+
+| Result | Shown as |
+|---|---|
+| PNG, JPEG, GIF, WebP, AVIF, BMP, SVG | the picture. A click opens it full screen, with zoom. |
+| JSON, and text that is one JSON object or list | indented and colored |
+| Markdown | formatted, as in a message |
+| A diff, or code such as `text/x-go` | colored |
+| A link to a resource | its name, as a link when it is `http`, `https` or `mailto` |
+| Audio and other binary data | its type and size |
+| The rest, also HTML | plain text |
+
+- **Raw text** switches between that look and the exact text.
+- `structuredContent` shows when `content` has no text.
+- Pass the same `result` object each time you set `state`. A new object goes back to the preview.
+- If you have only the start of a result, set `loadResult` to a function that gets all of it. Expand
+  calls it.
+- Set `resultLines` to change how many lines the preview has.
+
+To draw a type your own way, register it before such a result shows:
+
+```ts
+import { registerContent } from "@panyam/chakra-web/view";
+
+registerContent("text/csv", { draw: ({ text }, { maxLines }) => csvTable(text, maxLines) });
+```
+
+`draw` gets the whole text, and `maxLines` is `Infinity` once the user expands the result. If it throws,
+the view shows the result its own way, with the reason under it. Results can come from a file or a web
+page too, so don't put them in `innerHTML`.
+
+### Questions
+
 A question (`state.ask`) can mark a diff in its message with a ```` ```diff ```` fence, as
 `host.FenceDiff` does in Go.
 

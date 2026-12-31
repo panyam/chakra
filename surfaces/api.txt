@@ -104,6 +104,7 @@ pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, CheckpointSt
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, EditTools []string
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Exclude []string
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Exec *exec.Config
+pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, From []string
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Git *git.Config
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Instructions *agentsmd.Profile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, LanguageServers []lsp.ServerSpec
@@ -119,6 +120,7 @@ pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Slots []agen
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, EditTools []string
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Exec *ExecFile
+pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, From []string
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Git *GitFile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Instructions json.RawMessage
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, LanguageServers []LanguageServerFile

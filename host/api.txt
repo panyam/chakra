@@ -493,6 +493,7 @@ pkg github.com/panyam/chakra/host, type SkillDir struct
 pkg github.com/panyam/chakra/host, type SkillDir struct, Label string
 pkg github.com/panyam/chakra/host, type SkillDir struct, Own bool
 pkg github.com/panyam/chakra/host, type SkillDir struct, Path string
+pkg github.com/panyam/chakra/host, type SkillDir struct, Within string
 pkg github.com/panyam/chakra/host, type SlotsExtension struct
 pkg github.com/panyam/chakra/host, type SlotsExtension struct, embedded BaseExtension
 pkg github.com/panyam/chakra/host, type SpotlightConfig struct

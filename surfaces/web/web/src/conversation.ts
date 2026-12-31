@@ -1,7 +1,9 @@
 import { batch, createSignal, type Accessor } from "solid-js";
+import { toJson } from "@bufbuild/protobuf";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import type { HostService } from "@panyam/chakra-web";
-import { AskAction, type CommandResult, type ElicitResolved, type Frame } from "@panyam/chakra-web";
+import { AskAction, ToolResultSchema, type CommandResult, type ElicitResolved, type Frame } from "@panyam/chakra-web";
+import type { ChatResult } from "@panyam/chakra-web/view";
 import { askFields, askResult, parseSchema, type AskField } from "./asks.js";
 import { clientName, isMine, messageId, otherClient, type ClientName } from "./client-name.js";
 import { emptyActivity, foldActivity, type Activity } from "./element/activity.js";
@@ -87,6 +89,9 @@ export interface ConversationStore {
   submit: (input: string) => Promise<void>;
   respondToAsk: (action: "accept" | "decline" | "cancel") => Promise<void>;
   setAskField: (name: string, value: boolean) => void;
+  // toolResult gets the whole of a result whose event has only a preview. ref
+  // is the name in that preview.
+  toolResult: (ref: string) => Promise<ChatResult>;
   dismissResolved: () => void;
   setStatus: (s: Status) => void;
   // switchProvider makes name the session's model through /provider, as if
@@ -390,6 +395,15 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
     }
   };
 
+  const toolResult = async (ref: string): Promise<ChatResult> => {
+    try {
+      const { result } = await client.getToolResult({ ref });
+      return result ? toJson(ToolResultSchema, result) : {};
+    } catch (e) {
+      throw new Error(ConnectError.from(e).rawMessage);
+    }
+  };
+
   const respondToAsk = async (action: "accept" | "decline" | "cancel"): Promise<void> => {
     const pending = ask();
     if (!pending) return;
@@ -433,6 +447,7 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
     ingest,
     submit,
     respondToAsk,
+    toolResult,
     setAskField,
     dismissResolved: () => setResolved(null),
     setStatus: (s) => setStatus(s),

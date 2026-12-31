@@ -616,7 +616,31 @@ With `--workspace`, skills in `<folder>/<name>/SKILL.md` join the catalog beside
 | `"preset": "claude"` | `.claude/skills`, `~/.claude/skills` |
 | `"dirs": [...]` | replaces the list; `[]` reads none |
 
-A relative folder is read under every workspace root.
+A relative folder is read under every workspace root. A skill's folder can be a symlink. In a repository, the link can't lead out of the workspace root. A skill found in several folders with the same files shows once.
+
+### Read what you keep for another agent
+
+`from` in the workspace file reads your home folder for other coding agents. agentweb takes it too.
+
+```json
+{"from": ["claude", "codex"]}
+```
+
+| `from` | Instructions | Rules | Skills |
+|---|---|---|---|
+| `claude` | `~/.claude/CLAUDE.md` | `~/.claude/rules` | `~/.claude/skills` |
+| `codex` | `~/.codex/AGENTS.override.md`, else `~/.codex/AGENTS.md` | none | `~/.agents/skills`, `~/.codex/skills` |
+| `copilot` | `~/.copilot/copilot-instructions.md` | none | `~/.copilot/skills` |
+| `cursor` | none, since Cursor keeps them in its settings | none | `~/.cursor/skills` |
+
+| Behavior | Detail |
+|---|---|
+| copies | none; an edit there applies here too |
+| order | your files come before the repository's, and the repository's apply where they disagree |
+| `--instructions off` | leaves out the instructions and rules, and keeps the skills |
+| hooks, permissions, MCP servers | not read, since they run code or widen access |
+| privacy | the text goes to the active model's provider |
+| loading a skill | asks when the skill lists `allowed-tools`. A plain one loads unasked under `read-only-auto`, like any file the agent reads |
 
 ## Use it
 

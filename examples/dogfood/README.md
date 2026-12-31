@@ -65,7 +65,10 @@ started, on this checkout. Set `DOGFOOD_DIR` and
   and deepseek from 9/34 to 21/34 (#686). Under `read-only-auto`, reads,
   searches and the test, vet and build commands run without asking. Edits and
   writes ask.
-- `workspace.json` holds what the CLI flags cannot express. That is gopls, the
+- `workspace.json` holds what the CLI flags cannot express. `"from": ["claude"]`
+  reads your own `~/.claude/CLAUDE.md`, rules and skills, so the agent follows them
+  here too. They go to whichever model is active. Remove the line to keep them out,
+  or name `codex`, `copilot` or `cursor`. The rest is gopls, the
   repo map, the `run_*` tools (`run_test`, `run_test_one`, `run_test_all`,
   `run_vet`, `run_fmt_check`, `run_build`), and the rules for `shell`.
 

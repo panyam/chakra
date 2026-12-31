@@ -2,9 +2,12 @@ package host
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+
+	skills "github.com/panyam/mcpkit/ext/skills"
 )
 
 // skillSet holds every connected server's loaded skills and instructions. It
@@ -86,6 +89,27 @@ func (s *skillSet) add(serverID, block string, cat []catalogSkill) (collisions [
 		registerLoader = true
 	}
 	return collisions, registerLoader
+}
+
+// hasCopy reports whether another local folder already offers e with the same
+// files. People link or copy one skill into the folder of every agent they
+// use, and the model needs to see it once.
+func (s *skillSet) hasCopy(label string, e skills.SkillEntry) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, cat := range s.catalog {
+		if id == label {
+			continue
+		}
+		for _, cs := range cat {
+			if cs.local != nil && slices.EqualFunc(cs.entry.Resources.Files, e.Resources.Files, func(a, b skills.SkillResource) bool {
+				return a.URI == b.URI && a.Digest == b.Digest
+			}) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // instructionBlocks returns each connected server's instructions block in
