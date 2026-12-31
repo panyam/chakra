@@ -145,6 +145,10 @@ chat.renderTool("search_cars", (result, call) => {
 });
 ```
 
+A tool without a renderer shows the start of its result under its line, drawn by content type
+(`ts/README.md`, "Tool results"). Set `tool-results="off"` to show only that the tool ran. The
+browser still gets the results, so the setting doesn't keep them secret.
+
 The element calls the renderer once for each successful result of that tool.
 `result` has the tool's `content` and `structuredContent`, and `call` has its
 id, name and arguments. The node goes in a `.line.card` with `data-tool`
