@@ -6,7 +6,7 @@ hook points, in order, and each one has its own shape. To answer most "where
 should this go" questions, find the point the behavior needs. Then decide
 whether its output joins the record or only the model's view.
 
-Every PR says at the top which hook it uses and why (see `CLAUDE.md`).
+Every PR says at the top which hook it uses and why (see `AGENTS.md`).
 Sometimes no hook point on this page fits a change. Then the PR calls that out
 as its main decision, and updates this page in the same PR.
 

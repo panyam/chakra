@@ -121,5 +121,5 @@ nothing loads code at runtime.
 - **CI never runs `-tags eval_llm`.** A judge scorer tested only under that tag is untested. Keep the
   scorer untagged and test it with a stub, and tag only the choice to grade with a model (see
   NOTES.md, Eval).
-- **Working in `ext/exec`? Read `ext/exec/CLAUDE.md` first.** CI there misses pty differences and
+- **Working in `ext/exec`? Read `ext/exec/AGENTS.md` first.** CI there misses pty differences and
   never runs a real sandbox. `argv[0]` resolves from the launching process, not the workspace.
