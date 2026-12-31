@@ -38,6 +38,10 @@ func (s *HostService) GetSessionLinks(ctx context.Context, req *connect.Request[
 	if id == "" {
 		id = DefaultSessionID
 	}
+	page := s.SessionPath(id)
+	if page == "" { // chat's pages show it
+		page = strings.TrimSuffix(ChatPath, "/") + "/sessions/" + url.PathEscape(id)
+	}
 	var bases []string
 	if s.links.Addresses != nil {
 		bases = s.links.Addresses()
@@ -47,7 +51,7 @@ func (s *HostService) GetSessionLinks(ctx context.Context, req *connect.Request[
 	add := func(base string, reach webv1.LinkReach) {
 		if base != "" && !seen[base] {
 			seen[base] = true
-			resp.Links = append(resp.Links, &webv1.SessionLink{Url: base + s.SessionPath(id), Reach: reach})
+			resp.Links = append(resp.Links, &webv1.SessionLink{Url: base + page, Reach: reach})
 		}
 	}
 	for _, b := range bases {

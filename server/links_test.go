@@ -58,6 +58,27 @@ func TestGetSessionLinks(t *testing.T) {
 	}
 }
 
+// Chat's pages show the sessions of a profile that has none.
+func TestGetSessionLinksOfAProfileWithoutPages(t *testing.T) {
+	var built [][]string
+	p := sourced(store.NewInMemoryRunStore(), &built)
+	p.Path = ""
+	client := sourceServer(t, store.NewInMemoryRunStore(), WithProfile(p),
+		WithLinks(Links{Addresses: func() []string { return []string{"http://10.0.0.2:1"} }}))
+	made, err := client.CreateSession(context.Background(), connect.NewRequest(&webv1.CreateSessionRequest{Profile: p.Name}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := made.Msg.GetSessionId()
+	resp, err := client.GetSessionLinks(context.Background(), connect.NewRequest(&webv1.GetSessionLinksRequest{SessionId: id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := resp.Msg.GetLinks()[0].GetUrl(), "http://10.0.0.2:1/chat/sessions/"+id; got != want {
+		t.Errorf("link = %s, want %s", got, want)
+	}
+}
+
 func TestGetSessionLinksOpensTheProfilesPage(t *testing.T) {
 	var built [][]string
 	client := sourceServer(t, store.NewInMemoryRunStore(), WithProfile(sourced(store.NewInMemoryRunStore(), &built)),
