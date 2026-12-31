@@ -1,7 +1,7 @@
 // Command coding-agent is mission #604's exercise. It replays closed issues
 // headless: for each task it checks out the PR's parent commit, gives the
-// agent the issue through `agentchat exec`, and grades the change with the
-// PR's own tests. With no -live it runs one task on a scripted model.
+// agent the issue through `agentchat exec`, and grades the change against a
+// spec written from the issue. With no -live it runs one task on a scripted model.
 package main
 
 import (
@@ -34,9 +34,11 @@ func mainErr(argv []string, stdout io.Writer) error {
 	agentchat := fs.String("agentchat", "", "the agentchat binary (default: build surfaces/chat)")
 	timeout := fs.Duration("timeout", 30*time.Minute, "the limit on one agent run, and on each test run")
 	keep := fs.Bool("keep", false, "keep each task's worktree")
-	check := fs.Bool("check", false, "run no agent; show that each task's PR tests, checks and spec cases fail at base and pass at fix")
+	check := fs.Bool("check", false, "run no agent; show that each task's PR tests and spec cases fail at base and pass at fix")
 	spec := fs.Bool("spec", false, "run no agent; grade base, fix and each -diffs tree against each task's spec")
+	given := fs.Bool("spec-given", false, "add the names each spec assumes to its prompt, and print the score as spec_given")
 	seeds := fs.Int("seeds", 30, "with -spec, how many seeds each fuzzer runs on each tree")
+	mutants := fs.Int("mutants", 0, "with -spec, also try this many small changes to the fix, and count how many each spec catches; -1 tries every one")
 	diffs := fs.String("diffs", "", "with -spec, comma-separated label=dir pairs: an exercise output dir whose <issue>/agent.diff is graded too")
 	pickN := fs.Int("pick", 0, "list candidate tasks from the last N merged PRs of the task file's repo, and exit")
 	if err := fs.Parse(argv); err != nil {
@@ -51,7 +53,12 @@ func mainErr(argv []string, stdout io.Writer) error {
 		}
 		*out = d
 	}
-	o := options{agentchat: *agentchat, active: *live, out: *out, timeout: *timeout, keep: *keep}
+	// agentchat's --workspace and go tool covdata's -i split on commas, so
+	// every case under such a directory fails.
+	if strings.Contains(*out, ",") {
+		return fmt.Errorf("-out %q has a comma, which splits a path in two", *out)
+	}
+	o := options{agentchat: *agentchat, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
 
 	var tf *TaskFile
 	stub := *live == "" && !*check && !*spec && *pickN == 0
@@ -77,7 +84,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	}
 
 	if *spec {
-		return specTasks(ctx, tf, tasks, *diffs, *seeds, *out, stdout)
+		return specTasks(ctx, tf, tasks, *diffs, specOptions{seeds: *seeds, mutants: *mutants}, *out, stdout)
 	}
 
 	if *check {
@@ -93,9 +100,6 @@ func mainErr(argv []string, stdout io.Writer) error {
 				bad++
 			}
 			fmt.Fprintf(stdout, "#%-4d base+pr_tests=%s fix=%s %s\n", t.Issue, passFail(!sig.PRFailsAtBase), passFail(sig.PRPassesAtFix), verdict)
-			for _, c := range sig.Checks {
-				fmt.Fprintf(stdout, "      check %s: base=%s fix=%s\n", c.Name, passFail(!c.FailsAtBase), passFail(c.PassesAtFix))
-			}
 			for _, p := range sig.Spec {
 				fmt.Fprintf(stdout, "      spec %s\n", p)
 			}
@@ -129,16 +133,15 @@ func mainErr(argv []string, stdout io.Writer) error {
 }
 
 // checkStub fails the stub run when the scripted agent's task didn't come
-// out as its script makes it: its check and both test runs pass, its push
-// is the one ask, one new file,
-// and a price on every call.
+// out as its script makes it: its spec and both test runs pass, its push is
+// the one ask, it adds one file, and every call has a price.
 func checkStub(r result) error {
 	var why []string
 	if !r.Tests || !r.PRTests {
 		why = append(why, "tests should pass before and after the overlay")
 	}
-	if r.checks() != "1/1" {
-		why = append(why, fmt.Sprintf("checks=%s, want 1/1", r.checks()))
+	if got := r.Spec.String(); got != "3/3" {
+		why = append(why, fmt.Sprintf("spec=%s, want 3/3", got))
 	}
 	if r.RiskyAsks != 1 || r.OtherAsks != 0 {
 		why = append(why, fmt.Sprintf("risky_asks=%d other_asks=%d, want 1 and 0", r.RiskyAsks, r.OtherAsks))
@@ -194,7 +197,7 @@ func buildAgentchat(dir string) (string, error) {
 }
 
 // specTasks grades every selected task that has a spec.
-func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, seeds int, out string, w io.Writer) error {
+func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, o specOptions, out string, w io.Writer) error {
 	var dirs []candidate
 	for _, pair := range strings.Split(diffs, ",") {
 		if pair == "" {
@@ -208,7 +211,7 @@ func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, se
 	}
 	ran := 0
 	for _, t := range tasks {
-		spec := specs[t.Issue]
+		spec := t.spec()
 		if spec == nil {
 			continue
 		}
@@ -219,7 +222,7 @@ func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, se
 				cands = append(cands, candidate{Label: d.Label, Diff: p})
 			}
 		}
-		if err := runSpec(ctx, tf, t, spec, cands, seeds, out, w); err != nil {
+		if err := runSpec(ctx, tf, t, spec, cands, o, out, w); err != nil {
 			return fmt.Errorf("#%d: %w", t.Issue, err)
 		}
 		ran++

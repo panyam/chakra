@@ -249,15 +249,17 @@ dogfood-stop: ## Stop the dogfood server
 
 # Mission #604's exercise: chakra's coding agent replays closed issues from
 # CA_TASKS headless through agentchat exec, each at its PR's parent commit, and
-# the PR's own tests grade the change. LIVE picks a connection in the task
-# file's config. With no LIVE it runs one task on a scripted model, which CI
-# covers. CA_ONLY=661,641 runs some tasks, and CA_OUT keeps the output there.
+# a spec written from the issue grades the change. LIVE picks a connection in
+# the task file's config. With no LIVE it runs one task on a scripted model,
+# which CI covers. CA_ONLY=661,641 runs some tasks, and CA_OUT keeps the output
+# there. CA_SPEC_GIVEN=1 adds the names each spec assumes to its prompt.
 CA_TASKS ?= tasks/chakra.json
 CA_ONLY ?=
 CA_OUT ?=
+CA_SPEC_GIVEN ?=
 
 coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek; no LIVE runs one stub task)
-	@cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT))
+	@cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given)
 
 # Mission #162's exercise: chakra's coding agent (agentweb over the profile in
 # examples/coding-harness) fixes a failing test in a fixture repo, driven over

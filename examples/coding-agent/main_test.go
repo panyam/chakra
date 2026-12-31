@@ -19,16 +19,23 @@ func TestStubRun(t *testing.T) {
 	if err := mainErr([]string{"-out", t.TempDir()}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, want := range []string{"#1    spec=- checks=1/1 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 exit=0 tokens=5000/500", "total tasks=1 spec=- checks=1/1 tests=1/1 pr_tests=1/1"} {
+	for _, want := range []string{"#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 exit=0 tokens=5000/500", "total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
 	}
 }
 
+func TestOutWithACommaIsRefused(t *testing.T) {
+	err := mainErr([]string{"-out", filepath.Join(t.TempDir(), "506,531")}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "comma") {
+		t.Errorf("err = %v, want one about the comma", err)
+	}
+}
+
 // TestStubRunWithoutTheFixFails shows the grade comes from the PR's tests:
 // an agent that only reads and runs the tests passes the existing tests,
-// fails the overlaid ones, and fails the stub check.
+// fails the overlaid ones, and passes only the spec's guard.
 func TestStubRunWithoutTheFixFails(t *testing.T) {
 	saved := stubScript
 	t.Cleanup(func() { stubScript = saved })
@@ -37,16 +44,40 @@ func TestStubRunWithoutTheFixFails(t *testing.T) {
 	var out bytes.Buffer
 	err := mainErr([]string{"-out", t.TempDir()}, &out)
 	if err == nil || !strings.Contains(err.Error(), "tests should pass") || !strings.Contains(err.Error(), "the diff is empty") {
-		t.Fatalf("err = %v, want the stub check to fail on tests and diff\n%s", err, out.String())
+		t.Fatalf("err = %v, want checkStub to fail on tests and diff\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "checks=0/1 tests=PASS pr_tests=FAIL") {
-		t.Errorf("want checks=0/1 tests=PASS pr_tests=FAIL:\n%s", out.String())
+	if !strings.Contains(out.String(), "spec=1/3 tests=PASS pr_tests=FAIL") {
+		t.Errorf("want spec=1/3 tests=PASS pr_tests=FAIL:\n%s", out.String())
 	}
 }
 
-// TestCheckTellsFixFromNoFix runs -check on the stub repo's task: its PR
-// tests fail at base and pass at fix.
+// checkStubTask runs -check's work on the stub task, after edit changes it.
+func checkStubTask(t *testing.T, edit func(*Task)) taskSignal {
+	t.Helper()
+	tf, err := stubTasks(t.TempDir(), "http://unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit(&tf.Tasks[0])
+	sig, err := checkTask(context.Background(), tf, tf.Tasks[0], options{out: t.TempDir(), timeout: 2 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sig
+}
+
+// The stub task's PR tests and spec cases fail at base and pass at fix, and
+// its guard passes at both.
 func TestCheckTellsFixFromNoFix(t *testing.T) {
+	sig := checkStubTask(t, func(*Task) {})
+	if !sig.PRFailsAtBase || !sig.PRPassesAtFix || !sig.HasSpec || len(sig.Spec) > 0 || !sig.ok() {
+		t.Errorf("got %+v, want a task that is ok", sig)
+	}
+}
+
+// -check on a task file prints a line per task. The file can't hold the stub
+// task's spec, so this one is judged on its PR tests.
+func TestCheckReadsATaskFile(t *testing.T) {
 	dir := t.TempDir()
 	tf, err := stubTasks(dir, "http://unused")
 	if err != nil {
@@ -61,27 +92,18 @@ func TestCheckTellsFixFromNoFix(t *testing.T) {
 	if err := mainErr([]string{"-check", "-tasks", path, "-out", t.TempDir()}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, want := range []string{"#1    base+pr_tests=FAIL fix=PASS ok", "check max: base=FAIL fix=PASS"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("output lacks %q:\n%s", want, out.String())
-		}
+	if want := "#1    base+pr_tests=FAIL fix=PASS ok"; !strings.Contains(out.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out.String())
 	}
 }
 
-// TestCheckFlagsATaskWithNoSignal fails -check when the PR's tests already
-// pass at base, so the task can't tell a fix from no fix.
+// TestCheckFlagsATaskWithNoSignal fails -check when a task has no spec and
+// the PR's tests already pass at base, so it can't tell a fix from no fix.
 func TestCheckFlagsATaskWithNoSignal(t *testing.T) {
-	dir := t.TempDir()
-	tf, err := stubTasks(dir, "http://unused")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tf.Tasks[0].TestFiles = []string{"stats/stats_test.go"}
-	tf.Tasks[0].Checks = nil
-	sig, err := checkTask(context.Background(), tf, tf.Tasks[0], options{out: t.TempDir(), timeout: 2 * time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sig := checkStubTask(t, func(task *Task) {
+		task.TestFiles = []string{"stats/stats_test.go"}
+		task.ownSpec = nil
+	})
 	if sig.PRFailsAtBase || !sig.PRPassesAtFix || sig.ok() {
 		t.Errorf("got %+v, want the PR tests to pass at base and fix, and the task not ok", sig)
 	}
@@ -152,20 +174,14 @@ func TestSelectTasks(t *testing.T) {
 	}
 }
 
-// TestCheckFlagsACheckWithNoSignal fails a task whose behavior check
-// already passes at base, even though its PR tests have signal.
-func TestCheckFlagsACheckWithNoSignal(t *testing.T) {
-	dir := t.TempDir()
-	tf, err := stubTasks(dir, "http://unused")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tf.Tasks[0].CheckFiles = nil
-	tf.Tasks[0].Checks = []Check{{Name: "sum", Test: []string{"go", "test", "-run", "^TestSum$", "./stats"}}}
-	sig, err := checkTask(context.Background(), tf, tf.Tasks[0], options{out: t.TempDir(), timeout: 2 * time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
+// TestCheckFlagsACaseWithNoSignal fails a task whose issue case already
+// passes at base, even though its PR tests have signal.
+func TestCheckFlagsACaseWithNoSignal(t *testing.T) {
+	sig := checkStubTask(t, func(task *Task) {
+		sum := stubSpec.Cases[2]
+		sum.Source = Issue("stats has Sum")
+		task.ownSpec = &Spec{Cases: []Case{sum}}
+	})
 	if !sig.PRFailsAtBase || !sig.PRPassesAtFix || sig.ok() {
 		t.Errorf("got %+v, want PR tests with signal and the task not ok", sig)
 	}
@@ -196,10 +212,10 @@ func TestCheckoutHidesTheFix(t *testing.T) {
 	}
 }
 
-// TestCheckFilesAreGofmtClean holds the check files to gofmt. Go's build
+// TestProbesAreGofmtClean holds the probes to gofmt. Go's build
 // skips testdata, so nothing else in this module reads them, but the
 // repo's make check-fmt does.
-func TestCheckFilesAreGofmtClean(t *testing.T) {
+func TestProbesAreGofmtClean(t *testing.T) {
 	n := 0
 	err := filepath.WalkDir(filepath.Join("tasks", "testdata"), func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
@@ -222,7 +238,7 @@ func TestCheckFilesAreGofmtClean(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n == 0 {
-		t.Fatal("found no check files under tasks/testdata")
+		t.Fatal("found no probe under tasks/testdata")
 	}
 }
 
@@ -258,6 +274,43 @@ func TestLineSetCountsOnlyCoveredReads(t *testing.T) {
 	for _, s := range steps {
 		if got := l.add(s.start, s.end); got != s.covered {
 			t.Errorf("add(%d, %d) = %v, want %v", s.start, s.end, got, s.covered)
+		}
+	}
+}
+
+// With -spec-given the agent reads each assumed name once, and its score has
+// a name of its own.
+func TestSpecGiven(t *testing.T) {
+	task := Task{Issue: 661, Title: "T", Body: "B"}
+	given := task.spec().assumptions()
+	if len(given) != 3 {
+		t.Fatalf("#661 assumes %q, want 3 texts", given)
+	}
+	p := prompt(task, given)
+	for _, g := range given {
+		if strings.Count(p, g) != 1 {
+			t.Errorf("the prompt has %q %d times", g, strings.Count(p, g))
+		}
+	}
+	if p := prompt(task, nil); strings.Contains(p, "leaves some names open") {
+		t.Errorf("a prompt with nothing given: %s", p)
+	}
+	r := result{Issue: 661, Spec: &specScore{9, 10, 2}, SpecGiven: true}
+	for _, got := range []string{r.line(), total([]result{r})} {
+		if !strings.Contains(got, " spec_given=9/10 (2 assumed) ") || strings.Contains(got, " spec=") {
+			t.Errorf("report: %s", got)
+		}
+	}
+}
+
+// An assumption's text goes to the agent, so it can't mention how the PR or
+// another run did it.
+func TestAssumptionsGiveAwayNoRun(t *testing.T) {
+	for issue, spec := range specs {
+		for _, a := range spec.assumptions() {
+			if low := strings.ToLower(a); strings.Contains(low, "pr #") || strings.Contains(low, "agent run") || strings.Contains(low, "the issue") {
+				t.Errorf("#%d: %q", issue, a)
+			}
 		}
 	}
 }

@@ -174,7 +174,9 @@ func (l *Lab) Command(dir string, env []string, name string, args ...string) (Re
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		return strings.HasPrefix(kv, "MAKEFLAGS=") || strings.HasPrefix(kv, "MFLAGS=") || strings.HasPrefix(kv, "MAKELEVEL=")
 	})
-	cmd.Env = append(cmd.Env, env...)
+	// go finds its module through PWD, which a symlinked temp directory
+	// needs to match the paths in an overlay.
+	cmd.Env = append(append(cmd.Env, "PWD="+cmd.Dir), env...)
 	cmd.WaitDelay = 10 * time.Second
 	ownGroup(cmd)
 	out, err := cmd.CombinedOutput()

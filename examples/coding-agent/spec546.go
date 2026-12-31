@@ -26,8 +26,8 @@ const (
 )
 
 const (
-	assumeKey   = "apiKeyEnv can hold the bearer token, as it does for every other connection type"
-	assumeEntra = "the connection's entra block, with kind, tenant, authority and the variables Azure's SDKs read"
+	assumeKey   = "the connection's apiKeyEnv can hold the gateway's bearer token, as it does for every other connection type"
+	assumeEntra = `the connection takes an "entra" block with "kind" ("client-secret" or "workload-identity"), "tenant" and "authority" (Entra's base URL), and reads AZURE_CLIENT_ID, AZURE_CLIENT_SECRET and AZURE_FEDERATED_TOKEN_FILE`
 )
 
 const answer546 = "the gateway says hello"

@@ -9,7 +9,7 @@ import (
 
 // TaskFile lists one repo's tasks: closed issues that one merged PR closed.
 // The exercise gives the agent each issue at the PR's parent commit, then
-// grades its change with the PR's own tests.
+// grades its change against the issue's spec.
 type TaskFile struct {
 	// Repo is the checkout the worktrees come from, relative to the task
 	// file. The fix commits must be in its history.
@@ -50,23 +50,16 @@ type Task struct {
 	// before the overlay and once after.
 	Test []string `json:"test"`
 
-	// CheckFiles maps a file beside the task file to where it goes in the
-	// worktree. They hold the behavior checks, and are copied in after the
-	// agent stops and removed before the PR's tests go in.
-	CheckFiles map[string]string `json:"checkFiles,omitempty"`
-
-	// Checks are the task's behavior checks. Each one reaches the change
-	// only through names that exist at Base or that the issue gives, so a
-	// fix passes however it names its own code. Every run is graded on the
-	// same checks.
-	Checks []Check `json:"checks,omitempty"`
+	// ownSpec is the stub task's spec. Every other task's is in specs.
+	ownSpec *Spec
 }
 
-// Check is one behavior, and the command that shows it, run in the
-// worktree.
-type Check struct {
-	Name string   `json:"name"`
-	Test []string `json:"test"`
+// spec is the task's spec, or nil when it has none.
+func (t Task) spec() *Spec {
+	if t.ownSpec != nil {
+		return t.ownSpec
+	}
+	return specs[t.Issue]
 }
 
 func loadTasks(path string) (*TaskFile, error) {
