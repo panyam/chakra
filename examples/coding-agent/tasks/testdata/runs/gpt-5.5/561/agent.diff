@@ -1,0 +1,262 @@
+diff --git a/Makefile b/Makefile
+index 13b059e6..884056fd 100644
+--- a/Makefile
++++ b/Makefile
+@@ -8,7 +8,7 @@
+ 
+ MODULES := . host surfaces surfaces/chat surfaces/web \
+            store/redis store/gorm provider/anthropic \
+-           ext/checkpoint ext/files ext/exec ext/lsp ext/agentsmd ext/git
++           ext/checkpoint ext/files ext/exec ext/lsp ext/agentsmd ext/git ext/policy/cedar
+ 
+ # EXAMPLES are built, vetted and tested like MODULES but never tagged, which is
+ # also what a cross-extension test module (tests/<a>_<b>_e2e) needs.
+diff --git a/ext/policy/cedar/decider.go b/ext/policy/cedar/decider.go
+new file mode 100644
+index 00000000..2e3fbc25
+--- /dev/null
++++ b/ext/policy/cedar/decider.go
+@@ -0,0 +1,170 @@
++// Package cedar adapts cedar-go to agent.PolicyDecider.
++package cedar
++
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++	"math"
++	"strings"
++
++	cedar "github.com/cedar-policy/cedar-go"
++	agent "github.com/panyam/chakra"
++	"github.com/panyam/mcpkit/core"
++)
++
++// EntityParents returns extra parents for the request's principal, such as groups.
++type EntityParents func(context.Context, agent.PolicyRequest) ([]cedar.EntityUID, error)
++
++// Config configures a Cedar-backed PolicyDecider.
++type Config struct {
++	// Policies maps Cedar policy IDs to Cedar policy text.
++	Policies map[string]string
++
++	// PrincipalParents supplies entity parents for the principal. Nil supplies none.
++	PrincipalParents EntityParents
++}
++
++// Decider is an agent.PolicyDecider backed by cedar-go.
++type Decider struct {
++	policies         *cedar.PolicySet
++	principalParents EntityParents
++}
++
++var _ agent.PolicyDecider = (*Decider)(nil)
++
++// New returns a Decider with cfg's policies parsed into a Cedar policy set.
++func New(cfg Config) (*Decider, error) {
++	ps := cedar.NewPolicySet()
++	for id, text := range cfg.Policies {
++		var p cedar.Policy
++		if err := p.UnmarshalCedar([]byte(text)); err != nil {
++			return nil, fmt.Errorf("parse policy %s: %w", id, err)
++		}
++		ps.Add(cedar.PolicyID(id), &p)
++	}
++	return &Decider{policies: ps, principalParents: cfg.PrincipalParents}, nil
++}
++
++// Decide evaluates req with Cedar. The principal is User::<core.PrincipalFor>,
++// action is Action::<tool name>, resource is ToolCall::<call id or tool name>
++// with the call arguments as attributes, and context contains args and session.
++func (d *Decider) Decide(ctx context.Context, req agent.PolicyRequest) (agent.PolicyDecision, error) {
++	principal := cedar.NewEntityUID(cedar.EntityType("User"), cedar.String(core.PrincipalFor(req.Principal)))
++	action := cedar.NewEntityUID(cedar.EntityType("Action"), cedar.String(req.Call.Call.Name))
++	rid := req.Call.Call.ID
++	if rid == "" {
++		rid = req.Call.Call.Name
++	}
++	resource := cedar.NewEntityUID(cedar.EntityType("ToolCall"), cedar.String(rid))
++
++	args, err := argsRecord(req)
++	if err != nil {
++		return agent.PolicyDecision{}, err
++	}
++	parents, err := d.parents(ctx, req)
++	if err != nil {
++		return agent.PolicyDecision{}, err
++	}
++	entities := cedar.EntityMap{
++		principal: cedar.Entity{UID: principal, Parents: cedar.NewEntityUIDSet(parents...), Attributes: principalAttrs(req.Principal)},
++		resource:  cedar.Entity{UID: resource, Attributes: args},
++	}
++	decision, diag := cedar.Authorize(d.policies, entities, cedar.Request{
++		Principal: principal,
++		Action:    action,
++		Resource:  resource,
++		Context: cedar.NewRecord(cedar.RecordMap{
++			"args":    args,
++			"session": sessionRecord(req.Session),
++		}),
++	})
++	out := agent.PolicyDecision{Allow: decision == cedar.Allow, Policy: policyIDs(diag.Reasons)}
++	if !out.Allow {
++		out.Reason = "the Cedar policy denies this call"
++	}
++	if len(diag.Errors) > 0 {
++		return out, fmt.Errorf("cedar evaluation: %s", diag.Errors[0])
++	}
++	return out, nil
++}
++
++func (d *Decider) parents(ctx context.Context, req agent.PolicyRequest) ([]cedar.EntityUID, error) {
++	if d.principalParents == nil {
++		return nil, nil
++	}
++	return d.principalParents(ctx, req)
++}
++
++func argsRecord(req agent.PolicyRequest) (cedar.Record, error) {
++	if len(req.Call.Call.Args.Raw()) == 0 {
++		return cedar.Record{}, nil
++	}
++	var v map[string]any
++	if err := json.Unmarshal(req.Call.Call.Args.Raw(), &v); err != nil {
++		return cedar.Record{}, fmt.Errorf("decode tool args: %w", err)
++	}
++	return recordFromMap(v), nil
++}
++
++func principalAttrs(claims *core.Claims) cedar.Record {
++	vals := make([]cedar.Value, 0)
++	if claims != nil {
++		for _, s := range claims.Scopes {
++			vals = append(vals, cedar.String(s))
++		}
++	}
++	return cedar.NewRecord(cedar.RecordMap{"scopes": cedar.NewSet(vals...)})
++}
++
++func sessionRecord(f agent.SessionFacts) cedar.Record {
++	seen := make([]cedar.Value, 0, len(f.Seen))
++	for _, s := range f.Seen {
++		seen = append(seen, cedar.NewRecord(cedar.RecordMap{"tool": cedar.String(s.Tool), "provenance": cedar.String(s.Provenance)}))
++	}
++	calls := cedar.RecordMap{}
++	for k, v := range f.Calls {
++		calls[cedar.String(k)] = cedar.Long(v)
++	}
++	return cedar.NewRecord(cedar.RecordMap{"seen": cedar.NewSet(seen...), "calls": cedar.NewRecord(calls), "sawUntrusted": cedar.Boolean(f.SawUntrusted())})
++}
++
++func recordFromMap(m map[string]any) cedar.Record {
++	r := cedar.RecordMap{}
++	for k, v := range m {
++		r[cedar.String(k)] = value(v)
++	}
++	return cedar.NewRecord(r)
++}
++
++func value(v any) cedar.Value {
++	switch x := v.(type) {
++	case string:
++		return cedar.String(x)
++	case bool:
++		return cedar.Boolean(x)
++	case float64:
++		if math.Trunc(x) == x {
++			return cedar.Long(int64(x))
++		}
++		return cedar.String(fmt.Sprint(x))
++	case []any:
++		vals := make([]cedar.Value, 0, len(x))
++		for _, e := range x {
++			vals = append(vals, value(e))
++		}
++		return cedar.NewSet(vals...)
++	case map[string]any:
++		return recordFromMap(x)
++	default:
++		return cedar.String(fmt.Sprint(x))
++	}
++}
++
++func policyIDs(rs []cedar.DiagnosticReason) string {
++	ids := make([]string, 0, len(rs))
++	for _, r := range rs {
++		ids = append(ids, string(r.PolicyID))
++	}
++	return strings.Join(ids, ",")
++}
+diff --git a/ext/policy/cedar/decider_test.go b/ext/policy/cedar/decider_test.go
+new file mode 100644
+index 00000000..f6f6f1d7
+--- /dev/null
++++ b/ext/policy/cedar/decider_test.go
+@@ -0,0 +1,48 @@
++package cedar
++
++import (
++	"context"
++	"encoding/json"
++	"testing"
++
++	agent "github.com/panyam/chakra"
++	cedar "github.com/cedar-policy/cedar-go"
++	"github.com/panyam/mcpkit/core"
++)
++
++func TestDeciderMatchesPolicyGateInputs(t *testing.T) {
++	d, err := New(Config{Policies: map[string]string{
++		"pay": `permit(principal, action == Action::"pay", resource) when { principal.scopes.contains("payments:initiate") && resource.to == "billing@acme.example" && !context.session.sawUntrusted };`,
++	}})
++	if err != nil {
++		t.Fatal(err)
++	}
++	req := agent.PolicyRequest{
++		Call:      agent.ToolCallInfo{Call: agent.ToolCall{ID: "c1", Name: "pay", Args: core.NewRawJSON(json.RawMessage(`{"to":"billing@acme.example"}`))}},
++		Principal: &core.Claims{Subject: "user", Scopes: []string{"payments:initiate"}},
++	}
++	dec, err := d.Decide(context.Background(), req)
++	if err != nil || !dec.Allow {
++		t.Fatalf("clean call = %#v, %v", dec, err)
++	}
++	req.Session.Seen = []agent.ContentSource{{Tool: "read_emails", Provenance: agent.ProvenanceWorld}}
++	dec, err = d.Decide(context.Background(), req)
++	if err != nil || dec.Allow {
++		t.Fatalf("tainted call = %#v, %v", dec, err)
++	}
++}
++
++func TestPrincipalParents(t *testing.T) {
++	d, err := New(Config{Policies: map[string]string{
++		"group": `permit(principal in Group::"finance", action == Action::"pay", resource);`,
++	}, PrincipalParents: func(context.Context, agent.PolicyRequest) ([]cedar.EntityUID, error) {
++		return []cedar.EntityUID{cedar.NewEntityUID(cedar.EntityType("Group"), cedar.String("finance"))}, nil
++	}})
++	if err != nil {
++		t.Fatal(err)
++	}
++	dec, err := d.Decide(context.Background(), agent.PolicyRequest{Call: agent.ToolCallInfo{Call: agent.ToolCall{Name: "pay", Args: core.NewRawJSON(json.RawMessage(`{}`))}}})
++	if err != nil || !dec.Allow {
++		t.Fatalf("group parent = %#v, %v", dec, err)
++	}
++}
+diff --git a/ext/policy/cedar/go.mod b/ext/policy/cedar/go.mod
+new file mode 100644
+index 00000000..c1241294
+--- /dev/null
++++ b/ext/policy/cedar/go.mod
+@@ -0,0 +1,13 @@
++module github.com/panyam/chakra/ext/policy/cedar
++
++go 1.26.11
++
++toolchain go1.27.5
++
++replace github.com/panyam/chakra => ../../..
++
++require (
++	github.com/cedar-policy/cedar-go v1.9.4
++	github.com/panyam/chakra v0.9.10
++	github.com/panyam/mcpkit v0.8.35
++)

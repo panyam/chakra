@@ -1,0 +1,386 @@
+diff --git a/durable.go b/durable.go
+new file mode 100644
+index 00000000..6d8f5371
+--- /dev/null
++++ b/durable.go
+@@ -0,0 +1,300 @@
++package agent
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++)
++
++// Durable execution event kinds are stored in RunStore.Events by the basic
++// RunStore-backed implementation. They are intentionally a journal, not a
++// workflow graph: a procedure re-runs its code after restart, and completed
++// steps replay their recorded result instead of running again.
++const (
++	EventDurableStep   EventKind = "durable-step"
++	EventDurableSignal EventKind = "durable-signal"
++)
++
++// ErrDurableWaiting reports that a durable procedure reached a wait point whose
++// signal has not arrived yet. The caller should return to its host without
++// keeping a goroutine alive; a later trigger can re-enter the same procedure and
++// replay the completed steps from the RunStore journal.
++var ErrDurableWaiting = errors.New("agent: durable execution waiting for signal")
++
++// DurableExecution is the small durable execution seam used by procedures. It
++// records completed named steps and delivered signals, and replays them after a
++// restart. Implementations may be backed by RunStore, Temporal, Step Functions,
++// or another engine, but the agent code sees only this interface. It deliberately
++// exposes no graph, DSL, scheduler, or worker model.
++type DurableExecution interface {
++	RunID() string
++	Do(ctx context.Context, req DurableStepRequest) (DurableStepResponse, error)
++	Wait(ctx context.Context, req DurableWaitRequest) (DurableWaitResponse, error)
++	Signal(ctx context.Context, req DurableSignalRequest) (DurableSignalResponse, error)
++}
++
++// DurableStepFunc runs one named durable step and returns its JSON payload. It
++// must be deterministic with respect to its durable inputs, except for the side
++// effect the step represents. On replay it is not called.
++type DurableStepFunc func(context.Context) (json.RawMessage, error)
++
++// DurableStepRequest names a step to run or replay.
++type DurableStepRequest struct {
++	Name string
++	Run  DurableStepFunc
++}
++
++// DurableStepResponse is the stored or newly produced result of a step.
++type DurableStepResponse struct {
++	Result   json.RawMessage
++	Replayed bool
++}
++
++// DurableWaitRequest names a signal that a procedure needs before it can
++// continue.
++type DurableWaitRequest struct {
++	Name string
++}
++
++// DurableWaitResponse is the payload of a delivered signal.
++type DurableWaitResponse struct {
++	Payload json.RawMessage
++}
++
++// DurableSignalRequest delivers a named signal to a durable procedure.
++type DurableSignalRequest struct {
++	Name    string
++	Payload json.RawMessage
++}
++
++// DurableSignalResponse reports whether a signal was recorded.
++type DurableSignalResponse struct {
++	Recorded bool
++}
++
++// RunStoreDurableConfig configures the basic durable execution implementation.
++type RunStoreDurableConfig struct {
++	Store  RunStore
++	RunID  string
++	Labels map[string]string
++}
++
++// RunStoreDurableExecution is the built-in durable execution implementation. It
++// journals to RunStore.Events and is enough for restart-safe procedures in a
++// single host. Heavier engines can live in satellite modules behind the same
++// DurableExecution interface.
++type RunStoreDurableExecution struct {
++	store RunStore
++	runID string
++}
++
++var _ DurableExecution = (*RunStoreDurableExecution)(nil)
++
++// NewRunStoreDurableExecution creates or opens the run that stores a durable
++// procedure's journal.
++func NewRunStoreDurableExecution(ctx context.Context, cfg RunStoreDurableConfig) (*RunStoreDurableExecution, error) {
++	if cfg.Store == nil {
++		return nil, errors.New("agent: durable execution requires a RunStore")
++	}
++	if cfg.RunID == "" {
++		return nil, errors.New("agent: durable execution requires a RunID")
++	}
++	res, err := cfg.Store.CreateRun(ctx, CreateRunRequest{RunID: cfg.RunID, Labels: cfg.Labels})
++	if err != nil {
++		return nil, err
++	}
++	if res.RunID != cfg.RunID {
++		return nil, fmt.Errorf("agent: RunStore created run %q, want %q", res.RunID, cfg.RunID)
++	}
++	return &RunStoreDurableExecution{store: cfg.Store, runID: cfg.RunID}, nil
++}
++
++// RunID returns the RunStore run that holds this durable execution's journal.
++func (e *RunStoreDurableExecution) RunID() string { return e.runID }
++
++// Do runs req.Run once, records its successful result, and replays that result
++// on later calls with the same step name.
++func (e *RunStoreDurableExecution) Do(ctx context.Context, req DurableStepRequest) (DurableStepResponse, error) {
++	if req.Name == "" {
++		return DurableStepResponse{}, errors.New("agent: durable step requires a name")
++	}
++	if got, ok, err := e.stepResult(ctx, req.Name); err != nil || ok {
++		return DurableStepResponse{Result: got, Replayed: ok}, err
++	}
++	if req.Run == nil {
++		return DurableStepResponse{}, errors.New("agent: durable step requires a function")
++	}
++	payload, err := req.Run(ctx)
++	if err != nil {
++		return DurableStepResponse{}, err
++	}
++	if len(payload) == 0 {
++		payload = json.RawMessage("null")
++	}
++	rec, err := json.Marshal(durableStepRecord{Name: req.Name, Result: payload})
++	if err != nil {
++		return DurableStepResponse{}, err
++	}
++	if err := e.appendEvent(ctx, Event{Kind: EventDurableStep, Text: string(rec)}); err != nil {
++		return DurableStepResponse{}, err
++	}
++	return DurableStepResponse{Result: cloneRaw(payload)}, nil
++}
++
++// Wait returns a delivered signal, or ErrDurableWaiting when none has arrived.
++func (e *RunStoreDurableExecution) Wait(ctx context.Context, req DurableWaitRequest) (DurableWaitResponse, error) {
++	if req.Name == "" {
++		return DurableWaitResponse{}, errors.New("agent: durable wait requires a name")
++	}
++	payload, ok, err := e.signalPayload(ctx, req.Name)
++	if err != nil {
++		return DurableWaitResponse{}, err
++	}
++	if !ok {
++		return DurableWaitResponse{}, ErrDurableWaiting
++	}
++	return DurableWaitResponse{Payload: payload}, nil
++}
++
++// Signal records a signal for a waiting durable procedure.
++func (e *RunStoreDurableExecution) Signal(ctx context.Context, req DurableSignalRequest) (DurableSignalResponse, error) {
++	if req.Name == "" {
++		return DurableSignalResponse{}, errors.New("agent: durable signal requires a name")
++	}
++	payload := req.Payload
++	if len(payload) == 0 {
++		payload = json.RawMessage("null")
++	}
++	rec, err := json.Marshal(durableSignalRecord{Name: req.Name, Payload: payload})
++	if err != nil {
++		return DurableSignalResponse{}, err
++	}
++	if err := e.appendEvent(ctx, Event{Kind: EventDurableSignal, Text: string(rec)}); err != nil {
++		return DurableSignalResponse{}, err
++	}
++	return DurableSignalResponse{Recorded: true}, nil
++}
++
++// DurableStep runs or replays a typed durable step.
++func DurableStep[T any](ctx context.Context, exec DurableExecution, name string, fn func(context.Context) (T, error)) (T, error) {
++	var zero T
++	res, err := exec.Do(ctx, DurableStepRequest{Name: name, Run: func(ctx context.Context) (json.RawMessage, error) {
++		v, err := fn(ctx)
++		if err != nil {
++			return nil, err
++		}
++		return json.Marshal(v)
++	}})
++	if err != nil {
++		return zero, err
++	}
++	if err := json.Unmarshal(res.Result, &zero); err != nil {
++		return zero, fmt.Errorf("agent: durable step %q replay decode: %w", name, err)
++	}
++	return zero, nil
++}
++
++// AwaitDurableSignal waits for and decodes a typed durable signal payload.
++func AwaitDurableSignal[T any](ctx context.Context, exec DurableExecution, name string) (T, error) {
++	var zero T
++	res, err := exec.Wait(ctx, DurableWaitRequest{Name: name})
++	if err != nil {
++		return zero, err
++	}
++	if err := json.Unmarshal(res.Payload, &zero); err != nil {
++		return zero, fmt.Errorf("agent: durable signal %q decode: %w", name, err)
++	}
++	return zero, nil
++}
++
++// SendDurableSignal records a typed signal payload for a durable execution.
++func SendDurableSignal(ctx context.Context, exec DurableExecution, name string, payload any) error {
++	raw, err := json.Marshal(payload)
++	if err != nil {
++		return err
++	}
++	_, err = exec.Signal(ctx, DurableSignalRequest{Name: name, Payload: raw})
++	return err
++}
++
++type durableStepRecord struct {
++	Name   string          `json:"name"`
++	Result json.RawMessage `json:"result"`
++}
++
++type durableSignalRecord struct {
++	Name    string          `json:"name"`
++	Payload json.RawMessage `json:"payload"`
++}
++
++func (e *RunStoreDurableExecution) stepResult(ctx context.Context, name string) (json.RawMessage, bool, error) {
++	run, err := e.load(ctx)
++	if err != nil {
++		return nil, false, err
++	}
++	for _, ev := range run.Events {
++		if ev.Kind != EventDurableStep {
++			continue
++		}
++		var rec durableStepRecord
++		if err := json.Unmarshal([]byte(ev.Text), &rec); err != nil {
++			return nil, false, fmt.Errorf("agent: corrupt durable step event: %w", err)
++		}
++		if rec.Name == name {
++			return cloneRaw(rec.Result), true, nil
++		}
++	}
++	return nil, false, nil
++}
++
++func (e *RunStoreDurableExecution) signalPayload(ctx context.Context, name string) (json.RawMessage, bool, error) {
++	run, err := e.load(ctx)
++	if err != nil {
++		return nil, false, err
++	}
++	for _, ev := range run.Events {
++		if ev.Kind != EventDurableSignal {
++			continue
++		}
++		var rec durableSignalRecord
++		if err := json.Unmarshal([]byte(ev.Text), &rec); err != nil {
++			return nil, false, fmt.Errorf("agent: corrupt durable signal event: %w", err)
++		}
++		if rec.Name == name {
++			return cloneRaw(rec.Payload), true, nil
++		}
++	}
++	return nil, false, nil
++}
++
++func (e *RunStoreDurableExecution) load(ctx context.Context) (Run, error) {
++	res, err := e.store.LoadRun(ctx, LoadRunRequest{RunID: e.runID})
++	if err != nil {
++		return Run{}, err
++	}
++	if !res.Found {
++		return Run{}, fmt.Errorf("agent: durable run %q not found", e.runID)
++	}
++	return res.Run, nil
++}
++
++func (e *RunStoreDurableExecution) appendEvent(ctx context.Context, ev Event) error {
++	res, err := e.store.AppendEvents(ctx, AppendEventsRequest{RunID: e.runID, Events: []Event{ev}})
++	if err != nil {
++		return err
++	}
++	if !res.Found {
++		return fmt.Errorf("agent: durable run %q not found", e.runID)
++	}
++	return nil
++}
++
++func cloneRaw(in json.RawMessage) json.RawMessage {
++	if in == nil {
++		return nil
++	}
++	out := make(json.RawMessage, len(in))
++	copy(out, in)
++	return out
++}
+diff --git a/durable_test.go b/durable_test.go
+new file mode 100644
+index 00000000..1dd86786
+--- /dev/null
++++ b/durable_test.go
+@@ -0,0 +1,74 @@
++package agent_test
++
++import (
++	"context"
++	"errors"
++	"testing"
++
++	agent "github.com/panyam/chakra"
++	"github.com/panyam/chakra/store"
++)
++
++func TestRunStoreDurableExecutionSkipsCompletedStepAfterRestart(t *testing.T) {
++	ctx := context.Background()
++	rs := store.NewInMemoryRunStore()
++	exec, err := agent.NewRunStoreDurableExecution(ctx, agent.RunStoreDurableConfig{Store: rs, RunID: "work-1"})
++	if err != nil {
++		t.Fatal(err)
++	}
++	calls := 0
++	got, err := agent.DurableStep(ctx, exec, "draft", func(context.Context) (string, error) {
++		calls++
++		return "procedure", nil
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got != "procedure" || calls != 1 {
++		t.Fatalf("first step = %q, calls = %d", got, calls)
++	}
++
++	restarted, err := agent.NewRunStoreDurableExecution(ctx, agent.RunStoreDurableConfig{Store: rs, RunID: "work-1"})
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, err = agent.DurableStep(ctx, restarted, "draft", func(context.Context) (string, error) {
++		calls++
++		return "wrong", nil
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got != "procedure" {
++		t.Fatalf("replayed step = %q, want stored result", got)
++	}
++	if calls != 1 {
++		t.Fatalf("replayed step called function; calls = %d, want 1", calls)
++	}
++}
++
++func TestRunStoreDurableExecutionWaitsForSignalAcrossRestart(t *testing.T) {
++	ctx := context.Background()
++	rs := store.NewInMemoryRunStore()
++	exec, err := agent.NewRunStoreDurableExecution(ctx, agent.RunStoreDurableConfig{Store: rs, RunID: "work-2"})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err := agent.AwaitDurableSignal[string](ctx, exec, "approval"); !errors.Is(err, agent.ErrDurableWaiting) {
++		t.Fatalf("wait before signal err = %v, want ErrDurableWaiting", err)
++	}
++	if err := agent.SendDurableSignal(ctx, exec, "approval", "ship it"); err != nil {
++		t.Fatal(err)
++	}
++	restarted, err := agent.NewRunStoreDurableExecution(ctx, agent.RunStoreDurableConfig{Store: rs, RunID: "work-2"})
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, err := agent.AwaitDurableSignal[string](ctx, restarted, "approval")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got != "ship it" {
++		t.Fatalf("signal = %q, want ship it", got)
++	}
++}

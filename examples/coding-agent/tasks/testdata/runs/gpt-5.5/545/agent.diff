@@ -1,0 +1,337 @@
+diff --git a/host/api.txt b/host/api.txt
+index d05a0f7e..12e368f2 100644
+--- a/host/api.txt
++++ b/host/api.txt
+@@ -343,10 +343,12 @@ pkg github.com/panyam/chakra/host, type ServerConfig struct, Args []string
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, Auth *AuthConfig
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, CallTimeoutSec int
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, Command string
++pkg github.com/panyam/chakra/host, type ServerConfig struct, Deny []string
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, Dir string
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, Env map[string]string
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, EnvPass []string
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, Events []EventConfig
++pkg github.com/panyam/chakra/host, type ServerConfig struct, Headers map[string]string
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, ID string
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, OnConnect []ToolCallConfig
+ pkg github.com/panyam/chakra/host, type ServerConfig struct, Required bool
+diff --git a/host/app.go b/host/app.go
+index 33389ee5..79be6bb3 100644
+--- a/host/app.go
++++ b/host/app.go
+@@ -320,12 +320,33 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
+ 	if sc.CallTimeoutSec > 0 {
+ 		src = &timeoutSource{inner: src, d: callTimeout(sc), serverID: sc.ID}
+ 	}
+-	if len(sc.Allow) > 0 {
+-		allowed := make(map[string]bool, len(sc.Allow))
+-		for _, name := range sc.Allow {
+-			allowed[name] = true
++	if len(sc.Allow) > 0 || len(sc.Deny) > 0 {
++		defs, err := src.Tools(context.Background())
++		known := make(map[string]bool, len(defs))
++		for _, d := range defs {
++			known[d.Name] = true
++		}
++		if err != nil {
++			a.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("list tools for %s before filtering: %v", sc.ID, err)})
++		} else if len(sc.Allow) > 0 {
++			allowed := make(map[string]bool, len(sc.Allow))
++			for _, name := range sc.Allow {
++				allowed[name] = true
++				if !known[name] {
++					a.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("server %s allow names unknown tool %q", sc.ID, name)})
++				}
++			}
++			src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return allowed[d.Name] })
++		} else {
++			denied := make(map[string]bool, len(sc.Deny))
++			for _, name := range sc.Deny {
++				denied[name] = true
++				if !known[name] {
++					a.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("server %s deny names unknown tool %q", sc.ID, name)})
++				}
++			}
++			src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return !denied[d.Name] })
+ 		}
+-		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return allowed[d.Name] })
+ 	}
+ 	// Outermost: map an unreachable-server transport error on any call to a
+ 	// non-fatal ErrNotAvailableNow miss (docs/SERVER_STATE.md).
+@@ -508,6 +529,13 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App,
+ 		if sc.Command != "" {
+ 			copts = append(copts, commandOptions(sc, o.logger)...)
+ 		}
++		if headersOpt, missing := headersOption(sc); missing != "" {
++			o.logger.Warn("skipping mcp server with unset header env", "server", sc.ID, "env", missing)
++			app.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("skip server %s: header env %s is not set", sc.ID, missing)})
++			continue
++		} else if headersOpt != nil {
++			copts = append(copts, headersOpt)
++		}
+ 		authOpt, loginSrc, err := authOption(sc, o.browserOpener)
+ 		if err != nil {
+ 			app.Close()
+diff --git a/host/app_test.go b/host/app_test.go
+index 64b1671c..6e7bea4e 100644
+--- a/host/app_test.go
++++ b/host/app_test.go
+@@ -345,6 +345,82 @@ func TestAppAllowlistIsEnforced(t *testing.T) {
+ 	}
+ }
+ 
++func TestAppDenylistIsEnforced(t *testing.T) {
++	ts := startTestServer(t)
++	cfg := testConfig(ts.URL)
++	cfg.Servers[0].Deny = []string{"fail"}
++
++	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "done"})
++	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(stub))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app.Close()
++
++	tools, err := app.sources.Tools(context.Background())
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, d := range tools {
++		if d.Name == "fail" {
++			t.Fatalf("denylist must hide fail, got tools %v", tools)
++		}
++	}
++}
++
++func TestAppLogsUnknownAllowAndDenyTools(t *testing.T) {
++	for _, tc := range []struct {
++		name string
++		edit func(*ServerConfig)
++	}{
++		{"allow", func(sc *ServerConfig) { sc.Allow = []string{"echo", "missing_allow"} }},
++		{"deny", func(sc *ServerConfig) { sc.Deny = []string{"missing_deny"} }},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			ts := startTestServer(t)
++			cfg := testConfig(ts.URL)
++			tc.edit(&cfg.Servers[0])
++			rec := &recordObserver{}
++			app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()), WithObserver(rec))
++			if err != nil {
++				t.Fatal(err)
++			}
++			defer app.Close()
++			want := "unknown tool"
++			found := false
++			rec.mu.Lock()
++			for _, ev := range rec.evs {
++				found = found || ev.Kind == HostSessionWarn && strings.Contains(ev.Err, want)
++			}
++			rec.mu.Unlock()
++			if !found {
++				t.Fatalf("missing warning containing %q in %#v", want, rec.evs)
++			}
++		})
++	}
++}
++
++func TestConfigRejectsAllowAndDenyTogetherAndEmptyLists(t *testing.T) {
++	for _, tc := range []struct {
++		name string
++		edit func(*ServerConfig)
++		want string
++	}{
++		{"both", func(sc *ServerConfig) { sc.Allow, sc.Deny = []string{"echo"}, []string{"fail"} }, "mutually exclusive"},
++		{"empty allow", func(sc *ServerConfig) { sc.Allow = []string{} }, "allow must not be empty"},
++		{"empty deny", func(sc *ServerConfig) { sc.Deny = []string{} }, "deny must not be empty"},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			cfg := testConfig("http://example.test")
++			tc.edit(&cfg.Servers[0])
++			err := cfg.Validate()
++			if err == nil || !strings.Contains(err.Error(), tc.want) {
++				t.Fatalf("Validate() = %v, want %q", err, tc.want)
++			}
++		})
++	}
++}
++
+ func TestREPLCommandsAndQuit(t *testing.T) {
+ 	ts := startTestServer(t)
+ 	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "hello there"})
+diff --git a/host/auth.go b/host/auth.go
+index 005465a9..2d07e1e3 100644
+--- a/host/auth.go
++++ b/host/auth.go
+@@ -2,7 +2,9 @@ package host
+ 
+ import (
+ 	"fmt"
++	"net/http"
+ 	"os"
++	"strings"
+ 
+ 	"github.com/panyam/mcpkit/client"
+ 	extauth "github.com/panyam/mcpkit/ext/auth"
+@@ -66,3 +68,47 @@ func clientCredentialsSource(sc ServerConfig) *extauth.ClientCredentialsTokenSou
+ 		AllowInsecure: sc.Auth.AllowInsecure,
+ 	}
+ }
++
++func headersOption(sc ServerConfig) (client.ClientOption, string) {
++	if len(sc.Headers) == 0 {
++		return nil, ""
++	}
++	headers := make(map[string]string, len(sc.Headers))
++	for k, v := range sc.Headers {
++		resolved, missing := resolveHeaderValue(v)
++		if missing != "" {
++			return nil, missing
++		}
++		headers[k] = resolved
++	}
++	return client.WithModifyRequest(func(req *http.Request) {
++		for k, v := range headers {
++			req.Header.Set(k, v)
++		}
++	}), ""
++}
++
++func resolveHeaderValue(v string) (string, string) {
++	var b strings.Builder
++	for {
++		start := strings.Index(v, "${")
++		if start < 0 {
++			b.WriteString(v)
++			return b.String(), ""
++		}
++		end := strings.IndexByte(v[start+2:], '}')
++		if end < 0 {
++			b.WriteString(v)
++			return b.String(), ""
++		}
++		end += start + 2
++		name := v[start+2 : end]
++		val := os.Getenv(name)
++		if val == "" {
++			return "", name
++		}
++		b.WriteString(v[:start])
++		b.WriteString(val)
++		v = v[end+1:]
++	}
++}
+diff --git a/host/auth_test.go b/host/auth_test.go
+index b19086bc..fc62d215 100644
+--- a/host/auth_test.go
++++ b/host/auth_test.go
+@@ -1,6 +1,8 @@
+ package host
+ 
+ import (
++	"bytes"
++	"log/slog"
+ 	"net/http"
+ 	"net/http/httptest"
+ 	"strings"
+@@ -91,6 +93,54 @@ func TestBearerAuthReachesTheWire(t *testing.T) {
+ 	}
+ }
+ 
++func TestServerHeadersResolveEnvAndReachWire(t *testing.T) {
++	inner := testutil.NewTestServer().Handler(server.WithStreamableHTTP(true))
++	guarded := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if r.Header.Get("X-Test-Token") != "prefix sekrit-456" {
++			w.WriteHeader(http.StatusUnauthorized)
++			return
++		}
++		inner.ServeHTTP(w, r)
++	})
++	ts := httptest.NewServer(guarded)
++	t.Cleanup(ts.Close)
++
++	t.Setenv("AGENTCHAT_TEST_HEADER", "sekrit-456")
++	cfg := testConfig(ts.URL)
++	cfg.Servers[0].Headers = map[string]string{"X-Test-Token": "prefix ${AGENTCHAT_TEST_HEADER}"}
++
++	var out strings.Builder
++	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
++	if err != nil {
++		t.Fatalf("connect with resolved header must succeed: %v", err)
++	}
++	if s, _ := app.servers.group.State(cfg.Servers[0].ID); s != client.StateReady {
++		t.Fatalf("header-authenticated server state = %v, want ready", s)
++	}
++	app.Close()
++}
++
++func TestServerHeaderMissingEnvSkipsServerAndLogsName(t *testing.T) {
++	ts := startTestServer(t)
++	cfg := testConfig(ts.URL)
++	cfg.Servers[0].Headers = map[string]string{"X-Test-Token": "${AGENTCHAT_MISSING_HEADER}"}
++
++	var logs bytes.Buffer
++	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{AddSource: false}))
++	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()), WithLogger(logger))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app.Close()
++	if len(app.servers.clients) != 0 {
++		t.Fatalf("missing header env should skip server, got %d clients", len(app.servers.clients))
++	}
++	got := logs.String()
++	if !strings.Contains(got, "AGENTCHAT_MISSING_HEADER") {
++		t.Fatalf("log should name missing env, got %q", got)
++	}
++}
++
+ func TestClientCredentialsWiring(t *testing.T) {
+ 	t.Setenv("AC_CC_ID", "svc-client")
+ 	t.Setenv("AC_CC_SECRET", "svc-secret")
+diff --git a/host/config.go b/host/config.go
+index 2200e970..c1e995db 100644
+--- a/host/config.go
++++ b/host/config.go
+@@ -713,10 +713,19 @@ type ServerConfig struct {
+ 	// unauthenticated.
+ 	Auth *AuthConfig `json:"auth,omitempty"`
+ 
++	// Headers are sent on every request to a URL server. Values may contain
++	// ${NAME}; the environment variable is resolved when the client is built.
++	Headers map[string]string `json:"headers,omitempty"`
++
+ 	// Allow, when non-empty, restricts this server to the named tools
+-	// (a FilterSource capability boundary, not a display preference).
++	// (a FilterSource capability boundary, not a display preference). It is
++	// mutually exclusive with Deny. An explicit empty list is invalid.
+ 	Allow []string `json:"allow,omitempty"`
+ 
++	// Deny hides the named tools. It is mutually exclusive with Allow. An
++	// explicit empty list is invalid.
++	Deny []string `json:"deny,omitempty"`
++
+ 	// Required makes boot block until this server is connected. NewApp waits
+ 	// for it, up to the required-timeout, instead of returning while it is
+ 	// still connecting. Use it when the agent is useless without the server.
+@@ -977,9 +986,20 @@ func (c *Config) Validate() error {
+ 			return fmt.Errorf("servers[%d] (%s): set url or command, not both", i, s.ID)
+ 		case s.Command != "" && s.Auth != nil:
+ 			return fmt.Errorf("servers[%d] (%s): auth applies to a url server, not a command", i, s.ID)
++		case s.Command != "" && len(s.Headers) > 0:
++			return fmt.Errorf("servers[%d] (%s): headers apply to a url server, not a command", i, s.ID)
+ 		case s.URL != "" && (len(s.Args) > 0 || s.Dir != "" || len(s.Env) > 0 || len(s.EnvPass) > 0 || s.StartupTimeoutSec > 0):
+ 			return fmt.Errorf("servers[%d] (%s): args, dir, env, envPass and startupTimeoutSec apply to a command server", i, s.ID)
+ 		}
++		if s.Allow != nil && len(s.Allow) == 0 {
++			return fmt.Errorf("servers[%d] (%s): allow must not be empty", i, s.ID)
++		}
++		if s.Deny != nil && len(s.Deny) == 0 {
++			return fmt.Errorf("servers[%d] (%s): deny must not be empty", i, s.ID)
++		}
++		if s.Allow != nil && s.Deny != nil {
++			return fmt.Errorf("servers[%d] (%s): allow and deny are mutually exclusive", i, s.ID)
++		}
+ 		if _, ok := client.ParseClientMode(s.Wire); s.Wire != "" && !ok {
+ 			return fmt.Errorf("servers[%d] (%s): wire %q: want legacy, adaptive or stateless", i, s.ID, s.Wire)
+ 		}

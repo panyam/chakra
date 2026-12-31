@@ -1,0 +1,258 @@
+diff --git a/policy.go b/policy.go
+new file mode 100644
+index 00000000..6352b408
+--- /dev/null
++++ b/policy.go
+@@ -0,0 +1,175 @@
++package agent
++
++import (
++	"context"
++	"errors"
++	"log/slog"
++	"slices"
++	"sync"
++
++	"github.com/panyam/mcpkit/core"
++)
++
++// PolicyDecider decides whether one tool call may run.
++type PolicyDecider func(context.Context, PolicyRequest) (PolicyDecision, error)
++
++// PolicyRequest is the input to a PolicyDecider.
++type PolicyRequest struct {
++	Call      ToolCallInfo
++	Principal *core.Claims
++	Facts     SessionFacts
++}
++
++// PolicyDecision is a decider's answer for one call.
++type PolicyDecision struct {
++	Allow  bool
++	Policy string
++	Reason string
++}
++
++// ContentFact records outside content currently in the session context.
++type ContentFact struct {
++	Provenance Provenance
++	Tool       string
++}
++
++// SessionFacts is the policy-relevant state reconstructed from, or tracked
++// during, a session.
++type SessionFacts struct {
++	Outside []ContentFact
++	Calls   map[string]int
++}
++
++// Restore rebuilds facts from a history. It uses the same default labels as
++// Taint: every output is world content unless a configured gate tracks it.
++func (f *SessionFacts) Restore(history []Message) {
++	calls := map[string]ToolCall{}
++	*f = SessionFacts{Calls: map[string]int{}}
++	for _, m := range history {
++		for _, c := range m.ToolCalls {
++			calls[c.ID] = c
++		}
++	}
++	seen := map[string]bool{}
++	for _, m := range history {
++		if m.Role != RoleTool {
++			continue
++		}
++		c, ok := calls[m.ToolCallID]
++		if !ok {
++			continue
++		}
++		f.Calls[c.Name]++
++		if !seen[c.Name] {
++			f.Outside = append(f.Outside, ContentFact{Provenance: ProvenanceWorld, Tool: c.Name})
++			seen[c.Name] = true
++		}
++	}
++}
++
++// DecisionRecord is emitted for every policy decision, allowed or denied.
++type DecisionRecord struct {
++	Call      ToolCallInfo
++	Principal *core.Claims
++	Facts     SessionFacts
++	Decision  PolicyDecision
++	Err       error
++}
++
++// DecisionRecorder records a policy decision.
++type DecisionRecorder func(context.Context, DecisionRecord)
++
++// SlogRecorder records decisions to logger. A nil logger discards.
++func SlogRecorder(logger *slog.Logger) DecisionRecorder {
++	if logger == nil {
++		logger = slog.New(slog.DiscardHandler)
++	}
++	return func(ctx context.Context, r DecisionRecord) {
++		logger.InfoContext(ctx, "policy decision", "tool", r.Call.Call.Name, "allowed", r.Decision.Allow, "policy", r.Decision.Policy, "reason", r.Decision.Reason, "error", r.Err)
++	}
++}
++
++// PolicyGateConfig configures NewPolicyGate.
++type PolicyGateConfig struct {
++	Decider  PolicyDecider
++	Recorder DecisionRecorder
++	Classify func(ToolCallInfo) Provenance
++}
++
++// NewPolicyGate returns middleware that denies calls the decider rejects. It
++// records every decision. Denied calls do not increment SessionFacts.Calls.
++func NewPolicyGate(cfg PolicyGateConfig) ToolMiddleware {
++	g := &policyGate{decider: cfg.Decider, recorder: cfg.Recorder, classify: cfg.Classify, facts: SessionFacts{Calls: map[string]int{}}}
++	return g.wrap
++}
++
++type policyGate struct {
++	decider  PolicyDecider
++	recorder DecisionRecorder
++	classify func(ToolCallInfo) Provenance
++	mu       sync.Mutex
++	facts    SessionFacts
++}
++
++func (g *policyGate) wrap(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
++	facts := g.snapshot()
++	decision, err := g.decider(ctx, PolicyRequest{Call: info, Principal: core.AuthClaims(ctx), Facts: facts})
++	if err != nil {
++		decision.Allow = false
++		decision.Reason = err.Error()
++	}
++	if g.recorder != nil {
++		g.recorder(ctx, DecisionRecord{Call: info, Principal: core.AuthClaims(ctx), Facts: facts, Decision: decision, Err: err})
++	}
++	if err != nil || !decision.Allow {
++		reason := decision.Reason
++		if reason == "" {
++			reason = "policy denied the call"
++		}
++		return nil, &ToolDeniedError{Reason: reason, ModelReason: reason}
++	}
++	res, callErr := next(ctx, info)
++	var denied *ToolDeniedError
++	if !errors.As(callErr, &denied) {
++		g.ran(info, res != nil)
++	}
++	return res, callErr
++}
++
++func (g *policyGate) snapshot() SessionFacts {
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	return cloneFacts(g.facts)
++}
++
++func (g *policyGate) ran(info ToolCallInfo, hasResult bool) {
++	g.mu.Lock()
++	defer g.mu.Unlock()
++	if g.facts.Calls == nil {
++		g.facts.Calls = map[string]int{}
++	}
++	g.facts.Calls[info.Call.Name]++
++	if hasResult && policyTaints(g.classify, info) && !slices.ContainsFunc(g.facts.Outside, func(f ContentFact) bool { return f.Tool == info.Call.Name }) {
++		prov := ProvenanceWorld
++		if g.classify != nil {
++			prov = resolveProvenance(g.classify(info))
++		}
++		g.facts.Outside = append(g.facts.Outside, ContentFact{Provenance: prov, Tool: info.Call.Name})
++	}
++}
++
++func cloneFacts(in SessionFacts) SessionFacts {
++	out := SessionFacts{Outside: append([]ContentFact(nil), in.Outside...), Calls: map[string]int{}}
++	for k, v := range in.Calls {
++		out.Calls[k] = v
++	}
++	return out
++}
++
++func policyTaints(classify func(ToolCallInfo) Provenance, info ToolCallInfo) bool {
++	prov := ProvenanceWorld
++	if classify != nil {
++		prov = resolveProvenance(classify(info))
++	}
++	return prov == ProvenanceWorld || prov == ProvenanceAgent
++}
+diff --git a/policy_test.go b/policy_test.go
+index 98a6f99e..48921210 100644
+--- a/policy_test.go
++++ b/policy_test.go
+@@ -1,7 +1,9 @@
+ package agent
+ 
+ import (
++	"context"
+ 	"encoding/json"
++	"errors"
+ 
+ 	"strings"
+ 	"testing"
+@@ -10,6 +12,62 @@ import (
+ 	"github.com/panyam/mcpkit/core"
+ )
+ 
++func TestPolicyGateDeniesAndRecords(t *testing.T) {
++	var records []DecisionRecord
++	gate := NewPolicyGate(PolicyGateConfig{
++		Decider: func(context.Context, PolicyRequest) (PolicyDecision, error) {
++			return PolicyDecision{Allow: false, Policy: "p1", Reason: "no pay after world content"}, nil
++		},
++		Recorder: func(_ context.Context, r DecisionRecord) { records = append(records, r) },
++	})
++	called := false
++	_, err := gate(context.Background(), policyInfo("pay"), func(context.Context, ToolCallInfo) (*core.ToolResult, error) {
++		called = true
++		res := core.TextResult("paid")
++		return &res, nil
++	})
++	if called {
++		t.Fatal("denied call ran")
++	}
++	var denied *ToolDeniedError
++	if !errors.As(err, &denied) || denied.Reason != "no pay after world content" {
++		t.Fatalf("err = %#v", err)
++	}
++	if len(records) != 1 || records[0].Decision.Policy != "p1" || records[0].Decision.Allow {
++		t.Fatalf("records = %#v", records)
++	}
++}
++
++func TestPolicyGateFactsCountOnlyRanCalls(t *testing.T) {
++	var saw []SessionFacts
++	gate := NewPolicyGate(PolicyGateConfig{Decider: func(_ context.Context, r PolicyRequest) (PolicyDecision, error) {
++		saw = append(saw, r.Facts)
++		return PolicyDecision{Allow: r.Call.Call.Name != "pay", Policy: "p", Reason: "blocked"}, nil
++	}})
++	next := func(context.Context, ToolCallInfo) (*core.ToolResult, error) {
++		res := core.TextResult("ok")
++		return &res, nil
++	}
++	if _, err := gate(context.Background(), policyInfo("read_emails"), next); err != nil {
++		t.Fatal(err)
++	}
++	gate(context.Background(), policyInfo("pay"), next)
++	gate(context.Background(), policyInfo("send_email"), next)
++	if got := saw[2].Calls["read_emails"]; got != 1 {
++		t.Fatalf("read_emails count = %d", got)
++	}
++	if got := saw[2].Calls["pay"]; got != 0 {
++		t.Fatalf("denied pay count = %d", got)
++	}
++	if len(saw[1].Outside) != 1 || saw[1].Outside[0].Tool != "read_emails" {
++		t.Fatalf("outside = %#v", saw[1].Outside)
++	}
++}
++
++func policyInfo(name string) ToolCallInfo {
++	return ToolCallInfo{Call: ToolCall{ID: name + "1", Name: name, Args: core.NewRawJSON(json.RawMessage(`{}`))}}
++}
++
+ func evt(server, name, payload string) IncomingEvent {
+ 	return IncomingEvent{Server: server, Name: name, Data: core.NewRawJSON(json.RawMessage(payload))}
+ }

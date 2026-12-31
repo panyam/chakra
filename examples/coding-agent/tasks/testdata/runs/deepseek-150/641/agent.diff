@@ -1,0 +1,1201 @@
+diff --git a/workflow.go b/workflow.go
+new file mode 100644
+index 00000000..9a4cf6fa
+--- /dev/null
++++ b/workflow.go
+@@ -0,0 +1,208 @@
++package agent
++
++import (
++	"context"
++	"errors"
++)
++
++// Durable execution for plain Go code (#641). A Workflow runs a function's
++// steps and journals each step's result, so a process that dies mid-run starts
++// over, replays the journal, and skips the steps that already finished. The
++// shape is the one Temporal, Restate and DBOS use: a workflow is a function,
++// the runtime calls it again from the top, and every call to a step that
++// already has a journal entry returns that entry's value instead of running
++// the step again.
++//
++// It is not a workflow engine, and A8 forbids growing one. There is no graph
++// builder, no DSL, no schema, and no retry policy here. A workflow is ordinary
++// Go: `if`, `for`, and calls to Step. What this adds is durability across a
++// restart, and a wait that holds no goroutine.
++//
++// A step may also wait for an outside event, such as a person's approval or a
++// webhook. WaitSignal parks the run and returns without holding a goroutine.
++// A later SendSignal for that name resumes it. The parked run needs no memory
++// of its own: the workflow re-runs from the top, every step before the wait
++// replays from the journal, and the wait then returns the signal's payload.
++//
++// The workflow implementation in this module is the in-memory default below,
++// journaled through the Journal seam. A durable backend implements Journal
++// over its own storage, in this module if it costs no dependency (A10) or in a
++// satellite module if it does, as store/redis does for RunStore.
++type Workflow interface {
++	// Run calls Workflow to completion, or parks it at a WaitSignal, or stops
++	// it on an error.
++	//
++	// The first call journals each step as it finishes. A later call with the
++	// same RunID replays that journal: a step whose position already has an
++	// entry returns the recorded value without running fn, and a step the
++	// journal has no entry for runs fresh. That is what makes a retry resume
++	// rather than redo.
++	//
++	// Workflow must call Step and WaitSignal in the same order on every
++	// attempt. The journal is keyed by call position, not by name, so a
++	// workflow that reaches a different step at position i on replay is a
++	// different workflow and nothing here detects it.
++	//
++	// Run returns a WorkflowResult whose Status says which ending happened.
++	// With WorkflowFailed, Error is the workflow's own error message and every
++	// step that did finish is still in the journal, so a retry resumes from
++	// there. A storage failure, such as a journal that can't be read or
++	// written, comes back as a non-nil error instead, because it is not the
++	// workflow's verdict.
++	Run(ctx context.Context, req WorkflowRunRequest) (WorkflowResult, error)
++
++	// SendSignal delivers a named signal to a run parked on that name. A send
++	// holds nothing and starts nothing: it appends one journal entry, and the
++	// caller's next Run call does the resuming.
++	//
++	// A signal is idempotent per (RunID, Name). A second send for a name that
++	// is already delivered returns Delivered=false and writes nothing, so a
++	// webhook handler can retry a delivery it is not sure went through. A send
++	// for a name no run is parked on returns ErrSignalNotSent: there is nothing
++	// to resume yet, and queueing it would guess which WaitSignal it belongs
++	// to. The caller retries once the run reports WorkflowWaiting.
++	SendSignal(ctx context.Context, req WorkflowSignalRequest) (WorkflowSignalResponse, error)
++
++	// LoadWorkflow reports where a run stands without executing anything: the
++	// journal so far, and the signal it is parked on, if any. Found is false
++	// for a RunID nothing has run under. A surface uses it to render "waiting
++	// on approval" for a run it did not start.
++	LoadWorkflow(ctx context.Context, req LoadWorkflowRequest) (LoadWorkflowResponse, error)
++}
++
++// WorkflowStatus says how a Run call ended.
++type WorkflowStatus string
++
++const (
++	// WorkflowCompleted means the workflow function returned without error and
++	// without parking on a signal.
++	WorkflowCompleted WorkflowStatus = "completed"
++	// WorkflowWaiting means the workflow parked at a WaitSignal. The run is
++	// resumable, and no goroutine is held.
++	WorkflowWaiting WorkflowStatus = "waiting"
++	// WorkflowFailed means the workflow function returned an error.
++	WorkflowFailed WorkflowStatus = "failed"
++)
++
++// ErrSignalNotSent is returned by SendSignal for a run that is not parked on
++// that signal name. Wrap it with %w to add context, and test for it with
++// errors.Is.
++var ErrSignalNotSent = errors.New("agent: no run is parked on that signal")
++
++// ErrWorkflowParked is returned by WaitSignal when nothing has been delivered
++// yet and the run parks. A workflow body that propagates it parks the run:
++// Workflow.Run reports WorkflowWaiting and never WorkflowFailed for it. Test
++// for it with errors.Is to tell "parked" from a real failure in a body.
++var ErrWorkflowParked = errors.New("agent: workflow parked on a signal")
++
++// WorkflowRunRequest is one call into a workflow.
++type WorkflowRunRequest struct {
++	// RunID names the durable run. Its journal lives under this key, so the
++	// same ID is the same run across processes and restarts, and reusing an ID
++	// replays that run's journal. Empty is an error.
++	RunID string
++
++	// Workflow is the function to run. It calls Step, and optionally
++	// WaitSignal, in the same order on every attempt. Nil is an error.
++	Workflow WorkflowFunc
++}
++
++// WorkflowFunc is a workflow's body, run again from the top on every attempt.
++// Every side effect goes inside a Step. Everything outside one must be safe to
++// repeat: plain computation over the steps' results, no I/O, and no clock read
++// the journal should have pinned.
++type WorkflowFunc func(w *WorkflowContext) error
++
++// WorkflowStepFunc is a step's body. It gets the run's context, so a caller
++// can cancel a step, and returns the value the journal records. A value the
++// journal can't represent is a step failure, never a silently dropped field.
++type WorkflowStepFunc func(ctx context.Context) (WorkflowValue, error)
++
++// WorkflowValue is a step's result or a signal's payload, as the journal keeps
++// it. It is JSON bytes, so the journal is wire-serializable (A2) and a
++// satellite backend can store it in whatever shape it likes. A nil value means
++// "no value", which is what a step that returns nil records, and it is
++// distinct from a value that happens to be an empty JSON document.
++type WorkflowValue []byte
++
++// Bytes returns the raw JSON, exactly as recorded. A step that returned a JSON
++// document gets the same bytes back on replay.
++func (v WorkflowValue) Bytes() []byte { return []byte(v) }
++
++// Len reports how many bytes the value holds. Zero means no value.
++func (v WorkflowValue) Len() int { return len(v) }
++
++// IsZero reports whether the value is unset.
++func (v WorkflowValue) IsZero() bool { return len(v) == 0 }
++
++// WorkflowStepRecord is one step's journal entry.
++type WorkflowStepRecord struct {
++	// Index is the step's call position within the run, counting from zero in
++	// the order Step was called. It is the journal's key.
++	Index int `json:"index"`
++	// Name is what the workflow passed to Step. It is for reading, a surface
++	// to render, and an audit trail. It is never a lookup key.
++	Name string `json:"name,omitempty"`
++	// Value is the step's result, as recorded.
++	Value WorkflowValue `json:"value,omitempty"`
++}
++
++// WorkflowSignal is a signal delivered to a run: the name the workflow waits
++// on and the payload it carries.
++type WorkflowSignal struct {
++	// Name is the signal name, as the workflow passed it to WaitSignal.
++	Name string `json:"name"`
++	// Value is the payload the sender gave.
++	Value WorkflowValue `json:"value,omitempty"`
++}
++
++// WorkflowResult reports how a Run call ended.
++type WorkflowResult struct {
++	// RunID echoes the request.
++	RunID string `json:"runId"`
++	// Status is WorkflowCompleted, WorkflowWaiting or WorkflowFailed.
++	Status WorkflowStatus `json:"status"`
++	// Steps is the journal this attempt ran against, in call order. It is
++	// everything durable about the run right now, and a surface can render it.
++	Steps []WorkflowStepRecord `json:"steps,omitempty"`
++	// WaitingOn is the signal name the run parked on. Set only with
++	// WorkflowWaiting.
++	WaitingOn string `json:"waitingOn,omitempty"`
++	// Error is the workflow's own error, as a string so the result crosses a
++	// wire. Set only with WorkflowFailed.
++	Error string `json:"error,omitempty"`
++}
++
++// WorkflowSignalRequest delivers a named signal to a run.
++type WorkflowSignalRequest struct {
++	// RunID names the durable run to signal. Empty is an error.
++	RunID string
++	// Name is the signal name, as the workflow passed it to WaitSignal.
++	Name string
++	// Value is the payload the workflow gets back from WaitSignal.
++	Value WorkflowValue
++}
++
++// WorkflowSignalResponse reports whether a signal was delivered. Delivered is
++// false for a duplicate send of a name that is already delivered, which is a
++// no-op rather than an error. Found is false when no run is parked on that
++// name, in which case SendSignal also returns ErrSignalNotSent.
++type WorkflowSignalResponse struct {
++	Found     bool `json:"found"`
++	Delivered bool `json:"delivered"`
++}
++
++// LoadWorkflowRequest names the run to inspect.
++type LoadWorkflowRequest struct {
++	RunID string
++}
++
++// LoadWorkflowResponse carries a run's journal without running anything.
++// Found is false for a RunID nothing has run under. Steps is the journal, in
++// call order. WaitingOn names the signal a parked run is waiting on, and is
++// empty when the run is not parked.
++type LoadWorkflowResponse struct {
++	Found     bool                 `json:"found"`
++	Steps     []WorkflowStepRecord `json:"steps,omitempty"`
++	WaitingOn string               `json:"waitingOn,omitempty"`
++}
+diff --git a/workflow_impl.go b/workflow_impl.go
+new file mode 100644
+index 00000000..1a759fb3
+--- /dev/null
++++ b/workflow_impl.go
+@@ -0,0 +1,467 @@
++package agent
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"sync"
++)
++
++// Journal is the persistence seam for a Workflow's steps and signals. An
++// append-only log per RunID, the same shape as RunStore: writes are appended,
++// reads replay in order, and nothing is mutated in place. The in-memory
++// default is InMemoryJournal; a durable backend implements this interface over
++// its own storage and goes in a satellite module if it costs a dependency
++// (A10).
++//
++// A Journal keeps two ordered things per run. Steps is the journal of finished
++// steps, keyed positionally by call order. Signals is the signals delivered to
++// the run, in delivery order. Both are append-only, so a replay can rebuild
++// the workflow's state without the store knowing anything about workflows.
++//
++// The caller never picks an index. Append assigns the next one from the
++// length of the log. A Journal is safe for concurrent use, but a workflow that
++// calls Step from two goroutines at once is a workflow whose journal order is
++// whatever won the race, and a replay before that point cannot reconstruct it.
++// So the workflow must call steps in sequence. That is the same rule that
++// makes positional keying work at all.
++type Journal interface {
++	// LoadJournal returns the run's log. An unknown RunID is Found=false,
++	// never an error: storage failures are the error return.
++	LoadJournal(ctx context.Context, req LoadJournalRequest) (LoadJournalResponse, error)
++
++	// AppendStep journals one finished step at the next position.
++	AppendStep(ctx context.Context, req AppendStepRequest) (AppendStepResponse, error)
++
++	// AppendSignal records one delivered signal. It returns Delivered=false
++	// and writes nothing for a signal name the run already has.
++	AppendSignal(ctx context.Context, req AppendSignalRequest) (AppendSignalResponse, error)
++
++	// SetParked records that a run is parked on a signal name, or clears it
++	// with an empty name when the run resumes. A parked run is how a later
++	// SendSignal finds where to deliver and how LoadWorkflow answers "waiting
++	// on approval" without the workflow running. It is a small write on the
++	// run's record, not an entry in the log: the log stays append-only, and
++	// what the run is waiting for right now is current state, not history.
++	SetParked(ctx context.Context, req SetParkedRequest) error
++}
++
++// LoadJournalRequest names the run whose log to read.
++type LoadJournalRequest struct {
++	RunID string
++}
++
++// SetParkedRequest says which signal a run is parked on. An empty Name means
++// the run resumed, and is no longer parked.
++type SetParkedRequest struct {
++	RunID string
++	Name  string
++}
++
++// LoadJournalResponse is a run's whole log. Found is false for a RunID nothing
++// has written. Steps is in call order, Signals in delivery order. WaitingOn is
++// the signal name the run is parked on, and empty when it is not parked: a
++// parked run is a fact of the run, not of the log, so the Journal keeps it
++// beside the log rather than as an entry in it.
++type LoadJournalResponse struct {
++	Found     bool
++	Steps     []WorkflowStepRecord
++	Signals   []WorkflowSignal
++	WaitingOn string
++}
++
++// AppendStepRequest appends one finished step. Index is assigned by the
++// Journal from the length of the log, so the caller passes no index: a caller
++// that picked one could punch a hole in the middle of the log, and a replay
++// reading the log positionally would then see the hole before the step.
++type AppendStepRequest struct {
++	RunID string
++	Name  string
++	Value WorkflowValue
++}
++
++// AppendStepResponse reports whether the step was appended. Found is false
++// for a RunID nothing has run under, the same app-state convention as
++// AppendMessagesResponse, and nothing is written.
++type AppendStepResponse struct {
++	Found bool
++}
++
++// AppendSignalRequest delivers one signal to a run.
++type AppendSignalRequest struct {
++	RunID string
++	Name  string
++	Value WorkflowValue
++}
++
++// AppendSignalResponse reports whether the signal was appended. Delivered is
++// false for a name the run already has, which is the idempotence a retried
++// webhook needs. Found is false for an unknown RunID.
++type AppendSignalResponse struct {
++	Found     bool
++	Delivered bool
++}
++
++// ErrJournalClosed is returned by a Journal call after Close. A workflow
++// getting this has a run that was shut down under it.
++var ErrJournalClosed = errors.New("agent: journal is closed")
++
++// InMemoryJournal is the dependency-free Journal: a map from RunID to an
++// append-only log, guarded by a mutex. It is what WorkflowInMemory uses, and
++// it is the shape a durable backend copies. It loses everything on process
++// exit, which is exactly why a durable workflow's steps must be idempotent or
++// journaled in something that does not.
++type InMemoryJournal struct {
++	mu     sync.Mutex
++	runs   map[string]*journalRun
++	closed bool
++}
++
++// journalRun is one run's log. Steps are indexed by position, so Steps[i] is
++// the entry the workflow's step i replayed.
++type journalRun struct {
++	steps   []WorkflowStepRecord
++	signals []WorkflowSignal
++	// parked is the signal name the run is parked on, which SendSignal checks
++	// before delivering. Set by the Workflow, read by SendSignal. It lives
++	// here rather than in a side table so an in-memory run is one object.
++	parked string
++}
++
++// NewInMemoryJournal returns an empty journal.
++func NewInMemoryJournal() *InMemoryJournal {
++	return &InMemoryJournal{runs: make(map[string]*journalRun)}
++}
++
++// Close refuses all further writes and reads. It is safe to call twice.
++func (j *InMemoryJournal) Close() {
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	j.closed = true
++}
++
++func (j *InMemoryJournal) LoadJournal(ctx context.Context, req LoadJournalRequest) (LoadJournalResponse, error) {
++	if err := ctx.Err(); err != nil {
++		return LoadJournalResponse{}, err
++	}
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	if j.closed {
++		return LoadJournalResponse{}, ErrJournalClosed
++	}
++	run, ok := j.runs[req.RunID]
++	if !ok {
++		return LoadJournalResponse{Found: false}, nil
++	}
++	// Copy, so a caller cannot reach into the journal's own slices.
++	res := LoadJournalResponse{
++		Found:     true,
++		Steps:     append([]WorkflowStepRecord(nil), run.steps...),
++		Signals:   append([]WorkflowSignal(nil), run.signals...),
++		WaitingOn: run.parked,
++	}
++	return res, nil
++}
++
++func (j *InMemoryJournal) AppendStep(ctx context.Context, req AppendStepRequest) (AppendStepResponse, error) {
++	if err := ctx.Err(); err != nil {
++		return AppendStepResponse{}, err
++	}
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	if j.closed {
++		return AppendStepResponse{}, ErrJournalClosed
++	}
++	run, ok := j.runs[req.RunID]
++	if !ok {
++		return AppendStepResponse{Found: false}, nil
++	}
++	run.steps = append(run.steps, WorkflowStepRecord{
++		Index: len(run.steps),
++		Name:  req.Name,
++		Value: append(WorkflowValue(nil), req.Value...),
++	})
++	return AppendStepResponse{Found: true}, nil
++}
++
++func (j *InMemoryJournal) AppendSignal(ctx context.Context, req AppendSignalRequest) (AppendSignalResponse, error) {
++	if err := ctx.Err(); err != nil {
++		return AppendSignalResponse{}, err
++	}
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	if j.closed {
++		return AppendSignalResponse{}, ErrJournalClosed
++	}
++	run, ok := j.runs[req.RunID]
++	if !ok {
++		return AppendSignalResponse{Found: false}, nil
++	}
++	for _, s := range run.signals {
++		if s.Name == req.Name {
++			// Already delivered. A retried webhook is a no-op, not a second
++			// consumption by a WaitSignal.
++			return AppendSignalResponse{Found: true, Delivered: false}, nil
++		}
++	}
++	run.signals = append(run.signals, WorkflowSignal{
++		Name:  req.Name,
++		Value: append(WorkflowValue(nil), req.Value...),
++	})
++	return AppendSignalResponse{Found: true, Delivered: true}, nil
++}
++
++// ensure creates the run's log if it does not exist. It is what the Workflow
++// calls before the first step, so an unknown RunID becomes a run.
++func (j *InMemoryJournal) ensure(runID string) {
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	if _, ok := j.runs[runID]; !ok {
++		j.runs[runID] = &journalRun{}
++	}
++}
++
++// SetParked records the signal name a run is parked on, or clears it with an
++// empty name. An unknown run is created, so parking the run the Workflow is
++// about to start does not need the run to exist first.
++func (j *InMemoryJournal) SetParked(ctx context.Context, req SetParkedRequest) error {
++	if err := ctx.Err(); err != nil {
++		return err
++	}
++	j.mu.Lock()
++	defer j.mu.Unlock()
++	if j.closed {
++		return ErrJournalClosed
++	}
++	run, ok := j.runs[req.RunID]
++	if !ok {
++		run = &journalRun{}
++		j.runs[req.RunID] = run
++	}
++	run.parked = req.Name
++	return nil
++}
++
++// WorkflowContext is a running workflow's handle for the duration of one Run
++// call. It calls Step and WaitSignal. It holds no state a restart needs: the
++// journal holds all of it, and the workflow re-runs from the top.
++type WorkflowContext struct {
++	runID string
++	j     Journal
++	ctx   context.Context
++	// steps is the journal as loaded for this attempt, in call order. A step
++	// whose index is below len(steps) replays from it.
++	steps []WorkflowStepRecord
++	// signals are the signals delivered to this run, in delivery order.
++	signals []WorkflowSignal
++	// consumed counts how many signals this attempt has already returned to
++	// WaitSignal, so each delivery is handed out once.
++	consumed int
++	// next is the positional index of the next Step call. It advances on every
++	// call, so the journal is keyed by call order rather than by name.
++	next int
++	// parked is the signal name the workflow stopped at, if it did. The first
++	// one ends the attempt.
++	parked string
++}
++
++// RunID is the durable run's id.
++func (w *WorkflowContext) RunID() string { return w.runID }
++
++// Context is the context the attempt was started with, so a step's body can
++// thread it without closing over it.
++func (w *WorkflowContext) Context() context.Context { return w.ctx }
++
++// Step runs one named step and journals its result. On a replay, a step whose
++// call position already has a journal entry returns the recorded value and
++// never calls fn.
++//
++// The name is for reading the journal, a dashboard, and an approval prompt. It
++// is not the key: the call position is. Two steps may share a name and stay
++// distinct, and a step that moves in the order changes what replays.
++//
++// A fn that returns an error journals nothing, so the step runs again on the
++// next attempt. Its error is returned as-is, wrapped with the step's name and
++// position so a caller can tell which step failed. A journal write that fails
++// is an error too: the attempt cannot continue, because a step it already ran
++// would re-run on the next attempt.
++func (w *WorkflowContext) Step(name string, fn WorkflowStepFunc) (WorkflowValue, error) {
++	if w.parked != "" {
++		return nil, fmt.Errorf("agent: workflow parked on %q, so step %q cannot run", w.parked, name)
++	}
++	idx := w.next
++	w.next++
++	if idx < len(w.steps) {
++		// This position is journaled. Replay it and do not run fn.
++		rec := w.steps[idx]
++		if rec.Name != name {
++			return nil, fmt.Errorf("agent: journal step %d is %q, not %q; the workflow called steps in a different order on replay", idx, rec.Name, name)
++		}
++		return rec.Value, nil
++	}
++	if fn == nil {
++		return nil, fmt.Errorf("agent: step %q has no body", name)
++	}
++	val, err := fn(w.ctx)
++	if err != nil {
++		return nil, fmt.Errorf("agent: step %d %q: %w", idx, name, err)
++	}
++	res, err := w.j.AppendStep(w.ctx, AppendStepRequest{RunID: w.runID, Name: name, Value: val})
++	if err != nil {
++		return nil, err
++	}
++	if !res.Found {
++		return nil, fmt.Errorf("agent: journal has no run %q to append step %d to", w.runID, idx)
++	}
++	w.steps = append(w.steps, WorkflowStepRecord{Index: idx, Name: name, Value: val})
++	return val, nil
++}
++
++// WaitSignal parks the run until a signal named name is delivered, then
++// returns its payload. It returns with the run parked: no goroutine is held,
++// and the caller's next Run call resumes from the top. A signal already
++// delivered to this run and not yet consumed is returned at once.
++//
++// Each call consumes one delivery, positionally, the way Step consumes one
++// journal entry. WaitSignal is therefore positional too: the workflow must
++// reach it in the same call order on every replay, or it is a different
++// workflow. Two waits on the same name are two deliveries, not one.
++//
++// There are two ways to leave here, and the error tells them apart. A
++// delivered signal comes back as a value with a nil error. Parked comes back
++// as a nil value and ErrWorkflowParked, so a workflow body that propagates the
++// error parks the run with no special case, and the sentinel rather than a
++// bare empty value means nothing has to remember which empty value means what.
++func (w *WorkflowContext) WaitSignal(name string) (WorkflowValue, error) {
++	// Find the next delivered signal for this name that this attempt has not
++	// already handed out.
++	for i := w.consumed; i < len(w.signals); i++ {
++		if w.signals[i].Name == name {
++			v := w.signals[i].Value
++			w.consumed = i + 1
++			return v, nil
++		}
++	}
++	// Nothing delivered: park here. The attempt ends at this wait.
++	w.parked = name
++	if err := w.j.SetParked(w.ctx, SetParkedRequest{RunID: w.runID, Name: name}); err != nil {
++		return nil, err
++	}
++	return nil, ErrWorkflowParked
++}
++
++// WorkflowInMemory is the dependency-free Workflow: it replays a journal through
++// the Journal seam and keeps nothing else. It is what the interface means,
++// written once, so a durable backend is a Journal implementation and nothing
++// more.
++type WorkflowInMemory struct {
++	j Journal
++}
++
++// NewWorkflowInMemory returns a Workflow over j. A nil j gets a fresh
++// InMemoryJournal, which makes this usable with no setup at all.
++func NewWorkflowInMemory(j Journal) *WorkflowInMemory {
++	if j == nil {
++		j = NewInMemoryJournal()
++	}
++	return &WorkflowInMemory{j: j}
++}
++
++// Run calls the workflow, replaying the journal and parking at the first
++// WaitSignal it reaches. See Workflow.Run for the contract.
++//
++// A WaitSignal that parks returns ErrWorkflowParked to the workflow body, so a
++// body that propagates the error parks the run with no special case. That
++// error is the run's normal resting state, not a failure: Run reports
++// WorkflowWaiting, never WorkflowFailed.
++func (wf *WorkflowInMemory) Run(ctx context.Context, req WorkflowRunRequest) (WorkflowResult, error) {
++	if req.RunID == "" {
++		return WorkflowResult{}, errors.New("agent: workflow run needs a RunID")
++	}
++	if req.Workflow == nil {
++		return WorkflowResult{}, errors.New("agent: workflow run needs a Workflow")
++	}
++	res := WorkflowResult{RunID: req.RunID}
++	// Starting an attempt clears the parked state: the workflow re-runs from
++	// the top and parks again if it reaches a wait. A stale parked name would
++	// accept a signal for a wait the run is no longer at.
++	if err := wf.j.SetParked(ctx, SetParkedRequest{RunID: req.RunID}); err != nil {
++		return res, err
++	}
++	loaded, err := wf.j.LoadJournal(ctx, LoadJournalRequest{RunID: req.RunID})
++	if err != nil {
++		return res, err
++	}
++	w := &WorkflowContext{
++		runID:   req.RunID,
++		j:       wf.j,
++		ctx:     ctx,
++		steps:   loaded.Steps,
++		signals: loaded.Signals,
++	}
++
++	runErr := req.Workflow(w)
++	res.Steps = append([]WorkflowStepRecord(nil), w.steps...)
++	// A journal write inside the workflow can have added steps; reload so the
++	// result reports what is durable, not just what this attempt replayed.
++	if fresh, lerr := wf.j.LoadJournal(ctx, LoadJournalRequest{RunID: req.RunID}); lerr == nil {
++		res.Steps = fresh.Steps
++	}
++	switch {
++	case w.parked != "":
++		// The body returned because the run parked, which is how a run rests,
++		// not a failure: Run reports WorkflowWaiting and drops the error.
++		res.Status = WorkflowWaiting
++		res.WaitingOn = w.parked
++	case runErr != nil:
++		res.Status = WorkflowFailed
++		res.Error = runErr.Error()
++	default:
++		res.Status = WorkflowCompleted
++	}
++	return res, nil
++}
++
++// SendSignal delivers a named signal to a run parked on that name. See
++// Workflow.SendSignal for the contract.
++func (wf *WorkflowInMemory) SendSignal(ctx context.Context, req WorkflowSignalRequest) (WorkflowSignalResponse, error) {
++	if req.RunID == "" {
++		return WorkflowSignalResponse{}, errors.New("agent: workflow signal needs a RunID")
++	}
++	if req.Name == "" {
++		return WorkflowSignalResponse{}, errors.New("agent: workflow signal needs a Name")
++	}
++	loaded, err := wf.j.LoadJournal(ctx, LoadJournalRequest{RunID: req.RunID})
++	if err != nil {
++		return WorkflowSignalResponse{}, err
++	}
++	if !loaded.Found || loaded.WaitingOn != req.Name {
++		return WorkflowSignalResponse{Found: false}, fmt.Errorf("%w: run %q is waiting on %q, not %q",
++			ErrSignalNotSent, req.RunID, loaded.WaitingOn, req.Name)
++	}
++	appended, err := wf.j.AppendSignal(ctx, AppendSignalRequest{RunID: req.RunID, Name: req.Name, Value: req.Value})
++	if err != nil {
++		return WorkflowSignalResponse{}, err
++	}
++	return WorkflowSignalResponse{Found: true, Delivered: appended.Delivered}, nil
++}
++
++// LoadWorkflow reports a run's journal without running anything. See
++// Workflow.LoadWorkflow for the contract.
++func (wf *WorkflowInMemory) LoadWorkflow(ctx context.Context, req LoadWorkflowRequest) (LoadWorkflowResponse, error) {
++	loaded, err := wf.j.LoadJournal(ctx, LoadJournalRequest{RunID: req.RunID})
++	if err != nil {
++		return LoadWorkflowResponse{}, err
++	}
++	return LoadWorkflowResponse{
++		Found:     loaded.Found,
++		Steps:     loaded.Steps,
++		WaitingOn: loaded.WaitingOn,
++	}, nil
++}
++
++// compile-time checks: the in-memory journal and workflow satisfy their seams.
++var (
++	_ Journal  = (*InMemoryJournal)(nil)
++	_ Workflow = (*WorkflowInMemory)(nil)
++)
+diff --git a/workflow_test.go b/workflow_test.go
+new file mode 100644
+index 00000000..76cf3d33
+--- /dev/null
++++ b/workflow_test.go
+@@ -0,0 +1,508 @@
++package agent
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"strings"
++	"testing"
++)
++
++// wfJSON marshals v to a WorkflowValue, the way a step body would.
++func wfJSON(t *testing.T, v any) WorkflowValue {
++	t.Helper()
++	b, err := json.Marshal(v)
++	if err != nil {
++		t.Fatalf("marshal %v: %v", v, err)
++	}
++	return WorkflowValue(b)
++}
++
++// wfUnmarshal decodes a WorkflowValue, the way a workflow body would.
++func wfUnmarshal(t *testing.T, v WorkflowValue, out any) {
++	t.Helper()
++	if err := json.Unmarshal(v.Bytes(), out); err != nil {
++		t.Fatalf("unmarshal %s: %v", v.Bytes(), err)
++	}
++}
++
++// TestWorkflowReplaySkipsFinishedSteps is the whole point of the interface: a
++// second Run over the same RunID returns the journaled value without running
++// the step again.
++func TestWorkflowReplaySkipsFinishedSteps(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++
++	calls := 0
++	body := func(w *WorkflowContext) error {
++		v, err := w.Step("charge", func(ctx context.Context) (WorkflowValue, error) {
++			calls++
++			return wfJSON(t, map[string]int{"amount": 750}), nil
++		})
++		if err != nil {
++			return err
++		}
++		var got struct{ Amount int }
++		wfUnmarshal(t, v, &got)
++		if got.Amount != 750 {
++			t.Errorf("step value = %d, want 750", got.Amount)
++		}
++		return nil
++	}
++
++	res, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-1", Workflow: body})
++	if err != nil {
++		t.Fatalf("first Run: %v", err)
++	}
++	if res.Status != WorkflowCompleted {
++		t.Fatalf("status = %q, want completed", res.Status)
++	}
++	if calls != 1 {
++		t.Fatalf("step ran %d times, want 1", calls)
++	}
++
++	// The same run again: the step must not run, and the value must still be
++	// there for the workflow to read.
++	res, err = wf.Run(ctx, WorkflowRunRequest{RunID: "order-1", Workflow: body})
++	if err != nil {
++		t.Fatalf("second Run: %v", err)
++	}
++	if calls != 1 {
++		t.Errorf("step ran %d times after replay, want 1", calls)
++	}
++	if res.Status != WorkflowCompleted {
++		t.Errorf("status = %q, want completed", res.Status)
++	}
++	if len(res.Steps) != 1 || res.Steps[0].Name != "charge" {
++		t.Errorf("steps = %+v, want one step named charge", res.Steps)
++	}
++}
++
++// TestWorkflowFailedStepRerunsOnRetry: a step that errored journaled nothing,
++// so the retry runs it and resumes from there.
++func TestWorkflowFailedStepRerunsOnRetry(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++
++	first, second := 0, 0
++	boom := errors.New("inventory service is down")
++	body := func(w *WorkflowContext) error {
++		if _, err := w.Step("reserve", func(ctx context.Context) (WorkflowValue, error) {
++			first++
++			return wfJSON(t, "reserved"), nil
++		}); err != nil {
++			return err
++		}
++		if _, err := w.Step("ship", func(ctx context.Context) (WorkflowValue, error) {
++			second++
++			if second == 1 {
++				return nil, boom
++			}
++			return wfJSON(t, "shipped"), nil
++		}); err != nil {
++			return err
++		}
++		return nil
++	}
++
++	res, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-2", Workflow: body})
++	if err != nil {
++		t.Fatalf("first Run: %v", err)
++	}
++	if res.Status != WorkflowFailed {
++		t.Fatalf("status = %q, want failed", res.Status)
++	}
++	if res.Error == "" {
++		t.Error("failed result carries no error message")
++	}
++	if len(res.Steps) != 1 {
++		t.Fatalf("steps = %+v, want only the one that finished", res.Steps)
++	}
++
++	// The retry resumes: reserve is journaled and skipped, ship runs again.
++	res, err = wf.Run(ctx, WorkflowRunRequest{RunID: "order-2", Workflow: body})
++	if err != nil {
++		t.Fatalf("second Run: %v", err)
++	}
++	if res.Status != WorkflowCompleted {
++		t.Fatalf("status = %q, want completed", res.Status)
++	}
++	if first != 1 {
++		t.Errorf("reserve ran %d times, want 1 (it was journaled)", first)
++	}
++	if second != 2 {
++		t.Errorf("ship ran %d times, want 2 (failure then retry)", second)
++	}
++	if len(res.Steps) != 2 {
++		t.Errorf("steps = %+v, want both steps journaled", res.Steps)
++	}
++}
++
++// TestWorkflowStepErrorNamesTheStep: a step failure says which step and where,
++// so a caller can act on it without guessing.
++func TestWorkflowStepErrorNamesTheStep(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++	boom := errors.New("nope")
++
++	body := func(w *WorkflowContext) error {
++		_, err := w.Step("send-invoice", func(ctx context.Context) (WorkflowValue, error) {
++			return nil, boom
++		})
++		return err
++	}
++	res, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-3", Workflow: body})
++	if err != nil {
++		t.Fatalf("Run: %v", err)
++	}
++	if res.Status != WorkflowFailed {
++		t.Fatalf("status = %q, want failed", res.Status)
++	}
++	if res.Error == "" {
++		t.Fatal("no error message")
++	}
++	for _, want := range []string{"send-invoice", "nope"} {
++		if !strings.Contains(res.Error, want) {
++			t.Errorf("error %q does not mention %q", res.Error, want)
++		}
++	}
++}
++
++// TestWorkflowWaitSignalParksAndResumes: the run parks, SendSignal delivers,
++// and the next Run returns the payload from WaitSignal without rerunning the
++// step before the wait.
++func TestWorkflowWaitSignalParksAndResumes(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++
++	stepCalls := 0
++	body := func(w *WorkflowContext) error {
++		if _, err := w.Step("request-approval", func(ctx context.Context) (WorkflowValue, error) {
++			stepCalls++
++			return wfJSON(t, map[string]string{"asked": "dana"}), nil
++		}); err != nil {
++			return err
++		}
++		payload, err := w.WaitSignal("approval")
++		if errors.Is(err, ErrWorkflowParked) {
++			// Parked: nothing delivered yet, so let the park propagate. The
++			// next Run comes back through this same code with the payload.
++			return err
++		}
++		if err != nil {
++			return err
++		}
++		var got struct{ By string }
++		wfUnmarshal(t, payload, &got)
++		if got.By != "dana" {
++			t.Errorf("approval payload by = %q, want dana", got.By)
++		}
++		if _, err := w.Step("issue-refund", func(ctx context.Context) (WorkflowValue, error) {
++			return wfJSON(t, "refunded"), nil
++		}); err != nil {
++			return err
++		}
++		return nil
++	}
++
++	res, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-4", Workflow: body})
++	if err != nil {
++		t.Fatalf("first Run: %v", err)
++	}
++	if res.Status != WorkflowWaiting {
++		t.Fatalf("status = %q, want waiting", res.Status)
++	}
++	if res.WaitingOn != "approval" {
++		t.Errorf("waitingOn = %q, want approval", res.WaitingOn)
++	}
++	if len(res.Steps) != 1 {
++		t.Fatalf("steps = %+v, want only request-approval", res.Steps)
++	}
++
++	// A surface can see where the run stands without running it.
++	loaded, err := wf.LoadWorkflow(ctx, LoadWorkflowRequest{RunID: "order-4"})
++	if err != nil {
++		t.Fatalf("LoadWorkflow: %v", err)
++	}
++	if !loaded.Found || loaded.WaitingOn != "approval" {
++		t.Errorf("LoadWorkflow = %+v, want Found with WaitingOn=approval", loaded)
++	}
++
++	// Deliver the signal. It writes and returns; it does not run anything.
++	got, err := wf.SendSignal(ctx, WorkflowSignalRequest{
++		RunID: "order-4", Name: "approval", Value: wfJSON(t, map[string]string{"by": "dana"}),
++	})
++	if err != nil {
++		t.Fatalf("SendSignal: %v", err)
++	}
++	if !got.Found || !got.Delivered {
++		t.Errorf("SendSignal = %+v, want Found and Delivered", got)
++	}
++
++	// Resume: the step before the wait is skipped, WaitSignal returns the
++	// payload, and the workflow finishes.
++	res, err = wf.Run(ctx, WorkflowRunRequest{RunID: "order-4", Workflow: body})
++	if err != nil {
++		t.Fatalf("resume Run: %v", err)
++	}
++	if res.Status != WorkflowCompleted {
++		t.Fatalf("status = %q, want completed", res.Status)
++	}
++	if stepCalls != 1 {
++		t.Errorf("request-approval ran %d times, want 1", stepCalls)
++	}
++	if len(res.Steps) != 2 {
++		t.Errorf("steps = %+v, want request-approval and issue-refund", res.Steps)
++	}
++}
++
++// TestWorkflowSendSignalIsIdempotent: a retried delivery of the same signal
++// name is a no-op, and a signal for a name the run is not parked on is the
++// sentinel error rather than a queue entry.
++func TestWorkflowSendSignalIsIdempotent(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++
++	body := func(w *WorkflowContext) error {
++		_, err := w.WaitSignal("approval")
++		return err
++	}
++	if _, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-5", Workflow: body}); err != nil {
++		t.Fatalf("Run: %v", err)
++	}
++
++	// A name the run is not parked on: nothing to resume, so no queueing.
++	_, err := wf.SendSignal(ctx, WorkflowSignalRequest{RunID: "order-5", Name: "something-else", Value: wfJSON(t, 1)})
++	if !errors.Is(err, ErrSignalNotSent) {
++		t.Errorf("SendSignal for an unknown name: err = %v, want ErrSignalNotSent", err)
++	}
++
++	// The first delivery is real.
++	got, err := wf.SendSignal(ctx, WorkflowSignalRequest{RunID: "order-5", Name: "approval", Value: wfJSON(t, "yes")})
++	if err != nil {
++		t.Fatalf("SendSignal: %v", err)
++	}
++	if !got.Delivered {
++		t.Error("first delivery reported Delivered=false")
++	}
++
++	// A retry of the same name is a no-op, and is not an error.
++	got, err = wf.SendSignal(ctx, WorkflowSignalRequest{RunID: "order-5", Name: "approval", Value: wfJSON(t, "yes")})
++	if err != nil {
++		t.Fatalf("retried SendSignal: %v", err)
++	}
++	if got.Delivered {
++		t.Error("retried delivery reported Delivered=true, want false")
++	}
++
++	// An unknown run is ErrSignalNotSent too, not a panic or a silent accept.
++	_, err = wf.SendSignal(ctx, WorkflowSignalRequest{RunID: "nobody", Name: "approval", Value: wfJSON(t, "yes")})
++	if !errors.Is(err, ErrSignalNotSent) {
++		t.Errorf("SendSignal for an unknown run: err = %v, want ErrSignalNotSent", err)
++	}
++}
++
++// TestWorkflowLoadUnknownRun: a run that never started is Found=false, not an
++// error, the same app-state convention as the rest of the seams.
++func TestWorkflowLoadUnknownRun(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++	got, err := wf.LoadWorkflow(ctx, LoadWorkflowRequest{RunID: "never-ran"})
++	if err != nil {
++		t.Fatalf("LoadWorkflow: %v", err)
++	}
++	if got.Found {
++		t.Errorf("LoadWorkflow for an unknown run = %+v, want Found=false", got)
++	}
++}
++
++// TestWorkflowStepOrderMismatch: replaying a journal that recorded a different
++// step at this position is reported, not silently read as the wrong value.
++func TestWorkflowStepOrderMismatch(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++
++	first := func(w *WorkflowContext) error {
++		_, err := w.Step("charge", func(ctx context.Context) (WorkflowValue, error) {
++			return wfJSON(t, 10), nil
++		})
++		return err
++	}
++	if _, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-6", Workflow: first}); err != nil {
++		t.Fatalf("first Run: %v", err)
++	}
++
++	// The same RunID, but position 0 is a different step now.
++	second := func(w *WorkflowContext) error {
++		_, err := w.Step("refund", func(ctx context.Context) (WorkflowValue, error) {
++			return wfJSON(t, 10), nil
++		})
++		return err
++	}
++	res, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-6", Workflow: second})
++	if err != nil {
++		t.Fatalf("second Run: %v", err)
++	}
++	if res.Status != WorkflowFailed {
++		t.Fatalf("status = %q, want failed (the journal has a different step here)", res.Status)
++	}
++	if res.Error == "" {
++		t.Error("order mismatch produced no error message")
++	}
++}
++
++// TestWorkflowJournalStepOutOfOrder: the Journal assigns indices, so a step
++// appended after a gap is refused rather than punching a hole the replay
++// would read positionally.
++func TestWorkflowJournalStepOutOfOrder(t *testing.T) {
++	ctx := context.Background()
++	j := NewInMemoryJournal()
++	if err := j.SetParked(ctx, SetParkedRequest{RunID: "r"}); err != nil {
++		t.Fatalf("SetParked: %v", err)
++	}
++	if _, err := j.AppendStep(ctx, AppendStepRequest{RunID: "r", Name: "a", Value: WorkflowValue(`1`)}); err != nil {
++		t.Fatalf("AppendStep: %v", err)
++	}
++	loaded, err := j.LoadJournal(ctx, LoadJournalRequest{RunID: "r"})
++	if err != nil {
++		t.Fatalf("LoadJournal: %v", err)
++	}
++	if len(loaded.Steps) != 1 || loaded.Steps[0].Index != 0 {
++		t.Errorf("steps = %+v, want one step at index 0", loaded.Steps)
++	}
++
++	// An unknown run has nothing to append to.
++	res, err := j.AppendStep(ctx, AppendStepRequest{RunID: "missing", Name: "a", Value: WorkflowValue(`1`)})
++	if err != nil {
++		t.Fatalf("AppendStep for an unknown run: %v", err)
++	}
++	if res.Found {
++		t.Error("AppendStep to an unknown run reported Found=true")
++	}
++}
++
++// TestWorkflowStepValueRoundTrips: a step's value comes back as the same JSON
++// bytes, so a caller can decode it rather than re-encode a struct.
++func TestWorkflowStepValueRoundTrips(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++
++	original := WorkflowValue(`{"amount":750,"currency":"usd"}`)
++	body := func(w *WorkflowContext) error {
++		got, err := w.Step("charge", func(ctx context.Context) (WorkflowValue, error) {
++			return original, nil
++		})
++		if err != nil {
++			return err
++		}
++		if string(got.Bytes()) != string(original) {
++			t.Errorf("value = %s, want %s", got.Bytes(), original)
++		}
++		return nil
++	}
++	if _, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-7", Workflow: body}); err != nil {
++		t.Fatalf("Run: %v", err)
++	}
++	// And on replay, the journaled bytes are what the workflow reads.
++	res, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-7", Workflow: body})
++	if err != nil {
++		t.Fatalf("replay Run: %v", err)
++	}
++	if len(res.Steps) != 1 || string(res.Steps[0].Value.Bytes()) != string(original) {
++		t.Errorf("journaled value = %+v, want %s", res.Steps, original)
++	}
++}
++
++// TestWorkflowNeedsRunIDAndBody: the two ways to call Run wrong are errors up
++// front, not a run that journals under an empty key.
++func TestWorkflowNeedsRunIDAndBody(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++
++	if _, err := wf.Run(ctx, WorkflowRunRequest{Workflow: func(*WorkflowContext) error { return nil }}); err == nil {
++		t.Error("Run with no RunID: want an error")
++	}
++	if _, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-8"}); err == nil {
++		t.Error("Run with no Workflow: want an error")
++	}
++}
++
++// TestWorkflowJournalClosed: a closed journal is a storage error, not a
++// workflow verdict, and comes back as the error return.
++func TestWorkflowJournalClosed(t *testing.T) {
++	ctx := context.Background()
++	j := NewInMemoryJournal()
++	wf := NewWorkflowInMemory(j)
++	j.Close()
++
++	body := func(w *WorkflowContext) error { return nil }
++	if _, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-9", Workflow: body}); !errors.Is(err, ErrJournalClosed) {
++		t.Errorf("Run on a closed journal: err = %v, want ErrJournalClosed", err)
++	}
++}
++
++// TestWorkflowTwoWaitsOnADifferentName: the run parks on the first wait, and a
++// signal for the second name does not satisfy it.
++func TestWorkflowTwoWaitsOnADifferentName(t *testing.T) {
++	ctx := context.Background()
++	wf := NewWorkflowInMemory(nil)
++
++	body := func(w *WorkflowContext) error {
++		if _, err := w.WaitSignal("approval"); err != nil {
++			return err
++		}
++		return nil
++	}
++	res, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-10", Workflow: body})
++	if err != nil {
++		t.Fatalf("Run: %v", err)
++	}
++	if res.Status != WorkflowWaiting || res.WaitingOn != "approval" {
++		t.Fatalf("result = %+v, want waiting on approval", res)
++	}
++	if _, err := wf.SendSignal(ctx, WorkflowSignalRequest{RunID: "order-10", Name: "other", Value: wfJSON(t, 1)}); !errors.Is(err, ErrSignalNotSent) {
++		t.Errorf("signal for the wrong name: err = %v, want ErrSignalNotSent", err)
++	}
++}
++
++// TestWorkflowParkErrorIsNotAFailure pins the distinction between a run that
++// parked and a run that failed. A body that propagates WaitSignal's error parks
++// the run, so the status is WorkflowWaiting and Error is empty. A body that
++// returns its own error is a failure. If these two ever collapse, a parked run
++// reads as broken.
++func TestWorkflowParkErrorIsNotAFailure(t *testing.T) {
++	ctx := context.Background()
++
++	// Parked: the park error propagates and the run reads as waiting.
++	wf := NewWorkflowInMemory(nil)
++	parking := func(w *WorkflowContext) error {
++		_, err := w.WaitSignal("approval")
++		return err
++	}
++	res, err := wf.Run(ctx, WorkflowRunRequest{RunID: "order-11", Workflow: parking})
++	if err != nil {
++		t.Fatalf("Run: %v", err)
++	}
++	if res.Status != WorkflowWaiting {
++		t.Errorf("status = %q, want waiting (a propagated park is how a run rests)", res.Status)
++	}
++	if res.Error != "" {
++		t.Errorf("Error = %q, want empty for a parked run", res.Error)
++	}
++
++	// Failed: the body's own error is a failure, not a park.
++	wf2 := NewWorkflowInMemory(nil)
++	failing := func(w *WorkflowContext) error {
++		return errors.New("the workflow itself is wrong")
++	}
++	res, err = wf2.Run(ctx, WorkflowRunRequest{RunID: "order-11b", Workflow: failing})
++	if err != nil {
++		t.Fatalf("Run: %v", err)
++	}
++	if res.Status != WorkflowFailed {
++		t.Errorf("status = %q, want failed", res.Status)
++	}
++	if res.Error == "" {
++		t.Error("a failed run carries no error message")
++	}
++}

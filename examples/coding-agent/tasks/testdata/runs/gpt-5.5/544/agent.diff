@@ -1,0 +1,195 @@
+diff --git a/runstore.go b/runstore.go
+index e6c0213c..b95eb297 100644
+--- a/runstore.go
++++ b/runstore.go
+@@ -59,6 +59,13 @@ type RunStore interface {
+ 	SetRunLabels(ctx context.Context, req SetRunLabelsRequest) (SetRunLabelsResponse, error)
+ }
+ 
++// RunDeleter is the optional deletion extension for RunStore. It is kept
++// separate so existing RunStore implementations keep compiling. A store that
++// implements it removes the run metadata and every log/label row for RunID.
++type RunDeleter interface {
++	DeleteRun(ctx context.Context, req DeleteRunRequest) (DeleteRunResponse, error)
++}
++
+ // RunInfo is the header of a run. It has identity, lineage, and counts, but
+ // not the message or event bodies, so a listing is cheap. MessageCount is
+ // the current length of the message log. A picker renders the fork lineage
+@@ -276,6 +283,17 @@ type SetRunLabelsResponse struct {
+ 	Found bool
+ }
+ 
++// DeleteRunRequest names the run to delete.
++type DeleteRunRequest struct {
++	RunID string
++}
++
++// DeleteRunResponse reports whether the run existed. Found=false means there
++// was nothing to delete.
++type DeleteRunResponse struct {
++	Found bool
++}
++
+ // MergeLabels applies the SetRunLabels rule to dst and returns it: each key
+ // of change is set, and a key with an empty value is removed. A nil dst is
+ // allocated when something is set. Backends share it so the rule has one
+diff --git a/store/gorm/runstore.go b/store/gorm/runstore.go
+index 085b900f..48cc8382 100644
+--- a/store/gorm/runstore.go
++++ b/store/gorm/runstore.go
+@@ -69,6 +69,7 @@ type RunStore struct {
+ }
+ 
+ var _ agent.RunStore = (*RunStore)(nil)
++var _ agent.RunDeleter = (*RunStore)(nil)
+ 
+ // New returns a RunStore over db, running AutoMigrate for the three
+ // tables unless WithoutAutoMigrate is passed. The db handle is shared,
+@@ -277,6 +278,27 @@ func (s *RunStore) LoadRun(ctx context.Context, req agent.LoadRunRequest) (agent
+ 	}, nil
+ }
+ 
++// DeleteRun implements agent.RunDeleter. It removes the run row plus message
++// and event rows in one transaction; labels live on the run row.
++func (s *RunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
++	var found bool
++	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
++		res := tx.Delete(&runRow{}, "id = ?", req.RunID)
++		if res.Error != nil {
++			return res.Error
++		}
++		found = res.RowsAffected > 0
++		if !found {
++			return nil
++		}
++		if err := tx.Where("run_id = ?", req.RunID).Delete(&runMessageRow{}).Error; err != nil {
++			return err
++		}
++		return tx.Where("run_id = ?", req.RunID).Delete(&runEventRow{}).Error
++	})
++	return agent.DeleteRunResponse{Found: found}, err
++}
++
+ // ListRuns implements agent.RunStore and lists runs newest-first. A
+ // correlated subquery computes each message count, so one query returns
+ // the whole page. The cursor is a decimal offset. A session picker lists a
+diff --git a/store/redis/runstore.go b/store/redis/runstore.go
+index 1eab855f..ad595c0d 100644
+--- a/store/redis/runstore.go
++++ b/store/redis/runstore.go
+@@ -57,6 +57,7 @@ type RunStore struct {
+ }
+ 
+ var _ agent.RunStore = (*RunStore)(nil)
++var _ agent.RunDeleter = (*RunStore)(nil)
+ 
+ // Option customizes a RunStore.
+ type Option func(*RunStore)
+@@ -245,6 +246,17 @@ func (s *RunStore) LoadRun(ctx context.Context, req agent.LoadRunRequest) (agent
+ 	}, nil
+ }
+ 
++// DeleteRun implements agent.RunDeleter. The meta key is the existence marker;
++// deleting the side keys with it removes messages, events, labels, and updated.
++func (s *RunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
++	keys := []string{s.key(req.RunID, "meta"), s.key(req.RunID, "messages"), s.key(req.RunID, "events"), s.key(req.RunID, "updated")}
++	n, err := s.client.Del(ctx, keys...).Result()
++	if err != nil {
++		return agent.DeleteRunResponse{}, err
++	}
++	return agent.DeleteRunResponse{Found: n > 0}, nil
++}
++
+ // forkScript performs the whole fork as one atomic Lua execution. It
+ // checks the source, checks the target claim, cleans up stale garbage,
+ // copies both logs, and finally writes the meta key. That meta write
+diff --git a/store/runstore.go b/store/runstore.go
+index 4320464f..569d6573 100644
+--- a/store/runstore.go
++++ b/store/runstore.go
+@@ -115,6 +115,17 @@ func (s *InMemoryRunStore) LoadRun(ctx context.Context, req agent.LoadRunRequest
+ 	}, nil
+ }
+ 
++// DeleteRun implements agent.RunDeleter.
++func (s *InMemoryRunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if _, ok := s.runs[req.RunID]; !ok {
++		return agent.DeleteRunResponse{}, nil
++	}
++	delete(s.runs, req.RunID)
++	return agent.DeleteRunResponse{Found: true}, nil
++}
++
+ // ListRuns implements RunStore, newest-first. The cursor is a decimal
+ // offset into the ordered set. That works for an in-memory store, because
+ // its set is stable within a process.
+diff --git a/surfaces/web/sessions.go b/surfaces/web/sessions.go
+index bc92aac5..3c1cd43c 100644
+--- a/surfaces/web/sessions.go
++++ b/surfaces/web/sessions.go
+@@ -31,6 +31,10 @@ var ErrNoSessionFactory = errors.New("web: session manager has no factory; canno
+ // neither holds nor finds in its store.
+ var ErrSessionNotFound = errors.New("web: session not found")
+ 
++// ErrSessionDeleteUnsupported is returned when a store-backed manager is asked
++// to delete a session but its RunStore does not implement agent.RunDeleter.
++var ErrSessionDeleteUnsupported = errors.New("web: session store does not support deleting runs")
++
+ // Labels the manager keeps on a session's run, so they survive a restart
+ // when there is a store. See agent.CreateRunRequest.Labels.
+ const (
+@@ -332,12 +336,51 @@ func (m *SessionManager) Close(id string) bool {
+ 	return ok
+ }
+ 
++// Delete closes any live App for id, removes it from the live roster, and, when
++// there is a store, deletes the backing run. Stores without agent.RunDeleter
++// return ErrSessionDeleteUnsupported rather than silently keeping the run.
++func (m *SessionManager) Delete(ctx context.Context, id string) error {
++	rid := resolve(id)
++	m.mu.Lock()
++	app, live := m.sessions[rid]
++	delete(m.sessions, rid)
++	delete(m.infos, rid)
++	m.mu.Unlock()
++	if live {
++		app.Close()
++	}
++	if m.store == nil {
++		if !live {
++			return ErrSessionNotFound
++		}
++		m.cleanup(rid)
++		return nil
++	}
++	deleter, ok := m.store.(agent.RunDeleter)
++	if !ok {
++		return ErrSessionDeleteUnsupported
++	}
++	resp, err := deleter.DeleteRun(ctx, agent.DeleteRunRequest{RunID: rid})
++	if err != nil {
++		return err
++	}
++	if !resp.Found && !live {
++		return ErrSessionNotFound
++	}
++	m.cleanupDeleted(rid)
++	return nil
++}
++
+ // cleanup removes what a profile session left on disk once the session can't
+ // come back, which is when there is no store to resume it from.
+ func (m *SessionManager) cleanup(id string) {
+ 	if m.store != nil {
+ 		return
+ 	}
++	m.cleanupDeleted(id)
++}
++
++func (m *SessionManager) cleanupDeleted(id string) {
+ 	m.mu.Lock()
+ 	p, ok := m.profiles[profileOf(id)]
+ 	m.mu.Unlock()

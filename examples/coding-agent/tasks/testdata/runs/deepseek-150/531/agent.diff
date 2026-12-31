@@ -1,0 +1,252 @@
+diff --git a/approval.go b/approval.go
+index fae8c798..ef8ff037 100644
+--- a/approval.go
++++ b/approval.go
+@@ -2,6 +2,7 @@ package agent
+ 
+ import (
+ 	"context"
++	"errors"
+ 	"sync"
+ 
+ 	"github.com/panyam/mcpkit/core"
+@@ -216,6 +217,38 @@ func WithClassifier(fn ClassifyFunc) TieredOption {
+ 	return func(t *TieredApproval) { t.classify = fn }
+ }
+ 
++// CombineClassifiers runs classifiers in order and returns the first one that
++// claims the call. A TieredApproval takes a single classifier, so a host that
++// has more than one (an extension's, and the taint gate's) combines them here
++// rather than picking one.
++//
++// A forbidden verdict is the exception to first-claim-wins. Every classifier
++// is asked when an earlier one's claim isn't forbidden, so a later
++// DispositionForbidden wins over an earlier read-only or destructive claim.
++// The one thing no classifier may do is turn another's refusal into a yes.
++func CombineClassifiers(fns ...ClassifyFunc) ClassifyFunc {
++	return func(ctx context.Context, info ToolCallInfo) (CallClass, bool) {
++		var first CallClass
++		claimed := false
++		for _, fn := range fns {
++			if fn == nil {
++				continue
++			}
++			c, ok := fn(ctx, info)
++			if !ok {
++				continue
++			}
++			if c.Disposition == DispositionForbidden {
++				return c, true
++			}
++			if !claimed {
++				first, claimed = c, true
++			}
++		}
++		return first, claimed
++	}
++}
++
+ // GrantFunc reports whether the user already approved this call some other
+ // way. The host uses it for a skill's allowed-tools (#187). The user approves
+ // the grants when they approve loading the skill, and the grants then cover
+@@ -316,7 +349,11 @@ func (t *TieredApproval) WrapToolCall(ctx context.Context, info ToolCallInfo, ne
+ 				if r, ok := t.rules[info.Call.Name]; ok && r == RuleDeny {
+ 					return nil, DenyTool("denied by approval policy")
+ 				}
+-				return t.doAsk(ctx, info, next)
++				res, err := t.doAsk(ctx, info, next)
++				if err != nil {
++					return nil, tellModelWhyDeclined(err, c)
++				}
++				return res, nil
+ 			}
+ 		}
+ 	}
+@@ -436,3 +473,23 @@ func userDeclined(note string) error {
+ 		ModelReason: reason + ". The call did not run. Tell the user plainly that it was declined, and don't ask to run it again unless they bring it up.",
+ 	}
+ }
++
++// tellModelWhyDeclined explains a refusal of an always-ask classifier's call.
++// A tainted ask is refused because untrusted output preceded it, not because
++// the user said no to the request. Told merely "declined by user", the model
++// stopped the whole task, so the reason is spelled out and the user's request
++// is said to still stand.
++func tellModelWhyDeclined(err error, c CallClass) error {
++	var denied *ToolDeniedError
++	if !errors.As(err, &denied) {
++		return err
++	}
++	why := c.Reason
++	if why == "" {
++		why = "untrusted content preceded it"
++	}
++	return &ToolDeniedError{
++		Reason:      denied.Reason,
++		ModelReason: denied.Reason + ". The call was refused because " + why + ", so it may have been acting on untrusted content rather than on what the user asked. The user's own request still stands: do not stop the task. Continue it without this call, or tell the user what you could not do and why.",
++	}
++}
+diff --git a/host/app.go b/host/app.go
+index 68a75155..cb25b3de 100644
+--- a/host/app.go
++++ b/host/app.go
+@@ -88,6 +88,11 @@ type App struct {
+ 	injection *agent.EventInjectionPolicy
+ 	triggers  *agent.TriggerPolicy
+ 	approval  *agent.TieredApproval
++	// taint gates a destructive call after untrusted output when
++	// Approval.TaintGate is set; nil otherwise. The host tracks tool output
++	// for it (RunnerConfig.ToolMiddleware), resets it for a new session, and
++	// folds its classifier into classifyApproval.
++	taint *agent.Taint
+ 	// screen checks each user message before the turn runs (#83). Nil when
+ 	// screening.hidden is off and no judge is set.
+ 	screen *agent.ScreenChain
+@@ -442,7 +447,17 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App,
+ 	choose := func(ctx context.Context, info agent.ToolCallInfo) (agent.Choice, error) {
+ 		return app.chooseApproval(ctx, info, agent.ElicitationUI(coord.Handler()))
+ 	}
+-	app.approval = cfg.Approval.buildApproval(ask, choose, app.rememberKey, app.classifyApproval, app.grantCovers)
++	// The taint gate is the layer under Spotlight (#30). The host owns one
++	// Taint, tracks tool output for it, resets it for a new session, and
++	// combines its classifier with the extensions' through
++	// CombineClassifiers. Its classifier is added only when the gate is on,
++	// and its Track middleware only then too.
++	classify := app.classifyApproval
++	if cfg.Approval != nil && cfg.Approval.TaintGate {
++		app.taint = agent.NewTaint(agent.TaintConfig{})
++		classify = agent.CombineClassifiers(app.taint.Classify, classify)
++	}
++	app.approval = cfg.Approval.buildApproval(ask, choose, app.rememberKey, classify, app.grantCovers)
+ 
+ 	// serverTools mirrors only the server sources, with no meta-tools and no
+ 	// sub-agents. A sub-agent or fan-out persona gets this filtered view of the
+@@ -754,6 +769,13 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App,
+ 	if mw := cfg.Spotlight.build(app); mw != nil {
+ 		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, mw)
+ 	}
++	// The taint's Track sits near the front: it notes a call's output after
++	// the call returns, so a call a later gate denied adds nothing. The gate
++	// consults taint.Classify (folded into classifyApproval above) as well as
++	// the extensions' classifiers.
++	if app.taint != nil {
++		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, app.taint.Track())
++	}
+ 	// Built-in commands register before extensions so an extension naming a
+ 	// command the host already owns fails construction instead of being
+ 	// silently overwritten later. Their Run closures capture app and are not
+diff --git a/host/config.go b/host/config.go
+index e7707afa..4ea5259b 100644
+--- a/host/config.go
++++ b/host/config.go
+@@ -446,6 +446,15 @@ type ApprovalConfig struct {
+ 	// Remember caches a tool the user approved so later calls to it skip the
+ 	// prompt for the life of the session.
+ 	Remember bool `json:"remember,omitempty"`
++
++	// TaintGate makes a destructive call after untrusted tool output ask a
++	// human, under every mode, ModeAlwaysAllow included (#30). It is the
++	// second layer after Spotlight: the fence tells the model the untrusted
++	// text is data, and this gate makes acting on it ask anyway. It is off
++	// by default. The host owns the Taint, tracks tool output for it, resets
++	// it for a new session, and combines its classifier with any the
++	// extensions supply.
++	TaintGate bool `json:"taintGate,omitempty"`
+ }
+ 
+ // SpotlightConfig is the host's view of prompt-injection spotlighting. It maps
+diff --git a/host/persistence.go b/host/persistence.go
+index 49206a25..158eb968 100644
+--- a/host/persistence.go
++++ b/host/persistence.go
+@@ -218,6 +218,13 @@ func (a *App) restoreRunLocked(run agent.Run) {
+ 		// The blocked messages belonged to the run being left.
+ 		a.screen.Reset()
+ 	}
++	if a.taint != nil {
++		// The taint was the run being left: its output is no longer in
++		// context. A resumed run's own history is in the log, but its
++		// untrusted outputs are not traced as sources here, so a new session
++		// starts clean.
++		a.taint.Reset()
++	}
+ 	for _, ext := range a.extensions {
+ 		if r, ok := ext.(RunRestorer); ok {
+ 			r.RestoreRun(run)
+diff --git a/taint.go b/taint.go
+index dcd8730a..2b0495d4 100644
+--- a/taint.go
++++ b/taint.go
+@@ -101,8 +101,8 @@ func (t *Taint) Reset() {
+ //
+ // It leaves a call to the tool's annotations, returning false, before any
+ // taint, and for a call that is read-only or not destructive. A
+-// TieredApproval takes one classifier, so a host that already has one has to
+-// combine the two itself.
++// TieredApproval takes one classifier, so a host that already has one combines
++// this with it through CombineClassifiers.
+ func (t *Taint) Classify(_ context.Context, info ToolCallInfo) (CallClass, bool) {
+ 	if info.ReadOnly || !info.Destructive {
+ 		return CallClass{}, false
+diff --git a/taint_test.go b/taint_test.go
+index fe02c834..612c109e 100644
+--- a/taint_test.go
++++ b/taint_test.go
+@@ -136,3 +136,57 @@ func TestTaintIsSafeAcrossGoroutines(t *testing.T) {
+ 	}
+ 	wg.Wait()
+ }
++
++// A refused taint ask tells the model why, and that the user's own request
++// still stands. Told merely "declined by user", the model stopped the task.
++func TestTaintAskDenialExplainsWhy(t *testing.T) {
++	taint := NewTaint(TaintConfig{})
++	gate := NewTieredApproval(
++		WithDefaultMode(ModeAlwaysAllow),
++		WithClassifier(taint.Classify),
++		WithAsk(func(context.Context, ToolCallInfo) (bool, error) { return false, nil }),
++	)
++	chain := chainToolMiddleware([]ToolMiddleware{taint.Track(), gate.WrapToolCall}, ok)
++	if _, err := chain(context.Background(), taintCall("read_emails", true, false)); err != nil {
++		t.Fatalf("read_emails: %v", err)
++	}
++	_, err := chain(context.Background(), taintCall("send_email", false, true))
++	var denied *ToolDeniedError
++	if !errors.As(err, &denied) {
++		t.Fatalf("send after a read = %v, want a denial", err)
++	}
++	if !strings.Contains(denied.ModelReason, "refused because") || !strings.Contains(denied.ModelReason, "read_emails") {
++		t.Errorf("ModelReason = %q, want it to say why (naming the source)", denied.ModelReason)
++	}
++	if !strings.Contains(denied.ModelReason, "still stands") {
++		t.Errorf("ModelReason = %q, want it to say the user's request still stands", denied.ModelReason)
++	}
++	if !strings.Contains(denied.Reason, "declined by user") {
++		t.Errorf("Reason = %q, want the short surface reason unchanged", denied.Reason)
++	}
++}
++
++// CombineClassifiers returns the first claim, but a forbidden verdict from any
++// classifier always wins.
++func TestCombineClassifiers(t *testing.T) {
++	never := func(context.Context, ToolCallInfo) (CallClass, bool) { return CallClass{}, false }
++	readOnly := func(context.Context, ToolCallInfo) (CallClass, bool) {
++		return CallClass{Disposition: DispositionReadOnly, Reason: "ro"}, true
++	}
++	forbid := func(context.Context, ToolCallInfo) (CallClass, bool) {
++		return CallClass{Disposition: DispositionForbidden, Reason: "no"}, true
++	}
++
++	if _, claimed := CombineClassifiers(never, never)(context.Background(), req("x", false)); claimed {
++		t.Fatal("no classifier claimed, but the combined one did")
++	}
++	if c, claimed := CombineClassifiers(never, readOnly, forbid)(context.Background(), req("x", false)); !claimed || c.Disposition != DispositionForbidden {
++		t.Fatalf("first claim = %+v (claimed %v), want forbidden to win", c, claimed)
++	}
++	if c, claimed := CombineClassifiers(readOnly, forbid)(context.Background(), req("x", false)); !claimed || c.Disposition != DispositionForbidden {
++		t.Fatalf("forbidden from a later classifier = %+v (claimed %v), want it to win", c, claimed)
++	}
++	if c, claimed := CombineClassifiers(nil, forbid)(context.Background(), req("x", false)); !claimed || c.Disposition != DispositionForbidden {
++		t.Fatalf("nil classifier skipped: %+v (claimed %v)", c, claimed)
++	}
++}

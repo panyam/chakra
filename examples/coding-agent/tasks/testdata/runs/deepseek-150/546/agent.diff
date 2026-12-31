@@ -1,0 +1,301 @@
+diff --git a/connection/connection.go b/connection/connection.go
+index c3adae13..51076aac 100644
+--- a/connection/connection.go
++++ b/connection/connection.go
+@@ -23,9 +23,10 @@ import (
+ // built-in table, and BaseURL overrides it for anything else. Exactly one of
+ // a known Type or a BaseURL must resolve, or Build fails.
+ type Config struct {
+-	// Type names a built-in endpoint profile ("lmstudio", "llamacpp",
++		// Type names a built-in endpoint profile ("lmstudio", "llamacpp",
+ 	// "vllm", "openai", "openai-responses", "ollama", "gemini",
+-	// "gemini-native", "anthropic", "openrouter", "litellm"). "openai-responses" builds through
++	// "gemini-native", "anthropic", "openrouter", "litellm",
++	// "databricks-unity-ai-gateway"). "openai-responses" builds through
+ 	// provider.NewResponses against OpenAI's /v1/responses, which keeps
+ 	// a reasoning model's reasoning across tool steps.
+ 	// "llamacpp", "vllm" and "ollama" build through provider.NewLlamaCpp,
+@@ -39,8 +40,29 @@ type Config struct {
+ 	// Messages-API provider (x-api-key auth, /v1/messages). "openrouter" and
+ 	// "litellm" are model-router gateways (set BaseURL to override the
+ 	// litellm proxy's local default). Optional when BaseURL is set.
++	// "databricks-unity-ai-gateway" is a Databricks workspace gateway whose
++	// route picks the wire: set API to "openai" (the default), "anthropic"
++	// or "gemini", and BaseURL to the gateway's API root. It authenticates
++	// with Config.TokenSource (a Microsoft Entra ID token), not APIKey.
+ 	Type string `json:"type,omitempty"`
+ 
++	// API picks which wire a gateway Type serves. It is read only for
++	// "databricks-unity-ai-gateway": "openai" (OpenAI chat-completions),
++	// "anthropic" (Anthropic Messages) or "gemini" (Gemini's native
++	// generateContent wire). Empty means "openai" for that Type. Other
++	// Types ignore it.
++	API string `json:"api,omitempty"`
++
++	// TokenSource supplies the bearer token for a connection whose endpoint
++	// takes a token from a source, not a static key, such as Databricks
++	// Unity AI Gateway behind Microsoft Entra ID. It is not a config-file
++	// field (json:"-"): a caller builds one in code (oneauth's
++	// outbound/entra.Source, or a goapplib connections.Service's bearer
++	// source) and passes it here. The transport asks it for a token on every
++	// request, so the source refreshes before expiry, and a 401 triggers one
++	// refresh and retry. APIKey and APIKeyEnv are ignored when it is set.
++	TokenSource TokenSource `json:"-"`
++
+ 	// BaseURL is the API root including any version prefix, e.g.
+ 	// "http://localhost:1234/v1". Overrides Type's default.
+ 	BaseURL string `json:"baseUrl,omitempty"`
+@@ -204,17 +226,18 @@ type ThinkingHint struct {
+ // type. "litellm" defaults to the proxy's local port, and a hosted
+ // deployment sets BaseURL.
+ var baseURLs = map[string]string{
+-	"lmstudio":         "http://localhost:1234/v1",
+-	"llamacpp":         provider.DefaultLlamaCppBaseURL,
+-	"openai":           "https://api.openai.com/v1",
+-	"openai-responses": "https://api.openai.com/v1",
+-	"ollama":           provider.DefaultOllamaBaseURL,
+-	"vllm":             provider.DefaultVLLMBaseURL,
+-	"gemini":           "https://generativelanguage.googleapis.com/v1beta/openai",
+-	"gemini-native":    provider.DefaultGeminiBaseURL,
+-	"anthropic":        "https://api.anthropic.com",
+-	"openrouter":       "https://openrouter.ai/api/v1",
+-	"litellm":          "http://localhost:4000/v1",
++	"lmstudio":                    "http://localhost:1234/v1",
++	"llamacpp":                    provider.DefaultLlamaCppBaseURL,
++	"openai":                      "https://api.openai.com/v1",
++	"openai-responses":            "https://api.openai.com/v1",
++	"ollama":                      provider.DefaultOllamaBaseURL,
++	"vllm":                        provider.DefaultVLLMBaseURL,
++	"gemini":                      "https://generativelanguage.googleapis.com/v1beta/openai",
++	"gemini-native":               provider.DefaultGeminiBaseURL,
++	"anthropic":                   "https://api.anthropic.com",
++	"openrouter":                  "https://openrouter.ai/api/v1",
++	"litellm":                     "http://localhost:4000/v1",
++	"databricks-unity-ai-gateway": "",
+ }
+ 
+ // ResolveBaseURL returns the connection's endpoint root: BaseURL when set,
+@@ -223,10 +246,10 @@ func ResolveBaseURL(c Config) (string, error) {
+ 	if c.BaseURL != "" {
+ 		return c.BaseURL, nil
+ 	}
+-	if base, ok := baseURLs[c.Type]; ok {
++	if base, ok := baseURLs[c.Type]; ok && base != "" {
+ 		return base, nil
+ 	}
+-	if c.Type == "" {
++	if c.Type == "" || c.Type == "databricks-unity-ai-gateway" {
+ 		return "", fmt.Errorf("connection: needs a baseUrl or a known type (%s)", knownTypes())
+ 	}
+ 	return "", fmt.Errorf("connection: unknown type %q (set baseUrl, or use one of %s)", c.Type, knownTypes())
+@@ -321,6 +344,8 @@ func noImages(c Config) bool { return c.Images != nil && !*c.Images }
+ 
+ func builtin(c Config, base, key string, onFullHistory func(reason string)) (agent.Provider, error) {
+ 	switch c.Type {
++	case "databricks-unity-ai-gateway":
++		return builtinGateway(c, base)
+ 	case "anthropic":
+ 		return provider.NewAnthropic(provider.AnthropicConfig{
+ 			BaseURL:   base,
+@@ -392,6 +417,58 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
+ 	}
+ }
+ 
++// builtinGateway builds a provider for a Databricks Unity AI Gateway
++// connection. The gateway serves a model behind its own API root, taking a
++// bearer token from Config.TokenSource instead of a static key, so the wire
++// is picked by Config.API and the provider is built with an empty APIKey and
++// a transport that signs each request with the source's token.
++func builtinGateway(c Config, base string) (agent.Provider, error) {
++	if c.TokenSource == nil {
++		return nil, fmt.Errorf("connection: type %q needs a token source", c.Type)
++	}
++	httpClient := newTokenClient(nil, c.TokenSource)
++	switch api := c.API; api {
++	case "", "openai":
++		var extra map[string]any
++		if c.ReasoningEffort != "" {
++			extra = map[string]any{"reasoning_effort": c.ReasoningEffort}
++		}
++		return provider.NewOpenAI(provider.OpenAIConfig{
++			BaseURL:          base,
++			Model:            c.Model,
++			HTTPClient:       httpClient,
++			NoTemperature:    c.Temperature != nil && !*c.Temperature,
++			NoResponseSchema: c.ResponseSchema != nil && !*c.ResponseSchema,
++			NoImages:         noImages(c),
++			Audio:            c.Audio,
++			ExtraBody:        extra,
++			Efforts:          provider.ResponsesEfforts,
++		})
++	case "anthropic":
++		return provider.NewAnthropic(provider.AnthropicConfig{
++			BaseURL:    base,
++			Model:      c.Model,
++			MaxTokens:  c.MaxTokens,
++			HTTPClient: httpClient,
++		})
++	case "gemini":
++		effort := c.ReasoningEffort
++		if effort == agent.EffortNone {
++			effort = ""
++		}
++		return provider.NewGemini(provider.GeminiConfig{
++			BaseURL:       base,
++			Model:         c.Model,
++			MaxTokens:     c.MaxTokens,
++			Effort:        effort,
++			NoThoughts:    c.ReasoningEffort == agent.EffortNone,
++			HTTPClient:    httpClient,
++		})
++	default:
++		return nil, fmt.Errorf("connection: unknown api %q for type %q (use openai, anthropic or gemini)", api, c.Type)
++	}
++}
++
+ // GeminiEfforts lists the reasoning_effort levels a "gemini" connection
+ // sends for agent.ProviderRequest.Effort. Gemini's OpenAI endpoint maps each
+ // to a thinking budget. Which ones a model takes depends on the model:
+diff --git a/connection/token.go b/connection/token.go
+new file mode 100644
+index 00000000..dfae2396
+--- /dev/null
++++ b/connection/token.go
+@@ -0,0 +1,137 @@
++package connection
++
++import (
++	"context"
++	"fmt"
++	"net/http"
++	"sync"
++)
++
++// TokenSource supplies the bearer token for a connection whose endpoint
++// takes a token rather than a static API key, such as Databricks Unity AI
++// Gateway behind Microsoft Entra ID. It is the shape mcpkit's
++// core.TokenSource already has, and the shape a caller wraps oneauth's
++// outbound/entra.Source (or goapplib's connections.Service bearer source)
++// into: a function that calls the source's Token and returns the access
++// token string. So this package depends on neither (A10).
++type TokenSource interface {
++	// Token returns a bearer token, fetching or refreshing it as needed.
++	Token() (string, error)
++}
++
++// invalidatingTokenSource is implemented by a TokenSource that can drop its
++// cached token, so a 401 that arrives before the source's own refresh window
++// is followed by a fresh token. oneauth's entra.Source and mcpkit's
++// InvalidatingTokenSource both have Invalidate().
++type invalidatingTokenSource interface {
++	Invalidate()
++}
++
++// contextTokenSource is implemented by a TokenSource that can scope a fetch
++// to the request's context, such as a wrapper around oneauth's
++// TokenContext. A source without it is called through Token.
++type contextTokenSource interface {
++	TokenContext(ctx context.Context) (string, error)
++}
++
++// tokenTransport signs each request with a token from src and retries once
++// with a fresh token when the endpoint answers 401. It is installed as the
++// HTTPClient transport of a provider built for a token-auth connection, so
++// the provider sends its ordinary wire request with an empty APIKey and this
++// adds the Authorization header.
++type tokenTransport struct {
++	next http.RoundTripper
++	src  TokenSource
++
++	// invalidated are the tokens this transport has already dropped after a
++	// 401. A token minted again after invalidation and still refused is not
++	// invalidated a second time: the endpoint is refusing something else, and
++	// the retry budget is one per request.
++	mu          sync.Mutex
++	invalidated map[string]bool
++}
++
++// newTokenClient returns an http.Client whose transport signs requests with
++// src. base supplies any proxy, TLS or timeout settings; nil means
++// http.DefaultClient's transport.
++func newTokenClient(base *http.Client, src TokenSource) *http.Client {
++	hc := http.DefaultClient
++	if base != nil {
++		hc = base
++	}
++	next := hc.Transport
++	if next == nil {
++		next = http.DefaultTransport
++	}
++	return &http.Client{
++		Transport:     &tokenTransport{next: next, src: src, invalidated: map[string]bool{}},
++		CheckRedirect: hc.CheckRedirect,
++		Jar:           hc.Jar,
++		Timeout:       hc.Timeout,
++	}
++}
++
++// RoundTrip sets the bearer token on a copy of the request and sends it. On
++// a 401 it invalidates the token, takes a fresh one and resends the request
++// once. The provider builds the request body for each attempt itself
++// (sendWithRetry), so the transport reads no body and the retry can always
++// resend it.
++func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
++	tok, err := t.token(req.Context())
++	if err != nil {
++		if req.Body != nil {
++			req.Body.Close()
++		}
++		return nil, fmt.Errorf("connection: token: %w", err)
++	}
++	resp, err := t.do(req, tok)
++	if err != nil || resp.StatusCode != http.StatusUnauthorized {
++		return resp, err
++	}
++	if t.alreadyInvalidated(tok) {
++		return resp, nil
++	}
++	resp.Body.Close()
++	t.invalidate(tok)
++	tok, err = t.token(req.Context())
++	if err != nil {
++		return nil, fmt.Errorf("connection: token: %w", err)
++	}
++	return t.do(req, tok)
++}
++
++// do sends req with the Authorization header set to tok. The header is set on
++// a clone so a caller's request is never modified.
++func (t *tokenTransport) do(req *http.Request, tok string) (*http.Response, error) {
++	r := req.Clone(req.Context())
++	r.Header.Set("Authorization", "Bearer "+tok)
++	return t.next.RoundTrip(r)
++}
++
++// token returns the current token from the source. A source that can scope
++// its fetch to the request carries the request's context, so cancelling a
++// request cancels a token fetch it is waiting on.
++func (t *tokenTransport) token(ctx context.Context) (string, error) {
++	if ts, ok := t.src.(contextTokenSource); ok {
++		return ts.TokenContext(ctx)
++	}
++	return t.src.Token()
++}
++
++// invalidate drops the source's cached token, if it can.
++func (t *tokenTransport) invalidate(tok string) {
++	t.mu.Lock()
++	t.invalidated[tok] = true
++	t.mu.Unlock()
++	if iv, ok := t.src.(invalidatingTokenSource); ok {
++		iv.Invalidate()
++	}
++}
++
++// alreadyInvalidated reports whether tok was already dropped after a 401, so
++// a second 401 on the same token is returned rather than refreshed again.
++func (t *tokenTransport) alreadyInvalidated(tok string) bool {
++	t.mu.Lock()
++	defer t.mu.Unlock()
++	return t.invalidated[tok]
++}

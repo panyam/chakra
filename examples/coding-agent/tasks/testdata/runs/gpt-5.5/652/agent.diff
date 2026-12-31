@@ -1,0 +1,342 @@
+diff --git a/.devloop.yaml b/.devloop.yaml
+new file mode 100644
+index 00000000..664c3f22
+--- /dev/null
++++ b/.devloop.yaml
+@@ -0,0 +1,50 @@
++# make dev (#652): every demo on this machine, rebuilt and restarted as you edit.
++settings:
++  prefix_logs: true
++  prefix_max_length: 13
++  default_debounce_delay: 500ms
++
++rules:
++  - name: build
++    watch:
++      - action: exclude
++        patterns: ["bin/**", "logs/**", ".git/**", "**/node_modules/**", "**/*_test.go", "**/testdata/**", "benchmarks/**", "docs/site/content/**"]
++      - action: include
++        patterns: ["**/*.go", "**/go.mod", "**/go.sum", "surfaces/web/static/**", "examples/agents/copilot/web/static/**"]
++    commands: ["bash scripts/dev/build.sh"]
++
++  - name: index
++    watch:
++      - action: include
++        patterns: ["scripts/devindex/*.go", "scripts/dev/demos.txt"]
++    commands: ["go run ./scripts/devindex"]
++
++  - name: agentweb
++    watch:
++      - action: include
++        patterns: ["bin/dev/agentweb.built", "scripts/dev/run.sh", "examples/dogfood/*.json"]
++    commands: ["bash scripts/dev/run.sh agentweb"]
++
++  - name: coding
++    watch:
++      - action: include
++        patterns: ["bin/dev/agentweb.built", "scripts/dev/run.sh", "examples/coding-harness/*.json"]
++    commands: ["bash scripts/dev/run.sh coding"]
++
++  - name: copilot
++    watch:
++      - action: include
++        patterns: ["bin/dev/copilot-web.built", "scripts/dev/run.sh"]
++    commands: ["bash scripts/dev/run.sh copilot"]
++
++  - name: host-exercise
++    watch:
++      - action: include
++        patterns: ["bin/dev/host-exercise.built", "scripts/dev/run.sh"]
++    commands: ["bash scripts/dev/run.sh host-exercise"]
++
++  - name: docs
++    watch:
++      - action: include
++        patterns: ["bin/dev/docsite.built", "docs/site/templates/**", "scripts/dev/run.sh"]
++    commands: ["bash scripts/dev/run.sh docs"]
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 8511988b..79cc7468 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -19,6 +19,7 @@ commit messages and docs below 1330 or so refer to `panyam/mcpkit`.
+ | How to use the host / the CLI | `host/README.md`, `surfaces/chat/README.md` |
+ | Where a new behavior hooks in (turn, model call, tool call, events) | `docs/HOOKS.md` |
+ | Docsite: site pages vs repo docs, prose budgets, API pages and links | `docs/site/README.md` |
++| Run every hand-tested demo with live reload | `docs/DEV_LOOP.md` |
+ 
+ `examples/` teaches the SDK, and `benchmarks/` measures it, one folder per benchmark. A new benchmark
+ also needs an entry in `BENCHES` in `benchmarks/tools/bench_matrix.py` (`benchmarks/README.md`).
+diff --git a/Makefile b/Makefile
+index 2f0c1ba3..bb1915ca 100644
+--- a/Makefile
++++ b/Makefile
+@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
+ # with codeq, wordprob and the root package at 170-225s (#518).
+ AGENTS_TIMEOUT := -timeout 600s
+ 
+-.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
++.PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg dev exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
+         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
+         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
+@@ -204,6 +204,11 @@ cover: ## Coverage across the root module
+ pg: ## Playground: boot a demo MCP server + launch agentchat's TUI (needs a local OpenAI-compatible model)
+ 	@bash scripts/playground.sh
+ 
++dev: ## Run every hand-tested demo under devloop with live reload (DEV_LIVE=<connection> for real models)
++	@command -v devloop >/dev/null || { echo "make dev needs devloop: go install github.com/panyam/devloop@latest"; exit 1; }
++	@bash scripts/dev/build.sh
++	devloop --auto-ports -c .devloop.yaml
++
+ # Mission #89's exercise: a host.App against a demo server that declares
+ # instructions, skills, an event hint and an agent, with a scripted model, on
+ # both client wires. No model or key needed. It exits non-zero only when a
+diff --git a/docs/DEV_LOOP.md b/docs/DEV_LOOP.md
+new file mode 100644
+index 00000000..3f4e55ee
+--- /dev/null
++++ b/docs/DEV_LOOP.md
+@@ -0,0 +1,28 @@
++# make dev: every demo, with live reload
++
++`make dev` runs the hand-tested demos under devloop and serves an index at <http://localhost:8088/>.
++Install devloop once with `go install github.com/panyam/devloop@latest`.
++
++## What runs where
++
++| Rule | Address | What it is |
++|---|---|---|
++| `index` | `:8088` | the page that lists the demos |
++| `agentweb` | `:8090` | agentweb on this repo, like `make dogfood-web` |
++| `coding` | `:8096/code/` | the coding harness in the browser |
++| `copilot` | `:8781`, `:8782` | copilot's kanban web example |
++| `host-exercise` | `:8790/mcp` | the host exercise MCP server |
++| `docs` | `:8085/chakra/` | the docs site |
++
++By default the demos use stub providers. Set `DEV_LIVE=<connection>` to use a real model from
++`DEV_PROFILE` (default `~/.agentchat/exercise-agents.json`).
++
++## Adding a mission demo
++
++Add the binary to `scripts/dev/build.sh`, a start case to `scripts/dev/run.sh`, a rule to
++`.devloop.yaml`, and a line to `scripts/dev/demos.txt`. Pick a fixed port and make the empty
++`DEV_LIVE` path work without keys.
++
++A demo with its own MCP server should usually get separate server and agent rules, so each has a log
++prefix and restarts independently. Docker app shells, such as the screen agent's app, stay under
++`docker compose`; devloop runs only the agent side.
+diff --git a/scripts/dev/build.sh b/scripts/dev/build.sh
+new file mode 100644
+index 00000000..d86be6cb
+--- /dev/null
++++ b/scripts/dev/build.sh
+@@ -0,0 +1,43 @@
++#!/usr/bin/env bash
++# make dev build step. It touches bin/dev/<name>.built only when bytes change.
++set -uo pipefail
++ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
++BIN="$ROOT/bin/dev"
++mkdir -p "$BIN"
++
++DEMOS="
++agentweb       surfaces/web                 ./cmd/agentweb
++copilot-web    examples/agents/copilot/web  .
++host-exercise  examples/host-exercise       .
++docsite        docs/site                    .
++"
++
++build() {
++	local name=$1 dir=$2 pkg=$3 tmp="$BIN/.$name.new" sum
++	if ! (cd "$ROOT/$dir" && go build -buildvcs=false -o "$tmp" "$pkg"); then
++		echo "build: $name failed; its demo keeps running the last build" >&2
++		rm -f "$tmp"
++		return 1
++	fi
++	sum=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
++	if [ -f "$BIN/$name" ] && [ "$(cat "$BIN/$name.sum" 2>/dev/null)" = "$sum" ]; then
++		rm -f "$tmp"
++		return 0
++	fi
++	mv "$tmp" "$BIN/$name"
++	echo "$sum" >"$BIN/$name.sum"
++	touch "$BIN/$name.built"
++	echo "build: $name changed"
++}
++
++pids=()
++while read -r name dir pkg; do
++	[ -n "$name" ] || continue
++	build "$name" "$dir" "$pkg" &
++	pids+=($!)
++done <<<"$DEMOS"
++status=0
++for p in "${pids[@]}"; do
++	wait "$p" || status=1
++done
++exit $status
+diff --git a/scripts/dev/demos.txt b/scripts/dev/demos.txt
+new file mode 100644
+index 00000000..0ef959d0
+--- /dev/null
++++ b/scripts/dev/demos.txt
+@@ -0,0 +1,6 @@
++# name URL note
++agentweb       http://localhost:8090/          agentweb on this repo, as make dogfood-web runs it
++coding         http://localhost:8096/code/     the coding agent on a fresh copy of the coding-harness fixture; chat at /
++copilot        http://localhost:8781/login?user=alice  the kanban board, signed in as alice, with copilot in its side panel; the agent answers on :8782
++host-exercise  http://localhost:8790/mcp       an MCP server and no page; connect with make host-exercise-live
++docs           http://localhost:8085/chakra/   the docs site, rebuilt as its content changes
+diff --git a/scripts/dev/run.sh b/scripts/dev/run.sh
+new file mode 100644
+index 00000000..44505696
+--- /dev/null
++++ b/scripts/dev/run.sh
+@@ -0,0 +1,50 @@
++#!/usr/bin/env bash
++set -euo pipefail
++ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
++BIN="$ROOT/bin/dev"
++PROFILE="${DEV_PROFILE:-$HOME/.agentchat/exercise-agents.json}"
++STATE="${DEV_STATE:-$HOME/.agentchat/dev}"
++LIVE="${DEV_LIVE:-}"
++
++live_dir() {
++	local src="$ROOT/$1" out="$BIN/live/$2"
++	mkdir -p "$out"
++	[ -f "$src/workspace.json" ] && cp "$src/workspace.json" "$out/"
++	python3 - "$src/config.json" "$PROFILE" "$LIVE" "$out/config.json" <<'PY'
++import json, sys
++src, profile, live, out = sys.argv[1:]
++cfg = json.load(open(src))
++conns = json.load(open(profile))["connections"]
++if live not in conns["connections"]:
++    sys.exit(f"DEV_LIVE={live} isn't a connection in {profile}: {', '.join(conns['connections'])}")
++conns["active"] = live
++cfg["connections"] = conns
++json.dump(cfg, open(out, "w"), indent=2)
++PY
++	echo "$out"
++}
++
++case "${1:?usage: scripts/dev/run.sh <demo>}" in
++agentweb)
++	if [ -z "$LIVE" ]; then exec "$BIN/agentweb" --addr localhost:8090 --demo; fi
++	cfg=$(live_dir examples/dogfood agentweb); mkdir -p "$STATE/agentweb"
++	exec "$BIN/agentweb" --addr localhost:8090 --config "$cfg/config.json" --workspace "$ROOT" --workspace-config "$ROOT/examples/dogfood/workspace.json" --checkpoint-store "$STATE/agentweb/checkpoints" --session-store "sqlite://$STATE/agentweb/sessions.db"
++	;;
++coding)
++	fixture="$ROOT/examples/coding-harness/testdata/fixture"
++	if [ -z "$LIVE" ]; then exec "$BIN/agentweb" --addr localhost:8096 --demo --coding "$ROOT/examples/coding-harness" --coding-fixture "$fixture" --coding-demo; fi
++	cfg=$(live_dir examples/coding-harness coding)
++	exec "$BIN/agentweb" --addr localhost:8096 --config "$cfg/config.json" --coding "$cfg" --coding-fixture "$fixture"
++	;;
++copilot)
++	if [ -z "$LIVE" ]; then exec "$BIN/copilot-web" --app-addr localhost:8781 --agent-addr localhost:8782 --stub; fi
++	exec "$BIN/copilot-web" --app-addr localhost:8781 --agent-addr localhost:8782 --live "$LIVE" --profile "$PROFILE"
++	;;
++host-exercise)
++	exec "$BIN/host-exercise" --serve localhost:8790
++	;;
++docs)
++	cd "$ROOT/docs/site"; CHAKRA_DOCS_ENV=dev exec "$BIN/docsite" --addr localhost:8085
++	;;
++*) echo "run.sh: no demo named $1" >&2; exit 2 ;;
++esac
+diff --git a/scripts/devindex/main.go b/scripts/devindex/main.go
+new file mode 100644
+index 00000000..c0833fca
+--- /dev/null
++++ b/scripts/devindex/main.go
+@@ -0,0 +1,44 @@
++package main
++
++import (
++	"bufio"
++	"context"
++	"flag"
++	"fmt"
++	"html/template"
++	"io"
++	"log"
++	"net/http"
++	"os"
++	"strings"
++	"sync"
++	"time"
++)
++
++type demo struct{ Name, URL, Note string; Up bool }
++
++func parseDemos(r io.Reader) ([]demo, error) {
++	var out []demo
++	sc := bufio.NewScanner(r)
++	for n := 1; sc.Scan(); n++ {
++		line := strings.TrimSpace(sc.Text())
++		if line == "" || strings.HasPrefix(line, "#") { continue }
++		f := strings.Fields(line)
++		if len(f) < 2 { return nil, fmt.Errorf("line %d: want a name and a URL, got %q", n, line) }
++		out = append(out, demo{Name: f[0], URL: f[1], Note: strings.Join(f[2:], " ")})
++	}
++	return out, sc.Err()
++}
++
++func probe(ctx context.Context, demos []demo, timeout time.Duration) {
++	client := &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
++	var wg sync.WaitGroup
++	for i := range demos { wg.Add(1); go func(d *demo) { defer wg.Done(); req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.URL, nil); if err != nil { return }; resp, err := client.Do(req); if err != nil { return }; resp.Body.Close(); d.Up = true }(&demos[i]) }
++	wg.Wait()
++}
++
++var page = template.Must(template.New("index").Parse(`<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>chakra demos</title><style>body{font:15px/1.5 system-ui,sans-serif;margin:2rem;color:#222}td,th{padding:.4rem .9rem;text-align:left;border-bottom:1px solid #ddd}.up{color:#1a7f37}.down{color:#b42318}</style></head><body><h1>chakra demos</h1><p>make dev runs these. A demo shows down while it rebuilds.</p><table><tr><th>demo</th><th>address</th><th></th><th>what it is</th></tr>{{range .}}<tr><td>{{.Name}}</td><td><a href="{{.URL}}">{{.URL}}</a></td><td class="{{if .Up}}up">up{{else}}down">down{{end}}</td><td>{{.Note}}</td></tr>{{end}}</table></body></html>`))
++
++func handler(path string) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { f, err := os.Open(path); if err != nil { http.Error(w, err.Error(), 500); return }; demos, err := parseDemos(f); f.Close(); if err != nil { http.Error(w, path+": "+err.Error(), 500); return }; probe(r.Context(), demos, time.Second); w.Header().Set("Content-Type", "text/html; charset=utf-8"); page.Execute(w, demos) }) }
++
++func main() { addr := flag.String("addr", "localhost:8088", "address to serve the index on"); path := flag.String("demos", "scripts/dev/demos.txt", "the list of demos"); flag.Parse(); fmt.Printf("devindex: the demos are listed on http://%s/\n", *addr); log.Fatal(http.ListenAndServe(*addr, handler(*path))) }
+diff --git a/surfaces/web/cmd/agentweb/coding.go b/surfaces/web/cmd/agentweb/coding.go
+index 7cd7e9d7..4439867e 100644
+--- a/surfaces/web/cmd/agentweb/coding.go
++++ b/surfaces/web/cmd/agentweb/coding.go
+@@ -26,6 +26,8 @@ type codingOptions struct {
+ 	// active and model pick the config's connection and its model.
+ 	active string
+ 	model  string
++	// demo replaces the coding config's model with agentweb's offline demo provider.
++	demo bool
+ 	// instructions overrides the workspace file's agentsmd preset.
+ 	instructions string
+ 	// stateDir holds a folder per session. Empty uses the system temp dir.
+@@ -87,7 +89,7 @@ func codingProfile(o codingOptions) (web.Profile, error) {
+ 				return nil, err
+ 			}
+ 		}
+-		return coding.Profile{
++		p := coding.Profile{
+ 			Dir:             o.dir,
+ 			Root:            root,
+ 			Active:          o.active,
+@@ -95,7 +97,12 @@ func codingProfile(o codingOptions) (web.Profile, error) {
+ 			Instructions:    o.instructions,
+ 			CheckpointStore: filepath.Join(dir, "checkpoints"),
+ 			RunStore:        o.store,
+-		}.Build(ctx)
++		}
++		if o.demo {
++			p.Provider = demoProvider{}
++			p.Approval = "allow"
++		}
++		return p.Build(ctx)
+ 	}
+ 	remove := func(id string) { os.RemoveAll(filepath.Join(base, id)) }
+ 	return web.Profile{Name: "coding", Path: "/code/", Build: build, Close: remove}, nil
+diff --git a/surfaces/web/cmd/agentweb/main.go b/surfaces/web/cmd/agentweb/main.go
+index d3ff9398..40bc8c11 100644
+--- a/surfaces/web/cmd/agentweb/main.go
++++ b/surfaces/web/cmd/agentweb/main.go
+@@ -64,6 +64,7 @@ func main() {
+ 	flag.StringVar(&co.fixture, "coding-fixture", "", "with --coding, a directory copied into a fresh git repository for each coding session, instead of --coding-workspace")
+ 	flag.StringVar(&co.active, "coding-active", "", "with --coding, the connection in its config.json to use (default: that config's active)")
+ 	flag.StringVar(&co.model, "coding-model", "", "with --coding, override that connection's model")
++	flag.BoolVar(&co.demo, "coding-demo", false, "with --coding, run coding sessions on agentweb's offline demo provider")
+ 	flag.StringVar(&co.instructions, "coding-instructions", "", "with --coding, how AGENTS.md and the like load for coding sessions (default: its workspace.json's)")
+ 	flag.StringVar(&co.stateDir, "coding-state", "", "with --coding, the directory that holds a folder per coding session, with its checkpoints and fixture copy (default: agentweb-coding in the system temp dir)")
+ 	flag.Parse()

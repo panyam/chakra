@@ -1,0 +1,671 @@
+diff --git a/host/README.md b/host/README.md
+index a5cb1eb8..71e8a82f 100644
+--- a/host/README.md
++++ b/host/README.md
+@@ -362,6 +362,38 @@ the data URI the server expects.
+   declares no file inputs, so servers show their file arguments as plain
+   strings.
+ 
++### Request headers, and hiding tools
++
++A URL server can send fixed headers on every request. Write a secret as a
++`${NAME}` reference and the host resolves it from the environment when the
++client is built:
++
++```json
++{"id": "notes", "url": "https://notes.example/mcp",
++ "headers": {"Authorization": "Bearer ${NOTES_TOKEN}"}}
++```
++
++- A value may mix literal text and references.
++- Substitution happens in a value only, never in `url`, `command` or `args`.
++- The resolved value is never logged and never written back onto the config.
++- A variable that is unset or empty **skips the whole server entry**, with one
++  log line naming the variable. The agent boots without that server's tools
++  rather than sending a request with a broken credential.
++
++`allow` and `deny` both name tools by their exact, unprefixed name, and they are
++mutually exclusive on one entry:
++
++```json
++{"id": "notes", "url": "https://notes.example/mcp", "deny": ["delete_note"]}
++```
++
++- `deny` hides the listed tools and leaves the rest. `allow` keeps only the
++  listed ones. Both are a real boundary: a filtered tool is neither listed nor
++  callable.
++- An empty list (`"allow": []`) is an error rather than "all" or "nothing".
++- A name that matches no tool the server offers is logged, so a misspelled
++  entry doesn't disappear quietly.
++
+ ### Which wire a server gets
+ 
+ mcpkit's client speaks two MCP wires. The legacy wire runs `initialize` and
+diff --git a/host/app.go b/host/app.go
+index 33389ee5..24cd3018 100644
+--- a/host/app.go
++++ b/host/app.go
+@@ -325,8 +325,17 @@ func (a *App) registerServerTools(sc ServerConfig, c *client.Client) {
+ 		for _, name := range sc.Allow {
+ 			allowed[name] = true
+ 		}
++		warnUnknownToolNames(a.log, sc.ID, "allow", sc.Allow, sourceToolNames(src))
+ 		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return allowed[d.Name] })
+ 	}
++	if len(sc.Deny) > 0 {
++		denied := make(map[string]bool, len(sc.Deny))
++		for _, name := range sc.Deny {
++			denied[name] = true
++		}
++		warnUnknownToolNames(a.log, sc.ID, "deny", sc.Deny, sourceToolNames(src))
++		src = agent.NewFilterSource(src, func(d core.ToolDef) bool { return !denied[d.Name] })
++	}
+ 	// Outermost: map an unreachable-server transport error on any call to a
+ 	// non-fatal ErrNotAvailableNow miss (docs/SERVER_STATE.md).
+ 	src = newAvailabilitySource(src, sc.ID)
+@@ -488,6 +497,16 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App,
+ 	}
+ 	app.servers.group = client.NewGroup(client.WithObserver(onState))
+ 	for _, sc := range cfg.Servers {
++		// Resolve any ${NAME} header references now, at client build time.
++		// A missing or empty variable skips the whole server entry and logs
++		// a line naming the variable (never a value): sending an empty
++		// header the operator never asked for would be worse than no server.
++		headers, missing := resolveHeaders(sc.Headers)
++		if missing != "" {
++			app.log.Warn("host: server skipped, header env var is not set",
++				"server", sc.ID, "env", missing)
++			continue
++		}
+ 		copts := []client.ClientOption{
+ 			client.WithGetSSEStream(),
+ 			client.WithTasksExtension(),
+@@ -496,6 +515,9 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App,
+ 			client.WithNotificationCallback(app.listWatch.notify(sc.ID)),
+ 			client.WithTracerProvider(o.tp),
+ 		}
++		if opt := headersOption(headers); opt != nil {
++			copts = append(copts, opt)
++		}
+ 		if app.roots != nil {
+ 			copts = append(copts, client.WithRootsHandler(app.roots.list), client.WithFileInputs())
+ 		}
+diff --git a/host/config.go b/host/config.go
+index 2200e970..9cc39721 100644
+--- a/host/config.go
++++ b/host/config.go
+@@ -691,6 +691,17 @@ type ServerConfig struct {
+ 	// the agent doesn't have is skipped.
+ 	EnvPass []string `json:"envPass,omitempty"`
+ 
++	// Headers are extra HTTP headers sent with every request to a URL server,
++	// such as an API key the server expects in a custom header. A value may
++	// reference an environment variable as ${NAME}, resolved from the
++	// environment when the client is built. The resolved value is never
++	// logged or kept in the config. A header whose variable is unset or
++	// empty skips the whole server entry rather than sending an empty
++	// header, and the host logs a line naming the variable (never its
++	// value). Substitution applies to values only, not to URL, Command or
++	// Args. Applies to a URL server, not a command.
++	Headers map[string]string `json:"headers,omitempty"`
++
+ 	// StartupTimeoutSec bounds how long Command gets to start and answer
+ 	// initialize, after which the server is failed and retried in the
+ 	// background like an unreachable URL. Zero means the client's default
+@@ -714,9 +725,21 @@ type ServerConfig struct {
+ 	Auth *AuthConfig `json:"auth,omitempty"`
+ 
+ 	// Allow, when non-empty, restricts this server to the named tools
+-	// (a FilterSource capability boundary, not a display preference).
++	// (a FilterSource capability boundary, not a display preference). Names
++	// are the server's own, unprefixed. An empty list ("allow": []) is an
++	// error, not "all". A name that matches no tool the server advertises
++	// is logged, so a typo doesn't hide silently. Mutually exclusive with
++	// Deny.
+ 	Allow []string `json:"allow,omitempty"`
+ 
++	// Deny hides the named tools from this server, by their exact,
++	// unprefixed names. It is the complement of Allow (a FilterSource
++	// capability boundary): every other tool stays offered. An empty list
++	// ("deny": []) is an error, not "nothing denied". A name that matches
++	// no tool the server advertises is logged. Mutually exclusive with
++	// Allow.
++	Deny []string `json:"deny,omitempty"`
++
+ 	// Required makes boot block until this server is connected. NewApp waits
+ 	// for it, up to the required-timeout, instead of returning while it is
+ 	// still connecting. Use it when the agent is useless without the server.
+@@ -979,6 +1002,20 @@ func (c *Config) Validate() error {
+ 			return fmt.Errorf("servers[%d] (%s): auth applies to a url server, not a command", i, s.ID)
+ 		case s.URL != "" && (len(s.Args) > 0 || s.Dir != "" || len(s.Env) > 0 || len(s.EnvPass) > 0 || s.StartupTimeoutSec > 0):
+ 			return fmt.Errorf("servers[%d] (%s): args, dir, env, envPass and startupTimeoutSec apply to a command server", i, s.ID)
++		case s.Command != "" && len(s.Headers) > 0:
++			return fmt.Errorf("servers[%d] (%s): headers apply to a url server, not a command", i, s.ID)
++		}
++		if s.Allow != nil && s.Deny != nil {
++			return fmt.Errorf("servers[%d] (%s): set allow or deny, not both", i, s.ID)
++		}
++		// An explicitly empty list is a mistake, not a request for all (or
++		// none). The JSON key present with [] unmarshals to a non-nil empty
++		// slice, so nil (key absent) is the only "unset".
++		if s.Allow != nil && len(s.Allow) == 0 {
++			return fmt.Errorf("servers[%d] (%s): allow is empty (list the tools to keep, or omit allow)", i, s.ID)
++		}
++		if s.Deny != nil && len(s.Deny) == 0 {
++			return fmt.Errorf("servers[%d] (%s): deny is empty (list the tools to hide, or omit deny)", i, s.ID)
+ 		}
+ 		if _, ok := client.ParseClientMode(s.Wire); s.Wire != "" && !ok {
+ 			return fmt.Errorf("servers[%d] (%s): wire %q: want legacy, adaptive or stateless", i, s.ID, s.Wire)
+diff --git a/host/headers.go b/host/headers.go
+new file mode 100644
+index 00000000..118cfe98
+--- /dev/null
++++ b/host/headers.go
+@@ -0,0 +1,134 @@
++package host
++
++import (
++	"context"
++	"log/slog"
++	"net/http"
++	"os"
++	"strings"
++	"unicode"
++
++	agent "github.com/panyam/chakra"
++	"github.com/panyam/mcpkit/client"
++)
++
++// envRef is one ${NAME} reference found in a header value, at the byte span
++// [start, end) of the "${...}" text.
++type envRef struct {
++	name       string
++	start, end int
++}
++
++// findEnvRefs scans s for ${NAME} references. NAME is a run of letters,
++// digits and underscores (the usual env var shape). A "$" that isn't followed
++// by '{' is left alone, so a literal dollar sign survives.
++func findEnvRefs(s string) []envRef {
++	var refs []envRef
++	for i := 0; i < len(s); i++ {
++		if s[i] != '$' || i+1 >= len(s) || s[i+1] != '{' {
++			continue
++		}
++		j := i + 2
++		for j < len(s) && isEnvNameByte(s[j]) {
++			j++
++		}
++		if j == i+2 || j >= len(s) || s[j] != '}' {
++			continue
++		}
++		refs = append(refs, envRef{name: s[i+2 : j], start: i, end: j + 1})
++		i = j
++	}
++	return refs
++}
++
++func isEnvNameByte(b byte) bool {
++	return b == '_' || unicode.IsDigit(rune(b)) || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
++}
++
++// resolveHeaders expands the ${NAME} references in every header value from the
++// environment. The resolved map is held only in memory, by the client's
++// modify-request callback, and never logged or written back to the config.
++//
++// A variable that is unset or empty makes the whole server unusable: the
++// returned missing name is non-empty and the caller skips the server entry and
++// logs a line naming the variable (never a value). A header value with no
++// reference is sent as-is. Substitution never applies to URL, Command or Args.
++func resolveHeaders(headers map[string]string) (resolved map[string]string, missing string) {
++	if len(headers) == 0 {
++		return nil, ""
++	}
++	resolved = make(map[string]string, len(headers))
++	for k, v := range headers {
++		refs := findEnvRefs(v)
++		if len(refs) == 0 {
++			resolved[k] = v
++			continue
++		}
++		var b strings.Builder
++		last := 0
++		for _, r := range refs {
++			val := os.Getenv(r.name)
++			if val == "" {
++				// The first missing variable is the one reported. Turning it
++				// into an empty string would send a header the operator never
++				// asked for (and never see), so the whole entry is dropped.
++				return nil, r.name
++			}
++			b.WriteString(v[last:r.start])
++			b.WriteString(val)
++			last = r.end
++		}
++		b.WriteString(v[last:])
++		resolved[k] = b.String()
++	}
++	return resolved, ""
++}
++
++// headersOption builds a client option that sets the resolved headers on every
++// outgoing HTTP request. It is a no-op (nil) when there are no headers. The
++// map is copied into the closure, so the config's map is not retained, and a
++// resolved value never appears in a log line. Both the log and the closure
++// hold only the header names and the values the operator configured.
++func headersOption(resolved map[string]string) client.ClientOption {
++	if len(resolved) == 0 {
++		return nil
++	}
++	h := resolved
++	return client.WithModifyRequest(func(req *http.Request) {
++		for k, v := range h {
++			req.Header.Set(k, v)
++		}
++	})
++}
++
++// sourceToolNames lists a source's tool names for the unknown-name check. An
++// error listing is treated as an empty set: the name check is diagnostic, and
++// a server that can't list is already reported elsewhere.
++func sourceToolNames(src agent.ToolSource) map[string]bool {
++	defs, err := src.Tools(context.Background())
++	if err != nil {
++		return nil
++	}
++	names := make(map[string]bool, len(defs))
++	for _, d := range defs {
++		names[d.Name] = true
++	}
++	return names
++}
++
++// warnUnknownToolNames logs a line for each name in allow or deny that the
++// server does not advertise, so a misspelled entry is visible rather than a
++// silent no-op. kind is "allow" or "deny" and names the list in the message.
++// names is the server's own tool names (unprefixed), as listed at register
++// time. A nil logger is a no-op.
++func warnUnknownToolNames(log *slog.Logger, serverID, kind string, list []string, names map[string]bool) {
++	if log == nil || len(list) == 0 {
++		return
++	}
++	for _, want := range list {
++		if !names[want] {
++			log.Warn("host: server tool name not found",
++				"server", serverID, "list", kind, "name", want)
++		}
++	}
++}
+diff --git a/host/headers_test.go b/host/headers_test.go
+new file mode 100644
+index 00000000..7b345578
+--- /dev/null
++++ b/host/headers_test.go
+@@ -0,0 +1,367 @@
++package host
++
++import (
++	"bytes"
++	"context"
++	"encoding/json"
++	"log/slog"
++	"net/http"
++	"net/http/httptest"
++	"regexp"
++	"strings"
++	"sync"
++	"testing"
++
++	"github.com/panyam/chakra/chakratest"
++	"github.com/panyam/mcpkit/client"
++	"github.com/panyam/mcpkit/server"
++	"github.com/panyam/mcpkit/testutil"
++)
++
++// headerRecorder wraps the standard test server's handler and records every
++// request's headers, so a test can assert what reached the wire.
++type headerRecorder struct {
++	inner http.Handler
++	url   string
++
++	mu      sync.Mutex
++	headers []http.Header
++}
++
++func (h *headerRecorder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
++	h.mu.Lock()
++	h.headers = append(h.headers, r.Header.Clone())
++	h.mu.Unlock()
++	h.inner.ServeHTTP(w, r)
++}
++
++// seen reports whether any recorded request carried name with value.
++func (h *headerRecorder) seen(name, value string) bool {
++	h.mu.Lock()
++	defer h.mu.Unlock()
++	for _, hd := range h.headers {
++		if hd.Get(name) == value {
++			return true
++		}
++	}
++	return false
++}
++
++// anyHeader reports whether any recorded request carried name at all.
++// It is how the tests check a skipped server never reached the wire.
++func (h *headerRecorder) anyHeader(name string) bool {
++	h.mu.Lock()
++	defer h.mu.Unlock()
++	for _, hd := range h.headers {
++		if hd.Get(name) != "" {
++			return true
++		}
++	}
++	return false
++}
++
++// headerServer starts a test MCP server whose requests are recorded.
++func headerServer(t *testing.T) *headerRecorder {
++	t.Helper()
++	rec := &headerRecorder{inner: testutil.NewTestServer().Handler(server.WithStreamableHTTP(true))}
++	ts := httptest.NewServer(rec)
++	t.Cleanup(ts.Close)
++	rec.url = ts.URL
++	return rec
++}
++
++// A ${NAME} header reference is resolved at build time, and the resolved value
++// reaches the server on its requests.
++func TestServerHeadersResolveEnvAndReachTheWire(t *testing.T) {
++	rec := headerServer(t)
++	t.Setenv("AGENTCHAT_TEST_API_KEY", "sekrit-abc")
++
++	cfg := testConfig(rec.url)
++	cfg.Servers[0].Headers = map[string]string{
++		"X-Api-Key": "${AGENTCHAT_TEST_API_KEY}",
++		"X-Static":  "plain",
++	}
++	if err := cfg.Validate(); err != nil {
++		t.Fatal(err)
++	}
++
++	var out strings.Builder
++	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app.Close()
++
++	if st, _ := app.servers.group.State("test"); st != client.StateReady {
++		t.Fatalf("state %v, want ready", st)
++	}
++	if !rec.seen("X-Api-Key", "sekrit-abc") {
++		t.Fatal("resolved header did not reach the server")
++	}
++	if !rec.seen("X-Static", "plain") {
++		t.Fatal("static header did not reach the server")
++	}
++}
++
++// A missing (or empty) variable skips the server entry and logs a line naming
++// the variable. The value is never logged, and the server never reaches ready.
++func TestServerHeadersMissingEnvSkipsAndLogsTheVariable(t *testing.T) {
++	rec := headerServer(t)
++	t.Setenv("AGENTCHAT_TEST_EMPTY_VAR", "")
++
++	var logBuf bytes.Buffer
++	var out strings.Builder
++	cfg := testConfig(rec.url)
++	cfg.Servers[0].Headers = map[string]string{
++		"X-Api-Key": "${AGENTCHAT_TEST_MISSING_VAR}",
++		"X-Other":   "ok",
++	}
++	app, err := NewApp(cfg, &out, strings.NewReader(""),
++		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})),
++		WithLogger(slog.New(slog.NewTextHandler(&logBuf, nil))),
++	)
++	if err != nil {
++		t.Fatalf("boot must not fail: %v", err)
++	}
++	defer app.Close()
++
++	if s, ok := app.servers.group.State("test"); ok {
++		t.Fatalf("skipped server must not be in the group: state=%v ok=%v", s, ok)
++	}
++	logs := logBuf.String()
++	if !strings.Contains(logs, "AGENTCHAT_TEST_MISSING_VAR") {
++		t.Fatalf("log must name the missing variable:\n%s", logs)
++	}
++	// No resolved value leaked: nothing from the header value should appear.
++	for _, hdr := range rec.headers {
++		if hdr.Get("X-Api-Key") != "" {
++			t.Fatalf("skipped server must not send a header: %q", hdr.Get("X-Api-Key"))
++		}
++	}
++
++	// A variable that is set but empty also skips.
++	var logBuf2 bytes.Buffer
++	cfg2 := testConfig(rec.url)
++	cfg2.Servers[0].Headers = map[string]string{"X-Api-Key": "${AGENTCHAT_TEST_EMPTY_VAR}"}
++	app2, err := NewApp(cfg2, &out, strings.NewReader(""),
++		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})),
++		WithLogger(slog.New(slog.NewTextHandler(&logBuf2, nil))),
++	)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app2.Close()
++	if _, ok := app2.servers.group.State("test"); ok {
++		t.Fatal("an empty variable must skip the server too")
++	}
++	if !strings.Contains(logBuf2.String(), "AGENTCHAT_TEST_EMPTY_VAR") {
++		t.Fatalf("log must name the empty variable:\n%s", logBuf2.String())
++	}
++}
++
++// The resolved header value is never logged, and the config's map is never
++// mutated with the resolved value.
++func TestServerHeadersResolvedValueIsNotLoggedNorStored(t *testing.T) {
++	rec := headerServer(t)
++	t.Setenv("AGENTCHAT_TEST_SECRET", "top-secret-value")
++
++	var logBuf bytes.Buffer
++	cfg := testConfig(rec.url)
++	cfg.Servers[0].Headers = map[string]string{"X-Secret": "${AGENTCHAT_TEST_SECRET}"}
++	app, err := NewApp(cfg, &bytes.Buffer{}, strings.NewReader(""),
++		WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"})),
++		WithLogger(slog.New(slog.NewTextHandler(&logBuf, nil))),
++	)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app.Close()
++	if strings.Contains(logBuf.String(), "top-secret-value") {
++		t.Fatalf("resolved value must not be logged:\n%s", logBuf.String())
++	}
++	if got := cfg.Servers[0].Headers["X-Secret"]; got != "${AGENTCHAT_TEST_SECRET}" {
++		t.Fatalf("config header must keep its ${NAME} reference, got %q", got)
++	}
++}
++
++// Deny hides the named tools by exact, unprefixed name and leaves the rest.
++func TestServerDenyHidesNamedTools(t *testing.T) {
++	ts := startTestServer(t)
++	cfg := testConfig(ts.URL)
++
++	// First find out what the test server offers, so the deny list names a
++	// real tool.
++	var baseline strings.Builder
++	app0, err := NewApp(testConfig(ts.URL), &baseline, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "x"})))
++	if err != nil {
++		t.Fatal(err)
++	}
++	all, err := app0.sources.Tools(context.Background())
++	app0.Close()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(all) < 2 {
++		t.Fatalf("need at least 2 tools to test deny, got %d", len(all))
++	}
++	hidden := all[0].Name
++
++	cfg.Servers[0].Deny = []string{hidden}
++	var out strings.Builder
++	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "x"})))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app.Close()
++
++	tools, err := app.sources.Tools(context.Background())
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, d := range tools {
++		if d.Name == hidden {
++			t.Fatalf("deny must hide %q, still listed", hidden)
++		}
++	}
++	if len(tools) != len(all)-1 {
++		t.Fatalf("deny must hide exactly one tool: got %d want %d", len(tools), len(all)-1)
++	}
++
++	// A denied tool can't be called either (a FilterSource boundary).
++	if _, err := app.sources.Call(context.Background(), hidden, nil); err == nil {
++		t.Fatalf("denied tool %q must not be callable", hidden)
++	}
++}
++
++// Allow and Deny are mutually exclusive.
++func TestServerConfigAllowDenyMutuallyExclusive(t *testing.T) {
++	c := &Config{
++		Model:   ModelConfig{BaseURL: "u", Model: "m"},
++		Servers: []ServerConfig{{ID: "x", URL: "http://x", Allow: []string{"a"}, Deny: []string{"b"}}},
++	}
++	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "not both") {
++		t.Fatalf("want an allow/deny exclusion error, got %v", err)
++	}
++}
++
++// An explicitly empty list is an error, not "all" (or "nothing denied").
++func TestServerConfigEmptyAllowOrDenyIsAnError(t *testing.T) {
++	for name, sc := range map[string]ServerConfig{
++		"empty allow": {ID: "x", URL: "http://x", Allow: []string{}},
++		"empty deny":  {ID: "x", URL: "http://x", Deny: []string{}},
++	} {
++		c := &Config{Model: ModelConfig{BaseURL: "u", Model: "m"}, Servers: []ServerConfig{sc}}
++		err := c.Validate()
++		if err == nil {
++			t.Errorf("%s: want an error for an empty list", name)
++			continue
++		}
++		if !strings.Contains(err.Error(), "is empty") {
++			t.Errorf("%s: error %v, want it to say the list is empty", name, err)
++		}
++	}
++
++	// A nil list (the key absent) stays valid.
++	c := &Config{Model: ModelConfig{BaseURL: "u", Model: "m"}, Servers: []ServerConfig{{ID: "x", URL: "http://x"}}}
++	if err := c.Validate(); err != nil {
++		t.Fatalf("absent allow/deny must stay valid: %v", err)
++	}
++}
++
++// A JSON "allow": [] unmarshals to a non-nil empty slice, which validation
++// rejects; the absent key leaves it nil.
++func TestServerConfigEmptyAllowFromJSONIsAnError(t *testing.T) {
++	raw := `{"model":{"baseUrl":"u","model":"m"},"servers":[{"id":"a","url":"http://x/mcp","allow":[]}]}`
++	var cfg Config
++	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
++		t.Fatal(err)
++	}
++	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "is empty") {
++		t.Fatalf("want an error for JSON allow:[], got %v", err)
++	}
++}
++
++// Unknown names in Allow or Deny are logged, so a typo is visible.
++func TestServerAllowDenyUnknownNamesAreLogged(t *testing.T) {
++	ts := startTestServer(t)
++
++	run := func(t *testing.T, mutate func(*ServerConfig)) string {
++		t.Helper()
++		var logBuf bytes.Buffer
++		cfg := testConfig(ts.URL)
++		mutate(&cfg.Servers[0])
++		app, err := NewApp(cfg, &bytes.Buffer{}, strings.NewReader(""),
++			WithProvider(chakratest.NewStubProvider(chakratest.StubTurn{Text: "x"})),
++			WithLogger(slog.New(slog.NewTextHandler(&logBuf, nil))),
++		)
++		if err != nil {
++			t.Fatal(err)
++		}
++		defer app.Close()
++		return logBuf.String()
++	}
++
++	logs := run(t, func(sc *ServerConfig) { sc.Allow = []string{"echo", "no_such_tool_allow"} })
++	if !strings.Contains(logs, "no_such_tool_allow") {
++		t.Fatalf("unknown allow name must be logged:\n%s", logs)
++	}
++	if regexp.MustCompile(`"name":"echo"`).MatchString(logs) {
++		t.Fatalf("a known allow name must not be warned about:\n%s", logs)
++	}
++
++	logs = run(t, func(sc *ServerConfig) { sc.Deny = []string{"no_such_tool_deny"} })
++	if !strings.Contains(logs, "no_such_tool_deny") {
++		t.Fatalf("unknown deny name must be logged:\n%s", logs)
++	}
++}
++
++// Headers apply to a URL server, not a command one.
++func TestServerConfigHeadersRejectedOnCommandServer(t *testing.T) {
++	c := &Config{
++		Model:   ModelConfig{BaseURL: "u", Model: "m"},
++		Servers: []ServerConfig{{ID: "x", Command: "srv", Headers: map[string]string{"X-A": "1"}}},
++	}
++	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "headers apply to a url server") {
++		t.Fatalf("want a headers-on-command error, got %v", err)
++	}
++}
++
++// resolveHeaders is a unit test of the ${NAME} expansion and skip-on-missing
++// rule.
++func TestResolveHeaders(t *testing.T) {
++	t.Setenv("AGENTCHAT_RH_KEY", "v")
++	t.Setenv("AGENTCHAT_RH_EMPTY", "")
++
++	resolved, missing := resolveHeaders(map[string]string{
++		"X-A": "prefix-${AGENTCHAT_RH_KEY}-suffix",
++		"X-B": "plain",
++	})
++	if missing != "" {
++		t.Fatalf("unexpected missing %q", missing)
++	}
++	if resolved["X-A"] != "prefix-v-suffix" || resolved["X-B"] != "plain" {
++		t.Fatalf("resolved = %v", resolved)
++	}
++
++	// Unset (empty) variable: the whole entry's headers are dropped.
++	resolved, missing = resolveHeaders(map[string]string{
++		"X-A": "${AGENTCHAT_RH_KEY}",
++		"X-B": "${AGENTCHAT_RH_EMPTY}",
++	})
++	if resolved != nil {
++		t.Fatalf("resolved should be nil when a var is empty, got %v", resolved)
++	}
++	if missing != "AGENTCHAT_RH_EMPTY" {
++		t.Fatalf("missing = %q, want the empty variable's name", missing)
++	}
++
++	// An undefined variable is reported by name.
++	if _, missing := resolveHeaders(map[string]string{"X-A": "${AGENTCHAT_RH_UNDEFINED}"}); missing != "AGENTCHAT_RH_UNDEFINED" {
++		t.Fatalf("missing = %q", missing)
++	}
++
++	// A literal dollar sign that isn't a reference survives.
++	if r, _ := resolveHeaders(map[string]string{"X-A": "$5.00"}); r["X-A"] != "$5.00" {
++		t.Fatalf("literal dollar changed: %q", r["X-A"])
++	}
++}

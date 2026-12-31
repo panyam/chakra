@@ -1,0 +1,308 @@
+diff --git a/ext/exec/extension.go b/ext/exec/extension.go
+index ce97c3a5..50514f48 100644
+--- a/ext/exec/extension.go
++++ b/ext/exec/extension.go
+@@ -106,6 +106,10 @@ func (e *Extension) Name() string { return "exec" }
+ // Config.Shell is set.
+ func (e *Extension) Tools() (agent.ToolSource, error) { return e.src, nil }
+ 
++// AddWorkspaceRoot implements host.WorkspaceRootUpdater, widening the roots
++// exec tools may run in or write to when a surface runs /add-dir.
++func (e *Extension) AddWorkspaceRoot(_ context.Context, dir string) error { return e.src.AddRoot(dir) }
++
+ // PromptSections states how to read a command's result.
+ //
+ // Without being told, a model gets two things wrong. It treats a non-zero exit
+diff --git a/ext/exec/tools.go b/ext/exec/tools.go
+index d6dd115e..eb8f7661 100644
+--- a/ext/exec/tools.go
++++ b/ext/exec/tools.go
+@@ -177,6 +177,31 @@ func NewSource(cfg Config) (*Source, error) {
+ 	return s, nil
+ }
+ 
++// AddRoot widens command confinement with one more workspace directory. It
++// affects path arguments, shell workdirs, and sandbox write permissions from
++// the next call. Existing allowlisted command working directories do not move.
++func (s *Source) AddRoot(dir string) error {
++	if dir == "" {
++		return errors.New("exec: Config.Roots contains an empty path")
++	}
++	abs, err := filepath.Abs(dir)
++	if err != nil {
++		return fmt.Errorf("exec: resolve root %s: %w", dir, err)
++	}
++	real, err := filepath.EvalSymlinks(abs)
++	if err != nil {
++		return fmt.Errorf("exec: resolve root %s: %w", dir, err)
++	}
++	for _, r := range s.roots {
++		if r == real {
++			return nil
++		}
++	}
++	s.roots = append(s.roots, real)
++	s.write = append(s.write, real)
++	return nil
++}
++
+ func (s *Source) resolveCommand(spec CommandSpec, defaultTimeout time.Duration) (*command, error) {
+ 	if !nameRE.MatchString(spec.Name) {
+ 		return nil, fmt.Errorf("exec: command name %q must match %s", spec.Name, nameRE)
+diff --git a/ext/files/extension.go b/ext/files/extension.go
+index f0cfa066..f767ca90 100644
+--- a/ext/files/extension.go
++++ b/ext/files/extension.go
+@@ -44,6 +44,10 @@ func (e *Extension) Name() string { return "files" }
+ // both, as Config.EditTools chooses.
+ func (e *Extension) Tools() (agent.ToolSource, error) { return e.src, nil }
+ 
++// AddWorkspaceRoot implements host.WorkspaceRootUpdater, widening the roots
++// the file tools accept when a surface runs /add-dir.
++func (e *Extension) AddWorkspaceRoot(_ context.Context, dir string) error { return e.src.AddRoot(dir) }
++
+ // WritePaths reports which files a writing call is about to touch. It returns
+ // the absolute paths that the tool itself will write. A checkpoint or
+ // language-server WriteSpec should use it as the Paths function for these
+diff --git a/ext/files/tools.go b/ext/files/tools.go
+index e4048483..fcb3124e 100644
+--- a/ext/files/tools.go
++++ b/ext/files/tools.go
+@@ -127,6 +127,30 @@ func (s *Source) Close() error {
+ 	return firstErr
+ }
+ 
++// AddRoot widens the source's workspace confinement with one more directory.
++// Existing roots stay open, and the new root is available to the next tool
++// call. A duplicate path is ignored.
++func (s *Source) AddRoot(dir string) error {
++	if dir == "" {
++		return fmt.Errorf("files: Config.Roots contains an empty path")
++	}
++	abs, err := filepath.Abs(dir)
++	if err != nil {
++		return fmt.Errorf("files: resolve root %s: %w", dir, err)
++	}
++	for _, r := range s.roots {
++		if r.path == abs {
++			return nil
++		}
++	}
++	h, err := os.OpenRoot(abs)
++	if err != nil {
++		return fmt.Errorf("files: open root %s: %w", dir, err)
++	}
++	s.roots = append(s.roots, &workspaceRoot{path: abs, h: h})
++	return nil
++}
++
+ // readOnly marks a tool that changes nothing, so read-only-auto and the modes
+ // above it run it without asking. The writes have no annotation, and a missing
+ // annotation reads as destructive. Whether a write can be undone depends on a
+diff --git a/host/commands.go b/host/commands.go
+index 818ec13a..bc8986d9 100644
+--- a/host/commands.go
++++ b/host/commands.go
+@@ -241,6 +241,17 @@ func (a *App) registerBuiltinCommands() {
+ 			return CmdResult{Kind: CmdTasks, Tasks: a.snapshotTasks()}, nil
+ 		}})
+ 
++	r.Register(&Command{Name: "add-dir", Help: "add a workspace root: /add-dir <path>",
++		Run: func(ctx context.Context, args string) (CmdResult, error) {
++			if args == "" {
++				return CmdResult{}, fmt.Errorf("usage: /add-dir <path>")
++			}
++			if err := a.AddWorkspaceRoot(ctx, args); err != nil {
++				return CmdResult{}, err
++			}
++			return msg("added workspace root: " + args)
++		}})
++
+ 	r.Register(&Command{Name: "approve", Help: "show or set approval mode (allow | reversible-auto | read-only-auto | ask)",
+ 		Run: func(_ context.Context, args string) (CmdResult, error) {
+ 			if args != "" && a.approval != nil {
+diff --git a/host/commands_test.go b/host/commands_test.go
+index 63457eaf..fa1172ce 100644
+--- a/host/commands_test.go
++++ b/host/commands_test.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"errors"
+ 	"io"
++	"path/filepath"
+ 	"strings"
+ 	"testing"
+ 
+@@ -125,6 +126,48 @@ func TestApp_DispatchToolsAndQuit(t *testing.T) {
+ 	}
+ }
+ 
++type rootUpdateExt struct {
++	BaseExtension
++	added []string
++}
++
++func (e *rootUpdateExt) Name() string { return "root-update" }
++func (e *rootUpdateExt) AddWorkspaceRoot(_ context.Context, dir string) error {
++	e.added = append(e.added, dir)
++	return nil
++}
++
++func TestApp_DispatchAddDirWidensRootsAndExtensions(t *testing.T) {
++	ctx := context.Background()
++	a, b := t.TempDir(), t.TempDir()
++	ext := &rootUpdateExt{}
++	ts := startTestServer(t)
++	cfg := testConfig(ts.URL)
++	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProviderBuilder(stubBuilder(t)), WithRoots(a), WithExtension(ext))
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(app.Close)
++	res, err := app.Dispatch(ctx, "/add-dir "+b)
++	if err != nil || res.Kind != CmdMessage {
++		t.Fatalf("/add-dir = (%+v, %v)", res, err)
++	}
++	if got := rootURIs(app.Roots()); got != fileURI(t, a)+"\n"+fileURI(t, b) {
++		t.Fatalf("roots after /add-dir = %q", got)
++	}
++	abs, _ := filepath.Abs(b)
++	if len(ext.added) != 1 || ext.added[0] != abs {
++		t.Fatalf("extension roots = %v, want %q", ext.added, abs)
++	}
++}
++
++func TestApp_DispatchAddDirNeedsExistingRoots(t *testing.T) {
++	app, _ := newCmdApp(t)
++	if _, err := app.Dispatch(context.Background(), "/add-dir "+t.TempDir()); err == nil {
++		t.Fatal("/add-dir on a rootless host succeeded")
++	}
++}
++
+ // TestApp_ProviderCompleter pins the argument-completion seam. The TUI
+ // palette (issue 987) will drive it.
+ func TestApp_ProviderCompleter(t *testing.T) {
+diff --git a/host/extension.go b/host/extension.go
+index 028cb8fe..6ad7bfee 100644
+--- a/host/extension.go
++++ b/host/extension.go
+@@ -286,6 +286,14 @@ type Asker interface {
+ 	SetAsk(ask func(ctx context.Context, question string) (bool, error))
+ }
+ 
++// WorkspaceRootUpdater is an optional interface for extensions whose own
++// confinement must track the host's roots. App.SetRoots changes what MCP
++// servers see; extensions such as file and exec tools keep their own roots and
++// widen them through this seam when /add-dir adds a workspace directory.
++type WorkspaceRootUpdater interface {
++	AddWorkspaceRoot(ctx context.Context, dir string) error
++}
++
+ // BaseExtension implements every optional Extension seam as a no-op, so an
+ // extension embeds it and overrides only what it contributes. It deliberately
+ // does not supply Name, because a caller never means to register an unnamed
+diff --git a/host/roots.go b/host/roots.go
+index 17fea989..76452011 100644
+--- a/host/roots.go
++++ b/host/roots.go
+@@ -141,3 +141,40 @@ func (a *App) SetRoots(ctx context.Context, dirs ...string) error {
+ 	}
+ 	return errors.Join(errs...)
+ }
++
++// AddWorkspaceRoot appends one directory to the current workspace roots,
++// widens extensions that keep their own root lists, then publishes the new
++// list to MCP servers through SetRoots. The host must have started with roots;
++// a rootless host did not advertise the roots capability at initialize and
++// cannot add it later.
++func (a *App) AddWorkspaceRoot(ctx context.Context, dir string) error {
++	if a.roots == nil {
++		return errors.New("host: SetRoots needs the host to start with roots (Config.Roots or WithRoots)")
++	}
++	var dirs []string
++	for _, r := range a.Roots() {
++		u, err := url.Parse(r.URI)
++		if err != nil || u.Scheme != "file" {
++			continue
++		}
++		dirs = append(dirs, filepath.FromSlash(u.Path))
++	}
++	abs, err := filepath.Abs(dir)
++	if err != nil {
++		return fmt.Errorf("host: root %q: %w", dir, err)
++	}
++	for _, d := range dirs {
++		if d == abs {
++			return nil
++		}
++	}
++	for _, ext := range a.extensions {
++		if up, ok := ext.(WorkspaceRootUpdater); ok {
++			if err := up.AddWorkspaceRoot(ctx, abs); err != nil {
++				return fmt.Errorf("host: extension %q add root: %w", ext.Name(), err)
++			}
++		}
++	}
++	dirs = append(dirs, abs)
++	return a.SetRoots(ctx, dirs...)
++}
+diff --git a/surfaces/workspace.go b/surfaces/workspace.go
+index 5a668309..3efbf000 100644
+--- a/surfaces/workspace.go
++++ b/surfaces/workspace.go
+@@ -318,6 +318,14 @@ var fileWrites = []string{"write_file", "edit_file", "delete_file", files.PatchT
+ // unattended, and a checkpoint restore is one.
+ type restorable struct{ host.Extension }
+ 
++func (r restorable) AddWorkspaceRoot(ctx context.Context, dir string) error {
++	up, ok := r.Extension.(host.WorkspaceRootUpdater)
++	if !ok {
++		return nil
++	}
++	return up.AddWorkspaceRoot(ctx, dir)
++}
++
+ func (r restorable) Tools() (agent.ToolSource, error) {
+ 	src, err := r.Extension.Tools()
+ 	if err != nil || src == nil {
+diff --git a/surfaces/workspace_test.go b/surfaces/workspace_test.go
+index 3b247d36..a50ef1fd 100644
+--- a/surfaces/workspace_test.go
++++ b/surfaces/workspace_test.go
+@@ -113,6 +113,36 @@ func TestWorkspaceExtensionsNoCheckpoint(t *testing.T) {
+ 	}
+ }
+ 
++func TestWorkspaceAddDirWidensFilesAndExec(t *testing.T) {
++	a, b := t.TempDir(), t.TempDir()
++	if err := os.WriteFile(filepath.Join(b, "new.txt"), []byte("hi\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	exts, err := WorkspaceExtensions(WorkspaceConfig{Roots: []string{a}, Exec: &exec.Config{
++		Sandbox: exec.Unconfined(),
++		Commands: []exec.CommandSpec{{Name: "cat", Argv: []string{"cat"}, Description: "Cat.", ReadOnly: true,
++			Args: &exec.ArgPolicy{Max: 1, Match: `^[-\w./]+$`, Paths: true}}},
++	}, NoInstructions: true})
++	if err != nil {
++		t.Fatalf("WorkspaceExtensions: %v", err)
++	}
++	for _, ext := range exts {
++		if up, ok := ext.(host.WorkspaceRootUpdater); ok {
++			if err := up.AddWorkspaceRoot(context.Background(), b); err != nil {
++				t.Fatalf("AddWorkspaceRoot(%s): %v", ext.Name(), err)
++			}
++		}
++	}
++	tools, _ := exts[1].Tools()
++	if res, err := tools.Call(context.Background(), "read_file", map[string]any{"path": filepath.Join(b, "new.txt")}); err != nil || !strings.Contains(res.Content[0].Text, "hi") {
++		t.Fatalf("read_file in added root = (%v, %v)", res, err)
++	}
++	run, _ := exts[2].Tools()
++	if res, err := run.Call(context.Background(), "run_cat", map[string]any{"args": []any{filepath.Join(b, "new.txt")}}); err != nil || !strings.Contains(res.Content[0].Text, "hi") {
++		t.Fatalf("run_cat in added root = (%v, %v)", res, err)
++	}
++}
++
+ // TestWorkspaceExtensionsReachAnApp is the test for issue 1293. It builds a
+ // real host.App through host.WithExtension. Then it asserts that every seam
+ // from the extensions actually arrives.
