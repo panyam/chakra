@@ -640,6 +640,7 @@ A relative folder is read under every workspace root. A skill's folder can be a 
 | `--instructions off` | leaves out the instructions and rules, and keeps the skills |
 | hooks, permissions, MCP servers | not read, since they run code or widen access |
 | privacy | the text goes to the active model's provider |
+| loading a skill | asks first, except in mode `allow`. A `"load_skill": "allow"` rule also lets a repository skill grant itself tools unasked, so avoid it in a repository you don't trust |
 
 ## Use it
 
