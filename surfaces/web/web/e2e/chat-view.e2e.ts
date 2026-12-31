@@ -286,3 +286,23 @@ test("a question's diff is colored, and the rest of the question is text", async
   await expect(ask).toContainText("- item");
   await expect(ask.locator(".diff")).toHaveCount(0);
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 700 }, hasTouch: true });
+
+  test("two fingers zoom a diagram", async ({ page }) => {
+    await set(page, { items: [{ role: "assistant", text: "```mermaid\ngraph LR\n  A --> B --> C --> D --> E --> F\n```" }] });
+    await page.getByRole("button", { name: "Open the diagram full screen" }).tap();
+    const pic = page.getByRole("dialog").getByRole("img");
+    const first = (await pic.boundingBox())!;
+    expect(first.width).toBeLessThanOrEqual(391); // it fits the screen
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: string, ...xs: number[]) =>
+      cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: xs.map((x, id) => ({ x, y: 350, id })) });
+    await touch("touchStart", 170, 220);
+    await touch("touchMove", 145, 245);
+    await touch("touchMove", 120, 270);
+    await touch("touchEnd");
+    expect((await pic.boundingBox())!.width / first.width).toBeCloseTo(3, 0);
+  });
+});
