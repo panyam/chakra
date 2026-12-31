@@ -13,7 +13,7 @@ describe("statusText", () => {
     expect(statusText({ model: "claude", session: "default" })).toBe("model claude · session default");
   });
   it("shows the approval mode when there is a gate", () => {
-    expect(statusText(statusFrom({ modelLabel: "claude", runId: "r", approvalMode: "ask" }))).toBe("model claude · session r · approvals ask");
+    expect(statusText(statusFrom({ modelLabel: "claude", runId: "r", approvalMode: "ask" }))).toBe("model claude · approvals ask · session r");
   });
   it("follows a session change with no model yet", () => {
     expect(statusText({ model: "", session: "run-2" })).toBe("model — · session run-2");

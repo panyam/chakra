@@ -92,3 +92,9 @@ func TestVerdicts(t *testing.T) {
 		}
 	}
 }
+
+func TestTheStatusLineShowsApprovalsBeforeALongSessionID(t *testing.T) {
+	if got, want := formatStatus("m", "s1", "allow", usageMsg{}, 0), "model m · approvals allow · session s1"; got != want {
+		t.Errorf("formatStatus = %q, want %q", got, want)
+	}
+}

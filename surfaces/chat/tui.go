@@ -49,10 +49,12 @@ func formatStatus(model, session, approval string, u usageMsg, window int) strin
 	if session == "" {
 		session = "no session"
 	}
-	parts := []string{"model " + model, "session " + session}
+	parts := []string{"model " + model}
 	if approval != "" {
 		parts = append(parts, "approvals "+approval)
 	}
+	// A server's session id is long, and a narrow terminal cuts the end.
+	parts = append(parts, "session "+session)
 	if u.in > 0 || u.out > 0 {
 		parts = append(parts, fmt.Sprintf("ctx %d↑ %d↓ tok", u.in, u.out))
 	}
