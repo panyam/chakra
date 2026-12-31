@@ -124,7 +124,7 @@ func (p *askPanel) show(m askMsg) string {
 	in := textinput.New()
 	in.Prompt = ""
 	in.Focus()
-	p.open = &openAsk{id: m.id, title: firstLine(text), form: form, input: in}
+	p.open = &openAsk{id: m.id, title: questionTitle(text), form: form, input: in}
 	return "? " + text
 }
 
@@ -132,7 +132,7 @@ func (p *askPanel) show(m askMsg) string {
 // when somebody else answered it, or when the answer comes from the store.
 func (p *askPanel) gone(m askGoneMsg) string {
 	if m.id < 0 {
-		return "  " + verdict(m.action, m.approval, m.by) + ": " + firstLine(m.question)
+		return "  " + verdict(m.action, m.approval, m.by) + ": " + questionTitle(m.question)
 	}
 	if p.open == nil || (m.by != "" && m.id != p.open.id) {
 		return ""
@@ -215,4 +215,16 @@ func printable(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// questionTitle is a question's first line, since the rest can be a whole diff.
+// A line such as "Run in the sandbox:" gets the next one too, which has the
+// command.
+func questionTitle(question string) string {
+	first, rest, _ := strings.Cut(question, "\n")
+	if strings.HasSuffix(first, ":") {
+		next, _, _ := strings.Cut(rest, "\n")
+		return strings.TrimSpace(first + " " + strings.TrimSpace(next))
+	}
+	return first
 }

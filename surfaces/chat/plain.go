@@ -211,7 +211,7 @@ func (p *plain) event(ctx context.Context, ev host.HostEvent) {
 			p.ask = nil
 			p.say("\n  " + verdict(ev.Action, ev.Approval, ev.By))
 		case ev.AskID < 0:
-			p.say("  " + verdict(ev.Action, ev.Approval, ev.By) + ": " + firstLine(printable(ev.Message)))
+			p.say("  " + verdict(ev.Action, ev.Approval, ev.By) + ": " + questionTitle(printable(ev.Message)))
 		}
 	case host.HostSessionUpdated:
 		if p.mine[ev.ClientMessageID] {

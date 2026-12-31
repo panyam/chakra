@@ -136,6 +136,18 @@ type Config struct {
 	// reading credentials. So the default denies the well-known credential
 	// locations, and doesn't pretend the profile confines more than it does.
 	DenyRead []string
+
+	// DenyEnv removes environment variables from every command, by name. A
+	// pattern is a glob, and case doesn't matter. Nil means DefaultDenyEnv,
+	// and an explicitly empty non-nil slice means a command gets them all.
+	//
+	// A command the user let out of the sandbox doesn't get them either. The
+	// user approved that command, and not every hook and build script it runs.
+	//
+	// On macOS a command that sets out to can still read the environment of
+	// the user's other processes, this one included, through the
+	// kern.procargs2 sysctl. No sandbox-exec rule stops that. bwrap does.
+	DenyEnv []string
 }
 
 // DefaultDenyRead lists credential locations a build or test command has no

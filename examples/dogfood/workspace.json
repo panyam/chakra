@@ -50,6 +50,20 @@
         "readOnly": true,
         "timeout": "5m"
       }
-    ]
+    ],
+    "shell": {
+      "timeout": "5m",
+      "rules": [
+        { "prefix": ["git", ["status", "diff", "log", "show", "add", "blame", "rev-parse", "ls-files"]], "decision": "allow" },
+        { "prefix": [["ls", "cat", "head", "tail", "wc", "grep", "rg", "pwd"]], "decision": "allow" },
+        { "prefix": ["go", ["test", "vet", "build", "list", "doc", "version"]], "decision": "allow" },
+        { "prefix": ["git", "push"], "decision": "prompt", "justification": "publishes commits" },
+        { "prefix": ["git", "push", ["--force", "-f", "--force-with-lease", "--mirror"]], "decision": "forbidden", "justification": "rewrites shared history",
+          "match": [["git", "push", "--force", "origin", "x"]], "notMatch": [["git", "push", "origin", "x"]] },
+        { "prefix": ["git", "reset", "--hard"], "decision": "prompt", "justification": "discards uncommitted work" },
+        { "prefix": ["rm", ["-rf", "-fr", "-r"]], "decision": "prompt", "justification": "recursive delete" },
+        { "prefix": ["gh"], "decision": "prompt", "justification": "acts on GitHub as you" }
+      ]
+    }
   }
 }

@@ -30,7 +30,7 @@ import (
 	"github.com/spf13/viper"
 )
 
-// releaseVersion is set at link time by scripts/install-agentchat.sh, which
+// releaseVersion is set at link time by scripts/install.sh, which
 // builds a tagged release from a clone, so the binary reports the tag rather
 // than the clone's commit.
 var releaseVersion string

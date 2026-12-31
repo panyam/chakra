@@ -54,6 +54,7 @@ pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct, Dim int
 pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct, Model string
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, Commands []CommandFile
+pkg github.com/panyam/chakra/surfaces, type ExecFile struct, DenyEnv []string
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, DenyRead []string
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, InlineOutput int
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, MaxOutput int

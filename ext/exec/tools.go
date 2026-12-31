@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	osexec "os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -38,6 +39,7 @@ type Source struct {
 	inline      int
 	write       []string
 	denyRead    []string
+	denyEnv     []string
 	shell       *shell
 	procs       *procManager
 	egress      *egress
@@ -120,6 +122,15 @@ func NewSource(cfg Config) (*Source, error) {
 	if denyRead == nil {
 		denyRead = DefaultDenyRead
 	}
+	denyEnv := cfg.DenyEnv
+	if denyEnv == nil {
+		denyEnv = DefaultDenyEnv
+	}
+	for _, pattern := range denyEnv {
+		if _, err := path.Match(pattern, ""); err != nil {
+			return nil, fmt.Errorf("exec: Config.DenyEnv %q: %w", pattern, err)
+		}
+	}
 
 	s := &Source{
 		roots:     roots,
@@ -130,6 +141,7 @@ func NewSource(cfg Config) (*Source, error) {
 		inline:    inlineOutput,
 		write:     append(append([]string{}, roots...), expandPaths(writePaths)...),
 		denyRead:  expandPaths(denyRead),
+		denyEnv:   denyEnv,
 	}
 
 	for i := range cfg.Commands {
@@ -197,7 +209,7 @@ func NewSource(cfg Config) (*Source, error) {
 
 // policy is what the sandbox enforces for a command run in dir.
 func (s *Source) policy(dir string, allowNetwork bool) Policy {
-	p := Policy{Write: s.writeList(), DenyRead: s.denyRead, Dir: dir, AllowNetwork: allowNetwork}
+	p := Policy{Write: s.writeList(), DenyWrite: gitGuards(s.rootList()), DenyRead: s.denyRead, Dir: dir, AllowNetwork: allowNetwork}
 	if s.egress != nil {
 		p.ProxyAddr = s.egress.addr()
 		if s.egress.unix != nil {
@@ -458,9 +470,7 @@ func (s *Source) spawn(ctx context.Context, sp spawnSpec) spawned {
 	// the resolved path.
 	cmd.Args = sp.argv
 	cmd.Dir = sp.dir
-	if s.egress != nil {
-		cmd.Env = append(os.Environ(), s.egress.env()...)
-	}
+	cmd.Env = s.commandEnv()
 	setProcessGroup(cmd)
 
 	stdout := newCapBuffer(s.maxOutput)

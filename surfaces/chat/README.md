@@ -217,7 +217,7 @@ agentchat exec --config benchmarks/exec-arms/agentchat.json --active gpt-5.5 \
 
 | Concern | How |
 |---|---|
-| pin agentchat | `make install-agentchat VERSION=v0.4.0` from the repo root |
+| pin agentchat | `make install VERSION=v0.4.0` from the repo root (installs agentweb too) |
 | why not `go install ...@v0.4.0` | `surfaces/chat/go.mod` keeps relative `replace` lines at its tags |
 | what the target does | clones the tag and its mcpkit side by side, then builds |
 | `--version` | the tag; else `devel+<commit>`, with `-dirty` for a changed tree |
@@ -538,7 +538,7 @@ go run . --config chat.json --workspace ~/code/project \
 | `exec.network` | `{"allow": [hosts], "ask": true}` through a local proxy |
 | `exec.shell.processes` | `exec_command`, `write_stdin`, `list_processes`, `kill_process` |
 | `exec.timeout`, `exec.maxOutput` | defaults `2m` and 1 MiB per stream |
-| `exec.writePaths`, `exec.denyRead` | override the defaults; `[]` means none |
+| `exec.writePaths`, `exec.denyRead`, `exec.denyEnv` | override the defaults; `[]` means none |
 | `languageServers` | diagnostics after each edit, `goto_definition`, `find_references` |
 | `repoMap` | a ranked repository map in the system prompt |
 | `editTools` | `["edit_file"]`, `["apply_patch"]`, or both (default) |

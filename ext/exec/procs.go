@@ -505,9 +505,7 @@ func (s *Source) execCommand(args map[string]any) *core.ToolResult {
 	}
 	cmd := osexec.Command(path, argv[1:]...)
 	cmd.Args, cmd.Dir = argv, dir
-	if s.egress != nil {
-		cmd.Env = append(os.Environ(), s.egress.env()...)
-	}
+	cmd.Env = s.commandEnv()
 	p := &proc{command: a.Cmd, cmd: cmd, tty: a.TTY, out: &tailBuffer{max: m.cfg.MaxOutput}, done: make(chan struct{}), started: time.Now()}
 	m.mu.Lock()
 	report := m.report

@@ -98,3 +98,15 @@ func TestTheStatusLineShowsApprovalsBeforeALongSessionID(t *testing.T) {
 		t.Errorf("formatStatus = %q, want %q", got, want)
 	}
 }
+
+func TestAnAnswerShowsTheCommand(t *testing.T) {
+	for question, want := range map[string]string{
+		"run make?\nwith a diff": "run make?",
+		"Run in the sandbox-exec sandbox:\n  git commit -m x\nin /repo": "Run in the sandbox-exec sandbox: git commit -m x",
+		"Pick one:": "Pick one:",
+	} {
+		if got := questionTitle(question); got != want {
+			t.Errorf("questionTitle(%q) = %q, want %q", question, got, want)
+		}
+	}
+}
