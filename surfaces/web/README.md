@@ -461,6 +461,10 @@ Outside CI, Playwright reuses any server already on its ports (8099 and up,
 see `web/playwright.config.ts`). If another process holds one, every check
 fails against the wrong page. Check with `lsof -i :8099` first.
 
+The server compresses each static file once and sends it with brotli or gzip. A
+browser keeps the files with a hash in their name, such as `chunk-I5SY67OQ.js`,
+and asks each time whether `app.js` changed (`static.FileServer` in goapplib).
+
 The built bundle is committed under `static/`, so `go build` and
 `just test-agent` need no Node step. Rebuild it after a frontend change.
 Suppose a rebase or merge conflicts in `static/`. Don't pick a side. Take either
