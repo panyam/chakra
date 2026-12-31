@@ -253,13 +253,14 @@ func (s *tuiObserver) fold(ev host.HostEvent) []tea.Msg {
 // behavior routes through the link. The model is pure
 // presentation.
 type tuiModel struct {
-	link      *link
-	surface   *tuiObserver
-	ta        textarea.Model
-	keys      appKeys
-	help      help.Model
-	modalHost // an open interactive dialog (/mcp, /sessions) as the focused layer
-	asks      askPanel
+	cols, rows int // the terminal's size
+	link       *link
+	surface    *tuiObserver
+	ta         textarea.Model
+	keys       appKeys
+	help       help.Model
+	modalHost  // an open interactive dialog (/mcp, /sessions) as the focused layer
+	asks       askPanel
 	turnState
 	out     *printer
 	showAll bool // ? toggled the full-help view
@@ -315,6 +316,7 @@ func (m tuiModel) Init() tea.Cmd { return textarea.Blink }
 func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		m.cols, m.rows = msg.Width, msg.Height
 		m.ta.SetWidth(msg.Width)
 		if m.surface != nil {
 			m.surface.setWidth(msg.Width)
@@ -382,6 +384,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case noticeMsg:
 		return m, m.out.print(string(msg))
+
+	case shareMsg:
+		return m, m.out.print(shareText(msg.links, m.cols, m.rows))
 
 	case restartMsg:
 		m.pending, m.asks.open, m.turnState = "", nil, turnState{}

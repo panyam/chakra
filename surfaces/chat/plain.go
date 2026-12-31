@@ -53,6 +53,8 @@ type plain struct {
 	sessions *switcher
 	next     *hostclient.Session // the user picked another session
 
+	size func() (cols, rows int, ok bool)
+
 	// done gets the end of each call, to run on the loop's goroutine.
 	done chan func()
 }
@@ -96,7 +98,7 @@ func readLines(ctx context.Context, in io.Reader) <-chan string {
 func plainLoop(ctx context.Context, s *hostclient.Session, sessions *switcher, lines <-chan string, out io.Writer, color bool, interrupt <-chan os.Signal) (*hostclient.Session, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	p := &plain{s: s, sessions: sessions, out: out, buf: &bytes.Buffer{}, mine: map[string]bool{}, done: make(chan func())}
+	p := &plain{s: s, sessions: sessions, out: out, buf: &bytes.Buffer{}, mine: map[string]bool{}, size: stdoutSize, done: make(chan func())}
 	p.render = host.NewTerminalRendererColor(p.buf, color)
 
 	events, ended := make(chan func()), make(chan error, 1)
@@ -259,6 +261,9 @@ func (p *plain) line(ctx context.Context, line string) {
 		}
 		p.show(printable(p.ask.Prompt()))
 	case line == "":
+	case isShare(line):
+		p.command = true
+		p.call(ctx, func() func() { return p.share(ctx) })
 	case p.sessions.owns(line):
 		p.command = true
 		p.call(ctx, func() func() {
@@ -300,6 +305,23 @@ func (p *plain) switched(res switched, err error) {
 		p.show(p.sessions.text(res.list))
 	default:
 		p.say(res.message)
+	}
+}
+
+func (p *plain) share(ctx context.Context) func() {
+	text := notShared
+	if p.sessions != nil {
+		links, err := p.s.Links(ctx)
+		if err != nil {
+			text = "error: " + printable(err.Error())
+		} else {
+			cols, rows, _ := p.size()
+			text = shareText(links, cols, rows)
+		}
+	}
+	return func() {
+		p.command = false
+		p.say(text)
 	}
 }
 
