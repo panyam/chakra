@@ -98,18 +98,24 @@ func TestSourcesMatch(t *testing.T) {
 	}
 }
 
-// A seed gives the same script every time, and the tool-source fuzzer
+// A seed gives the same input every time, and the tool-source fuzzer
 // soon makes a child reuse its parent's call id.
 func TestFuzzersAreSeeded(t *testing.T) {
-	for _, f := range spec661.Fuzz {
-		gen := func(seed uint64) string {
-			return f.Gen(rand.New(rand.NewPCG(seed, 0))).describe()
-		}
-		if gen(7) != gen(7) {
-			t.Errorf("%s: seed 7 gives two scripts", f.ID)
-		}
-		if gen(7) == gen(8) && gen(8) == gen(9) {
-			t.Errorf("%s: seeds 7 to 9 give one script", f.ID)
+	for issue, spec := range specs {
+		for _, f := range spec.Fuzz {
+			if f.Do != nil {
+				continue
+			}
+			gen := func(seed uint64) string {
+				in := f.Gen(rand.New(rand.NewPCG(seed, 0)))
+				return fmt.Sprint(in.describe(), in.Tools)
+			}
+			if gen(7) != gen(7) {
+				t.Errorf("#%d %s: seed 7 gives two inputs", issue, f.ID)
+			}
+			if gen(7) == gen(8) && gen(8) == gen(9) {
+				t.Errorf("#%d %s: seeds 7 to 9 give one input", issue, f.ID)
+			}
 		}
 	}
 	collide := false

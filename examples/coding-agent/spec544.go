@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"os"
 	"path/filepath"
@@ -381,6 +382,67 @@ var spec544 = Spec{
 					return err
 				}
 				return w.has("", id, true)
+			},
+		},
+	},
+	Fuzz: []Fuzz{
+		{
+			// alice and bob create and delete sessions in a random order, their
+			// own and each other's, and the server restarts now and then. After
+			// each step both rosters have to match owned.
+			ID: "rosters",
+			Do: func(l *Lab, rng *rand.Rand) (string, error) {
+				store := "sqlite://" + filepath.Join(l.Dir, "s.db")
+				w, err := multiuser(l, "-session-store", store)
+				if err != nil {
+					return "start", err
+				}
+				users := []string{"alice", "bob"}
+				owned := map[string]string{} // the reference model: each live session's owner
+				var ids, steps []string
+				for range rng.IntN(8) + 4 {
+					user := users[rng.IntN(2)]
+					switch op := rng.IntN(6); {
+					case op == 0:
+						steps = append(steps, "restart")
+						w.srv.Stop()
+						if w, err = multiuser(l, "-session-store", store); err != nil {
+							return strings.Join(steps, ", "), err
+						}
+					case op <= 2 || len(ids) == 0:
+						steps = append(steps, fmt.Sprintf("%s creates s%d", user, len(ids)+1))
+						id, err := w.create(user)
+						if err != nil {
+							return strings.Join(steps, ", "), err
+						}
+						ids, owned[id] = append(ids, id), user
+					default:
+						i := rng.IntN(len(ids))
+						steps = append(steps, fmt.Sprintf("%s deletes s%d", user, i+1))
+						code, err := w.call(user, "DeleteSession", sessionID{ids[i]}, nil)
+						if err != nil {
+							return strings.Join(steps, ", "), err
+						}
+						if owner, live := owned[ids[i]]; live && (code == "") != (owner == user) {
+							return strings.Join(steps, ", "), fmt.Errorf("%s's delete of %s's session answers %q", user, owner, code)
+						}
+						if owned[ids[i]] == user {
+							delete(owned, ids[i])
+						}
+					}
+					for _, u := range users {
+						got, err := w.roster(u)
+						if err != nil {
+							return strings.Join(steps, ", "), err
+						}
+						for i, id := range ids {
+							if has, want := slices.Contains(got, id), owned[id] == u; has != want {
+								return strings.Join(steps, ", "), fmt.Errorf("%s's roster has s%d: %v, want %v", u, i+1, has, want)
+							}
+						}
+					}
+				}
+				return strings.Join(steps, ", "), nil
 			},
 		},
 	},
