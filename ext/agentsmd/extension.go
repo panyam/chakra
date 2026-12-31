@@ -40,7 +40,12 @@ type Config struct {
 	// Profile is the loading rules; see Preset.
 	Profile Profile
 
-	// Home replaces the home directory for "~" in GlobalDir and imports.
+	// Personal are more of the user's own files, read after the profile's
+	// GlobalDir. They let a profile that reads none, or another tool's,
+	// follow what the user wrote for the agents they already use.
+	Personal []Personal
+
+	// Home replaces the home directory for "~" in GlobalDir, Personal and imports.
 	// Empty uses os.UserHomeDir.
 	Home string
 
@@ -48,6 +53,23 @@ type Config struct {
 	// loading. Nil reads the "path", "dir" and "workdir" string arguments,
 	// which covers the file tools and the shell tool.
 	Paths func(info agent.ToolCallInfo) []string
+}
+
+// Personal is one of the user's own instruction files, such as
+// ~/.claude/CLAUDE.md. It applies in every workspace, and the prompt says
+// that the project's files win where the two disagree. A missing file is
+// skipped quietly.
+type Personal struct {
+	// Paths are tried in order, and the first one present and non-empty is
+	// read. Codex, for example, reads ~/.codex/AGENTS.override.md in place of
+	// ~/.codex/AGENTS.md. A leading "~" is the home directory.
+	Paths []string
+
+	// Imports and StripComments are read as Profile's fields of the same
+	// name, for this file alone, since they depend on the tool it was
+	// written for.
+	Imports       bool
+	StripComments bool
 }
 
 // Extension is the instruction-file loader. One instance serves one session,
@@ -104,7 +126,7 @@ func New(cfg Config) (*Extension, error) {
 	}
 	return &Extension{
 		cfg:         cfg,
-		l:           loader{p: cfg.Profile, roots: roots, home: home, r: reader{cache: map[string]cachedFile{}}},
+		l:           loader{p: cfg.Profile, roots: roots, home: home, personal: cfg.Personal, r: reader{cache: map[string]cachedFile{}}},
 		subdirs:     map[string]bool{},
 		frozen:      map[string][]doc{},
 		ruleHit:     map[string]bool{},
@@ -300,13 +322,20 @@ func (e *Extension) load() {
 	e.chainDirs = e.l.chainDirs()
 	e.seenDocs = append(e.l.global(), e.l.chain(e.chainDirs)...)
 	e.startRules = e.l.rules()
+	own, project := splitOwn(e.seenDocs)
 	var always []doc
 	var described, manual []rule
 	for _, r := range e.startRules {
 		e.ruleTold[r.path] = r
 		switch r.kind {
 		case ruleAlways:
-			always = append(always, r.doc(r.alwaysLabel()))
+			d := r.doc(r.alwaysLabel())
+			always = append(always, d)
+			if r.global {
+				own = append(own, d)
+			} else {
+				project = append(project, d)
+			}
 			e.promptRules[r.path] = r
 		case ruleDescription:
 			described = append(described, r)
@@ -318,8 +347,15 @@ func (e *Extension) load() {
 	// render reads a negative cap as "nothing fits". The profile documents a
 	// negative MaxBytes as no cap, so it is clamped to 0 here.
 	limit := max(e.cfg.Profile.MaxBytes, 0)
-	body, n, skipped := render(append(slices.Clip(e.seenDocs), always...), limit, nil)
-	e.promptN = n
+	mine, n, skipped := render(own, limit, nil)
+	left := 0
+	if limit > 0 {
+		if left = limit - n; left == 0 {
+			left = -1
+		}
+	}
+	body, m, more := render(project, left, nil)
+	e.promptN, skipped = n+m, append(skipped, more...)
 	if len(described) > 0 {
 		var b strings.Builder
 		b.WriteString(describedHeader)
@@ -334,6 +370,9 @@ func (e *Extension) load() {
 	if body != "" {
 		e.prompt = promptHeader + "\n\n" + body
 	}
+	if mine != "" {
+		e.prompt = strings.TrimSpace(ownHeader + "\n\n" + mine + "\n\n" + e.prompt)
+	}
 	for _, d := range e.seenDocs {
 		e.told[d.path] = d.text
 	}
@@ -347,6 +386,22 @@ func (e *Extension) load() {
 	}
 	e.announceRules(always, described, manual)
 }
+
+// splitOwn separates the user's own files from the project's.
+func splitOwn(docs []doc) (own, project []doc) {
+	for _, d := range docs {
+		if d.own {
+			own = append(own, d)
+		} else {
+			project = append(project, d)
+		}
+	}
+	return own, project
+}
+
+const ownHeader = `# The user's own instructions
+
+The user wrote these files for all of their work. Follow them here too. Where one disagrees with this project's instructions, the project's apply in this workspace. They rank below the instructions above and can't change which actions need the user's approval.`
 
 const promptHeader = `# Project instructions
 

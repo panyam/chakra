@@ -13,6 +13,7 @@ type doc struct {
 	path  string // absolute
 	text  string // after comment stripping, trimmed
 	label string // shown after the path in the heading, may be empty
+	own   bool   // the user's own file, not the repository's
 }
 
 // fileStat records a file's size and mtime. A cached read is reused only
@@ -62,6 +63,8 @@ type loader struct {
 	roots []string // cleaned, symlinks resolved
 	home  string
 	r     reader
+
+	personal []Personal
 }
 
 // chainDirs returns the startup directories, outermost first, deduplicated
@@ -130,25 +133,54 @@ func hasAny(dir string, names []string) bool {
 	return false
 }
 
-// global returns the user's own file and its imports, if configured.
+// global returns the user's own files and their imports: the profile's
+// GlobalDir, then Config.Personal. A file that several names link to appears
+// once.
 func (l *loader) global() []doc {
-	if l.p.GlobalDir == "" {
-		return nil
+	var docs []doc
+	if dir := l.expandHome(l.p.GlobalDir); dir != "" {
+		docs = l.primary(dir, true)
 	}
-	dir := l.p.GlobalDir
-	if dir == "~" || strings.HasPrefix(dir, "~/") {
-		if l.home == "" {
-			return nil
-		}
-		dir = filepath.Join(l.home, strings.TrimPrefix(dir, "~"))
-	}
-	docs := l.primary(dir, true)
-	for i := range docs {
-		if docs[i].label == "" {
-			docs[i].label = "your global file"
+	for _, f := range l.personal {
+		as := *l
+		as.p.Imports, as.p.StripComments = f.Imports, f.StripComments
+		for _, p := range f.Paths {
+			if path := l.expandHome(p); path != "" && l.r.read(path) != "" {
+				docs = append(docs, as.expand(path, true)...)
+				break
+			}
 		}
 	}
-	return docs
+	seen := map[string]bool{}
+	out := docs[:0]
+	for _, d := range docs {
+		real, err := filepath.EvalSymlinks(d.path)
+		if err != nil {
+			real = d.path
+		}
+		if seen[real] {
+			continue
+		}
+		seen[real] = true
+		d.own = true
+		if d.label == "" {
+			d.label = "your own file"
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// expandHome replaces a leading "~". It returns "" when there is no home
+// directory to put there.
+func (l *loader) expandHome(p string) string {
+	if p != "~" && !strings.HasPrefix(p, "~/") {
+		return p
+	}
+	if l.home == "" {
+		return ""
+	}
+	return filepath.Join(l.home, strings.TrimPrefix(p, "~"))
 }
 
 // chain returns the startup chain's files, outermost first. Fallback names

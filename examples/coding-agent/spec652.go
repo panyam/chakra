@@ -224,6 +224,12 @@ var spec652 = Spec{
 				if err != nil {
 					return err
 				}
+				// Since #754, CLAUDE.md only imports AGENTS.md.
+				if strings.HasPrefix(string(b), "@AGENTS.md") {
+					if b, err = os.ReadFile(filepath.Join(l.Tree, "AGENTS.md")); err != nil {
+						return err
+					}
+				}
 				for _, p := range regexp.MustCompile(`docs/[A-Za-z0-9_./-]+\.md`).FindAllString(string(b), -1) {
 					page, _ := os.ReadFile(filepath.Join(l.Tree, p))
 					if strings.Contains(string(page), "make dev") && strings.Contains(string(page), ".devloop.yaml") {

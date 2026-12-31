@@ -1,4 +1,5 @@
 {
+  "from": ["claude"],
   "repoMap": true,
   "languageServers": [
     { "command": ["gopls"], "extensions": [".go"], "languageId": "go" }

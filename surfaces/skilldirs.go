@@ -3,6 +3,7 @@ package surfaces
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -65,6 +66,15 @@ func WorkspaceSkillDirs(cfg WorkspaceConfig) ([]host.SkillDir, error) {
 	if err != nil {
 		return nil, err
 	}
+	from, err := fromAgents(cfg.From)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range from.skills {
+		if !slices.Contains(folders, f) {
+			folders = append(slices.Clip(folders), f)
+		}
+	}
 	var out []host.SkillDir
 	for _, f := range folders {
 		switch {
@@ -78,7 +88,7 @@ func WorkspaceSkillDirs(cfg WorkspaceConfig) ([]host.SkillDir, error) {
 				if len(cfg.Roots) > 1 {
 					label = filepath.Base(root) + "/" + f
 				}
-				out = append(out, host.SkillDir{Path: filepath.Join(root, f), Label: label})
+				out = append(out, host.SkillDir{Path: filepath.Join(root, f), Label: label, Within: root})
 			}
 		}
 	}

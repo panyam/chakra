@@ -38,6 +38,10 @@ preset unless `WorkspaceConfig.Instructions` names another. In a workspace file:
 
 `{"instructions": {"off": true}}` turns it off.
 
+`Config.Personal` adds more of the user's own files, under any preset. They go in the prompt with
+the global file, in a section before the project's. The section says that the project's files apply
+where the two disagree. `surfaces.WorkspaceConfig.From` fills it from other agents' home folders.
+
 ## Presets
 
 | | `codex` | `claude` | `cursor` | `chakra` (default) |
