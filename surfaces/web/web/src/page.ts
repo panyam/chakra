@@ -12,6 +12,7 @@ import { statusIsland } from "./StatusLine.js";
 import { homeIsland } from "./HomePage.js";
 import { sessionsIsland } from "./SessionsPage.js";
 import { backIsland, bannerIsland } from "./SessionNav.js";
+import { shareIsland } from "./ShareDialog.js";
 import { statusFrom } from "./conversation.js";
 
 // shell.go writes the page spec (#page-spec): which islands this layout mounts
@@ -36,6 +37,10 @@ export const registry: Registry<PageContext, HTMLElement, LCMComponent, EventBus
   back: (el, _island, ctx, bus) => backIsland(el, ctx.sessions, bus),
   banner: (el, _island, ctx, bus) => bannerIsland(el, ctx.sessions, bus),
   status: (el, _island, ctx, bus) => statusIsland(el, ctx.stores.conversation, bus),
+  share: (el, _island, ctx, bus) => {
+    ctx.stores.conversation.enableShare();
+    return shareIsland(el, ctx.client, ctx.stores.conversation, ctx.sessions.page.sessionId, bus);
+  },
   mobile: (el, _island, ctx, bus) => mobileOverlaysIsland(el, ctx.stores, bus),
   dock: lazy(() => import("./DockviewWorkspace.js")),
 };

@@ -193,7 +193,8 @@ func main() {
 				{ID: "/w/notes", Name: "notes", Detail: "/w/notes"},
 			}
 		}}),
-		web.WithProfile(web.Profile{Name: "element", Build: elementApp}))
+		web.WithProfile(web.Profile{Name: "element", Build: elementApp}),
+		web.WithLinks(web.Links{Addresses: func() []string { return []string{"http://" + *addr, "https://devbox.example.com"} }}))
 	// agentweb's CORS layer, so the pages on the second origin can call in.
 	h = middleware.CORS(middleware.NewOriginChecker([]string{"localhost"}),
 		middleware.CORSAllowHeaders("Content-Type", "Connect-Protocol-Version", "Connect-Timeout-Ms"))(h)

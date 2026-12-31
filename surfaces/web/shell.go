@@ -61,15 +61,15 @@ type pageIsland struct {
 
 // specFor lists the islands for a page and layout. The home and list pages
 // are one island each, the same in both layouts. A session page has the topbar's
-// back link and status line, and a banner for when it can't show the session.
+// back link, status line and Share button, and a banner for when it can't show the session.
 // Its panels are in the dock on a desktop and in the mobile overlays on a
 // phone.
 func specFor(page, layout string) pageSpec {
 	names := []string{page}
 	if page == "session" {
-		names = []string{"back", "status", "banner", "dock"}
+		names = []string{"back", "status", "share", "banner", "dock"}
 		if layout == "mobile" {
-			names[3] = "mobile"
+			names[4] = "mobile"
 		}
 	}
 	spec := pageSpec{Layout: layout}
@@ -306,6 +306,16 @@ body[data-page="session"][data-layout="mobile"] .topbar-brand { display: none; }
 .ss-rename { flex: 1; min-width: 0; display: flex; gap: .4rem; }
 .ss-rename .ss-input { flex: 1; min-width: 0; }
 .ss-note { margin: .6rem; font-size: 12px; color: var(--muted); }
+.sh { width: min(44rem, calc(100vw - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
+.sh::backdrop { background: rgba(0,0,0,.45); }
+.sh-body { padding: .9rem 1rem; }
+.sh-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.sh-head h2 { font-size: 16px; margin: 0; }
+.sh-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.5rem; margin: 1rem 0; }
+.sh-link { width: 17rem; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: .5rem; }
+.sh-link a { font-size: 12px; color: var(--accent); overflow-wrap: anywhere; text-align: center; }
+.sh-code { width: 100%; aspect-ratio: 1; }
+.sh-warning { margin: 0; font-size: 13px; color: var(--warn, #b7791f); }
 /* Mobile: the chat is the hero, a bottom bar switches panels, More holds the rest */
 body[data-layout="mobile"] .topbar label { display: none; }
 .mw { display: flex; flex-direction: column; height: 100%; min-height: 0; position: relative; }
@@ -331,6 +341,7 @@ body[data-layout="mobile"] .topbar label { display: none; }
 {{if eq .Page "session"}}
   <a class="topbar-back" href="{{.Base}}sessions{{.Query}}" data-slot="back">← Sessions</a>
   <span class="topbar-status" data-slot="status">connecting…</span>
+  <span data-slot="share"></span>
   <label>Layout
     <select id="layout-select" class="topbar-select">
       <option value="dockview"{{if .Dockview}} selected{{end}}>Desktop (DockView)</option>

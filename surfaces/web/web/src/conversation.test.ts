@@ -453,3 +453,24 @@ describe("ConversationStore steering", () => {
     });
   });
 });
+
+describe("/share", () => {
+  const lines: string[] = [];
+  const client: any = {
+    dispatch: async ({ line }: { line: string }) => {
+      lines.push(line);
+      return {};
+    },
+    getStatus: async () => ({ providers: [] }),
+  };
+
+  it("goes to the page when it has the dialog, and to the server otherwise", async () => {
+    const store = createRoot(() => createConversationStore(client));
+    await store.submit("/share");
+    expect([lines, store.shareAsked()]).toEqual([["/share"], 0]);
+    store.enableShare();
+    await store.submit(" /share ");
+    expect([lines, store.shareAsked()]).toEqual([["/share"], 1]);
+    expect(store.turns()).toHaveLength(2);
+  });
+});
