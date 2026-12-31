@@ -1,4 +1,4 @@
-import { contentParts, drawPart, rawText, reason, type ChatResult } from "./content.js";
+import { contentParts, drawPart, hasRaw, reason, type ChatResult } from "./content.js";
 import { make, type MessageOptions } from "./message.js";
 
 export interface ResultOptions extends MessageOptions {
@@ -87,7 +87,7 @@ export function drawResult(title: string, first: ChatResult, opts: ResultOptions
     const list: HTMLButtonElement[] = [];
     if (size === "min") list.push(button("show", "Show the result", () => go("preview")));
     else {
-      if (parts.some((p) => rawText(p) !== undefined)) {
+      if (parts.some(hasRaw)) {
         const b = button("raw", "Raw text", () => {
           raw = !raw;
           draw();

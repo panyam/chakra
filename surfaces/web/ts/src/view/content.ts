@@ -2,6 +2,12 @@ import { blockType } from "./blocks.js";
 import { mdNodes, textHeight, textStart, webLink } from "./markdown.js";
 import { drawMarkdown, make, type MessageOptions } from "./message.js";
 
+// StoredFile names a file by its hash. size is in bytes.
+export interface StoredFile {
+  hash?: string;
+  size?: string | number;
+}
+
 // ToolContent is one item of a tool's result, with MCP's names. type is text,
 // image, audio, resource or resource_link.
 export interface ToolContent {
@@ -10,7 +16,10 @@ export interface ToolContent {
   mimeType?: string;
   // data and blob are base64.
   data?: string;
-  resource?: { uri?: string; mimeType?: string; text?: string; blob?: string };
+  // stored is there in place of data or blob, for a file that the server keeps.
+  // The view asks its files where that is.
+  stored?: StoredFile;
+  resource?: { uri?: string; mimeType?: string; text?: string; blob?: string; stored?: StoredFile };
   uri?: string;
   name?: string;
   title?: string;
@@ -29,9 +38,13 @@ export interface ContentPart {
   // type is the MIME type in lower case, without parameters. It is
   // "resource_link" for a link to a resource, and "" when the tool gave none.
   type: string;
-  // text is set for text, and data, in base64, for the rest.
+  // text is set for text. The rest has data, in base64, or url, where the page
+  // can load the bytes.
   text?: string;
   data?: string;
+  url?: string;
+  // stored is the file behind url.
+  stored?: StoredFile;
   uri?: string;
   name?: string;
 }
@@ -76,13 +89,15 @@ export function contentParts(r: ChatResult): ContentPart[] {
         return [{ type: mime(c.mimeType) || (isJson(c.text) ? "application/json" : ""), text: c.text }];
       }
       case "resource": {
-        const { uri, mimeType, text, blob } = c.resource ?? {};
+        const { uri, mimeType, text, blob, stored } = c.resource ?? {};
         if (text) return [{ type: mime(mimeType) || (isJson(text) ? "application/json" : ""), text, uri }];
+        if (stored) return [{ type: mime(mimeType), stored, uri }];
         return blob ? [{ type: mime(mimeType), data: blob, uri }] : [];
       }
       case "resource_link":
         return [{ type: "resource_link", uri: c.uri, name, text: c.description }];
       default:
+        if (c.stored) return [{ type: mime(c.mimeType) || c.type || "", stored: c.stored, name }];
         return [{ type: mime(c.mimeType) || c.type || "", data: c.data ?? "", name }];
     }
   });
@@ -149,12 +164,15 @@ const pictures = /^image\/(png|jpeg|gif|webp|avif|bmp|svg\+xml)$/;
 
 function pictureUrl(p: ContentPart): string {
   if (!pictures.test(p.type)) return "";
+  if (p.url) return p.url;
   if (p.data) return `data:${p.type};base64,${p.data}`;
   return p.type === "image/svg+xml" && p.text ? `data:image/svg+xml,${encodeURIComponent(p.text)}` : "";
 }
 
-// rawText is the exact text behind a part that shows some other way, or
-// undefined when there is nothing else to see.
+// hasRaw is true when a part shows some other way than as its exact text.
+export const hasRaw = (p: ContentPart) => (p.stored ? p.type === "image/svg+xml" : rawText(p) !== undefined);
+
+// rawText is that exact text, or undefined when there is nothing else to see.
 export function rawText(p: ContentPart): string | undefined {
   if (p.type === "resource_link") return undefined;
   if (p.type === "image/svg+xml" && p.data) {
@@ -178,6 +196,7 @@ export interface Drawn {
 
 // drawPart shows a part in about maxLines lines.
 export function drawPart(p: ContentPart, raw: boolean, opts: MessageOptions): Drawn {
+  if (p.stored?.hash && opts.files) return drawStored(p, raw, opts);
   const source = raw ? rawText(p) : undefined;
   if (source !== undefined) return drawCode(source, "", opts);
   const drawn = drawOwn(p, opts);
@@ -191,6 +210,46 @@ export function drawPart(p: ContentPart, raw: boolean, opts: MessageOptions): Dr
       .then(opts.changed);
   }
   return drawn;
+}
+
+// drawStored draws a part whose bytes the server has. A picture loads when it
+// scrolls into view, and another file when the user asks for it.
+function drawStored(p: ContentPart, raw: boolean, opts: MessageOptions): Drawn {
+  const files = opts.files!;
+  const at = files.url(p.stored!.hash!, p.type);
+  const drawAt = (url: string) => drawPart({ ...p, url }, raw, { ...opts, files: undefined });
+  const isPicture = pictures.test(p.type);
+  if (!isPicture && !types.has(p.type)) return drawDownload(p, at, opts);
+  const svgText = raw && p.type === "image/svg+xml";
+  if (!files.load && !svgText) return drawAt(at);
+  // The box is there first, and fills in later.
+  const el = make("div", "", "");
+  void (async () => (files.load ? files.load(at) : at))()
+    .then(async (url) => el.replaceChildren(svgText ? drawCode(await (await fetch(url)).text(), "", opts).el : drawAt(url).el))
+    .catch((e) => el.replaceChildren(make("div", "about", `${about(p)}: it can't be loaded: ${reason(e)}`)))
+    .then(opts.changed);
+  return { el, more: false, lines: pictureLines };
+}
+
+// drawDownload shows what a file is, with a link that downloads it.
+function drawDownload(p: ContentPart, at: string, opts: MessageOptions): Drawn {
+  const el = make("div", "about", `${about(p)} · `);
+  const link = make("a", "", "Download") as HTMLAnchorElement;
+  link.href = at;
+  link.download = "";
+  const { load } = opts.files!;
+  if (load) {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      load(at).then(
+        (url) => Object.assign(document.createElement("a"), { href: url, download: p.name || p.uri?.split("/").pop() || "file" }).click(),
+        (err) => link.replaceWith(`it can't be loaded: ${reason(err)}`),
+      );
+    });
+  }
+  el.append(link);
+  return { el, more: false, lines: 1 };
 }
 
 function drawOwn(p: ContentPart, opts: MessageOptions): Drawn {
@@ -242,11 +301,18 @@ function drawPicture(p: ContentPart, url: string, opts: MessageOptions): Drawn {
   open.setAttribute("aria-label", open.title);
   const img = document.createElement("img");
   img.alt = p.name || p.uri || "image";
-  img.addEventListener("load", opts.changed);
+  // A picture loads when it scrolls into view. Its box has a height before
+  // that, so the text around it moves less.
+  open.classList.add("loading");
+  img.addEventListener("load", () => {
+    open.classList.remove("loading");
+    opts.changed();
+  });
   img.addEventListener("error", () => {
     el.replaceChildren(make("div", "about", `${about(p)}: the browser can't show it`));
     opts.changed();
   });
+  img.loading = "lazy";
   img.src = url;
   open.append(img);
   el.append(open);
@@ -255,7 +321,7 @@ function drawPicture(p: ContentPart, url: string, opts: MessageOptions): Drawn {
 
 // about names a part that has no text to show.
 function about(p: ContentPart): string {
-  const bytes = Math.floor(((p.data ?? p.text ?? "").replace(/=+$/, "").length * 3) / 4);
+  const bytes = p.stored ? Number(p.stored.size ?? 0) : Math.floor(((p.data ?? p.text ?? "").replace(/=+$/, "").length * 3) / 4);
   const size = bytes >= 1 << 20 ? `${(bytes / (1 << 20)).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${bytes} B`;
   return [p.name || p.uri, p.type || "unknown type", size].filter(Boolean).join(" · ");
 }

@@ -1,5 +1,5 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
-import { hostClient, scoped, type Frame } from "@panyam/chakra-web";
+import { hostClient, scoped, sessionFiles, type Frame } from "@panyam/chakra-web";
 import { createConversationStore, type ConversationStore } from "../conversation.js";
 import { WatchStream } from "@panyam/chakra-web";
 import type { ChakraChatView, ChatItem, ChatState, ChatViewEvents } from "@panyam/chakra-web/view";
@@ -195,7 +195,8 @@ export class ChakraChat extends HTMLElement {
   // null without one.
   private async startSession(gen: number): Promise<ToolRoomLike | null> {
     const serverUrl = this.getAttribute("server-url") || location.origin;
-    const client = hostClient(this.getAttribute("token") ?? "", serverUrl);
+    const token = this.getAttribute("token") ?? "";
+    const client = hostClient(token, serverUrl);
     let sessionId = this.sessionId;
     this.showError("");
     if (!sessionId) {
@@ -215,6 +216,7 @@ export class ChakraChat extends HTMLElement {
     if (gen !== this.generation) return null;
 
     const session = scoped(client, sessionId);
+    this.view.files = sessionFiles(sessionId, token, serverUrl);
     createRoot((dispose) => {
       this.dispose = dispose;
       const store = createConversationStore(session);

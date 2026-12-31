@@ -49,6 +49,28 @@ for (const [name, query, size] of [
   });
 }
 
+test("agentweb loads a picture from its own address, once", async ({ page, request }) => {
+  const rpc = "/chakra.web.v1.HostService";
+  const { sessionId } = await (await request.post(`${rpc}/CreateSession`, { data: { profile: "results" } })).json();
+  await request.post(`${rpc}/Submit`, { data: { sessionId, input: "run them" } });
+  const events = await (await request.post(`${rpc}/ListEvents`, { data: { sessionId, limit: 500 } })).text();
+  expect(events).toContain('"stored"');
+  expect(events).not.toContain(png.slice(0, 40));
+
+  await page.goto(`/chat/sessions/${sessionId}`);
+  const img = page.getByRole("log").getByRole("img", { name: "dot" });
+  await img.scrollIntoViewIfNeeded();
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+  const src = await img.evaluate((i: HTMLImageElement) => i.src);
+  expect(src).toContain(`${rpc}/blobs/sha256:`);
+  await page.goto("about:blank");
+  await page.goto(`/chat/sessions/${sessionId}`);
+  await img.scrollIntoViewIfNeeded();
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+  // transferSize is 0 for a picture that came from the browser's cache.
+  expect(await page.evaluate((u) => (performance.getEntriesByName(u)[0] as PerformanceResourceTiming).transferSize, src)).toBe(0);
+});
+
 test.describe("in <chakra-chat-view>", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`http://127.0.0.1:${pagesPort}/view.html`);
@@ -84,6 +106,50 @@ test.describe("in <chakra-chat-view>", () => {
 
     await line(4).getByRole("button", { name: "Open the image full screen" }).click();
     await expect(page.getByRole("dialog", { name: "Image" }).getByRole("img")).toBeVisible();
+  });
+
+  test("a stored file shows from its address, or gets a download link", async ({ page }) => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>';
+    const asked: string[] = [];
+    await page.route("**/files/**", (r) => {
+      asked.push(r.request().url().split("/files/")[1]! + (r.request().headers()["x-token"] ? " with token" : ""));
+      if (r.request().url().includes("gone")) return r.fulfill({ status: 404, body: "no such file" });
+      const isSvg = r.request().url().includes("svg");
+      return r.fulfill({ contentType: isSvg ? "image/svg+xml" : "image/png", body: isSvg ? svg : Buffer.from(png, "base64") });
+    });
+    const stored = (hash: string, mimeType: string) => ({ type: "image", mimeType, name: hash, stored: { hash, size: "2048" } });
+    const results = [[stored("dot", "image/png")], [stored("svg", "image/svg+xml")], [{ type: "resource", resource: { mimeType: "application/pdf", uri: "file:///r.pdf", stored: { hash: "pdf", size: "2048" } } }], [stored("gone", "image/png")]];
+    const loaded = (name: string) => expect.poll(() => page.getByRole("img", { name }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    const tool = (i: number) => page.locator(".line.tool").nth(i);
+
+    await show(page, ...results);
+    await expect(tool(0).locator(".result")).toHaveText("dot · image/png · 2 KB"); // the page set no files
+
+    for (const token of [false, true]) {
+      await page.evaluate((withToken) => {
+        const view = document.querySelector("chakra-chat-view") as any;
+        view.state = { items: [] };
+        view.files = { url: (hash: string) => `/files/${hash}` };
+        if (withToken) view.files.load = async (u: string) => {
+          const r = await fetch(u, { headers: { "x-token": "s" } });
+          if (!r.ok) throw new Error(await r.text());
+          return URL.createObjectURL(await r.blob());
+        };
+      }, token);
+      asked.length = 0;
+      await show(page, ...results);
+      await loaded("dot");
+      await loaded("svg");
+      await expect(tool(2).locator(".result")).toHaveText("file:///r.pdf · application/pdf · 2 KB · Download");
+      await expect(tool(3)).toContainText(token ? "no such file" : "the browser can't show it");
+      expect(asked.some((a) => a.startsWith("pdf"))).toBe(false); // only when the user asks
+      expect(asked.every((a) => a.endsWith("with token") === token)).toBe(true);
+      await tool(1).getByRole("button", { name: "Raw text" }).click();
+      await expect(tool(1).locator("pre")).toHaveText(svg);
+      const download = page.waitForEvent("download");
+      await tool(2).getByRole("link", { name: "Download" }).click();
+      await download;
+    }
   });
 
   test("a result starts as a preview, and the buttons change its size", async ({ page }) => {

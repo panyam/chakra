@@ -2,12 +2,22 @@ import { blockType } from "./blocks.js";
 import { diffElement } from "./diff.js";
 import { markdownStart, mdNodes, textHeight, textStart, type MarkdownOptions } from "./markdown.js";
 
+// Files says where the files are that a result has only a hash of. url is a
+// file's address. load, when set, turns that into a URL that the page can show,
+// for a server that wants a token.
+export interface Files {
+  url(hash: string, type: string): string;
+  load?(url: string): Promise<string>;
+}
+
 export interface MessageOptions extends MarkdownOptions {
   // maxLines is about how many lines show before the message is cut.
   maxLines: number;
   // dark is asked when a block is drawn, since the view may not be on the
   // page yet when the message arrives.
   dark: () => boolean;
+  // files says where a result's stored files are.
+  files?: Files;
   // changed is called after a block is drawn, which can change its height.
   changed: () => void;
 }

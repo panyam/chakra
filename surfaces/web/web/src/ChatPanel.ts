@@ -14,6 +14,7 @@ const actions = [
 // updates for as long as the Solid owner that called it.
 export function chatPanel(store: ConversationStore): ChakraChatView {
   const view = document.createElement("chakra-chat-view");
+  view.files = store.files;
   const on = <K extends keyof ChatViewEvents>(name: K, fn: (detail: ChatViewEvents[K]) => void) =>
     view.addEventListener(name, (e) => fn((e as CustomEvent<ChatViewEvents[K]>).detail));
   on("chat-send", ({ text }) => void store.submit(text));
