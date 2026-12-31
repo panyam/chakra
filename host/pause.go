@@ -54,7 +54,7 @@ func (a *App) AwaitPause(ctx context.Context) (Pause, error) {
 				newest = ev.AskID
 				asks[newest] = ""
 				if ev.Elicit != nil {
-					asks[newest] = ev.Elicit.Message
+					asks[newest] = PlainQuestion(ev.Elicit.Message)
 				}
 			case HostElicitResolved:
 				delete(asks, ev.AskID)

@@ -10,7 +10,7 @@
 // The tool's result carries structured content for the card check (#496),
 // and a second turn answers with text alone.
 // A "markdown" profile says something, runs the tool, then answers with a
-// table and code (#746).
+// table, code and a diagram (#746).
 // With -pages-addr, the server also serves web/e2e/pages on a second port.
 // So those pages load the element and call the API across origins, the way a
 // page from another app does.
@@ -147,7 +147,7 @@ func markdownApp(context.Context, web.SessionSpec) (*host.App, error) {
 	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "markdown", Model: "stub-markdown"}}
 	stub := chakratest.NewStubProvider(
 		chakratest.StubTurn{Text: "Let me **look**.", ToolCalls: []agent.ToolCall{{ID: "l1", Name: "lookup", Args: core.NewRawJSON([]byte(`{}`))}}},
-		chakratest.StubTurn{Text: "## Binaries\n\n| name | path |\n|---|---|\n| agentchat | `surfaces/chat` |\n\n```go\nfunc main() {}\n```\n"},
+		chakratest.StubTurn{Text: "## Binaries\n\n| name | path |\n|---|---|\n| agentchat | `surfaces/chat` |\n\n```go\nfunc main() {}\n```\n\n```mermaid\ngraph LR\n  main --> chat\n```\n"},
 	)
 	return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithExtension(lookupTool{}))
 }

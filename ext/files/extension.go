@@ -322,16 +322,19 @@ func (e *Extension) writeTargetExists(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// writeDiff renders one hunk as removed and added lines.
+// writeDiff renders one hunk as removed and added lines, fenced so a browser
+// colors them.
 func writeDiff(b *strings.Builder, old, nw string) {
+	var d strings.Builder
+	defer func() { b.WriteString(host.FenceDiff(d.String())) }()
 	for _, line := range strings.Split(strings.TrimRight(old, "\n"), "\n") {
-		fmt.Fprintf(b, "  - %s\n", line)
+		fmt.Fprintf(&d, "  - %s\n", line)
 	}
 	if nw == "" {
 		return
 	}
 	for _, line := range strings.Split(strings.TrimRight(nw, "\n"), "\n") {
-		fmt.Fprintf(b, "  + %s\n", line)
+		fmt.Fprintf(&d, "  + %s\n", line)
 	}
 }
 

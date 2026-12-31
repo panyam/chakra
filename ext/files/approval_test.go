@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/host"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -48,6 +49,23 @@ func TestEditApprovalShowsTheDiff(t *testing.T) {
 	}
 	if strings.Contains(got, "expect_hash") {
 		t.Errorf("the hash is bookkeeping, not something to review:\n%s", got)
+	}
+}
+
+// TestApprovalFencesOnlyItsOwnDiff feeds in text that looks like a fence. A
+// browser and a terminal both read the fences, so the file must not add one.
+func TestApprovalFencesOnlyItsOwnDiff(t *testing.T) {
+	got, _ := renderCall(t, "edit_file", "{\"path\": \"a.md\", \"edits\": [{\"old\": \"```\", \"new\": \"```diff\\nx\\n```\"}]}")
+	lines := "  - ```\n  + ```diff\n  + x\n  + ```\n"
+	if want := "\n```diff\n" + lines + "```\n"; !strings.Contains(got, want) {
+		t.Errorf("got:\n%s\nwant in it:\n%s", got, want)
+	}
+	if plain := host.PlainQuestion(got); !strings.Contains(plain, "\n"+lines) || strings.Contains(plain, "\n```") {
+		t.Errorf("the terminal shows:\n%s", plain)
+	}
+	got, _ = renderCall(t, "write_file", "{\"path\": \"new.md\", \"content\": \"```diff\\n- x\\n```\"}")
+	if plain := host.PlainQuestion(got); plain != got || !strings.Contains(got, "- x") {
+		t.Errorf("a new file's content was read as a fence:\n%s", got)
 	}
 }
 

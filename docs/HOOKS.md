@@ -249,7 +249,8 @@ Ask these in order.
    makes the decision, it goes through the gate, not through new middleware.
    The gate takes an `ApprovalClassifier` to judge a call from its arguments,
    an `ApprovalRenderer` for the question, and an `ApprovalChooser` to approve
-   part of a call.
+   part of a call. Either can wrap changed lines in `host.FenceDiff`, so a
+   browser colors them.
 5. **Does it judge whether the turn is finished** (tests still red, a
    required artifact missing)? A `TurnEndHook`, which can send the model back
    with a message, or stop the turn when asking again won't help.

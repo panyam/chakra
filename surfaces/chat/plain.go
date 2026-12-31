@@ -222,7 +222,7 @@ func (p *plain) event(ctx context.Context, ev host.HostEvent) {
 }
 
 func (p *plain) openAsk(ctx context.Context, id int64, req core.ElicitationRequest) {
-	p.say("\n? " + printable(req.Message))
+	p.say("\n? " + printable(host.PlainQuestion(req.Message)))
 	form, err := host.NewAskForm(req)
 	if err != nil {
 		p.say("  this terminal can't show the form: " + printable(err.Error()))
