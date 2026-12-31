@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,10 @@ type Spec struct {
 	Issue int
 	Cases []Case
 	Fuzz  []Fuzz
+
+	// Changes lists the fields the issue asks to change, such as
+	// "sub-agent-event payload.ToolSource". The frame diff leaves them out.
+	Changes []string
 }
 
 // Source says where a case comes from. Issue quotes the sentence it tests.
@@ -46,7 +51,9 @@ func Extension(why string) Source { return Source{"extension", why} }
 // Case is one behavior: a config merged into the base config, the model's
 // replies in order, and a check on the run. Assumes records a name the case
 // needs that neither base nor the issue gives, such as a config key. A tree
-// can fail such a case for the name alone, so the report marks it.
+// can fail such a case for the name alone, so the report marks it. With
+// -spec-given the agent reads the text, so it has to make sense beside the
+// issue and nothing else.
 type Case struct {
 	ID      string
 	Source  Source
@@ -110,13 +117,17 @@ func (c Case) input(config string) input {
 	return input{Config: config, Script: c.Script, Stdin: c.Stdin, Args: c.Args, Env: c.Env, Files: c.Files, Tools: c.Tools}
 }
 
-// Fuzz generates a config and a script from a seed, runs them, and checks
-// the run against a reference model. A failing seed replays its script.
+// Fuzz generates an input from a seed, runs it, and checks the run against
+// a reference model. A failing seed replays its input.
 type Fuzz struct {
 	ID      string
 	Assumes string
-	Gen     func(*rand.Rand) (config string, script []SpecReply)
-	Check   func(config string, script []SpecReply, r Run) error
+	Gen     func(*rand.Rand) input
+	Check   func(input, Run) error
+
+	// Do, when set, replaces Gen and Check. It makes up its steps as it
+	// goes, and returns them with why the tree fails them.
+	Do func(*Lab, *rand.Rand) (steps string, err error)
 }
 
 // SpecReply is one scripted model turn: tool calls, or the final text.
@@ -164,6 +175,22 @@ func describe(script []SpecReply) string {
 		}
 	}
 	return strings.Join(parts, " → ")
+}
+
+// describe says what the run was given: its config, its REPL lines and its
+// script.
+func (in input) describe() string {
+	s := describe(in.Script)
+	if in.Stdin != "" {
+		s = fmt.Sprintf("%q, model: %s", strings.Split(strings.TrimSpace(in.Stdin), "\n"), s)
+	}
+	if in.Config != "" {
+		s = strings.Join(strings.Fields(in.Config), " ") + ", " + s
+	}
+	if len(in.Env) > 0 {
+		s = strings.Join(in.Env, " ") + ", " + s
+	}
+	return s
 }
 
 // Run is what one case produced: agentchat's frames, decoded, and what the
@@ -368,6 +395,23 @@ func prepareTree(ctx context.Context, repo, commit, diff, dir, label string) (*t
 	return newTree(dir, filepath.Join(filepath.Dir(dir), label+"-bin"), label)
 }
 
+// assumptions lists what spec's cases and fuzzers assume, each once.
+func (s *Spec) assumptions() []string {
+	var out []string
+	add := func(a string) {
+		if a != "" && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	for _, c := range s.Cases {
+		add(c.Assumes)
+	}
+	for _, f := range s.Fuzz {
+		add(f.Assumes)
+	}
+	return out
+}
+
 // specScore is how many of a spec's cases passed on one tree. Assumed counts
 // the cases that need a name the issue doesn't give.
 type specScore struct {
@@ -388,11 +432,11 @@ func (s *specScore) String() string {
 	return out
 }
 
-// gradeSpec runs issue's spec on the source tree at wt, and keeps the report
-// in dir/spec.log. It returns nil when the issue has no spec. A case whose
+// gradeSpec runs task's spec on the source tree at wt, and keeps the report
+// in dir/spec.log. It returns nil when the task has no spec. A case whose
 // program doesn't build fails.
-func gradeSpec(ctx context.Context, issue int, wt, dir string) (*specScore, error) {
-	spec := specs[issue]
+func gradeSpec(ctx context.Context, task Task, wt, dir string) (*specScore, error) {
+	spec := task.spec()
 	if spec == nil {
 		return nil, nil
 	}
@@ -415,7 +459,11 @@ func gradeSpec(ctx context.Context, issue int, wt, dir string) (*specScore, erro
 	if err != nil {
 		return nil, err
 	}
-	score.Pass = reportSpec(ctx, issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log)[0]
+	for _, why := range reportSpec(ctx, task.Issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log) {
+		if why[0] == "" {
+			score.Pass++
+		}
+	}
 	return score, nil
 }
 
@@ -427,7 +475,7 @@ const gradeSeeds = 10
 // issue case has to fail at base and pass at fix, since one that passes at
 // base can't tell a fix from no fix. A guard has to pass at both.
 func checkSpec(ctx context.Context, repo string, t Task, dir string) ([]string, error) {
-	spec := specs[t.Issue]
+	spec := t.spec()
 	if spec == nil {
 		return nil, nil
 	}
@@ -591,11 +639,11 @@ func firstLine(s string) string {
 // configs, else why the first one failed.
 func runCase(ctx context.Context, t *tree, c Case, dir string) string {
 	if c.Do != nil {
-		return runDo(ctx, t, c, dir)
+		return runDo(ctx, t, c.Do, dir)
 	}
 	try := func(config, dir string) string {
 		r, err := runScript(ctx, t, c.input(config), dir)
-		if err == nil {
+		if err == nil && c.Check != nil {
 			err = c.Check(r)
 		}
 		if err != nil {
@@ -618,7 +666,7 @@ func runCase(ctx context.Context, t *tree, c Case, dir string) string {
 // labTimeout is how long a case's Do can take, with the builds it asks for.
 const labTimeout = 5 * time.Minute
 
-func runDo(ctx context.Context, t *tree, c Case, dir string) string {
+func runDo(ctx context.Context, t *tree, do func(*Lab) error, dir string) string {
 	ctx, cancel := context.WithTimeout(ctx, labTimeout)
 	defer cancel()
 	l, err := newLab(ctx, t, dir)
@@ -626,7 +674,7 @@ func runDo(ctx context.Context, t *tree, c Case, dir string) string {
 		return err.Error()
 	}
 	defer l.close()
-	if err := c.Do(l); err != nil {
+	if err := do(l); err != nil {
 		return err.Error()
 	}
 	return ""
@@ -655,21 +703,40 @@ func runCases(ctx context.Context, cases []Case, trees []*tree, runs string) (wh
 	return whys
 }
 
+// runSeed runs one seed of f on t in dir. It returns what the seed made up,
+// and why the tree fails it, or "".
+func runSeed(ctx context.Context, t *tree, f Fuzz, seed int, dir string) (what, why string) {
+	rng := rand.New(rand.NewPCG(uint64(seed), 0))
+	if f.Do != nil {
+		why = runDo(ctx, t, func(l *Lab) (err error) {
+			what, err = f.Do(l, rng)
+			return err
+		}, dir)
+		return what, why
+	}
+	in := f.Gen(rng)
+	r, err := runScript(ctx, t, in, dir)
+	if err == nil {
+		err = f.Check(in, r)
+	}
+	if err != nil {
+		why = err.Error()
+	}
+	return in.describe(), why
+}
+
 // fuzzResult counts a fuzzer's failing seeds on one tree, and keeps the
 // first failure for the report.
 type fuzzResult struct {
 	Fail      int
 	FirstSeed int
 	First     string
-	Script    string
+	Input     string
 }
 
 // runFuzz runs seeds 0..seeds-1 of f on t, a few at a time.
 func runFuzz(ctx context.Context, t *tree, f Fuzz, seeds int, dir string) fuzzResult {
-	type outcome struct {
-		why    string
-		script string
-	}
+	type outcome struct{ why, input string }
 	results := make([]outcome, seeds)
 	work := make(chan int)
 	var wg sync.WaitGroup
@@ -678,15 +745,7 @@ func runFuzz(ctx context.Context, t *tree, f Fuzz, seeds int, dir string) fuzzRe
 		go func() {
 			defer wg.Done()
 			for seed := range work {
-				config, script := f.Gen(rand.New(rand.NewPCG(uint64(seed), 0)))
-				o := outcome{script: describe(script)}
-				r, err := runScript(ctx, t, input{Config: config, Script: script}, filepath.Join(dir, fmt.Sprint(seed)))
-				if err != nil {
-					o.why = err.Error()
-				} else if err := f.Check(config, script, r); err != nil {
-					o.why = err.Error()
-				}
-				results[seed] = o
+				results[seed].input, results[seed].why = runSeed(ctx, t, f, seed, filepath.Join(dir, fmt.Sprint(seed)))
 			}
 		}()
 	}
@@ -702,7 +761,7 @@ func runFuzz(ctx context.Context, t *tree, f Fuzz, seeds int, dir string) fuzzRe
 		}
 		res.Fail++
 		if res.FirstSeed < 0 {
-			res.FirstSeed, res.First, res.Script = seed, o.why, o.script
+			res.FirstSeed, res.First, res.Input = seed, o.why, o.input
 		}
 	}
 	return res
@@ -715,9 +774,13 @@ type candidate struct {
 	Diff  string
 }
 
+// specOptions are -spec's settings: the seeds each fuzzer runs, and how many
+// mutants of the fix to try. 0 mutants skips them, and -1 tries them all.
+type specOptions struct{ seeds, mutants int }
+
 // runSpec grades base, fix and each candidate against one task's spec, and
 // writes a table to w.
-func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []candidate, seeds int, out string, w io.Writer) error {
+func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []candidate, o specOptions, out string, w io.Writer) error {
 	work := filepath.Join(out, fmt.Sprintf("spec-%d", task.Issue))
 	if err := os.RemoveAll(work); err != nil {
 		return err
@@ -742,21 +805,31 @@ func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []c
 			fmt.Fprintf(w, "#%d %s: %v\n", task.Issue, c.Label, err)
 		}
 	}
-	reportSpec(ctx, task.Issue, spec, trees, seeds, filepath.Join(work, "runs"), w)
-	return nil
+	runs := filepath.Join(work, "runs")
+	whys := reportSpec(ctx, task.Issue, spec, trees, o.seeds, runs, w)
+	if err := reportFrames(ctx, spec, whys, trees, runs, w); err != nil {
+		return err
+	}
+	if o.mutants == 0 {
+		return nil
+	}
+	return reportMutants(ctx, tf.path(tf.Repo), task, spec, o.mutants, filepath.Join(work, "mutants"), w)
+}
+
+// tableRow writes one row of a spec's table, with a cell for each tree.
+func tableRow(w io.Writer, name, source string, cells []string) {
+	line := fmt.Sprintf("  %-34s %-9s", name, source)
+	for _, c := range cells {
+		line += fmt.Sprintf(" %-9s", c)
+	}
+	fmt.Fprintln(w, strings.TrimRight(line, " "))
 }
 
 // reportSpec runs every case and fuzzer of spec on each tree, and writes
-// the table. It returns how many cases passed on each tree.
-func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) []int {
+// the table. It returns runCases' answers.
+func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) [][]string {
 	fmt.Fprintf(w, "#%d spec: %d cases, %d fuzzers x %d seeds\n", issue, len(spec.Cases), len(spec.Fuzz), seeds)
-	row := func(name, source string, cells []string) {
-		line := fmt.Sprintf("  %-34s %-9s", name, source)
-		for _, c := range cells {
-			line += fmt.Sprintf(" %-9s", c)
-		}
-		fmt.Fprintln(w, strings.TrimRight(line, " "))
-	}
+	row := func(name, source string, cells []string) { tableRow(w, name, source, cells) }
 	var labels []string
 	for _, t := range trees {
 		labels = append(labels, t.Label)
@@ -799,8 +872,8 @@ func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds
 			res := runFuzz(ctx, t, f, seeds, filepath.Join(runs, t.Label, "fuzz-"+f.ID))
 			cells = append(cells, fmt.Sprintf("%d/%d", seeds-res.Fail, seeds))
 			if res.Fail > 0 {
-				fails = append(fails, fmt.Sprintf("  fuzz %s on %s: %d seeds fail; seed %d: %s\n      script: %s",
-					f.ID, t.Label, res.Fail, res.FirstSeed, res.First, res.Script))
+				fails = append(fails, fmt.Sprintf("  fuzz %s on %s: %d seeds fail; seed %d: %s\n      input: %s",
+					f.ID, t.Label, res.Fail, res.FirstSeed, res.First, res.Input))
 			}
 		}
 		row("fuzz "+f.ID, src, cells)
@@ -812,5 +885,5 @@ func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds
 		fmt.Fprintln(w, f)
 	}
 	fmt.Fprintf(w, "  frames: %s\n", runs)
-	return pass
+	return whys
 }

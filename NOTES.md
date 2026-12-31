@@ -1971,6 +1971,11 @@ it.
   `curl -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:7317/runs/<id>/rerun`
   queues a run that updates both. The run's page at `http://127.0.0.1:7317/runs/<id>` has the step
   logs. Timing tests in `ext/exec` can flake while a live exercise shares the machine (#592).
+- **Two PRs can each pass CI and break `main` together.** `TestSpecRunsOnThisCheckout` in
+  `examples/coding-agent` reads the repo's own files, such as `AGENTS.md`, `.devloop.yaml` and what
+  make targets print. PR 752 added a case that read `CLAUDE.md`, and PR 754 emptied that file. If
+  `main` has moved under such a PR, merge it in and run that test before merging. When later work
+  changes a case's behavior on purpose, set the case's `Changed`.
 - **Nothing checks a dependabot PR.** The pre-push hook runs local CI, and dependabot pushes from
   GitHub, where every job is skipped. PR 733 raised a dependency in one module only, and
   `dep-consistency` then failed on `main` and on the next PR. Run `make ci` on the branch before
@@ -2017,6 +2022,12 @@ it.
   the output in the terminal after exit. #218's drain test passed on macOS with the bug present,
   and failed in a Linux container. CI is Linux. Run `ext/exec` on Linux before believing a
   pty change (the command is in `ext/exec/AGENTS.md`).
+- **Local CI runs of several branches share this machine.** With three at once, the dogfood tests in
+  `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. Rerun
+  them alone before looking for a bug.
+- **Two green PRs can break main together.** #752 added a check that read `CLAUDE.md`, and #754 moved
+  its text to `AGENTS.md`. Local CI also cancels a PR's run when it merges, so look at main's own run
+  after a merge.
 - **The Playwright checks share one server** (`make test-web-e2e`, `surfaces/web/internal/e2eserver`).
   The picker check switches chat's connection, and a later check saw it. A check must not assert
   state another check changes. They also run against the committed bundle, so rebuild it with

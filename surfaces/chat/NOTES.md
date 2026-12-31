@@ -244,3 +244,13 @@ precedence without mutating the process environment.
    inline TUI's managed region.
 3. **`go run` with the inline TUI renders fine.** This was verified under a pty. An earlier
    "build the binary instead" fix was a wrong guess; the real bug was always the hanging curl.
+
+## A profile's lock says whether its server runs
+
+`surfaces/profiles` takes a file lock for as long as the server lives (#753). The system frees it
+when the process ends, even after a kill, so a leftover `server.json` counts for nothing. The script
+before it kept a process id, and had to check that no other program had that id by now.
+
+Keep the lock's `os.File` reachable. Go closes a file nobody points to when it collects garbage, and
+that frees the lock. The first version did this: a live server looked stopped after a few seconds,
+and `down` found nothing to stop. The package-level `held` map keeps it now.

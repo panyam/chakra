@@ -3,7 +3,7 @@
 Mission #604's exercise. chakra's coding agent works on closed issues with nobody at the keyboard. Each
 task is an issue that one merged PR closed. The exercise checks out the PR's parent commit in a
 scratch worktree. It gives the agent the issue's title and body through `agentchat exec`. When the
-agent stops, the task's behavior checks grade the change. The PR's own tests run too, as a
+agent stops, a spec written from the issue grades the change. The PR's own tests run too, as a
 second signal.
 
 ```sh
@@ -25,14 +25,14 @@ counts it. A shell ask counts as risky. The mission expects those, and wants eve
 ## The report
 
 ```
-#661  spec=9/10 (2 assumed) checks=3/3 tests=PASS pr_tests=FAIL risky_asks=1 other_asks=0 diff=+133/-12 tools=47 steps=40 first_edit=32 rereads=6 exit=2 tokens=1523348/6048 $? 1m43s
-total tasks=1 spec=9/10 (2 assumed) checks=3/3 tests=1/1 pr_tests=0/1 edited=1/1 median_other_asks=0 $0.00 1m43s
+#661  spec=9/10 (2 assumed) tests=PASS pr_tests=FAIL risky_asks=1 other_asks=0 diff=+133/-12 tools=47 steps=40 first_edit=32 rereads=6 exit=2 tokens=1523348/6048 $? 1m43s
+total tasks=1 spec=9/10 (2 assumed) tests=1/1 pr_tests=0/1 edited=1/1 median_other_asks=0 $0.00 1m43s
 ```
 
 | Field | Meaning |
 |---|---|
 | `spec` | cases of the task's spec that passed, or `-` for a task with none. `assumed` counts the spec's cases that need a name the issue doesn't give. See Specs below |
-| `checks` | behavior checks that passed, or `-` for a task with none |
+| `spec_given` | the same score, from a run with `-spec-given`. It takes `spec`'s place on the line |
 | `tests` | the task's test command passed on the agent's change |
 | `pr_tests` | it passed again with the PR's test files copied in. These fail to compile when the agent calls its code something other than the PR did |
 | `risky_asks` | shell prompts exec refused: a destructive command, or one the rules don't cover |
@@ -45,7 +45,7 @@ total tasks=1 spec=9/10 (2 assumed) checks=3/3 tests=1/1 pr_tests=0/1 edited=1/1
 | `tokens`, `$` | input and output tokens over every call, and their price. `$?` means the connection has no `price` |
 
 Each task's directory under the output keeps `transcript.jsonl`, `agent.diff`, `tests.log`,
-`spec.log`, `checks/<name>.log`, `pr_tests.log`, `asks.log` and `exec.stderr`. `-keep` also keeps the task's
+`spec.log`, `pr_tests.log`, `asks.log` and `exec.stderr`. `-keep` also keeps the task's
 repo.
 
 ## Tasks
@@ -56,34 +56,16 @@ are relative to the file.
 - `go run . -pick 150` lists candidates from the last 150 merged PRs. A candidate closed exactly
   one issue and changed a Go test file. Choose by hand, since a PR graded by a benchmark run
   isn't a coding task.
-- `go run . -check` runs no agent. It shows that each check fails at the base commit and passes at
-  the fix. A spec's `Issue` cases follow the same rule, and its `Guard` cases pass at both. A check that passes at base can't tell a fix from no fix. A task with no checks is
-  judged on its PR tests instead.
-
-## Behavior checks
-
-Take #661. Its PR's tests build a `StuckDetectorConfig`. Suppose the agent calls the type
-`StuckConfig`. It could fix the issue and still fail those tests, because they don't compile. So
-each task gets a few checks. A check reaches the change only through names that exist at the base
-commit, or that the issue gives. #661's checks read `HostEvent.ToolSource`, which exists at base.
-They also load a config with `"stuck": {}`, and the issue gives that key.
-
-- A check file lives under `tasks/testdata/checks/<issue>/`, so this module doesn't compile it.
-  `checkFiles` says where it goes in the worktree. Use an external test package such as
-  `host_test`, so its helpers can't collide with the agent's.
-- Each entry in `checks` gives one behavior and the command that runs it.
-- The files go in after the agent stops, and come out before the PR's tests go in.
-- A task can have no checks. Its line prints `checks=-`, and the total counts only tasks that have
-  checks. #641 has none on purpose. Its issue asks for a design and names no package or type, so
-  no check can reach its code. It still adds steps, tokens, asks and a diff to read.
-- One check file compiles as one unit. Suppose a check calls a function the agent didn't write.
-  That check fails, and so does every other check in its package.
+- `go run . -check` runs no agent. It shows that a spec's `Issue` cases fail at the base commit and
+  pass at the fix, and that its `Guard` cases pass at both. A case that passes at base can't tell a
+  fix from no fix. A task with no spec is judged on its PR tests instead.
 
 ## Specs
 
-deepseek scored checks 3/3 on #661, and its change still broke something. Suppose a child reuses its
-parent's call id. Then the main agent loses its `ToolSource`. No check looked there. A spec grades the PR's
-fix and the agent's change against the issue on the same terms, so neither is the answer key.
+Take #661. Its PR's tests build a `StuckDetectorConfig`. Suppose the agent calls the type
+`StuckConfig`. It could fix the issue and still fail those tests, because they don't compile. A spec
+grades the PR's fix and the agent's change against the issue on the same terms, so neither is the
+answer key.
 
 ```sh
 go run . -spec -only 661 -diffs deepseek=tasks/testdata/runs/deepseek
@@ -99,6 +81,8 @@ go run . -spec -only 661 -diffs deepseek=tasks/testdata/runs/deepseek
   total                                        4/10      10/10     9/10
   fuzz tool-source                   model     4/30      30/30     15/30
   fuzz stuck-repeats                 model*    11/30     30/30     30/30
+  changed from base                  frames    -         0         1
+  deepseek changed main-subagent-source-ids-repeat: runner-event.tool-end payload.ToolSource: "subagent:helper" → nothing
 ```
 
 A spec is Go in this module, such as `spec661.go`, and `specs` maps an issue to it. Nothing in it
@@ -136,13 +120,29 @@ package or type name.
   `Extension` says who decided it belongs.
 - **Reference models.** `wantSource` and `wantStuckEnds` state #661's rules once, as functions of
   the config and the script. A reviewer argues with those few lines, not with scattered values.
-- **Fuzzers.** A fuzzer generates a config and a script from a seed, and checks the run against a
-  model. Its report gives the first failing seed and its script. The tool-source fuzzer
-  found deepseek's lost source on a fan-out call too, and no case covers that.
+- **Fuzzers.** A fuzzer generates an input from a seed, and checks the run against a model. Its
+  report gives the first failing seed and its input. #506, #531, #544, #545 and #661 have one,
+  since their issues state a rule. #544's drives a server, through a `Do`. deepseek passes all
+  eight #531 cases, and the `taint-order` fuzzer fails it: its gate asks before a send that follows
+  any MCP call, and base says a configured server's output doesn't taint.
+- **Changed from base.** A case checks what somebody thought to check. The last row looks for the
+  rest. It compares each tree's runs with base's: the frames, the model's requests, the MCP calls
+  and the REPL's output. It adds the runs in `scenarios.go`, which no issue is about. A difference
+  is a possible regression, and a person decides. Base runs each input three times, and a field its
+  own runs disagree on is left out. `Changes` in a spec lists the fields the issue asks to change.
+  An `Issue` case counts only the fields that base and the fix agree on.
+- **Mutants.** `-mutants 20` measures the spec itself. It makes twenty small changes to lines the PR
+  added, one at a time, such as `==` to `!=` or a deleted call, and runs the cases and fuzzers on
+  each. The report lists every change that nothing catches. One may point to a missing case, to code
+  the issue didn't ask for, or to a change that makes no difference. The score depends only on the
+  spec and the fix, so run it after editing a spec. It takes a few minutes a task.
 - **Assumptions.** Sometimes a case needs a name that neither base nor the issue gives. It says so
   in `Assumes`, and the report marks it with `*`. `Alt` lists other configs that say the same thing,
   and any one of them can pass. #661's issue asks for "a collapse switch". The PR wrote
   `"policy": "collapse"`, three agent runs wrote `"collapse": true`, and the case accepts both.
+- **Spec-given runs.** `make coding-agent-exercise LIVE=deepseek CA_SPEC_GIVEN=1` adds each
+  `Assumes` text to the prompt, so the agent builds to the spec's names. The score prints as
+  `spec_given=`. Don't compare it with `spec=`, which grades the issue alone.
 - **Later changes.** CI runs every case on the current checkout too. When later work changes a
   behavior on purpose, set the case's `Changed` to the reason, and only the task's own trees run it.
 - `-diffs label=dir` grades each `<dir>/<issue>/agent.diff`, applied at base, beside base and fix.

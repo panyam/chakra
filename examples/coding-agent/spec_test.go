@@ -98,24 +98,29 @@ func TestSourcesMatch(t *testing.T) {
 	}
 }
 
-// A seed gives the same script every time, and the tool-source fuzzer
+// A seed gives the same input every time, and the tool-source fuzzer
 // soon makes a child reuse its parent's call id.
 func TestFuzzersAreSeeded(t *testing.T) {
-	for _, f := range spec661.Fuzz {
-		gen := func(seed uint64) string {
-			cfg, s := f.Gen(rand.New(rand.NewPCG(seed, 0)))
-			return cfg + describe(s)
-		}
-		if gen(7) != gen(7) {
-			t.Errorf("%s: seed 7 gives two scripts", f.ID)
-		}
-		if gen(7) == gen(8) && gen(8) == gen(9) {
-			t.Errorf("%s: seeds 7 to 9 give one script", f.ID)
+	for issue, spec := range specs {
+		for _, f := range spec.Fuzz {
+			if f.Do != nil {
+				continue
+			}
+			gen := func(seed uint64) string {
+				in := f.Gen(rand.New(rand.NewPCG(seed, 0)))
+				return fmt.Sprint(in.describe(), in.Tools)
+			}
+			if gen(7) != gen(7) {
+				t.Errorf("#%d %s: seed 7 gives two inputs", issue, f.ID)
+			}
+			if gen(7) == gen(8) && gen(8) == gen(9) {
+				t.Errorf("#%d %s: seeds 7 to 9 give one input", issue, f.ID)
+			}
 		}
 	}
 	collide := false
 	for seed := range 30 {
-		_, s := spec661.Fuzz[0].Gen(rand.New(rand.NewPCG(uint64(seed), 0)))
+		s := spec661.Fuzz[0].Gen(rand.New(rand.NewPCG(uint64(seed), 0))).Script
 		for i := 0; i+1 < len(s); i++ {
 			a, b := s[i], s[i+1]
 			if len(a.Calls) > 0 && len(b.Calls) > 0 && a.Calls[0].Tool != "echo" && b.Calls[0].ID == a.Calls[0].ID {
@@ -194,7 +199,7 @@ func TestSpecRunsOnThisCheckout(t *testing.T) {
 	for issue, spec := range specs {
 		for _, f := range spec.Fuzz {
 			if res := runFuzz(ctx, tr, f, 4, t.TempDir()); res.Fail > 0 {
-				t.Errorf("#%d fuzz %s: %d of 4 seeds fail; seed %d: %s\n  script: %s", issue, f.ID, res.Fail, res.FirstSeed, res.First, res.Script)
+				t.Errorf("#%d fuzz %s: %d of 4 seeds fail; seed %d: %s\n  input: %s", issue, f.ID, res.Fail, res.FirstSeed, res.First, res.Input)
 			}
 		}
 	}
@@ -212,7 +217,7 @@ func TestGradeSpec(t *testing.T) {
 		t.Skip("builds agentchat")
 	}
 	ctx := context.Background()
-	score, err := gradeSpec(ctx, 661, filepath.Join("..", ".."), t.TempDir())
+	score, err := gradeSpec(ctx, Task{Issue: 661}, filepath.Join("..", ".."), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +229,7 @@ func TestGradeSpec(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(broken, "surfaces", "chat"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if score, err = gradeSpec(ctx, 661, broken, dir); err != nil {
+	if score, err = gradeSpec(ctx, Task{Issue: 661}, broken, dir); err != nil {
 		t.Fatal(err)
 	}
 	if score.Pass != 0 || score.Total != 10 {
@@ -234,7 +239,7 @@ func TestGradeSpec(t *testing.T) {
 		t.Errorf("spec.log = %q", b)
 	}
 
-	if score, err = gradeSpec(ctx, 641, broken, dir); score != nil || err != nil {
+	if score, err = gradeSpec(ctx, Task{Issue: 641}, broken, dir); score != nil || err != nil {
 		t.Errorf("a task with no spec: %v, %v", score, err)
 	}
 	if got := total([]result{{Spec: &specScore{3, 4, 1}}, {}, {Spec: &specScore{5, 6, 0}}}); !strings.Contains(got, " spec=8/10 (1 assumed) ") {

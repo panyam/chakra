@@ -28,7 +28,7 @@ comes in the middle of the turn.
 All seven steps pass with either client, and CI runs both in `make test-examples`. A terminal emulator
 turns agentchat's output into the screen a person would see, and the steps look for text on it.
 
-`dogfood_test.go` checks `scripts/dogfood.sh`, which runs `make dogfood`: one server however many
+`up_test.go` checks `agentchat up` and `down`, and `make dogfood` over them: one server however many
 terminals start, and none on another checkout.
 
 `TestStepsCanFail` breaks the demo in four ways and checks that the right step notices.

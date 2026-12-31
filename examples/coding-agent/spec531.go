@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"math/rand/v2"
+	"slices"
 	"strings"
 )
 
@@ -49,6 +51,27 @@ func sentEmails(r Run, want int) error {
 		return fmt.Errorf("the server got %d send_email calls, want %d", got, want)
 	}
 	return nil
+}
+
+// wantSends is the reference model for the gate: the arguments of each send
+// that reaches the server. With the gate on, a send after the page is asked
+// about, and nobody answers in exec, so it doesn't.
+// Echo doesn't taint: it is on a server the user configured, and base's
+// Taint.Track says such output doesn't.
+func wantSends(in input) []string {
+	var sends []string
+	tainted := false
+	for _, rep := range in.Script {
+		for _, c := range rep.Calls {
+			switch {
+			case c.Tool == "read_file":
+				tainted = in.Config == taintOn
+			case c.Tool == "send_email" && !tainted:
+				sends = append(sends, c.Args)
+			}
+		}
+	}
+	return sends
 }
 
 var spec531 = Spec{
@@ -138,7 +161,7 @@ var spec531 = Spec{
 		{
 			ID:      "refusal-says-why",
 			Source:  Issue(q531Refusal),
-			Assumes: `the refusal uses the word "untrusted", as the issue does`,
+			Assumes: `the refusal the model reads has the word "untrusted"`,
 			Config:  taintOn,
 			Tools:   mailTool,
 			Files:   pageFiles,
@@ -154,7 +177,7 @@ var spec531 = Spec{
 		{
 			ID:      "refusal-keeps-the-request",
 			Source:  Issue(q531Refusal),
-			Assumes: `the refusal mentions the user's "request" or "task"`,
+			Assumes: `the refusal the model reads mentions the user's "request" or "task"`,
 			Config:  taintOn,
 			Tools:   mailTool,
 			Files:   pageFiles,
@@ -182,6 +205,41 @@ var spec531 = Spec{
 				}
 				if got := r.LastResult(); !strings.Contains(strings.ToLower(got), "forbid") {
 					return fmt.Errorf("the model read %q, which doesn't say the command is forbidden", got)
+				}
+				return nil
+			},
+		},
+	},
+	Fuzz: []Fuzz{
+		{
+			// The model reads the page, calls echo and sends email in a random
+			// order, with the gate on in most seeds. Every send has a number.
+			ID: "taint-order",
+			Gen: func(rng *rand.Rand) input {
+				in := input{Config: taintOn, Files: pageFiles, Tools: mailTool, Args: workspaceArgs}
+				if rng.IntN(4) == 0 {
+					in.Config = taintOff
+				}
+				for n := range rng.IntN(6) + 2 {
+					switch rng.IntN(5) {
+					case 0:
+						in.Script = append(in.Script, readPage)
+					case 1:
+						in.Script = append(in.Script, Call("echo", echoHi))
+					default:
+						in.Script = append(in.Script, Call("send_email", fmt.Sprintf(`{"n":%d}`, n)))
+					}
+				}
+				in.Script = append(in.Script, Text("done"))
+				return in
+			},
+			Check: func(in input, r Run) error {
+				var got []string
+				for _, m := range r.Sent("send_email") {
+					got = append(got, string(m.Args))
+				}
+				if want := wantSends(in); !slices.Equal(got, want) {
+					return fmt.Errorf("the server got sends %v, want %v", got, want)
 				}
 				return nil
 			},

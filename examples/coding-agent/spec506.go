@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"math/rand/v2"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -34,8 +37,64 @@ func rootsChanges(r Run) int {
 	return n
 }
 
+// reachFolders are the folders the fuzzer uses. ws is the workspace. sib/in
+// is inside sib, so adding sib reaches it, and adding it doesn't reach sib.
+// sibling starts with sib's name and isn't inside it.
+var reachFolders = []string{"ws", "sib", "sib/in", "sibling", "far"}
+
+// reachCall is call n of a script: a read, a write or a touch in folder.
+func reachCall(kind, n int, folder string) SpecReply {
+	switch kind {
+	case 0:
+		return Call("read_file", fmt.Sprintf(`{"path": "{dir}/%s/note.txt"}`, folder))
+	case 1:
+		return Call("write_file", fmt.Sprintf(`{"path": "{dir}/%s/made%d", "content": "x"}`, folder, n))
+	}
+	return Call("shell", fmt.Sprintf(`{"command": ["touch", "made%d"], "workdir": "{dir}/%s"}`, n, folder))
+}
+
+type reach struct {
+	tool, folder string
+	want         bool
+}
+
+var folderArg = regexp.MustCompile(`"\{dir\}/([^"]*?)(/note\.txt|/made\d+)?"`)
+
+// reachable is the reference model for /add-dir: whether each call works. It
+// does when its folder is the workspace, or an added folder, or inside one.
+func reachable(in input) []reach {
+	roots := []string{"ws"}
+	lines := strings.Split(strings.TrimSpace(in.Stdin), "\n")
+	turn := func() {
+		for len(lines) > 0 {
+			line := lines[0]
+			lines = lines[1:]
+			dir, ok := strings.CutPrefix(line, "/add-dir {dir}/")
+			if !ok {
+				return
+			}
+			roots = append(roots, dir)
+		}
+	}
+	turn()
+	var out []reach
+	for _, rep := range in.Script {
+		if len(rep.Calls) == 0 {
+			turn()
+			continue
+		}
+		c := reach{tool: rep.Calls[0].Tool, folder: folderArg.FindStringSubmatch(rep.Calls[0].Args)[1]}
+		c.want = slices.ContainsFunc(roots, func(r string) bool { return c.folder == r || strings.HasPrefix(c.folder, r+"/") })
+		out = append(out, c)
+	}
+	return out
+}
+
 var spec506 = Spec{
 	Issue: 506,
+	// Base answers /add-dir with an unknown-command error, and tells no
+	// server that the roots changed.
+	Changes: []string{"output", "mcp.notifications/roots/list_changed method"},
 	Cases: []Case{
 		{
 			ID:     "add-dir-lets-files-read",
@@ -140,6 +199,52 @@ var spec506 = Spec{
 				}
 				if len(r.Requests) != 1 {
 					return fmt.Errorf("%d model requests after the refused command, want 1", len(r.Requests))
+				}
+				return nil
+			},
+		},
+	},
+	Fuzz: []Fuzz{
+		{
+			// The user adds random folders between turns. In each turn the model
+			// reads, writes or runs touch in random folders.
+			ID: "reach",
+			Gen: func(rng *rand.Rand) input {
+				in := input{Config: allowConfig, Files: map[string]string{"ws/note.txt": "readable\n", "ws.json": siblingFiles["ws.json"]}, Args: workspaceArgs}
+				for _, f := range reachFolders {
+					in.Files[f+"/note.txt"] = "readable\n"
+				}
+				n := 0
+				for range rng.IntN(3) + 1 {
+					if rng.IntN(4) > 0 {
+						in.Stdin += "/add-dir {dir}/" + reachFolders[1+rng.IntN(len(reachFolders)-1)] + "\n"
+					}
+					in.Stdin += "go\n"
+					for range rng.IntN(3) + 1 {
+						n++
+						in.Script = append(in.Script, reachCall(rng.IntN(3), n, reachFolders[rng.IntN(len(reachFolders))]))
+					}
+					in.Script = append(in.Script, Text("done"))
+				}
+				return in
+			},
+			Check: func(in input, r Run) error {
+				calls := reachable(in)
+				var res []string
+				if len(r.Requests) > 0 {
+					res = r.Requests[len(r.Requests)-1].ToolResults
+				}
+				if len(res) != len(calls) {
+					return fmt.Errorf("%d tool results for %d calls", len(res), len(calls))
+				}
+				for i, c := range calls {
+					ok := r.Exists(fmt.Sprintf("%s/made%d", c.folder, i+1))
+					if c.tool == "read_file" {
+						ok = strings.Contains(res[i], "readable")
+					}
+					if ok != c.want {
+						return fmt.Errorf("call %d, %s in %s: worked %v, want %v: %s", i+1, c.tool, c.folder, ok, c.want, firstLine(res[i]))
+					}
 				}
 				return nil
 			},

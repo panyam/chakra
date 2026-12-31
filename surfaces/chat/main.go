@@ -25,6 +25,7 @@ import (
 	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/chakra/surfaces/coding"
 	"github.com/panyam/chakra/surfaces/internal/telemetry"
+	"github.com/panyam/chakra/surfaces/profiles"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -109,6 +110,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	// store flags as the interactive modes.
 	fl := root.PersistentFlags()
 	fl.String("config", "", "path to agentchat JSON config")
+	fl.String("profile", "", "a folder with config.json and workspace.json, such as examples/dogfood, or a name under ~/.agentchat. Sessions go in ~/.agentchat/<name>, or in $"+profiles.FolderEnv+". A flag wins over the profile")
 	fl.StringSlice("url", nil, "MCP server URL (repeatable; used when no config)")
 	fl.String("base-url", "http://localhost:1234/v1", "OpenAI-compatible endpoint (when no config)")
 	fl.String("model", "", "model identifier (when no config)")
@@ -158,7 +160,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	if err := v.BindPFlags(fl); err != nil {
 		panic(err)
 	}
-	root.AddCommand(newExecCmd(v))
+	root.AddCommand(newExecCmd(v), newUpCmd(v), newDownCmd(v))
 	return root, v
 }
 
@@ -182,6 +184,9 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 		for i := len(closers) - 1; i >= 0; i-- {
 			closers[i]()
 		}
+	}
+	if err := useProfile(v); err != nil {
+		return nil, err
 	}
 	configPath := v.GetString("config")
 	persistConfig := v.GetBool("persist-config") && configPath != ""
