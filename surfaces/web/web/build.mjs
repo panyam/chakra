@@ -45,6 +45,18 @@ await build({
   conditions: ["chakra-source", "import", "browser", "default"],
   logLevel: "warning",
 });
+// agentchat draws diagrams with the same Mermaid, in a hidden browser. It has no
+// server to load parts from, so its build is one file.
+await build({
+  entryPoints: { mermaid: "../ts/src/view/mermaid-page.ts" },
+  outdir: "../../chat/browser",
+  bundle: true,
+  format: "iife",
+  target: "es2022",
+  minify: true,
+  conditions: ["chakra-source", "import", "browser", "default"],
+  logLevel: "warning",
+});
 const sharedBlocks = {
   name: "shared-blocks",
   setup(b) {
