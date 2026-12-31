@@ -45,11 +45,16 @@ type closeOverlaysMsg struct{}
 
 // formatStatus is the pure status-line renderer (model · session · tokens ·
 // gauge), split out so it is testable without a live App.
-func formatStatus(model, session string, u usageMsg, window int) string {
+func formatStatus(model, session, approval string, u usageMsg, window int) string {
 	if session == "" {
 		session = "no session"
 	}
-	parts := []string{"model " + model, "session " + session}
+	parts := []string{"model " + model}
+	if approval != "" {
+		parts = append(parts, "approvals "+approval)
+	}
+	// A server's session id is long, and a narrow terminal cuts the end.
+	parts = append(parts, "session "+session)
 	if u.in > 0 || u.out > 0 {
 		parts = append(parts, fmt.Sprintf("ctx %d↑ %d↓ tok", u.in, u.out))
 	}
@@ -268,11 +273,11 @@ type tuiModel struct {
 	histIdx int // len(history) == "not navigating"
 	// sendSteer, when set, replaces link.send for input typed during a
 	// turn; tests use it.
-	sendSteer      func(line string)
-	pending        string
-	usage          usageMsg // last turn's tokens, for the status line
-	window         int      // context window for the "N% left" gauge (0 = off)
-	model, session string   // from the last statusMsg, for the status line
+	sendSteer                func(line string)
+	pending                  string
+	usage                    usageMsg // last turn's tokens, for the status line
+	window                   int      // context window for the "N% left" gauge (0 = off)
+	model, session, approval string   // from the last statusMsg, for the status line
 }
 
 // newPromptArea builds the input textarea for both TUI surfaces (inline and
@@ -376,7 +381,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.mine && msg.steer {
 			return m, nil // steerTurn already showed it
 		}
-		return m, m.out.print("› " + msg.text)
+		return m, m.out.print("› " + msg.text + msg.from())
 
 	case turnRefusedMsg:
 		line := m.refused(msg)
@@ -393,7 +398,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.out.print("the session changed, showing it from the start")
 
 	case statusMsg:
-		m.model, m.session = msg.model, msg.session
+		m.model, m.session, m.approval = msg.model, msg.session, msg.approval
 		return m, nil
 
 	case completedMsg:
@@ -502,7 +507,7 @@ func (m tuiModel) View() string {
 		b.WriteString(m.view(m.ta.View()))
 		return b.String()
 	}
-	status := formatStatus(m.model, m.session, m.usage, m.window)
+	status := formatStatus(m.model, m.session, m.approval, m.usage, m.window)
 	if m.running {
 		status = "working… · " + status
 	}

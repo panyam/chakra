@@ -5,6 +5,7 @@ import type { HostService } from "@panyam/chakra-web";
 import { createEffect, createRoot } from "solid-js";
 import { createSessionsStore, type PageInfo, type SessionsStore } from "./sessions.js";
 import { loadSettings } from "./settings.js";
+import { clientName } from "./client-name.js";
 import { createPanelStores, type PanelStores } from "./stores.js";
 import { WatchStream } from "@panyam/chakra-web";
 import { mobileOverlaysIsland } from "./MobileOverlays.js";
@@ -73,7 +74,7 @@ export class AgentWebPage extends IslandPage<PageContext> {
     const page = pageInfo();
     const sessions = createSessionsStore(base, storage, page);
     const client = scoped(base, page.sessionId);
-    const stores = createPanelStores(client);
+    const stores = createPanelStores(client, clientName(onPhone() ? "phone" : "browser", storage));
     const ctx = { client: base, sessions, stores };
     // Another client can add, rename or finish a session at any time.
     const refreshList = () => {
@@ -140,6 +141,11 @@ function pageInfo(): PageInfo {
     sessionId: d.sessionId ?? "",
     query: layout ? `?layout=${encodeURIComponent(layout)}` : "",
   };
+}
+
+// onPhone is true in the mobile layout, which shell.go picks for a phone.
+function onPhone(): boolean {
+  return document.querySelector('[data-slot="mobile"]') !== null;
 }
 
 // safeStorage returns localStorage, or null where touching it throws (some

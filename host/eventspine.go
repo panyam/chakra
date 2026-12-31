@@ -218,6 +218,8 @@ func storedEvent(ev HostEvent) (agent.Event, bool) {
 		return agent.Event{Kind: agent.EventRecord, Record: &rec}, true
 	case HostSessionMessage:
 		return sessionMessageEvent(ev)
+	case HostElicitResolved:
+		return answerEvent(ev)
 	}
 	return framingEvent(ev)
 }

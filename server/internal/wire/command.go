@@ -19,7 +19,7 @@ func CommandToProto(r host.CmdResult) *webv1.CommandResult {
 }
 
 func command(r host.CmdResult) *webv1.CommandResult {
-	m := &webv1.CommandResult{Kind: string(r.Kind), Message: r.Message, Quit: r.Quit}
+	m := &webv1.CommandResult{Kind: string(r.Kind), Message: r.Message, Quit: r.Quit, Changed: r.Changed}
 	switch r.Kind {
 	case host.CmdProviders:
 		m.Result = &webv1.CommandResult_Providers{Providers: &webv1.ProviderList{Names: r.Providers, Active: r.ActiveProvider}}
@@ -53,7 +53,7 @@ func command(r host.CmdResult) *webv1.CommandResult {
 
 // CommandFromProto returns the command result a message stands for.
 func CommandFromProto(m *webv1.CommandResult) host.CmdResult {
-	r := host.CmdResult{Kind: host.CmdKind(m.GetKind()), Message: m.GetMessage(), Quit: m.GetQuit()}
+	r := host.CmdResult{Kind: host.CmdKind(m.GetKind()), Message: m.GetMessage(), Quit: m.GetQuit(), Changed: m.GetChanged()}
 	switch v := m.GetResult().(type) {
 	case *webv1.CommandResult_Providers:
 		r.Providers, r.ActiveProvider = v.Providers.GetNames(), v.Providers.GetActive()

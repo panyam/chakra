@@ -30,7 +30,7 @@ func EventToProto(ev host.HostEvent) *webv1.Frame {
 	case host.HostSubAgentEvent:
 		f.Event = &webv1.Frame_SubAgentEvent{SubAgentEvent: &webv1.SubAgentEvent{Scope: ev.SubAgent.Scope, Depth: int32(ev.SubAgent.Depth), Event: runnerEvent(ev.SubAgent.Event)}}
 	case host.HostUserInput:
-		f.Event = &webv1.Frame_UserInput{UserInput: &webv1.UserInput{TurnId: ev.TurnID, Text: ev.Message, Steer: ev.Label == steerLabel, ClientMessageId: ev.ClientMessageID}}
+		f.Event = &webv1.Frame_UserInput{UserInput: &webv1.UserInput{TurnId: ev.TurnID, Text: ev.Message, Steer: ev.Label == steerLabel, ClientMessageId: ev.ClientMessageID, By: ev.By}}
 	case host.HostTurnDone:
 		f.Event = &webv1.Frame_TurnDone{TurnDone: &webv1.TurnDone{TurnId: ev.TurnID, Result: turnResult(ev.Result)}}
 	case host.HostTurnFailed:
@@ -50,7 +50,7 @@ func EventToProto(ev host.HostEvent) *webv1.Frame {
 	case host.HostElicitRequest:
 		f.Event = &webv1.Frame_ElicitRequest{ElicitRequest: &webv1.ElicitRequest{AskId: ev.AskID, Request: elicitation(ev.Elicit)}}
 	case host.HostElicitResolved:
-		f.Event = &webv1.Frame_ElicitResolved{ElicitResolved: &webv1.ElicitResolved{AskId: ev.AskID, By: ev.By}}
+		f.Event = &webv1.Frame_ElicitResolved{ElicitResolved: &webv1.ElicitResolved{AskId: ev.AskID, By: ev.By, Action: AskActionToProto(ev.Action), Question: ev.Message, Approval: ev.Approval}}
 	case host.HostSkillsLoaded:
 		f.Event = &webv1.Frame_SkillsLoaded{SkillsLoaded: &webv1.SkillsLoaded{ServerId: ev.ServerID, Loaded: int32(ev.Loaded), Skipped: int32(ev.Skipped)}}
 	case host.HostSkillSkipped:
@@ -80,9 +80,37 @@ func EventToProto(ev host.HostEvent) *webv1.Frame {
 		f.Event = &webv1.Frame_Record{Record: record(ev.Record)}
 	case host.HostSessionMessage:
 		f.Event = &webv1.Frame_SessionMessage{SessionMessage: sessionMessage(ev.SessionMessage)}
+	case host.HostSessionUpdated:
+		u := &webv1.SessionUpdated{Text: ev.Message, By: ev.By, ClientMessageId: ev.ClientMessageID}
+		if s := ev.Settings; s != nil {
+			u.ModelLabel, u.ActiveProvider, u.ApprovalMode = s.ModelLabel, s.ActiveProvider, s.ApprovalMode
+		}
+		f.Event = &webv1.Frame_SessionUpdated{SessionUpdated: u}
 	}
 	fixUTF8(f.ProtoReflect())
 	return f
+}
+
+// askActions are MCP's names for the actions.
+var askActions = map[string]webv1.AskAction{
+	"accept":  webv1.AskAction_ASK_ACTION_ACCEPT,
+	"decline": webv1.AskAction_ASK_ACTION_DECLINE,
+	"cancel":  webv1.AskAction_ASK_ACTION_CANCEL,
+}
+
+// AskActionToProto returns the action for one of MCP's names, and the
+// unspecified action for any other string.
+func AskActionToProto(name string) webv1.AskAction { return askActions[name] }
+
+// AskActionFromProto returns MCP's name for an action, and "" for one that
+// isn't an answer.
+func AskActionFromProto(a webv1.AskAction) string {
+	for name, v := range askActions {
+		if v == a {
+			return name
+		}
+	}
+	return ""
 }
 
 func sessionMessage(m *host.SessionMessage) *webv1.SessionMessage {
@@ -116,7 +144,8 @@ func EventFromProto(f *webv1.Frame) host.HostEvent {
 	case *webv1.Frame_SubAgentEvent:
 		ev.SubAgent = agent.SubAgentEvent{Scope: v.SubAgentEvent.GetScope(), Depth: int(v.SubAgentEvent.GetDepth()), Event: toRunnerEvent(v.SubAgentEvent.GetEvent())}
 	case *webv1.Frame_UserInput:
-		ev.TurnID, ev.Message, ev.ClientMessageID = v.UserInput.GetTurnId(), v.UserInput.GetText(), v.UserInput.GetClientMessageId()
+		ev.TurnID, ev.Message = v.UserInput.GetTurnId(), v.UserInput.GetText()
+		ev.ClientMessageID, ev.By = v.UserInput.GetClientMessageId(), v.UserInput.GetBy()
 		if v.UserInput.GetSteer() {
 			ev.Label = steerLabel
 		}
@@ -138,6 +167,8 @@ func EventFromProto(f *webv1.Frame) host.HostEvent {
 		ev.AskID, ev.Elicit = v.ElicitRequest.GetAskId(), toElicitation(v.ElicitRequest.GetRequest())
 	case *webv1.Frame_ElicitResolved:
 		ev.AskID, ev.By = v.ElicitResolved.GetAskId(), v.ElicitResolved.GetBy()
+		ev.Action, ev.Message = AskActionFromProto(v.ElicitResolved.GetAction()), v.ElicitResolved.GetQuestion()
+		ev.Approval = v.ElicitResolved.GetApproval()
 	case *webv1.Frame_SkillsLoaded:
 		ev.ServerID, ev.Loaded, ev.Skipped = v.SkillsLoaded.GetServerId(), int(v.SkillsLoaded.GetLoaded()), int(v.SkillsLoaded.GetSkipped())
 	case *webv1.Frame_SkillSkipped:
@@ -164,6 +195,10 @@ func EventFromProto(f *webv1.Frame) host.HostEvent {
 		ev.Record, ev.TurnID = toRecord(v.Record), v.Record.GetTurnId()
 	case *webv1.Frame_SessionMessage:
 		ev.SessionMessage = toSessionMessage(v.SessionMessage)
+	case *webv1.Frame_SessionUpdated:
+		u := v.SessionUpdated
+		ev.Message, ev.By, ev.ClientMessageID = u.GetText(), u.GetBy(), u.GetClientMessageId()
+		ev.Settings = &host.SessionSettings{ModelLabel: u.GetModelLabel(), ActiveProvider: u.GetActiveProvider(), ApprovalMode: u.GetApprovalMode()}
 	}
 	return ev
 }

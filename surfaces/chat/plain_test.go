@@ -27,6 +27,7 @@ func toolCall(name string) chakratest.StubTurn {
 // started that it runs.
 type served struct {
 	client           *hostclient.Client
+	url              string
 	started, release chan struct{}
 }
 
@@ -55,7 +56,8 @@ func serve(t *testing.T, mode string, turns ...chakratest.StubTurn) *served {
 	t.Cleanup(app.Close)
 	ts := httptest.NewServer(server.Handler(app))
 	t.Cleanup(func() { ts.CloseClientConnections(); ts.Close() })
-	d.client = hostclient.New(ts.URL, hostclient.Options{})
+	d.url = ts.URL
+	d.client = hostclient.New(ts.URL, hostclient.Options{By: clientLabel})
 	return d
 }
 
@@ -122,7 +124,7 @@ func TestPlainSharesASession(t *testing.T) {
 	a.shows(t, "confirm (y/n): ")
 	b.shows(t, "confirm (y/n): ")
 	io.WriteString(b.keys, "y\n")
-	a.shows(t, "answered by terminal")
+	a.shows(t, "approved on terminal")
 	<-d.started
 	close(d.release)
 	a.shows(t, "all done")

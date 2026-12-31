@@ -60,6 +60,7 @@ message Frame {
     ProcessOutput process_output = 31;
     AppRecord record = 32;
     SessionMessage session_message = 33;
+    SessionUpdated session_updated = 34;
   }
 }
 
@@ -72,6 +73,8 @@ message UserInput {
   bool steer = 3;
   // client_message_id is SubmitRequest.client_message_id.
   string client_message_id = 4;
+  // by is SubmitRequest.by, the client that sent the message.
+  string by = 5;
 }
 
 message TurnDone {
@@ -123,9 +126,43 @@ message ElicitRequest {
 // ElicitResolved says that a client answered, so the others can remove their
 // prompt.
 message ElicitResolved {
+  // ask_id is the ask's ElicitRequest.ask_id. It is -1 when the answer comes
+  // from the store, where nothing waits for it any more.
   int64 ask_id = 1;
   // by is the RespondToAskRequest.by of the client that answered.
   string by = 2;
+  // action is the answer. It is unspecified when the prompt itself failed.
+  AskAction action = 3;
+  // question is the ask's message.
+  string question = 4;
+  // approval is true when the ask was a yes or no on a call, and false for
+  // another form, such as "which branch?".
+  bool approval = 5;
+}
+
+// AskAction is what the user did with an ask, as in MCP's elicitation.
+enum AskAction {
+  ASK_ACTION_UNSPECIFIED = 0;
+  ASK_ACTION_ACCEPT = 1;
+  ASK_ACTION_DECLINE = 2;
+  // CANCEL is a prompt closed without an answer.
+  ASK_ACTION_CANCEL = 3;
+}
+
+// SessionUpdated is a change somebody made to the session outside a turn, such
+// as its model with /provider or its files with /undo. Commands that only
+// read send none.
+message SessionUpdated {
+  // text says what changed in one line, such as "model: claude".
+  string text = 1;
+  // by and client_message_id are the DispatchRequest's.
+  string by = 2;
+  string client_message_id = 3;
+  // The session's settings after the change. The fields are the ones
+  // GetStatusResponse has.
+  string model_label = 4;
+  string active_provider = 5;
+  string approval_mode = 6;
 }
 
 message SkillsLoaded {
@@ -473,6 +510,10 @@ message CommandResult {
   string message = 2;
   // quit asks the client to leave.
   bool quit = 3;
+  // changed says what the command changed for every client, such as "model:
+  // claude", and is empty when it only read something. The other clients get
+  // it as a SessionUpdated.
+  string changed = 4;
 
   oneof result {
     ProviderList providers = 10;

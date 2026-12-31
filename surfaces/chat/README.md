@@ -628,7 +628,7 @@ A relative folder is read under every workspace root.
 | `/history` | shows the conversation |
 | `/memory` | shows working memory |
 | `/health` | shows the failover state |
-| `/approve [mode]` | shows or sets `allow`, `reversible-auto`, `read-only-auto`, `ask` |
+| `/approve [mode]` | shows or sets `allow`, `reversible-auto`, `read-only-auto`, `ask`; the status line shows the mode on every client |
 | `/provider [name]` | lists or switches connections |
 | `/servers`, `/mcp` | server panel: `enter` reconnects, `t` lists tools, `l` logs in |
 | `/servers reconnect <name>` | retries one server |

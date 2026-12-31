@@ -59,12 +59,7 @@ export function Conversation(props: { store: ConversationStore; compact?: boolea
         </For>
         <Show when={s.streaming()}>
           <div class="conv-turn conv-assistant conv-streaming">
-            <span class="conv-role">
-              assistant
-              <Show when={s.fromOther()}>
-                <span class="conv-from"> · from another surface</span>
-              </Show>
-            </span>
+            <span class="conv-role">assistant</span>
             <div class="conv-text">{s.streaming()}</div>
           </div>
         </Show>

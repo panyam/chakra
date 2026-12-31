@@ -24,60 +24,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// AskAction is what the user did with an ask, as in MCP's elicitation.
-type AskAction int32
-
-const (
-	AskAction_ASK_ACTION_UNSPECIFIED AskAction = 0
-	AskAction_ASK_ACTION_ACCEPT      AskAction = 1
-	AskAction_ASK_ACTION_DECLINE     AskAction = 2
-	// CANCEL is a prompt closed without an answer.
-	AskAction_ASK_ACTION_CANCEL AskAction = 3
-)
-
-// Enum value maps for AskAction.
-var (
-	AskAction_name = map[int32]string{
-		0: "ASK_ACTION_UNSPECIFIED",
-		1: "ASK_ACTION_ACCEPT",
-		2: "ASK_ACTION_DECLINE",
-		3: "ASK_ACTION_CANCEL",
-	}
-	AskAction_value = map[string]int32{
-		"ASK_ACTION_UNSPECIFIED": 0,
-		"ASK_ACTION_ACCEPT":      1,
-		"ASK_ACTION_DECLINE":     2,
-		"ASK_ACTION_CANCEL":      3,
-	}
-)
-
-func (x AskAction) Enum() *AskAction {
-	p := new(AskAction)
-	*p = x
-	return p
-}
-
-func (x AskAction) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AskAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_chakra_web_v1_host_proto_enumTypes[0].Descriptor()
-}
-
-func (AskAction) Type() protoreflect.EnumType {
-	return &file_chakra_web_v1_host_proto_enumTypes[0]
-}
-
-func (x AskAction) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AskAction.Descriptor instead.
-func (AskAction) EnumDescriptor() ([]byte, []int) {
-	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{0}
-}
-
 // LinkReach is who can open a link.
 type LinkReach int32
 
@@ -115,11 +61,11 @@ func (x LinkReach) String() string {
 }
 
 func (LinkReach) Descriptor() protoreflect.EnumDescriptor {
-	return file_chakra_web_v1_host_proto_enumTypes[1].Descriptor()
+	return file_chakra_web_v1_host_proto_enumTypes[0].Descriptor()
 }
 
 func (LinkReach) Type() protoreflect.EnumType {
-	return &file_chakra_web_v1_host_proto_enumTypes[1]
+	return &file_chakra_web_v1_host_proto_enumTypes[0]
 }
 
 func (x LinkReach) Number() protoreflect.EnumNumber {
@@ -128,7 +74,7 @@ func (x LinkReach) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LinkReach.Descriptor instead.
 func (LinkReach) EnumDescriptor() ([]byte, []int) {
-	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{1}
+	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{0}
 }
 
 // SessionStatus is what a session is doing right now (App.Activity).
@@ -172,11 +118,11 @@ func (x SessionStatus) String() string {
 }
 
 func (SessionStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_chakra_web_v1_host_proto_enumTypes[2].Descriptor()
+	return file_chakra_web_v1_host_proto_enumTypes[1].Descriptor()
 }
 
 func (SessionStatus) Type() protoreflect.EnumType {
-	return &file_chakra_web_v1_host_proto_enumTypes[2]
+	return &file_chakra_web_v1_host_proto_enumTypes[1]
 }
 
 func (x SessionStatus) Number() protoreflect.EnumNumber {
@@ -185,7 +131,7 @@ func (x SessionStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SessionStatus.Descriptor instead.
 func (SessionStatus) EnumDescriptor() ([]byte, []int) {
-	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{2}
+	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{1}
 }
 
 type MessageSessionRequest struct {
@@ -864,8 +810,12 @@ type SubmitRequest struct {
 	// also after the server restarts. The same id with other input is
 	// AlreadyExists. Empty runs the message every time.
 	ClientMessageId string `protobuf:"bytes,4,opt,name=client_message_id,json=clientMessageId,proto3" json:"client_message_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// by is a label for this client, such as "terminal" or "phone". Every
+	// client shows it beside the message. Any client can send any label, so it
+	// grants nothing. More than 64 bytes is INVALID_ARGUMENT.
+	By            string `protobuf:"bytes,5,opt,name=by,proto3" json:"by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SubmitRequest) Reset() {
@@ -922,6 +872,13 @@ func (x *SubmitRequest) GetResponseSchema() string {
 func (x *SubmitRequest) GetClientMessageId() string {
 	if x != nil {
 		return x.ClientMessageId
+	}
+	return ""
+}
+
+func (x *SubmitRequest) GetBy() string {
+	if x != nil {
+		return x.By
 	}
 	return ""
 }
@@ -1458,9 +1415,16 @@ type DispatchRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Line  string                 `protobuf:"bytes,1,opt,name=line,proto3" json:"line,omitempty"`
 	// session_id selects the conversation (App). Empty routes to the default.
-	SessionId     string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SessionId string `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// by is a label for this client, as in SubmitRequest. It comes back on the
+	// session-updated event when the command changes the session.
+	By string `protobuf:"bytes,3,opt,name=by,proto3" json:"by,omitempty"`
+	// client_message_id is an id the client made for this command. It comes
+	// back on that event too, so the client knows its own change. A command
+	// sent twice still runs twice.
+	ClientMessageId string `protobuf:"bytes,4,opt,name=client_message_id,json=clientMessageId,proto3" json:"client_message_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DispatchRequest) Reset() {
@@ -1503,6 +1467,20 @@ func (x *DispatchRequest) GetLine() string {
 func (x *DispatchRequest) GetSessionId() string {
 	if x != nil {
 		return x.SessionId
+	}
+	return ""
+}
+
+func (x *DispatchRequest) GetBy() string {
+	if x != nil {
+		return x.By
+	}
+	return ""
+}
+
+func (x *DispatchRequest) GetClientMessageId() string {
+	if x != nil {
+		return x.ClientMessageId
 	}
 	return ""
 }
@@ -1554,7 +1532,8 @@ func (x *DispatchResponse) GetResult() *CommandResult {
 type RespondToAskRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	AskId int64                  `protobuf:"varint,1,opt,name=ask_id,json=askId,proto3" json:"ask_id,omitempty"`
-	By    string                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
+	// by is a label for this client, as in SubmitRequest. Empty is "web".
+	By string `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
 	// session_id selects the conversation (App) whose ask is being answered.
 	// Empty routes to the default.
 	SessionId string    `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -1847,7 +1826,10 @@ type GetStatusResponse struct {
 	// "list-events", "get-tool-result", "update-session" and
 	// "get-session-links" mean that RPC
 	// exists.
-	Features      []string `protobuf:"bytes,5,rep,name=features,proto3" json:"features,omitempty"`
+	Features []string `protobuf:"bytes,5,rep,name=features,proto3" json:"features,omitempty"`
+	// approval_mode is the mode /approve sets, such as "ask". It is empty when
+	// the session has no approval gate.
+	ApprovalMode  string `protobuf:"bytes,6,opt,name=approval_mode,json=approvalMode,proto3" json:"approval_mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1915,6 +1897,13 @@ func (x *GetStatusResponse) GetFeatures() []string {
 		return x.Features
 	}
 	return nil
+}
+
+func (x *GetStatusResponse) GetApprovalMode() string {
+	if x != nil {
+		return x.ApprovalMode
+	}
+	return ""
 }
 
 type CreateSessionRequest struct {
@@ -3076,13 +3065,14 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x10\n" +
 	"\x03ref\x18\x02 \x01(\tR\x03ref\"J\n" +
 	"\x15GetToolResultResponse\x121\n" +
-	"\x06result\x18\x01 \x01(\v2\x19.chakra.web.v1.ToolResultR\x06result\"\x99\x01\n" +
+	"\x06result\x18\x01 \x01(\v2\x19.chakra.web.v1.ToolResultR\x06result\"\xa9\x01\n" +
 	"\rSubmitRequest\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\tR\x05input\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x02 \x01(\tR\tsessionId\x12'\n" +
 	"\x0fresponse_schema\x18\x03 \x01(\tR\x0eresponseSchema\x12*\n" +
-	"\x11client_message_id\x18\x04 \x01(\tR\x0fclientMessageId\"*\n" +
+	"\x11client_message_id\x18\x04 \x01(\tR\x0fclientMessageId\x12\x0e\n" +
+	"\x02by\x18\x05 \x01(\tR\x02by\"*\n" +
 	"\x0eSubmitResponse\x12\x18\n" +
 	"\asteered\x18\x01 \x01(\bR\asteered\"G\n" +
 	"\rCancelRequest\x12\x1d\n" +
@@ -3114,11 +3104,13 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06prefix\x18\x03 \x01(\tR\x06prefix\"1\n" +
 	"\x17CompleteCommandResponse\x12\x16\n" +
-	"\x06values\x18\x01 \x03(\tR\x06values\"D\n" +
+	"\x06values\x18\x01 \x03(\tR\x06values\"\x80\x01\n" +
 	"\x0fDispatchRequest\x12\x12\n" +
 	"\x04line\x18\x01 \x01(\tR\x04line\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\"H\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x0e\n" +
+	"\x02by\x18\x03 \x01(\tR\x02by\x12*\n" +
+	"\x11client_message_id\x18\x04 \x01(\tR\x0fclientMessageId\"H\n" +
 	"\x10DispatchResponse\x124\n" +
 	"\x06result\x18\x01 \x01(\v2\x1c.chakra.web.v1.CommandResultR\x06result\"\xc0\x01\n" +
 	"\x13RespondToAskRequest\x12\x15\n" +
@@ -3140,14 +3132,15 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\ractive_run_id\x18\x03 \x01(\tR\vactiveRunId\"1\n" +
 	"\x10GetStatusRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"\xae\x01\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"\xd3\x01\n" +
 	"\x11GetStatusResponse\x12\x1f\n" +
 	"\vmodel_label\x18\x01 \x01(\tR\n" +
 	"modelLabel\x12\x15\n" +
 	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x1c\n" +
 	"\tproviders\x18\x03 \x03(\tR\tproviders\x12'\n" +
 	"\x0factive_provider\x18\x04 \x01(\tR\x0eactiveProvider\x12\x1a\n" +
-	"\bfeatures\x18\x05 \x03(\tR\bfeatures\"\x88\x01\n" +
+	"\bfeatures\x18\x05 \x03(\tR\bfeatures\x12#\n" +
+	"\rapproval_mode\x18\x06 \x01(\tR\fapprovalMode\"\x88\x01\n" +
 	"\x14CreateSessionRequest\x127\n" +
 	"\bprovider\x18\x01 \x01(\v2\x1b.chakra.web.v1.ProviderSpecR\bprovider\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x1d\n" +
@@ -3220,12 +3213,7 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x14DeleteSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"\x17\n" +
-	"\x15DeleteSessionResponse*m\n" +
-	"\tAskAction\x12\x1a\n" +
-	"\x16ASK_ACTION_UNSPECIFIED\x10\x00\x12\x15\n" +
-	"\x11ASK_ACTION_ACCEPT\x10\x01\x12\x16\n" +
-	"\x12ASK_ACTION_DECLINE\x10\x02\x12\x15\n" +
-	"\x11ASK_ACTION_CANCEL\x10\x03*V\n" +
+	"\x15DeleteSessionResponse*V\n" +
 	"\tLinkReach\x12\x1a\n" +
 	"\x16LINK_REACH_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12LINK_REACH_NETWORK\x10\x01\x12\x15\n" +
@@ -3272,134 +3260,134 @@ func file_chakra_web_v1_host_proto_rawDescGZIP() []byte {
 	return file_chakra_web_v1_host_proto_rawDescData
 }
 
-var file_chakra_web_v1_host_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_chakra_web_v1_host_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_chakra_web_v1_host_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_chakra_web_v1_host_proto_goTypes = []any{
-	(AskAction)(0),                     // 0: chakra.web.v1.AskAction
-	(LinkReach)(0),                     // 1: chakra.web.v1.LinkReach
-	(SessionStatus)(0),                 // 2: chakra.web.v1.SessionStatus
-	(*MessageSessionRequest)(nil),      // 3: chakra.web.v1.MessageSessionRequest
-	(*MessageSessionResponse)(nil),     // 4: chakra.web.v1.MessageSessionResponse
-	(*ResizeProcessRequest)(nil),       // 5: chakra.web.v1.ResizeProcessRequest
-	(*ResizeProcessResponse)(nil),      // 6: chakra.web.v1.ResizeProcessResponse
-	(*WriteProcessRequest)(nil),        // 7: chakra.web.v1.WriteProcessRequest
-	(*WriteProcessResponse)(nil),       // 8: chakra.web.v1.WriteProcessResponse
-	(*WatchRequest)(nil),               // 9: chakra.web.v1.WatchRequest
-	(*ListEventsRequest)(nil),          // 10: chakra.web.v1.ListEventsRequest
-	(*ListEventsResponse)(nil),         // 11: chakra.web.v1.ListEventsResponse
-	(*GetToolResultRequest)(nil),       // 12: chakra.web.v1.GetToolResultRequest
-	(*GetToolResultResponse)(nil),      // 13: chakra.web.v1.GetToolResultResponse
-	(*SubmitRequest)(nil),              // 14: chakra.web.v1.SubmitRequest
-	(*SubmitResponse)(nil),             // 15: chakra.web.v1.SubmitResponse
-	(*CancelRequest)(nil),              // 16: chakra.web.v1.CancelRequest
-	(*CancelResponse)(nil),             // 17: chakra.web.v1.CancelResponse
-	(*InterruptToolCallsRequest)(nil),  // 18: chakra.web.v1.InterruptToolCallsRequest
-	(*InterruptToolCallsResponse)(nil), // 19: chakra.web.v1.InterruptToolCallsResponse
-	(*ListCommandsRequest)(nil),        // 20: chakra.web.v1.ListCommandsRequest
-	(*ListCommandsResponse)(nil),       // 21: chakra.web.v1.ListCommandsResponse
-	(*CommandInfo)(nil),                // 22: chakra.web.v1.CommandInfo
-	(*CompleteCommandRequest)(nil),     // 23: chakra.web.v1.CompleteCommandRequest
-	(*CompleteCommandResponse)(nil),    // 24: chakra.web.v1.CompleteCommandResponse
-	(*DispatchRequest)(nil),            // 25: chakra.web.v1.DispatchRequest
-	(*DispatchResponse)(nil),           // 26: chakra.web.v1.DispatchResponse
-	(*RespondToAskRequest)(nil),        // 27: chakra.web.v1.RespondToAskRequest
-	(*RespondToAskResponse)(nil),       // 28: chakra.web.v1.RespondToAskResponse
-	(*ListRunsRequest)(nil),            // 29: chakra.web.v1.ListRunsRequest
-	(*ListRunsResponse)(nil),           // 30: chakra.web.v1.ListRunsResponse
-	(*GetStatusRequest)(nil),           // 31: chakra.web.v1.GetStatusRequest
-	(*GetStatusResponse)(nil),          // 32: chakra.web.v1.GetStatusResponse
-	(*CreateSessionRequest)(nil),       // 33: chakra.web.v1.CreateSessionRequest
-	(*CreateSessionResponse)(nil),      // 34: chakra.web.v1.CreateSessionResponse
-	(*ProviderSpec)(nil),               // 35: chakra.web.v1.ProviderSpec
-	(*ListSessionsRequest)(nil),        // 36: chakra.web.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),       // 37: chakra.web.v1.ListSessionsResponse
-	(*UpdateSessionRequest)(nil),       // 38: chakra.web.v1.UpdateSessionRequest
-	(*UpdateSessionResponse)(nil),      // 39: chakra.web.v1.UpdateSessionResponse
-	(*GetSessionLinksRequest)(nil),     // 40: chakra.web.v1.GetSessionLinksRequest
-	(*GetSessionLinksResponse)(nil),    // 41: chakra.web.v1.GetSessionLinksResponse
-	(*SessionLink)(nil),                // 42: chakra.web.v1.SessionLink
-	(*Session)(nil),                    // 43: chakra.web.v1.Session
-	(*SessionSource)(nil),              // 44: chakra.web.v1.SessionSource
-	(*ListProfilesRequest)(nil),        // 45: chakra.web.v1.ListProfilesRequest
-	(*ListProfilesResponse)(nil),       // 46: chakra.web.v1.ListProfilesResponse
-	(*ProfileInfo)(nil),                // 47: chakra.web.v1.ProfileInfo
-	(*CloseSessionRequest)(nil),        // 48: chakra.web.v1.CloseSessionRequest
-	(*CloseSessionResponse)(nil),       // 49: chakra.web.v1.CloseSessionResponse
-	(*DeleteSessionRequest)(nil),       // 50: chakra.web.v1.DeleteSessionRequest
-	(*DeleteSessionResponse)(nil),      // 51: chakra.web.v1.DeleteSessionResponse
-	(*Frame)(nil),                      // 52: chakra.web.v1.Frame
-	(*ToolResult)(nil),                 // 53: chakra.web.v1.ToolResult
-	(*CommandResult)(nil),              // 54: chakra.web.v1.CommandResult
+	(LinkReach)(0),                     // 0: chakra.web.v1.LinkReach
+	(SessionStatus)(0),                 // 1: chakra.web.v1.SessionStatus
+	(*MessageSessionRequest)(nil),      // 2: chakra.web.v1.MessageSessionRequest
+	(*MessageSessionResponse)(nil),     // 3: chakra.web.v1.MessageSessionResponse
+	(*ResizeProcessRequest)(nil),       // 4: chakra.web.v1.ResizeProcessRequest
+	(*ResizeProcessResponse)(nil),      // 5: chakra.web.v1.ResizeProcessResponse
+	(*WriteProcessRequest)(nil),        // 6: chakra.web.v1.WriteProcessRequest
+	(*WriteProcessResponse)(nil),       // 7: chakra.web.v1.WriteProcessResponse
+	(*WatchRequest)(nil),               // 8: chakra.web.v1.WatchRequest
+	(*ListEventsRequest)(nil),          // 9: chakra.web.v1.ListEventsRequest
+	(*ListEventsResponse)(nil),         // 10: chakra.web.v1.ListEventsResponse
+	(*GetToolResultRequest)(nil),       // 11: chakra.web.v1.GetToolResultRequest
+	(*GetToolResultResponse)(nil),      // 12: chakra.web.v1.GetToolResultResponse
+	(*SubmitRequest)(nil),              // 13: chakra.web.v1.SubmitRequest
+	(*SubmitResponse)(nil),             // 14: chakra.web.v1.SubmitResponse
+	(*CancelRequest)(nil),              // 15: chakra.web.v1.CancelRequest
+	(*CancelResponse)(nil),             // 16: chakra.web.v1.CancelResponse
+	(*InterruptToolCallsRequest)(nil),  // 17: chakra.web.v1.InterruptToolCallsRequest
+	(*InterruptToolCallsResponse)(nil), // 18: chakra.web.v1.InterruptToolCallsResponse
+	(*ListCommandsRequest)(nil),        // 19: chakra.web.v1.ListCommandsRequest
+	(*ListCommandsResponse)(nil),       // 20: chakra.web.v1.ListCommandsResponse
+	(*CommandInfo)(nil),                // 21: chakra.web.v1.CommandInfo
+	(*CompleteCommandRequest)(nil),     // 22: chakra.web.v1.CompleteCommandRequest
+	(*CompleteCommandResponse)(nil),    // 23: chakra.web.v1.CompleteCommandResponse
+	(*DispatchRequest)(nil),            // 24: chakra.web.v1.DispatchRequest
+	(*DispatchResponse)(nil),           // 25: chakra.web.v1.DispatchResponse
+	(*RespondToAskRequest)(nil),        // 26: chakra.web.v1.RespondToAskRequest
+	(*RespondToAskResponse)(nil),       // 27: chakra.web.v1.RespondToAskResponse
+	(*ListRunsRequest)(nil),            // 28: chakra.web.v1.ListRunsRequest
+	(*ListRunsResponse)(nil),           // 29: chakra.web.v1.ListRunsResponse
+	(*GetStatusRequest)(nil),           // 30: chakra.web.v1.GetStatusRequest
+	(*GetStatusResponse)(nil),          // 31: chakra.web.v1.GetStatusResponse
+	(*CreateSessionRequest)(nil),       // 32: chakra.web.v1.CreateSessionRequest
+	(*CreateSessionResponse)(nil),      // 33: chakra.web.v1.CreateSessionResponse
+	(*ProviderSpec)(nil),               // 34: chakra.web.v1.ProviderSpec
+	(*ListSessionsRequest)(nil),        // 35: chakra.web.v1.ListSessionsRequest
+	(*ListSessionsResponse)(nil),       // 36: chakra.web.v1.ListSessionsResponse
+	(*UpdateSessionRequest)(nil),       // 37: chakra.web.v1.UpdateSessionRequest
+	(*UpdateSessionResponse)(nil),      // 38: chakra.web.v1.UpdateSessionResponse
+	(*GetSessionLinksRequest)(nil),     // 39: chakra.web.v1.GetSessionLinksRequest
+	(*GetSessionLinksResponse)(nil),    // 40: chakra.web.v1.GetSessionLinksResponse
+	(*SessionLink)(nil),                // 41: chakra.web.v1.SessionLink
+	(*Session)(nil),                    // 42: chakra.web.v1.Session
+	(*SessionSource)(nil),              // 43: chakra.web.v1.SessionSource
+	(*ListProfilesRequest)(nil),        // 44: chakra.web.v1.ListProfilesRequest
+	(*ListProfilesResponse)(nil),       // 45: chakra.web.v1.ListProfilesResponse
+	(*ProfileInfo)(nil),                // 46: chakra.web.v1.ProfileInfo
+	(*CloseSessionRequest)(nil),        // 47: chakra.web.v1.CloseSessionRequest
+	(*CloseSessionResponse)(nil),       // 48: chakra.web.v1.CloseSessionResponse
+	(*DeleteSessionRequest)(nil),       // 49: chakra.web.v1.DeleteSessionRequest
+	(*DeleteSessionResponse)(nil),      // 50: chakra.web.v1.DeleteSessionResponse
+	(*Frame)(nil),                      // 51: chakra.web.v1.Frame
+	(*ToolResult)(nil),                 // 52: chakra.web.v1.ToolResult
+	(*CommandResult)(nil),              // 53: chakra.web.v1.CommandResult
+	(AskAction)(0),                     // 54: chakra.web.v1.AskAction
 	(*structpb.Struct)(nil),            // 55: google.protobuf.Struct
 	(*RunInfo)(nil),                    // 56: chakra.web.v1.RunInfo
 	(*fieldmaskpb.FieldMask)(nil),      // 57: google.protobuf.FieldMask
 	(*timestamppb.Timestamp)(nil),      // 58: google.protobuf.Timestamp
 }
 var file_chakra_web_v1_host_proto_depIdxs = []int32{
-	52, // 0: chakra.web.v1.ListEventsResponse.frames:type_name -> chakra.web.v1.Frame
-	53, // 1: chakra.web.v1.GetToolResultResponse.result:type_name -> chakra.web.v1.ToolResult
-	22, // 2: chakra.web.v1.ListCommandsResponse.commands:type_name -> chakra.web.v1.CommandInfo
-	54, // 3: chakra.web.v1.DispatchResponse.result:type_name -> chakra.web.v1.CommandResult
-	0,  // 4: chakra.web.v1.RespondToAskRequest.action:type_name -> chakra.web.v1.AskAction
+	51, // 0: chakra.web.v1.ListEventsResponse.frames:type_name -> chakra.web.v1.Frame
+	52, // 1: chakra.web.v1.GetToolResultResponse.result:type_name -> chakra.web.v1.ToolResult
+	21, // 2: chakra.web.v1.ListCommandsResponse.commands:type_name -> chakra.web.v1.CommandInfo
+	53, // 3: chakra.web.v1.DispatchResponse.result:type_name -> chakra.web.v1.CommandResult
+	54, // 4: chakra.web.v1.RespondToAskRequest.action:type_name -> chakra.web.v1.AskAction
 	55, // 5: chakra.web.v1.RespondToAskRequest.content:type_name -> google.protobuf.Struct
 	56, // 6: chakra.web.v1.ListRunsResponse.runs:type_name -> chakra.web.v1.RunInfo
-	35, // 7: chakra.web.v1.CreateSessionRequest.provider:type_name -> chakra.web.v1.ProviderSpec
-	43, // 8: chakra.web.v1.ListSessionsResponse.sessions:type_name -> chakra.web.v1.Session
-	43, // 9: chakra.web.v1.UpdateSessionRequest.session:type_name -> chakra.web.v1.Session
+	34, // 7: chakra.web.v1.CreateSessionRequest.provider:type_name -> chakra.web.v1.ProviderSpec
+	42, // 8: chakra.web.v1.ListSessionsResponse.sessions:type_name -> chakra.web.v1.Session
+	42, // 9: chakra.web.v1.UpdateSessionRequest.session:type_name -> chakra.web.v1.Session
 	57, // 10: chakra.web.v1.UpdateSessionRequest.update_mask:type_name -> google.protobuf.FieldMask
-	43, // 11: chakra.web.v1.UpdateSessionResponse.session:type_name -> chakra.web.v1.Session
-	42, // 12: chakra.web.v1.GetSessionLinksResponse.links:type_name -> chakra.web.v1.SessionLink
-	1,  // 13: chakra.web.v1.SessionLink.reach:type_name -> chakra.web.v1.LinkReach
+	42, // 11: chakra.web.v1.UpdateSessionResponse.session:type_name -> chakra.web.v1.Session
+	41, // 12: chakra.web.v1.GetSessionLinksResponse.links:type_name -> chakra.web.v1.SessionLink
+	0,  // 13: chakra.web.v1.SessionLink.reach:type_name -> chakra.web.v1.LinkReach
 	58, // 14: chakra.web.v1.Session.created_at:type_name -> google.protobuf.Timestamp
 	58, // 15: chakra.web.v1.Session.updated_at:type_name -> google.protobuf.Timestamp
-	2,  // 16: chakra.web.v1.Session.status:type_name -> chakra.web.v1.SessionStatus
-	44, // 17: chakra.web.v1.Session.sources:type_name -> chakra.web.v1.SessionSource
-	47, // 18: chakra.web.v1.ListProfilesResponse.profiles:type_name -> chakra.web.v1.ProfileInfo
-	44, // 19: chakra.web.v1.ProfileInfo.sources:type_name -> chakra.web.v1.SessionSource
-	9,  // 20: chakra.web.v1.HostService.Watch:input_type -> chakra.web.v1.WatchRequest
-	10, // 21: chakra.web.v1.HostService.ListEvents:input_type -> chakra.web.v1.ListEventsRequest
-	12, // 22: chakra.web.v1.HostService.GetToolResult:input_type -> chakra.web.v1.GetToolResultRequest
-	14, // 23: chakra.web.v1.HostService.Submit:input_type -> chakra.web.v1.SubmitRequest
-	16, // 24: chakra.web.v1.HostService.Cancel:input_type -> chakra.web.v1.CancelRequest
-	25, // 25: chakra.web.v1.HostService.Dispatch:input_type -> chakra.web.v1.DispatchRequest
-	18, // 26: chakra.web.v1.HostService.InterruptToolCalls:input_type -> chakra.web.v1.InterruptToolCallsRequest
-	20, // 27: chakra.web.v1.HostService.ListCommands:input_type -> chakra.web.v1.ListCommandsRequest
-	23, // 28: chakra.web.v1.HostService.CompleteCommand:input_type -> chakra.web.v1.CompleteCommandRequest
-	27, // 29: chakra.web.v1.HostService.RespondToAsk:input_type -> chakra.web.v1.RespondToAskRequest
-	29, // 30: chakra.web.v1.HostService.ListRuns:input_type -> chakra.web.v1.ListRunsRequest
-	31, // 31: chakra.web.v1.HostService.GetStatus:input_type -> chakra.web.v1.GetStatusRequest
-	33, // 32: chakra.web.v1.HostService.CreateSession:input_type -> chakra.web.v1.CreateSessionRequest
-	36, // 33: chakra.web.v1.HostService.ListSessions:input_type -> chakra.web.v1.ListSessionsRequest
-	38, // 34: chakra.web.v1.HostService.UpdateSession:input_type -> chakra.web.v1.UpdateSessionRequest
-	40, // 35: chakra.web.v1.HostService.GetSessionLinks:input_type -> chakra.web.v1.GetSessionLinksRequest
-	45, // 36: chakra.web.v1.HostService.ListProfiles:input_type -> chakra.web.v1.ListProfilesRequest
-	48, // 37: chakra.web.v1.HostService.CloseSession:input_type -> chakra.web.v1.CloseSessionRequest
-	50, // 38: chakra.web.v1.HostService.DeleteSession:input_type -> chakra.web.v1.DeleteSessionRequest
-	5,  // 39: chakra.web.v1.HostService.ResizeProcess:input_type -> chakra.web.v1.ResizeProcessRequest
-	7,  // 40: chakra.web.v1.HostService.WriteProcess:input_type -> chakra.web.v1.WriteProcessRequest
-	3,  // 41: chakra.web.v1.HostService.MessageSession:input_type -> chakra.web.v1.MessageSessionRequest
-	52, // 42: chakra.web.v1.HostService.Watch:output_type -> chakra.web.v1.Frame
-	11, // 43: chakra.web.v1.HostService.ListEvents:output_type -> chakra.web.v1.ListEventsResponse
-	13, // 44: chakra.web.v1.HostService.GetToolResult:output_type -> chakra.web.v1.GetToolResultResponse
-	15, // 45: chakra.web.v1.HostService.Submit:output_type -> chakra.web.v1.SubmitResponse
-	17, // 46: chakra.web.v1.HostService.Cancel:output_type -> chakra.web.v1.CancelResponse
-	26, // 47: chakra.web.v1.HostService.Dispatch:output_type -> chakra.web.v1.DispatchResponse
-	19, // 48: chakra.web.v1.HostService.InterruptToolCalls:output_type -> chakra.web.v1.InterruptToolCallsResponse
-	21, // 49: chakra.web.v1.HostService.ListCommands:output_type -> chakra.web.v1.ListCommandsResponse
-	24, // 50: chakra.web.v1.HostService.CompleteCommand:output_type -> chakra.web.v1.CompleteCommandResponse
-	28, // 51: chakra.web.v1.HostService.RespondToAsk:output_type -> chakra.web.v1.RespondToAskResponse
-	30, // 52: chakra.web.v1.HostService.ListRuns:output_type -> chakra.web.v1.ListRunsResponse
-	32, // 53: chakra.web.v1.HostService.GetStatus:output_type -> chakra.web.v1.GetStatusResponse
-	34, // 54: chakra.web.v1.HostService.CreateSession:output_type -> chakra.web.v1.CreateSessionResponse
-	37, // 55: chakra.web.v1.HostService.ListSessions:output_type -> chakra.web.v1.ListSessionsResponse
-	39, // 56: chakra.web.v1.HostService.UpdateSession:output_type -> chakra.web.v1.UpdateSessionResponse
-	41, // 57: chakra.web.v1.HostService.GetSessionLinks:output_type -> chakra.web.v1.GetSessionLinksResponse
-	46, // 58: chakra.web.v1.HostService.ListProfiles:output_type -> chakra.web.v1.ListProfilesResponse
-	49, // 59: chakra.web.v1.HostService.CloseSession:output_type -> chakra.web.v1.CloseSessionResponse
-	51, // 60: chakra.web.v1.HostService.DeleteSession:output_type -> chakra.web.v1.DeleteSessionResponse
-	6,  // 61: chakra.web.v1.HostService.ResizeProcess:output_type -> chakra.web.v1.ResizeProcessResponse
-	8,  // 62: chakra.web.v1.HostService.WriteProcess:output_type -> chakra.web.v1.WriteProcessResponse
-	4,  // 63: chakra.web.v1.HostService.MessageSession:output_type -> chakra.web.v1.MessageSessionResponse
+	1,  // 16: chakra.web.v1.Session.status:type_name -> chakra.web.v1.SessionStatus
+	43, // 17: chakra.web.v1.Session.sources:type_name -> chakra.web.v1.SessionSource
+	46, // 18: chakra.web.v1.ListProfilesResponse.profiles:type_name -> chakra.web.v1.ProfileInfo
+	43, // 19: chakra.web.v1.ProfileInfo.sources:type_name -> chakra.web.v1.SessionSource
+	8,  // 20: chakra.web.v1.HostService.Watch:input_type -> chakra.web.v1.WatchRequest
+	9,  // 21: chakra.web.v1.HostService.ListEvents:input_type -> chakra.web.v1.ListEventsRequest
+	11, // 22: chakra.web.v1.HostService.GetToolResult:input_type -> chakra.web.v1.GetToolResultRequest
+	13, // 23: chakra.web.v1.HostService.Submit:input_type -> chakra.web.v1.SubmitRequest
+	15, // 24: chakra.web.v1.HostService.Cancel:input_type -> chakra.web.v1.CancelRequest
+	24, // 25: chakra.web.v1.HostService.Dispatch:input_type -> chakra.web.v1.DispatchRequest
+	17, // 26: chakra.web.v1.HostService.InterruptToolCalls:input_type -> chakra.web.v1.InterruptToolCallsRequest
+	19, // 27: chakra.web.v1.HostService.ListCommands:input_type -> chakra.web.v1.ListCommandsRequest
+	22, // 28: chakra.web.v1.HostService.CompleteCommand:input_type -> chakra.web.v1.CompleteCommandRequest
+	26, // 29: chakra.web.v1.HostService.RespondToAsk:input_type -> chakra.web.v1.RespondToAskRequest
+	28, // 30: chakra.web.v1.HostService.ListRuns:input_type -> chakra.web.v1.ListRunsRequest
+	30, // 31: chakra.web.v1.HostService.GetStatus:input_type -> chakra.web.v1.GetStatusRequest
+	32, // 32: chakra.web.v1.HostService.CreateSession:input_type -> chakra.web.v1.CreateSessionRequest
+	35, // 33: chakra.web.v1.HostService.ListSessions:input_type -> chakra.web.v1.ListSessionsRequest
+	37, // 34: chakra.web.v1.HostService.UpdateSession:input_type -> chakra.web.v1.UpdateSessionRequest
+	39, // 35: chakra.web.v1.HostService.GetSessionLinks:input_type -> chakra.web.v1.GetSessionLinksRequest
+	44, // 36: chakra.web.v1.HostService.ListProfiles:input_type -> chakra.web.v1.ListProfilesRequest
+	47, // 37: chakra.web.v1.HostService.CloseSession:input_type -> chakra.web.v1.CloseSessionRequest
+	49, // 38: chakra.web.v1.HostService.DeleteSession:input_type -> chakra.web.v1.DeleteSessionRequest
+	4,  // 39: chakra.web.v1.HostService.ResizeProcess:input_type -> chakra.web.v1.ResizeProcessRequest
+	6,  // 40: chakra.web.v1.HostService.WriteProcess:input_type -> chakra.web.v1.WriteProcessRequest
+	2,  // 41: chakra.web.v1.HostService.MessageSession:input_type -> chakra.web.v1.MessageSessionRequest
+	51, // 42: chakra.web.v1.HostService.Watch:output_type -> chakra.web.v1.Frame
+	10, // 43: chakra.web.v1.HostService.ListEvents:output_type -> chakra.web.v1.ListEventsResponse
+	12, // 44: chakra.web.v1.HostService.GetToolResult:output_type -> chakra.web.v1.GetToolResultResponse
+	14, // 45: chakra.web.v1.HostService.Submit:output_type -> chakra.web.v1.SubmitResponse
+	16, // 46: chakra.web.v1.HostService.Cancel:output_type -> chakra.web.v1.CancelResponse
+	25, // 47: chakra.web.v1.HostService.Dispatch:output_type -> chakra.web.v1.DispatchResponse
+	18, // 48: chakra.web.v1.HostService.InterruptToolCalls:output_type -> chakra.web.v1.InterruptToolCallsResponse
+	20, // 49: chakra.web.v1.HostService.ListCommands:output_type -> chakra.web.v1.ListCommandsResponse
+	23, // 50: chakra.web.v1.HostService.CompleteCommand:output_type -> chakra.web.v1.CompleteCommandResponse
+	27, // 51: chakra.web.v1.HostService.RespondToAsk:output_type -> chakra.web.v1.RespondToAskResponse
+	29, // 52: chakra.web.v1.HostService.ListRuns:output_type -> chakra.web.v1.ListRunsResponse
+	31, // 53: chakra.web.v1.HostService.GetStatus:output_type -> chakra.web.v1.GetStatusResponse
+	33, // 54: chakra.web.v1.HostService.CreateSession:output_type -> chakra.web.v1.CreateSessionResponse
+	36, // 55: chakra.web.v1.HostService.ListSessions:output_type -> chakra.web.v1.ListSessionsResponse
+	38, // 56: chakra.web.v1.HostService.UpdateSession:output_type -> chakra.web.v1.UpdateSessionResponse
+	40, // 57: chakra.web.v1.HostService.GetSessionLinks:output_type -> chakra.web.v1.GetSessionLinksResponse
+	45, // 58: chakra.web.v1.HostService.ListProfiles:output_type -> chakra.web.v1.ListProfilesResponse
+	48, // 59: chakra.web.v1.HostService.CloseSession:output_type -> chakra.web.v1.CloseSessionResponse
+	50, // 60: chakra.web.v1.HostService.DeleteSession:output_type -> chakra.web.v1.DeleteSessionResponse
+	5,  // 61: chakra.web.v1.HostService.ResizeProcess:output_type -> chakra.web.v1.ResizeProcessResponse
+	7,  // 62: chakra.web.v1.HostService.WriteProcess:output_type -> chakra.web.v1.WriteProcessResponse
+	3,  // 63: chakra.web.v1.HostService.MessageSession:output_type -> chakra.web.v1.MessageSessionResponse
 	42, // [42:64] is the sub-list for method output_type
 	20, // [20:42] is the sub-list for method input_type
 	20, // [20:20] is the sub-list for extension type_name
@@ -3419,7 +3407,7 @@ func file_chakra_web_v1_host_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_chakra_web_v1_host_proto_rawDesc), len(file_chakra_web_v1_host_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      2,
 			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   1,

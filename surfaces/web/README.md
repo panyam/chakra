@@ -385,6 +385,7 @@ Layout map (`web/src/`):
 | File | Role |
 |------|------|
 | `conversation.ts` | shared store: folds the session's events, drives `Submit` / `RespondToAsk` |
+| `client-name.ts` | this browser's label, and the message ids it recognises its own events by |
 | `asks.ts` | builds an ask's answer from its `requestedSchema`: the checkboxes, then the result |
 | `ConversationPanel.tsx` | the Conversation Solid island (transcript, ask prompt, compose box) |
 | `dock.ts` | framework-neutral panel registry + saved-layout persistence + reconcile |

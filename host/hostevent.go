@@ -76,7 +76,10 @@ const (
 	// responder.
 	HostElicitRequest HostEventKind = "elicit-request"
 	// HostElicitResolved reports that a surface (By) answered a pending ask
-	// (AskID), so every other surface retracts its prompt.
+	// (AskID), so every other surface retracts its prompt. Action is the
+	// answer, and Message is the ask's question. A replay from the RunStore
+	// delivers it again with AskID -1, since no prompt waits for it by then.
+	// It leaves out what the user typed into a form.
 	HostElicitResolved HostEventKind = "elicit-resolved"
 	// HostUserInput carries the user's input for a turn as they typed it
 	// (Message), before any InputTransform expands it. It is emitted when
@@ -98,6 +101,13 @@ const (
 	// (SessionMessage), when it arrives (#736). The model may read it later.
 	// A replay from the RunStore delivers it again.
 	HostSessionMessage HostEventKind = "session-message"
+	// HostSessionUpdated reports that somebody changed the session outside a
+	// turn (#707), such as its model with /provider or its files with /undo.
+	// Message says what changed in one line, and Settings is the session's
+	// settings after it. By and ClientMessageID are the command's (see
+	// DispatchOptions). Commands that only read emit nothing. The RunStore
+	// doesn't keep it, since a restart can bring other settings.
+	HostSessionUpdated HostEventKind = "session-updated"
 )
 
 // ProcessOutput is one stretch of a process's output, from an extension that
@@ -204,10 +214,17 @@ type HostEvent struct {
 	// AskID identifies a pending ask on HostElicitRequest / HostElicitResolved,
 	// and a surface passes it back to RespondToAsk. Elicit holds the request
 	// on HostElicitRequest. By names the resolving surface on
-	// HostElicitResolved.
+	// HostElicitResolved, the client that sent the message on HostUserInput,
+	// and the one that ran the command on HostSessionUpdated. It is a label for people, such as "phone". Any
+	// client can send any label, so it grants nothing.
 	AskID  int64
 	Elicit *core.ElicitationRequest
 	By     string
+	// Action is accept, decline or cancel on HostElicitResolved, as in MCP.
+	// It is empty when the prompt itself failed. Approval says the ask was a
+	// yes or no on a call, not another form such as "which branch?".
+	Action   string
+	Approval bool
 
 	// ProcessOutput is the output on HostProcessOutput.
 	ProcessOutput *ProcessOutput
@@ -218,7 +235,9 @@ type HostEvent struct {
 	// id of the turn it joined. CancelTurn takes it.
 	TurnID string
 	// ClientMessageID is the id the client gave the message, on HostUserInput
-	// (TurnOptions.ClientMessageID). Empty when the client gave none.
+	// (TurnOptions.ClientMessageID), or the command, on HostSessionUpdated
+	// (DispatchOptions.ClientMessageID). A client knows its own by it. Empty
+	// when the client gave none.
 	ClientMessageID string
 
 	// Record is the app's record on HostRecord.
@@ -226,6 +245,9 @@ type HostEvent struct {
 
 	// SessionMessage is the message on HostSessionMessage.
 	SessionMessage *SessionMessage
+
+	// Settings are the session's settings on HostSessionUpdated.
+	Settings *SessionSettings
 
 	// Cursor is the event's position in the session's event log. Pass it to
 	// App.SubscribeFrom to get the events after this one. A persisted event

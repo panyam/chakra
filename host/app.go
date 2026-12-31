@@ -220,6 +220,9 @@ type App struct {
 	// through (Dispatch / Commands). Built in NewApp.
 	commands *CommandRegistry
 
+	// updateMu orders HostSessionUpdated events (announceUpdate).
+	updateMu sync.Mutex
+
 	// promptBuilder assembles the per-turn system prompt from ordered sections
 	// (base instructions + per-server skills by default; customizable via
 	// WithSystemPromptBuilder). Wired as RunnerConfig.InstructionsFunc.
@@ -1159,6 +1162,12 @@ type TurnOptions struct {
 	// can match the event to the message it already shows. Submit also uses
 	// it to run a resent message only once. Empty gets a generated turn id.
 	ClientMessageID string
+
+	// By is a label for the client that sent the message, such as "terminal"
+	// or "phone". The user-input event has it, so every surface can show who
+	// asked. The model and the policy never see it. A resent message keeps
+	// the label it first had.
+	By string
 }
 
 // RunTurnWith is RunTurn with per-turn options, for a caller such as a
@@ -1255,7 +1264,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID string, in turnInput) (late
 		a.emit(HostEvent{Kind: HostTriggerFired, Label: in.label, TurnID: turnID})
 	}
 	if fromUser && !in.announced {
-		a.emit(HostEvent{Kind: HostUserInput, Message: input, TurnID: turnID, ClientMessageID: opts.ClientMessageID})
+		a.emit(HostEvent{Kind: HostUserInput, Message: input, TurnID: turnID, ClientMessageID: opts.ClientMessageID, By: opts.By})
 	}
 	if err := a.startExtensionTurns(ctx); err != nil {
 		return nil, a.failTurn(ctx, turnID, err)
@@ -1414,7 +1423,16 @@ func (a *App) ModelLabel() string {
 // turns. An unknown name or a build failure leaves the current provider
 // in place (the error says which). The swap takes effect on the next
 // model call; a turn already streaming finishes on its original provider.
+// Every observer gets a HostSessionUpdated.
 func (a *App) SwitchProvider(name string) error {
+	if err := a.switchProvider(name); err != nil {
+		return err
+	}
+	a.announceUpdate("model: "+a.ModelLabel(), DispatchOptions{})
+	return nil
+}
+
+func (a *App) switchProvider(name string) error {
 	if a.connections == nil {
 		return fmt.Errorf("host: no connections configured")
 	}
@@ -1466,7 +1484,7 @@ func (a *App) REPL(ctx context.Context, in io.Reader, turnCtx func() (context.Co
 		switch {
 		case line == "":
 		case strings.HasPrefix(line, "/"):
-			res, err := a.Dispatch(ctx, line)
+			res, err := a.DispatchWith(ctx, line, DispatchOptions{By: localSurface})
 			if errors.Is(err, ErrUnknownCommand) {
 				a.emit(HostEvent{Kind: HostTurnFailed, Err: fmt.Sprintf("unknown command %q (try /tools, /provider, /session, /quit)", line)})
 			} else if err != nil {
@@ -1479,7 +1497,7 @@ func (a *App) REPL(ctx context.Context, in io.Reader, turnCtx func() (context.Co
 			}
 		default:
 			tctx, cancel := turnCtx()
-			a.RunTurn(tctx, line)
+			a.RunTurnWith(tctx, line, TurnOptions{By: localSurface})
 			cancel()
 		}
 		a.promptREPL()

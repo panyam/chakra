@@ -28,7 +28,7 @@ var (
 	hostFields = map[host.HostEventKind][]string{
 		host.HostRunnerEvent:        {"RunnerEvent", "ToolSource"},
 		host.HostSubAgentEvent:      {"SubAgent", "ToolSource"},
-		host.HostUserInput:          {"TurnID", "Message", "Label", "ClientMessageID"},
+		host.HostUserInput:          {"TurnID", "Message", "Label", "ClientMessageID", "By"},
 		host.HostTurnDone:           {"TurnID", "Result"},
 		host.HostTurnFailed:         {"TurnID", "Err"},
 		host.HostTurnCancelled:      {"TurnID", "Err"},
@@ -38,7 +38,7 @@ var (
 		host.HostTriggerFired:       {"TurnID", "Label"},
 		host.HostMessage:            {"Message"},
 		host.HostElicitRequest:      {"AskID", "Elicit"},
-		host.HostElicitResolved:     {"AskID", "By"},
+		host.HostElicitResolved:     {"AskID", "By", "Action", "Approval", "Message"},
 		host.HostSkillsLoaded:       {"ServerID", "Loaded", "Skipped"},
 		host.HostSkillSkipped:       {"ServerID", "URI", "Err"},
 		host.HostEventDropped:       {"ServerID", "EventName"},
@@ -50,6 +50,7 @@ var (
 		host.HostProcessOutput:      {"ProcessOutput"},
 		host.HostRecord:             {"TurnID", "Record"},
 		host.HostSessionMessage:     {"SessionMessage"},
+		host.HostSessionUpdated:     {"Message", "By", "ClientMessageID", "Settings"},
 	}
 
 	runnerFields = map[agent.EventKind][]string{
@@ -116,10 +117,10 @@ func TestEveryRunnerEventFieldSurvives(t *testing.T) {
 }
 
 func TestEveryCommandFieldSurvives(t *testing.T) {
-	covers(t, commandFields, "../../../host/commands.go", "CmdKind", reflect.TypeFor[host.CmdResult](), []string{"Kind", "Message", "Quit"})
+	covers(t, commandFields, "../../../host/commands.go", "CmdKind", reflect.TypeFor[host.CmdResult](), []string{"Kind", "Message", "Quit", "Changed"})
 	for kind, fields := range commandFields {
 		r := host.CmdResult{Kind: kind}
-		fillFields(t, &r, append(fields, "Message", "Quit"))
+		fillFields(t, &r, append(fields, "Message", "Quit", "Changed"))
 		t.Run(string(kind), func(t *testing.T) {
 			got := CommandFromProto(resend(t, CommandToProto(r)))
 			if g, w := canonical(t, got), canonical(t, r); !reflect.DeepEqual(g, w) {
@@ -287,14 +288,17 @@ func fillFields(t *testing.T, ptr any, fields []string) {
 		}
 		fill(t, f, &n)
 	}
-	// The host sets both to the record's turn, and to "steer" on a user input
-	// that joined a turn.
+	// The host sets both to the record's turn, to "steer" on a user input
+	// that joined a turn, and to one of three actions on an answer.
 	if ev, ok := ptr.(*host.HostEvent); ok {
 		if ev.Record != nil {
 			ev.TurnID = ev.Record.TurnID
 		}
 		if ev.Kind == host.HostUserInput {
 			ev.Label = steerLabel
+		}
+		if ev.Action != "" {
+			ev.Action = "decline"
 		}
 	}
 }
