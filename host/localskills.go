@@ -36,6 +36,13 @@ type SkillDir struct {
 	// folder is treated as repository content. The model follows it for work
 	// in that repository, but ranks it below the host's instructions.
 	Own bool `json:"own,omitempty"`
+
+	// Within is the directory a symlink in this folder has to stay inside,
+	// such as the repository. A skill with a link that leads out of it is
+	// skipped, so a pull request can't add a link that sends the user's
+	// other files to the model. Empty is Path itself. An Own folder ignores
+	// it, since the user made those links.
+	Within string `json:"within,omitempty"`
 }
 
 // WithSkillDirs adds local skill folders to the ones in Config.SkillDirs.
@@ -90,12 +97,12 @@ type localSkill struct {
 	err   error
 }
 
-// scanSkillDir lists the skills in dir, one per <name>/SKILL.md. A skill
-// whose manifest can't be read or whose frontmatter is invalid comes back
+// scanSkillDir lists the skills in d, one per <name>/SKILL.md, where <name>
+// may be a symlink to the skill's directory. A skill whose manifest can't be read or whose frontmatter is invalid comes back
 // with err set, so the caller can skip it and say why without dropping the
 // rest of the folder.
-func scanSkillDir(dir string) ([]localSkill, error) {
-	ents, err := os.ReadDir(dir)
+func scanSkillDir(d SkillDir) ([]localSkill, error) {
+	ents, err := os.ReadDir(d.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -104,30 +111,71 @@ func scanSkillDir(dir string) ([]localSkill, error) {
 	}
 	var out []localSkill
 	for _, de := range ents {
-		if !de.IsDir() || strings.HasPrefix(de.Name(), ".") {
+		linked := de.Type()&fs.ModeSymlink != 0
+		if !de.IsDir() && !linked || strings.HasPrefix(de.Name(), ".") {
 			continue
 		}
-		skillDir := filepath.Join(dir, de.Name())
-		manifest := filepath.Join(skillDir, skills.ManifestFilename)
-		src, err := os.ReadFile(manifest)
-		if errors.Is(err, fs.ErrNotExist) {
+		skillDir := filepath.Join(d.Path, de.Name())
+		uri := skills.Scheme + "://" + de.Name() + "/" + skills.ManifestFilename
+		skip := func(err error) {
+			out = append(out, localSkill{entry: skills.SkillEntry{URI: uri}, dir: skillDir, err: err})
+		}
+		// WalkDir doesn't follow a link it starts from, so list the real one.
+		real, err := filepath.EvalSymlinks(skillDir)
+		if err != nil {
+			skip(err)
+			continue
+		}
+		if fi, err := os.Stat(real); err == nil && !fi.IsDir() {
+			continue // a link to a file
+		}
+		manifest := filepath.Join(real, skills.ManifestFilename)
+		if _, err := os.Lstat(manifest); errors.Is(err, fs.ErrNotExist) {
 			continue // a folder that isn't a skill
 		}
-		uri := skills.Scheme + "://" + de.Name() + "/" + skills.ManifestFilename
-		if err != nil {
-			out = append(out, localSkill{entry: skills.SkillEntry{URI: uri}, dir: skillDir, err: err})
+		if err := d.checkLink(manifest); err != nil {
+			skip(err)
 			continue
 		}
-		e, err := localEntry(de.Name(), uri, skillDir, src)
+		src, err := os.ReadFile(manifest)
+		if err != nil {
+			skip(err)
+			continue
+		}
+		e, err := localEntry(d, de.Name(), uri, real, src)
 		out = append(out, localSkill{entry: e, dir: skillDir, err: err})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].entry.URI < out[j].entry.URI })
 	return out, nil
 }
 
+// checkLink refuses path when following its symlinks leads out of d.Within.
+func (d SkillDir) checkLink(path string) error {
+	if d.Own {
+		return nil
+	}
+	within := d.Within
+	if within == "" {
+		within = d.Path
+	}
+	limit, err := filepath.EvalSymlinks(within)
+	if err != nil {
+		return err
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(limit, real)
+	if err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("a symlink leads outside %s, to %s", within, real)
+	}
+	return nil
+}
+
 // localEntry builds a skill's catalog entry: its frontmatter, and a digest
 // for every file it owns, so an approval of it covers exactly these files.
-func localEntry(name, uri, skillDir string, src []byte) (skills.SkillEntry, error) {
+func localEntry(dir SkillDir, name, uri, skillDir string, src []byte) (skills.SkillEntry, error) {
 	e := skills.SkillEntry{URI: uri}
 	fm, _, err := skills.ParseFrontmatter(src)
 	if err != nil {
@@ -154,6 +202,9 @@ func localEntry(name, uri, skillDir string, src []byte) (skills.SkillEntry, erro
 		}
 		if len(files) >= skills.MaxResourcesPerSkill {
 			return fmt.Errorf("more than %d files", skills.MaxResourcesPerSkill)
+		}
+		if err := dir.checkLink(p); err != nil {
+			return err
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {
@@ -271,7 +322,7 @@ func (a *App) loadLocalSkills() {
 }
 
 func (a *App) loadSkillDir(d SkillDir) {
-	found, err := scanSkillDir(d.Path)
+	found, err := scanSkillDir(d)
 	if err != nil {
 		a.emit(HostEvent{Kind: HostSessionWarn, Err: fmt.Sprintf("skills folder %s: %v", d.Path, err)})
 		return

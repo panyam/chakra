@@ -78,7 +78,7 @@ func WorkspaceSkillDirs(cfg WorkspaceConfig) ([]host.SkillDir, error) {
 				if len(cfg.Roots) > 1 {
 					label = filepath.Base(root) + "/" + f
 				}
-				out = append(out, host.SkillDir{Path: filepath.Join(root, f), Label: label})
+				out = append(out, host.SkillDir{Path: filepath.Join(root, f), Label: label, Within: root})
 			}
 		}
 	}
