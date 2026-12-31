@@ -7,11 +7,11 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - Five feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent. Each is worked in its own session and worktree. Mission #337 is paused, and #607's benchmarks are parked.
 - #711 (terminal, browser and phone on one live session) closed on 2026-12-31, after the user tried it on their phone. `make attach-exercise` passed all 7 steps at 601c501a.
-- #604 has 5 of 23 tickets closed. Next: #687, or the third PR of #746. `make coding-harness-exercise` matches its expected results at 31c2c20e. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
+- #604 has 5 of 23 tickets closed. Next: #687, or the third PR of #746. `make coding-harness-exercise` matches its expected results at a7d95c34. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - Docsite follow-up: #674. mcpkit follow-up: panyam/mcpkit#1816.
 - #632 has 3 of 9 tickets closed. Next: #635, which builds `make work-agent-exercise`.
-- This run: PR 748 merged, the second of three PRs for #746. PR 749 is in review.
+- This run: PR 748 merged, the second of three PRs for #746. PR 749 merged too.
 
 ## Across threads
 
@@ -47,6 +47,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
   - `/share` in agentchat and agentweb, and agentweb's Share button, show a link and a QR code for each address of the server. `--public-url` (`AGENTWEB_PUBLIC_URL`) adds a tunnel's or a proxy's address, and lets pages opened there call the API. New: the `GetSessionLinks` RPC, `server.WithLinks`, `hostclient.Session.Links` (PR 743).
   - agentweb and `<chakra-chat>` format the agent's markdown once a message is complete, and each model step's text is its own message. agentweb's chat also shows tool calls and thinking. New: `<chakra-chat-view>` in `@panyam/chakra-web/view`, a chat box for any page. `chakra-chat.js` grows from 24 KB to 53 KB compressed (PR 747).
   - The chat view draws Mermaid diagrams, colors code and diffs, and shows the start of a long message with an Expand button. A client that prints an approval's question itself now needs `host.PlainQuestion`, since the file tools fence their diffs. New: `registerBlock` and `maxLines` in `@panyam/chakra-web/view`, `host.FenceDiff` (PR 748).
+  - agentweb compresses its static files, and a browser keeps the ones with a hash in their name. The first visit to a desktop session page downloads 188 KB in place of 823 KB, and a reload 1 KB. `surfaces/web` now requires goapplib (PR 749).
 - **Next action**: #611, #616, #624 or #635, one per worktree, and #687 for #604. #746 has one PR left, tool results by content type. panyam/diffpp#176 waits for the next release.
 - **Open questions**:
   - #646 plans an "inbox API" for approvals that wait for a person. `host.WithInbox` is what the model hasn't read (PR 740). Which one gets another name?
