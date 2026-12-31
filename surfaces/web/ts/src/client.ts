@@ -46,6 +46,7 @@ const SESSION_METHODS: ReadonlySet<string> = new Set([
   "resizeProcess",
   "writeProcess",
   "messageSession",
+  "getSessionLinks",
 ]);
 
 // scoped returns a client whose session calls carry sessionId, so the stores
