@@ -108,11 +108,18 @@ function verdict(r: ElicitResolved): string {
   }
 }
 
-// answerLine is an answer in the transcript. It shows the question's first line,
-// since the rest can be a whole diff.
+// questionTitle is a question's first line, since the rest can be a whole diff.
+// A line such as "Run in the sandbox:" gets the next one too, which has the
+// command.
+function questionTitle(question: string): string {
+  const [first = "", next = ""] = question.split("\n", 2);
+  return first.endsWith(":") ? `${first} ${next.trim()}`.trim() : first;
+}
+
+// answerLine is an answer in the transcript.
 function answerLine(me: ClientName, r: ElicitResolved, mine: boolean): string {
   const where = mine ? me.label : otherClient(me, r.by);
-  const question = r.question.split("\n", 1)[0];
+  const question = questionTitle(r.question);
   return `${verdict(r)}${where ? ` on ${where}` : ""}${question ? `: ${question}` : ""}`;
 }
 

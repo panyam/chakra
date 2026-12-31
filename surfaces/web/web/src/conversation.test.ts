@@ -293,6 +293,12 @@ describe("ConversationStore answers", () => {
     expect(out.resolved).toEqual({ by: "phone", text: "approved on phone" });
   });
 
+  it("shows the command that was approved", () => {
+    const question = "Run in the sandbox-exec sandbox:\n  git commit -m x\nin /repo";
+    const out = runIngest([frame({ case: "elicitResolved", value: { askId: -1n, by: "phone", action: AskAction.ACCEPT, approval: true, question } })]);
+    expect(out.turns.map((t) => t.text)).toEqual(["approved on phone: Run in the sandbox-exec sandbox: git commit -m x"]);
+  });
+
   it("tells this browser's answer from another browser's, when both clicked", () =>
     createRoot(async (dispose) => {
       const lost = { respondToAsk: async () => Promise.reject(new ConnectError("already answered", Code.FailedPrecondition)) } as never;
