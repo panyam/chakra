@@ -57,7 +57,8 @@ export function foldActivity(a: Activity, ev: Frame, transcriptLength = 0): Acti
     default:
       return a;
   }
-  const status = endStatus[re.case];
+  // A tool that ran and reports its own failure ends with toolEnd too.
+  const status = re.case === "toolEnd" && re.value.result?.isError ? "error" : endStatus[re.case];
   const id = re.value.call?.id;
   let hit = false;
   const tools = a.tools.map((t) => {

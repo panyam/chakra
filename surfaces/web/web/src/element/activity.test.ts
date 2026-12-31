@@ -25,6 +25,14 @@ describe("foldActivity", () => {
     ]);
   });
 
+  it("shows a failure that the tool reports as an error", () => {
+    const a = fold(
+      re({ case: "toolBegin", value: { call: { id: "1", name: "run_test" } } }),
+      re({ case: "toolEnd", value: { call: { id: "1", name: "run_test" }, result: { isError: true, content: [{ type: "text", text: "not permitted" }] } } }),
+    );
+    expect(a.tools[0]!.status).toBe("error");
+  });
+
   it("puts a call after the lines that came before it", () => {
     const begin = (id: string) => re({ case: "toolBegin", value: { call: { id, name: "x" } } });
     const a = foldActivity(foldActivity(foldActivity(emptyActivity, re({ case: "turnBegin", value: {} }), 1), begin("1"), 1), begin("2"), 2);
