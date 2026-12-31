@@ -336,6 +336,9 @@ func (a *App) loadSkillDir(d SkillDir) {
 			a.emit(HostEvent{Kind: HostSkillSkipped, ServerID: d.Label, URI: s.entry.URI, Err: s.err.Error()})
 			continue
 		}
+		if a.skills.hasCopy(d.Label, s.entry) {
+			continue
+		}
 		entries = append(entries, s.entry)
 		cat = append(cat, catalogSkill{serverID: d.Label, reader: localSkillReader{dir: d.Path}, entry: s.entry, local: &d})
 	}

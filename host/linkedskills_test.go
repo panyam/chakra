@@ -3,6 +3,7 @@ package host
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -78,5 +79,38 @@ func TestARepositorySkillCantLinkOutOfTheRepository(t *testing.T) {
 		if !strings.Contains(ev.Err, "outside") {
 			t.Errorf("%s: the reason doesn't say it leads outside: %s", ev.URI, ev.Err)
 		}
+	}
+}
+
+func TestOneSkillLinkedIntoSeveralFoldersShowsOnce(t *testing.T) {
+	checkout, claude, codex, copies := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	body := skillMD("release", "Cut a release.", "Tag it.")
+	writeSkill(t, checkout, "release", body)
+	symlink(t, filepath.Join(checkout, "release"), filepath.Join(claude, "release"))
+	symlink(t, filepath.Join(checkout, "release"), filepath.Join(codex, "release"))
+	writeSkill(t, copies, "release", body)
+	writeSkill(t, codex, "review", skillMD("review", "Review a change.", "Codex's way."))
+	writeSkill(t, copies, "review", skillMD("review", "Review a change.", "Another way."))
+
+	app, log := skillApp(t,
+		SkillDir{Path: claude, Label: "claude", Own: true},
+		SkillDir{Path: codex, Label: "codex", Own: true},
+		SkillDir{Path: copies, Label: "copies", Own: true})
+	var got []string
+	for _, cs := range app.allCatalogSkills() {
+		got = append(got, cs.serverID+"/"+cs.entry.Name())
+	}
+	sort.Strings(got)
+	if want := "claude/release codex/review copies/review"; strings.Join(got, " ") != want {
+		t.Errorf("catalog = %v, want %s", got, want)
+	}
+	if got := loadSkill(t, app, map[string]any{"name": "release"}); !strings.Contains(got, "Tag it.") {
+		t.Errorf("load_skill = %q", got)
+	}
+	if ev := log.of(HostSessionWarn); len(ev) != 1 || !strings.Contains(ev[0].Err, "review") {
+		t.Errorf("only the two different skills should collide, got %+v", ev)
+	}
+	if prompt := strings.Join(app.skills.promptBlocks(), "\n"); strings.Count(prompt, "- release:") != 1 {
+		t.Errorf("the prompt lists release more than once:\n%s", prompt)
 	}
 }
