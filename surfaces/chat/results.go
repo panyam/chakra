@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +33,8 @@ type results struct {
 	color bool
 	md    *mdRenderer
 	files *fileLinks // nil shows a file without a link
+	pics  *pictures  // nil shows no images
+	draws *drawings  // nil draws no diagrams
 
 	mu    sync.Mutex
 	width int
@@ -53,6 +57,7 @@ func (s *results) setWidth(w int) {
 	defer s.mu.Unlock()
 	s.width = max(20, w-host.ToolResultIndent)
 	s.md.setWidth(s.width)
+	s.pics.ready()
 }
 
 // reset forgets the results, because the session's events come again.
@@ -73,11 +78,16 @@ func (s *results) takeCut() []int {
 
 // draw returns a preview of res (host.WithToolResults).
 func (s *results) draw(_ agent.ToolCall, res *core.ToolResult) string {
+	// The lock is not held while it draws, since a picture can take a while and
+	// the keyboard's goroutine sets the width. Only this function adds results,
+	// and it runs on one goroutine.
+	s.mu.Lock()
+	n := len(s.kept) + 1
+	s.mu.Unlock()
+	ref, start := offloaded(res)
+	text, more := s.render(context.Background(), n, start, previewLines, false)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	n := len(s.kept) + 1
-	ref, start := offloaded(res)
-	text, more := s.render(context.Background(), start, previewLines, false)
 	if more || ref != "" {
 		text += "\n" + s.dim(fmt.Sprintf("… /show %d has the rest", n))
 		s.cut = append(s.cut, n)
@@ -108,7 +118,7 @@ func (s *results) whole(ctx context.Context, n int) (string, error) {
 		}
 		res = &full
 	}
-	text, _ := s.render(ctx, res, math.MaxInt, true)
+	text, _ := s.render(ctx, n, res, math.MaxInt, true)
 	if text == "" {
 		text = s.dim("(the tool returned nothing)")
 	}
@@ -162,9 +172,9 @@ func isShow(line string) bool {
 	return name == "/show"
 }
 
-// render draws a result in about limit lines. more is true when it left some
+// render draws result n in about limit lines. more is true when it left some
 // out. download lets it get files from a server (fileLinks.address).
-func (s *results) render(ctx context.Context, res *core.ToolResult, limit int, download bool) (text string, more bool) {
+func (s *results) render(ctx context.Context, n int, res *core.ToolResult, limit int, download bool) (text string, more bool) {
 	var out []string
 	for _, p := range resultParts(res) {
 		if limit <= 0 {
@@ -176,8 +186,10 @@ func (s *results) render(ctx context.Context, res *core.ToolResult, limit int, d
 		switch {
 		case p.kind == linkKind:
 			drawn = s.link(p)
+		case p.kind == svgKind && s.draws.can("svg"):
+			drawn = s.svg(ctx, n, p, download)
 		case p.isFile() || p.text == "":
-			drawn = s.file(ctx, p, download)
+			drawn = s.file(ctx, n, p, download)
 		default:
 			drawn, cut = s.text(p, limit)
 			if p.uri != "" {
@@ -199,7 +211,7 @@ func (s *results) text(p part, limit int) (string, bool) {
 			text = b.String()
 		}
 	}
-	text, more := s.start(text, limit)
+	text, more := s.start(text, limit, s.columns())
 	switch {
 	case !s.color || lang == "" || len(text) > tooLong:
 		return text, more
@@ -219,12 +231,12 @@ func (s *results) text(p part, limit int) (string, bool) {
 
 // start returns the first lines of text. A long line counts as the lines that
 // it wraps to. A text that is only a little too long shows whole.
-func (s *results) start(text string, limit int) (string, bool) {
+func (s *results) start(text string, limit, width int) (string, bool) {
 	if limit > math.MaxInt/2 {
 		return text, false
 	}
 	lines := strings.Split(text, "\n")
-	rows := func(line string) int { return max(1, (ansi.StringWidth(line)+s.width-1)/s.width) }
+	rows := func(line string) int { return max(1, (ansi.StringWidth(line)+width-1)/width) }
 	total := 0
 	for _, l := range lines {
 		if total += rows(l); total > limit+limit/4 {
@@ -238,7 +250,7 @@ func (s *results) start(text string, limit int) (string, bool) {
 	for _, l := range lines {
 		if h := rows(l); h > limit {
 			if limit > 0 {
-				out = append(out, ansi.Truncate(l, limit*s.width, "…"))
+				out = append(out, ansi.Truncate(l, limit*width, "…"))
 			}
 			break
 		} else {
@@ -249,20 +261,146 @@ func (s *results) start(text string, limit int) (string, bool) {
 	return strings.Join(out, "\n"), true
 }
 
-// file says what a file is, and where to open it.
-func (s *results) file(ctx context.Context, p part, download bool) string {
-	about := s.dim(describe(p))
+func (s *results) columns() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.width
+}
+
+// file says what a file is, shows it when it is a picture, and says where to
+// open it.
+func (s *results) file(ctx context.Context, n int, p part, download bool) string {
+	out := s.dim(describe(p))
 	if s.files == nil || !p.isFile() {
-		return about
+		return out
+	}
+	if s.pics != nil && strings.HasPrefix(p.kind, "image/") && p.size <= maxPictureBytes {
+		if raw, err := s.files.read(ctx, p); err == nil {
+			// It is here now, so its link can be the saved file.
+			download = true
+			if cells := s.picture(raw, download); cells != "" {
+				out += "\n" + cells
+			}
+		}
 	}
 	addr, err := s.files.address(ctx, p, download)
 	switch {
 	case errors.Is(err, errOnShow):
-		return about + s.dim(fmt.Sprintf(" · /show %d gets it", len(s.kept)+1))
+		return out + s.dim(fmt.Sprintf(" · /show %d gets it", n))
 	case err != nil:
-		return about + s.dim(": it can't be opened: "+clean(err.Error()))
+		return out + s.dim(": it can't be opened: "+clean(err.Error()))
 	}
-	return about + "\n" + s.hyperlink(addr)
+	return out + "\n" + s.hyperlink(addr)
+}
+
+// picture returns raw as text cells, or "" when the terminal can't show it.
+func (s *results) picture(raw []byte, whole bool) string {
+	if s.pics == nil || !s.color {
+		return ""
+	}
+	rows := previewRows
+	if whole {
+		rows = wholeRows
+	}
+	cells, err := s.pics.cells(agent.BlobHash(raw), raw, s.columns(), rows)
+	if err != nil {
+		return ""
+	}
+	return cells
+}
+
+const svgKind = "image/svg+xml"
+
+// svg draws an SVG, and links to the picture and to its source.
+func (s *results) svg(ctx context.Context, n int, p part, whole bool) string {
+	about := s.dim(describe(p))
+	source := []byte(p.text)
+	if s.files == nil {
+		return about
+	}
+	if p.isFile() {
+		if p.size > maxPictureBytes {
+			return s.file(ctx, n, p, whole)
+		}
+		var err error
+		if source, err = s.files.read(ctx, p); err != nil {
+			return about + s.dim(": it can't be opened: "+clean(err.Error()))
+		}
+	} else {
+		p = textPart(svgKind, string(source))
+	}
+	shown, links := s.drawing(ctx, "svg", string(source), p, whole)
+	return strings.TrimRight(about+"\n"+shown, "\n") + "\n" + links
+}
+
+// textPart is a source as a file.
+func textPart(kind, text string) part {
+	return part{kind: kind, data: base64.StdEncoding.EncodeToString([]byte(text)), size: int64(len(text))}
+}
+
+// drawing draws source. shown is the picture in cells, and is "" when it
+// couldn't be drawn or this terminal can't show it. links has the lines with
+// the picture's address and the source's, or why there is no picture.
+func (s *results) drawing(ctx context.Context, lang, source string, src part, whole bool) (shown, links string) {
+	var lines []string
+	png, err := s.draws.draw(ctx, lang, source)
+	if err != nil {
+		lines = append(lines, s.dim("it can't be drawn: "+clean(err.Error())))
+	} else {
+		shown = s.picture(png, whole)
+		lines = append(lines, s.address(ctx, "picture", part{kind: "image/png", data: base64.StdEncoding.EncodeToString(png)}))
+	}
+	return shown, strings.Join(append(lines, s.address(ctx, "source", src)), "\n")
+}
+
+func (s *results) address(ctx context.Context, label string, p part) string {
+	addr, err := s.files.address(ctx, p, true)
+	if err != nil {
+		return s.dim(label + ": it can't be opened: " + clean(err.Error()))
+	}
+	return s.dim(label+" ") + s.hyperlink(addr)
+}
+
+// block finds a whole fenced block of a reply. The language is its first word.
+var block = regexp.MustCompile("(?ms)^```[ \\t]*(\\w+)[^\\n]*\\n(.*?)^```[ \\t]*$\\n?")
+
+// prose renders a reply's markdown with render, and draws the diagrams in it. A
+// diagram takes the place of its source when this terminal shows pictures.
+func (s *results) prose(text string, render func(string) string) string {
+	if s.draws == nil || s.files == nil {
+		return render(text)
+	}
+	var out []string
+	add := func(t string) {
+		if strings.TrimSpace(t) != "" {
+			out = append(out, strings.TrimRight(t, "\n"))
+		}
+	}
+	from := 0
+	for _, m := range block.FindAllStringSubmatchIndex(text, -1) {
+		lang, source := strings.ToLower(text[m[2]:m[3]]), text[m[4]:m[5]]
+		if !s.draws.can(lang) || len(source) > tooLong {
+			continue
+		}
+		shown, links := s.drawing(context.Background(), lang, source, textPart("text/plain", source), true)
+		if shown == "" {
+			add(render(text[from:m[1]])) // the source stays
+		} else {
+			if before := text[from:m[0]]; strings.TrimSpace(before) != "" {
+				add(render(before))
+			}
+			add(shown)
+		}
+		add(links)
+		from = m[1]
+	}
+	if from == 0 {
+		return render(text)
+	}
+	if rest := text[from:]; strings.TrimSpace(rest) != "" {
+		add(render(rest))
+	}
+	return strings.Join(out, "\n")
 }
 
 func (s *results) link(p part) string {

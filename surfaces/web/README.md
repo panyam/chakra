@@ -431,7 +431,8 @@ not in slots, so the spec can't name them. Dockview 8 ships no CSS file, so
 `static/dockview.css`.
 
 `build.mjs` also writes Mermaid and highlight.js to `static/blocks/`, once for
-both bundles. A page loads them with the first message that needs them. To add a
+both bundles. A page loads them with the first message that needs them. It writes
+agentchat's copy of Mermaid to `../chat/browser/mermaid.js` too. To add a
 type of diagram, add its package and one line in `ts/src/view/mermaid-lib.ts`.
 
 ### Run it (offline demo)

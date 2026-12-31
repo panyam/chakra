@@ -281,10 +281,20 @@ func TestUpAfterAKilledServer(t *testing.T) {
 
 // The make targets are a build and the commands above.
 func TestMakeDogfood(t *testing.T) {
+	// The build refuses to run without gopls. The scripted model never calls it,
+	// so an empty one will do on a machine that has none, such as GitHub's.
+	path := os.Getenv("PATH")
+	if _, err := exec.LookPath("gopls"); err != nil {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "gopls"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		path = dir + string(os.PathListSeparator) + path
+	}
 	d := newServed(t)
 	mk := func(target string) (string, error) {
 		return d.run("hello\n/quit\n", "make", "-C", filepath.Join("..", ".."), target,
-			"DOGFOOD_ADDR="+d.addr, "DOGFOOD_UI=plain", "DOGFOOD_ACTIVE=", "DOGFOOD_ARGS=--demo", "CHAKRA_PROFILE_FOLDER="+d.state)
+			"DOGFOOD_ADDR="+d.addr, "DOGFOOD_UI=plain", "DOGFOOD_ACTIVE=", "DOGFOOD_ARGS=--demo", "CHAKRA_PROFILE_FOLDER="+d.state, "PATH="+path)
 	}
 	out, err := mk("dogfood")
 	says(t, out, err, true, "attached to session")

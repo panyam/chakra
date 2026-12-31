@@ -177,6 +177,25 @@ so without the flag it shows raw counts.
 - **Saved files go to a temporary folder and not to the session's.** agentchat only has the client
   side of a session, also for its own, so it can't tell when somebody deletes one.
 
+## Pictures
+
+- **An image is text.** Kitty's Unicode placeholders are characters that each show one cell of an
+  image. bubbletea wraps, scrolls and redraws them like any line. An image drawn straight at the
+  cursor gets cut or left behind when bubbletea redraws. WezTerm and VS Code have only that way, so
+  they get links.
+- **The image data goes out beside bubbletea, in one write.** It moves no cursor. It waits for the
+  first window size (`pictures.ready`), because the notebook's full screen has its own images.
+- **An id is 8 bits of text color and 8 bits in a third mark on each character.** The color is from
+  the 256 palette, so it also works without truecolor.
+- **tmux drops image data unless `allow-passthrough` is on.** agentchat asks tmux, and shows links
+  when it is off.
+- **A drawing is untrusted.** The page has no network, by a content policy and by Chrome's resolver
+  rule, and the SVG goes in an `<img>`, where no script runs. `TestADrawingHasNoNetwork` checks it.
+- **Chrome talks over a pipe and not a port**, so no other program can drive it. It exits when
+  agentchat does, because the pipe closes.
+- **`browser/mermaid.js` is generated.** `surfaces/web/web/build.mjs` builds it from the web view's
+  own Mermaid, so both draw the same types.
+
 ---
 
 ## Color accessibility

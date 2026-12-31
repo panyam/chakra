@@ -160,7 +160,7 @@ func (s *tuiObserver) renderBlocks() string {
 	for _, b := range s.blocks {
 		text := b.text
 		if b.prose {
-			text = s.renderMD(text)
+			text = s.results.prose(text, s.renderMD)
 		}
 		if text = strings.TrimRight(text, "\n"); text != "" {
 			out = append(out, text)

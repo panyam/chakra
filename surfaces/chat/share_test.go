@@ -189,7 +189,7 @@ func TestShareInPlainMode(t *testing.T) {
 	out := &screen{}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go plainLoop(ctx, c.Session(server.DefaultSessionID), &switcher{c: c}, readLines(ctx, in), out, false, nil, nil)
+	go plainLoop(ctx, c.Session(server.DefaultSessionID), &switcher{c: c}, readLines(ctx, in), out, false, nil, newResults(false))
 	at := out.waitFor(t, 0, "> ")
 	io.WriteString(keys, "/share\n")
 	at = out.waitFor(t, at, publicURL)

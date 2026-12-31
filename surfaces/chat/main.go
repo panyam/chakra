@@ -127,6 +127,8 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.String("token", "", "with --connect, the server's access token (AGENTCHAT_TOKEN keeps it out of the shell history)")
 	fl.String("session", "", "the session to resume: with --connect one of the server's (empty = pick one, or a new one in plain mode), otherwise one in --session-store")
 	fl.String("ui", "auto", "interface: auto (TUI when interactive) | tui (inline) | notebook (alt-screen, foldable cells) | plain")
+	fl.String("pictures", "auto", "show images and diagrams in the terminal: auto (in Ghostty, Kitty and iTerm2 3.7) | on | off")
+	fl.StringArray("draw", nil, "draw a kind of diagram with a command, such as dot='dot -Tpng {in} -o {out}' (repeatable). Without one, a Chrome on this machine draws mermaid and svg")
 	fl.Int("notebook-max-lines", 20, "with --ui notebook, max rows the auto-growing prompt expands to")
 	fl.String("stop-key", defaultStopKey, "with --ui tui or notebook, the key that stops the running turn, such as ctrl+x, alt+s or f2. The TUI also takes esc")
 	fl.Int("context-window", 0, "model context window in tokens; enables a 'N% context left' gauge in the status line (0 = show token counts only)")
@@ -349,7 +351,10 @@ func runChat(v *viper.Viper) error {
 
 	session, stop := serveInProcess(app)
 	defer stop()
-	m := newModeRunner(ctx, v)
+	m, err := newModeRunner(ctx, v)
+	if err != nil {
+		return err
+	}
 	if m.mode == "plain" {
 		fmt.Print(startupBanner(app, &cfg.Servers))
 	}
