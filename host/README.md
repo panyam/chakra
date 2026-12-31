@@ -640,6 +640,7 @@ folder's label acts as a server id in `load_skill`, and can't equal a configured
 | `Read`, `Write`, `Edit`, `Glob`, `Grep` | grant chakra's file tools |
 | a chakra tool name | grants that tool |
 | other entries | shown in the ask, ignored |
+| no `allowed-tools` | the load counts as read-only, so `read-only-auto` runs it unasked |
 | grant needs | a person's approval, unless the folder is `Own` |
 | grant limits | deny rules, forbidden commands and sandbox escapes win |
 | mode `allow` | a grant changes nothing |

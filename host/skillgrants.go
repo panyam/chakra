@@ -235,8 +235,8 @@ func (a *App) grantCovers(_ context.Context, info agent.ToolCallInfo) bool {
 }
 
 // loadSkillGrants resolves a load_skill call to its skill and that skill's
-// grants. ok is false when the call names no known skill or the skill grants
-// nothing.
+// grants. match is nil when the call names no known skill. ok is false then,
+// and when the skill lists no tools.
 func (a *App) loadSkillGrants(info agent.ToolCallInfo) (match *catalogSkill, grants []skillGrant, ignored []string, ok bool) {
 	if info.Call.Name != "load_skill" {
 		return nil, nil, nil, false
@@ -257,8 +257,15 @@ func (a *App) loadSkillGrants(info agent.ToolCallInfo) (match *catalogSkill, gra
 // an ask under every mode except allow, even where load_skill would otherwise
 // run as a read-only call. The key keeps the approval bound to the skill's
 // files. A skill from the user's own folder is left to the usual rules.
+//
+// A folder skill that lists no tools is read-only. Loading it gives the model
+// text that read_file would. A server's skill comes from outside, so it is
+// left to the usual rules too.
 func (a *App) classifySkillLoad(info agent.ToolCallInfo) (agent.CallClass, bool) {
 	match, grants, _, ok := a.loadSkillGrants(info)
+	if match != nil && match.local != nil && !ok {
+		return agent.CallClass{Disposition: agent.DispositionReadOnly}, true
+	}
 	if !ok || len(grants) == 0 || (match.local != nil && match.local.Own) {
 		return agent.CallClass{}, false
 	}

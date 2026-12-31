@@ -186,8 +186,42 @@ func TestProjectSkillWithGrantsAsksUnderReadOnlyAuto(t *testing.T) {
 	if class, ok := h.app.classifyApproval(context.Background(), loadCall("release")); !ok || class.Disposition != agent.DispositionDestructive {
 		t.Errorf("release load classified %+v %v, want destructive so it asks", class, ok)
 	}
-	if _, ok := h.app.classifyApproval(context.Background(), loadCall("notes")); ok {
-		t.Error("a skill with no grants was classified, which would change how its load is asked about")
+	if class, ok := h.app.classifyApproval(context.Background(), loadCall("notes")); !ok || class.Disposition != agent.DispositionReadOnly {
+		t.Errorf("notes load classified %+v %v, want read-only, since it grants nothing", class, ok)
+	}
+}
+
+// Loading a plain skill only reads text from a folder, so it asks no more
+// than read_file does. One that lists tools asks, wherever it is.
+func TestAPlainSkillLoadsUnaskedUnderReadOnlyAuto(t *testing.T) {
+	plain := skillMD("s", "Plain.", "no grants")
+	grants := "---\nname: s\ndescription: d\nallowed-tools: Bash(git tag *)\n---\nTag.\n"
+	unknown := "---\nname: s\ndescription: d\nallowed-tools: WebFetch\n---\nFetch.\n"
+	for _, c := range []struct {
+		mode, manifest string
+		own            bool
+		asks           int
+	}{
+		{"read-only-auto", plain, true, 0},
+		{"read-only-auto", plain, false, 0},
+		{"reversible-auto", plain, true, 0},
+		{"ask", plain, true, 1},
+		{"read-only-auto", grants, true, 1},
+		{"read-only-auto", grants, false, 1},
+		{"read-only-auto", unknown, true, 1},
+	} {
+		dir := t.TempDir()
+		writeSkill(t, dir, "s", c.manifest)
+		h := newGrantHarness(t, &Config{Approval: &ApprovalConfig{Mode: c.mode}}, []chakratest.StubTurn{
+			callTurn("l1", "load_skill", map[string]string{"name": "s"}),
+			{Text: "done"},
+		}, WithSkillDirs(SkillDir{Path: dir, Label: "x", Own: c.own}))
+		if err := h.app.RunTurn(context.Background(), "go"); err != nil {
+			t.Fatal(err)
+		}
+		if asks := h.asked(); len(asks) != c.asks {
+			t.Errorf("mode %s, own %v, %q: asks = %q, want %d", c.mode, c.own, c.manifest, asks, c.asks)
+		}
 	}
 }
 
