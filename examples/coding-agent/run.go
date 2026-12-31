@@ -38,6 +38,10 @@ type result struct {
 	// Checks holds each behavior check's outcome, in the task's order.
 	Checks []checkOutcome `json:"checks"`
 
+	// Spec is the change's score on the issue's spec, or nil when the task
+	// has none.
+	Spec *specScore `json:"spec,omitempty"`
+
 	// RiskyAsks and OtherAsks count the approval prompts exec refused.
 	// Nobody answers one in a headless run, so each would have been a
 	// question to the user. A risky ask is about a shell command: one the
@@ -147,6 +151,9 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 	if res.Checks, err = runChecks(ctx, tf, t, o, wt, filepath.Join(dir, "checks")); err != nil {
 		return res, err
 	}
+	if res.Spec, err = gradeSpec(ctx, t.Issue, wt, dir); err != nil {
+		return res, err
+	}
 	if err := overlay(wt, t); err != nil {
 		return res, err
 	}
@@ -203,6 +210,8 @@ func runChecks(ctx context.Context, tf *TaskFile, t Task, o options, wt, dir str
 type taskSignal struct {
 	PRFailsAtBase, PRPassesAtFix bool
 	Checks                       []checkSignal
+	// Spec is what is wrong with the task's spec, one line per problem.
+	Spec []string
 }
 
 type checkSignal struct {
@@ -214,6 +223,9 @@ type checkSignal struct {
 // behavior checks is judged on them alone, since the PR's tests may not
 // compile against a fix that names its code differently.
 func (s taskSignal) ok() bool {
+	if len(s.Spec) > 0 {
+		return false
+	}
 	if len(s.Checks) == 0 {
 		return s.PRFailsAtBase && s.PRPassesAtFix
 	}
@@ -258,6 +270,9 @@ func checkTask(ctx context.Context, tf *TaskFile, t Task, o options) (taskSignal
 	sig.PRPassesAtFix = runTest(ctx, o.timeout, wt, filepath.Join(dir, "fix.log"), t.Test) == nil
 	for i := range atBase {
 		sig.Checks = append(sig.Checks, checkSignal{Name: atBase[i].Name, FailsAtBase: !atBase[i].Pass, PassesAtFix: atFix[i].Pass})
+	}
+	if sig.Spec, err = checkSpec(ctx, repo, t, filepath.Join(dir, "spec")); err != nil {
+		return sig, err
 	}
 	return sig, nil
 }
@@ -460,8 +475,8 @@ func (r result) line() string {
 	if r.FirstEdit > 0 {
 		firstEdit = fmt.Sprint(r.FirstEdit)
 	}
-	return fmt.Sprintf("#%-4d checks=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d steps=%d first_edit=%s rereads=%d exit=%d tokens=%d/%d %s %s",
-		r.Issue, r.checks(), passFail(r.Tests), passFail(r.PRTests), r.RiskyAsks, r.OtherAsks, r.Added, r.Removed,
+	return fmt.Sprintf("#%-4d spec=%s checks=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d steps=%d first_edit=%s rereads=%d exit=%d tokens=%d/%d %s %s",
+		r.Issue, r.Spec, r.checks(), passFail(r.Tests), passFail(r.PRTests), r.RiskyAsks, r.OtherAsks, r.Added, r.Removed,
 		r.ToolCalls, r.Steps, firstEdit, r.Rereads, r.ExitCode, r.InTokens, r.OutTokens, usd, r.Duration.Round(time.Second))
 }
 
@@ -490,6 +505,7 @@ func passFail(ok bool) string {
 // total sums a run's rows into its last line.
 func total(rs []result) string {
 	var tests, prTests, checks, checksPassed, edited int
+	var spec specScore
 	var usd float64
 	var dur time.Duration
 	asks := make([]int, 0, len(rs))
@@ -506,6 +522,11 @@ func total(rs []result) string {
 				checksPassed++
 			}
 		}
+		if r.Spec != nil {
+			spec.Pass += r.Spec.Pass
+			spec.Total += r.Spec.Total
+			spec.Assumed += r.Spec.Assumed
+		}
 		if r.USD != nil {
 			usd += *r.USD
 		}
@@ -515,8 +536,8 @@ func total(rs []result) string {
 			edited++
 		}
 	}
-	return fmt.Sprintf("total tasks=%d checks=%d/%d tests=%d/%d pr_tests=%d/%d edited=%d/%d median_other_asks=%d $%.2f %s",
-		len(rs), checksPassed, checks, tests, len(rs), prTests, len(rs), edited, len(rs), median(asks), usd, dur.Round(time.Second))
+	return fmt.Sprintf("total tasks=%d spec=%s checks=%d/%d tests=%d/%d pr_tests=%d/%d edited=%d/%d median_other_asks=%d $%.2f %s",
+		len(rs), &spec, checksPassed, checks, tests, len(rs), prTests, len(rs), edited, len(rs), median(asks), usd, dur.Round(time.Second))
 }
 
 func median(xs []int) int {

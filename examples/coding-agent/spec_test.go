@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -187,6 +188,62 @@ func TestSpecRunsOnThisCheckout(t *testing.T) {
 	wrong.Check = func(r Run) error { return allSource(r.Tool("helper", "echo"), "helper's echo", "nobody") }
 	if why := runCase(ctx, tr, wrong, filepath.Join(t.TempDir(), "wrong")); !strings.Contains(why, `ToolSource "test", want "nobody"`) {
 		t.Errorf("a wrong check: %q", why)
+	}
+}
+
+// The exercise grades a worktree, and its report line has the score. A tree
+// that doesn't build passes nothing, and spec.log says why.
+func TestGradeSpec(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds agentchat")
+	}
+	ctx := context.Background()
+	score, err := gradeSpec(ctx, 661, filepath.Join("..", ".."), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := (result{Issue: 661, Spec: score}).line(); !strings.Contains(got, " spec=10/10 (2 assumed) ") {
+		t.Errorf("report line: %s", got)
+	}
+
+	broken, dir := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(broken, "surfaces", "chat"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if score, err = gradeSpec(ctx, 661, broken, dir); err != nil {
+		t.Fatal(err)
+	}
+	if score.Pass != 0 || score.Total != 10 {
+		t.Errorf("a tree that doesn't build scored %v", score)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "spec.log")); !strings.Contains(string(b), "build agentchat") {
+		t.Errorf("spec.log = %q", b)
+	}
+
+	if score, err = gradeSpec(ctx, 641, broken, dir); score != nil || err != nil {
+		t.Errorf("a task with no spec: %v, %v", score, err)
+	}
+	if got := total([]result{{Spec: &specScore{3, 4, 1}}, {}, {Spec: &specScore{5, 6, 0}}}); !strings.Contains(got, " spec=8/10 (1 assumed) ") {
+		t.Errorf("total: %s", got)
+	}
+}
+
+func TestSpecProblems(t *testing.T) {
+	cases := []Case{
+		{ID: "good-issue", Source: Issue("q")},
+		{ID: "good-guard", Source: Guard("g")},
+		{ID: "weak-issue", Source: Issue("q")},
+		{ID: "broken-guard", Source: Guard("g")},
+		{ID: "wrong-fix", Source: Issue("q")},
+	}
+	whys := [][]string{{"no", ""}, {"", ""}, {"", ""}, {"no", ""}, {"no", "no"}}
+	want := []string{
+		"weak-issue quotes the issue, and passes at base",
+		"broken-guard is a guard, and fails at base: no",
+		"wrong-fix fails at fix: no",
+	}
+	if got := specProblems(cases, whys); !slices.Equal(got, want) {
+		t.Errorf("specProblems = %q\nwant %q", got, want)
 	}
 }
 

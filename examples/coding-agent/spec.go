@@ -381,6 +381,103 @@ func buildTree(dir, bin, label string) (*tree, error) {
 	return &tree{Label: label, Dir: dir, Agentchat: bin}, nil
 }
 
+// specScore is how many of a spec's cases passed on one tree. Assumed counts
+// the cases that need a name the issue doesn't give.
+type specScore struct {
+	Pass    int `json:"pass"`
+	Total   int `json:"total"`
+	Assumed int `json:"assumed"`
+}
+
+// String is "8/10 (1 assumed)", or "-" when no spec ran.
+func (s *specScore) String() string {
+	if s == nil || s.Total == 0 {
+		return "-"
+	}
+	out := fmt.Sprintf("%d/%d", s.Pass, s.Total)
+	if s.Assumed > 0 {
+		out += fmt.Sprintf(" (%d assumed)", s.Assumed)
+	}
+	return out
+}
+
+// gradeSpec runs issue's spec on the source tree at wt, and keeps the report
+// in dir/spec.log. It returns nil when the issue has no spec. A tree whose
+// agentchat doesn't build passes no case.
+func gradeSpec(ctx context.Context, issue int, wt, dir string) (*specScore, error) {
+	spec := specs[issue]
+	if spec == nil {
+		return nil, nil
+	}
+	work := filepath.Join(dir, "spec")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return nil, err
+	}
+	log, err := os.Create(filepath.Join(dir, "spec.log"))
+	if err != nil {
+		return nil, err
+	}
+	defer log.Close()
+	score := &specScore{Total: len(spec.Cases)}
+	for _, c := range spec.Cases {
+		if c.Assumes != "" {
+			score.Assumed++
+		}
+	}
+	t, err := buildTree(wt, filepath.Join(work, "agentchat"), "agent")
+	if err != nil {
+		fmt.Fprintln(log, err)
+		return score, nil
+	}
+	score.Pass = reportSpec(ctx, issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log)[0]
+	return score, nil
+}
+
+// gradeSeeds is how many seeds each fuzzer runs when the exercise grades a
+// task. The score doesn't count fuzzers, and spec.log has their results.
+const gradeSeeds = 10
+
+// checkSpec grades base and fix, and returns what is wrong with the spec. An
+// issue case has to fail at base and pass at fix, since one that passes at
+// base can't tell a fix from no fix. A guard has to pass at both.
+func checkSpec(ctx context.Context, repo string, t Task, dir string) ([]string, error) {
+	spec := specs[t.Issue]
+	if spec == nil {
+		return nil, nil
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return nil, err
+	}
+	base, err := prepareTree(ctx, repo, t.Base, "", filepath.Join(dir, "trees", "base"), "base")
+	if err != nil {
+		return nil, err
+	}
+	fix, err := prepareTree(ctx, repo, t.Fix, "", filepath.Join(dir, "trees", "fix"), "fix")
+	if err != nil {
+		return nil, err
+	}
+	return specProblems(spec.Cases, runCases(ctx, spec.Cases, []*tree{base, fix}, filepath.Join(dir, "runs"))), nil
+}
+
+// specProblems reads whys, which holds each case's answer at base and then
+// at fix.
+func specProblems(cases []Case, whys [][]string) []string {
+	var bad []string
+	for i, c := range cases {
+		base, fix := whys[i][0], whys[i][1]
+		if fix != "" {
+			bad = append(bad, fmt.Sprintf("%s fails at fix: %s", c.ID, fix))
+		}
+		switch {
+		case c.Source.Kind == "issue" && base == "":
+			bad = append(bad, fmt.Sprintf("%s quotes the issue, and passes at base", c.ID))
+		case c.Source.Kind == "guard" && base != "":
+			bad = append(bad, fmt.Sprintf("%s is a guard, and fails at base: %s", c.ID, base))
+		}
+	}
+	return bad
+}
+
 // runScript runs one input on one tree in dir, which it empties first. It
 // leaves the config, frames, requests and stderr there.
 func runScript(ctx context.Context, t *tree, in input, dir string) (Run, error) {
