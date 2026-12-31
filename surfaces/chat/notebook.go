@@ -300,12 +300,12 @@ type notebookModel struct {
 	history []string
 	histIdx int
 
-	maxLines       int      // input auto-grows up to this many rows (0 = default)
-	usage          usageMsg // last turn's tokens, for the status line
-	window         int      // context window for the "N% left" gauge (0 = off)
-	model, session string   // from the last statusMsg, for the status line
-	width, height  int
-	ready          bool
+	maxLines                 int      // input auto-grows up to this many rows (0 = default)
+	usage                    usageMsg // last turn's tokens, for the status line
+	window                   int      // context window for the "N% left" gauge (0 = off)
+	model, session, approval string   // from the last statusMsg, for the status line
+	width, height            int
+	ready                    bool
 }
 
 // defaultNotebookMaxLines caps the auto-growing prompt when --notebook-max-lines
@@ -416,7 +416,7 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.mine {
 			return m, nil // submit and steerTurn already showed it
 		}
-		return m.note("user", msg.text), nil
+		return m.note("user", msg.text+msg.from()), nil
 
 	case turnRefusedMsg:
 		line := m.refused(msg)
@@ -431,7 +431,7 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case statusMsg:
-		m.model, m.session = msg.model, msg.session
+		m.model, m.session, m.approval = msg.model, msg.session, msg.approval
 		return m, nil
 
 	case completedMsg:
@@ -670,7 +670,7 @@ func (m notebookModel) statusBar() string {
 		hint = "working…  " + hint
 	}
 	// Two-line status: the persistent model/session/context line, then keys.
-	return lipgloss.NewStyle().Faint(true).Render(formatStatus(m.model, m.session, m.usage, m.window) + "\n" + hint)
+	return lipgloss.NewStyle().Faint(true).Render(formatStatus(m.model, m.session, m.approval, m.usage, m.window) + "\n" + hint)
 }
 
 // refresh rebuilds the viewport content from the cells (+ the live turn) and,

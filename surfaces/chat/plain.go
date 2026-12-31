@@ -22,7 +22,7 @@ import (
 // interactive mode talks to the client, so it works the same on a session that
 // runs elsewhere. Call stop before closing the App.
 func serveInProcess(app *host.App) (s *hostclient.Session, stop func()) {
-	c, stop := hostclient.InProcess(server.Handler(app), hostclient.Options{})
+	c, stop := hostclient.InProcess(server.Handler(app), hostclient.Options{By: clientLabel})
 	return c.Session(""), stop
 }
 
@@ -190,7 +190,7 @@ func (p *plain) event(ctx context.Context, ev host.HostEvent) {
 	case host.HostUserInput:
 		p.running = ev.TurnID
 		if !p.mine[ev.ClientMessageID] {
-			p.say("> " + printable(ev.Message))
+			p.say("> " + printable(ev.Message) + from(ev.By))
 		}
 	case host.HostTriggerFired:
 		p.running = ev.TurnID
@@ -204,9 +204,16 @@ func (p *plain) event(ctx context.Context, ev host.HostEvent) {
 			p.openAsk(ctx, ev.AskID, *ev.Elicit)
 		}
 	case host.HostElicitResolved:
-		if p.ask != nil && ev.AskID == p.askID {
+		switch {
+		case p.ask != nil && ev.AskID == p.askID:
 			p.ask = nil
-			p.say("\n  answered by " + printable(ev.By))
+			p.say("\n  " + verdict(ev.Action, ev.Approval, ev.By))
+		case ev.AskID < 0:
+			p.say("  " + verdict(ev.Action, ev.Approval, ev.By) + ": " + firstLine(printable(ev.Message)))
+		}
+	case host.HostSessionUpdated:
+		if p.mine[ev.ClientMessageID] {
+			return // the command's result says it
 		}
 	}
 	p.draw(ev)
@@ -267,8 +274,10 @@ func (p *plain) line(ctx context.Context, line string) {
 		})
 	case strings.HasPrefix(line, "/"):
 		p.command = true
+		id := rand.Text()
+		p.mine[id] = true
 		p.call(ctx, func() func() {
-			res, err := p.s.Dispatch(ctx, line)
+			res, err := p.s.DispatchWith(ctx, line, hostclient.DispatchOptions{MessageID: id})
 			return func() { p.commandDone(line, res, err) }
 		})
 	default:
@@ -280,7 +289,7 @@ func (p *plain) answer(ctx context.Context, res core.ElicitationResult) {
 	id := p.askID
 	p.ask = nil
 	p.call(ctx, func() func() {
-		err := p.s.RespondToAsk(ctx, id, res, answeredBy)
+		err := p.s.RespondToAsk(ctx, id, res, "")
 		return func() {
 			if err != nil {
 				p.say("the answer wasn't used: " + printable(err.Error()))

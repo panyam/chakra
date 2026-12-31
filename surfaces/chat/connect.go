@@ -51,7 +51,7 @@ func dial(v *viper.Viper) (*hostclient.Client, error) {
 	if u, err := url.Parse(addr); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("agentchat: --connect needs an address such as http://localhost:8090, not %q", addr)
 	}
-	return hostclient.New(addr, hostclient.Options{Token: v.GetString("token")}), nil
+	return hostclient.New(addr, hostclient.Options{Token: v.GetString("token"), By: clientLabel}), nil
 }
 
 // attach returns the session that --session names. Without it, the TUI and the

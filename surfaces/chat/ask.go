@@ -24,6 +24,10 @@ type (
 	askGoneMsg struct {
 		id int64
 		by string
+		// action is the answer. question is the ask's text, which shows for an
+		// answer from the store (id -1), since its ask never opened here.
+		action, question string
+		approval         bool
 	}
 	askFailedMsg struct{ err error }
 )
@@ -36,15 +40,49 @@ func askMessage(ev host.HostEvent) tea.Msg {
 			return askMsg{id: ev.AskID, req: *ev.Elicit}
 		}
 	case host.HostElicitResolved:
-		return askGoneMsg{id: ev.AskID, by: ev.By}
+		return askGoneMsg{id: ev.AskID, by: ev.By, action: ev.Action, approval: ev.Approval, question: printable(ev.Message)}
 	case host.HostTurnDone, host.HostTurnFailed, host.HostTurnCancelled:
 		return askGoneMsg{}
 	}
 	return nil
 }
 
-// answeredBy is how this terminal signs its answers. Every client sees it.
-const answeredBy = "terminal"
+// clientLabel is this client's label. The others show it beside what the user
+// sends, changes and answers here.
+const clientLabel = "terminal"
+
+// from is the end of a line about something another client did.
+func from(by string) string {
+	if by == "" {
+		return ""
+	}
+	return "  (from " + printable(by) + ")"
+}
+
+// from is empty for this terminal's own message.
+func (m userInputMsg) from() string {
+	if m.mine {
+		return ""
+	}
+	return from(m.by)
+}
+
+// verdict says how an ask ended and where, such as "approved on phone".
+func verdict(action string, approval bool, by string) string {
+	did := "answered"
+	switch {
+	case action == "accept" && approval:
+		did = "approved"
+	case action == "decline":
+		did = "declined"
+	case action == "cancel":
+		did = "cancelled"
+	}
+	if by == "" {
+		return did
+	}
+	return did + " on " + printable(by)
+}
 
 // surfaceAnswers is the ElicitationUI of the bubbletea modes. bubbletea reads
 // the keyboard, so the App must not read it too (#66). This one waits, and the
@@ -91,8 +129,11 @@ func (p *askPanel) show(m askMsg) string {
 }
 
 // gone closes the ask that m is about, and returns a line for the transcript
-// when somebody else answered it.
+// when somebody else answered it, or when the answer comes from the store.
 func (p *askPanel) gone(m askGoneMsg) string {
+	if m.id < 0 {
+		return "  " + verdict(m.action, m.approval, m.by) + ": " + firstLine(m.question)
+	}
 	if p.open == nil || (m.by != "" && m.id != p.open.id) {
 		return ""
 	}
@@ -101,7 +142,7 @@ func (p *askPanel) gone(m askGoneMsg) string {
 	if m.by == "" {
 		return ""
 	}
-	return "  answered by " + printable(m.by) + ": " + title
+	return "  " + verdict(m.action, m.approval, m.by) + ": " + title
 }
 
 // key gives a keypress to the open ask. When it finishes the form, line is for
