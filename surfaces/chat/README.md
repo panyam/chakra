@@ -136,6 +136,37 @@ answer, and the prompt closes in both.
 The server has its own model, tools and store, so agentchat refuses `--config`, `--workspace` and the
 other setup flags next to `--connect`.
 
+### Keep one server with a profile
+
+Say you chat from a terminal at your desk and go on from your phone. Both need a server that is
+still there when the terminal closes. `up` starts one, or attaches to the one that runs:
+
+```bash
+agentchat up --profile work --workspace ~/src/app
+agentchat down --profile work
+```
+
+A profile is a folder with a `config.json` and, if you like, a `workspace.json`.
+
+| `--profile` | Config from | Sessions in |
+|---|---|---|
+| `work` | `~/.agentchat/work/` | the same folder |
+| `examples/dogfood`, or any path | that folder | `~/.agentchat/dogfood/` |
+| either one, with `CHAKRA_PROFILE_FOLDER` set | the variable's folder for a name, that folder for a path | the variable's folder |
+
+| Rule | Detail |
+|---|---|
+| a flag wins over the profile | `AGENTCHAT_*` variables do too |
+| the workspace comes from `--workspace` | a profile can't set it |
+| one server runs a profile | `up` attaches to an `agentweb --profile` that you started yourself |
+| `up` passes `--workspace`, `--active` and the like to a new server | the server that already runs keeps its own. Another `--workspace` is an error |
+| flags after `--` go to agentweb | `agentchat up --profile work -- --access-token s3cret` |
+| two folders with one name share sessions | you get a note, or an error while the other one's server runs |
+
+`agentchat --profile work` and `agentchat exec --profile work` use the same setup and sessions with
+no server. `up` finds agentweb beside agentchat or on PATH, and `make install` puts both in one
+folder. The server's output is in `server.log`, beside the sessions.
+
 ### Run headless with `agentchat exec`
 
 `exec` runs one task with no UI and exits, for CI and scripts. It takes every flag below, plus its own.
@@ -235,6 +266,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 
 | Flag | Default | Does |
 |---|---|---|
+| `--profile` | | a folder with the config, or a name under `~/.agentchat`. See [profiles](#keep-one-server-with-a-profile) |
 | `--config` | | agentchat JSON config |
 | `--url` | | MCP server URL, repeatable, when no config |
 | `--base-url` | `http://localhost:1234/v1` | OpenAI-compatible endpoint, when no config |

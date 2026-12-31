@@ -15,6 +15,8 @@ flag or a config file means the same thing in each.
   checkpoints, and exec, language servers and git when configured. It wires them together, so the
   checkpoint and the language server see the same file paths as the file tools.
   `LoadWorkspaceFile` reads the JSON file behind `--workspace-config`.
+- `surfaces/profiles` is `--profile`: the config and sessions folders, and the lock that lets
+  `agentchat up` find the one server that runs a profile.
 - `ConnectionTypes` builds every `"type": "anthropic"` connection on
   [`provider/anthropic`](../provider/anthropic/README.md), which caches prompts.
 - `surfaces/coding` is chakra's coding agent, a `host.App` built from a config file and a

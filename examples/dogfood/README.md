@@ -32,8 +32,13 @@ The server listens on every interface, and anyone on your network can use the
 agent. `DOGFOOD_ADDR=localhost:8090` keeps it to this machine.
 
 `make dogfood` attaches only to a server that it or `make dogfood-serve`
-started, on this checkout. Set `DOGFOOD_DIR` and
-`DOGFOOD_ADDR` to other values to run a second checkout beside it.
+started, on this checkout. Set `CHAKRA_PROFILE_FOLDER` and `DOGFOOD_ADDR` to run
+a second checkout beside it. Without them the two checkouts take turns on the
+same sessions.
+
+This folder is a [profile](../../surfaces/chat/README.md#keep-one-server-with-a-profile),
+and each target is a build and one command, such as
+`agentchat up --profile examples/dogfood --workspace . --preset coding`.
 
 ## What you need
 
@@ -99,7 +104,7 @@ Ask for a pull request and the agent makes a branch, commits, pushes and opens a
 draft. You approve each of those steps.
 
 The workspace root is the repo itself, from `--workspace`. Checkpoints and
-sessions live under `~/.agentchat/dogfood` (override with `DOGFOOD_DIR`), so
+sessions live under `~/.agentchat/dogfood` (`CHAKRA_PROFILE_FOLDER` moves them), so
 they sit outside anything the agent can edit.
 
 That store persists, and agentweb's default session resumes from it. So a
@@ -108,7 +113,7 @@ using the agent, but not for a repeatable exercise. For a clean run, give each
 run its own directory. Both the session and the checkpoints then start empty:
 
 ```bash
-make dogfood DOGFOOD_DIR=$(mktemp -d) DOGFOOD_ADDR=:8098
+CHAKRA_PROFILE_FOLDER=$(mktemp -d) make dogfood DOGFOOD_ADDR=:8098
 ```
 
 ## Running the exercise
