@@ -1997,6 +1997,13 @@ it.
   `App.Subscribe` pumps events from the log, so an event can arrive after the turn ends. In
   `TestEditApprovalBroadcastsTheDiff` the local responder declined at once. The turn finished, and
   `select` sometimes picked `done` before the ask arrived (PR 523).
+- **Keep a test's port open from the start.** A test that closes a free port and opens it again can
+  lose it to a parallel test. CI failed on that in `examples/attach-exercise` with "address already
+  in use" (PR 740). Listen on `:0` and use the address you got.
+- **Test concurrent sessions on a SQLite file as well as in memory.** The in-memory store hid a lost
+  turn. A transaction that reads and then writes fails at once with "database is locked" when
+  another one wrote in between, whatever the busy timeout is. `surfaces/runstore.go` opens SQLite
+  with `_txlock=immediate` for that (PR 740).
 - **A pty test can pass on macOS and fail on Linux.** A BSD tty drains pending output when the
   last slave fd closes, so a process can't finish exiting until its output is read. Linux keeps
   the output in the terminal after exit. #218's drain test passed on macOS with the bug present,
