@@ -32,17 +32,17 @@ Connect under `gen/go/`.
 | RPC | App method | Shape |
 |-----|-----------|-------|
 | `Watch` (server stream) | `App.Subscribe`, `App.SubscribeFrom` | the session replayed from the start or after `resume_cursor`, then live |
-| `Submit` | `App.Submit` | run one turn, or steer the running one; a `client_message_id` runs once |
+| `Submit` | `App.Submit` | run one turn, or steer the running one; a `client_message_id` runs once; `by` is the client's label |
 | `Cancel` | `App.CancelTurn` | stop the running turn; Watch shows `turn-cancelled` |
 | `ListEvents` | `App.ListEvents` | one page of the events `Watch` sends, by kind |
 | `GetToolResult` | `App.ToolResult` | the full output of a tool call whose event has only a preview |
 | `InterruptToolCalls` | `App.InterruptCalls` | stop the running tool calls named by `call_ids`, or all of them; the turn goes on |
 | `ListCommands` | `App.Commands` | the session's slash commands, for a palette |
 | `CompleteCommand` | `Command.Complete` | the arguments a command suggests for a prefix |
-| `Dispatch` | `App.Dispatch` | run a slash command → `CmdResult` |
+| `Dispatch` | `App.DispatchWith` | run a slash command → `CmdResult`; a change also goes to every `Watch` as `session-updated` |
 | `RespondToAsk` | `App.RespondToAsk` | answer a pending elicitation (first responder wins) |
 | `ListRuns` | `App.SessionsPage` | one page of the runs in a session's store, as `RunInfo` messages |
-| `GetStatus` | `App.ModelLabel` / `App.RunID` | status-line read |
+| `GetStatus` | `App.ModelLabel` / `App.RunID` / `App.Settings` | status-line read: model, run and approval mode |
 | `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
 | `ListSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times, owner and status |
 | `UpdateSession` | `SessionManager.SetTitle` | change the session fields named in `update_mask`, `title` for now |
@@ -287,6 +287,26 @@ lists only their own runs, and `/resume` can't load anyone else's. The manager
 applies the scope to each App it builds, so a factory needs no change.
 `WithPrivateSessions` scopes each session's App to the session itself in the
 same way.
+
+### Several clients on one session
+
+A client gives itself a label, such as `terminal` or `phone`, in the `by` of
+`Submit`, `Dispatch` and `RespondToAsk`. `hostclient.Options.By` sets it for all
+three. Every `Watch` then says who sent a message (`user-input`), who answered an
+approval and how (`elicit-resolved`), and who changed the session with a slash
+command (`session-updated`). The store keeps the first two, so a client that
+attaches after a restart shows them too. An answer from the store has `ask_id`
+-1. The store never gets what a user typed into a form.
+
+A label is for people, and any client can send any label. Use `WithIdentity` to
+know who is calling. Two browsers can share a label, so a client knows its own
+events by the `client_message_id` it sent. A third client can't tell the two
+apart.
+
+`session-updated` has the settings after the change: model, connection and
+approval mode. After `/resume` or `/fork`, its frame has the new `run_id`. The
+other clients' status lines follow, and their transcripts still show the run
+they were on until they attach again.
 
 ### Frames (A2)
 

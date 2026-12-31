@@ -66,6 +66,15 @@ agent's events and replays like them (#682). Neither reaches the model,
 since both act on the log and not on a turn (`host/subscribe.go`,
 `host/records.go`).
 
+Every surface hears about a slash command that changes the session. Say a phone runs
+`/provider claude` while a terminal shows the same session. The command sets
+`CmdResult.Changed`, and `App.DispatchWith` emits a `HostSessionUpdated` with
+the new settings and the client's label. An extension's own command does the
+same by setting `Changed`, as `/undo` does. A read-only command leaves it empty,
+and only its caller gets the result. The label (`By`) is also on a user's
+message and on an answered ask. It is for people, so no hook, policy or model
+reads it (`host/settings.go`, #707, #708).
+
 A user command can also widen what an extension's tools may touch. Say the
 user types `/add-dir ../sibling` mid-session. `App.AddRoot` calls `AddRoot`
 on every extension that implements `RootAdder`, in registration order. Then
