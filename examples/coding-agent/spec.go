@@ -29,6 +29,10 @@ type Spec struct {
 	Issue int
 	Cases []Case
 	Fuzz  []Fuzz
+
+	// Changes lists the fields the issue asks to change, such as
+	// "sub-agent-event payload.ToolSource". The frame diff leaves them out.
+	Changes []string
 }
 
 // Source says where a case comes from. Issue quotes the sentence it tests.
@@ -615,7 +619,7 @@ func runCase(ctx context.Context, t *tree, c Case, dir string) string {
 	}
 	try := func(config, dir string) string {
 		r, err := runScript(ctx, t, c.input(config), dir)
-		if err == nil {
+		if err == nil && c.Check != nil {
 			err = c.Check(r)
 		}
 		if err != nil {
@@ -773,21 +777,25 @@ func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []c
 			fmt.Fprintf(w, "#%d %s: %v\n", task.Issue, c.Label, err)
 		}
 	}
-	reportSpec(ctx, task.Issue, spec, trees, seeds, filepath.Join(work, "runs"), w)
-	return nil
+	runs := filepath.Join(work, "runs")
+	reportSpec(ctx, task.Issue, spec, trees, seeds, runs, w)
+	return reportFrames(ctx, spec, trees, runs, w)
+}
+
+// tableRow writes one row of a spec's table, with a cell for each tree.
+func tableRow(w io.Writer, name, source string, cells []string) {
+	line := fmt.Sprintf("  %-34s %-9s", name, source)
+	for _, c := range cells {
+		line += fmt.Sprintf(" %-9s", c)
+	}
+	fmt.Fprintln(w, strings.TrimRight(line, " "))
 }
 
 // reportSpec runs every case and fuzzer of spec on each tree, and writes
 // the table. It returns how many cases passed on each tree.
 func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) []int {
 	fmt.Fprintf(w, "#%d spec: %d cases, %d fuzzers x %d seeds\n", issue, len(spec.Cases), len(spec.Fuzz), seeds)
-	row := func(name, source string, cells []string) {
-		line := fmt.Sprintf("  %-34s %-9s", name, source)
-		for _, c := range cells {
-			line += fmt.Sprintf(" %-9s", c)
-		}
-		fmt.Fprintln(w, strings.TrimRight(line, " "))
-	}
+	row := func(name, source string, cells []string) { tableRow(w, name, source, cells) }
 	var labels []string
 	for _, t := range trees {
 		labels = append(labels, t.Label)

@@ -92,6 +92,9 @@ func reachable(in input) []reach {
 
 var spec506 = Spec{
 	Issue: 506,
+	// Base answers /add-dir with an unknown-command error, and tells no
+	// server that the roots changed.
+	Changes: []string{"output", "mcp.notifications/roots/list_changed method"},
 	Cases: []Case{
 		{
 			ID:     "add-dir-lets-files-read",

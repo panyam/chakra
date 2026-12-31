@@ -97,7 +97,8 @@ func repeatEcho(n int, args string) []SpecReply {
 }
 
 var spec661 = Spec{
-	Issue: 661,
+	Issue:   661,
+	Changes: []string{"sub-agent-event payload.ToolSource"},
 	Cases: []Case{
 		{
 			ID:     "subagent-tool-source",
