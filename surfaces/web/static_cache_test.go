@@ -26,7 +26,7 @@ func getStatic(t *testing.T, name string, hdr ...string) *httptest.ResponseRecor
 // A browser keeps an immutable file for a year. So a file that the page asks
 // for by a fixed name must never be one.
 func TestOnlyHashedFilesAreKeptForGood(t *testing.T) {
-	entries := regexp.MustCompile(`^(app|chakra-chat|dockview|xterm)\.(js|css)$`)
+	entries := regexp.MustCompile(`^(app|chakra-chat|dockview|xterm|blocks/mermaid|blocks/highlight)\.(js|css)$`)
 	fixed, hashed := 0, 0
 	err := fs.WalkDir(staticAssets(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || strings.HasSuffix(name, ".map") {
@@ -46,7 +46,7 @@ func TestOnlyHashedFilesAreKeptForGood(t *testing.T) {
 		}
 		return nil
 	})
-	if err != nil || fixed != 4 || hashed == 0 {
+	if err != nil || fixed != 6 || hashed == 0 {
 		t.Errorf("walked %d fixed and %d hashed files: %v", fixed, hashed, err)
 	}
 }
