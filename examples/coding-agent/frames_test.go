@@ -49,6 +49,11 @@ func TestCompareFrames(t *testing.T) {
 		t.Errorf("a lost source: %v, want %v", ds, want)
 	}
 
+	dead := observeLines(t, nil, map[string]string{"frames.jsonl": "Error: bad config\n"})
+	if ds := compare("c", base(), dead); len(ds) != 1 || !strings.Contains(ds[0].Now, "no turn ran") {
+		t.Errorf("a tree that ran no turn: %v, want one difference", ds)
+	}
+
 	noisy := append(base(), lost)
 	if ds := compare("c", noisy, lost); len(ds) > 0 {
 		t.Errorf("a field base's own runs disagree on: %v", ds)
@@ -88,8 +93,8 @@ func TestATreeMatchesItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	trees := []*tree{tr, twin}
-	runCases(context.Background(), spec661.Cases, trees, runs)
-	diffs, err := frameDiffs(context.Background(), &spec661, trees, runs)
+	whys := runCases(context.Background(), spec661.Cases, trees, runs)
+	diffs, err := frameDiffs(context.Background(), &spec661, whys, trees, runs)
 	if err != nil {
 		t.Fatal(err)
 	}

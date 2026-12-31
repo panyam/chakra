@@ -439,7 +439,11 @@ func gradeSpec(ctx context.Context, issue int, wt, dir string) (*specScore, erro
 	if err != nil {
 		return nil, err
 	}
-	score.Pass = reportSpec(ctx, issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log)[0]
+	for _, why := range reportSpec(ctx, issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log) {
+		if why[0] == "" {
+			score.Pass++
+		}
+	}
 	return score, nil
 }
 
@@ -750,9 +754,13 @@ type candidate struct {
 	Diff  string
 }
 
+// specOptions are -spec's settings: the seeds each fuzzer runs, and how many
+// mutants of the fix to try. 0 mutants skips them, and -1 tries them all.
+type specOptions struct{ seeds, mutants int }
+
 // runSpec grades base, fix and each candidate against one task's spec, and
 // writes a table to w.
-func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []candidate, seeds int, out string, w io.Writer) error {
+func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []candidate, o specOptions, out string, w io.Writer) error {
 	work := filepath.Join(out, fmt.Sprintf("spec-%d", task.Issue))
 	if err := os.RemoveAll(work); err != nil {
 		return err
@@ -778,8 +786,14 @@ func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []c
 		}
 	}
 	runs := filepath.Join(work, "runs")
-	reportSpec(ctx, task.Issue, spec, trees, seeds, runs, w)
-	return reportFrames(ctx, spec, trees, runs, w)
+	whys := reportSpec(ctx, task.Issue, spec, trees, o.seeds, runs, w)
+	if err := reportFrames(ctx, spec, whys, trees, runs, w); err != nil {
+		return err
+	}
+	if o.mutants == 0 {
+		return nil
+	}
+	return reportMutants(ctx, tf.path(tf.Repo), task, spec, o.mutants, filepath.Join(work, "mutants"), w)
 }
 
 // tableRow writes one row of a spec's table, with a cell for each tree.
@@ -792,8 +806,8 @@ func tableRow(w io.Writer, name, source string, cells []string) {
 }
 
 // reportSpec runs every case and fuzzer of spec on each tree, and writes
-// the table. It returns how many cases passed on each tree.
-func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) []int {
+// the table. It returns runCases' answers.
+func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) [][]string {
 	fmt.Fprintf(w, "#%d spec: %d cases, %d fuzzers x %d seeds\n", issue, len(spec.Cases), len(spec.Fuzz), seeds)
 	row := func(name, source string, cells []string) { tableRow(w, name, source, cells) }
 	var labels []string
@@ -851,5 +865,5 @@ func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds
 		fmt.Fprintln(w, f)
 	}
 	fmt.Fprintf(w, "  frames: %s\n", runs)
-	return pass
+	return whys
 }

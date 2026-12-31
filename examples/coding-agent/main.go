@@ -37,6 +37,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	check := fs.Bool("check", false, "run no agent; show that each task's PR tests, checks and spec cases fail at base and pass at fix")
 	spec := fs.Bool("spec", false, "run no agent; grade base, fix and each -diffs tree against each task's spec")
 	seeds := fs.Int("seeds", 30, "with -spec, how many seeds each fuzzer runs on each tree")
+	mutants := fs.Int("mutants", 0, "with -spec, also try this many small changes to the fix, and count how many each spec catches; -1 tries every one")
 	diffs := fs.String("diffs", "", "with -spec, comma-separated label=dir pairs: an exercise output dir whose <issue>/agent.diff is graded too")
 	pickN := fs.Int("pick", 0, "list candidate tasks from the last N merged PRs of the task file's repo, and exit")
 	if err := fs.Parse(argv); err != nil {
@@ -77,7 +78,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	}
 
 	if *spec {
-		return specTasks(ctx, tf, tasks, *diffs, *seeds, *out, stdout)
+		return specTasks(ctx, tf, tasks, *diffs, specOptions{seeds: *seeds, mutants: *mutants}, *out, stdout)
 	}
 
 	if *check {
@@ -194,7 +195,7 @@ func buildAgentchat(dir string) (string, error) {
 }
 
 // specTasks grades every selected task that has a spec.
-func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, seeds int, out string, w io.Writer) error {
+func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, o specOptions, out string, w io.Writer) error {
 	var dirs []candidate
 	for _, pair := range strings.Split(diffs, ",") {
 		if pair == "" {
@@ -219,7 +220,7 @@ func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, se
 				cands = append(cands, candidate{Label: d.Label, Diff: p})
 			}
 		}
-		if err := runSpec(ctx, tf, t, spec, cands, seeds, out, w); err != nil {
+		if err := runSpec(ctx, tf, t, spec, cands, o, out, w); err != nil {
 			return fmt.Errorf("#%d: %w", t.Issue, err)
 		}
 		ran++

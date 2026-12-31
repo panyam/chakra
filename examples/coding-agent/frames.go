@@ -204,8 +204,13 @@ func minus(a, b []string) []string {
 }
 
 // compare lists the fields where got differs from every run of base. A field
-// that base's own runs disagree on is noise, and is left out.
+// that base's own runs disagree on is noise, and is left out. A tree whose
+// agent never ran a turn, and base's did, has that as its one difference.
 func compare(id string, base []observed, got observed) []frameDiff {
+	const turns = "order of main's events"
+	if len(base[0][turns]) > 0 && len(got[turns]) == 0 {
+		return []frameDiff{{Case: id, Path: turns, Was: brief(base[0][turns]), Now: "nothing, since no turn ran"}}
+	}
 	paths := map[string]bool{}
 	for p := range got {
 		paths[p] = true
@@ -258,11 +263,15 @@ const baseRepeats = 2
 //
 // An issue case has to differ from base somewhere, since base fails it. So
 // it counts only the fields that base and the fix agree on. A guard and a
-// scenario count every field. trees[1] is the fix.
-func frameDiffs(ctx context.Context, spec *Spec, trees []*tree, runs string) ([][]frameDiff, error) {
+// scenario count every field. trees[1] is the fix. whys is runCases' answer
+// for the spec's cases. A tree that fails an issue case has its reason in
+// the report already, so that run is left out.
+func frameDiffs(ctx context.Context, spec *Spec, whys [][]string, trees []*tree, runs string) ([][]frameDiff, error) {
 	runCases(ctx, scenarios, trees, runs)
 	cases := slices.Clone(scenarios)
-	for _, c := range spec.Cases {
+	failed := map[string][]string{}
+	for i, c := range spec.Cases {
+		failed[c.ID] = whys[i]
 		if o, err := observe(filepath.Join(runs, trees[0].Label, c.ID), nil); err != nil {
 			return nil, err
 		} else if len(o) > 0 {
@@ -296,6 +305,9 @@ func frameDiffs(ctx context.Context, spec *Spec, trees []*tree, runs string) ([]
 				if t == 1 {
 					fix = ds
 				}
+				if failed[c.ID][t] != "" {
+					continue
+				}
 				ds = slices.DeleteFunc(slices.Clone(ds), func(d frameDiff) bool {
 					return slices.ContainsFunc(fix, func(f frameDiff) bool { return f.Path == d.Path })
 				})
@@ -312,8 +324,8 @@ const shownDiffs = 8
 
 // reportFrames writes how many fields each tree changed from base, then the
 // first few.
-func reportFrames(ctx context.Context, spec *Spec, trees []*tree, runs string, w io.Writer) error {
-	diffs, err := frameDiffs(ctx, spec, trees, runs)
+func reportFrames(ctx context.Context, spec *Spec, whys [][]string, trees []*tree, runs string, w io.Writer) error {
+	diffs, err := frameDiffs(ctx, spec, whys, trees, runs)
 	if err != nil {
 		return err
 	}

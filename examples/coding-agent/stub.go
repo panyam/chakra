@@ -92,6 +92,32 @@ func TestCheckMax(t *testing.T) {
 }
 `
 
+// stubMaxIs calls the tree's Max on lists, each written as "{1, 2} 2" for
+// a list and its answer.
+func stubMaxIs(l *Lab, lists ...string) error {
+	test := "package stats\n\nimport \"testing\"\n\nfunc TestSpecMax(t *testing.T) {\n"
+	for _, s := range lists {
+		i := strings.LastIndex(s, " ")
+		test += fmt.Sprintf("\tif got := Max([]int%s); got != %s {\n\t\tt.Fatalf(\"Max(%s) = %%d, want %s\", got)\n\t}\n", s[:i], s[i+1:], s[:i], s[i+1:])
+	}
+	file, overlay := filepath.Join(l.Dir, "spec_test.go"), filepath.Join(l.Dir, "overlay.json")
+	if err := os.WriteFile(file, []byte(test+"}\n"), 0o644); err != nil {
+		return err
+	}
+	b, err := json.Marshal(map[string]any{"Replace": map[string]string{filepath.Join(l.Tree, "stats", "spec_test.go"): file}})
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(overlay, b, 0o644); err != nil {
+		return err
+	}
+	r, err := l.Command(".", nil, "go", "test", "-v", "-count=1", "-overlay", overlay, "-run", "^TestSpecMax$", "./stats")
+	if err == nil && !strings.Contains(r.Out, "--- PASS: TestSpecMax") {
+		err = fmt.Errorf("%s", strings.TrimSpace(r.Out))
+	}
+	return err
+}
+
 const stubWorkspace = `{
   "exec": {
     "sandbox": "unconfined",
