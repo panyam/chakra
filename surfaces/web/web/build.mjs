@@ -29,6 +29,29 @@ const solidAlias = {
   "solid-js/store": require.resolve("solid-js/store/dist/store.js"),
 };
 
+// Mermaid and highlight.js are large, and both bundles below need them. They
+// are built once into static/blocks/, and each bundle imports them from there
+// when a message first needs one.
+const BLOCKS = `${OUT}/blocks`;
+rmSync(BLOCKS, { recursive: true, force: true });
+await build({
+  entryPoints: { mermaid: "../ts/src/view/mermaid-lib.ts", highlight: "../ts/src/view/highlight-lib.ts" },
+  outdir: BLOCKS,
+  bundle: true,
+  splitting: true,
+  format: "esm",
+  target: "es2022",
+  minify: true,
+  conditions: ["chakra-source", "import", "browser", "default"],
+  logLevel: "warning",
+});
+const sharedBlocks = {
+  name: "shared-blocks",
+  setup(b) {
+    b.onResolve({ filter: /\/(mermaid|highlight)-lib\.js$/ }, ({ path }) => ({ path: `./blocks/${path.match(/(\w+)-lib/)[1]}.js`, external: true }));
+  },
+};
+
 // splitting + outdir (not outfile) so the dynamic import of DockviewWorkspace
 // (main.ts) becomes its own chunk: dockview-core loads only on the dockview
 // layout, leaving the mobile path unaffected. The named entry keeps the output
@@ -45,7 +68,7 @@ await build({
   alias: solidAlias,
   mainFields: ["module", "browser", "main"],
   conditions: ["chakra-source", "import", "browser", "default"],
-  plugins: [solidPlugin()],
+  plugins: [sharedBlocks, solidPlugin()],
   logLevel: "info",
 });
 
@@ -66,6 +89,7 @@ await build({
   alias: solidAlias,
   mainFields: ["module", "browser", "main"],
   conditions: ["chakra-source", "import", "browser", "default"],
+  plugins: [sharedBlocks],
   logLevel: "info",
 });
 
