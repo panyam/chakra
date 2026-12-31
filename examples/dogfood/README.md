@@ -65,11 +65,35 @@ started, on this checkout. Set `DOGFOOD_DIR` and
   and deepseek from 9/34 to 21/34 (#686). Under `read-only-auto`, reads,
   searches and the test, vet and build commands run without asking. Edits and
   writes ask.
-- `workspace.json` holds what the CLI flags cannot express. That is the exec
-  allowlist (`run_test`, `run_test_one`, `run_test_all`, `run_vet`,
-  `run_build`), gopls, and the repo map. The model picks one of those tools and
-  can pass package paths to `run_test`, or one `./pkg:TestPattern` to
-  `run_test_one`, but it can never compose a command line.
+- `workspace.json` holds what the CLI flags cannot express. That is gopls, the
+  repo map, the `run_*` tools (`run_test`, `run_test_one`, `run_test_all`,
+  `run_vet`, `run_fmt_check`, `run_build`), and the rules for `shell`.
+
+## What the shell may do
+
+The agent runs git, gh and any other command with its `shell` tool. Tools belong
+to the session, so a terminal, a browser and a phone all get the same ones, and
+any of them can approve a call. Each command runs in a sandbox with no network.
+
+| Command | What happens |
+|---|---|
+| `git status`, `diff`, `log`, `show`, `add`; `ls`, `cat`, `rg`; `go test`, `vet`, `build` | runs |
+| `git commit`, `git switch`, and any command without a rule | asks, then runs in the sandbox |
+| `git push`, `gh` | asks, then runs outside the sandbox, since both need the network |
+| `git push --force` | refused |
+| a command that reaches outside the repo, such as `cat ~/.zshrc` | asks |
+
+A rule matches how a command starts. So `git push origin x --force` asks, and you
+see the whole command before you answer.
+
+Commands don't get your API keys, and they can't change `.git/hooks` or
+`.git/config`. "Never run unconfined by accident" in `ext/exec/README.md` lists
+what isn't covered. This suits a server that you and people you trust can reach.
+Anyone who can open the page can approve a command, so run a public one in a
+container.
+
+Ask for a pull request and the agent makes a branch, commits, pushes and opens a
+draft. You approve each of those steps.
 
 The workspace root is the repo itself, from `--workspace`. Checkpoints and
 sessions live under `~/.agentchat/dogfood` (override with `DOGFOOD_DIR`), so
