@@ -1,0 +1,137 @@
+import { expect, test, type Page } from "@playwright/test";
+import { pagesPort } from "./ports";
+
+// <chakra-chat-view> on a page that has no chakra server.
+const url = `http://127.0.0.1:${pagesPort}/view.html`;
+
+const set = (page: Page, state: object) => page.evaluate((s) => void ((document.querySelector("chakra-chat-view") as any).state = s), state);
+const sent = (page: Page) => page.evaluate(() => (window as any).sent);
+const at = (page: Page) => page.locator(".log").evaluate((l) => ({ top: l.scrollTop, end: l.scrollHeight - l.clientHeight }));
+
+const answer = "## Binaries\n\n| name | path |\n|---|---|\n| agentchat | `surfaces/chat` |\n\n```go\nfunc main() {}\n```";
+const long = Array.from({ length: 60 }, (_, i) => `line ${i}`).join("\n\n");
+
+test.beforeEach(async ({ page }) => {
+  await page.goto(url);
+  await page.waitForFunction(() => customElements.get("chakra-chat-view"));
+});
+
+test("a message is plain while it streams, and formatted when it is complete", async ({ page }) => {
+  await set(page, { items: [{ role: "user", text: "**which?**" }], streaming: answer });
+  await expect(page.locator(".line.streaming")).toContainText("## Binaries");
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await set(page, { items: [{ role: "user", text: "**which?**" }, { role: "assistant", text: answer }] });
+  await expect(page.locator(".line.streaming")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Binaries" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "surfaces/chat" })).toBeVisible();
+  await expect(page.locator(".line.user")).toHaveText("**which?**");
+  await expect(page.getByText("my agents")).toBeVisible();
+});
+
+test("an unsafe message runs nothing and makes no request", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (r) => requests.push(r.url()));
+  await set(page, {
+    items: [
+      {
+        role: "assistant",
+        text: "<script>window.hit = 1</script>\n\n<img src=x onerror='window.hit = 2'>\n\n[click](javascript:window.hit=3)\n\n![pixel](https://evil.example/?q=secret)\n\n<style>* { display: none }</style>",
+      },
+    ],
+  });
+  await expect(page.getByRole("link", { name: "image: pixel" })).toBeVisible();
+  await expect(page.getByRole("link")).toHaveCount(1);
+  await expect(page.locator(".log script, .log img, .log style")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => (window as any).hit)).toBeUndefined();
+});
+
+test("the log follows new text only from its end", async ({ page }) => {
+  await set(page, { items: [{ role: "assistant", text: long }] });
+  let pos = await at(page);
+  expect(pos.end).toBeGreaterThan(500);
+  expect(pos.end - pos.top).toBeLessThan(2);
+  await set(page, { items: [{ role: "assistant", text: long }], streaming: "more\n\nand more" });
+  pos = await at(page);
+  expect(pos.end - pos.top).toBeLessThan(2);
+
+  await page.locator(".log").evaluate((l) => l.scrollTo(0, 100));
+  await page.waitForTimeout(100);
+  await set(page, { items: [{ role: "assistant", text: long }, { role: "assistant", text: long }] });
+  expect((await at(page)).top).toBe(100);
+
+  // The user's own message brings the log back to its end.
+  await page.getByRole("textbox", { name: "message" }).fill("next");
+  await page.keyboard.press("Enter");
+  pos = await at(page);
+  expect(pos.end - pos.top).toBeLessThan(2);
+});
+
+test("what the user does reaches the page", async ({ page }) => {
+  const ask = {
+    id: 7,
+    message: "run it?",
+    fields: [{ name: "always", title: "always", value: false }],
+    actions: [{ action: "accept", label: "Approve", primary: true }, { action: "decline", label: "Decline" }],
+  };
+  await set(page, { items: [], ask, stoppable: true, notice: "answered on phone", dismissible: true });
+  await page.getByRole("checkbox", { name: "always" }).check();
+  await page.getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("button", { name: "Stop the turn" }).click();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  expect(await sent(page)).toEqual([
+    ["chat-field", { id: 7, name: "always", value: true }],
+    ["chat-ask", { id: 7, action: "accept" }],
+    ["chat-stop", null],
+    ["chat-dismiss", null],
+  ]);
+
+  // A busy page keeps what the user typed.
+  await set(page, { items: [], busy: true });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const box = page.getByRole("textbox", { name: "message" });
+  await box.fill("wait for it");
+  await page.keyboard.press("Enter");
+  await expect(box).toHaveValue("wait for it");
+  await set(page, { items: [] });
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(box).toHaveValue("");
+  expect((await sent(page)).slice(4)).toEqual([["chat-send", { text: "wait for it" }]]);
+});
+
+test("a link asks the page first, and a path only tells it", async ({ page, context }) => {
+  await page.evaluate(() => {
+    const view = document.querySelector("chakra-chat-view") as any;
+    view.pathLinks = true;
+    view.addEventListener("chat-link", (e: Event) => e.preventDefault(), { once: true });
+    view.state = { items: [{ role: "assistant", text: "[web](http://127.0.0.1:1/x) and [main.go](cmd/main.go)" }] };
+  });
+  await page.getByRole("link", { name: "web" }).click();
+  await page.getByRole("link", { name: "main.go" }).click();
+  expect(await sent(page)).toEqual([
+    ["chat-link", { href: "http://127.0.0.1:1/x", path: false }],
+    ["chat-link", { href: "cmd/main.go", path: true }],
+  ]);
+  expect(context.pages()).toHaveLength(1);
+  expect(page.url()).toBe(url);
+});
+
+test("thinking stays open while it grows", async ({ page }) => {
+  await set(page, { items: [{ role: "thinking", text: "hm" }] });
+  await page.getByText("thinking").click();
+  await expect(page.getByText("hm", { exact: true })).toBeVisible();
+  await set(page, { items: [{ role: "thinking", text: "hm, so" }] });
+  await expect(page.getByText("hm, so")).toBeVisible();
+});
+
+test("Copy takes the code, and an unchanged message keeps its element", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await set(page, { items: [{ role: "assistant", text: answer }] });
+  await page.locator(".line.assistant").evaluate((l) => ((l as any).mine = true));
+  await page.getByRole("button", { name: "Copy" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("func main() {}");
+  await set(page, { items: [{ role: "assistant", text: answer }, { role: "tool", text: "read_file · done", status: "done" }], streaming: "x" });
+  expect(await page.locator(".line.assistant").first().evaluate((l) => (l as any).mine)).toBe(true);
+});

@@ -10,6 +10,11 @@
       "chakra-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./view": {
+      "chakra-source": "./src/view/index.ts",
+      "types": "./dist/view/index.d.ts",
+      "default": "./dist/view/index.js"
     }
   },
   "files": [
