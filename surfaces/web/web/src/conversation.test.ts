@@ -4,6 +4,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { createConversationStore, type ConversationStore } from "./conversation.js";
 import { create, type JsonObject, type MessageInitShape } from "@bufbuild/protobuf";
 import { AskAction, CommandResultSchema, type CommandResult, type Frame } from "@panyam/chakra-web";
+import { clientName, isMine, messageId, type ClientName } from "./client-name.js";
 import { frame, runner } from "./testframes.js";
 
 // The store only needs submit / respondToAsk off the client. Most tests only
@@ -32,7 +33,6 @@ function snapshot(store: ConversationStore) {
     streaming: store.streaming(),
     ask: store.ask(),
     resolved: store.resolved(),
-    fromOther: store.fromOther(),
     error: store.error(),
     session: store.status().session,
   };
@@ -153,7 +153,7 @@ describe("ConversationStore multi-surface elicitation retraction", () => {
       expect(store.ask()).toBeNull();
       // The resolved frame naming this surface confirms the retract without a
       // cross-surface receipt.
-      store.ingest(frame({ case: "elicitResolved", value: { askId: 9n, by: "web" } }));
+      store.ingest(frame({ case: "elicitResolved", value: { askId: 9n, by: "browser" } }));
       expect(store.ask()).toBeNull();
       expect(store.resolved()).toBeNull();
       dispose();
@@ -188,42 +188,135 @@ describe("ConversationStore multi-surface elicitation retraction", () => {
   });
 });
 
-describe("ConversationStore symmetric turn submission", () => {
-  it("tags a turn started on another surface", () => {
-    // A turn-begin with no local submit pending is a remote turn.
-    const out = runIngest([
-      runner({ case: "turnBegin", value: {} }),
-      runner({ case: "textDelta", value: { text: "hi from tui" } }),
-      runner({ case: "turnEnd", value: {} }),
-    ]);
-    expect(out.turns).toEqual([{ role: "assistant", text: "hi from tui", from: "another surface" }]);
-    expect(out.fromOther).toBe(false); // reset after commit
-  });
+const me: ClientName = { label: "browser", id: "me" };
 
-  it("does not tag a turn this surface submitted", () =>
+// sentClient records what the store sends.
+function sentClient() {
+  const sent: any[] = [];
+  const record = async (req: unknown) => (sent.push(req), {});
+  return { sent, client: { submit: record, dispatch: record, respondToAsk: record, getStatus: async () => ({ modelLabel: "m", runId: "" }) } as never };
+}
+
+describe("ConversationStore client names", () => {
+  const says = (text: string, by: string, clientMessageId: string, steer = false) =>
+    frame({ case: "userInput", value: { text, by, clientMessageId, steer } });
+
+  it("shows who sent each message, and nothing on this browser's own", () =>
     createRoot((dispose) => {
-      const store = createConversationStore(okClient);
-      void store.submit("local question"); // credits one pending local turn
+      const store = createConversationStore(stubClient, me);
+      store.ingest(says("one", "terminal", "t.1"));
       store.ingest(runner({ case: "turnBegin", value: {} }));
-      store.ingest(runner({ case: "textDelta", value: { text: "local answer" } }));
+      store.ingest(runner({ case: "textDelta", value: { text: "hi" } }));
       store.ingest(runner({ case: "turnEnd", value: {} }));
-      expect(store.fromOther()).toBe(false);
+      store.ingest(says("two", "phone", "p.1", true));
+      store.ingest(says("three", "browser", "other.1"));
+      store.ingest(says("four", "browser", "me.1")); // sent before a reload
+      store.ingest(says("five", "", "script-1"));
       expect(store.turns()).toEqual([
-        { role: "user", text: "local question" },
-        { role: "assistant", text: "local answer" },
+        { role: "user", text: "one", from: "terminal" },
+        { role: "assistant", text: "hi" },
+        { role: "user", text: "two", from: "phone", steer: true },
+        { role: "user", text: "three", from: "another browser" },
+        { role: "user", text: "four" },
+        { role: "user", text: "five" },
       ]);
       dispose();
     }));
 
-  it("marks the streaming turn while a remote turn is in flight", () =>
+  it("sends its label and an id of its own with every message and command", async () => {
+    const { sent, client } = sentClient();
+    await createRoot(async (dispose) => {
+      const store = createConversationStore(client, me);
+      await store.submit("hello");
+      store.ingest(says("hello", "browser", sent[0].clientMessageId));
+      store.ingest(frame({ case: "turnDone", value: {} }));
+      await store.submit("/approve allow");
+      expect(store.turns().filter((t) => t.text === "hello")).toHaveLength(1);
+      dispose();
+    });
+    expect(sent.map((r) => r.by)).toEqual(["browser", "browser"]);
+    expect(sent.every((r) => r.clientMessageId.startsWith("me."))).toBe(true);
+    expect(sent[0].clientMessageId).not.toBe(sent[1].clientMessageId);
+  });
+
+  it("two messages with the same text from two browsers both show", async () => {
+    const { client } = sentClient();
+    await createRoot(async (dispose) => {
+      const store = createConversationStore(client, me);
+      await store.submit("yes");
+      store.ingest(says("yes", "browser", "other.1"));
+      expect(store.turns()).toEqual([{ role: "user", text: "yes" }, { role: "user", text: "yes", from: "another browser" }]);
+      dispose();
+    });
+  });
+});
+
+describe("ConversationStore session updates", () => {
+  const changed = (by: string, clientMessageId: string) =>
+    frame({ case: "sessionUpdated", value: { text: "model: cloud", by, clientMessageId, modelLabel: "cloud", activeProvider: "cloud", approvalMode: "allow" } }, { runId: "r2" });
+
+  it("moves the status line and says who changed it", () => {
     createRoot((dispose) => {
-      const store = createConversationStore(stubClient);
-      store.ingest(runner({ case: "turnBegin", value: {} }));
-      store.ingest(runner({ case: "textDelta", value: { text: "streaming" } }));
-      expect(store.fromOther()).toBe(true);
-      expect(store.streaming()).toBe("streaming");
+      const store = createConversationStore(stubClient, me);
+      store.setStatus({ model: "local", session: "r1", providers: ["cloud", "local"], active: "local", approval: "ask" });
+      store.ingest(changed("terminal", "t.1"));
+      expect(store.status()).toEqual({ model: "cloud", session: "r2", providers: ["cloud", "local"], active: "cloud", approval: "allow" });
+      expect(store.turns()).toEqual([{ role: "system", text: "model: cloud (from terminal)" }]);
+      dispose();
+    });
+  });
+
+  it("doesn't repeat this browser's own change", () => {
+    createRoot((dispose) => {
+      const store = createConversationStore(stubClient, me);
+      store.ingest(changed("browser", "me.7"));
+      expect(store.status().model).toBe("cloud");
+      expect(store.turns()).toEqual([]);
+      dispose();
+    });
+  });
+});
+
+describe("ConversationStore answers", () => {
+  const ask = (askId: bigint) => frame({ case: "elicitRequest", value: { askId, request: { message: "run make?" } } });
+  const answered = (askId: bigint, by: string, action = AskAction.ACCEPT, approval = true) =>
+    frame({ case: "elicitResolved", value: { askId, by, action, approval, question: "run make?\n+a diff" } });
+
+  it("puts each answer in the transcript, also one from the store", () => {
+    const out = runIngest([
+      ask(5n),
+      answered(5n, "phone"),
+      answered(-1n, "terminal", AskAction.DECLINE),
+      answered(-1n, "phone", AskAction.ACCEPT, false),
+    ]);
+    expect(out.turns.map((t) => t.text)).toEqual(["approved on phone: run make?", "declined on terminal: run make?", "answered on phone: run make?"]);
+    expect(out.resolved).toEqual({ by: "phone", text: "approved on phone" });
+  });
+
+  it("tells this browser's answer from another browser's, when both clicked", () =>
+    createRoot(async (dispose) => {
+      const lost = { respondToAsk: async () => Promise.reject(new ConnectError("already answered", Code.FailedPrecondition)) } as never;
+      const store = createConversationStore(lost, me);
+      store.ingest(ask(5n));
+      const click = store.respondToAsk("accept");
+      store.ingest(answered(5n, "browser", AskAction.DECLINE)); // the winner's frame comes first
+      expect(store.resolved()).toBeNull();
+      await click;
+      expect(store.resolved()).toEqual({ by: "browser", text: "declined on another browser" });
       dispose();
     }));
+});
+
+describe("clientName", () => {
+  it("keeps its id across a reload, and works without storage", () => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } as unknown as Storage;
+    const first = clientName("browser", storage);
+    expect(clientName("browser", storage)).toEqual(first);
+    expect(clientName("browser").id).not.toBe(clientName("browser").id);
+    expect(isMine(clientName("browser", storage), messageId(first))).toBe(true);
+    expect(isMine(clientName("browser"), messageId(first))).toBe(false);
+  });
 });
 
 describe("ConversationStore slash commands", () => {
@@ -381,8 +474,8 @@ describe("ConversationStore.respondToAsk", () => {
 });
 
 describe("ConversationStore user-input", () => {
-  const turn = (text: string): Frame[] => [
-    frame({ case: "userInput", value: { text } }),
+  const turn = (text: string, clientMessageId = ""): Frame[] => [
+    frame({ case: "userInput", value: { text, clientMessageId } }),
     runner({ case: "turnBegin", value: {} }),
     runner({ case: "textDelta", value: { text: "ok" } }),
     frame({ case: "turnDone", value: {} }),
@@ -410,9 +503,11 @@ describe("ConversationStore user-input", () => {
 
   it("doesn't repeat a message this surface already showed when it sent it", () =>
     createRoot(async (dispose) => {
-      const store = createConversationStore(okClient);
+      let id = "";
+      const client = { submit: async (req: { clientMessageId: string }) => ((id = req.clientMessageId), {}) } as never;
+      const store = createConversationStore(client);
       await store.submit("hello");
-      for (const ev of turn("hello")) store.ingest(ev);
+      for (const ev of turn("hello", id)) store.ingest(ev);
       expect(store.turns().map((t) => `${t.role}:${t.text}`)).toEqual(["user:hello", "assistant:ok"]);
       dispose();
     }));
@@ -421,10 +516,12 @@ describe("ConversationStore user-input", () => {
 describe("ConversationStore steering", () => {
   it("sends input typed during this page's turn at once, marked as a steer", async () => {
     const submitted: string[] = [];
+    const ids: string[] = [];
     let finishFirst: () => void = () => {};
     const client = {
-      submit: (req: { input: string }) => {
+      submit: (req: { input: string; clientMessageId: string }) => {
         submitted.push(req.input);
+        ids.push(req.clientMessageId);
         if (submitted.length === 1) return new Promise((resolve) => (finishFirst = () => resolve({})));
         return Promise.resolve({ steered: true });
       },
@@ -441,8 +538,8 @@ describe("ConversationStore steering", () => {
         { role: "user", text: "also check Mean", steer: true },
       ]);
       // The host's own announcement of the steer doesn't add it twice.
-      store.ingest(frame({ case: "userInput", value: { text: "fix Sum" } }));
-      store.ingest(frame({ case: "userInput", value: { text: "also check Mean", steer: true } }));
+      store.ingest(frame({ case: "userInput", value: { text: "fix Sum", clientMessageId: ids[0] } }));
+      store.ingest(frame({ case: "userInput", value: { text: "also check Mean", steer: true, clientMessageId: ids[1] } }));
       expect(store.turns()).toHaveLength(2);
       // A steer from another surface shows as one.
       store.ingest(frame({ case: "userInput", value: { text: "and Max", steer: true } }));
