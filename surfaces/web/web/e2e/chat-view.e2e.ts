@@ -117,6 +117,17 @@ test("a link asks the page first, and a path only tells it", async ({ page, cont
   expect(page.url()).toBe(url);
 });
 
+test("a page's own colors and buttons don't mix with the view's", async ({ page }) => {
+  await page.addStyleTag({ content: ":root { --bg: rgb(1, 2, 3) } chakra-chat-view { --chakra-bg: var(--bg) }" });
+  await expect(page.locator("chakra-chat-view")).toHaveCSS("background-color", "rgb(1, 2, 3)");
+  await page.evaluate(() => {
+    const stop = Object.assign(document.createElement("button"), { className: "stop", textContent: "stop the music" });
+    (document.querySelector("chakra-chat-view") as any).state = { items: [{ role: "card", node: stop }] };
+  });
+  await page.getByRole("button", { name: "stop the music" }).click();
+  expect(await sent(page)).toEqual([]);
+});
+
 test("thinking stays open while it grows", async ({ page }) => {
   await set(page, { items: [{ role: "thinking", text: "hm" }] });
   await page.getByText("thinking").click();

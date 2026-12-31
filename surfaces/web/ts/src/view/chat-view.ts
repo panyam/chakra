@@ -94,6 +94,7 @@ export class ChakraChatView extends HTMLElement {
   pathLinks = false;
 
   private root: ShadowRoot;
+  private parts: ReturnType<typeof findParts>;
   private current: ChatState = { items: [] };
   private drawn = new Map<string, { item: ChatItem; el: HTMLElement }>();
   private streamEl: HTMLElement | null = null;
@@ -108,7 +109,8 @@ export class ChakraChatView extends HTMLElement {
     super();
     this.root = this.attachShadow({ mode: "open" });
     this.root.innerHTML = TEMPLATE;
-    const { log, form, input } = this.parts();
+    this.parts = findParts(this.root);
+    const { log, form, input } = this.parts;
     log.addEventListener("scroll", () => {
       if (log.clientHeight) this.following = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
     });
@@ -140,7 +142,7 @@ export class ChakraChatView extends HTMLElement {
     // The log changes height when a phone's keyboard opens, and when a hidden
     // panel shows again.
     this.resize = new ResizeObserver(() => this.toEnd());
-    this.resize.observe(this.parts().log);
+    this.resize.observe(this.parts.log);
   }
 
   disconnectedCallback(): void {
@@ -157,7 +159,7 @@ export class ChakraChatView extends HTMLElement {
     this.current = s;
     this.drawLog();
     this.drawAsk();
-    const { notice, noticeText, dismiss, error } = this.parts();
+    const { notice, noticeText, dismiss, error } = this.parts;
     noticeText.textContent = s.notice ?? "";
     notice.hidden = !s.notice;
     dismiss.hidden = !s.dismissible;
@@ -167,39 +169,23 @@ export class ChakraChatView extends HTMLElement {
     this.toEnd();
   }
 
-  private parts() {
-    const q = <T extends HTMLElement>(sel: string) => this.root.querySelector<T>(sel)!;
-    return {
-      log: q(".log"),
-      ask: q(".ask"),
-      notice: q(".notice"),
-      noticeText: q(".notice span"),
-      dismiss: q(".dismiss"),
-      error: q(".error"),
-      form: q<HTMLFormElement>("form"),
-      input: q<HTMLTextAreaElement>("textarea"),
-      stop: q(".stop"),
-      submit: q<HTMLButtonElement>("button[type=submit]"),
-    };
-  }
-
   private send<K extends keyof ChatViewEvents>(name: K, detail?: ChatViewEvents[K]): boolean {
     return this.dispatchEvent(new CustomEvent(name, { detail, cancelable: true, bubbles: true, composed: true }));
   }
 
   private grow(): void {
-    const { input } = this.parts();
+    const { input } = this.parts;
     input.style.height = "auto";
     if (input.value) input.style.height = `${Math.min(input.scrollHeight + 2, 160)}px`;
   }
 
   private toEnd(): void {
-    const { log } = this.parts();
+    const { log } = this.parts;
     if (this.following) log.scrollTop = log.scrollHeight;
   }
 
   private drawForm(): void {
-    const { input, submit, stop } = this.parts();
+    const { input, submit, stop } = this.parts;
     input.placeholder = this.current.placeholder ?? "Message the agent…";
     submit.disabled = !!this.current.busy || !input.value.trim();
     stop.hidden = !this.current.stoppable;
@@ -228,7 +214,7 @@ export class ChakraChatView extends HTMLElement {
 
     // Elements that stay in place are not touched, so a selection in one
     // survives while the next message arrives.
-    const { log } = this.parts();
+    const { log } = this.parts;
     const keep = new Set<Node>(want);
     for (const n of [...log.childNodes]) if (!keep.has(n)) n.remove();
     let at = log.firstChild;
@@ -246,6 +232,7 @@ export class ChakraChatView extends HTMLElement {
     if (item.role === "thinking") el.append(make("summary", "", "thinking"));
     if (item.from) el.append(make("span", "from", item.from));
     if (item.node) {
+      el.dataset.node = "";
       el.append(item.node);
       return el;
     }
@@ -281,7 +268,7 @@ export class ChakraChatView extends HTMLElement {
   }
 
   private drawAsk(): void {
-    const { ask: box } = this.parts();
+    const { ask: box } = this.parts;
     const ask = this.current.ask;
     box.hidden = !ask;
     const key = ask ? JSON.stringify([ask.id, ask.message, ask.actions, ask.fields?.map((f) => [f.name, f.title])]) : "";
@@ -313,7 +300,7 @@ export class ChakraChatView extends HTMLElement {
 
   private clicked(e: MouseEvent): void {
     const at = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches("a, .copy, .stop, .dismiss"));
-    if (!at || at.getRootNode() !== this.root) return; // a slot's own, or a card's own component
+    if (!at || at.getRootNode() !== this.root || at.closest("[data-node]")) return; // the page's own
     if (at.matches(".stop")) this.send("chat-stop");
     else if (at.matches(".dismiss")) this.send("chat-dismiss");
     else if (at.matches(".copy")) {
@@ -328,6 +315,24 @@ export class ChakraChatView extends HTMLElement {
       if (!open || path !== undefined) e.preventDefault();
     }
   }
+}
+
+// findParts runs before the log has any of the page's own elements, which can
+// have the same class names.
+function findParts(root: ShadowRoot) {
+  const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+  return {
+    log: q(".log"),
+    ask: q(".ask"),
+    notice: q(".notice"),
+    noticeText: q(".notice span"),
+    dismiss: q(".dismiss"),
+    error: q(".error"),
+    form: q<HTMLFormElement>("form"),
+    input: q<HTMLTextAreaElement>("textarea"),
+    stop: q(".stop"),
+    submit: q<HTMLButtonElement>("button[type=submit]"),
+  };
 }
 
 function make(tag: string, className: string, text: string): HTMLElement {
@@ -361,32 +366,34 @@ function same(a: ChatItem, b: ChatItem): boolean {
 
 const TEMPLATE = `
 <style>
+  /* The --cv- names are private. A page that has a --bg of its own can set
+     --chakra-bg from it. */
   :host {
-    --bg: var(--chakra-bg, #fff); --fg: var(--chakra-fg, #1d1d1f); --muted: var(--chakra-muted, #6e6e73);
-    --user: var(--chakra-user, #e8f0fe); --panel: var(--chakra-panel, #f5f5f7); --border: var(--chakra-border, #d2d2d7);
-    --accent: var(--chakra-accent, #0b57d0); --error: var(--chakra-error, #b3261e);
+    --cv-bg: var(--chakra-bg, #fff); --cv-fg: var(--chakra-fg, #1d1d1f); --cv-muted: var(--chakra-muted, #6e6e73);
+    --cv-user: var(--chakra-user, #e8f0fe); --cv-panel: var(--chakra-panel, #f5f5f7); --cv-border: var(--chakra-border, #d2d2d7);
+    --cv-accent: var(--chakra-accent, #0b57d0); --cv-error: var(--chakra-error, #b3261e);
     display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box;
-    font: 14px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg);
+    font: 14px/1.5 system-ui, sans-serif; color: var(--cv-fg); background: var(--cv-bg);
   }
   @media (prefers-color-scheme: dark) {
     :host {
-      --bg: var(--chakra-bg, #1c1c1e); --fg: var(--chakra-fg, #f2f2f7); --muted: var(--chakra-muted, #a1a1a6);
-      --user: var(--chakra-user, #233a5e); --panel: var(--chakra-panel, #2c2c2e); --border: var(--chakra-border, #3a3a3c);
-      --accent: var(--chakra-accent, #8ab4f8); --error: var(--chakra-error, #f2b8b5);
+      --cv-bg: var(--chakra-bg, #1c1c1e); --cv-fg: var(--chakra-fg, #f2f2f7); --cv-muted: var(--chakra-muted, #a1a1a6);
+      --cv-user: var(--chakra-user, #233a5e); --cv-panel: var(--chakra-panel, #2c2c2e); --cv-border: var(--chakra-border, #3a3a3c);
+      --cv-accent: var(--chakra-accent, #8ab4f8); --cv-error: var(--chakra-error, #f2b8b5);
     }
   }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
   .log { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
   .line { flex: none; max-width: 46rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .user { align-self: flex-end; background: var(--user); padding: 6px 10px; border-radius: 10px; max-width: min(85%, 46rem); }
-  .system, .tool, .thinking, .from, .note { color: var(--muted); font-size: 12px; }
+  .user { align-self: flex-end; background: var(--cv-user); padding: 6px 10px; border-radius: 10px; max-width: min(85%, 46rem); }
+  .system, .tool, .thinking, .from, .note { color: var(--cv-muted); font-size: 12px; }
   .from { display: block; }
   .note { display: block; font-style: italic; }
   .tool::before { content: "⚙ "; }
-  .tool.error, .tool.denied { color: var(--error); }
+  .tool.error, .tool.denied { color: var(--cv-error); }
   .card, .prompt { white-space: normal; }
-  .prompt { padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; }
+  .prompt { padding: 8px 10px; border: 1px solid var(--cv-accent); border-radius: 8px; }
   .prompt p { margin: 0 0 6px; }
 
   .md { white-space: normal; }
@@ -399,21 +406,21 @@ const TEMPLATE = `
   .md li > ul, .md li > ol { margin: 2px 0; }
   .md li { margin: 2px 0; }
   .md li.task { list-style: none; margin-left: -20px; }
-  .md a { color: var(--accent); }
-  .md code { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel); padding: 1px 4px; border-radius: 4px; }
-  .md blockquote { margin-left: 0; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
-  .md hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+  .md a { color: var(--cv-accent); }
+  .md code { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--cv-panel); padding: 1px 4px; border-radius: 4px; }
+  .md blockquote { margin-left: 0; padding-left: 10px; border-left: 3px solid var(--cv-border); color: var(--cv-muted); }
+  .md hr { border: 0; border-top: 1px solid var(--cv-border); margin: 12px 0; }
   .table { overflow-x: auto; overflow-wrap: normal; }
   .table table { border-collapse: collapse; }
-  .table th, .table td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; min-width: 6em; }
+  .table th, .table td { border: 1px solid var(--cv-border); padding: 4px 8px; text-align: left; vertical-align: top; min-width: 6em; }
   .table [data-align=center] { text-align: center; } .table [data-align=right] { text-align: right; }
-  .code { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); overflow: hidden; }
+  .code { border: 1px solid var(--cv-border); border-radius: 8px; background: var(--cv-panel); overflow: hidden; }
   .code pre { margin: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; overflow-wrap: normal; }
   .code pre code { background: none; padding: 0; }
-  .code-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 10px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--border); }
+  .code-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 10px; color: var(--cv-muted); font-size: 12px; border-bottom: 1px solid var(--cv-border); }
   .copy { border: 0; padding: 2px 6px; font-size: 12px; color: inherit; }
 
-  .ask { flex: 0 1 auto; min-height: 0; max-height: 75%; margin: 0 12px 8px; padding: 10px; border: 1px solid var(--accent); border-radius: 8px;
+  .ask { flex: 0 1 auto; min-height: 0; max-height: 75%; margin: 0 12px 8px; padding: 10px; border: 1px solid var(--cv-accent); border-radius: 8px;
     display: flex; flex-direction: column; gap: 8px; }
   .ask > * { flex: none; }
   .ask > .ask-msg { flex: 0 1 auto; min-height: 0; overflow-y: auto; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -421,14 +428,14 @@ const TEMPLATE = `
   .fields:empty { display: none; }
   .fields label { cursor: pointer; }
   .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-  .notice { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; padding: 0 12px 4px; }
+  .notice { display: flex; align-items: center; gap: 6px; color: var(--cv-muted); font-size: 12px; padding: 0 12px 4px; }
   .dismiss { border: 0; padding: 0 4px; color: inherit; }
-  .error { flex: none; color: var(--error); font-size: 12px; padding: 0 12px 6px; overflow-wrap: anywhere; }
-  form { flex: none; display: flex; align-items: flex-end; gap: 6px; padding: 8px; border-top: 1px solid var(--border); }
+  .error { flex: none; color: var(--cv-error); font-size: 12px; padding: 0 12px 6px; overflow-wrap: anywhere; }
+  form { flex: none; display: flex; align-items: flex-end; gap: 6px; padding: 8px; border-top: 1px solid var(--cv-border); }
   textarea { flex: 1; min-width: 0; resize: none; font: inherit; color: inherit; background: transparent;
-    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; min-height: 2.4em; }
-  button { font: inherit; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; padding: 5px 12px; cursor: pointer; }
-  button[type=submit], button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+    border: 1px solid var(--cv-border); border-radius: 6px; padding: 6px 8px; min-height: 2.4em; }
+  button { font: inherit; border: 1px solid var(--cv-border); border-radius: 6px; background: transparent; color: inherit; padding: 5px 12px; cursor: pointer; }
+  button[type=submit], button.primary { background: var(--cv-accent); border-color: var(--cv-accent); color: var(--cv-bg); }
   button:disabled { opacity: .45; cursor: default; }
   /* A phone zooms in on an input box whose text is smaller than this. */
   @media (pointer: coarse) { textarea { font-size: 16px; } }
