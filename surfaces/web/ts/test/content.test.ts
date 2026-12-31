@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { contentParts, indentJson, rawText } from "../src/view/content.js";
+import results from "./results.json";
+import { contentParts, indentJson, language, rawText, type ContentPart } from "../src/view/content.js";
 import "../src/view/highlight.js";
 
 describe("contentParts", () => {
@@ -34,6 +35,17 @@ describe("contentParts", () => {
     const structuredContent = { answer: 42 };
     expect(contentParts({ content: [{ type: "text", text: "42" }], structuredContent })).toEqual([{ type: "", text: "42" }]);
     expect(contentParts({ content: [], structuredContent })).toEqual([{ type: "application/json", text: '{"answer":42}' }]);
+  });
+});
+
+// agentchat reads the same examples, in surfaces/chat/content_test.go.
+interface Example { name: string; result: object; parts: (ContentPart & { language: string })[] }
+const examples = results as unknown as Example[];
+
+describe("results.json", () => {
+  it.each(examples)("$name", ({ result, parts }) => {
+    const got = contentParts(result).map((p) => ({ ...p, language: p.type === "text/markdown" ? "markdown" : language(p.type) }));
+    expect(JSON.parse(JSON.stringify(got))).toEqual(parts);
   });
 });
 
