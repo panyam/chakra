@@ -1,4 +1,6 @@
-import type { Frame } from "@panyam/chakra-web";
+import { toJson } from "@bufbuild/protobuf";
+import { ToolResultSchema, type Frame, type RunnerEvent } from "@panyam/chakra-web";
+import type { ChatResult } from "@panyam/chakra-web/view";
 
 // ToolLine is one tool call of the session.
 export interface ToolLine {
@@ -8,6 +10,8 @@ export interface ToolLine {
   // anchor is how many transcript lines existed when the call began. A turn
   // can have a message, a call, then another message.
   anchor: number;
+  // result is what the tool returned, or why it didn't run.
+  result?: ChatResult;
 }
 
 // Activity is what the chat shows besides the transcript: the latest turn's
@@ -30,6 +34,22 @@ const endStatus = {
   toolCancelled: "cancelled",
   toolUnavailable: "error",
 } as const;
+
+// ended is what a call's last event says came of it.
+function ended(re: RunnerEvent["event"]): ChatResult | undefined {
+  const text = (t: string) => (t ? { content: [{ type: "text", text: t }] } : undefined);
+  switch (re.case) {
+    case "toolEnd":
+      return re.value.result && toJson(ToolResultSchema, re.value.result);
+    case "toolError":
+      return text(re.value.error);
+    case "toolDenied":
+    case "toolCancelled":
+    case "toolUnavailable":
+      return text(re.value.reason);
+  }
+  return undefined;
+}
 
 // foldActivity applies one host event. transcriptLength is the number of
 // transcript lines after the event. A turn-begin and a tool-begin record it as
@@ -64,7 +84,8 @@ export function foldActivity(a: Activity, ev: Frame, transcriptLength = 0): Acti
   const tools = a.tools.map((t) => {
     if (hit || t.status !== "running" || (id && t.id !== id)) return t;
     hit = true;
-    return { ...t, status };
+    const result = ended(re);
+    return { ...t, status, ...(result ? { result } : {}) };
   });
   return hit ? { ...a, tools } : a;
 }

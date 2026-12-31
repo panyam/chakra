@@ -11,6 +11,8 @@
 // and a second turn answers with text alone.
 // A "markdown" profile says something, runs the tool, then answers with a
 // table, code and a diagram (#746).
+// A "results" profile's tools return a picture, JSON, a failure and a long log
+// that the host offloads (#746).
 // With -pages-addr, the server also serves web/e2e/pages on a second port.
 // So those pages load the element and call the API across origins, the way a
 // page from another app does.
@@ -152,6 +154,45 @@ func markdownApp(context.Context, web.SessionSpec) (*host.App, error) {
 	return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithExtension(lookupTool{}))
 }
 
+// resultTools offers the results profile's tools.
+type resultTools struct{ host.BaseExtension }
+
+func (resultTools) Name() string { return "e2e-results" }
+
+// dotPNG is a picture of one pixel.
+const dotPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+func (resultTools) Tools() (agent.ToolSource, error) {
+	var rows strings.Builder
+	for i := range 1000 {
+		fmt.Fprintf(&rows, "row %d\n", i)
+	}
+	results := map[string]core.ToolResult{
+		"picture": {Content: []core.Content{{Type: "image", MimeType: "image/png", Data: dotPNG, Name: "dot"}}},
+		"list":    {Content: []core.Content{{Type: "text", Text: `[{"id":1,"title":"first"}]`}}},
+		"check":   {IsError: true, Content: []core.Content{{Type: "text", Text: "argument not permitted"}}},
+		"logs":    {Content: []core.Content{{Type: "text", Text: rows.String()}}},
+	}
+	src := agent.NewFuncSource()
+	for name, res := range results {
+		def := core.ToolDef{Name: name, Description: name, InputSchema: map[string]any{"type": "object"}}
+		if err := src.AddToolFunc(def, func(context.Context, map[string]any) (*core.ToolResult, error) { return &res, nil }); err != nil {
+			return nil, err
+		}
+	}
+	return src, nil
+}
+
+func resultsApp(context.Context, web.SessionSpec) (*host.App, error) {
+	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "results", Model: "stub-results"}, Offload: &host.OffloadConfig{}}
+	var turns []chakratest.StubTurn
+	for _, name := range []string{"picture", "list", "check", "logs"} {
+		turns = append(turns, chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "r-" + name, Name: name, Args: core.NewRawJSON([]byte(`{}`))}}})
+	}
+	turns = append(turns, chakratest.StubTurn{Text: "All four ran."}, chakratest.StubTurn{Text: "You're welcome."})
+	return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(chakratest.NewStubProvider(turns...)), host.WithExtension(resultTools{}))
+}
+
 // awaitSurface never answers an ask, so the browser's RespondToAsk does, as
 // in agentweb. The default terminal responder reads empty input and declines.
 func awaitSurface(ctx context.Context, _ core.ElicitationRequest) (core.ElicitationResult, error) {
@@ -206,6 +247,7 @@ func main() {
 		}}),
 		web.WithProfile(web.Profile{Name: "element", Build: elementApp}),
 		web.WithProfile(web.Profile{Name: "markdown", Build: markdownApp}),
+		web.WithProfile(web.Profile{Name: "results", Build: resultsApp}),
 		web.WithLinks(web.Links{Addresses: func() []string { return []string{"http://" + *addr, "https://devbox.example.com"} }}))
 	// agentweb's CORS layer, so the pages on the second origin can call in.
 	h = middleware.CORS(middleware.NewOriginChecker([]string{"localhost"}),

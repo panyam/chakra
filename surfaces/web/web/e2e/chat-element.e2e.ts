@@ -19,7 +19,8 @@ async function completeTurn(page: Page): Promise<string> {
   await expect(ask).toBeHidden();
 
   await expect(chat.locator(".line.assistant")).toHaveText("The answer is 42.");
-  await expect(chat.locator(".line.tool")).toHaveText("lookup · done");
+  await expect(chat.locator(".line.tool .result-head")).toHaveText("lookup · done");
+  await expect(chat.locator(".line.tool .result")).toHaveText("42");
   await expect(chat.locator(".line.thinking")).toContainText("the tool said 42");
   // The turn's thinking and tool call come before its answer, in the order
   // they happened.
@@ -53,6 +54,15 @@ for (const app of ["react", "solid"]) {
     await expect(page.locator("chakra-chat .line.assistant")).toHaveText("The answer is 42.");
   });
 }
+
+test('tool-results="off" shows that a tool ran, and not what it returned', async ({ page }) => {
+  await page.goto(`${pages}/plain.html`);
+  const chat = page.locator("chakra-chat");
+  await completeTurn(page);
+  await chat.evaluate((el) => el.setAttribute("tool-results", "off"));
+  await expect(chat.locator(".line.tool")).toHaveText("lookup · done");
+  await expect(chat.locator(".line.tool .result")).toHaveCount(0);
+});
 
 test("a page's renderer shows a tool result as a card that stays in the transcript", async ({ page }) => {
   await page.goto(`${pages}/card.html`);

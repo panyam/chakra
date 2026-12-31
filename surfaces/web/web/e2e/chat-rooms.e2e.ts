@@ -23,5 +23,6 @@ test("the agent calls a page tool and asks the user through the chat", async ({ 
   await expect(prompt).toBeHidden();
 
   await expect(chat.locator(".line.assistant")).toHaveText("Kept it.");
-  await expect(chat.locator(".line.tool")).toHaveText(["highlight · done", "ask_yes_no · done"]);
+  await expect(chat.locator(".line.tool .result-head")).toHaveText(["highlight · done", "ask_yes_no · done"]);
+  await expect(chat.locator(".line.tool .result")).toHaveText(["highlighted", '{\n  "answer": "yes"\n}']);
 });
