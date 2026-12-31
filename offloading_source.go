@@ -296,7 +296,7 @@ func (o *OffloadingSource) readPart(ctx context.Context, in readToolResultArgs) 
 	text := func(s string) *core.ToolResult {
 		return &core.ToolResult{Content: []core.Content{{Type: "text", Text: s}}}
 	}
-	res, found, err := o.blobs(ctx).OffloadedResult(ctx, in.Ref)
+	res, found, err := o.stored(ctx, in.Ref)
 	if err != nil {
 		return errorToolResult(fmt.Sprintf("reading tool result %q: %v", in.Ref, err)), nil
 	}
@@ -378,7 +378,7 @@ func OffloadedRef(res *core.ToolResult) (ref string, ok bool) {
 // unknown ref is a graceful (non-error) answer, since a stub can outlive
 // its blob, and a model can mistype a ref.
 func (o *OffloadingSource) readToolResult(ctx context.Context, in readToolResultArgs) (string, error) {
-	res, found, err := o.blobs(ctx).OffloadedResult(ctx, in.Ref)
+	res, found, err := o.stored(ctx, in.Ref)
 	if err != nil {
 		return "", fmt.Errorf("reading tool result %q: %w", in.Ref, err)
 	}
@@ -488,6 +488,20 @@ func grepLines(lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern s
 	return strings.Join(out, "\n")
 }
 
+// stored returns the full result under ref, with its media.
+func (o *OffloadingSource) stored(ctx context.Context, ref string) (core.ToolResult, bool, error) {
+	run := o.blobs(ctx)
+	res, found, err := run.OffloadedResult(ctx, ref)
+	if err != nil || !found {
+		return res, false, err
+	}
+	full, err := run.UnpackResult(ctx, &res)
+	if err != nil {
+		return core.ToolResult{}, false, err
+	}
+	return *full, true, nil
+}
+
 // refDigits is how much of the hash a ref has, 48 bits. A model copies a ref
 // into its next call, so it is short.
 const refDigits = 12
@@ -518,7 +532,8 @@ func (r RunBlobs) putResult(ctx context.Context, res *core.ToolResult) (ref stri
 }
 
 // OffloadedResult returns the full result that an OffloadingSource stored
-// under ref, which OffloadedRef reads from a stub. found is false for a ref
+// under ref, which OffloadedRef reads from a stub. Its media are still
+// BlobData, and UnpackResult puts the bytes back. found is false for a ref
 // this run doesn't have, including one that isn't a ref at all.
 func (r RunBlobs) OffloadedResult(ctx context.Context, ref string) (res core.ToolResult, found bool, err error) {
 	digits, ok := strings.CutPrefix(ref, "res:")
@@ -542,9 +557,5 @@ func (r RunBlobs) OffloadedResult(ctx context.Context, ref string) (res core.Too
 	if json.Unmarshal(raw, &packed) != nil || packed.Content == nil {
 		return res, false, nil // the ref matched an image or a file
 	}
-	full, err := r.UnpackResult(ctx, &packed)
-	if err != nil {
-		return res, false, err
-	}
-	return *full, true, nil
+	return packed, true, nil
 }

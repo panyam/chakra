@@ -5,7 +5,7 @@ import "./highlight.js";
 import "./mermaid.js";
 import { Viewer } from "./viewer.js";
 import { drawResult } from "./result.js";
-import { blockSource, drawMessage, drawQuestion, drawText, make, type MessageOptions } from "./message.js";
+import { blockSource, drawMessage, drawQuestion, drawText, make, type Files, type MessageOptions } from "./message.js";
 
 // ChatItem is one entry of the log.
 export interface ChatItem {
@@ -110,6 +110,11 @@ export class ChakraChatView extends HTMLElement {
   // Expand button, which opens all of it full screen. Infinity shows every
   // message whole. Set it before state.
   maxLines = 40;
+
+  // files says where the files of the results are, for a server that keeps them
+  // apart. sessionFiles in @panyam/chakra-web makes one. Without it, such a file
+  // shows as its type and size. Set it before state.
+  files?: Files;
 
   // resultLines is about how many lines of a tool's result show before the user
   // expands it. Set it before state.
@@ -299,7 +304,7 @@ export class ChakraChatView extends HTMLElement {
   }
 
   private options(maxLines: number): MessageOptions {
-    return { maxLines, pathLinks: this.pathLinks, dark: () => this.isDark(), changed: () => this.toEnd() };
+    return { maxLines, files: this.files, pathLinks: this.pathLinks, dark: () => this.isDark(), changed: () => this.toEnd() };
   }
 
   // drawTheme picks the colors of code and diffs.
@@ -447,6 +452,8 @@ const TEMPLATE = `
   .result .md { font-size: 13px; }
   .result .code { background: var(--cv-bg); }
   .about { color: var(--cv-muted); }
+  .picture.loading { width: 8em; height: 8em; background: var(--cv-panel); }
+  .picture.loading img { width: 100%; height: 100%; }
   .picture { display: block; padding: 0; border: 0; border-radius: 0; cursor: zoom-in; max-width: 100%; }
   .picture img { display: block; max-width: 100%; max-height: 240px; }
   .result.full .picture img { max-height: none; }

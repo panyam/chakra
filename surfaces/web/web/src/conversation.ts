@@ -1,7 +1,7 @@
 import { batch, createSignal, type Accessor } from "solid-js";
 import { toJson } from "@bufbuild/protobuf";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import type { HostService } from "@panyam/chakra-web";
+import type { HostService, SessionFiles } from "@panyam/chakra-web";
 import { AskAction, ToolResultSchema, type CommandResult, type ElicitResolved, type Frame } from "@panyam/chakra-web";
 import type { ChatResult } from "@panyam/chakra-web/view";
 import { askFields, askResult, parseSchema, type AskField } from "./asks.js";
@@ -66,6 +66,8 @@ export function statusFrom(st: { modelLabel: string; runId: string; providers?: 
 // both. ingest(ev) folds one event into the state; it is the WatchStream's
 // sink. submit / respondToAsk are the two writes back to the host.
 export interface ConversationStore {
+  // files says where the session's images and files are.
+  files?: SessionFiles;
   turns: Accessor<Turn[]>;
   streaming: Accessor<string>;
   activity: Accessor<string>;
@@ -149,7 +151,7 @@ export function cmdText(cmd: CommandResult | undefined, line: string): string {
 const askActions = { accept: AskAction.ACCEPT, decline: AskAction.DECLINE, cancel: AskAction.CANCEL };
 
 // me is this client's name, which goes on everything it sends.
-export function createConversationStore(client: Client<typeof HostService>, me: ClientName = clientName("browser")): ConversationStore {
+export function createConversationStore(client: Client<typeof HostService>, me: ClientName = clientName("browser"), files?: SessionFiles): ConversationStore {
   const [turns, setTurns] = createSignal<Turn[]>([]);
   const [streaming, setStreaming] = createSignal("");
   const [activity, setActivity] = createSignal("");
@@ -428,6 +430,7 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
   };
 
   return {
+    files,
     turns,
     streaming,
     activity,

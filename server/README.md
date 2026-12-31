@@ -110,9 +110,28 @@ A page ends at `limit` frames or about 1 MB. It can be empty with `more` true, w
 the session has no match.
 
 With offloading on, a big tool result is a preview in the events, and its first line has a ref such
-as `res:ab12cd34ef56`. `GetToolResult` returns the whole result for that ref. Sessions
-share the store, so it first looks for the ref in this session's own events. If it isn't there, the
-answer is `NOT_FOUND`.
+as `res:ab12cd34ef56`. `GetToolResult` returns the whole result for that ref. The answer is
+`NOT_FOUND` when this session has no such result.
+
+### Images and files
+
+Say a tool returns a 500 KB screenshot. Its event has `stored`, with the file's hash and size, and no
+bytes. The bytes are at an address of their own:
+
+```
+GET /chakra.web.v1.HostService/blobs/{hash}?session_id={id}&type=image/png
+```
+
+| Rule | Detail |
+|---|---|
+| who can read it | whoever can call the RPCs for that session. The origin check, the access token and `WithIdentity` cover this path too |
+| another session's hash | 404 |
+| images, audio, video | shown by a browser. It downloads every other type, SVG included, so a tool can't put a page on your server |
+| caching | a browser keeps a file for good, since the hash decides the bytes |
+| ranges | supported, for audio and video |
+
+In Go, `Session.Blob` opens a file and `Session.BlobURL` is its address. A session on a run store
+without blobs has the bytes in its events, in `data`.
 
 In Go, `Session.ListEvents` and `Session.ToolResult` make these calls, and `Session.ToolCalls` returns
 one row per tool call with its status: running, done, failed, denied or cancelled.

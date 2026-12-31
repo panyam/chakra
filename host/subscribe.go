@@ -258,7 +258,7 @@ func (a *App) replayPlanLocked(ctx context.Context, c *cursor, max int) (replay,
 		if max > 0 && want > max {
 			want = max
 		}
-		resp, err := agent.ListRunEvents(ctx, a.session.store, agent.ListRunEventsRequest{RunID: plan.runID, After: from, Limit: want})
+		resp, err := agent.ListRunEvents(ctx, a.session.store, agent.ListRunEventsRequest{RunID: plan.runID, After: from, Limit: want, KeepBlobs: true})
 		if err != nil {
 			return replay{}, fmt.Errorf("host: loading run %q for replay: %w", plan.runID, err)
 		}
@@ -298,7 +298,7 @@ const seedPage = 64
 func turnSeed(ctx context.Context, st agent.RunStore, run string, from int) (seed []agent.Event, base int, err error) {
 	for end, size := from, seedPage; end > 0; size *= 2 {
 		start := max(end-size, 0)
-		resp, err := agent.ListRunEvents(ctx, st, agent.ListRunEventsRequest{RunID: run, After: start, Limit: end - start})
+		resp, err := agent.ListRunEvents(ctx, st, agent.ListRunEventsRequest{RunID: run, After: start, Limit: end - start, KeepBlobs: true})
 		if err != nil {
 			return nil, 0, err
 		}

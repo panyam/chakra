@@ -94,6 +94,7 @@ pkg github.com/panyam/chakra/host, method (*App) Activity() Activity
 pkg github.com/panyam/chakra/host, method (*App) AddRoot(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) AttachRun(context.Context, string) error
 pkg github.com/panyam/chakra/host, method (*App) AwaitPause(context.Context) (Pause, error)
+pkg github.com/panyam/chakra/host, method (*App) Blob(context.Context, string) (agent.GetBlobResponse, error)
 pkg github.com/panyam/chakra/host, method (*App) CancelTurn(string) bool
 pkg github.com/panyam/chakra/host, method (*App) Close()
 pkg github.com/panyam/chakra/host, method (*App) Commands() *CommandRegistry

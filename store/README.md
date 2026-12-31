@@ -42,7 +42,7 @@ entries behind.
 
 `WithBlobs(runs, blobs)` keeps the bytes of images and files out of the run store (#755). Say a tool
 returns a screenshot. The turn saves it twice, in the event and in the message for the model. With
-blobs, each one has `blob:sha256:...` in its data field, and the bytes are in one file:
+blobs, each one has `blob:sha256:<hash>:<size>` in its data field, and the bytes are in one file:
 
 ```
 sessions/<session id>/blobs/<hash>

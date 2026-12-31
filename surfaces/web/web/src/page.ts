@@ -1,5 +1,5 @@
 import { IslandPage, lazy, type EventBus, type LCMComponent, type Registry } from "@panyam/tsappkit";
-import { hostClient, scoped } from "@panyam/chakra-web";
+import { hostClient, scoped, sessionFiles } from "@panyam/chakra-web";
 import type { Client } from "@connectrpc/connect";
 import type { HostService } from "@panyam/chakra-web";
 import { createEffect, createRoot } from "solid-js";
@@ -70,11 +70,12 @@ export class AgentWebPage extends IslandPage<PageContext> {
   // the Watch never starts.
   protected makeContext(): PageContext {
     const storage = safeStorage();
-    const base = hostClient(loadSettings(storage).token);
+    const { token } = loadSettings(storage);
+    const base = hostClient(token);
     const page = pageInfo();
     const sessions = createSessionsStore(base, storage, page);
     const client = scoped(base, page.sessionId);
-    const stores = createPanelStores(client, clientName(onPhone() ? "phone" : "browser", storage));
+    const stores = createPanelStores(client, clientName(onPhone() ? "phone" : "browser", storage), sessionFiles(page.sessionId, token));
     const ctx = { client: base, sessions, stores };
     // Another client can add, rename or finish a session at any time.
     const refreshList = () => {

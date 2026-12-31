@@ -51,6 +51,11 @@ type ListRunEventsRequest struct {
 	RunID string
 	After int
 	Limit int
+
+	// KeepBlobs asks a store that keeps media in blobs (store.WithBlobs) to
+	// leave BlobData in the events, and not to read the files. Another store
+	// ignores it.
+	KeepBlobs bool
 }
 
 // ListRunEventsResponse is one page. Pass Next as After to get the page after

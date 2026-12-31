@@ -1,5 +1,5 @@
 import type { Client } from "@connectrpc/connect";
-import type { HostService } from "@panyam/chakra-web";
+import type { HostService, SessionFiles } from "@panyam/chakra-web";
 import type { Frame } from "@panyam/chakra-web";
 import { createConversationStore, type ConversationStore } from "./conversation.js";
 import type { ClientName } from "./client-name.js";
@@ -30,8 +30,8 @@ export interface PanelStores {
   listen: (fn: (ev: Frame) => void) => () => void;
 }
 
-export function createPanelStores(client: Client<typeof HostService>, me?: ClientName): PanelStores {
-  const conversation = createConversationStore(client, me);
+export function createPanelStores(client: Client<typeof HostService>, me?: ClientName, files?: SessionFiles): PanelStores {
+  const conversation = createConversationStore(client, me, files);
   const subAgents = createSubAgentStore();
   const timeline = createTimelineStore();
   const memory = createMemoryStore(client);

@@ -284,9 +284,14 @@ as git does for a short commit. A stub can outlive its blob, and a model can mis
 it twice. A delete then removes one folder, with no count of who else uses a file. And a session
 can't read another's blob by its hash. A fork gets hard links, so it takes no more space.
 
-**`store.WithBlobs` puts `blob:sha256:...` in the data field itself.** Base64 has no colon, so the
-two can't be mixed up, and no type or proto message needed a new field. It copies a message before it
+**`store.WithBlobs` puts `blob:sha256:<hash>:<size>` in the data field itself.** Base64 has no colon,
+so the two can't be mixed up, and no Go type needed a new field. The wire has a typed `stored`. It copies a message before it
 changes it, since the host goes on using the slices it appended.
+
+**The host swaps the bytes for the reference as it emits an event**, not when it saves one (`packEvent`).
+So the event log, a live client and a replay all have the same thing. The messages keep the bytes for
+the model. With a run store that has no blobs, events keep the bytes: a saved reference to this
+process's memory would point at nothing after a restart.
 
 `read_tool_result` takes `{ref, offset?, limit?, pattern?, context?}`: a char window or a regex grep
 *into* the blob. Query, don't page. Text-only today.

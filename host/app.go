@@ -131,9 +131,10 @@ type App struct {
 	// uniform.
 	session sessionState
 
-	// blobs returns the active run's blobs. It is nil unless Config.Offload
-	// is set.
-	blobs func(context.Context) agent.RunBlobs
+	// blobs returns the active run's blobs, and blobRefs says whether events
+	// may refer to them. runBlobs sets both.
+	blobs    func(context.Context) agent.RunBlobs
+	blobRefs bool
 
 	// memory is the working-memory source when Config.Memory is set; nil
 	// when memory is off. Held so RunTurn can inject its summary and the
@@ -522,6 +523,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		streams: streamSet{subs: map[string]*subscription{}},
 		servers: serverSet{oauth: map[string]loginSource{}},
 		tp:      o.tp, log: o.logger}
+	app.blobs, app.blobRefs = app.runBlobs()
 	// Bring the retained event log up before anything can emit (the
 	// server-connect hooks below capture app and fire asynchronously).
 	// MaxEventLogRetention 0 keeps the unbounded log, and a positive value caps
@@ -885,7 +887,6 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// log see exactly what the model saw.
 	var runnerTools agent.ToolSource = multi
 	if cfg.Offload != nil {
-		app.blobs = app.runBlobs()
 		runnerTools = agent.NewOffloadingSource(multi, app.blobs, cfg.Offload.toAgent())
 	}
 
@@ -1451,7 +1452,7 @@ func (a *App) emit(ev HostEvent) (offset int) {
 	if isFraming(ev.Kind) && a.framing.Load() {
 		ev.persist = true
 	}
-	return a.events.emit(ev)
+	return a.events.emit(a.packEvent(ev))
 }
 
 // promptREPL draws the terminal REPL's input marker. The prompt is

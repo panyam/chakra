@@ -165,7 +165,7 @@ func (s *BlobRunStore) LoadRunInfo(ctx context.Context, req agent.LoadRunInfoReq
 // ListRunEvents implements agent.RunReader. It reads only the page's blobs.
 func (s *BlobRunStore) ListRunEvents(ctx context.Context, req agent.ListRunEventsRequest) (agent.ListRunEventsResponse, error) {
 	resp, err := agent.ListRunEvents(ctx, s.inner, req)
-	if err != nil {
+	if err != nil || req.KeepBlobs {
 		return resp, err
 	}
 	resp.Events, err = s.run(req.RunID).UnpackEvents(ctx, resp.Events)

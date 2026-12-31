@@ -64,3 +64,42 @@ export function scoped(client: Client<typeof HostService>, sessionId: string): C
     },
   });
 }
+
+// SessionFiles says where the images and files of one session are. A tool's
+// result has a file's hash in stored, and the server has its bytes.
+export interface SessionFiles {
+  // url is the address of a file. A browser shows an image there, and
+  // downloads most other types.
+  url(hash: string, type: string): string;
+  // load is set when the server wants an access token, since an <img> can't
+  // send one. It gets the file with the token, and returns a URL that works in
+  // this page only.
+  load?(url: string): Promise<string>;
+}
+
+// sessionFiles returns the files of a session, with hostClient's arguments. An
+// empty sessionId is the server's default session.
+export function sessionFiles(sessionId: string, token = "", baseUrl = "/"): SessionFiles {
+  const base = baseUrl.replace(/\/+$/, "");
+  const url = (hash: string, type: string) => {
+    const q = new URLSearchParams();
+    if (sessionId) q.set("session_id", sessionId);
+    if (type) q.set("type", type);
+    return `${base}/${HostService.typeName}/blobs/${hash}?${q}`;
+  };
+  if (!token) return { url };
+  const loaded = new Map<string, Promise<string>>();
+  const load = (at: string) => {
+    let p = loaded.get(at);
+    if (!p) {
+      p = fetch(at, { headers: { [TOKEN_HEADER]: token, [AUTH_HEADER]: `Bearer ${token}` } }).then(async (r) => {
+        if (!r.ok) throw new Error((await r.text()).trim() || r.statusText);
+        return URL.createObjectURL(await r.blob());
+      });
+      loaded.set(at, p);
+      p.catch(() => loaded.delete(at)); // the next look tries again
+    }
+    return p;
+  };
+  return { url, load };
+}

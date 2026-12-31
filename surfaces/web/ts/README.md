@@ -117,7 +117,7 @@ how it looks:
 | Markdown | formatted, as in a message |
 | A diff, or code such as `text/x-go` | colored |
 | A link to a resource | its name, as a link when it is `http`, `https` or `mailto` |
-| Audio and other binary data | its type and size |
+| Audio and other binary data | its type and size, with a Download link when the server keeps it |
 | The rest, also HTML | plain text |
 
 - **Raw text** switches between that look and the exact text.
@@ -127,6 +127,16 @@ how it looks:
   calls it.
 - Set `resultLines` to change how many lines the preview has.
 
+A chakra server sends the hash of an image or a file and not its bytes. Tell the view where they are:
+
+```ts
+import { sessionFiles } from "@panyam/chakra-web";
+
+view.files = sessionFiles(sessionId, token, "https://agent.example.com");
+```
+
+A picture then loads when it scrolls into view, and the browser keeps it for the next visit.
+
 To draw a type your own way, register it before such a result shows:
 
 ```ts
@@ -135,9 +145,10 @@ import { registerContent } from "@panyam/chakra-web/view";
 registerContent("text/csv", { draw: ({ text }, { maxLines }) => csvTable(text, maxLines) });
 ```
 
-`draw` gets the whole text, and `maxLines` is `Infinity` once the user expands the result. If it throws,
-the view shows the result its own way, with the reason under it. Results can come from a file or a web
-page too, so don't put them in `innerHTML`.
+`draw` gets the whole text, or for a file `data` in base64 or a `url` to load it from. `maxLines` is
+`Infinity` once the user expands the result. If `draw` throws, the view shows the result its own way,
+with the reason under it. Results can come from a file or a web page too, so don't put them in
+`innerHTML`.
 
 ### Questions
 

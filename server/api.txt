@@ -167,6 +167,13 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*BackgroundTas
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*BackgroundTask) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*BackgroundTask) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*BackgroundTask) String() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Blob) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Blob) GetHash() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Blob) GetSize() int64
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Blob) ProtoMessage()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Blob) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Blob) Reset()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Blob) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CancelRequest) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CancelRequest) GetSessionId() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CancelRequest) GetTurnId() string
@@ -263,6 +270,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) GetM
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) GetName() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) GetResource() *ResourceContent
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) GetSize() int64
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) GetStored() *Blob
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) GetText() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) GetTitle() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) GetType() string
@@ -688,6 +696,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ResizeProcess
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ResourceContent) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ResourceContent) GetBlob() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ResourceContent) GetMimeType() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ResourceContent) GetStored() *Blob
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ResourceContent) GetText() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ResourceContent) GetUri() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ResourceContent) ProtoMessage()
@@ -1255,6 +1264,9 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type BackgroundTask st
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type BackgroundTask struct, Status string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type BackgroundTask struct, TaskId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type BackgroundTask struct, Tool string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Blob struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Blob struct, Hash string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Blob struct, Size int64
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CancelRequest struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CancelRequest struct, SessionId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CancelRequest struct, TurnId string
@@ -1321,6 +1333,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, M
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Name string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Resource *ResourceContent
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Size *int64
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Stored *Blob
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Text string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Title string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Type string
@@ -1568,6 +1581,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ResizeProcessResp
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ResourceContent struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ResourceContent struct, Blob string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ResourceContent struct, MimeType string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ResourceContent struct, Stored *Blob
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ResourceContent struct, Text string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ResourceContent struct, Uri string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RespondToAskRequest struct
@@ -1976,6 +1990,8 @@ pkg github.com/panyam/chakra/server/hostclient, method (*Client) ListSessions(co
 pkg github.com/panyam/chakra/server/hostclient, method (*Client) RPC() webv1connect.HostServiceClient
 pkg github.com/panyam/chakra/server/hostclient, method (*Client) Session(string) *Session
 pkg github.com/panyam/chakra/server/hostclient, method (*Client) Sessions(context.Context) ([]*webv1.Session, error)
+pkg github.com/panyam/chakra/server/hostclient, method (*Session) Blob(context.Context, string) (io.ReadCloser, error)
+pkg github.com/panyam/chakra/server/hostclient, method (*Session) BlobURL(string, string) string
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Cancel(context.Context, string) (bool, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Close(context.Context) error
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Commands(context.Context) ([]*webv1.CommandInfo, error)
@@ -2043,4 +2059,5 @@ pkg github.com/panyam/chakra/server/hostclient, type ToolCall struct, Status Too
 pkg github.com/panyam/chakra/server/hostclient, type ToolCall struct, embedded agent.ToolCall
 pkg github.com/panyam/chakra/server/hostclient, type ToolStatus string
 pkg github.com/panyam/chakra/server/hostclient, var ErrAskClosed
+pkg github.com/panyam/chakra/server/hostclient, var ErrNoBlob
 pkg github.com/panyam/chakra/server/hostclient, var ErrNoToolResult
