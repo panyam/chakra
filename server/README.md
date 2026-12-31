@@ -48,6 +48,7 @@ old lint warning exits non-zero, so nothing is generated.
 | `CreateSession` | `SessionManager.Create` | mint a fresh conversation (App) → its `session_id` |
 | `ListSessions` | `SessionManager.Sessions` | the roster of conversations, newest `updated_at` first, with each one's title, times, owner and status |
 | `UpdateSession` | `SessionManager.SetTitle` | change the session fields named in `update_mask`, `title` for now |
+| `GetSessionLinks` | (the `WithLinks` addresses) | the links that open a session on another device, and whether the page asks for a token |
 | `ListProfiles` | (the `WithProfile` list) | the kinds of session `CreateSession` can build, `chat` first, for a "new session" picker. A profile with `Sources` lists what its sessions can work on, and `CreateSession.source_ids` picks from them |
 | `CloseSession` | `SessionManager.Close` | close one conversation's App; with a store, the run is kept, and the next call resumes it |
 | `DeleteSession` | `SessionManager.Delete` | close one conversation and delete its run, so nothing finds it again (#544) |

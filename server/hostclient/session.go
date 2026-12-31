@@ -149,6 +149,17 @@ func (s *Session) InterruptCalls(ctx context.Context, turnID string, callIDs ...
 	return resp.Msg.GetCallIds(), nil
 }
 
+// Links returns the addresses of the session's page that another device, such
+// as a phone, can open. They include the address this Client was made with,
+// unless it only works on this machine.
+func (s *Session) Links(ctx context.Context) (*webv1.GetSessionLinksResponse, error) {
+	resp, err := s.c.rpc.GetSessionLinks(ctx, connect.NewRequest(&webv1.GetSessionLinksRequest{SessionId: s.id, Origin: s.c.base}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 // Dispatch runs a slash command, such as "/tools", and returns its result. A
 // line that names no command returns an error that matches
 // host.ErrUnknownCommand, and the caller can submit it as a message. Dispatch

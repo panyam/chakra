@@ -54,6 +54,7 @@ type HostService struct {
 	profiles []Profile
 	// chatSources are what every chat session works on. See WithChatSources.
 	chatSources []Source
+	links       Links
 	// identity names the caller of each request. See WithIdentity.
 	identity Identity
 }
@@ -450,7 +451,7 @@ func (s *HostService) Cancel(ctx context.Context, req *connect.Request[webv1.Can
 }
 
 // serverFeatures is GetStatusResponse.features.
-var serverFeatures = []string{"client-message-id", "cancel", "interrupt-tool-calls", "list-commands", "complete-command", "list-events", "get-tool-result", "update-session"}
+var serverFeatures = []string{"client-message-id", "cancel", "interrupt-tool-calls", "list-commands", "complete-command", "list-events", "get-tool-result", "update-session", "get-session-links"}
 
 const (
 	maxListEvents      = 1000

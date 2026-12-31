@@ -49,8 +49,8 @@ func TestShell_PageSpecNamesEachLayoutsIslands(t *testing.T) {
 		page, query string
 		islands     []string
 	}{
-		{"session", "/", []string{"back", "status", "banner", "dock"}},
-		{"session", "/?layout=mobile", []string{"back", "status", "banner", "mobile"}},
+		{"session", "/", []string{"back", "status", "share", "banner", "dock"}},
+		{"session", "/?layout=mobile", []string{"back", "status", "share", "banner", "mobile"}},
 		{"list", "/", []string{"list"}},
 		{"list", "/?layout=mobile", []string{"list"}},
 		{"home", "/", []string{"home"}},

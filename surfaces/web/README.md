@@ -61,6 +61,25 @@ IP address that calls that same address. A hostname needs a flag:
 go run ./cmd/agentweb --allow-origin mymac.local --config ...
 ```
 
+### Open a session on a phone
+
+Press **Share** on a session's page, or type `/share` there or in `agentchat --connect`. You get a
+link and a QR code for each address of the server. Scan one, and the phone opens the live session.
+
+| Address | Included |
+|---|---|
+| this machine's on your network or VPN | always, with the main network first |
+| the one you are connected through | when another device could use it |
+| a tunnel's or a proxy's | with `--public-url https://devbox.example.com`, which repeats |
+| your router's public address | never. It works only if the router forwards the port |
+
+Anyone who opens a link controls the session. With `--access-token` the page asks for the token, and
+the link doesn't contain it. A page opened at a `--public-url` may call the API, so that name needs no
+`--allow-origin`. `AGENTWEB_PUBLIC_URL` sets the same list, separated by commas.
+
+A server started with `--addr localhost:8090` and no public URL has no links, and Share says how to
+change that.
+
 ### Sessions that message each other
 
 Chat and coding sessions can list the server's other sessions and message them. Tell one "when the
@@ -381,6 +400,7 @@ Layout map (`web/src/`):
 | `sessionView.ts` | the list's order, search and filters, and their form in the URL, with no DOM |
 | `SessionTable.tsx` | the table of sessions and its controls |
 | `SessionsPage.tsx` | the list page around the table, the token form and the banner |
+| `ShareDialog.tsx` | the Share button, and its dialog with links and QR codes |
 | `SessionNav.tsx` | the session page's back link and banner |
 | `HomePage.tsx`, `products.ts` | the home page |
 

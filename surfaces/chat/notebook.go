@@ -425,6 +425,9 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case noticeMsg:
 		return m.note("info", string(msg)), nil
 
+	case shareMsg:
+		return m.note("share", shareText(msg.links, m.contentWidth()-2, m.vp.Height)), nil
+
 	case restartMsg:
 		m.cells, m.live, m.sel, m.asks.open, m.turnState = nil, "", 0, nil, turnState{}
 		m.refresh()

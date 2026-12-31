@@ -250,7 +250,7 @@ func TestGetStatusListsTheTurnFeatures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(resp.Msg.GetFeatures(), ","); got != "client-message-id,cancel,interrupt-tool-calls,list-commands,complete-command,list-events,get-tool-result,update-session" {
+	if got := strings.Join(resp.Msg.GetFeatures(), ","); got != "client-message-id,cancel,interrupt-tool-calls,list-commands,complete-command,list-events,get-tool-result,update-session,get-session-links" {
 		t.Errorf("features = %q", got)
 	}
 }

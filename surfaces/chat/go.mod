@@ -21,6 +21,7 @@ require (
 	github.com/spf13/viper v1.21.0
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261103070834-3d426ad4de97
 	golang.org/x/term v0.49.0
+	rsc.io/qr v0.2.0
 )
 
 require (

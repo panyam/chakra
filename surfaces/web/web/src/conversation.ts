@@ -76,6 +76,10 @@ export interface ConversationStore {
   running: Accessor<string>;
   // stop ends that turn for every client. Its turn-cancelled event follows.
   stop: () => Promise<void>;
+  // shareAsked counts the times someone typed /share here. It stays 0 until
+  // enableShare, which a page calls when it has the dialog to show.
+  shareAsked: Accessor<number>;
+  enableShare: () => void;
   ingest: (ev: Frame) => void;
   submit: (input: string) => Promise<void>;
   respondToAsk: (action: "accept" | "decline" | "cancel") => Promise<void>;
@@ -146,6 +150,10 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
   const [awaiting, setAwaiting] = createSignal(false);
 
   const [running, setRunning] = createSignal("");
+
+  // /share opens a dialog on this page, so only a page that has one takes it.
+  const [shareAsked, setShareAsked] = createSignal(0);
+  let canShare = false;
 
   // answeredByMe records the asks this page answered, so a resolved frame with
   // this page's label isn't taken for another browser's.
@@ -316,6 +324,10 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
   const submit = async (input: string): Promise<void> => {
     const text = input.trim();
     if (!text) return;
+    if (canShare && text === "/share") {
+      setShareAsked((n) => n + 1);
+      return;
+    }
     if (awaiting() && !text.startsWith("/")) {
       setError("");
       return steer(text);
@@ -393,6 +405,10 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
     awaiting,
     running,
     stop,
+    shareAsked,
+    enableShare: () => {
+      canShare = true;
+    },
     ingest,
     submit,
     respondToAsk,

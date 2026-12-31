@@ -16,7 +16,7 @@ They show the same live turns, and any of them can type, approve or stop.
 | work in a terminal | `make dogfood`. It starts the server in the background if none runs |
 | work in a browser | open `http://localhost:8090/` once the server runs |
 | see the server's log as it runs | `make dogfood-serve`, before `make dogfood` |
-| work on a phone | `make dogfood-serve` prints the address for your network |
+| work on a phone | `/share` in the terminal, or **Share** in the browser, then scan the QR code |
 | use a line-based terminal | `make dogfood DOGFOOD_UI=plain` |
 | stop the server | `make dogfood-stop` |
 

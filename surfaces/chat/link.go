@@ -180,6 +180,10 @@ func (l *link) run(line string) {
 	if l == nil {
 		return
 	}
+	if isShare(line) {
+		go l.share()
+		return
+	}
 	if l.local(line) {
 		go l.switchSession(line)
 		return
@@ -207,7 +211,18 @@ func (l *link) run(line string) {
 }
 
 // local reports whether line is a command that this terminal runs itself.
-func (l *link) local(line string) bool { return l != nil && l.sessions.owns(line) }
+func (l *link) local(line string) bool { return l != nil && (isShare(line) || l.sessions.owns(line)) }
+
+func (l *link) share() {
+	if l.sessions == nil {
+		l.post(noticeMsg(notShared))
+	} else if links, err := l.s.Links(l.ctx); err != nil {
+		l.post(noticeMsg("error: " + printable(err.Error())))
+	} else {
+		l.post(shareMsg{links})
+	}
+	l.post(turnDoneMsg{})
+}
 
 func (l *link) switchSession(line string) {
 	res, err := l.sessions.run(l.ctx, line)
@@ -261,7 +276,7 @@ func (l *link) complete(typed string) tea.Cmd {
 		if hasArg {
 			var opts []string
 			var err error
-			if l.local(typed) {
+			if l.sessions.owns(typed) {
 				opts = l.sessions.complete(l.ctx, strings.TrimSpace(rest))
 			} else {
 				opts, err = l.s.CompleteCommand(l.ctx, name, strings.TrimSpace(rest))
@@ -276,6 +291,9 @@ func (l *link) complete(typed string) tea.Cmd {
 			return nil
 		}
 		var fits []string
+		if strings.HasPrefix("share", name) {
+			fits = append(fits, "share")
+		}
 		for _, c := range cmds {
 			if strings.HasPrefix(c.GetName(), name) {
 				fits = append(fits, c.GetName())

@@ -14,6 +14,7 @@ pkg github.com/panyam/chakra/surfaces/web, func NewSessionManagerWithStore(func(
 pkg github.com/panyam/chakra/surfaces/web, func SubjectFrom(context.Context) (string, bool)
 pkg github.com/panyam/chakra/surfaces/web, func WithChatSources(...Source) Option
 pkg github.com/panyam/chakra/surfaces/web, func WithIdentity(Identity) Option
+pkg github.com/panyam/chakra/surfaces/web, func WithLinks(Links) Option
 pkg github.com/panyam/chakra/surfaces/web, func WithPrivateSessions() Option
 pkg github.com/panyam/chakra/surfaces/web, func WithProfile(Profile) Option
 pkg github.com/panyam/chakra/surfaces/web, func WithSessionBuilder(SessionBuilder) Option
@@ -21,6 +22,7 @@ pkg github.com/panyam/chakra/surfaces/web, func WithWatchWindow(time.Duration) O
 pkg github.com/panyam/chakra/surfaces/web, type CreateRequest = server.CreateRequest
 pkg github.com/panyam/chakra/surfaces/web, type HostService = server.HostService
 pkg github.com/panyam/chakra/surfaces/web, type Identity = server.Identity
+pkg github.com/panyam/chakra/surfaces/web, type Links = server.Links
 pkg github.com/panyam/chakra/surfaces/web, type Option = server.Option
 pkg github.com/panyam/chakra/surfaces/web, type Profile = server.Profile
 pkg github.com/panyam/chakra/surfaces/web, type SessionBuilder = server.SessionBuilder

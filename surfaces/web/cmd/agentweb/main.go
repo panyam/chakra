@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"slices"
 	"strconv"
@@ -57,6 +58,8 @@ func main() {
 	noCheckpoint := flag.Bool("no-checkpoint", false, "with --workspace, skip the file snapshot taken before each write, disabling /undo and /checkpoints")
 	checkpointStore := flag.String("checkpoint-store", "", "with --workspace, where snapshots live (empty = under the first workspace directory). Worth setting so the store sits outside what the agent can read and edit")
 	allowOrigin := flag.String("allow-origin", os.Getenv("AGENTWEB_ALLOW_ORIGIN"), "comma-separated origins, besides localhost, allowed to call the API (e.g. mymac.local or *.example.com). A page opened by IP address, such as a phone's on the same network, needs no entry")
+	var public publicURLs
+	flag.Var(&public, "public-url", "an address that reaches this server from elsewhere, such as a tunnel's https://devbox.example.com. Share shows a link and a QR code for it, and pages opened there may call the API. Repeatable (default $AGENTWEB_PUBLIC_URL, comma-separated)")
 	watchWindow := flag.Duration("watch-window", envDuration("AGENTWEB_WATCH_WINDOW"), "end each event stream after this long so the client reconnects (e.g. 3s). For hosts that buffer whole responses, such as App Engine standard; 0 keeps streams open")
 	byok := flag.Bool("byok", os.Getenv("AGENTWEB_BYOK") != "", "bring your own key: each CreateSession names its provider and key, there is no default session, and sessions are reachable only by id. --config, when given, supplies everything but the model (default on when AGENTWEB_BYOK is set)")
 	accessToken := flag.String("access-token", os.Getenv("AGENTWEB_ACCESS_TOKEN"), "require this token in the X-Agentweb-Token header on every API call (default $AGENTWEB_ACCESS_TOKEN). Set it whenever the server is reachable by anyone but you")
@@ -79,6 +82,9 @@ func main() {
 	flag.StringVar(&co.instructions, "coding-instructions", "", "with --coding, how AGENTS.md and the like load for coding sessions (default: its workspace.json's)")
 	flag.StringVar(&co.stateDir, "coding-state", "", "with --coding, the directory that holds a folder per coding session, with its checkpoints and fixture copy (default: agentweb-coding in the system temp dir)")
 	flag.Parse()
+	if err := public.fromEnv(); err != nil {
+		log.Fatalf("agentweb: %v", err)
+	}
 
 	// A configured --session-store makes web sessions durable. Each session_id
 	// is a run id. When a restart drops a session, the next request rehydrates
@@ -167,7 +173,7 @@ func main() {
 				return buildSessionApp(opts, spec)
 			}),
 			web.WithPrivateSessions())
-		serveWith(*addr, *allowOrigin, *accessToken, mgr, svcOpts)
+		serveWith(*addr, *allowOrigin, *accessToken, public, mgr, svcOpts)
 		return
 	}
 	folders, err := workspaceFolders("--workspace", workspace)
@@ -190,22 +196,26 @@ func main() {
 		}
 	}
 	mgr.SetDefault(defaultApp)
-	serveWith(*addr, *allowOrigin, *accessToken, mgr, svcOpts)
+	serveWith(*addr, *allowOrigin, *accessToken, public, mgr, svcOpts)
 }
 
 // serveWith listens on addr and serves mgr's sessions behind the origin guard
 // and, when token is set, the token guard, until the process is stopped.
-func serveWith(addr, allowOrigin, token string, mgr *web.SessionManager, svcOpts []web.Option) {
+func serveWith(addr, allowOrigin, token string, public []string, mgr *web.SessionManager, svcOpts []web.Option) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatalf("agentweb: %v", err)
 	}
-	handler := server.Guard(web.HandlerWithSessions(mgr, svcOpts...),
-		server.GuardOptions{Token: token, AllowOrigins: strings.Split(allowOrigin, ",")})
+	port := ln.Addr().(*net.TCPAddr).Port
+	svcOpts = append(svcOpts, web.WithLinks(web.Links{
+		Addresses:     func() []string { return linkAddresses(addr, port, interfaces(), mainIP(), public) },
+		TokenRequired: token != "",
+	}))
+	handler := guarded(web.HandlerWithSessions(mgr, svcOpts...), allowOrigin, token, public)
 	// On an error the list is empty, and the localhost URL still prints.
 	ifaces, _ := net.InterfaceAddrs()
 	fmt.Fprintf(os.Stderr, "agentweb serving at (Connect: /%s, Ctrl-C to stop)\n", "chakra.web.v1.HostService")
-	for _, u := range serveURLs(addr, ln.Addr().(*net.TCPAddr).Port, ifaces) {
+	for _, u := range serveURLs(addr, port, ifaces) {
 		fmt.Fprintf(os.Stderr, "  %s\n", u)
 	}
 	if token == "" && !isLoopback(addr) {
@@ -216,6 +226,12 @@ func serveWith(addr, allowOrigin, token string, mgr *web.SessionManager, svcOpts
 	if err != nil {
 		log.Fatalf("agentweb: serve: %v", err)
 	}
+}
+
+// guarded puts h behind the origin and token checks. A page opened at a public
+// URL has that origin, so those may call the API too.
+func guarded(h http.Handler, allowOrigin, token string, public []string) http.Handler {
+	return server.Guard(h, server.GuardOptions{Token: token, AllowOrigins: append(strings.Split(allowOrigin, ","), public...)})
 }
 
 // envDuration reads a duration from the environment, or 0 when unset. A

@@ -110,6 +110,10 @@ service HostService {
   // WithIdentity only the owner can update.
   rpc UpdateSession(UpdateSessionRequest) returns (UpdateSessionResponse);
 
+  // GetSessionLinks returns the addresses of a session's page that another
+  // device, such as a phone, can open.
+  rpc GetSessionLinks(GetSessionLinksRequest) returns (GetSessionLinksResponse);
+
   // ListProfiles returns the kinds of session CreateSession can build, so a
   // page can offer a "new session" picker without hardcoding names. The
   // default chat profile comes first.
@@ -389,7 +393,8 @@ message GetStatusResponse {
   // a client can tell before it relies on one. "client-message-id" means
   // Submit runs a resent client_message_id once. "cancel",
   // "interrupt-tool-calls", "list-commands", "complete-command",
-  // "list-events", "get-tool-result" and "update-session" mean that RPC
+  // "list-events", "get-tool-result", "update-session" and
+  // "get-session-links" mean that RPC
   // exists.
   repeated string features = 5;
   // approval_mode is the mode /approve sets, such as "ask". It is empty when
@@ -459,6 +464,40 @@ message UpdateSessionRequest {
 }
 message UpdateSessionResponse {
   Session session = 1;
+}
+
+message GetSessionLinksRequest {
+  string session_id = 1;
+  // origin is the address this client reaches the server at, such as
+  // "https://devbox.example.com". The server may not know that name itself.
+  // It gets a link too, unless it only works on the client's own machine.
+  string origin = 2;
+}
+message GetSessionLinksResponse {
+  // links has one entry per address, the most likely to work first. It is
+  // empty when only the server's own machine can reach it.
+  repeated SessionLink links = 1;
+  // token_required is true when the page asks for the server's access token.
+  // No link contains the token. When it is false, anyone who opens a link
+  // controls the session.
+  bool token_required = 2;
+}
+
+message SessionLink {
+  // url is the session's page, such as
+  // "http://192.168.1.5:8090/code/sessions/coding-1a2b".
+  string url = 1;
+  LinkReach reach = 2;
+}
+
+// LinkReach is who can open a link.
+enum LinkReach {
+  LINK_REACH_UNSPECIFIED = 0;
+  // Devices on the same private network or VPN.
+  LINK_REACH_NETWORK = 1;
+  // Possibly anyone on the internet. A domain name counts as public, because
+  // the server can't tell where it resolves.
+  LINK_REACH_PUBLIC = 2;
 }
 
 // SessionStatus is what a session is doing right now (App.Activity).
