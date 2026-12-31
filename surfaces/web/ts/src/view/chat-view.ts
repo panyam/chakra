@@ -1,5 +1,9 @@
 import { copyText } from "./clipboard.js";
-import { markdownTree, mdNodes } from "./markdown.js";
+import "./diff.js";
+import "./highlight.js";
+import "./mermaid.js";
+import { Viewer } from "./viewer.js";
+import { blockSource, drawMessage, drawQuestion, drawText, make } from "./message.js";
 
 // ChatItem is one entry of the log.
 export interface ChatItem {
@@ -93,6 +97,11 @@ export class ChakraChatView extends HTMLElement {
   // true, for a page that can open files. Set it before state.
   pathLinks = false;
 
+  // maxLines is about how many lines of a message show. A longer one gets an
+  // Expand button, which opens all of it full screen. Infinity shows every
+  // message whole. Set it before state.
+  maxLines = 40;
+
   private root: ShadowRoot;
   private parts: ReturnType<typeof findParts>;
   private current: ChatState = { items: [] };
@@ -100,16 +109,20 @@ export class ChakraChatView extends HTMLElement {
   private streamEl: HTMLElement | null = null;
   private pendingEl: HTMLElement | null = null;
   private askKey = "";
+  private viewer = new Viewer();
   // following is true while the log is at its end, so new text scrolls into
   // view. It is false once the user scrolls up.
   private following = true;
   private resize: ResizeObserver | null = null;
+  private systemTheme = matchMedia("(prefers-color-scheme: dark)");
+  private onTheme = () => this.drawTheme();
 
   constructor() {
     super();
     this.root = this.attachShadow({ mode: "open" });
     this.root.innerHTML = TEMPLATE;
     this.parts = findParts(this.root);
+    this.root.append(this.viewer.el);
     const { log, form, input } = this.parts;
     log.addEventListener("scroll", () => {
       if (log.clientHeight) this.following = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
@@ -143,10 +156,13 @@ export class ChakraChatView extends HTMLElement {
     // panel shows again.
     this.resize = new ResizeObserver(() => this.toEnd());
     this.resize.observe(this.parts.log);
+    this.systemTheme.addEventListener("change", this.onTheme);
+    this.drawTheme();
   }
 
   disconnectedCallback(): void {
     this.resize?.disconnect();
+    this.systemTheme.removeEventListener("change", this.onTheme);
   }
 
   // state is what the view shows. Items that didn't change keep their
@@ -157,6 +173,7 @@ export class ChakraChatView extends HTMLElement {
 
   set state(s: ChatState) {
     this.current = s;
+    this.drawTheme();
     this.drawLog();
     this.drawAsk();
     const { notice, noticeText, dismiss, error } = this.parts;
@@ -237,34 +254,39 @@ export class ChakraChatView extends HTMLElement {
       return el;
     }
     const text = item.text ?? "";
-    if (item.markdown ?? item.role === "assistant") el.append(this.format(text));
+    if (isMarkdown(item)) el.append(this.format(text, this.maxLines));
     else if (item.role === "thinking") el.append(make("div", "", text));
-    else el.append(text);
+    else el.append(drawText(text, this.maxLines));
     if (item.note) el.append(make("span", "note", item.note));
     return el;
   }
 
-  // format returns text's markdown as elements, or the text itself if it can't
-  // be read.
-  private format(text: string): HTMLElement {
-    const body = document.createElement("div");
-    body.className = "md";
-    try {
-      body.append(...mdNodes(markdownTree(text, { pathLinks: this.pathLinks })));
-    } catch {
-      body.className = "raw";
-      body.textContent = text;
-      return body;
-    }
-    for (const table of body.querySelectorAll("table")) wrap(table, "table");
-    for (const pre of body.querySelectorAll("pre")) {
-      const bar = make("div", "code-bar", "");
-      const copy = make("button", "copy", "Copy") as HTMLButtonElement;
-      copy.type = "button";
-      bar.append(make("span", "", pre.dataset.lang ?? ""), copy);
-      wrap(pre, "code").prepend(bar);
-    }
-    return body;
+  // expand opens the item that el is in.
+  private expand(el: HTMLElement): void {
+    const line = el.closest(".line");
+    const item = [...this.drawn.values()].find((d) => d.el === line)?.item;
+    if (!item) return;
+    const text = item.text ?? "";
+    this.viewer.show("Message", isMarkdown(item) ? this.format(text, Infinity) : drawText(text, Infinity));
+  }
+
+  private format(text: string, maxLines: number): HTMLElement {
+    return drawMessage(text, {
+      maxLines, pathLinks: this.pathLinks, dark: () => this.isDark(), changed: () => this.toEnd() });
+  }
+
+  // drawTheme picks the colors of code and diffs.
+  private drawTheme(): void {
+    const dark = this.isDark();
+    for (const el of [this.parts.log, this.parts.ask, this.viewer.el]) el.classList.toggle("dark", dark);
+  }
+
+  // isDark reads the background that shows, since a page can set its own colors
+  // whatever the system's theme is.
+  private isDark(): boolean {
+    const [r, g, b, a] = (getComputedStyle(this).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+    if (b === undefined || a === 0) return this.systemTheme.matches;
+    return r! * 0.3 + g! * 0.6 + b * 0.1 < 128;
   }
 
   private drawAsk(): void {
@@ -292,20 +314,21 @@ export class ChakraChatView extends HTMLElement {
           b.addEventListener("click", () => this.send("chat-ask", { id: ask.id, action: a.action }));
           row.append(b);
         }
-        box.append(make("div", "ask-msg", ask.message), fields, row);
+        box.append(drawQuestion(ask.message), fields, row);
       }
     }
     box.querySelectorAll<HTMLInputElement>(".fields input").forEach((c, i) => (c.checked = !!ask?.fields?.[i]?.value));
   }
 
   private clicked(e: MouseEvent): void {
-    const at = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches("a, .copy, .stop, .dismiss"));
+    const at = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches("a, .copy, .stop, .dismiss, .diagram, .expand"));
     if (!at || at.getRootNode() !== this.root || at.closest("[data-node]")) return; // the page's own
     if (at.matches(".stop")) this.send("chat-stop");
     else if (at.matches(".dismiss")) this.send("chat-dismiss");
+    else if (at.matches(".expand")) this.expand(at);
+    else if (at.matches(".diagram")) this.viewer.showImage(at.querySelector("img")!, at.matches(".dark"));
     else if (at.matches(".copy")) {
-      const code = at.closest(".code")?.querySelector("code")?.textContent ?? "";
-      void copyText(code, this.root).then((ok) => {
+      void copyText(blockSource(at), at.closest("dialog") ?? this.root).then((ok) => {
         at.textContent = ok ? "Copied" : "Copy failed";
         setTimeout(() => (at.textContent = "Copy"), 2000);
       });
@@ -335,19 +358,7 @@ function findParts(root: ShadowRoot) {
   };
 }
 
-function make(tag: string, className: string, text: string): HTMLElement {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  el.textContent = text;
-  return el;
-}
-
-function wrap(el: HTMLElement, className: string): HTMLElement {
-  const box = make("div", className, "");
-  el.replaceWith(box);
-  box.append(el);
-  return box;
-}
+const isMarkdown = (item: ChatItem) => item.markdown ?? item.role === "assistant";
 
 // plain updates the element of a line that has no item, and drops it when the
 // line has no text.
@@ -418,6 +429,36 @@ const TEMPLATE = `
   .code pre { margin: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; overflow-wrap: normal; }
   .code pre code { background: none; padding: 0; }
   .code-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 10px; color: var(--cv-muted); font-size: 12px; border-bottom: 1px solid var(--cv-border); }
+  /* A diagram has the background it was drawn for, also after the theme changes. */
+  .diagram { display: block; width: 100%; border: 0; border-radius: 0; cursor: zoom-in; padding: 10px; background: #fff; overflow-x: auto; }
+  .diagram.dark { background: #1c1c1e; }
+  .diagram img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+  .viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: var(--cv-fg); background: var(--cv-bg); }
+  .viewer[open] { display: flex; flex-direction: column; }
+  .viewer-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--cv-border); }
+  .viewer-title { flex: 1; font-weight: 600; }
+  .viewer-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+  .viewer-stage { padding: 0; overflow: hidden; }
+  .stage { height: 100%; overflow: hidden; touch-action: none; cursor: grab; background: #fff; }
+  .stage.dark { background: #1c1c1e; }
+  .stage img { display: block; max-width: none; transform-origin: 0 0; pointer-events: none; user-select: none; }
+  .raw { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .expand { display: block; margin-top: 8px; font-size: 12px; white-space: normal; }
+  .viewer .md, .viewer .raw { max-width: 60rem; margin: 0 auto; }
+  .ask .diff { margin: 6px 0; padding: 6px 0; font: 12px/1.5 ui-monospace, monospace; border: 1px solid var(--cv-border); border-radius: 6px; overflow-x: auto; }
+  .code .diff { padding: 8px 0; }
+  .diff code { display: inline-block; min-width: 100%; }
+  .diff .dl { display: block; padding: 0 10px; }
+  .diff .add { background: #1a7f3722; } .diff .del { background: #cf222e1f; }
+  .diff .hunk, .diff .meta { color: var(--cv-muted); }
+  .log, .ask, .viewer { --hl-word: #8250df; --hl-text: #0a6640; --hl-value: #0550ae; --hl-name: #953800; }
+  .dark { --hl-word: #d2a8ff; --hl-text: #7ee2a8; --hl-value: #79c0ff; --hl-name: #ffa657; }
+  .hl-comment, .hl-quote, .hl-meta { color: var(--cv-muted); }
+  .hl-keyword, .hl-tag, .hl-selector-tag { color: var(--hl-word); }
+  .hl-string, .hl-regexp, .hl-addition { color: var(--hl-text); }
+  .hl-number, .hl-literal, .hl-attr, .hl-attribute, .hl-variable, .hl-symbol { color: var(--hl-value); }
+  .hl-title, .hl-name, .hl-type, .hl-built_in, .hl-section { color: var(--hl-name); }
+  .block-error { padding: 4px 10px; border-top: 1px solid var(--cv-border); color: var(--cv-error); font-size: 12px; white-space: pre-wrap; }
   .copy { border: 0; padding: 2px 6px; font-size: 12px; color: inherit; }
 
   .ask { flex: 0 1 auto; min-height: 0; max-height: 75%; margin: 0 12px 8px; padding: 10px; border: 1px solid var(--cv-accent); border-radius: 8px;

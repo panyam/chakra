@@ -124,8 +124,9 @@ The page runs on another origin, so the browser asks agentweb for CORS
 permission first. agentweb grants it to the origins `--allow-origin` lists,
 and to localhost on any port. The element bundles its own copy of Solid's
 reactive core, to share the transcript logic with agentweb's page. It never
-touches the page's own Solid or React. The bundle is about 150 KB minified,
-or 53 KB compressed.
+touches the page's own Solid or React. The bundle is about 160 KB minified,
+or 56 KB compressed. The first diagram or colored code loads more files from
+`static/blocks/`.
 
 The panel is a `<chakra-chat-view>`, which formats markdown once a message is complete. Set its
 `--chakra-*` colors on `<chakra-chat>` or above it (`ts/README.md`).
@@ -419,6 +420,10 @@ are still hand-mounted `SolidIsland`s. Dockview builds them in detached hosts,
 not in slots, so the spec can't name them. Dockview 8 ships no CSS file, so
 `build.mjs` extracts the stylesheet from its UMD build into
 `static/dockview.css`.
+
+`build.mjs` also writes Mermaid and highlight.js to `static/blocks/`, once for
+both bundles. A page loads them with the first message that needs them. To add a
+type of diagram, add its package and one line in `ts/src/view/mermaid-lib.ts`.
 
 ### Run it (offline demo)
 

@@ -50,6 +50,7 @@ pkg github.com/panyam/chakra/host, const OutsideRefuse
 pkg github.com/panyam/chakra/host, const SessionMessageSource
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)
+pkg github.com/panyam/chakra/host, func FenceDiff(string) string
 pkg github.com/panyam/chakra/host, func LoadConfig(string) (*Config, error)
 pkg github.com/panyam/chakra/host, func LoadConfigWithOverlay(string) (*Config, error)
 pkg github.com/panyam/chakra/host, func NewApp(*Config, io.Writer, io.Reader, ...AppOption) (*App, error)
@@ -62,6 +63,7 @@ pkg github.com/panyam/chakra/host, func NewSlotsExtension(*agent.Slots, ...strin
 pkg github.com/panyam/chakra/host, func NewTerminalRenderer(io.Writer) Observer
 pkg github.com/panyam/chakra/host, func NewTerminalRendererColor(io.Writer, bool) Observer
 pkg github.com/panyam/chakra/host, func OutsideDecider(string) (agent.PolicyDecider, error)
+pkg github.com/panyam/chakra/host, func PlainQuestion(string) string
 pkg github.com/panyam/chakra/host, func RootNames([]string) []string
 pkg github.com/panyam/chakra/host, func ServersFromMCPJSON([]byte) ([]ServerConfig, error)
 pkg github.com/panyam/chakra/host, func StepRouteStage([]StepRoute, func(string) (agent.Provider, error), func() string) agent.StepStage

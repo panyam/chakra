@@ -9,6 +9,9 @@ export interface MdElement {
   tag: string;
   attrs?: Record<string, string>;
   children: MdNode[];
+  // source is a code block's whole text. children have only its first lines
+  // when the message is cut.
+  source?: string;
 }
 
 export interface MarkdownOptions {
@@ -28,6 +31,82 @@ const marked = new Marked({ gfm: true });
 export function markdownTree(text: string, opts: MarkdownOptions = {}): MdNode[] {
   return blocks(marked.lexer(text), opts);
 }
+
+// markdownStart is markdownTree for about the first maxLines lines of a long
+// message. more is true when it left something out. It never makes elements for
+// the rest, so a long message costs little until someone opens it. whole says
+// which languages' blocks make no sense in part, such as a diagram.
+export function markdownStart(text: string, maxLines: number, opts: MarkdownOptions = {}, whole = (_lang: string) => false): { tree: MdNode[]; more: boolean } {
+  const tokens = marked.lexer(text);
+  // A message slightly over the limit shows in full, since a button that
+  // opens three more lines is only in the way.
+  const more = tokens.reduce((n, t) => n + height(t), 0) > maxLines * 1.25;
+  return { tree: blocks(more ? start(tokens, maxLines, whole) : tokens, opts), more };
+}
+
+// lineWidth is about how many characters fit on a line.
+const lineWidth = 90;
+
+// textHeight is about how many lines text takes on the page.
+export function textHeight(text: string): number {
+  return text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / lineWidth)), 0);
+}
+
+// textStart is the first lines of text, up to that height.
+export function textStart(text: string, lines: number): string {
+  return text.split("\n", lines).join("\n").slice(0, lines * lineWidth);
+}
+
+const height = (t: Token) => (t.type === "space" || t.type === "def" ? 0 : textHeight(t.raw.trimEnd()));
+
+// start takes tokens until the lines run out, and part of the one that is too
+// long.
+function start(tokens: Token[], lines: number, whole: (lang: string) => boolean): Token[] {
+  const out: Token[] = [];
+  for (const t of tokens) {
+    const h = height(t);
+    if (h > lines) {
+      const part = lines > 0 ? partOf(t, lines, whole, out.length === 0) : undefined;
+      return part ? [...out, part] : out;
+    }
+    out.push(t);
+    lines -= h;
+  }
+  return out;
+}
+
+function partOf(t: Token, lines: number, whole: (lang: string) => boolean, first: boolean): Token | undefined {
+  switch (t.type) {
+    case "code":
+      if (whole(language(t))) return t;
+      return { ...t, text: textStart(t.text, lines), source: t.text } as Token;
+    case "list": {
+      const items: Tokens.ListItem[] = [];
+      for (const item of (t as Tokens.List).items) {
+        const h = height(item);
+        if (h > lines) {
+          const inner = start(item.tokens, lines, whole);
+          if (inner.length) items.push({ ...item, tokens: inner });
+          break;
+        }
+        items.push(item);
+        lines -= h;
+      }
+      return items.length ? ({ ...t, items } as Token) : undefined;
+    }
+    case "table":
+      return lines > 2 ? ({ ...t, rows: (t as Tokens.Table).rows.slice(0, lines - 2) } as Token) : undefined;
+    case "blockquote":
+      return { ...t, tokens: start(t.tokens ?? [], lines, whole) } as Token;
+    default: {
+      // A paragraph shows in part only when nothing comes before it.
+      const text = textStart(t.raw, lines);
+      return first ? { type: "paragraph", raw: text, text, tokens: [{ type: "text", raw: text, text, escaped: false }] } : undefined;
+    }
+  }
+}
+
+const language = (t: Token) => String(("lang" in t && t.lang) || "").split(/\s/, 1)[0]!;
 
 const el = (tag: string, children: MdNode[] = [], attrs?: Record<string, string>): MdElement => (attrs ? { tag, attrs, children } : { tag, children });
 
@@ -51,8 +130,8 @@ function block(t: Token, opts: MarkdownOptions): MdNode[] {
     case "blockquote":
       return [el("blockquote", blocks(t.tokens ?? [], opts))];
     case "code": {
-      const lang = String(t.lang ?? "").split(/\s/, 1)[0];
-      return [el("pre", [el("code", [t.text])], lang ? { "data-lang": lang } : undefined)];
+      const lang = language(t);
+      return [{ ...el("pre", [el("code", [t.text])], lang ? { "data-lang": lang } : undefined), source: "source" in t ? String(t.source) : t.text }];
     }
     case "list": {
       const list = t as Tokens.List;
@@ -139,13 +218,14 @@ function entities(text: string): string {
   });
 }
 
-// mdNodes makes the page nodes of a tree.
-export function mdNodes(tree: MdNode[], doc: Document = document): Node[] {
+// mdNodes makes the page nodes of a tree. made is called with each element.
+export function mdNodes(tree: MdNode[], made?: (e: HTMLElement, n: MdElement) => void): Node[] {
   return tree.map((n) => {
-    if (typeof n === "string") return doc.createTextNode(n);
-    const e = doc.createElement(n.tag);
+    if (typeof n === "string") return document.createTextNode(n);
+    const e = document.createElement(n.tag);
     for (const [k, v] of Object.entries(n.attrs ?? {})) e.setAttribute(k, v);
-    e.append(...mdNodes(n.children, doc));
+    e.append(...mdNodes(n.children, made));
+    made?.(e, n);
     return e;
   });
 }

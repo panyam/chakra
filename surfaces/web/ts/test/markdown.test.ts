@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markdownTree, type MarkdownOptions, type MdNode } from "../src/view/markdown.js";
+import { markdownStart, markdownTree, type MarkdownOptions, type MdNode } from "../src/view/markdown.js";
 
 // show writes a tree as text, with each element's tag and attributes. Text
 // that looks like a tag shows as ‹text›, so it can't be taken for an element.
@@ -55,5 +55,34 @@ describe("markdownTree", () => {
     const walk = (ns: MdNode[]) => ns.forEach((n) => typeof n !== "string" && (seen.add(n.tag), Object.keys(n.attrs ?? {}).forEach((a) => seen.add(`@${a}`)), walk(n.children)));
     walk(markdownTree("# a\n\n<iframe src=x></iframe>\n\n<style>*{}</style>\n\n- <svg onload=x>\n\n![a](https://x.example)\n\n|a|\n|-|\n|<form>|"));
     expect([...seen].sort()).toEqual(["@href", "@rel", "@target", "@title", "a", "h1", "li", "p", "table", "tbody", "td", "th", "thead", "tr", "ul"]);
+  });
+});
+
+describe("markdownStart", () => {
+  const start = (text: string, lines: number) => {
+    const { tree, more } = markdownStart(text, lines, {}, (lang) => lang === "mermaid");
+    return [show(tree), more];
+  };
+  const rows = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join("\n");
+
+  it("keeps a message that fits, or is slightly over", () => {
+    expect(start("a\n\nb", 2)).toEqual(["<p>a</p><p>b</p>", false]);
+    expect(start(rows(12, (i) => `- ${i}`), 10)[1]).toBe(false);
+  });
+
+  it.each([
+    ["paragraphs", "a\n\nb\n\nc\n\nd", "<p>a</p><p>b</p>"],
+    ["code", "```\n1\n2\n3\n4\n```", "<pre><code>1\n2</code></pre>"],
+    ["a list", "- a\n- b\n- c\n- d", "<ul><li>a</li><li>b</li></ul>"],
+    ["a long item", "- a\n\n  b\n\n  c\n\n  d", "<ul><li><p>a</p><p>b</p></li></ul>"],
+    ["a quote", "> a\n>\n> b\n>\n> c", "<blockquote><p>a</p><p>b</p></blockquote>"],
+    ["one long paragraph", "x".repeat(900), `<p>${"x".repeat(180)}</p>`],
+    ["nothing of a diagram", "```mermaid\n1\n2\n3\n4\n```\n\nend", "<pre data-lang=mermaid><code>1\n2\n3\n4</code></pre>"],
+  ])("cuts %s after two lines", (_name, text, want) => expect(start(text, 2)).toEqual([want, true]));
+
+  it("cuts a table by its rows, and keeps a cut block's whole source", () => {
+    expect(String(start(`|h|\n|-|\n${rows(9, (i) => `|r${i}|`)}`, 4)[0])).toContain("<td>r1</td></tr></tbody>");
+    const { tree } = markdownStart("```\n1\n2\n3\n4\n```", 2);
+    expect((tree[0] as { source?: string }).source).toBe("1\n2\n3\n4");
   });
 });

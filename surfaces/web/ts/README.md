@@ -72,6 +72,35 @@ view.addEventListener("chat-send", (e) => {
 A model can repeat text from a file or a web page that someone else wrote. So HTML tags show as
 text, only `http`, `https` and `mailto` links open, and an image shows as a link and never loads.
 
+### Blocks in a message
+
+A code block with a language after its fence is drawn by that language:
+
+- `mermaid` becomes a diagram: flowchart, sequence, class, state, ER, gantt or pie. Click it for a
+  full-screen view with zoom and drag. Another type of diagram shows its source.
+- `diff` and `patch` color the added and removed lines.
+- About 17 programming languages are colored.
+
+Mermaid and highlight.js load with the first block that needs them. A page without such a block
+downloads neither. If your bundler can split code at `import()`, it writes them as separate files.
+
+To draw a language your own way, register it before the messages show:
+
+```ts
+import { registerBlock } from "@panyam/chakra-web/view";
+
+registerBlock("csv", { draw: ({ text }) => csvTable(text) });
+```
+
+If `draw` throws, the source shows, with the reason under it. The text comes from a model, so build
+elements from it and don't put it in `innerHTML`.
+
+A message over about 40 lines shows its start and an Expand button. The page has no elements for the
+rest until someone opens it. Set `maxLines` to change the limit, or to `Infinity` to turn it off.
+
+A question (`state.ask`) can mark a diff in its message with a ```` ```diff ```` fence, as
+`host.FenceDiff` does in Go.
+
 The package version follows the `surfaces/web` Go module's tag, so a client and the server it
 talks to agree on `host.proto` when their versions match.
 

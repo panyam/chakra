@@ -472,7 +472,7 @@ func (o *execOutput) deny(_ context.Context, req core.ElicitationRequest) (core.
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.jsonl {
-		o.writeLocked("ask-denied", map[string]string{"message": req.Message, "reason": "exec runs headless; the approval mode asks about this call"})
+		o.writeLocked("ask-denied", map[string]string{"message": host.PlainQuestion(req.Message), "reason": "exec runs headless; the approval mode asks about this call"})
 	}
 	return core.ElicitationResult{Action: "decline"}, nil
 }
