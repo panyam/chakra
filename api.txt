@@ -1583,6 +1583,36 @@ pkg github.com/panyam/chakra/memory, type SourceOption func(*Source)
 pkg github.com/panyam/chakra/memory, type SummaryOptions struct
 pkg github.com/panyam/chakra/memory, type SummaryOptions struct, MaxChars int
 pkg github.com/panyam/chakra/memory, type SummaryOptions struct, MaxItems int
+pkg github.com/panyam/chakra/practice, const Continue OnFail
+pkg github.com/panyam/chakra/practice, const DefaultMaxRefusals
+pkg github.com/panyam/chakra/practice, const Report OnFail
+pkg github.com/panyam/chakra/practice, const TurnEnd
+pkg github.com/panyam/chakra/practice, func DecodeWith(core.RawJSON, any) error
+pkg github.com/panyam/chakra/practice, func IfChanged(func(context.Context) (bool, error), Check) Check
+pkg github.com/panyam/chakra/practice, method (Kinds) Build([]Spec) ([]Practice, error)
+pkg github.com/panyam/chakra/practice, method (Practice) Hook() (agent.TurnEndHook, error)
+pkg github.com/panyam/chakra/practice, method (Practice) Validate() error
+pkg github.com/panyam/chakra/practice, type Check func(context.Context, agent.TurnEndInfo) (Result, error)
+pkg github.com/panyam/chakra/practice, type Factory func(core.RawJSON) (Check, error)
+pkg github.com/panyam/chakra/practice, type Kinds map[string]Factory
+pkg github.com/panyam/chakra/practice, type OnFail string
+pkg github.com/panyam/chakra/practice, type Practice struct
+pkg github.com/panyam/chakra/practice, type Practice struct, Check Check
+pkg github.com/panyam/chakra/practice, type Practice struct, MaxRefusals int
+pkg github.com/panyam/chakra/practice, type Practice struct, Name string
+pkg github.com/panyam/chakra/practice, type Practice struct, OnFail OnFail
+pkg github.com/panyam/chakra/practice, type Practice struct, Prompt string
+pkg github.com/panyam/chakra/practice, type Result struct
+pkg github.com/panyam/chakra/practice, type Result struct, OK bool
+pkg github.com/panyam/chakra/practice, type Result struct, Report string
+pkg github.com/panyam/chakra/practice, type Spec struct
+pkg github.com/panyam/chakra/practice, type Spec struct, Kind string
+pkg github.com/panyam/chakra/practice, type Spec struct, MaxRefusals int
+pkg github.com/panyam/chakra/practice, type Spec struct, Name string
+pkg github.com/panyam/chakra/practice, type Spec struct, OnFail OnFail
+pkg github.com/panyam/chakra/practice, type Spec struct, Prompt string
+pkg github.com/panyam/chakra/practice, type Spec struct, When string
+pkg github.com/panyam/chakra/practice, type Spec struct, With core.RawJSON
 pkg github.com/panyam/chakra/presets, const StageActions
 pkg github.com/panyam/chakra/presets, const StageLedger
 pkg github.com/panyam/chakra/presets, const StageRetrieval
