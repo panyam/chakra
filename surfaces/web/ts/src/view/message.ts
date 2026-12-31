@@ -1,7 +1,9 @@
 import { blockType } from "./blocks.js";
-import { markdownTree, mdNodes, type MarkdownOptions } from "./markdown.js";
+import { markdownStart, mdNodes, textHeight, textStart, type MarkdownOptions } from "./markdown.js";
 
 export interface MessageOptions extends MarkdownOptions {
+  // maxLines is about how many lines show before the message is cut.
+  maxLines: number;
   // dark is asked when a block is drawn, since the view may not be on the
   // page yet when the message arrives.
   dark: () => boolean;
@@ -9,7 +11,7 @@ export interface MessageOptions extends MarkdownOptions {
   changed: () => void;
 }
 
-// sources holds each block's text, for its Copy button.
+// sources holds each block's whole text, for its Copy button.
 const sources = new WeakMap<Element, string>();
 
 // blockSource is the text of the block around el.
@@ -22,17 +24,34 @@ export function blockSource(el: Element): string {
 // can't be read. Its blocks are drawn after it returns.
 export function drawMessage(text: string, opts: MessageOptions): HTMLElement {
   const body = make("div", "md", "");
+  const pres: [HTMLElement, string][] = [];
   try {
-    body.append(...mdNodes(markdownTree(text, opts)));
+    const { tree, more } = markdownStart(text, opts.maxLines, opts, (lang) => !!blockType(lang)?.whole);
+    body.append(...mdNodes(tree, (e, n) => n.source !== undefined && pres.push([e, n.source])));
+    if (more) body.append(expandButton(text));
   } catch {
-    return make("div", "raw", text);
+    return drawText(text, opts.maxLines);
   }
   for (const table of body.querySelectorAll("table")) wrap(table, "table");
-  for (const pre of body.querySelectorAll("pre")) drawBlock(pre, opts);
+  for (const [pre, source] of pres) drawBlock(pre, source, opts);
   return body;
 }
 
-function drawBlock(pre: HTMLElement, opts: MessageOptions): void {
+// drawText returns text as it is, cut like a message.
+export function drawText(text: string, maxLines: number): HTMLElement {
+  if (textHeight(text) <= maxLines * 1.25) return make("div", "raw", text);
+  const body = make("div", "raw", textStart(text, maxLines));
+  body.append(expandButton(text));
+  return body;
+}
+
+function expandButton(text: string): HTMLElement {
+  const b = make("button", "expand", `Expand (${text.trimEnd().split("\n").length} lines)`) as HTMLButtonElement;
+  b.type = "button";
+  return b;
+}
+
+function drawBlock(pre: HTMLElement, source: string, opts: MessageOptions): void {
   const lang = pre.dataset.lang ?? "";
   const text = pre.textContent ?? "";
   const bar = make("div", "code-bar", "");
@@ -41,7 +60,7 @@ function drawBlock(pre: HTMLElement, opts: MessageOptions): void {
   bar.append(make("span", "", lang), copy);
   const box = wrap(pre, "code");
   box.prepend(bar);
-  sources.set(box, text);
+  sources.set(box, source);
 
   const type = blockType(lang);
   if (!type) return;

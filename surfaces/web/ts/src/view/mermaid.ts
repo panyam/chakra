@@ -25,4 +25,4 @@ async function draw({ text, dark }: Block): Promise<Node> {
   return box;
 }
 
-registerBlock("mermaid", { draw });
+registerBlock("mermaid", { draw, whole: true });

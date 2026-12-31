@@ -9,11 +9,15 @@ export interface Block {
 
 // BlockType draws one kind of block.
 export interface BlockType {
+  // whole keeps a long message from showing only part of this block, for a
+  // block that makes no sense in part.
+  whole?: boolean;
   // draw returns the element to show in place of the source, or null to keep
   // the source. The view shows the source until draw finishes, and also when
   // it throws. A block's text comes from a model, so draw must not trust it.
   // Import a large library inside draw, so it loads with the first block that
   // needs it.
+  // draw may get only the first lines of a long block. See whole.
   draw(block: Block): Node | null | Promise<Node | null>;
 }
 

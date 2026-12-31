@@ -3,7 +3,7 @@ import "./diff.js";
 import "./highlight.js";
 import "./mermaid.js";
 import { Viewer } from "./viewer.js";
-import { blockSource, drawMessage, make } from "./message.js";
+import { blockSource, drawMessage, drawText, make } from "./message.js";
 
 // ChatItem is one entry of the log.
 export interface ChatItem {
@@ -96,6 +96,11 @@ export class ChakraChatView extends HTMLElement {
   // pathLinks makes a link to a path clickable. It sends chat-link with path
   // true, for a page that can open files. Set it before state.
   pathLinks = false;
+
+  // maxLines is about how many lines of a message show. A longer one gets an
+  // Expand button, which opens all of it full screen. Infinity shows every
+  // message whole. Set it before state.
+  maxLines = 40;
 
   private root: ShadowRoot;
   private parts: ReturnType<typeof findParts>;
@@ -249,15 +254,25 @@ export class ChakraChatView extends HTMLElement {
       return el;
     }
     const text = item.text ?? "";
-    if (item.markdown ?? item.role === "assistant") el.append(this.format(text));
+    if (isMarkdown(item)) el.append(this.format(text, this.maxLines));
     else if (item.role === "thinking") el.append(make("div", "", text));
-    else el.append(text);
+    else el.append(drawText(text, this.maxLines));
     if (item.note) el.append(make("span", "note", item.note));
     return el;
   }
 
-  private format(text: string): HTMLElement {
-    return drawMessage(text, { pathLinks: this.pathLinks, dark: () => this.isDark(), changed: () => this.toEnd() });
+  // expand opens the item that el is in.
+  private expand(el: HTMLElement): void {
+    const line = el.closest(".line");
+    const item = [...this.drawn.values()].find((d) => d.el === line)?.item;
+    if (!item) return;
+    const text = item.text ?? "";
+    this.viewer.show("Message", isMarkdown(item) ? this.format(text, Infinity) : drawText(text, Infinity));
+  }
+
+  private format(text: string, maxLines: number): HTMLElement {
+    return drawMessage(text, {
+      maxLines, pathLinks: this.pathLinks, dark: () => this.isDark(), changed: () => this.toEnd() });
   }
 
   // drawTheme picks the colors of code and diffs.
@@ -306,10 +321,11 @@ export class ChakraChatView extends HTMLElement {
   }
 
   private clicked(e: MouseEvent): void {
-    const at = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches("a, .copy, .stop, .dismiss, .diagram"));
+    const at = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches("a, .copy, .stop, .dismiss, .diagram, .expand"));
     if (!at || at.getRootNode() !== this.root || at.closest("[data-node]")) return; // the page's own
     if (at.matches(".stop")) this.send("chat-stop");
     else if (at.matches(".dismiss")) this.send("chat-dismiss");
+    else if (at.matches(".expand")) this.expand(at);
     else if (at.matches(".diagram")) this.viewer.showImage(at.querySelector("img")!, at.matches(".dark"));
     else if (at.matches(".copy")) {
       void copyText(blockSource(at), at.closest("dialog") ?? this.root).then((ok) => {
@@ -341,6 +357,8 @@ function findParts(root: ShadowRoot) {
     submit: q<HTMLButtonElement>("button[type=submit]"),
   };
 }
+
+const isMarkdown = (item: ChatItem) => item.markdown ?? item.role === "assistant";
 
 // plain updates the element of a line that has no item, and drops it when the
 // line has no text.
@@ -424,6 +442,9 @@ const TEMPLATE = `
   .stage { height: 100%; overflow: hidden; touch-action: none; cursor: grab; background: #fff; }
   .stage.dark { background: #1c1c1e; }
   .stage img { display: block; max-width: none; transform-origin: 0 0; pointer-events: none; user-select: none; }
+  .raw { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .expand { display: block; margin-top: 8px; font-size: 12px; white-space: normal; }
+  .viewer .md, .viewer .raw { max-width: 60rem; margin: 0 auto; }
   .code .diff { padding: 8px 0; }
   .diff code { display: inline-block; min-width: 100%; }
   .diff .dl { display: block; padding: 0 10px; }

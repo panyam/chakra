@@ -240,3 +240,36 @@ test("a diagram opens full screen, zooms and moves", async ({ page }) => {
   await expect(view).toHaveCount(0);
   await expect(page.locator(".viewer img")).toHaveCount(0);
 });
+
+test("a long message shows its start, and Expand opens all of it", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const code = Array.from({ length: 3000 }, (_, i) => `line ${i}`).join("\n");
+  const pasted = Array.from({ length: 200 }, (_, i) => `row ${i}`).join("\n");
+  await set(page, { items: [{ role: "assistant", text: `## Log\n\n\`\`\`diff\n${code}\n\`\`\`\n\nthe end` }, { role: "user", text: pasted }] });
+  const log = page.getByRole("log");
+  await expect(log.locator(".dl")).toHaveCount(39); // the page has none of the other lines
+  await expect(log).not.toContainText("the end");
+  await expect(log.locator(".line.user")).not.toContainText("row 41");
+  // Copy still takes the whole block.
+  await log.getByRole("button", { name: "Copy" }).click();
+  await expect(log.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+
+  const view = page.getByRole("dialog", { name: "Message" });
+  await log.getByRole("button", { name: "Expand (3006 lines)" }).click();
+  await expect(view.locator(".dl")).toHaveCount(3000);
+  await expect(view).toContainText("the end");
+  await view.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator(".dl")).toHaveCount(39);
+  await log.getByRole("button", { name: "Expand (200 lines)" }).click();
+  await expect(view).toContainText("row 199");
+  await page.keyboard.press("Escape");
+
+  await page.evaluate((text) => {
+    const v = document.querySelector("chakra-chat-view") as any;
+    v.maxLines = Infinity;
+    v.state = { items: [{ role: "assistant", text }] };
+  }, long);
+  await expect(log).toContainText("line 59");
+  await expect(log.getByRole("button", { name: /Expand/ })).toHaveCount(0);
+});
