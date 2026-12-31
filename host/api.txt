@@ -48,6 +48,7 @@ pkg github.com/panyam/chakra/host, const OutsideAllow
 pkg github.com/panyam/chakra/host, const OutsideAsk
 pkg github.com/panyam/chakra/host, const OutsideRefuse
 pkg github.com/panyam/chakra/host, const SessionMessageSource
+pkg github.com/panyam/chakra/host, const ToolResultIndent
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)
 pkg github.com/panyam/chakra/host, func FenceDiff(string) string
@@ -61,7 +62,7 @@ pkg github.com/panyam/chakra/host, func NewPlanSlotExtension(*agent.Slots, strin
 pkg github.com/panyam/chakra/host, func NewSessionMessageID() string
 pkg github.com/panyam/chakra/host, func NewSlotsExtension(*agent.Slots, ...string) *SlotsExtension
 pkg github.com/panyam/chakra/host, func NewTerminalRenderer(io.Writer) Observer
-pkg github.com/panyam/chakra/host, func NewTerminalRendererColor(io.Writer, bool) Observer
+pkg github.com/panyam/chakra/host, func NewTerminalRendererColor(io.Writer, bool, ...TerminalOption) Observer
 pkg github.com/panyam/chakra/host, func OutsideDecider(string) (agent.PolicyDecider, error)
 pkg github.com/panyam/chakra/host, func PlainQuestion(string) string
 pkg github.com/panyam/chakra/host, func RootNames([]string) []string
@@ -87,6 +88,7 @@ pkg github.com/panyam/chakra/host, func WithServerTokens(func(string) core.Token
 pkg github.com/panyam/chakra/host, func WithSkillDirs(...SkillDir) AppOption
 pkg github.com/panyam/chakra/host, func WithStepStages(...agent.StepStage) AppOption
 pkg github.com/panyam/chakra/host, func WithSystemPromptBuilder(func(*SystemPromptBuilder)) AppOption
+pkg github.com/panyam/chakra/host, func WithToolResults(func(agent.ToolCall, *core.ToolResult) string) TerminalOption
 pkg github.com/panyam/chakra/host, func WithToolSource(string, agent.ToolSource) AppOption
 pkg github.com/panyam/chakra/host, func WithTracerProvider(core.TracerProvider) AppOption
 pkg github.com/panyam/chakra/host, method (*App) Accept(context.Context, string, TurnOptions) (AcceptResult, error)
@@ -538,6 +540,7 @@ pkg github.com/panyam/chakra/host, type TaskSnapshot struct, Tool string
 pkg github.com/panyam/chakra/host, type TeamMemberConfig struct
 pkg github.com/panyam/chakra/host, type TeamMemberConfig struct, HandoffTo []string
 pkg github.com/panyam/chakra/host, type TeamMemberConfig struct, embedded SubAgentConfig
+pkg github.com/panyam/chakra/host, type TerminalOption func(*renderer)
 pkg github.com/panyam/chakra/host, type ThinkingHint = connection.ThinkingHint
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct, Arguments map[string]any
