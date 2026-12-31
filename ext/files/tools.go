@@ -719,9 +719,42 @@ func (s *Source) resolve(path string) (*workspaceRoot, string, error) {
 func (s *Source) resolveWrite(path string) (*workspaceRoot, string, error) {
 	wr, rel, err := s.resolve(path)
 	if err != nil {
-		err = fmt.Errorf("%w. Its folder has to be added to the session before you can change it", err)
+		return nil, "", fmt.Errorf("%w. Its folder has to be added to the session before you can change it", err)
 	}
-	return wr, rel, err
+	if insideGit(wr, rel) {
+		return nil, "", fmt.Errorf("refusing %s: it is git's own data, and git runs the hooks and config there. Change it with a git command", path)
+	}
+	return wr, rel, nil
+}
+
+// insideGit reports whether a path in wr is a repository's .git or below it.
+// It follows symlinks as far as the path exists, since a link in the
+// workspace can point there. Case doesn't matter, because .GIT is the same
+// directory on a Mac.
+func insideGit(wr *workspaceRoot, rel string) bool {
+	paths := []string{rel}
+	for dir, rest := filepath.Dir(rel), filepath.Base(rel); ; dir, rest = filepath.Dir(dir), filepath.Join(filepath.Base(dir), rest) {
+		if real, err := filepath.EvalSymlinks(wr.abs(dir)); err == nil {
+			// A root can itself be below a .git, so only the part inside it counts.
+			if top, err := filepath.EvalSymlinks(wr.path); err == nil {
+				if in, err := filepath.Rel(top, real); err == nil {
+					paths = append(paths, filepath.Join(in, rest))
+				}
+			}
+			break
+		}
+		if dir == "." || dir == string(filepath.Separator) {
+			break
+		}
+	}
+	for _, p := range paths {
+		for _, part := range strings.Split(p, string(filepath.Separator)) {
+			if strings.EqualFold(part, ".git") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // abs renders a resolved path back to the model. Results are absolute because

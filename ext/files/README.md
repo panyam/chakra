@@ -78,6 +78,9 @@ refusing ../../etc/passwd: outside every workspace root
 refusing innocent.md: outside every workspace root      # a symlink pointing out
 ```
 
+The tools that write also refuse anything inside a `.git` directory, through a symlink too. Git runs the
+hooks and the config there outside any sandbox. `.gitignore` and `.github/` are ordinary files.
+
 A policy can open the outside to `read_file`, `list_files` and `search_files` (#737). They report the
 path, with its symlinks resolved, and open exactly that path when the policy allows it. With no
 policy they refuse it, as above. The tools that write refuse it under every policy. See "Calls
