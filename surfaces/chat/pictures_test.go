@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -113,6 +115,7 @@ func TestPicturesThatDontShow(t *testing.T) {
 	p := testPictures(&out)
 	huge := pngOf(t, 1, 1)
 	copy(huge[16:24], []byte{0, 1, 0, 0, 0, 1, 0, 0}) // 65536 by 65536, says the header
+	binary.BigEndian.PutUint32(huge[29:33], crc32.ChecksumIEEE(huge[12:29]))
 	for name, raw := range map[string][]byte{"not an image": []byte("hello"), "too many pixels": huge, "too many bytes": append(pngOf(t, 9, 9), make([]byte, maxPictureBytes)...)} {
 		if _, err := p.cells(name, raw, 80, 12); err == nil {
 			t.Errorf("%s: no error", name)
