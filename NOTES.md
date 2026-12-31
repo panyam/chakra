@@ -2018,6 +2018,9 @@ it.
   and nowhere else. **Adding a module is one edit.** Before the split it was three edits, in three
   files. A module missing from the workflow builds fine locally and never runs in CI, so the gap
   reports itself as a pass.
+- **After a change to `HostService`, run `make test-web`, not only the page's tests.** The TypeScript
+  client in `surfaces/web/ts` has its own tests. A new call with a `session_id` also needs a line in
+  `SESSION_METHODS` there, or a scoped client sends it without the session (PR 743).
 
 ### Reading a mutation run (learned on #1275, #1284)
 
