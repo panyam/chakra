@@ -412,11 +412,11 @@ func (s *specScore) String() string {
 	return out
 }
 
-// gradeSpec runs issue's spec on the source tree at wt, and keeps the report
-// in dir/spec.log. It returns nil when the issue has no spec. A case whose
+// gradeSpec runs task's spec on the source tree at wt, and keeps the report
+// in dir/spec.log. It returns nil when the task has no spec. A case whose
 // program doesn't build fails.
-func gradeSpec(ctx context.Context, issue int, wt, dir string) (*specScore, error) {
-	spec := specs[issue]
+func gradeSpec(ctx context.Context, task Task, wt, dir string) (*specScore, error) {
+	spec := task.spec()
 	if spec == nil {
 		return nil, nil
 	}
@@ -439,7 +439,7 @@ func gradeSpec(ctx context.Context, issue int, wt, dir string) (*specScore, erro
 	if err != nil {
 		return nil, err
 	}
-	for _, why := range reportSpec(ctx, issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log) {
+	for _, why := range reportSpec(ctx, task.Issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log) {
 		if why[0] == "" {
 			score.Pass++
 		}
@@ -455,7 +455,7 @@ const gradeSeeds = 10
 // issue case has to fail at base and pass at fix, since one that passes at
 // base can't tell a fix from no fix. A guard has to pass at both.
 func checkSpec(ctx context.Context, repo string, t Task, dir string) ([]string, error) {
-	spec := specs[t.Issue]
+	spec := t.spec()
 	if spec == nil {
 		return nil, nil
 	}

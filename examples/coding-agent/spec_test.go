@@ -217,7 +217,7 @@ func TestGradeSpec(t *testing.T) {
 		t.Skip("builds agentchat")
 	}
 	ctx := context.Background()
-	score, err := gradeSpec(ctx, 661, filepath.Join("..", ".."), t.TempDir())
+	score, err := gradeSpec(ctx, Task{Issue: 661}, filepath.Join("..", ".."), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestGradeSpec(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(broken, "surfaces", "chat"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if score, err = gradeSpec(ctx, 661, broken, dir); err != nil {
+	if score, err = gradeSpec(ctx, Task{Issue: 661}, broken, dir); err != nil {
 		t.Fatal(err)
 	}
 	if score.Pass != 0 || score.Total != 10 {
@@ -239,7 +239,7 @@ func TestGradeSpec(t *testing.T) {
 		t.Errorf("spec.log = %q", b)
 	}
 
-	if score, err = gradeSpec(ctx, 641, broken, dir); score != nil || err != nil {
+	if score, err = gradeSpec(ctx, Task{Issue: 641}, broken, dir); score != nil || err != nil {
 		t.Errorf("a task with no spec: %v, %v", score, err)
 	}
 	if got := total([]result{{Spec: &specScore{3, 4, 1}}, {}, {Spec: &specScore{5, 6, 0}}}); !strings.Contains(got, " spec=8/10 (1 assumed) ") {
