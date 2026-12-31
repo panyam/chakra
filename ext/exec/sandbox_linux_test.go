@@ -57,3 +57,23 @@ func TestBwrapArgsBindTheProxySocket(t *testing.T) {
 		t.Errorf("a command with AllowNetwork got the socket bound: %v", args)
 	}
 }
+
+// A guarded path is read-only inside the writable root, and the directory
+// above it is a mount of its own, so it can't be moved.
+func TestBwrapArgsGuardGit(t *testing.T) {
+	ws := t.TempDir()
+	dot := filepath.Join(ws, ".git")
+	if err := os.Mkdir(dot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	config, hooks := filepath.Join(dot, "config"), filepath.Join(dot, "hooks")
+	if err := os.WriteFile(config, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(bwrapArgs(Policy{Write: []string{ws}, DenyWrite: []string{hooks, config}}, "bwrap"), " ")
+	want := " --bind " + ws + " " + ws + " --bind " + dot + " " + dot +
+		" --tmpfs " + hooks + " --remount-ro " + hooks + " --ro-bind " + config + " " + config + " --unshare-net"
+	if !strings.Contains(args, want) {
+		t.Errorf("args\n%s\nwant them to contain\n%s", args, want)
+	}
+}

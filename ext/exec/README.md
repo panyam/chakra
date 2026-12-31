@@ -365,6 +365,7 @@ flowchart LR
 | darwin listen | can bind `0.0.0.0` | Seatbelt's `localhost` filter matches a wildcard bind |
 | linux | read-only root, writable binds, tmpfs or `/dev/null` over denied paths | |
 | linux network | own namespace, own loopback | a dev server isn't reachable by the next command |
+| `.git/hooks`, `.git/config` | read-only, and `.git` can't be moved | git runs what they say outside the sandbox, on your next commit or push |
 
 With reads open, the remaining risk is credential theft. `DefaultDenyRead` covers well-known credential paths, not all.
 
@@ -375,6 +376,18 @@ With reads open, the remaining risk is credential theft. `DefaultDenyRead` cover
 | so, by default | "outside every root" is not "denied" |
 | `DenyRead` nil | `DefaultDenyRead` |
 | `DenyRead: []string{}` | no read denied |
+| `DenyEnv` nil | `DefaultDenyEnv`: names with `KEY`, `TOKEN`, `SECRET`, `PASSWORD` or `CREDENTIAL` |
+| `DenyEnv: []string{}` | commands get every variable |
+
+A command never gets a variable that matches `DenyEnv`, even one you let out of the sandbox. If a
+command needs one, such as `GITHUB_TOKEN` for `gh` in CI, set `denyEnv` to a shorter list.
+
+| Not covered | Why |
+|---|---|
+| on macOS, a command that sets out to read another process's environment | no `sandbox-exec` rule stops the `kern.procargs2` sysctl; `bwrap` does stop it on Linux |
+| a token in the macOS keychain, such as `gh auth token` | commands can reach the keychain |
+| the hooks of a submodule, or of a repository two folders below a root | only a root's own repository and those directly below it are guarded |
+| `git config`, `git remote add`, `git push -u` | they write `.git/config`, so the model has to ask to run them outside the sandbox |
 
 | Gotcha | Handling |
 |---|---|

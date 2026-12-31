@@ -6,6 +6,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -84,6 +85,24 @@ func bwrapArgs(p Policy, path string) []string {
 	for _, w := range p.Write {
 		if info, err := os.Stat(w); err == nil && info.IsDir() {
 			args = append(args, "--bind", w, w)
+		}
+	}
+	// A mount can't be moved or deleted, so each directory above a guarded path
+	// is mounted on itself.
+	for _, d := range guardedParents(p.DenyWrite, p.Write) {
+		if !slices.Contains(p.Write, d) {
+			args = append(args, "--bind", d, d)
+		}
+	}
+	for _, d := range p.DenyWrite {
+		_, err := os.Stat(d)
+		switch {
+		case err == nil:
+			args = append(args, "--ro-bind", d, d)
+		case filepath.Base(d) == "hooks":
+			// A repository can have no hooks directory, and a command could
+			// make one.
+			args = append(args, "--tmpfs", d, "--remount-ro", d)
 		}
 	}
 	for _, d := range p.DenyRead {

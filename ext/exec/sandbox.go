@@ -45,6 +45,12 @@ type Policy struct {
 	// the workspace roots plus the caches that toolchains need.
 	Write []string
 
+	// DenyWrite lists absolute paths inside Write that stay read-only, with
+	// everything below them. The command also can't move or delete a directory
+	// that holds one. They are the hooks and config of the workspace's git
+	// repositories.
+	DenyWrite []string
+
 	// DenyRead lists absolute paths, and the command may not read them. Reads
 	// are otherwise unrestricted. See Config.DenyRead for why reads are not
 	// confined the way writes are.

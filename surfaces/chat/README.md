@@ -538,7 +538,7 @@ go run . --config chat.json --workspace ~/code/project \
 | `exec.network` | `{"allow": [hosts], "ask": true}` through a local proxy |
 | `exec.shell.processes` | `exec_command`, `write_stdin`, `list_processes`, `kill_process` |
 | `exec.timeout`, `exec.maxOutput` | defaults `2m` and 1 MiB per stream |
-| `exec.writePaths`, `exec.denyRead` | override the defaults; `[]` means none |
+| `exec.writePaths`, `exec.denyRead`, `exec.denyEnv` | override the defaults; `[]` means none |
 | `languageServers` | diagnostics after each edit, `goto_definition`, `find_references` |
 | `repoMap` | a ranked repository map in the system prompt |
 | `editTools` | `["edit_file"]`, `["apply_patch"]`, or both (default) |

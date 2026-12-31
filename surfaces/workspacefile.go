@@ -141,6 +141,9 @@ type ExecFile struct {
 	// selects the package default, and [] selects none.
 	WritePaths []string `json:"writePaths"`
 	DenyRead   []string `json:"denyRead"`
+	// DenyEnv is exec.Config.DenyEnv: globs over variable names, such as
+	// "*TOKEN*". Absent selects the package default, and [] hides nothing.
+	DenyEnv []string `json:"denyEnv"`
 
 	// Commands is the allowlist, one tool per entry.
 	Commands []CommandFile `json:"commands"`
@@ -343,6 +346,7 @@ func (e *ExecFile) config() (*exec.Config, error) {
 		InlineOutput: e.InlineOutput,
 		WritePaths:   e.WritePaths,
 		DenyRead:     e.DenyRead,
+		DenyEnv:      e.DenyEnv,
 	}
 	switch e.Sandbox {
 	case "", "platform":

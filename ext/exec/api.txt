@@ -61,6 +61,7 @@ pkg github.com/panyam/chakra/ext/exec, type Config struct
 pkg github.com/panyam/chakra/ext/exec, type Config struct, CheckSwitch bool
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Checks []CheckSpec
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Commands []CommandSpec
+pkg github.com/panyam/chakra/ext/exec, type Config struct, DenyEnv []string
 pkg github.com/panyam/chakra/ext/exec, type Config struct, DenyRead []string
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Formatters []CheckSpec
 pkg github.com/panyam/chakra/ext/exec, type Config struct, InlineOutput int
@@ -81,6 +82,7 @@ pkg github.com/panyam/chakra/ext/exec, type NetworkConfig struct, Ask bool
 pkg github.com/panyam/chakra/ext/exec, type Policy struct
 pkg github.com/panyam/chakra/ext/exec, type Policy struct, AllowNetwork bool
 pkg github.com/panyam/chakra/ext/exec, type Policy struct, DenyRead []string
+pkg github.com/panyam/chakra/ext/exec, type Policy struct, DenyWrite []string
 pkg github.com/panyam/chakra/ext/exec, type Policy struct, Dir string
 pkg github.com/panyam/chakra/ext/exec, type Policy struct, ProxyAddr string
 pkg github.com/panyam/chakra/ext/exec, type Policy struct, ProxySocket string
@@ -113,5 +115,6 @@ pkg github.com/panyam/chakra/ext/exec, type Source struct
 pkg github.com/panyam/chakra/ext/exec, type WriteSpec struct
 pkg github.com/panyam/chakra/ext/exec, type WriteSpec struct, Paths func(map[string]any) []string
 pkg github.com/panyam/chakra/ext/exec, type WriteSpec struct, Tool string
+pkg github.com/panyam/chakra/ext/exec, var DefaultDenyEnv
 pkg github.com/panyam/chakra/ext/exec, var DefaultDenyRead
 pkg github.com/panyam/chakra/ext/exec, var DefaultWritePaths

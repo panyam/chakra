@@ -53,6 +53,12 @@ func buildSBPL(p Policy) string {
 		}
 		w(")")
 	}
+	for _, path := range dedupe(p.DenyWrite) {
+		w("(deny file-write* (subpath " + sbplString(path) + "))")
+	}
+	for _, path := range guardedParents(p.DenyWrite, p.Write) {
+		w("(deny file-write-unlink (literal " + sbplString(path) + "))")
+	}
 	w("(allow file-write-data")
 	w(`    (literal "/dev/null")`)
 	w(`    (literal "/dev/zero")`)
