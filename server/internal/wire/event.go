@@ -50,7 +50,7 @@ func EventToProto(ev host.HostEvent) *webv1.Frame {
 	case host.HostElicitRequest:
 		f.Event = &webv1.Frame_ElicitRequest{ElicitRequest: &webv1.ElicitRequest{AskId: ev.AskID, Request: elicitation(ev.Elicit)}}
 	case host.HostElicitResolved:
-		f.Event = &webv1.Frame_ElicitResolved{ElicitResolved: &webv1.ElicitResolved{AskId: ev.AskID, By: ev.By}}
+		f.Event = &webv1.Frame_ElicitResolved{ElicitResolved: &webv1.ElicitResolved{AskId: ev.AskID, By: ev.By, Action: AskActionToProto(ev.Action), Question: ev.Message}}
 	case host.HostSkillsLoaded:
 		f.Event = &webv1.Frame_SkillsLoaded{SkillsLoaded: &webv1.SkillsLoaded{ServerId: ev.ServerID, Loaded: int32(ev.Loaded), Skipped: int32(ev.Skipped)}}
 	case host.HostSkillSkipped:
@@ -89,6 +89,28 @@ func EventToProto(ev host.HostEvent) *webv1.Frame {
 	}
 	fixUTF8(f.ProtoReflect())
 	return f
+}
+
+// askActions are MCP's names for the actions.
+var askActions = map[string]webv1.AskAction{
+	"accept":  webv1.AskAction_ASK_ACTION_ACCEPT,
+	"decline": webv1.AskAction_ASK_ACTION_DECLINE,
+	"cancel":  webv1.AskAction_ASK_ACTION_CANCEL,
+}
+
+// AskActionToProto returns the action for one of MCP's names, and the
+// unspecified action for any other string.
+func AskActionToProto(name string) webv1.AskAction { return askActions[name] }
+
+// AskActionFromProto returns MCP's name for an action, and "" for one that
+// isn't an answer.
+func AskActionFromProto(a webv1.AskAction) string {
+	for name, v := range askActions {
+		if v == a {
+			return name
+		}
+	}
+	return ""
 }
 
 func sessionMessage(m *host.SessionMessage) *webv1.SessionMessage {
@@ -145,6 +167,7 @@ func EventFromProto(f *webv1.Frame) host.HostEvent {
 		ev.AskID, ev.Elicit = v.ElicitRequest.GetAskId(), toElicitation(v.ElicitRequest.GetRequest())
 	case *webv1.Frame_ElicitResolved:
 		ev.AskID, ev.By = v.ElicitResolved.GetAskId(), v.ElicitResolved.GetBy()
+		ev.Action, ev.Message = AskActionFromProto(v.ElicitResolved.GetAction()), v.ElicitResolved.GetQuestion()
 	case *webv1.Frame_SkillsLoaded:
 		ev.ServerID, ev.Loaded, ev.Skipped = v.SkillsLoaded.GetServerId(), int(v.SkillsLoaded.GetLoaded()), int(v.SkillsLoaded.GetSkipped())
 	case *webv1.Frame_SkillSkipped:

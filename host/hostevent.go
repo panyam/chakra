@@ -76,7 +76,10 @@ const (
 	// responder.
 	HostElicitRequest HostEventKind = "elicit-request"
 	// HostElicitResolved reports that a surface (By) answered a pending ask
-	// (AskID), so every other surface retracts its prompt.
+	// (AskID), so every other surface retracts its prompt. Action is the
+	// answer, and Message is the ask's question. A replay from the RunStore
+	// delivers it again with AskID -1, since no prompt waits for it by then.
+	// It leaves out what the user typed into a form.
 	HostElicitResolved HostEventKind = "elicit-resolved"
 	// HostUserInput carries the user's input for a turn as they typed it
 	// (Message), before any InputTransform expands it. It is emitted when
@@ -217,6 +220,9 @@ type HostEvent struct {
 	AskID  int64
 	Elicit *core.ElicitationRequest
 	By     string
+	// Action is accept, decline or cancel on HostElicitResolved, as in MCP.
+	// It is empty when the prompt itself failed.
+	Action string
 
 	// ProcessOutput is the output on HostProcessOutput.
 	ProcessOutput *ProcessOutput

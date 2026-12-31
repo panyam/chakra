@@ -192,19 +192,13 @@ func (s *Session) CompleteCommand(ctx context.Context, name, prefix string) ([]s
 // because another client answered it first.
 var ErrAskClosed = errors.New("hostclient: the question is already answered")
 
-var askActions = map[string]webv1.AskAction{
-	"accept":  webv1.AskAction_ASK_ACTION_ACCEPT,
-	"decline": webv1.AskAction_ASK_ACTION_DECLINE,
-	"cancel":  webv1.AskAction_ASK_ACTION_CANCEL,
-}
-
 // RespondToAsk answers the approval or question that a HostElicitRequest event
 // announced, by its AskID. by names this client to the others, such as
 // "terminal". The first answer wins, and a later one returns an error that
 // matches ErrAskClosed.
 func (s *Session) RespondToAsk(ctx context.Context, askID int64, result core.ElicitationResult, by string) error {
-	action, ok := askActions[result.Action]
-	if !ok {
+	action := wire.AskActionToProto(result.Action)
+	if action == webv1.AskAction_ASK_ACTION_UNSPECIFIED {
 		return fmt.Errorf("hostclient: %q isn't an action: use accept, decline or cancel", result.Action)
 	}
 	req := &webv1.RespondToAskRequest{SessionId: s.id, AskId: askID, Action: action, By: by}

@@ -38,7 +38,7 @@ var (
 		host.HostTriggerFired:       {"TurnID", "Label"},
 		host.HostMessage:            {"Message"},
 		host.HostElicitRequest:      {"AskID", "Elicit"},
-		host.HostElicitResolved:     {"AskID", "By"},
+		host.HostElicitResolved:     {"AskID", "By", "Action", "Message"},
 		host.HostSkillsLoaded:       {"ServerID", "Loaded", "Skipped"},
 		host.HostSkillSkipped:       {"ServerID", "URI", "Err"},
 		host.HostEventDropped:       {"ServerID", "EventName"},
@@ -288,14 +288,17 @@ func fillFields(t *testing.T, ptr any, fields []string) {
 		}
 		fill(t, f, &n)
 	}
-	// The host sets both to the record's turn, and to "steer" on a user input
-	// that joined a turn.
+	// The host sets both to the record's turn, to "steer" on a user input
+	// that joined a turn, and to one of three actions on an answer.
 	if ev, ok := ptr.(*host.HostEvent); ok {
 		if ev.Record != nil {
 			ev.TurnID = ev.Record.TurnID
 		}
 		if ev.Kind == host.HostUserInput {
 			ev.Label = steerLabel
+		}
+		if ev.Action != "" {
+			ev.Action = "decline"
 		}
 	}
 }

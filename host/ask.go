@@ -69,7 +69,10 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 			if r.by == askCancelled {
 				return core.ElicitationResult{}, r.err
 			}
-			a.emit(HostEvent{Kind: HostElicitResolved, AskID: int64(off), By: r.by})
+			a.emit(HostEvent{
+				Kind: HostElicitResolved, AskID: int64(off), By: r.by, Action: r.res.Action, Message: req.Message,
+				persist: a.session.store != nil && r.err == nil,
+			})
 			return r.res, r.err
 		case <-ctx.Done():
 			a.asks.Add(-1)

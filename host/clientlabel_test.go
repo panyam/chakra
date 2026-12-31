@@ -5,9 +5,12 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/store"
+	"github.com/panyam/mcpkit/core"
 )
 
 // senders is who sent each message among evs, as "text by label".
@@ -66,4 +69,80 @@ func TestAMessageKeepsItsSenderAfterARestart(t *testing.T) {
 	if got := senders(drain(t, again.Subscribe(sub), HostTurnDone, 1)); got != want {
 		t.Fatalf("after a restart: %s\nwant: %s", got, want)
 	}
+}
+
+// answers are the answers among evs.
+func answers(evs []HostEvent) (out []HostEvent) {
+	for _, ev := range evs {
+		if ev.Kind == HostElicitResolved {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+func TestAnAnswerSurvivesARestart(t *testing.T) {
+	ctx := context.Background()
+	st := store.NewInMemoryRunStore()
+	rec := &recordObserver{}
+	var app *App
+	ask := func(actx context.Context, answer core.ElicitationResult) {
+		go func() {
+			for ev := range app.Subscribe(actx) {
+				if ev.Kind == HostElicitRequest && app.RespondToAsk(int(ev.AskID), answer, "phone") == nil {
+					return
+				}
+			}
+		}()
+		_, _ = app.barrierElicit(waitForever)(actx, core.ElicitationRequest{Message: "run rm -rf build?"})
+	}
+	ext := pokeExt{onCall: func() {
+		actx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		ask(actx, core.ElicitationResult{Action: "decline", Content: map[string]any{"why": "s3cret"}})
+	}}
+	stub := chakratest.NewStubProvider(pokeCall(), chakratest.StubTurn{Text: "done"})
+	app, err := NewApp(&Config{}, io.Discard, strings.NewReader(""), WithProvider(stub), WithExtension(ext), WithRunStore(st), WithObserver(rec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RunTurn(ctx, "clean up"); err != nil {
+		t.Fatal(err)
+	}
+	live := answers(rec.evs)
+	if len(live) != 1 || live[0].Action != "decline" || live[0].Message != "run rm -rf build?" || live[0].By != "phone" || live[0].AskID < 0 {
+		t.Fatalf("live: %+v", live)
+	}
+	runID := app.RunID()
+	app.Close()
+
+	stored, err := st.LoadRun(ctx, agent.LoadRunRequest{RunID: runID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range stored.Run.Events {
+		if e.Record != nil && strings.Contains(string(e.Record.Data.Raw()), "s3cret") {
+			t.Errorf("the store has what the user typed: %s", e.Record.Data.Raw())
+		}
+	}
+	again, err := NewApp(&Config{}, io.Discard, strings.NewReader(""), WithProvider(chakratest.NewStubProvider()), WithRunStore(st))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(again.Close)
+	if err := again.AttachRun(ctx, runID); err != nil {
+		t.Fatal(err)
+	}
+	sub, cancel := context.WithCancel(ctx)
+	defer cancel()
+	back := answers(drain(t, again.Subscribe(sub), HostTurnDone, 1))
+	if len(back) != 1 || back[0].Action != "decline" || back[0].Message != "run rm -rf build?" || back[0].By != "phone" || back[0].AskID != -1 || back[0].Cursor != live[0].Cursor {
+		t.Fatalf("after a restart: %+v\nlive: %+v", back, live)
+	}
+}
+
+// waitForever is a local prompt that nobody answers.
+func waitForever(ctx context.Context, _ core.ElicitationRequest) (core.ElicitationResult, error) {
+	<-ctx.Done()
+	return core.ElicitationResult{}, ctx.Err()
 }

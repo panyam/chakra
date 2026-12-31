@@ -567,13 +567,6 @@ func (s *HostService) Dispatch(ctx context.Context, req *connect.Request[webv1.D
 	return connect.NewResponse(&webv1.DispatchResponse{Result: wire.CommandToProto(res)}), nil
 }
 
-// askActions are MCP's names for the actions.
-var askActions = map[webv1.AskAction]string{
-	webv1.AskAction_ASK_ACTION_ACCEPT:  "accept",
-	webv1.AskAction_ASK_ACTION_DECLINE: "decline",
-	webv1.AskAction_ASK_ACTION_CANCEL:  "cancel",
-}
-
 // RespondToAsk answers a pending elicitation on the selected session. A client
 // reads the AskID off a Frame and passes it here. First responder wins. An
 // unknown or already-answered ask is CodeFailedPrecondition, because it is app
@@ -585,8 +578,8 @@ func (s *HostService) RespondToAsk(ctx context.Context, req *connect.Request[web
 	if err != nil {
 		return nil, err
 	}
-	action, ok := askActions[req.Msg.GetAction()]
-	if !ok {
+	action := wire.AskActionFromProto(req.Msg.GetAction())
+	if action == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("an answer needs an action: accept, decline or cancel"))
 	}
 	result := core.ElicitationResult{Action: action}
