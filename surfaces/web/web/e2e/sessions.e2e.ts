@@ -90,11 +90,11 @@ test("two tabs show two sessions, and a reload keeps each", async ({ context, re
     await tabs[i].goto(`/chat/sessions/${ids[i]}`);
     await tabs[i].getByPlaceholder(/Message the agent/).fill(`only in tab ${i}`);
     await tabs[i].keyboard.press("Enter");
-    await expect(tabs[i].locator(".conv-user", { hasText: `only in tab ${i}` })).toBeVisible();
+    await expect(tabs[i].locator(".line.user", { hasText: `only in tab ${i}` })).toBeVisible();
   }
   for (const i of [0, 1]) {
     await tabs[i].reload();
-    await expect(tabs[i].locator(".conv-user", { hasText: `only in tab ${i}` })).toBeVisible();
+    await expect(tabs[i].locator(".line.user", { hasText: `only in tab ${i}` })).toBeVisible();
     await expect(tabs[i].getByText(`only in tab ${1 - i}`)).toHaveCount(0);
     await expect(tabs[i]).toHaveTitle(`${["Left", "Right"][i]} · agentweb`);
   }
@@ -152,13 +152,13 @@ test("a message from outside shows who sent it, starts a turn, and comes back af
   const id = await makeSession(request, "Waiting for the build");
   await page.goto(`/chat/sessions/${id}`);
   await call(request, "MessageSession", { sessionId: id, fromName: "nightly build", text: "the build is green" });
-  const line = page.getByText("message from nightly build: the build is green").first();
+  const line = page.getByRole("log").getByText("message from nightly build: the build is green");
   await expect(line).toBeVisible();
   // It started a turn, and the turn ended.
   await expect
     .poll(async () => (await call(request, "ListEvents", { sessionId: id })).frames.map((f: any) => f.kind))
     .toEqual(expect.arrayContaining(["session-message", "trigger-fired", "turn-done"]));
-  await expect(page.getByText("on it").first()).toBeVisible();
+  await expect(page.getByRole("log").getByText("on it")).toBeVisible();
   await expect(page.getByText("from another surface")).toHaveCount(0);
   await page.reload();
   await expect(line).toBeVisible();

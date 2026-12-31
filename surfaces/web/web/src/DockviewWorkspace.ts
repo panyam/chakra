@@ -4,7 +4,7 @@ import type { PanelId } from "./panels.js";
 import type { PanelStores } from "./stores.js";
 import type { IslandSpec, LCMComponent } from "@panyam/tsappkit";
 import type { PageContext } from "./page.js";
-import { conversationIsland } from "./ConversationPanel.js";
+import { chatIsland } from "./ChatPanel.js";
 import { subAgentIsland } from "./SubAgentPanel.js";
 import { timelineIsland } from "./TimelinePanel.js";
 import { memoryIsland } from "./MemoryPanel.js";
@@ -43,7 +43,7 @@ export default function dock(el: HTMLElement, _island: IslandSpec, ctx: PageCont
 function mountIsland(id: PanelId, host: HTMLElement, stores: PanelStores): void {
   switch (id) {
     case "conversation":
-      conversationIsland(host, stores.conversation);
+      chatIsland(host, stores.conversation);
       break;
     case "subagents":
       subAgentIsland(host, stores.subAgents);

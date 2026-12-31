@@ -9,6 +9,9 @@ export default defineConfig({
   ssr: { resolve: { conditions: ["browser", "module", "import", "default"] } },
   test: { server: { deps: { inline: [/solid-js/, /tsappkit/] } } },
   resolve: {
-    alias: { "@panyam/chakra-web": fileURLToPath(new URL("../ts/src/index.ts", import.meta.url)) },
+    alias: [
+      { find: /^@panyam\/chakra-web$/, replacement: fileURLToPath(new URL("../ts/src/index.ts", import.meta.url)) },
+      { find: /^@panyam\/chakra-web\/view$/, replacement: fileURLToPath(new URL("../ts/src/view/index.ts", import.meta.url)) },
+    ],
   },
 });

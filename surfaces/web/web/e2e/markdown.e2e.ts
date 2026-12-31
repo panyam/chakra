@@ -1,0 +1,30 @@
+import { expect, test } from "@playwright/test";
+
+// A turn's two answers are two messages, each formatted, with the tool call
+// between them.
+for (const [name, query, size] of [
+  ["desktop", "", { width: 1200, height: 800 }],
+  ["phone", "?layout=mobile", { width: 390, height: 700 }],
+] as const) {
+  test(`an answer's markdown is formatted on a ${name}, and after a reload`, async ({ page, request }) => {
+    const res = await request.post("/chakra.web.v1.HostService/CreateSession", { data: { profile: "markdown" } });
+    const { sessionId } = await res.json();
+    await page.setViewportSize(size);
+    await page.goto(`/chat/sessions/${sessionId}${query}`);
+    await page.getByPlaceholder(/Message the agent/).fill("**which** binaries?");
+    await page.keyboard.press("Enter");
+    const check = async () => {
+      const log = page.getByRole("log");
+      await expect(log.getByRole("heading", { name: "Binaries" })).toBeVisible();
+      await expect(log.getByRole("cell", { name: "surfaces/chat" })).toBeVisible();
+      await expect(log.locator("pre")).toHaveText("func main() {}");
+      await expect(log.locator(".line")).toHaveClass([/user/, /assistant/, /tool/, /assistant/]);
+      await expect(log.locator(".line").nth(0)).toHaveText("**which** binaries?");
+      await expect(log.locator(".line").nth(1)).toHaveText("Let me look.");
+      await expect(log.locator(".line").nth(2)).toHaveText("lookup · done");
+    };
+    await check();
+    await page.reload();
+    await check();
+  });
+}

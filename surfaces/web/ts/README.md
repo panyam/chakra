@@ -38,6 +38,40 @@ await session.submit({ input: "hello" });
 - `onState` reports `connecting`, `open`, `reconnecting` (with the attempt number and the wait),
   and `closed`.
 
+## The chat view: `@panyam/chakra-web/view`
+
+Say your page has its own agent backend and needs a chat box. `<chakra-chat-view>` draws the
+conversation, a question that waits for an answer, and the input box. It knows no server and no
+framework. You set `state`, and listen for what the user does:
+
+```ts
+import "@panyam/chakra-web/view";
+
+const view = document.createElement("chakra-chat-view");
+document.querySelector("#chat")!.append(view); // it fills this element's height
+const items = [{ role: "assistant", text: "**Hi.** Ask me about this page." }];
+view.state = { items };
+view.addEventListener("chat-send", (e) => {
+  const { text } = (e as CustomEvent<{ text: string }>).detail;
+  items.push({ role: "user", text });
+  view.state = { items: [...items], pending: "thinking…" };
+});
+```
+
+- Put a message that is still arriving in `state.streaming`. It shows as plain text. Move it to
+  `items` when it is complete, and the view formats its markdown.
+- The other events are `chat-ask`, `chat-field`, `chat-stop`, `chat-dismiss` and `chat-link`.
+  `ChatState` and `ChatViewEvents` describe each field.
+- An item with a `node` shows an element of your own, such as a card for a tool's result.
+- The slots `header` and `above-input` take your own controls.
+- Set `pathLinks = true` when your page can open files. A link such as `[main.go](cmd/main.go)`
+  then sends `chat-link` with `path: true`.
+- Set `--chakra-bg`, `--chakra-fg`, `--chakra-muted`, `--chakra-user`, `--chakra-panel`,
+  `--chakra-border`, `--chakra-accent` and `--chakra-error` to use your own colors.
+
+A model can repeat text from a file or a web page that someone else wrote. So HTML tags show as
+text, only `http`, `https` and `mailto` links open, and an image shows as a link and never loads.
+
 The package version follows the `surfaces/web` Go module's tag, so a client and the server it
 talks to agree on `host.proto` when their versions match.
 

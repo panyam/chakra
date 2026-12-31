@@ -9,7 +9,7 @@ const pack = Array.isArray(out) ? out[0] : Object.values(out)[0];
 const files = pack.files.map((f) => f.path).sort();
 
 const problems = [];
-for (const need of ["package.json", "README.md", "dist/index.js", "dist/index.d.ts"]) {
+for (const need of ["package.json", "README.md", "dist/index.js", "dist/index.d.ts", "dist/view/index.js", "dist/view/index.d.ts"]) {
   if (!files.includes(need)) problems.push(`missing ${need} (run the build first)`);
 }
 for (const f of files) {

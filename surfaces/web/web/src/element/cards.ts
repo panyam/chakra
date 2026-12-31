@@ -15,8 +15,8 @@ export interface ToolCall {
 export type ToolRenderer = (result: ToolResultJson, call: ToolCall) => Node | null;
 
 // ToolCard is one finished tool call that gets a card. anchor is the number
-// of transcript lines that existed when its turn began, the same anchor
-// Activity uses. A card keeps its anchor after the turn ends, so it stays
+// of transcript lines that existed when the call began, the same anchor its
+// ToolLine has. A card keeps its anchor after the turn ends, so it stays
 // between the question and the answer while later turns go by.
 export interface ToolCard {
   call: ToolCall;

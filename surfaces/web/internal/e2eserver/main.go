@@ -9,6 +9,8 @@
 // asks to run a lookup tool, which needs approval, then thinks and answers.
 // The tool's result carries structured content for the card check (#496),
 // and a second turn answers with text alone.
+// A "markdown" profile says something, runs the tool, then answers with a
+// table and code (#746).
 // With -pages-addr, the server also serves web/e2e/pages on a second port.
 // So those pages load the element and call the API across origins, the way a
 // page from another app does.
@@ -141,6 +143,15 @@ func elementApp(context.Context, web.SessionSpec) (*host.App, error) {
 		host.WithElicitationUI(awaitSurface))
 }
 
+func markdownApp(context.Context, web.SessionSpec) (*host.App, error) {
+	cfg := &host.Config{Model: host.ModelConfig{BaseURL: "markdown", Model: "stub-markdown"}}
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Text: "Let me **look**.", ToolCalls: []agent.ToolCall{{ID: "l1", Name: "lookup", Args: core.NewRawJSON([]byte(`{}`))}}},
+		chakratest.StubTurn{Text: "## Binaries\n\n| name | path |\n|---|---|\n| agentchat | `surfaces/chat` |\n\n```go\nfunc main() {}\n```\n"},
+	)
+	return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithExtension(lookupTool{}))
+}
+
 // awaitSurface never answers an ask, so the browser's RespondToAsk does, as
 // in agentweb. The default terminal responder reads empty input and declines.
 func awaitSurface(ctx context.Context, _ core.ElicitationRequest) (core.ElicitationResult, error) {
@@ -194,6 +205,7 @@ func main() {
 			}
 		}}),
 		web.WithProfile(web.Profile{Name: "element", Build: elementApp}),
+		web.WithProfile(web.Profile{Name: "markdown", Build: markdownApp}),
 		web.WithLinks(web.Links{Addresses: func() []string { return []string{"http://" + *addr, "https://devbox.example.com"} }}))
 	// agentweb's CORS layer, so the pages on the second origin can call in.
 	h = middleware.CORS(middleware.NewOriginChecker([]string{"localhost"}),

@@ -1,3 +1,4 @@
+import { copyText } from "@panyam/chakra-web/view";
 import { For, Show, createEffect, createSignal } from "solid-js";
 import { SolidIsland } from "@panyam/tsappkit-solid";
 import type { EventBus } from "@panyam/tsappkit";
@@ -20,29 +21,6 @@ function Code(props: { url: string }) {
       <path d={path()} fill="#000" />
     </svg>
   );
-}
-
-// copyText works on a page opened by IP address too, where the browser has no
-// clipboard API because the page isn't on HTTPS. It returns false when the
-// browser refuses. near is where the helper goes, since a modal dialog makes
-// the rest of the page unselectable.
-async function copyText(text: string, near: HTMLElement): Promise<boolean> {
-  if (navigator.clipboard) {
-    return navigator.clipboard.writeText(text).then(
-      () => true,
-      () => false,
-    );
-  }
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.readOnly = true;
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  near.append(area);
-  area.select();
-  const ok = document.execCommand("copy");
-  area.remove();
-  return ok;
 }
 
 function warning(r: GetSessionLinksResponse): string {

@@ -20,9 +20,15 @@ describe("foldActivity", () => {
       re({ case: "toolEnd", value: { call: { id: "1", name: "search" } } }),
     );
     expect(a.tools).toEqual([
-      { id: "1", name: "search", status: "done" },
-      { id: "2", name: "write", status: "denied" },
+      { id: "1", name: "search", status: "done", anchor: 0 },
+      { id: "2", name: "write", status: "denied", anchor: 1 },
     ]);
+  });
+
+  it("puts a call after the lines that came before it", () => {
+    const begin = (id: string) => re({ case: "toolBegin", value: { call: { id, name: "x" } } });
+    const a = foldActivity(foldActivity(foldActivity(emptyActivity, re({ case: "turnBegin", value: {} }), 1), begin("1"), 1), begin("2"), 2);
+    expect([a.anchor, ...a.tools.map((t) => t.anchor)]).toEqual([1, 1, 2]);
   });
 
   it("returns the same object for events it does not use", () => {

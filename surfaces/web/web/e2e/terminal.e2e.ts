@@ -8,7 +8,7 @@ test("a tty process renders in a terminal view", async ({ page }) => {
   await expect(page.getByText(/model .*stub-coder/)).toBeVisible();
   await page.getByPlaceholder(/Message the agent/).fill("run the demo");
   await page.getByPlaceholder(/Message the agent/).press("Enter");
-  await expect(page.getByText("demo done").first()).toBeVisible();
+  await expect(page.getByRole("log").getByText("demo done")).toBeVisible();
 
   await page.getByText("Tools & Offload").click();
   const rows = page.locator(".tool-term .xterm-rows");

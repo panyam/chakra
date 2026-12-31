@@ -159,37 +159,8 @@ body[data-page="session"][data-layout="mobile"] .topbar-brand { display: none; }
 .dock-menu-list { position: absolute; right: 0; top: 100%; margin-top: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; min-width: 160px; z-index: 20; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
 .dock-menu-item { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--fg); padding: .4rem .6rem; cursor: pointer; }
 .dock-menu-item:hover { background: var(--line); }
-/* Conversation panel */
-.conv { display: flex; flex-direction: column; height: 100%; }
-.conv-compose { flex: none; }
-.conv-log { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .8rem; }
-.conv-turn { display: flex; flex-direction: column; gap: .2rem; max-width: 46rem; }
-.conv-role { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
-.conv-text { white-space: pre-wrap; padding: .5rem .7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
-.conv-user { align-self: flex-end; align-items: flex-end; }
-.conv-user .conv-text { background: var(--user); }
-.conv-system .conv-text { background: var(--sys); font-size: 13px; }
-.conv-streaming .conv-text { border-style: dashed; }
-.conv-activity { color: var(--muted); font-size: 12px; font-style: italic; }
-.conv-error { color: var(--err); font-size: 13px; }
-.conv-from { color: var(--muted); font-size: 10px; text-transform: none; letter-spacing: 0; font-style: italic; }
-.conv-resolved { display: flex; align-items: center; gap: .5rem; align-self: center; color: var(--muted); font-size: 12px; font-style: italic; padding: .1rem .2rem; }
-.conv-resolved-dismiss { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; line-height: 1; padding: 0 .2rem; }
-.conv-ask { border-top: 1px solid var(--line); background: var(--sys); padding: .7rem 1rem; display: flex; flex-direction: column; gap: .5rem; min-height: 0; max-height: 75%; }
-.conv-ask > * { flex: none; }
-.conv-ask > .conv-ask-msg { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-.conv-ask-msg { font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
-.conv-ask-actions { display: flex; gap: .5rem; }
-.conv-ask-fields { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
-.conv-ask-field { display: flex; align-items: center; gap: .35rem; cursor: pointer; }
-.conv-approve, .conv-decline { border: 1px solid var(--line); border-radius: 6px; padding: .3rem .8rem; cursor: pointer; }
-.conv-approve { background: var(--accent); color: #fff; border-color: var(--accent); }
-.conv-decline { background: var(--bg); color: var(--fg); }
-.conv-compose { display: flex; gap: .5rem; align-items: flex-end; padding: .7rem 1rem; border-top: 1px solid var(--line); background: var(--panel); }
-.conv-ta { flex: 1; resize: none; font: inherit; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
-.conv-send { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 18px; cursor: pointer; }
-.conv-send:disabled { opacity: .4; cursor: default; }
-.conv-stop { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 14px; cursor: pointer; }
+/* The chat has its own styles, and takes the page's colors. */
+chakra-chat-view { --chakra-bg: var(--bg); --chakra-fg: var(--fg); --chakra-muted: var(--muted); --chakra-user: var(--user); --chakra-panel: var(--panel); --chakra-border: var(--line); --chakra-accent: var(--accent); --chakra-error: var(--err); }
 /* Observability panels (#1198) */
 .obs { display: flex; flex-direction: column; height: 100%; min-height: 0; font-size: 13px; }
 .obs-list { flex: 1; min-height: 0; overflow-y: auto; padding: .5rem .4rem; display: flex; flex-direction: column; gap: 2px; }

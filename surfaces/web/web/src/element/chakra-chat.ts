@@ -1,9 +1,12 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
-import { hostClient, scoped } from "@panyam/chakra-web";
+import { hostClient, scoped, type Frame } from "@panyam/chakra-web";
 import { createConversationStore, type ConversationStore } from "../conversation.js";
 import { WatchStream } from "@panyam/chakra-web";
-import { emptyActivity, foldActivity, type Activity } from "./activity.js";
-import { foldCards, renderCard, type CardView, type ToolCard, type ToolRenderer } from "./cards.js";
+import type { ChakraChatView, ChatItem, ChatState, ChatViewEvents } from "@panyam/chakra-web/view";
+import "@panyam/chakra-web/view";
+import { chatState, type Between } from "../chat-items.js";
+import type { Activity } from "./activity.js";
+import { foldCards, renderCard, type ToolCard, type ToolRenderer } from "./cards.js";
 import { chatTools, type Prompt } from "./prompts.js";
 
 // ToolRoomLike is the part of @panyam/mcpkit-rooms' ToolRoom the element
@@ -50,6 +53,8 @@ interface ToolRoomLike {
 // on itself after it creates the session. The page needs to be on an origin
 // the server allows (agentweb --allow-origin; localhost always is).
 //
+// The panel is a <chakra-chat-view>, and its --chakra-* colors work here too.
+//
 // Solid's reactive core runs inside the bundle to share ConversationStore
 // with agentweb's page. It never touches the page's DOM or globals, so a page
 // built on React, Solid or anything else hosts the element unchanged.
@@ -57,6 +62,12 @@ export class ChakraChat extends HTMLElement {
   static observedAttributes = ["server-url", "profile", "session-id", "token", "room-join", "chat-tools"];
 
   private root: ShadowRoot;
+  private view: ChakraChatView;
+  // base is what the session shows. failure and note are the element's own
+  // error and notice.
+  private base: ChatState = { items: [] };
+  private failure = "";
+  private note = "";
   private dispose: (() => void) | null = null;
   private watch: WatchStream | null = null;
   private store: ConversationStore | null = null;
@@ -66,27 +77,37 @@ export class ChakraChat extends HTMLElement {
   private roomReady: Promise<ToolRoomLike | null> = Promise.resolve(null);
   private setPrompts: ((fn: (p: Prompt[]) => Prompt[]) => void) | null = null;
   private renderers = new Map<string, ToolRenderer>();
-  private cardViews = new WeakMap<ToolCard, HTMLElement | null>();
+  private cardItems = new WeakMap<ToolCard, ChatItem | null>();
 
   constructor() {
     super();
     this.root = this.attachShadow({ mode: "open" });
     this.root.innerHTML = TEMPLATE;
-    const allow = this.root.querySelector<HTMLInputElement>(".room input")!;
+    // createElement gives a working view at once. One written in TEMPLATE
+    // would start only when the element joins the page.
+    this.view = document.createElement("chakra-chat-view");
+    const bar = this.root.querySelector<HTMLElement>(".room")!;
+    this.view.append(bar);
+    this.root.append(this.view);
+    const allow = bar.querySelector("input")!;
     allow.addEventListener("change", () => this.toolRoom?.setAgentsAllowed(allow.checked));
-    const form = this.root.querySelector("form")!;
-    const input = this.root.querySelector("textarea")!;
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const text = input.value;
-      input.value = "";
-      void this.store?.submit(text);
+    this.on("chat-send", ({ text }) => void this.store?.submit(text));
+    this.on("chat-ask", ({ action }) => void this.store?.respondToAsk(action as "accept" | "decline" | "cancel"));
+    this.on("chat-field", ({ name, value }) => this.store?.setAskField(name, value));
+    this.on("chat-dismiss", () => {
+      this.note = "";
+      this.store?.dismissResolved();
+      this.show();
     });
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        form.requestSubmit();
-      }
+    this.show();
+  }
+
+  // on handles one of the view's events. The view is inside this element, so
+  // its events stop here and don't reach the page.
+  private on<K extends keyof ChatViewEvents>(name: K, fn: (detail: ChatViewEvents[K]) => void): void {
+    this.view.addEventListener(name, (e) => {
+      e.stopPropagation();
+      fn((e as CustomEvent<ChatViewEvents[K]>).detail);
     });
   }
 
@@ -192,18 +213,16 @@ export class ChakraChat extends HTMLElement {
     createRoot((dispose) => {
       this.dispose = dispose;
       const store = createConversationStore(session);
-      const [activity, setActivity] = createSignal<Activity>(emptyActivity);
       const [prompts, setPrompts] = createSignal<Prompt[]>([]);
       const [cards, setCards] = createSignal<ToolCard[]>([]);
       this.setPrompts = setPrompts;
       this.store = store;
       this.watch = new WatchStream(session, (ev) => {
         store.ingest(ev);
-        const a = setActivity((a) => foldActivity(a, ev, store.turns().length));
-        setCards((c) => foldCards(c, ev, a.anchor, (name) => this.renderers.has(name)));
+        setCards((c) => foldCards(c, ev, transcriptAnchor(store.work(), ev), (name) => this.renderers.has(name)));
       });
       this.watch.start();
-      createEffect(() => this.render(store, activity(), cards(), prompts()));
+      createEffect(() => this.render(store, cards(), prompts()));
     });
     const join = this.getAttribute("room-join");
     return join ? this.joinRoom(gen, join) : null;
@@ -253,106 +272,63 @@ export class ChakraChat extends HTMLElement {
   }
 
   private showNotice(text: string): void {
-    this.root.querySelector(".notice")!.textContent = text;
+    this.note = text;
+    this.show();
   }
 
-  private render(store: ConversationStore, activity: Activity, cards: ToolCard[], prompts: Prompt[]): void {
-    const log = this.root.querySelector(".log")!;
-    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
-    const turns = store.turns().map((t) => (t.answer ? null : line(t.role, t.text, t.steer ? "steer" : "", t.from)));
-    // Each turn's tool activity and cards go before the transcript line at
-    // their anchor, so they sit after the question and before the answer.
-    const between = (i: number): Node[] => [
-      ...(i === activity.anchor && activity.thinking ? [thinking(activity.thinking)] : []),
-      ...(i === activity.anchor ? activity.tools.map((t) => line("tool", `${t.name} · ${t.status}`, t.status)) : []),
-      ...cards.filter((c) => c.anchor === i).flatMap((c) => this.cardView(c) ?? []),
-    ];
-    const last = Math.max(turns.length, activity.anchor, ...cards.map((c) => c.anchor));
-    const transcript: Node[] = [];
-    for (let i = 0; i <= last; i++) transcript.push(...between(i), ...(turns[i] ? [turns[i]!] : []));
-    log.replaceChildren(
-      ...transcript,
-      ...(store.streaming() ? [line("assistant", store.streaming(), "streaming")] : []),
-      ...prompts.map(promptCard),
-      ...(store.awaiting() && !store.streaming() ? [line("system", store.activity() || "thinking…", "pending")] : []),
-    );
-    if (atBottom) log.scrollTop = log.scrollHeight;
-
-    this.renderAsk(store);
-    const resolved = store.resolved();
-    this.root.querySelector(".notice")!.textContent = resolved ? resolved.text : "";
-    this.showError(store.error());
-  }
-
-  // cardView renders a card once and keeps its node, since render rebuilds
-  // the log on every streamed delta.
-  private cardView(card: ToolCard): HTMLElement | null {
-    if (this.cardViews.has(card)) return this.cardViews.get(card)!;
-    const view: CardView | null = renderCard(card, this.renderers);
-    let el: HTMLElement | null = null;
-    if (view && "node" in view) {
-      el = document.createElement("div");
-      el.className = "line card";
-      el.dataset.tool = card.call.name;
-      el.append(view.node);
-    } else if (view) {
-      el = line("tool", `${card.call.name} · card failed: ${view.error}`, "error");
-    }
-    this.cardViews.set(card, el);
-    return el;
-  }
-
-  private renderAsk(store: ConversationStore): void {
-    const box = this.root.querySelector<HTMLElement>(".ask")!;
-    const ask = store.ask();
-    box.hidden = !ask;
-    if (!ask) {
-      box.replaceChildren();
-      return;
-    }
-    const msg = document.createElement("p");
-    msg.textContent = ask.message;
-    const fields = ask.fields.map((f) => {
-      const label = document.createElement("label");
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = f.value;
-      box.addEventListener("change", () => store.setAskField(f.name, box.checked));
-      label.append(box, ` ${f.title}`);
-      return label;
+  private render(store: ConversationStore, cards: ToolCard[], prompts: Prompt[]): void {
+    const extra: Between[] = cards.flatMap((c, i) => {
+      const item = this.cardItem(c, `card ${i}`);
+      return item ? [{ anchor: c.anchor, item }] : [];
     });
-    const buttons = (["accept", "decline", "cancel"] as const).map((action) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = action;
-      b.addEventListener("click", () => void store.respondToAsk(action));
-      return b;
-    });
-    const row = document.createElement("div");
-    row.className = "buttons";
-    row.append(...buttons);
-    box.replaceChildren(msg, ...fields, row);
+    const state = chatState(store, { answers: false, actions, extra });
+    this.base = { ...state, items: [...state.items, ...prompts.map((p) => this.promptItem(p))] };
+    this.show();
+  }
+
+  private show(): void {
+    const s = this.base;
+    this.view.state = { ...s, notice: s.notice || this.note, dismissible: true, error: s.error || this.failure, placeholder: "Ask the agent…" };
+  }
+
+  // cardItem renders a card once and keeps it, since render runs for every
+  // piece of streamed text.
+  private cardItem(card: ToolCard, id: string): ChatItem | null {
+    if (this.cardItems.has(card)) return this.cardItems.get(card)!;
+    const view = renderCard(card, this.renderers);
+    const tool = card.call.name;
+    let item: ChatItem | null = null;
+    if (view && "node" in view) item = { id, role: "card", tool, node: view.node };
+    else if (view) item = { id, role: "tool", status: "error", text: `${tool} · card failed: ${view.error}` };
+    this.cardItems.set(card, item);
+    return item;
+  }
+
+  private promptItems = new WeakMap<Prompt, ChatItem>();
+
+  private promptItem(p: Prompt): ChatItem {
+    let item = this.promptItems.get(p);
+    if (!item) this.promptItems.set(p, (item = { id: `prompt ${p.id}`, role: "prompt", node: promptCard(p) }));
+    return item;
   }
 
   private showError(text: string): void {
-    const el = this.root.querySelector<HTMLElement>(".error")!;
-    el.textContent = text;
-    el.hidden = !text;
+    this.failure = text;
+    this.show();
   }
 }
 
-function line(role: string, text: string, extra: string, from = ""): HTMLElement {
-  const el = document.createElement("div");
-  el.className = `line ${role}${extra ? " " + extra : ""}`;
-  el.dataset.role = role;
-  el.textContent = text;
-  if (from) el.dataset.from = `from ${from}`;
-  return el;
+const actions = (["accept", "decline", "cancel"] as const).map((action) => ({ action, label: action }));
+
+// transcriptAnchor is where a finished call's card goes, beside the call.
+function transcriptAnchor(a: Activity, ev: Frame): number {
+  const re = ev.event.case === "runnerEvent" ? ev.event.value.event : undefined;
+  const id = re?.case === "toolEnd" ? re.value.call?.id : undefined;
+  return a.tools.find((t) => t.id === id)?.anchor ?? a.anchor;
 }
 
 function promptCard(p: Prompt): HTMLElement {
   const el = document.createElement("div");
-  el.className = "line prompt";
   el.setAttribute("role", "group");
   el.setAttribute("aria-label", "the agent asks you");
   const q = document.createElement("p");
@@ -370,75 +346,20 @@ function promptCard(p: Prompt): HTMLElement {
   return el;
 }
 
-function thinking(text: string): HTMLElement {
-  const el = document.createElement("details");
-  el.className = "line thinking";
-  const summary = document.createElement("summary");
-  summary.textContent = "thinking";
-  const body = document.createElement("div");
-  body.textContent = text;
-  el.append(summary, body);
-  return el;
-}
-
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
 const TEMPLATE = `
 <style>
-  :host {
-    --chakra-bg: #fff; --chakra-fg: #1d1d1f; --chakra-muted: #6e6e73;
-    --chakra-user: #e8f0fe; --chakra-border: #d2d2d7; --chakra-accent: #0b57d0;
-    --chakra-error: #b3261e;
-    display: flex; flex-direction: column; min-height: 240px; height: 100%;
-    font: 14px/1.45 system-ui, sans-serif; color: var(--chakra-fg);
-    background: var(--chakra-bg); border: 1px solid var(--chakra-border); border-radius: 8px;
-    box-sizing: border-box;
-  }
-  @media (prefers-color-scheme: dark) {
-    :host {
-      --chakra-bg: #1c1c1e; --chakra-fg: #f2f2f7; --chakra-muted: #a1a1a6;
-      --chakra-user: #233a5e; --chakra-border: #3a3a3c; --chakra-accent: #8ab4f8;
-      --chakra-error: #f2b8b5;
-    }
-  }
-  .log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-  .line { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .user { align-self: flex-end; background: var(--chakra-user); padding: 6px 10px; border-radius: 10px; max-width: 85%; }
-  .system, .tool, .pending, .thinking { color: var(--chakra-muted); font-size: 12px; }
-  .tool::before { content: "⚙ "; }
-  .tool.error, .tool.denied { color: var(--chakra-error); }
-  .card { white-space: normal; }
-  .line[data-from]::before { content: attr(data-from); display: block; color: var(--chakra-muted); font-size: 12px; }
-  .steer::after { content: " (steer)"; color: var(--chakra-muted); font-size: 12px; }
-  .ask { margin: 0 12px 8px; padding: 8px 10px; border: 1px solid var(--chakra-accent); border-radius: 8px; }
-  .ask p { margin: 0 0 6px; }
-  .ask label { display: block; }
-  .buttons { display: flex; gap: 6px; margin-top: 6px; }
-  .notice { color: var(--chakra-muted); font-size: 12px; padding: 0 12px; }
-  .notice:empty { display: none; }
-  .prompt { padding: 8px 10px; border: 1px solid var(--chakra-accent); border-radius: 8px; }
-  .prompt p { margin: 0 0 6px; }
-  .room { font-size: 12px; color: var(--chakra-muted); padding: 0 12px 6px; }
+  :host { display: block; min-height: 240px; height: 100%; box-sizing: border-box; overflow: hidden;
+    border: 1px solid var(--chakra-border, #d2d2d7); border-radius: 8px; }
+  @media (prefers-color-scheme: dark) { :host { border-color: var(--chakra-border, #3a3a3c); } }
+  .room { display: block; font-size: 12px; color: var(--chakra-muted, #6e6e73); padding: 0 12px 6px; }
+  @media (prefers-color-scheme: dark) { .room { color: var(--chakra-muted, #a1a1a6); } }
   .room[hidden] { display: none; }
-  .error { color: var(--chakra-error); font-size: 12px; padding: 0 12px 6px; }
-  form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--chakra-border); }
-  textarea { flex: 1; resize: none; font: inherit; color: inherit; background: transparent;
-    border: 1px solid var(--chakra-border); border-radius: 6px; padding: 6px 8px; min-height: 2.4em; }
-  button { font: inherit; border: 1px solid var(--chakra-border); border-radius: 6px;
-    background: transparent; color: inherit; padding: 4px 12px; cursor: pointer; }
-  button[type=submit] { background: var(--chakra-accent); border-color: var(--chakra-accent); color: var(--chakra-bg); }
 </style>
-<div class="log" role="log" aria-live="polite"></div>
-<div class="ask" role="dialog" aria-label="the agent is asking" hidden></div>
-<div class="notice"></div>
-<label class="room" hidden><input type="checkbox"> Let the agent use this page</label>
-<div class="error" role="alert" hidden></div>
-<form>
-  <textarea rows="1" aria-label="message" placeholder="Ask the agent…"></textarea>
-  <button type="submit">Send</button>
-</form>
+<label class="room" slot="above-input" hidden><input type="checkbox"> Let the agent use this page</label>
 `;
 
 if (!customElements.get("chakra-chat")) customElements.define("chakra-chat", ChakraChat);
