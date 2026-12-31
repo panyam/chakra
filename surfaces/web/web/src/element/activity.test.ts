@@ -25,6 +25,24 @@ describe("foldActivity", () => {
     ]);
   });
 
+  it("shows a failure that the tool reports as an error", () => {
+    const a = fold(
+      re({ case: "toolBegin", value: { call: { id: "1", name: "run_test" } } }),
+      re({ case: "toolEnd", value: { call: { id: "1", name: "run_test" }, result: { isError: true, content: [{ type: "text", text: "not permitted" }] } } }),
+    );
+    expect(a.tools[0]!.status).toBe("error");
+  });
+
+  it("keeps the calls of earlier turns, and ends one that never finished", () => {
+    const begin = (id: string) => re({ case: "toolBegin", value: { call: { id, name: "x" } } });
+    const end = (id: string) => re({ case: "toolEnd", value: { call: { id, name: "x" } } });
+    const next = re({ case: "turnBegin", value: {} });
+    // Some models give the first call of every turn the same id.
+    const a = fold(begin("1"), end("1"), begin("2"), next, begin("1"));
+    expect(a.tools.map((t) => `${t.id} ${t.status}`)).toEqual(["1 done", "2 cancelled", "1 running"]);
+    expect(foldActivity(a, end("1")).tools.map((t) => t.status)).toEqual(["done", "cancelled", "done"]);
+  });
+
   it("puts a call after the lines that came before it", () => {
     const begin = (id: string) => re({ case: "toolBegin", value: { call: { id, name: "x" } } });
     const a = foldActivity(foldActivity(foldActivity(emptyActivity, re({ case: "turnBegin", value: {} }), 1), begin("1"), 1), begin("2"), 2);
