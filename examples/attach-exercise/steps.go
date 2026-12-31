@@ -15,8 +15,8 @@ import (
 // setup is what a run varies.
 type setup struct {
 	newA newClient
-	// noApproval and noWait break the demo, for the tests.
-	noApproval, noWait bool
+	// noApproval, noWait and noChange break the demo, for the tests.
+	noApproval, noWait, noChange bool
 }
 
 type result struct {
@@ -26,7 +26,7 @@ type result struct {
 	skipped bool
 }
 
-// run plays the six steps in order. A step that fails stops the rest, since
+// run plays the seven steps in order. A step that fails stops the rest, since
 // each one starts from where the last one ended.
 func run(ctx context.Context, s setup) []result {
 	d := newDemo(s.noApproval, s.noWait)
@@ -54,7 +54,7 @@ func run(ctx context.Context, s setup) []result {
 			}
 			session = created.ID()
 			// B only watches until step 3. Its events show what A did.
-			b, err = attach(ctx, d.url, session)
+			b, err = attach(ctx, d.url, session, labelB)
 			return err
 		}},
 		{"2 client A attaches and submits the task", func() error {
@@ -117,6 +117,23 @@ func run(ctx context.Context, s setup) []result {
 				return err
 			}
 			return a.ShowsTurnOnce(ctx)
+		}},
+		{"7 B changes the approval mode, and A and a new client show it", func() error {
+			mode := "allow"
+			if s.noChange {
+				mode = "ask"
+			}
+			if err := b.SetApprovals(ctx, mode); err != nil {
+				return err
+			}
+			if err := a.ShowsChange(ctx, "allow"); err != nil {
+				return fmt.Errorf("client A: %w", err)
+			}
+			st, err := hostclient.New(d.url, hostclient.Options{}).Session(session).Status(ctx)
+			if err == nil && st.GetApprovalMode() != "allow" {
+				err = fmt.Errorf("a new client reads approval mode %q", st.GetApprovalMode())
+			}
+			return err
 		}},
 	}
 	var out []result

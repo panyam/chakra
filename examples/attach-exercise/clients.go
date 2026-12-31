@@ -30,6 +30,8 @@ type participant interface {
 	// ShowsTurnOnce waits for the finished turn, and fails if any part of it
 	// is missing or shown twice.
 	ShowsTurnOnce(ctx context.Context) error
+	// ShowsChange waits until the client shows that B set the approval mode.
+	ShowsChange(ctx context.Context, mode string) error
 	// Exited says why the client stopped by itself, or nil if it is running.
 	Exited() error
 	// Kill ends the client without warning and waits until it is gone.
@@ -53,11 +55,14 @@ type goClient struct {
 }
 
 func attachGo(ctx context.Context, url, session string) (participant, error) {
-	return attach(ctx, url, session)
+	return attach(ctx, url, session, "terminal")
 }
 
-func attach(ctx context.Context, url, session string) (*goClient, error) {
-	c := &goClient{session: hostclient.New(url, hostclient.Options{}).Session(session), changed: make(chan struct{})}
+// labelB is what B calls itself. A shows it beside what B does.
+const labelB = "phone"
+
+func attach(ctx context.Context, url, session, label string) (*goClient, error) {
+	c := &goClient{session: hostclient.New(url, hostclient.Options{By: label}).Session(session), changed: make(chan struct{})}
 	if _, err := c.session.Status(ctx); err != nil {
 		return nil, err
 	}
@@ -138,6 +143,23 @@ func (c *goClient) ShowsAsk(ctx context.Context, up bool) error {
 	if err == nil && done.AskID != ask.AskID {
 		err = fmt.Errorf("ask %d is up, and ask %d was resolved", ask.AskID, done.AskID)
 	}
+	if err == nil && (done.By != labelB || done.Action != "accept") {
+		err = fmt.Errorf("the ask was resolved with %q by %q", done.Action, done.By)
+	}
+	return err
+}
+
+// SetApprovals changes the session's approval mode, as a user would.
+func (c *goClient) SetApprovals(ctx context.Context, mode string) error {
+	_, err := c.session.Dispatch(ctx, "/approve "+mode)
+	return err
+}
+
+func (c *goClient) ShowsChange(ctx context.Context, mode string) error {
+	ev, err := c.waitFor(ctx, host.HostSessionUpdated)
+	if err == nil && (ev.By != labelB || ev.Settings == nil || ev.Settings.ApprovalMode != mode) {
+		err = fmt.Errorf("the change is %q by %q", ev.Message, ev.By)
+	}
 	return err
 }
 
@@ -147,7 +169,7 @@ func (c *goClient) Approve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return c.session.RespondToAsk(ctx, ask.AskID, core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}}, "client B")
+	return c.session.RespondToAsk(ctx, ask.AskID, core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}}, "")
 }
 
 func (c *goClient) ShowsTurnOnce(ctx context.Context) error {
@@ -317,7 +339,7 @@ func (t *terminal) ShowsAsk(ctx context.Context, up bool) error {
 		if strings.Contains(screen, "confirm (y/n)") != up {
 			return fmt.Errorf("the approval prompt is up = %v", !up)
 		}
-		if !up && !strings.Contains(screen, "answered by client B") {
+		if !up && !strings.Contains(screen, "approved on "+labelB) {
 			return errors.New("the prompt went away without a word about who answered")
 		}
 		return nil
@@ -326,7 +348,7 @@ func (t *terminal) ShowsAsk(ctx context.Context, up bool) error {
 
 func (t *terminal) ShowsTurnOnce(ctx context.Context) error {
 	once := func(screen string) error {
-		for _, want := range []string{"› " + task, "✓ deploy", "answered by client B", answer} {
+		for _, want := range []string{"› " + task, "✓ deploy", "approved on " + labelB, answer} {
 			if n := strings.Count(screen, want); n != 1 {
 				return fmt.Errorf("%q is on the screen %d times", want, n)
 			}
@@ -350,6 +372,17 @@ func (t *terminal) ShowsTurnOnce(ctx context.Context) error {
 	// A repeat would come later, so look again.
 	time.Sleep(300 * time.Millisecond)
 	return t.shows(ctx, once)
+}
+
+func (t *terminal) ShowsChange(ctx context.Context, mode string) error {
+	return t.shows(ctx, func(screen string) error {
+		for _, want := range []string{"approval mode: " + mode + " (from " + labelB + ")", "approvals " + mode} {
+			if !strings.Contains(screen, want) {
+				return fmt.Errorf("%q isn't on the screen", want)
+			}
+		}
+		return nil
+	})
 }
 
 func (t *terminal) Kill() {
