@@ -1,0 +1,839 @@
+diff --git a/.devloop.yaml b/.devloop.yaml
+new file mode 100644
+index 00000000..2735e3ae
+--- /dev/null
++++ b/.devloop.yaml
+@@ -0,0 +1,173 @@
++# make dev: every demo in the tree, live reloaded. docs/DEV.md explains it.
++#
++# devloop restarts a rule's long-running command when a file it watches
++# changes. The trap it has with Go binaries (devloop #126) is that running a
++# binary touches it, so a rule that watched its own binary would loop. Every
++# serve rule therefore watches a stamp that scripts/dev/build.sh writes after
++# a successful build, and runs the binary through scripts/dev/serve.sh.
++settings:
++  prefix_logs: true
++  prefix_max_length: 7
++  color_logs: true
++  default_debounce_delay: 500ms
++
++rules:
++  # One build per demo, so a Go change in host/ only rebuilds what imports it
++  # (go build decides what is stale) and the rest of the tree keeps serving.
++  build-agentweb:
++    prefix: agentweb
++    watch:
++      - action: include
++        patterns:
++          - surfaces/web/**
++          - host/**
++          - examples/dogfood/**
++          - scripts/dev/**
++      - action: exclude
++        patterns:
++          - "**/*_test.go"
++          - surfaces/web/cmd/agentweb/agentweb
++    commands:
++      - sh scripts/dev/build.sh agentweb
++
++  build-coding-harness:
++    prefix: coding
++    watch:
++      - action: include
++        patterns:
++          - surfaces/web/**
++          - host/**
++          - examples/coding-harness/**
++          - scripts/dev/**
++      - action: exclude
++        patterns:
++          - "**/*_test.go"
++          - surfaces/web/cmd/agentweb/agentweb
++    commands:
++      - sh scripts/dev/build.sh coding-harness
++
++  build-host-exercise:
++    prefix: hostex
++    watch:
++      - action: include
++        patterns:
++          - examples/host-exercise/**
++          - host/**
++          - scripts/dev/**
++      - action: exclude
++        patterns:
++          - "**/*_test.go"
++    commands:
++      - sh scripts/dev/build.sh host-exercise
++
++  build-copilot:
++    prefix: copilot
++    watch:
++      - action: include
++        patterns:
++          - examples/agents/copilot/web/**
++          - host/**
++          - scripts/dev/**
++      - action: exclude
++        patterns:
++          - "**/*_test.go"
++    commands:
++      - sh scripts/dev/build.sh copilot
++
++  build-docsite:
++    prefix: docsite
++    watch:
++      - action: include
++        patterns:
++          - docs/site/**
++          - docs/*.md
++          - "**/README.md"
++          - "*/api.txt"
++          - scripts/dev/**
++      - action: exclude
++        patterns:
++          - "**/*_test.go"
++          - docs/site/dist/**
++    commands:
++      - sh scripts/dev/build.sh docsite
++
++  # The serve rules take the newest build and start it: they run again when a
++  # demo's stamp, its templates or the serve script change, and never on
++  # startup, because the build rule's first build starts them.
++  agentweb:
++    prefix: agentweb
++    skip_run_on_init: true
++    debounce_delay: 200ms
++    watch:
++      - action: include
++        patterns:
++          - .dev/stamps/agentweb
++          - surfaces/web/cmd/agentweb/templates/**
++          - surfaces/web/templates/**
++          - scripts/dev/serve.sh
++    commands:
++      - sh scripts/dev/serve.sh agentweb
++
++  coding:
++    prefix: coding
++    skip_run_on_init: true
++    debounce_delay: 200ms
++    watch:
++      - action: include
++        patterns:
++          - .dev/stamps/coding-harness
++          - surfaces/web/cmd/agentweb/templates/**
++          - surfaces/web/templates/**
++          - scripts/dev/serve.sh
++    commands:
++      - sh scripts/dev/serve.sh coding-harness
++
++  hostex:
++    prefix: hostex
++    skip_run_on_init: true
++    debounce_delay: 200ms
++    watch:
++      - action: include
++        patterns:
++          - .dev/stamps/host-exercise
++          - scripts/dev/serve.sh
++    commands:
++      - sh scripts/dev/serve.sh host-exercise
++
++  copilot:
++    prefix: copilot
++    skip_run_on_init: true
++    debounce_delay: 200ms
++    watch:
++      - action: include
++        patterns:
++          - .dev/stamps/copilot
++          - examples/agents/copilot/web/static/**
++          - scripts/dev/serve.sh
++    commands:
++      - sh scripts/dev/serve.sh copilot
++
++  docsite:
++    prefix: docsite
++    skip_run_on_init: true
++    debounce_delay: 200ms
++    watch:
++      - action: include
++        patterns:
++          - .dev/stamps/docsite
++          - docs/site/content/**
++          - docs/site/pages/**
++          - scripts/dev/serve.sh
++    commands:
++      - sh scripts/dev/serve.sh docsite
++
++  # The index page on a fixed port, per the issue: one address that lists every
++  # demo and whether it answers. It needs no rebuild.
++  index:
++    prefix: index
++    watch:
++      - action: include
++        patterns:
++          - tools/devindex/**
++    commands:
++      - go run ./tools/devindex -addr localhost:8099
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 8511988b..60633e50 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -18,6 +18,7 @@ commit messages and docs below 1330 or so refer to `panyam/mcpkit`.
+ | Roadmap and phase status | `docs/SDK_ROADMAP.md` |
+ | How to use the host / the CLI | `host/README.md`, `surfaces/chat/README.md` |
+ | Where a new behavior hooks in (turn, model call, tool call, events) | `docs/HOOKS.md` |
++| Dev loop: every demo under `make dev` (`DEV_LIVE=<connection>` for a real model) | `docs/DEV.md` |
+ | Docsite: site pages vs repo docs, prose budgets, API pages and links | `docs/site/README.md` |
+ 
+ `examples/` teaches the SDK, and `benchmarks/` measures it, one folder per benchmark. A new benchmark
+diff --git a/Makefile b/Makefile
+index 2f0c1ba3..79cdd5fc 100644
+--- a/Makefile
++++ b/Makefile
+@@ -44,7 +44,7 @@ AGENTS_TIMEOUT := -timeout 600s
+ .PHONY: install-agentchat help build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live dogfood dogfood-web coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
+         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
+-        ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
++        ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next dev
+ 
+ help: ## Show this help
+ 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+@@ -167,6 +167,11 @@ docsite-serve: ## Serve the docs site on :8085/chakra/ with live rebuild
+ 	@$(DOCSITE_APIREF)
+ 	@cd docs/site && CHAKRA_DOCS_ENV=dev go run .
+ 
++dev: ## Every demo in the tree, live reloaded, listed on http://localhost:8099/ (docs/DEV.md)
++	@command -v devloop >/dev/null || { echo "make dev needs devloop: go install github.com/panyam/devloop@latest"; exit 1; }
++	@command -v gopls >/dev/null || echo "note: gopls is not on PATH; the agentweb demo's Go tools will be missing (go install golang.org/x/tools/gopls@latest)"
++	devloop --auto-ports -c .devloop.yaml
++
+ docsite-exercise: ## Mission #473: build the site, fail on broken links, compile every Go snippet
+ 	@$(DOCSITE_APIREF)
+ 	@cd docs/site && go test -race -count=1 ./... && go run . -exercise
+diff --git a/docs/DEV.md b/docs/DEV.md
+new file mode 100644
+index 00000000..f275bd46
+--- /dev/null
++++ b/docs/DEV.md
+@@ -0,0 +1,67 @@
++# Dev loop
++
++`make dev` runs every demo in the tree under one devloop: edit Go, the demos that
++import what you changed rebuild and restart, and http://localhost:8099/ lists them all.
++
++## What runs
++
++| Demo | Address | Rule | On a team install |
++|---|---|---|---|
++| agentweb (dogfood) | http://localhost:8090/ | `agentweb` | `make dogfood-web`, same flags |
++| coding harness | http://localhost:8091/ and /code/ | `coding` | `make coding-harness-web` |
++| docs site | http://localhost:8085/chakra/ | `docsite` | `make docsite-serve` |
++| host-exercise MCP | http://localhost:8790/mcp | `hostex` | `make host-exercise` |
++| copilot web | http://localhost:8781/, agent on :8782 | `copilot` | `make -C examples/agents/copilot web` |
++| index | http://localhost:8099/ | `index` | `make dev` |
++
++Logs are prefixed by rule name. Every demo answers with its own config's model
++unless `DEV_LIVE` says otherwise.
++
++## Starting it
++
++```bash
++make dev                     # all of them, with each demo's stub or own config
++DEV_LIVE=qwen make dev       # every model demo on the shared llama-server (:8092)
++make llm-serve MODEL=qwen3-4b  # start that server first
++```
++
++`DEV_LIVE=<connection>` swaps every model demo's `connections.active` to that
++connection through `scripts/devconfig`, merging `examples/dev/live.json`'s
++connections (the llama-server ones) into the demo's config. `DEV_LIVE_PROFILE`
++names another merge file, such as `~/.agentchat/exercise-agents.json` from
++`make mcp-matrix`. host-exercise and the docs site have no model, so
++`DEV_LIVE` does not touch them.
++
++`make dev` needs `devloop`: `go install github.com/panyam/devloop@latest`.
++`DOGFOOD_DIR`, `CH_WORKSPACE` and the other `make <demo>` variables still work.
++
++## What reloads
++
++`scripts/dev/build.sh <rule>` builds `.dev/bin/<name>` and only then writes
++`.dev/stamps/<name>`; that is the only file a serve rule watches for Go changes
++(the binary itself is never watched, because running it touches it). A rule
++also restarts on its templates or `scripts/dev/serve.sh`. A Go change in `host/`
++rebuilds every rules whose include patterns name `host/[]`, and only those.
++
++## Adding a demo
++
++1. Put a build case in `scripts/dev/build.sh` and a serve case in
++   `scripts/dev/serve.sh` (ports in its usage comment).
++2. Add a `build-<name>` rule and a `<rule>` serve rule (with
++   `skip_run_on_init: true`) to `.devloop.yaml`, copying `hostex`.
++3. Add a row to `tools/devindex/main.go`, the index's list.
++4. Add the row to the table above.
++
++A demo that needs Docker (the screen agent, #616; the work agent's helpdesk,
++#635) keeps its own compose file and adds a rule that only runs the port-forward
++if it must be one target; anything with no Go change of its own gets a
++`skip_run_on_init` serve rule and no build rule (the copilot's is an example of
++a build rule that always runs `go build` because it has its own module).
++
++## What it leaves out
++
++- Browser-based tests and `make test` (use `make ci-<group>`).
++- The terminal exercises (`make exercise-agents`, `make host-exercise-live`) are
++  still terminals: the host-exercise rule serves only their MCP server.
++- `make api-report`: the docs site rebuild regenerates its API pages
++  (`docs/site/scripts/apiref`), not `api.txt`.
+diff --git a/examples/dev/live.json b/examples/dev/live.json
+new file mode 100644
+index 00000000..ea951ed2
+--- /dev/null
++++ b/examples/dev/live.json
+@@ -0,0 +1,11 @@
++{
++  "connections": {
++    "connections": {
++      "qwen": {
++        "baseUrl": "http://127.0.0.1:8092/v1",
++        "model": "qwen3-4b",
++        "responseSchema": false
++      }
++    }
++  }
++}
+diff --git a/scripts/dev/build.sh b/scripts/dev/build.sh
+new file mode 100644
+index 00000000..2d5f3116
+--- /dev/null
++++ b/scripts/dev/build.sh
+@@ -0,0 +1,43 @@
++#!/usr/bin/env bash
++# make dev helper: build one demo binary into .dev/bin/<target> and leave a
++# stamp the demo's serve rule watches. The stamp is touched only after the
++# new binary is in place, so a serve rule restarts on a successful build and
++# not on half-written output.
++#
++# The binary is rewritten in place with `go build -o`, never by `mv`, so the
++# watcher never sees it come and go and shell script wrappers always exec the
++# current build.
++set -euo pipefail
++ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
++TARGET="${1:?usage: build.sh agentweb|coding-harness|copilot|host-exercise|docsite}"
++shift
++
++BIN="$ROOT/.dev/bin/$TARGET"
++mkdir -p "$ROOT/.dev/bin" "$ROOT/.dev/stamps"
++
++build() {
++	go build -o "$BIN" "$@"
++}
++
++case "$TARGET" in
++agentweb) (cd "$ROOT/surfaces/web" && build ./cmd/agentweb) ;;
++coding-harness) (cd "$ROOT/surfaces/web" && build ./cmd/agentweb) ;;
++host-exercise) (cd "$ROOT/examples/host-exercise" && build .) ;;
++copilot) (cd "$ROOT/examples/agents/copilot/web" && build .) ;;
++docsite)
++	# The API pages are generated from source, so a Go change means regenerating
++	# them as well as the site binary (docsite-serve does the same two steps).
++	(cd "$ROOT/docs/site" && go run ./scripts/apiref -root ../.. -out gen/api -base /chakra/api/ \
++		-index gen/symbols.json -wrappers content/api -src docs/site/gen/api)
++	(cd "$ROOT/docs/site" && build .)
++	;;
++*) echo "build.sh: unknown target $TARGET" >&2; exit 2 ;;
++esac
++
++if [ -d "$ROOT/.git" ] && git -C "$ROOT" diff --quiet HEAD -- 2>/dev/null; then
++	dirty=""
++else
++	dirty="-dirty"
++fi
++printf '%s %s%s %s\n' "$TARGET" "$(git -C "$ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo nogit)" "$dirty" \
++	"$(date +%Y%m%d-%H%M%S)" > "$ROOT/.dev/stamps/$TARGET"
+diff --git a/scripts/dev/serve.sh b/scripts/dev/serve.sh
+new file mode 100644
+index 00000000..ff8f1704
+--- /dev/null
++++ b/scripts/dev/serve.sh
+@@ -0,0 +1,101 @@
++#!/usr/bin/env bash
++# make dev helper: run one demo from the binary scripts/dev/build.sh built.
++# One case per demo, so the .devloop.yaml serve rules stay a line each and
++# every demo reads DEV_LIVE the same way.
++#
++# DEV_LIVE=<connection> points a demo at a real model instead of its stub:
++# the connection comes from examples/dev/live.json (the shared llama-server
++# `make llm-serve` starts), unless DEV_LIVE_PROFILE names another config.
++set -euo pipefail
++ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
++DEMO="${1:?usage: serve.sh agentweb|coding-harness|copilot|host-exercise|docsite}"
++LIVE="${DEV_LIVE:-}"
++LIVE_PROFILE="${DEV_LIVE_PROFILE:-$ROOT/examples/dev/live.json}"
++BIN="$ROOT/.dev/bin"
++
++# devconfig prints a temp path holding $1's config, with $LIVE_PROFILE's
++# connections merged in and $LIVE active when it says which connection.
++devconfig() {
++	local cfg="$1" out
++	if [ -z "$LIVE" ]; then
++		printf '%s' "$cfg"
++		return
++	fi
++	out="$(mktemp "${TMPDIR:-/tmp}/devconfig.XXXXXX.json")"
++	(cd "$ROOT" && go run ./scripts/devconfig -config "$cfg" -merge "$LIVE_PROFILE" -active "$LIVE") > "$out"
++	printf '%s' "$out"
++}
++
++case "$DEMO" in
++agentweb)
++	# make dogfood-web: agentweb on this repo, with the file tools, checkpoint
++	# and gopls from examples/dogfood. Sessions and snapshots live outside the
++	# tree, so the agent cannot read its own undo history.
++	DIR="${DOGFOOD_DIR:-$HOME/.agentchat/dogfood}"
++	mkdir -p "$DIR"
++	addr="${DEV_ADDR:-localhost:8090}"
++	cfg="$(devconfig "$ROOT/examples/dogfood/config.json")"
++	echo "agentweb on http://$addr/ (model: ${LIVE:-the dogfood config's own}, tools from examples/dogfood)"
++	exec "$BIN/agentweb" \
++		--addr "$addr" \
++		--config "$cfg" \
++		--workspace "$ROOT" \
++		--workspace-config "$ROOT/examples/dogfood/workspace.json" \
++		--checkpoint-store "$DIR/checkpoints" \
++		--session-store "sqlite://$DIR/sessions.db"
++	;;
++coding-harness)
++	# make coding-harness-web: agentweb with chat at / and the coding agent at
++	# /code/, on a fresh copy of examples/coding-harness/testdata/fixture per
++	# session, unless CH_WORKSPACE names a directory to share.
++	addr="${CH_ADDR:-localhost:8091}"
++	ex="$ROOT/examples/coding-harness"
++	if [ -n "${CH_WORKSPACE:-}" ]; then
++		ws=(--coding-workspace "$(cd "$CH_WORKSPACE" && pwd)")
++	else
++		ws=(--coding-fixture "$ex/testdata/fixture")
++	fi
++	cfg="$(devconfig "$ex/config.json")"
++	active=()
++	[ -n "$LIVE" ] && active=(--active "$LIVE" --coding-active "$LIVE")
++	echo "coding harness: chat on http://$addr/ and the coding agent on http://$addr/code/ (model: ${LIVE:-the config's own})"
++	exec "$BIN/coding-harness" --addr "$addr" \
++		--config "$cfg" \
++		"${active[@]}" \
++		${CH_MODEL:+--model "$CH_MODEL"} \
++		--coding "$ex" "${ws[@]}" \
++		${CH_MODEL:+--coding-model "$CH_MODEL"} \
++		${CH_INSTRUCTIONS:+--coding-instructions "$CH_INSTRUCTIONS"}
++	;;
++copilot)
++	# examples/agents/copilot/web: the kanban board on its app origin and
++	# agentweb on its own. The board needs a model and a profile to arrange a
++	# move, so without DEV_LIVE it runs the scripted stub that plays one.
++	addr="${COPILOT_APP_ADDR:-localhost:8781}"
++	agent="${COPILOT_AGENT_ADDR:-localhost:8782}"
++	args=(-stub)
++	if [ -n "$LIVE" ]; then
++		profile="${DEV_PROFILE:-$HOME/.agentchat/copilot.json}"
++		args=(-live "$LIVE" -profile "$profile")
++	fi
++	echo "copilot board on http://$addr/ (sign in), agentweb on http://$agent/ (model: ${LIVE:-scripted stub})"
++	exec "$BIN/copilot" -app-addr "$addr" -agent-addr "$agent" "${args[@]}"
++	;;
++host-exercise)
++	# The demo MCP server from examples/host-exercise, as --serve runs it. The
++	# port is fixed because examples/host-exercise/agentchat.json names it: the
++	# agentchat side of make host-exercise-live is a terminal, not a page.
++	addr="${DEV_ADDR:-localhost:8790}"
++	echo "host-exercise MCP on http://$addr/mcp (a build.finished event every 30s)"
++	exec "$BIN/host-exercise" --serve "$addr"
++	;;
++docsite)
++	# Not a model demo; -addr so devloop's --auto-ports cannot move it away
++	# from the port the docs site is linked to.
++	addr="localhost:8085"
++	cd "$ROOT/docs/site"
++	echo "docs site on http://$addr/chakra/"
++	exec env CHAKRA_DOCS_ENV=dev "$BIN/docsite" -addr "$addr"
++	;;
++*) echo "serve.sh: unknown demo $DEMO" >&2; exit 2 ;;
++esac
+diff --git a/scripts/devconfig/main.go b/scripts/devconfig/main.go
+new file mode 100644
+index 00000000..3413609c
+--- /dev/null
++++ b/scripts/devconfig/main.go
+@@ -0,0 +1,132 @@
++// Command devconfig merges a demo's host config with a connection block under
++// connections.connections and points connections.active at one of its entries.
++// make dev runs each demo through it, so DEV_LIVE=<connection> switches any
++// demo from its own connections to that one without a config per demo.
++package main
++
++import (
++	"encoding/json"
++	"flag"
++	"fmt"
++	"os"
++)
++
++func main() {
++	if err := run(os.Args[1:]); err != nil {
++		fmt.Fprintln(os.Stderr, "devconfig:", err)
++		os.Exit(1)
++	}
++}
++
++func run(args []string) error {
++	fs := flag.NewFlagSet("devconfig", flag.ContinueOnError)
++	config := fs.String("config", "", "a host config JSON to read")
++	active := fs.String("active", "", "the connection that becomes connections.active")
++	var merges multiFlag
++	fs.Var(&merges, "merge", "a host config JSON whose connections are merged in (repeatable)")
++	if err := fs.Parse(args); err != nil {
++		return err
++	}
++	if *config == "" {
++		return fmt.Errorf("-config is required")
++	}
++	cfg, err := read(*config)
++	if err != nil {
++		return err
++	}
++	for _, path := range merges {
++		m, err := read(path)
++		if err != nil {
++			return err
++		}
++		mergeConnections(cfg, m)
++	}
++	if *active != "" {
++		setActive(cfg, *active)
++	}
++	enc := json.NewEncoder(os.Stdout)
++	enc.SetIndent("", "  ")
++	return enc.Encode(cfg)
++}
++
++type multiFlag []string
++
++func (m *multiFlag) String() string { return fmt.Sprint([]string(*m)) }
++
++func (m *multiFlag) Set(v string) error {
++	*m = append(*m, v)
++	return nil
++}
++
++func read(path string) (map[string]any, error) {
++	b, err := os.ReadFile(path)
++	if err != nil {
++		return nil, err
++	}
++	var cfg map[string]any
++	if err := json.Unmarshal(b, &cfg); err != nil {
++		return nil, fmt.Errorf("%s: %w", path, err)
++	}
++	if cfg == nil {
++		cfg = map[string]any{}
++	}
++	return cfg, nil
++}
++
++// mergeConnections adds src's connections to dst's. A name present in both
++// keeps dst's entry, so a demo's own tuned connection still wins.
++func mergeConnections(dst, src map[string]any) {
++	from := connections(src)
++	to := connectionsOrCreate(dst)
++	for name, conn := range from {
++		if _, ok := to[name]; !ok {
++			to[name] = conn
++		}
++	}
++	// A config with connections but no active one, as a single-model config may
++	// be, takes one of the merged ones so the active override has something to
++	// point at.
++	if _, ok := dst["connections"].(map[string]any)["active"]; !ok && len(to) > 0 {
++		for name := range to {
++			if _, isConn := to[name].(map[string]any); isConn {
++				dst["connections"].(map[string]any)["active"] = name
++				break
++			}
++		}
++	}
++}
++
++func connections(cfg map[string]any) map[string]any {
++	c, _ := cfg["connections"].(map[string]any)
++	if c == nil {
++		return map[string]any{}
++	}
++	m, _ := c["connections"].(map[string]any)
++	if m == nil {
++		return map[string]any{}
++	}
++	return m
++}
++
++func connectionsOrCreate(cfg map[string]any) map[string]any {
++	c, ok := cfg["connections"].(map[string]any)
++	if !ok || c == nil {
++		c = map[string]any{}
++		cfg["connections"] = c
++	}
++	m, ok := c["connections"].(map[string]any)
++	if !ok || m == nil {
++		m = map[string]any{}
++		c["connections"] = m
++	}
++	return m
++}
++
++func setActive(cfg map[string]any, name string) {
++	c, ok := cfg["connections"].(map[string]any)
++	if !ok || c == nil {
++		c = map[string]any{}
++		cfg["connections"] = c
++	}
++	c["active"] = name
++}
+diff --git a/scripts/devconfig/main_test.go b/scripts/devconfig/main_test.go
+new file mode 100644
+index 00000000..de4c92c1
+--- /dev/null
++++ b/scripts/devconfig/main_test.go
+@@ -0,0 +1,118 @@
++package main
++
++import (
++	"encoding/json"
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++func write(t *testing.T, dir, name, body string) string {
++	t.Helper()
++	p := filepath.Join(dir, name)
++	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	return p
++}
++
++func runOut(t *testing.T, args ...string) map[string]any {
++	t.Helper()
++	r, w, err := os.Pipe()
++	if err != nil {
++		t.Fatal(err)
++	}
++	old := os.Stdout
++	os.Stdout = w
++	err = run(args)
++	w.Close()
++	os.Stdout = old
++	if err != nil {
++		t.Fatalf("run(%v): %v", args, err)
++	}
++	var out map[string]any
++	if err := json.NewDecoder(r).Decode(&out); err != nil {
++		t.Fatal(err)
++	}
++	return out
++}
++
++func conns(cfg map[string]any) map[string]any {
++	return cfg["connections"].(map[string]any)["connections"].(map[string]any)
++}
++
++func active(cfg map[string]any) any {
++	return cfg["connections"].(map[string]any)["active"]
++}
++
++// A merged connection becomes active, and the config's own keep theirs.
++func TestMergeKeepsOwnAndAddsTheRest(t *testing.T) {
++	dir := t.TempDir()
++	cfg := write(t, dir, "config.json", `{"connections":{"active":"claude","connections":{"claude":{"model":"mine"}}}}`)
++	merge := write(t, dir, "live.json", `{"connections":{"connections":{"claude":{"model":"theirs"},"qwen":{"baseUrl":"http://127.0.0.1:8092/v1"}}}}`)
++
++	out := runOut(t, "-config", cfg, "-merge", merge, "-active", "qwen")
++	if got := active(out); got != "qwen" {
++		t.Fatalf("active = %v, want qwen", got)
++	}
++	c := conns(out)
++	if len(c) != 2 {
++		t.Fatalf("connections = %v, want claude and qwen", c)
++	}
++	if got := c["claude"].(map[string]any)["model"]; got != "mine" {
++		t.Fatalf("claude = %v, want the config's own entry kept", c["claude"])
++	}
++	if got := c["qwen"].(map[string]any)["baseUrl"]; got != "http://127.0.0.1:8092/v1" {
++		t.Fatalf("qwen = %v", c["qwen"])
++	}
++}
++
++// A config with no connections block at all, as host-exercise's has none of
++// its own in that shape, still gets one.
++func TestMergeIntoConfigWithoutConnections(t *testing.T) {
++	dir := t.TempDir()
++	cfg := write(t, dir, "config.json", `{"servers":[]}`)
++	merge := write(t, dir, "live.json", `{"connections":{"connections":{"qwen":{"model":"qwen3-4b"}}}}`)
++
++	out := runOut(t, "-config", cfg, "-merge", merge, "-active", "qwen")
++	if got := active(out); got != "qwen" {
++		t.Fatalf("active = %v, want qwen", got)
++	}
++	if got := conns(out)["qwen"].(map[string]any)["model"]; got != "qwen3-4b" {
++		t.Fatalf("qwen = %v", got)
++	}
++	if _, ok := out["servers"]; !ok {
++		t.Fatalf("servers was dropped: %v", out)
++	}
++}
++
++// Merging into a config whose connections has no active yet picks one, so
++// the active override has an entry to name.
++func TestMergeGivesAnActiveWhenMissing(t *testing.T) {
++	dir := t.TempDir()
++	cfg := write(t, dir, "config.json", `{"connections":{"connections":{"claude":{"model":"m"}}}}`)
++	merge := write(t, dir, "live.json", `{"connections":{"connections":{"qwen":{"model":"q"}}}}`)
++
++	out := runOut(t, "-config", cfg, "-merge", merge)
++	if got := active(out); got != "claude" && got != "qwen" {
++		t.Fatalf("active = %v, want one of the merged connections", got)
++	}
++	if got := conns(out)["qwen"].(map[string]any)["model"]; got != "q" {
++		t.Fatalf("qwen = %v", got)
++	}
++}
++
++func TestNoMergeIsJustActive(t *testing.T) {
++	dir := t.TempDir()
++	cfg := write(t, dir, "config.json", `{"connections":{"active":"a","connections":{"a":{},"b":{}}}}`)
++	out := runOut(t, "-config", cfg, "-active", "b")
++	if got := active(out); got != "b" {
++		t.Fatalf("active = %v, want b", got)
++	}
++}
++
++func TestConfigRequired(t *testing.T) {
++	if err := run(nil); err == nil {
++		t.Fatal("expected an error with no -config")
++	}
++}
+diff --git a/tools/devindex/main.go b/tools/devindex/main.go
+new file mode 100644
+index 00000000..8f302f24
+--- /dev/null
++++ b/tools/devindex/main.go
+@@ -0,0 +1,109 @@
++// Command devindex serves the index page for `make dev` on a fixed port: one
++// row per demo, its address and whether it is answering.
++//
++// The index is hand-written (variants per demo) because devloop has no way for
++// one rule to read another rule's port, and the demos bind fixed ports anyway.
++// Adding a demo means a row here and a rule in .devloop.yaml (docs/DEV.md).
++package main
++
++import (
++	"encoding/json"
++	"flag"
++	"fmt"
++	"html/template"
++	"log"
++	"net/http"
++	"os"
++	"time"
++)
++
++type demo struct {
++	Name  string `json:"name"`
++	Desc  string `json:"desc"`
++	Addr  string `json:"addr"`
++	URL   string `json:"url"`
++	Rule  string `json:"rule"`
++	Ready string `json:"ready,omitempty"` // path probed for readiness; empty means TCP only
++}
++
++// demos is the fixed list, in page order.
++var demos = []demo{
++	{Name: "agentweb", Desc: "The mission exercise in the browser: agentweb on this repo, with the file tools, checkpoint and gopls from examples/dogfood", Addr: "localhost:8090", URL: "http://localhost:8090/", Rule: "agentweb"},
++	{Name: "coding harness", Desc: "agentweb with chat at / and the coding agent at /code/, on a fresh fixture copy per session", Addr: "localhost:8091", URL: "http://localhost:8091/", Rule: "coding"},
++	{Name: "docs site", Desc: "This repo's documentation site, rebuilt on every Go change", Addr: "localhost:8085", URL: "http://localhost:8085/chakra/", Rule: "docsite", Ready: "/chakra/"},
++	{Name: "host-exercise", Desc: "The demo MCP server from examples/host-exercise: instructions, skills, an event hint and an agent on one endpoint", Addr: "localhost:8790", URL: "http://localhost:8790/mcp", Rule: "hostex", Ready: "/mcp"},
++	{Name: "copilot web", Desc: "The kanban co-pilot demo: a board in the browser and agentweb on a second origin", Addr: "localhost:8781", URL: "http://localhost:8781/", Rule: "copilot", Ready: "/login"},
++}
++
++type row struct {
++	demo
++	State string // up, starting, or down
++}
++
++func state(d demo) string {
++	c := &http.Client{Timeout: 500 * time.Millisecond}
++	path := d.Ready
++	if path == "" {
++		path = "/"
++	}
++	res, err := c.Get("http://" + d.Addr + path)
++	if err != nil {
++		return "down"
++	}
++	res.Body.Close()
++	return "up"
++}
++
++func index(w http.ResponseWriter, r *http.Request) {
++	rows := make([]row, 0, len(demos))
++	for _, d := range demos {
++		rows = append(rows, row{demo: d, State: state(d)})
++	}
++	w.Header().Set("Content-Type", "text/html; charset=utf-8")
++	if err := indexTmpl.Execute(w, rows); err != nil {
++		log.Print(err)
++	}
++}
++
++// demosJSON lists the demos and their state, for a script or a test.
++func demosJSON(w http.ResponseWriter, r *http.Request) {
++	rows := make([]row, 0, len(demos))
++	for _, d := range demos {
++		rows = append(rows, row{demo: d, State: state(d)})
++	}
++	w.Header().Set("Content-Type", "application/json")
++	_ = json.NewEncoder(w).Encode(rows)
++}
++
++var indexTmpl = template.Must(template.New("index").Parse(`<!doctype html>
++<html lang="en"><head><meta charset="utf-8"><title>chakra dev</title>
++<style>
++body { font: 15px/1.5 system-ui, sans-serif; margin: 2em auto; max-width: 60em; padding: 0 1em; }
++table { border-collapse: collapse; width: 100%; }
++th, td { text-align: left; padding: 0.4em 0.6em; border-bottom: 1px solid #ddd; vertical-align: top; }
++.up { color: #18794e; } .down { color: #8a8a8a; }
++code { background: #f4f4f4; padding: 0 0.2em; }
++</style></head><body>
++<h1>chakra dev</h1>
++<p>Every demo <code>make dev</code> runs, with live reload. <code>DEV_LIVE=&lt;connection&gt;</code> switches a
++demo to a real model. How to add one: <code>docs/DEV.md</code>.</p>
++<table><tr><th>Demo</th><th>Address</th><th>State</th><th>What it is</th></tr>
++{{range .}}<tr>
++<td>{{.Name}}<br><small><code>{{.Rule}}</code></small></td>
++<td><a href="{{.URL}}">{{.URL}}</a></td>
++<td class="{{.State}}">{{.State}}</td>
++<td>{{.Desc}}</td>
++</tr>
++{{end}}</table>
++</body></html>
++`))
++
++func main() {
++	addr := flag.String("addr", "localhost:8099", "the index page's address")
++	flag.Parse()
++	mux := http.NewServeMux()
++	mux.HandleFunc("GET /{$}", index)
++	mux.HandleFunc("GET /demos.json", demosJSON)
++	fmt.Fprintln(os.Stderr, "dev index on http://"+*addr+"/")
++	log.Fatal(http.ListenAndServe(*addr, mux))
++}

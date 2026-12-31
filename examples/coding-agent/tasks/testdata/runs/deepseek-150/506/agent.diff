@@ -1,0 +1,696 @@
+diff --git a/ext/exec/api.txt b/ext/exec/api.txt
+index 74ea533e..25d96c63 100644
+--- a/ext/exec/api.txt
++++ b/ext/exec/api.txt
+@@ -14,6 +14,7 @@ pkg github.com/panyam/chakra/ext/exec, func New(Config) (*Extension, error)
+ pkg github.com/panyam/chakra/ext/exec, func NewRules([]PrefixRule) (*Rules, error)
+ pkg github.com/panyam/chakra/ext/exec, func NewSource(Config) (*Source, error)
+ pkg github.com/panyam/chakra/ext/exec, func Unconfined() Sandbox
++pkg github.com/panyam/chakra/ext/exec, method (*Extension) AddRoots(...string) error
+ pkg github.com/panyam/chakra/ext/exec, method (*Extension) ApprovalClassifiers() []host.ApprovalClassifier
+ pkg github.com/panyam/chakra/ext/exec, method (*Extension) ApprovalRenderers() []host.ApprovalRenderer
+ pkg github.com/panyam/chakra/ext/exec, method (*Extension) Close() error
+@@ -26,6 +27,7 @@ pkg github.com/panyam/chakra/ext/exec, method (*Extension) SetAsk(func(context.C
+ pkg github.com/panyam/chakra/ext/exec, method (*Extension) SetProcessOutput(func(host.ProcessOutput))
+ pkg github.com/panyam/chakra/ext/exec, method (*Extension) Tools() (agent.ToolSource, error)
+ pkg github.com/panyam/chakra/ext/exec, method (*Extension) WriteProcess(string, string) error
++pkg github.com/panyam/chakra/ext/exec, method (*Source) AddRoots(...string) error
+ pkg github.com/panyam/chakra/ext/exec, method (*Source) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
+ pkg github.com/panyam/chakra/ext/exec, method (*Source) CheckAfterWrite() agent.ToolMiddleware
+ pkg github.com/panyam/chakra/ext/exec, method (*Source) Close() error
+diff --git a/ext/exec/extension.go b/ext/exec/extension.go
+index ce97c3a5..29072e2f 100644
+--- a/ext/exec/extension.go
++++ b/ext/exec/extension.go
+@@ -42,6 +42,12 @@ func (e *Extension) Middleware() []agent.ToolMiddleware {
+ // network proxy, when Config.Network started one.
+ func (e *Extension) Close() error { return e.src.Close() }
+ 
++// AddRoots widens the workspace the commands are confined to (#492). It is the
++// host.RootWidener seam, which /add-dir and App.SetRoots call, so a directory
++// added mid-session is writable and reachable by workdir like the roots the
++// session started with.
++func (e *Extension) AddRoots(dirs ...string) error { return e.src.AddRoots(dirs...) }
++
+ // SetAnnounce implements host.Announcer. When the network allowlist refuses a
+ // connection, the refusal is reported in the conversation, so the user can
+ // see why a command failed.
+diff --git a/ext/exec/procs.go b/ext/exec/procs.go
+index 3812a0d2..1c2ab9b2 100644
+--- a/ext/exec/procs.go
++++ b/ext/exec/procs.go
+@@ -491,7 +491,7 @@ func (s *Source) execCommand(args map[string]any) *core.ToolResult {
+ 	if running >= m.cfg.Max {
+ 		return toolError(fmt.Sprintf("exec_command: %d commands are already running, the most allowed; stop one with kill_process", running))
+ 	}
+-	dir := s.roots[0]
++	dir := s.firstRoot()
+ 	if a.Workdir != "" {
+ 		var err error
+ 		if dir, err = s.confine(a.Workdir); err != nil {
+@@ -520,7 +520,7 @@ func (s *Source) execCommand(args map[string]any) *core.ToolResult {
+ 		p.out.tee = stream.add
+ 	}
+ 
+-	policy := Policy{Write: s.write, DenyRead: s.denyRead, Dir: dir, AllowNetwork: s.shell.allowNetwork}
++	policy := Policy{Write: s.writeList(), DenyRead: s.denyRead, Dir: dir, AllowNetwork: s.shell.allowNetwork}
+ 	if a.Detach {
+ 		if err := m.startDetached(p, s.sandbox, policy); err != nil {
+ 			return toolError("exec_command: " + err.Error())
+diff --git a/ext/exec/shell.go b/ext/exec/shell.go
+index 1ac371ae..2b1e2ebe 100644
+--- a/ext/exec/shell.go
++++ b/ext/exec/shell.go
+@@ -135,7 +135,7 @@ func (s *Source) callShell(ctx context.Context, args map[string]any) *core.ToolR
+ 	if err != nil {
+ 		return toolError(err.Error())
+ 	}
+-	dir := s.roots[0]
++	dir := s.firstRoot()
+ 	if a.Workdir != "" {
+ 		if dir, err = s.confine(a.Workdir); err != nil {
+ 			return toolError("shell: workdir: " + err.Error())
+@@ -299,9 +299,9 @@ func (s *Source) renderShellApproval(info agent.ToolCallInfo) (string, bool) {
+ 	if err != nil {
+ 		return "", false
+ 	}
+-	dir := s.roots[0]
++	dir := s.firstRoot()
+ 	if a.Workdir != "" {
+-		dir = filepath.Join(s.roots[0], a.Workdir)
++		dir = filepath.Join(s.firstRoot(), a.Workdir)
+ 	}
+ 	line := strings.Join(a.Command, " ")
+ 	if a.Escalate {
+diff --git a/ext/exec/tools.go b/ext/exec/tools.go
+index d6dd115e..b06f1372 100644
+--- a/ext/exec/tools.go
++++ b/ext/exec/tools.go
+@@ -8,6 +8,7 @@ import (
+ 	osexec "os/exec"
+ 	"path/filepath"
+ 	"strings"
++	"sync"
+ 	"time"
+ 
+ 	agent "github.com/panyam/chakra"
+@@ -23,6 +24,9 @@ import (
+ // containment is the same either way. The model picks from a fixed set and
+ // never composes a command line.
+ type Source struct {
++	// mu guards roots and write, which AddRoots changes while a tool call or
++	// a sandbox policy may be reading them.
++	mu          sync.RWMutex
+ 	roots       []string
+ 	cmds        map[string]*command
+ 	defs        []core.ToolDef
+@@ -177,6 +181,75 @@ func NewSource(cfg Config) (*Source, error) {
+ 	return s, nil
+ }
+ 
++// AddRoots widens the workspace roots after construction (#492).
++//
++// A root added mid-session has to be usable for writes and for containment
++// checks the same way the ones it was started with are. That means adding it
++// to the sandbox's write allowlist as well as to the root list. Paths are
++// resolved through symlinks like NewSource's, so a root compares equal to the
++// paths confine sees.
++//
++// The process manager's default directory stays on the first root. Its
++// sandbox policy is rebuilt per call from the current list, so new roots are
++// writable there too.
++func (s *Source) AddRoots(dirs ...string) error {
++	var added []string
++	for _, r := range dirs {
++		if r == "" {
++			return errors.New("exec: AddRoots got an empty path")
++		}
++		abs, err := filepath.Abs(r)
++		if err != nil {
++			return fmt.Errorf("exec: resolve root %s: %w", r, err)
++		}
++		real, err := filepath.EvalSymlinks(abs)
++		if err != nil {
++			return fmt.Errorf("exec: resolve root %s: %w", r, err)
++		}
++		if info, err := os.Stat(real); err != nil || !info.IsDir() {
++			return fmt.Errorf("exec: root %s is not a directory", r)
++		}
++		added = append(added, real)
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	for _, r := range added {
++		dup := false
++		for _, have := range s.roots {
++			if have == r {
++				dup = true
++				break
++			}
++		}
++		if dup {
++			continue
++		}
++		s.roots = append(s.roots, r)
++		s.write = append(s.write, r)
++	}
++	return nil
++}
++
++// rootList and writeList snapshot the fields AddRoots can change.
++func (s *Source) rootList() []string {
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	return append([]string(nil), s.roots...)
++}
++
++func (s *Source) writeList() []string {
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	return append([]string(nil), s.write...)
++}
++
++// firstRoot is the directory a relative path is taken against.
++func (s *Source) firstRoot() string {
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	return s.roots[0]
++}
++
+ func (s *Source) resolveCommand(spec CommandSpec, defaultTimeout time.Duration) (*command, error) {
+ 	if !nameRE.MatchString(spec.Name) {
+ 		return nil, fmt.Errorf("exec: command name %q must match %s", spec.Name, nameRE)
+@@ -193,9 +266,9 @@ func (s *Source) resolveCommand(spec CommandSpec, defaultTimeout time.Duration)
+ 	}
+ 	dir := spec.Dir
+ 	if dir == "" {
+-		dir = s.roots[0]
++		dir = s.firstRoot()
+ 	} else if !filepath.IsAbs(dir) {
+-		dir = filepath.Join(s.roots[0], dir)
++		dir = filepath.Join(s.firstRoot(), dir)
+ 	}
+ 	dir, err = s.confine(dir)
+ 	if err != nil {
+@@ -225,8 +298,9 @@ func (s *Source) resolveCommand(spec CommandSpec, defaultTimeout time.Duration)
+ // points out of it.
+ func (s *Source) confine(p string) (string, error) {
+ 	p = filepath.Clean(p)
++	roots := s.rootList()
+ 	if !filepath.IsAbs(p) {
+-		p = filepath.Join(s.roots[0], p)
++		p = filepath.Join(roots[0], p)
+ 	}
+ 
+ 	rest := ""
+@@ -244,7 +318,7 @@ func (s *Source) confine(p string) (string, error) {
+ 		probe = parent
+ 	}
+ 
+-	for _, root := range s.roots {
++	for _, root := range roots {
+ 		rel, err := filepath.Rel(root, p)
+ 		if err != nil {
+ 			continue
+diff --git a/ext/exec/tools_test.go b/ext/exec/tools_test.go
+index ef5711dc..c632005c 100644
+--- a/ext/exec/tools_test.go
++++ b/ext/exec/tools_test.go
+@@ -283,6 +283,62 @@ func TestNegativeInlineOutputReturnsTheWholeCapture(t *testing.T) {
+ 
+ // Offloading skips error results, and a timeout is one, so a timed-out run
+ // would put the whole capture inline.
++// AddRoots widens confinement mid-session (#492), so a directory the user adds
++// with /add-dir is reachable by the tools and writable, the same as the roots
++// the session started with.
++func TestAddRootsWidensConfinement(t *testing.T) {
++	root, extra := workspace(t), workspace(t)
++	spec := argSpec(t, &ArgPolicy{Max: 2, Match: `[\w./-]+`, Paths: true})
++	src := mustSource(t, Config{Roots: []string{root}, Commands: []CommandSpec{spec}, Sandbox: Unconfined()})
++
++	// A path under the new directory is refused until AddRoots, then accepted.
++	// The path is relative to the first root (the command's default Dir).
++	rel, err := filepath.Rel(root, filepath.Join(extra, "x"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got := call(t, src, "run_echo", map[string]any{"args": []any{rel}}); !strings.Contains(got, "outside every workspace root") {
++		t.Fatalf("before AddRoots the path should be refused, got %q", got)
++	}
++	if err := src.AddRoots(extra); err != nil {
++		t.Fatal(err)
++	}
++	if got := call(t, src, "run_echo", map[string]any{"args": []any{rel}}); strings.Contains(got, "outside") {
++		t.Fatalf("after AddRoots the path should be in the widened roots, got %q", got)
++	}
++	// A directory outside every root is still refused.
++	outside := workspace(t)
++	outRel, err := filepath.Rel(root, filepath.Join(outside, "x"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got := call(t, src, "run_echo", map[string]any{"args": []any{outRel}}); !strings.Contains(got, "outside every workspace root") {
++		t.Fatalf("a path outside every root should be refused, got %q", got)
++	}
++	// The write allowlist grew with the roots, or the sandbox would still
++	// refuse to write in the new directory.
++	writes := src.writeList()
++	found := false
++	for _, w := range writes {
++		if w == extra {
++			found = true
++		}
++	}
++	if !found {
++		t.Errorf("write allowlist = %v, want it to include %s", writes, extra)
++	}
++}
++
++func TestAddRootsRefusesAMissingDirectory(t *testing.T) {
++	src := mustSource(t, baseConfig(t, echoSpec()))
++	if err := src.AddRoots(filepath.Join(workspace(t), "nope")); err == nil {
++		t.Fatal("AddRoots accepted a directory that does not exist")
++	}
++	if len(src.rootList()) != 1 {
++		t.Fatalf("roots after a failed AddRoots = %v, want the original one", src.rootList())
++	}
++}
++
+ func TestATimedOutRunKeepsTheShortViewEvenWhenOffloading(t *testing.T) {
+ 	cfg := baseConfig(t, CommandSpec{
+ 		Name: "hang", Argv: helperArgv(t, "spam-then-sleep", bigRun, "30s"), Description: "Print, then hang.",
+diff --git a/ext/files/api.txt b/ext/files/api.txt
+index de3b5398..6cf2fbaf 100644
+--- a/ext/files/api.txt
++++ b/ext/files/api.txt
+@@ -3,12 +3,14 @@ pkg github.com/panyam/chakra/ext/files, func Hash(string) string
+ pkg github.com/panyam/chakra/ext/files, func New(Config) (*Extension, error)
+ pkg github.com/panyam/chakra/ext/files, func NewSource(Config) (*Source, error)
+ pkg github.com/panyam/chakra/ext/files, func PathArg(map[string]any) []string
++pkg github.com/panyam/chakra/ext/files, method (*Extension) AddRoots(...string) error
+ pkg github.com/panyam/chakra/ext/files, method (*Extension) ApprovalChoosers() []host.ApprovalChooser
+ pkg github.com/panyam/chakra/ext/files, method (*Extension) ApprovalRenderers() []host.ApprovalRenderer
+ pkg github.com/panyam/chakra/ext/files, method (*Extension) Name() string
+ pkg github.com/panyam/chakra/ext/files, method (*Extension) PromptSections() []host.PromptSection
+ pkg github.com/panyam/chakra/ext/files, method (*Extension) Tools() (agent.ToolSource, error)
+ pkg github.com/panyam/chakra/ext/files, method (*Extension) WritePaths(map[string]any) []string
++pkg github.com/panyam/chakra/ext/files, method (*Source) AddRoots(...string) error
+ pkg github.com/panyam/chakra/ext/files, method (*Source) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
+ pkg github.com/panyam/chakra/ext/files, method (*Source) Close() error
+ pkg github.com/panyam/chakra/ext/files, method (*Source) Tools(context.Context) ([]core.ToolDef, error)
+diff --git a/ext/files/discover.go b/ext/files/discover.go
+index e54103e5..3e0f05da 100644
+--- a/ext/files/discover.go
++++ b/ext/files/discover.go
+@@ -221,8 +221,9 @@ func targetLabel(targets []walkTarget) string {
+ func (s *Source) walkTargets(args map[string]any) ([]walkTarget, error) {
+ 	d, _ := args["dir"].(string)
+ 	if d == "" || d == "." || d == "/" {
+-		out := make([]walkTarget, 0, len(s.roots))
+-		for _, r := range s.roots {
++		roots := s.rootList()
++		out := make([]walkTarget, 0, len(roots))
++		for _, r := range roots {
+ 			out = append(out, walkTarget{root: r, dir: "."})
+ 		}
+ 		return out, nil
+diff --git a/ext/files/extension.go b/ext/files/extension.go
+index f0cfa066..fb7c981d 100644
+--- a/ext/files/extension.go
++++ b/ext/files/extension.go
+@@ -44,6 +44,12 @@ func (e *Extension) Name() string { return "files" }
+ // both, as Config.EditTools chooses.
+ func (e *Extension) Tools() (agent.ToolSource, error) { return e.src, nil }
+ 
++// AddRoots widens the workspace the tools are confined to (#492). It is the
++// host.RootWidener seam, which /add-dir and App.SetRoots call, so one list
++// serves both the roots declared to MCP servers and the paths these tools
++// accept.
++func (e *Extension) AddRoots(dirs ...string) error { return e.src.AddRoots(dirs...) }
++
+ // WritePaths reports which files a writing call is about to touch. It returns
+ // the absolute paths that the tool itself will write. A checkpoint or
+ // language-server WriteSpec should use it as the Paths function for these
+diff --git a/ext/files/multiroot_test.go b/ext/files/multiroot_test.go
+index a6d27637..b334d7a2 100644
+--- a/ext/files/multiroot_test.go
++++ b/ext/files/multiroot_test.go
+@@ -199,3 +199,53 @@ func TestNoRootsIsRefused(t *testing.T) {
+ 		t.Fatal("an empty root path must not construct")
+ 	}
+ }
++
++// TestAddRootsWidensConfinement pins the mid-session widening behind /add-dir
++// (#492). The new directory is refused before AddRoots and accepted after,
++// on read and on write, and a listing spans it.
++func TestAddRootsWidensConfinement(t *testing.T) {
++	s, a, _ := twoRoots(t)
++	extra, err := filepath.EvalSymlinks(t.TempDir())
++	if err != nil {
++		t.Fatal(err)
++	}
++	write(t, extra, "later.txt", "added mid-session")
++	target := filepath.Join(extra, "later.txt")
++
++	if got, isErr := call(t, s, "read_file", map[string]any{"path": target}); !isErr {
++		t.Fatalf("before AddRoots the path should be refused: %s", got)
++	}
++	if err := s.AddRoots(extra); err != nil {
++		t.Fatal(err)
++	}
++	got, isErr := call(t, s, "read_file", map[string]any{"path": target})
++	if isErr || !strings.Contains(got, "added mid-session") {
++		t.Fatalf("after AddRoots read = %q (error %v), want the file", got, isErr)
++	}
++	// The original root still works, so AddRoots appends rather than replaces.
++	if got, isErr := call(t, s, "read_file", map[string]any{"path": filepath.Join(a, "missing.txt")}); !isErr || strings.Contains(got, "outside") {
++		t.Fatalf("the original root should still be in the workspace: %s", got)
++	}
++	// And a listing spans the new root.
++	listing, isErr := call(t, s, "list_files", map[string]any{})
++	if isErr || !strings.Contains(listing, target) {
++		t.Fatalf("list_files after AddRoots did not span the new root: %s", listing)
++	}
++}
++
++// TestAddRootsWithABadPathAddsNothing pins that a refused /add-dir leaves the
++// confinement exactly as it was.
++func TestAddRootsWithABadPathAddsNothing(t *testing.T) {
++	s, a, _ := twoRoots(t)
++	good := t.TempDir()
++	if err := s.AddRoots(good, filepath.Join(t.TempDir(), "does-not-exist")); err == nil {
++		t.Fatal("AddRoots accepted a directory that does not exist")
++	}
++	if len(s.rootList()) != 2 {
++		t.Fatalf("roots after a failed AddRoots = %d, want the original two", len(s.rootList()))
++	}
++	write(t, a, "x.txt", "ok")
++	if got, isErr := call(t, s, "read_file", map[string]any{"path": filepath.Join(a, "x.txt")}); isErr {
++		t.Fatalf("the original roots should still work: %s", got)
++	}
++}
+diff --git a/ext/files/tools.go b/ext/files/tools.go
+index e4048483..537cd06c 100644
+--- a/ext/files/tools.go
++++ b/ext/files/tools.go
+@@ -8,6 +8,7 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
++	"sync"
+ 
+ 	"github.com/panyam/chakra"
+ 	"github.com/panyam/mcpkit/core"
+@@ -59,6 +60,8 @@ type Config struct {
+ // one would make the precondition unusable, and the whole mechanism would be
+ // decoration.
+ type Source struct {
++	// mu guards roots, which AddRoots appends to while tool calls read it.
++	mu      sync.RWMutex
+ 	roots   []*workspaceRoot
+ 	exclude []string
+ 	defs    []core.ToolDef
+@@ -115,6 +118,54 @@ func NewSource(cfg Config) (*Source, error) {
+ 	return &Source{roots: roots, exclude: exclude, defs: defs}, nil
+ }
+ 
++// AddRoots opens each directory as one more confined root, so a path inside it
++// counts from the next call. It is the mid-session widening behind /add-dir:
++// the file tools and the workspace the host declares to servers are one list,
++// and a user who adds a folder to the workspace expects all of them to see it.
++//
++// Fails, adding nothing, when a directory cannot be opened. So a refused
++// /add-dir leaves the confinement exactly as it was.
++func (s *Source) AddRoots(dirs ...string) error {
++	var added []*workspaceRoot
++	for _, r := range dirs {
++		if r == "" {
++			s.closeRoots(added)
++			return fmt.Errorf("files: Config.Roots contains an empty path")
++		}
++		abs, err := filepath.Abs(r)
++		if err != nil {
++			s.closeRoots(added)
++			return fmt.Errorf("files: resolve root %s: %w", r, err)
++		}
++		h, err := os.OpenRoot(abs)
++		if err != nil {
++			s.closeRoots(added)
++			return fmt.Errorf("files: open root %s: %w", r, err)
++		}
++		added = append(added, &workspaceRoot{path: abs, h: h})
++	}
++	s.mu.Lock()
++	s.roots = append(s.roots, added...)
++	s.mu.Unlock()
++	return nil
++}
++
++// closeRoots releases handles that a failed AddRoots will not keep.
++func (s *Source) closeRoots(roots []*workspaceRoot) {
++	for _, r := range roots {
++		_ = r.h.Close()
++	}
++}
++
++// rootList is the roots as they stand, which AddRoots may change while a call
++// reads them. The returned slice is a copy, so a caller walking it is not
++// racing an append.
++func (s *Source) rootList() []*workspaceRoot {
++	s.mu.RLock()
++	defer s.mu.RUnlock()
++	return append([]*workspaceRoot(nil), s.roots...)
++}
++
+ // Close releases every root directory handle. A long-lived host need not call
+ // it; it exists so a test or a short-lived process does not leak a descriptor.
+ func (s *Source) Close() error {
+@@ -684,9 +735,10 @@ func (s *Source) resolve(path string) (*workspaceRoot, string, error) {
+ 	if path == "" {
+ 		return nil, "", fmt.Errorf("empty path")
+ 	}
++	roots := s.rootList()
+ 	if filepath.IsAbs(path) {
+ 		clean := filepath.Clean(path)
+-		for _, r := range s.roots {
++		for _, r := range roots {
+ 			rel, err := filepath.Rel(r.path, clean)
+ 			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+ 				continue
+@@ -699,7 +751,7 @@ func (s *Source) resolve(path string) (*workspaceRoot, string, error) {
+ 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+ 		return nil, "", fmt.Errorf("refusing %s: outside every workspace root", path)
+ 	}
+-	return s.roots[0], rel, nil
++	return roots[0], rel, nil
+ }
+ 
+ // abs renders a resolved path back to the model. Results are absolute because
+diff --git a/host/api.txt b/host/api.txt
+index a4ae021f..8687e87f 100644
+--- a/host/api.txt
++++ b/host/api.txt
+@@ -320,6 +320,9 @@ pkg github.com/panyam/chakra/host, type PromptSectionFunc func(context.Context)
+ pkg github.com/panyam/chakra/host, type ProviderBuilder = connection.Builder
+ pkg github.com/panyam/chakra/host, type RunRestorer interface
+ pkg github.com/panyam/chakra/host, type RunRestorer interface, RestoreRun(agent.Run)
++pkg github.com/panyam/chakra/host, type RootWidener interface
++pkg github.com/panyam/chakra/host, type RootWidener interface, AddRoots(...string) error
++pkg github.com/panyam/chakra/host, type RootWidener interface, Name() string
+ pkg github.com/panyam/chakra/host, type SamplingConfig struct
+ pkg github.com/panyam/chakra/host, type SamplingConfig struct, Connection string
+ pkg github.com/panyam/chakra/host, type SamplingConfig struct, Enabled bool
+diff --git a/host/app.go b/host/app.go
+index 28de7d23..7a00f58e 100644
+--- a/host/app.go
++++ b/host/app.go
+@@ -201,6 +201,10 @@ type App struct {
+ 	// mode) back to a local-overlay file when WithConfigOverlay is set; nil
+ 	// means runtime changes are session-only.
+ 	overlay *configOverlay
++
++	// rootWideners are the extensions that confine their tools to the
++	// workspace roots and so must hear about roots SetRoots adds (#492).
++	rootWideners []RootWidener
+ }
+ 
+ // AppOption customizes construction. The provider override exists so tests
+diff --git a/host/commands.go b/host/commands.go
+index 818ec13a..76bcf8ae 100644
+--- a/host/commands.go
++++ b/host/commands.go
+@@ -311,6 +311,25 @@ func (a *App) registerBuiltinCommands() {
+ 			return out
+ 		}})
+ 
++	r.Register(&Command{Name: "add-dir", Aliases: []string{"adddir"}, Help: "add a workspace root mid-session: /add-dir <path>",
++		Run: func(ctx context.Context, args string) (CmdResult, error) {
++			if args == "" {
++				return msg("usage: /add-dir <path>")
++			}
++			if a.roots == nil {
++				return msg("this host started with no workspace roots, so it cannot declare one now; restart with -root or Config.Roots")
++			}
++			// SetRoots replaces the list, so hand it the current roots plus
++			// the new one. The declared roots and the extensions' confinement
++			// stay one list that way: SetRoots widens the tools through their
++			// RootWidener seam.
++			dirs := append(a.roots.rootDirs(), args)
++			if err := a.SetRoots(ctx, dirs...); err != nil {
++				return CmdResult{}, err
++			}
++			return CmdResult{Kind: CmdMessage, Message: "added workspace root " + args}, nil
++		}})
++
+ 	r.Register(&Command{Name: "session", Help: "show the active session id",
+ 		Run: func(context.Context, string) (CmdResult, error) {
+ 			return CmdResult{Kind: CmdSession, RunID: a.RunID()}, nil
+diff --git a/host/commands_test.go b/host/commands_test.go
+index 63457eaf..b64df28b 100644
+--- a/host/commands_test.go
++++ b/host/commands_test.go
+@@ -324,3 +324,66 @@ func TestApp_DispatchApproveStatesTheMode(t *testing.T) {
+ 		}
+ 	}
+ }
++
++// /add-dir widens the workspace the host declares to servers (#492), and the
++// extensions that confine tools to it hear about it through RootWidener.
++func TestApp_DispatchAddDirWidensTheWorkspace(t *testing.T) {
++	rs := newRootsServer(t)
++	root, extra := t.TempDir(), t.TempDir()
++	app := rootsApp(t, rs, []string{root})
++	w := &recordingWidener{name: "recorder"}
++	app.rootWideners = append(app.rootWideners, w)
++
++	res, err := app.Dispatch(context.Background(), "/add-dir "+extra)
++	if err != nil {
++		t.Fatalf("/add-dir: %v", err)
++	}
++	if res.Kind != CmdMessage || !strings.Contains(res.Message, extra) {
++		t.Errorf("/add-dir = %+v, want a CmdMessage naming the new root", res)
++	}
++	if got, want := askRoots(t, app), fileURI(t, root)+"\n"+fileURI(t, extra); got != want {
++		t.Errorf("roots/list after /add-dir = %q, want %q", got, want)
++	}
++	if len(w.added) != 2 || w.added[1] != extra {
++		t.Errorf("widener saw %v, want the whole new list ending in %s", w.added, extra)
++	}
++}
++
++// A host that started with no roots cannot declare one later: the capability
++// is fixed at initialize. /add-dir says so rather than failing obscurely.
++func TestApp_DispatchAddDirOnARootlessHost(t *testing.T) {
++	rs := newRootsServer(t)
++	app := rootsApp(t, rs, nil)
++	res, err := app.Dispatch(context.Background(), "/add-dir "+t.TempDir())
++	if err != nil {
++		t.Fatalf("/add-dir: %v", err)
++	}
++	if res.Kind != CmdMessage || !strings.Contains(res.Message, "no workspace roots") {
++		t.Errorf("/add-dir on a rootless host = %+v, want a message saying it cannot declare a root now", res)
++	}
++}
++
++func TestApp_DispatchAddDirWithoutAPath(t *testing.T) {
++	rs := newRootsServer(t)
++	app := rootsApp(t, rs, []string{t.TempDir()})
++	res, err := app.Dispatch(context.Background(), "/add-dir")
++	if err != nil {
++		t.Fatalf("/add-dir: %v", err)
++	}
++	if res.Kind != CmdMessage || !strings.Contains(res.Message, "usage") {
++		t.Errorf("/add-dir with no argument = %+v, want a usage line", res)
++	}
++}
++
++// recordingWidener stands in for an extension such as ext/files: the host
++// calls it with the roots it is setting.
++type recordingWidener struct {
++	name  string
++	added []string
++}
++
++func (w *recordingWidener) Name() string { return w.name }
++func (w *recordingWidener) AddRoots(dirs ...string) error {
++	w.added = append(w.added, dirs...)
++	return nil
++}
+diff --git a/host/extension.go b/host/extension.go
+index 028cb8fe..16509145 100644
+--- a/host/extension.go
++++ b/host/extension.go
+@@ -286,6 +286,21 @@ type Asker interface {
+ 	SetAsk(ask func(ctx context.Context, question string) (bool, error))
+ }
+ 
++// RootWidener is an optional interface an Extension implements when it
++// confines its tools to the workspace roots and so must hear about roots
++// added mid-session (#492). /add-dir and App.SetRoots widen the list the host
++// declares to servers; the file and exec tools hold their own confinement
++// and would refuse the new directory until told.
++//
++// The host calls AddRoots once per root list it sets, with the same
++// directories, right after the declared roots change and before any server is
++// told. An error is joined into SetRoots's return; the declared roots still
++// changed, and the extension is expected to have added nothing.
++type RootWidener interface {
++	Name() string
++	AddRoots(dirs ...string) error
++}
++
+ // BaseExtension implements every optional Extension seam as a no-op, so an
+ // extension embeds it and overrides only what it contributes. It deliberately
+ // does not supply Name, because a caller never means to register an unnamed
+@@ -566,6 +581,9 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
+ 		if ak, ok := ext.(Asker); ok && a.confirm != nil {
+ 			ak.SetAsk(a.confirm)
+ 		}
++		if rw, ok := ext.(RootWidener); ok {
++			a.rootWideners = append(a.rootWideners, rw)
++		}
+ 		if an, ok := ext.(Announcer); ok {
+ 			an.SetAnnounce(func(msg string) { a.emit(HostEvent{Kind: HostMessage, Message: msg}) })
+ 		}
+diff --git a/host/roots.go b/host/roots.go
+index 17fea989..2514cc42 100644
+--- a/host/roots.go
++++ b/host/roots.go
+@@ -78,6 +78,22 @@ func (r *rootSet) resolve(p string) (string, error) {
+ 	return "", fmt.Errorf("%s is outside the workspace roots (%s)", p, strings.Join(dirs, ", "))
+ }
+ 
++// rootDirs is the roots as plain directories, for code that needs to append
++// one (SetRoots replaces the whole list, so /add-dir builds the new list from
++// the current one rather than handing SetRoots just the new directory).
++func (r *rootSet) rootDirs() []string {
++	r.mu.RLock()
++	roots := append([]core.Root(nil), r.roots...)
++	r.mu.RUnlock()
++	var dirs []string
++	for _, root := range roots {
++		if u, err := url.Parse(root.URI); err == nil && u.Scheme == "file" {
++			dirs = append(dirs, filepath.FromSlash(u.Path))
++		}
++	}
++	return dirs
++}
++
+ // resolveRoots turns directories into file:// roots: absolute, cleaned and
+ // deduplicated, each named after its last path element.
+ func resolveRoots(dirs []string) ([]core.Root, error) {
+@@ -130,6 +146,14 @@ func (a *App) SetRoots(ctx context.Context, dirs ...string) error {
+ 	}
+ 	a.roots.set(roots)
+ 	var errs []error
++	// The extensions that confine tools to the workspace read their roots at
++	// call time, so they have to hear about the wider list too. Without this a
++	// root the host declares would be refused by the file and exec tools.
++	for _, w := range a.rootWideners {
++		if err := w.AddRoots(dirs...); err != nil {
++			errs = append(errs, fmt.Errorf("extension %s: %w", w.Name(), err))
++		}
++	}
+ 	for _, m := range a.servers.group.Status() {
+ 		c := a.clientByID(m.ID)
+ 		if m.State != client.StateReady || c == nil || c.UsingStatelessWire() {

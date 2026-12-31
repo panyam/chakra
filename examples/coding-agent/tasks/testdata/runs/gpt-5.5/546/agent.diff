@@ -1,0 +1,148 @@
+diff --git a/connection/connection.go b/connection/connection.go
+index c3adae13..47a3b273 100644
+--- a/connection/connection.go
++++ b/connection/connection.go
+@@ -10,6 +10,8 @@ package connection
+ 
+ import (
+ 	"fmt"
++	"io"
++	"net/http"
+ 	"os"
+ 	"sort"
+ 	"strings"
+@@ -25,7 +27,8 @@ import (
+ type Config struct {
+ 	// Type names a built-in endpoint profile ("lmstudio", "llamacpp",
+ 	// "vllm", "openai", "openai-responses", "ollama", "gemini",
+-	// "gemini-native", "anthropic", "openrouter", "litellm"). "openai-responses" builds through
++	// "gemini-native", "anthropic", "openrouter", "litellm",
++	// "databricks-unity-ai-gateway"). "openai-responses" builds through
+ 	// provider.NewResponses against OpenAI's /v1/responses, which keeps
+ 	// a reasoning model's reasoning across tool steps.
+ 	// "llamacpp", "vllm" and "ollama" build through provider.NewLlamaCpp,
+@@ -41,6 +44,11 @@ type Config struct {
+ 	// litellm proxy's local default). Optional when BaseURL is set.
+ 	Type string `json:"type,omitempty"`
+ 
++	// API selects the wire exposed by a gateway connection. It is read for
++	// type "databricks-unity-ai-gateway", where it must be "openai",
++	// "anthropic" or "gemini" and routes to the matching provider.
++	API string `json:"api,omitempty"`
++
+ 	// BaseURL is the API root including any version prefix, e.g.
+ 	// "http://localhost:1234/v1". Overrides Type's default.
+ 	BaseURL string `json:"baseUrl,omitempty"`
+@@ -58,6 +66,13 @@ type Config struct {
+ 	// over APIKeyEnv. It is never read from or written to a config file.
+ 	APIKey string `json:"-"`
+ 
++	// TokenSource supplies bearer tokens for gateways that do not use static
++	// API keys, such as Databricks Unity AI Gateway with Microsoft Entra ID.
++	// The source is responsible for refreshing before expiry. On HTTP 401,
++	// Build's gateway client invalidates it when it has Invalidate and retries
++	// the request once.
++	TokenSource core.TokenSource `json:"-"`
++
+ 	// MaxTokens caps each reply's length. Read for Type "anthropic", whose
+ 	// API requires a cap on every request, for "gemini-native", as
+ 	// maxOutputTokens, and for "llamacpp", "vllm" and
+@@ -217,12 +232,17 @@ var baseURLs = map[string]string{
+ 	"litellm":          "http://localhost:4000/v1",
+ }
+ 
++const databricksUnityAIGateway = "databricks-unity-ai-gateway"
++
+ // ResolveBaseURL returns the connection's endpoint root: BaseURL when set,
+ // else the Type's default, else an error naming the known types.
+ func ResolveBaseURL(c Config) (string, error) {
+ 	if c.BaseURL != "" {
+ 		return c.BaseURL, nil
+ 	}
++	if c.Type == databricksUnityAIGateway {
++		return "", fmt.Errorf("connection: type %q needs baseUrl", c.Type)
++	}
+ 	if base, ok := baseURLs[c.Type]; ok {
+ 		return base, nil
+ 	}
+@@ -237,6 +257,7 @@ func knownTypes() string {
+ 	for t := range baseURLs {
+ 		ts = append(ts, t)
+ 	}
++	ts = append(ts, databricksUnityAIGateway)
+ 	sort.Strings(ts)
+ 	return strings.Join(ts, ", ")
+ }
+@@ -321,6 +342,8 @@ func noImages(c Config) bool { return c.Images != nil && !*c.Images }
+ 
+ func builtin(c Config, base, key string, onFullHistory func(reason string)) (agent.Provider, error) {
+ 	switch c.Type {
++	case databricksUnityAIGateway:
++		return gateway(c, base, onFullHistory)
+ 	case "anthropic":
+ 		return provider.NewAnthropic(provider.AnthropicConfig{
+ 			BaseURL:   base,
+@@ -392,6 +415,63 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
+ 	}
+ }
+ 
++func gateway(c Config, base string, _ func(reason string)) (agent.Provider, error) {
++	if c.TokenSource == nil {
++		return nil, fmt.Errorf("connection: type %q needs TokenSource", c.Type)
++	}
++	hc := &http.Client{Transport: &tokenTransport{src: c.TokenSource, base: http.DefaultTransport}}
++	switch c.API {
++	case "openai":
++		return provider.NewOpenAI(provider.OpenAIConfig{BaseURL: base, Model: c.Model, HTTPClient: hc, NoTemperature: c.Temperature != nil && !*c.Temperature, NoResponseSchema: c.ResponseSchema != nil && !*c.ResponseSchema, NoImages: noImages(c), Audio: c.Audio})
++	case "anthropic":
++		return provider.NewAnthropic(provider.AnthropicConfig{BaseURL: base, Model: c.Model, MaxTokens: c.MaxTokens, HTTPClient: hc})
++	case "gemini":
++		effort := c.ReasoningEffort
++		if effort == agent.EffortNone {
++			effort = ""
++		}
++		return provider.NewGemini(provider.GeminiConfig{BaseURL: base, Model: c.Model, MaxTokens: c.MaxTokens, Effort: effort, NoThoughts: c.ReasoningEffort == agent.EffortNone, HTTPClient: hc})
++	default:
++		return nil, fmt.Errorf("connection: type %q api must be openai, anthropic or gemini", c.Type)
++	}
++}
++
++type invalidatingTokenSource interface {
++	core.TokenSource
++	Invalidate()
++}
++
++type tokenTransport struct {
++	src  core.TokenSource
++	base http.RoundTripper
++}
++
++func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
++	resp, err := t.roundTrip(req)
++	if err != nil || resp.StatusCode != http.StatusUnauthorized {
++		return resp, err
++	}
++	inv, ok := t.src.(invalidatingTokenSource)
++	if !ok {
++		return resp, err
++	}
++	io.Copy(io.Discard, resp.Body)
++	resp.Body.Close()
++	inv.Invalidate()
++	return t.roundTrip(req)
++}
++
++func (t *tokenTransport) roundTrip(req *http.Request) (*http.Response, error) {
++	tok, err := t.src.Token()
++	if err != nil {
++		return nil, err
++	}
++	clone := req.Clone(req.Context())
++	clone.Header = req.Header.Clone()
++	clone.Header.Set("Authorization", "Bearer "+tok)
++	return t.base.RoundTrip(clone)
++}
++
+ // GeminiEfforts lists the reasoning_effort levels a "gemini" connection
+ // sends for agent.ProviderRequest.Effort. Gemini's OpenAI endpoint maps each
+ // to a thinking budget. Which ones a model takes depends on the model:

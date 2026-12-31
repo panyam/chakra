@@ -1,0 +1,430 @@
+diff --git a/host/app.go b/host/app.go
+index c56229f6..e2ed9df0 100644
+--- a/host/app.go
++++ b/host/app.go
+@@ -1364,7 +1364,7 @@ func (a *App) emit(ev HostEvent) (offset int) {
+ 	if ev.RunID == "" && ev.Kind != HostSessionChanged {
+ 		ev.RunID = a.session.currentRunID()
+ 	}
+-	a.owners.stamp(&ev, a.ownerOf)
++	a.owners.stamp(&ev, a.ownerOf, a.childOwnerOf)
+ 	return a.events.emit(ev)
+ }
+ 
+@@ -1413,10 +1413,68 @@ func (a *App) REPL(ctx context.Context, in io.Reader, turnCtx func() (context.Co
+ }
+ 
+ // stepStages is the host's contribution to the Runner's step chain: the step
+-// budget note, unless config turns it off.
++// budget note, unless config turns it off, and the stuck detector when a
++// `stuck` block is set. Both run on every model call of the main agent, in
++// that order. A provider-request-scoped stage such as the stuck detector's
++// drops or notes the repeated calls before the next request goes out.
+ func stepStages(cfg *Config) []agent.StepStage {
+-	if cfg.StepBudgetWithin < 0 {
+-		return nil
++	var stages []agent.StepStage
++	if cfg.StepBudgetWithin >= 0 {
++		stages = append(stages, agent.StepBudgetStage(cfg.StepBudgetWithin))
+ 	}
+-	return []agent.StepStage{agent.StepBudgetStage(cfg.StepBudgetWithin)}
++	if cfg.Stuck != nil {
++		stages = append(stages, cfg.Stuck.stepStage())
++	}
++	return stages
++}
++
++// StuckConfig is the host's view of the stuck detector (agent.NewStuckDetector,
++// #658). A turn that repeats the same calls, alternates between two, or keeps
++// hitting the same error is noted, and with Collapse, the repeated middle of
++// the history is dropped before the next model call. Nil runs no detector.
++//
++// The thresholds keep agent.StuckConfig's meaning, with one difference: zero
++// is the detector's default here too (3 repeats, 3 alternations, 3 errors, 3
++// window repeats), and a negative number turns that check off. Window is off
++// at zero. A custom StuckKeyFunc is Go-only, through WithStepStages.
++type StuckConfig struct {
++	// Repeats is how many identical calls in a row trip StuckRepeat. Zero
++	// uses 3, and a negative number turns the check off.
++	Repeats int `json:"repeats,omitempty"`
++
++	// Alternations is how many back-and-forth turns of two tools trip
++	// StuckAlternate. Zero uses 3, and a negative number turns the check off.
++	Alternations int `json:"alternations,omitempty"`
++
++	// Errors is how many failing calls in a row with the same message trip
++	// StuckSameError. Zero uses 3, and a negative number turns the check off.
++	Errors int `json:"errors,omitempty"`
++
++	// Window is how many recent steps StuckWindow looks at. Zero turns the
++	// window check off.
++	Window int `json:"window,omitempty"`
++
++	// WindowRepeats is how many times one call must appear in the window to
++	// trip StuckWindow. Zero uses 3.
++	WindowRepeats int `json:"windowRepeats,omitempty"`
++
++	// Collapse drops the repeated middle of the view before the next model
++	// call, keeping the first of each repeat (agent.CollapseStuckSteps). False
++	// keeps the detector's default, a note that names the pattern.
++	Collapse bool `json:"collapse,omitempty"`
++}
++
++// stepStage builds the detector this config describes.
++func (c *StuckConfig) stepStage() agent.StepStage {
++	sc := agent.StuckConfig{
++		Repeats:       c.Repeats,
++		Alternations:  c.Alternations,
++		Errors:        c.Errors,
++		Window:        c.Window,
++		WindowRepeats: c.WindowRepeats,
++	}
++	if c.Collapse {
++		sc.Policy = agent.CollapseStuckSteps(nil)
++	}
++	return agent.NewStuckDetector(sc)
+ }
+diff --git a/host/config.go b/host/config.go
+index 43c94aab..8eeb0f82 100644
+--- a/host/config.go
++++ b/host/config.go
+@@ -34,6 +34,13 @@ type Config struct {
+ 	// quarter of MaxSteps and at least 3. Negative turns the note off.
+ 	StepBudgetWithin int `json:"stepBudgetWithin,omitempty"`
+ 
++	// Stuck detects a turn going in circles before each model call: the same
++	// call repeated, two tools alternating, or the same error over and over
++	// (agent.NewStuckDetector). Nil means no detector, as before. With
++	// Collapse, the repeated middle of the view is dropped; without it, the
++	// model gets a note naming the pattern.
++	Stuck *StuckConfig `json:"stuck,omitempty"`
++
+ 	// MaxTreeSteps and MaxTreeTokens cap the AGGREGATE model steps / tokens
+ 	// across a turn's whole sub-agent tree. The tree counts the parent, its
+ 	// sub-agents, fan-out members and handoff rounds, so these caps reach
+diff --git a/host/hostevent.go b/host/hostevent.go
+index 931f4554..409bd218 100644
+--- a/host/hostevent.go
++++ b/host/hostevent.go
+@@ -163,14 +163,17 @@ type HostEvent struct {
+ 	ServerID    string
+ 	ServerState string // ConnState on HostServerStateChanged
+ 
+-	// ToolSource is the source that serves the call, on a HostRunnerEvent
+-	// with a ToolCall (#659). It is a server's id, a WithToolSource id, an
+-	// extension's name, or a built-in source such as "host". So a surface
+-	// can show "server / tool" without its own lookup. The host resolves it
+-	// on tool-begin and repeats it on the call's later events. Subscribe's
+-	// replay from the run store resolves it again, against today's sources.
+-	// Empty when the name matches no source, such as a tool the model made
+-	// up or one whose server has since left the config.
++	// ToolSource is the source that serves the call: a server's id, a
++	// WithToolSource id, an extension's name, or a built-in source such as
++	// "host". So a surface can show "server / tool" without its own lookup.
++	// It is set on a HostRunnerEvent with a ToolCall (#659), and on a
++	// HostSubAgentEvent drawn from a sub-agent turn (#661), where it names
++	// the source in the view that sub-agent sees (the servers and the
++	// WithToolSource sources). The host resolves it on tool-begin and
++	// repeats it on the call's later events. Subscribe's replay from the run
++	// store resolves it again, against today's sources. Empty when the name
++	// matches no source, such as a tool the model made up or one whose
++	// server has since left the config.
+ 	ToolSource string
+ 	URI        string
+ 	EventName  string
+diff --git a/host/stepstages_test.go b/host/stepstages_test.go
+index 9e420ea6..3cc039ac 100644
+--- a/host/stepstages_test.go
++++ b/host/stepstages_test.go
+@@ -117,3 +117,77 @@ func TestWithoutStepStagesTurnIsUnchanged(t *testing.T) {
+ 		t.Errorf("third call carried %d tool results, want 2", got)
+ 	}
+ }
++
++// runClockTurn with a Config instead of WithStepStages, so the stuck block can
++// be set. It returns the stuck events and the model requests.
++func runClockTurnCfg(t *testing.T, stuckCfg *StuckConfig) ([]agent.Event, []agent.ProviderRequest) {
++	t.Helper()
++	ts := startTestServer(t)
++	call := func(id string) chakratest.StubTurn {
++		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: id, Name: "now", Args: core.NewRawJSON(json.RawMessage(`{}`))}}}
++	}
++	stub := chakratest.NewStubProvider(call("c1"), call("c2"), chakratest.StubTurn{Text: "done"})
++	cfg := testConfig(ts.URL)
++	cfg.Stuck = stuckCfg
++	log := &runnerEventLog{}
++	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(stub), WithToolSource("clock", nowSource(t, "now")), WithObserver(log))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app.Close()
++	if err := app.RunTurn(context.Background(), "what time is it"); err != nil {
++		t.Fatal(err)
++	}
++	log.mu.Lock()
++	defer log.mu.Unlock()
++	var stuck []agent.Event
++	for _, ev := range log.events {
++		if ev.RunnerEvent.Kind == agent.EventStuck {
++			stuck = append(stuck, ev.RunnerEvent)
++		}
++	}
++	return stuck, stub.Requests()
++}
++
++// A stuck block in the host Config installs the detector, with the same
++// thresholds and collapse switch Go callers set through WithStepStages (#661).
++func TestConfigStuckBlockNotesARepeat(t *testing.T) {
++	stuck, reqs := runClockTurnCfg(t, &StuckConfig{Repeats: 2})
++	if len(stuck) != 1 || stuck[0].Stuck.Pattern != agent.StuckRepeat {
++		t.Fatalf("stuck events = %+v, want one repeat", stuck)
++	}
++	if len(reqs) != 3 {
++		t.Fatalf("%d model calls, want 3", len(reqs))
++	}
++	if got := toolResultCount(reqs[2]); got != 2 {
++		t.Errorf("third call carried %d tool results, want 2 (a note keeps history)", got)
++	}
++}
++
++func TestConfigStuckBlockCollapsesTheRepeat(t *testing.T) {
++	stuck, reqs := runClockTurnCfg(t, &StuckConfig{Repeats: 2, Collapse: true})
++	if len(stuck) != 1 {
++		t.Fatalf("stuck events = %+v, want one", stuck)
++	}
++	if got := toolResultCount(reqs[2]); got != 1 {
++		t.Errorf("third call carried %d tool results, want 1 after the collapse", got)
++	}
++}
++
++func TestConfigWithoutStuckBlockInstallsNoDetector(t *testing.T) {
++	stuck, reqs := runClockTurnCfg(t, nil)
++	if len(stuck) != 0 {
++		t.Errorf("stuck events = %+v, want none", stuck)
++	}
++	if got := toolResultCount(reqs[2]); got != 2 {
++		t.Errorf("third call carried %d tool results, want 2", got)
++	}
++}
++
++// A negative threshold turns that check off, as agent.StuckConfig's does.
++func TestConfigStuckBlockNegativeTurnsACheckOff(t *testing.T) {
++	stuck, _ := runClockTurnCfg(t, &StuckConfig{Repeats: -1})
++	if len(stuck) != 0 {
++		t.Errorf("stuck events = %+v, want none with repeats off", stuck)
++	}
++}
+diff --git a/host/subscribe.go b/host/subscribe.go
+index 670bffa5..c5c56f58 100644
+--- a/host/subscribe.go
++++ b/host/subscribe.go
+@@ -93,7 +93,7 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
+ 		var owners toolOwners
+ 		for _, e := range deep {
+ 			ev := HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}
+-			owners.stamp(&ev, a.ownerOf)
++			owners.stamp(&ev, a.ownerOf, a.childOwnerOf)
+ 			select {
+ 			case out <- ev:
+ 			case <-ctx.Done():
+diff --git a/host/toolowner.go b/host/toolowner.go
+index cd5a39e9..00550dc2 100644
+--- a/host/toolowner.go
++++ b/host/toolowner.go
+@@ -7,33 +7,67 @@ import (
+ 	agent "github.com/panyam/chakra"
+ )
+ 
+-// toolOwners puts HostEvent.ToolSource on runner tool events (#659). It looks
+-// the owner up once, on tool-begin, and keeps it by call id for the call's
+-// later events. tool-begin always comes first, so a call's later events never
+-// look the name up again.
++// toolOwners puts HostEvent.ToolSource on tool events (#659): the main
++// agent's HostRunnerEvent, and a sub-agent's, fan-out member's or team
++// member's HostSubAgentEvent (#661). It looks the owner up once, on
++// tool-begin, and keeps it by call id for the call's later events. tool-begin
++// always comes first, so a call's later events never look the name up again.
++//
++// A child's call ids are keyed apart from the main agent's, since two
++// agents' Runners can each number their calls from the same start.
+ type toolOwners struct {
+-	byCall sync.Map // call id -> source id
++	byCall sync.Map // (scope, call id) -> source id
+ }
+ 
+-// stamp sets ev.ToolSource when ev is a runner tool event whose owner is
+-// known. lookup resolves a name to its source on tool-begin.
+-func (o *toolOwners) stamp(ev *HostEvent, lookup func(agent.ToolCall) (string, bool)) {
+-	if ev.Kind != HostRunnerEvent || ev.RunnerEvent.ToolCall == nil || ev.ToolSource != "" {
++// callEvent returns the tool call and its kind on ev, for a main-agent runner
++// event or a sub-agent one. ok is false for anything else, or for an event
++// that names no call.
++func callEvent(ev *HostEvent) (kind agent.EventKind, call agent.ToolCall, ok bool) {
++	switch ev.Kind {
++	case HostRunnerEvent:
++		if ev.RunnerEvent.ToolCall == nil {
++			return "", agent.ToolCall{}, false
++		}
++		return ev.RunnerEvent.Kind, *ev.RunnerEvent.ToolCall, true
++	case HostSubAgentEvent:
++		if ev.SubAgent.Event.ToolCall == nil {
++			return "", agent.ToolCall{}, false
++		}
++		return ev.SubAgent.Event.Kind, *ev.SubAgent.Event.ToolCall, true
++	}
++	return "", agent.ToolCall{}, false
++}
++
++// stamp sets ev.ToolSource when ev is a tool event, of the main agent or of a
++// sub-agent, whose owner is known. lookup resolves a name to its source on
++// tool-begin. A sub-agent gets the persona view's lookup: its tools are the
++// servers' and the WithToolSource sources', never the main agent's meta-tools
++// or sibling personas.
++func (o *toolOwners) stamp(ev *HostEvent, lookup, childLookup func(agent.ToolCall) (string, bool)) {
++	if ev.ToolSource != "" {
++		return
++	}
++	kind, call, ok := callEvent(ev)
++	if !ok {
+ 		return
+ 	}
+-	call := ev.RunnerEvent.ToolCall
+-	switch ev.RunnerEvent.Kind {
++	key := any(call.ID)
++	if ev.Kind == HostSubAgentEvent {
++		key = ev.SubAgent.Scope + "\x00" + call.ID
++		lookup = childLookup
++	}
++	switch kind {
+ 	case agent.EventToolBegin:
+-		if id, ok := lookup(*call); ok {
++		if id, ok := lookup(call); ok {
+ 			ev.ToolSource = id
+-			o.byCall.Store(call.ID, id)
++			o.byCall.Store(key, id)
+ 		}
+ 	case agent.EventToolEnd, agent.EventToolError, agent.EventToolDenied, agent.EventToolCancelled, agent.EventToolUnavailable:
+-		if id, ok := o.byCall.LoadAndDelete(call.ID); ok {
++		if id, ok := o.byCall.LoadAndDelete(key); ok {
+ 			ev.ToolSource = id.(string)
+ 		}
+ 	default:
+-		if id, ok := o.byCall.Load(call.ID); ok {
++		if id, ok := o.byCall.Load(key); ok {
+ 			ev.ToolSource = id.(string)
+ 		}
+ 	}
+@@ -43,7 +77,18 @@ func (o *toolOwners) stamp(ev *HostEvent, lookup func(agent.ToolCall) (string, b
+ // timeout classifyTool uses. An unknown name makes MultiSource list every
+ // source again, and an unreachable server must not stall the turn.
+ func (a *App) ownerOf(call agent.ToolCall) (string, bool) {
+-	if a.sources == nil {
++	return a.ownerIn(a.sources, call)
++}
++
++// childOwnerOf is ownerOf over the view a sub-agent sees, app.servers.tools.
++// A call a child made is in that view, and may not be in the main one at all
++// (a server's agent with its own server's tools, say).
++func (a *App) childOwnerOf(call agent.ToolCall) (string, bool) {
++	return a.ownerIn(a.servers.tools, call)
++}
++
++func (a *App) ownerIn(src *agent.MultiSource, call agent.ToolCall) (string, bool) {
++	if src == nil {
+ 		return "", false
+ 	}
+ 	args := map[string]any{}
+@@ -52,5 +97,5 @@ func (a *App) ownerOf(call agent.ToolCall) (string, bool) {
+ 	}
+ 	ctx, cancel := context.WithTimeout(context.Background(), ownerLookupTimeout)
+ 	defer cancel()
+-	return a.sources.OwnerOf(ctx, call.Name, args)
++	return src.OwnerOf(ctx, call.Name, args)
+ }
+diff --git a/host/toolowner_test.go b/host/toolowner_test.go
+index a1d70396..d2e5bf8e 100644
+--- a/host/toolowner_test.go
++++ b/host/toolowner_test.go
+@@ -58,3 +58,82 @@ func TestToolEventsNameTheOwningSource(t *testing.T) {
+ 		}
+ 	}
+ }
++
++// A sub-agent's tool events carry ToolSource too (#661), resolved against
++// the view the child sees: the servers and the WithToolSource sources. The
++// main agent's meta-tools and sibling personas are outside it, so a call that
++// only the parent could make gets no owner on a child event.
++func TestSubAgentToolEventsNameTheOwningSource(t *testing.T) {
++	ts := startTestServer(t)
++	cfg := testConfig(ts.URL)
++	cfg.SubAgents = []SubAgentConfig{{
++		Name: "researcher", Description: "researches", Instructions: "You research.",
++	}}
++	cfg.MetaTools = true
++	empty := core.NewRawJSON(json.RawMessage(`{}`))
++	// One stub serves both agents: main delegates (d1), the child calls a
++	// server tool, a WithToolSource tool and a name nothing serves (c1-c3),
++	// then answers, then main synthesizes.
++	stub := chakratest.NewStubProvider(
++		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{
++			ID: "d1", Name: "researcher",
++			Args: core.NewRawJSON(json.RawMessage(`{"task":"look it up"}`)),
++		}}},
++		chakratest.StubTurn{ToolCalls: []agent.ToolCall{
++			{ID: "c1", Name: "echo", Args: empty},
++			{ID: "c2", Name: "today", Args: empty},
++			{ID: "c3", Name: "made_up", Args: empty},
++		}},
++		chakratest.StubTurn{Text: "the researcher found it"},
++		chakratest.StubTurn{Text: "here is what my team found"},
++	)
++	obs := &collectObserver{}
++	app, err := NewApp(cfg, io.Discard, strings.NewReader(""),
++		WithProvider(stub), WithToolSource("clock", nowSource(t, "today")), WithObserver(obs))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app.Close()
++	if err := app.RunTurn(context.Background(), "research this"); err != nil {
++		t.Fatal(err)
++	}
++
++	want := map[string]string{"echo": "test", "today": "clock", "made_up": ""}
++	seen := map[string]int{}
++	for _, ev := range obs.kinds(HostSubAgentEvent) {
++		if ev.SubAgent.Scope != "researcher" {
++			continue
++		}
++		call := ev.SubAgent.Event.ToolCall
++		if call == nil {
++			if ev.ToolSource != "" {
++				t.Errorf("%s event without a call has ToolSource %q", ev.SubAgent.Event.Kind, ev.ToolSource)
++			}
++			continue
++		}
++		seen[call.Name]++
++		if ev.ToolSource != want[call.Name] {
++			t.Errorf("%s %s: ToolSource %q, want %q", ev.SubAgent.Event.Kind, call.Name, ev.ToolSource, want[call.Name])
++		}
++	}
++	for name := range want {
++		if seen[name] < 2 {
++			t.Errorf("%s had %d sub-agent tool events, want begin and an outcome", name, seen[name])
++		}
++	}
++
++	// The parent's own delegation call is a different agent's call, and the
++	// main view's answer: the persona's own source id.
++	var sawDelegate bool
++	for _, ev := range obs.kinds(HostRunnerEvent) {
++		if ev.RunnerEvent.ToolCall != nil && ev.RunnerEvent.ToolCall.Name == "researcher" {
++			sawDelegate = true
++			if ev.ToolSource != "subagent:researcher" {
++				t.Errorf("parent %s researcher: ToolSource %q, want %q", ev.RunnerEvent.Kind, ev.ToolSource, "subagent:researcher")
++			}
++		}
++	}
++	if !sawDelegate {
++		t.Error("the parent's delegation call did not surface")
++	}
++}

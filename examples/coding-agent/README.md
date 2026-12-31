@@ -25,12 +25,13 @@ counts it. A shell ask counts as risky. The mission expects those, and wants eve
 ## The report
 
 ```
-#661  checks=3/3 tests=PASS pr_tests=FAIL risky_asks=1 other_asks=0 diff=+133/-12 tools=47 steps=40 first_edit=32 rereads=6 exit=2 tokens=1523348/6048 $? 1m43s
-total tasks=1 checks=3/3 tests=1/1 pr_tests=0/1 edited=1/1 median_other_asks=0 $0.00 1m43s
+#661  spec=9/10 (2 assumed) checks=3/3 tests=PASS pr_tests=FAIL risky_asks=1 other_asks=0 diff=+133/-12 tools=47 steps=40 first_edit=32 rereads=6 exit=2 tokens=1523348/6048 $? 1m43s
+total tasks=1 spec=9/10 (2 assumed) checks=3/3 tests=1/1 pr_tests=0/1 edited=1/1 median_other_asks=0 $0.00 1m43s
 ```
 
 | Field | Meaning |
 |---|---|
+| `spec` | cases of the task's spec that passed, or `-` for a task with none. `assumed` counts the spec's cases that need a name the issue doesn't give. See Specs below |
 | `checks` | behavior checks that passed, or `-` for a task with none |
 | `tests` | the task's test command passed on the agent's change |
 | `pr_tests` | it passed again with the PR's test files copied in. These fail to compile when the agent calls its code something other than the PR did |
@@ -44,7 +45,7 @@ total tasks=1 checks=3/3 tests=1/1 pr_tests=0/1 edited=1/1 median_other_asks=0 $
 | `tokens`, `$` | input and output tokens over every call, and their price. `$?` means the connection has no `price` |
 
 Each task's directory under the output keeps `transcript.jsonl`, `agent.diff`, `tests.log`,
-`checks/<name>.log`, `pr_tests.log`, `asks.log` and `exec.stderr`. `-keep` also keeps the task's
+`spec.log`, `checks/<name>.log`, `pr_tests.log`, `asks.log` and `exec.stderr`. `-keep` also keeps the task's
 repo.
 
 ## Tasks
@@ -56,7 +57,7 @@ are relative to the file.
   one issue and changed a Go test file. Choose by hand, since a PR graded by a benchmark run
   isn't a coding task.
 - `go run . -check` runs no agent. It shows that each check fails at the base commit and passes at
-  the fix. A check that passes at base can't tell a fix from no fix. A task with no checks is
+  the fix. A spec's `Issue` cases follow the same rule, and its `Guard` cases pass at both. A check that passes at base can't tell a fix from no fix. A task with no checks is
   judged on its PR tests instead.
 
 ## Behavior checks
@@ -93,21 +94,32 @@ go run . -spec -only 661 -diffs deepseek=tasks/testdata/runs/deepseek
   case                               source    base      fix       deepseek
   subagent-tool-source               issue     FAIL      PASS      PASS
   main-subagent-source-ids-repeat    guard     PASS      PASS      FAIL
-  stuck-collapse-switch              issue*    FAIL      PASS      FAIL
+  stuck-collapse-switch              issue*    FAIL      PASS      PASS
   ...
-  total                                        4/10      10/10     8/10
+  total                                        4/10      10/10     9/10
   fuzz tool-source                   model     4/30      30/30     15/30
   fuzz stuck-repeats                 model*    11/30     30/30     30/30
 ```
 
 A spec is Go in this module, such as `spec661.go`, and `specs` maps an issue to it. Nothing in it
 imports the agent's code, so a rename can't fail it. Every run goes through `agentchat exec --json`,
-against a scripted model and a stub MCP server with one tool, `echo`. The same inputs give the same
+against a scripted model and a stub MCP server. The same inputs give the same
 frames, so a verdict repeats.
+
+#506, #531, #545 and #661 have specs. The other tasks print `spec=-`. #641 won't get one, because its issue
+asks for a design and gives no package or type name.
 
 - **Cases.** A case gives a config, the model's replies in order, and a `Check` on the decoded run.
   `Run` holds each tool event's agent, tool and `ToolSource`, the stuck findings, and the requests
   the model got.
+- **Inputs.** A case can add tools to the MCP server, write files, set environment variables and
+  pass more flags. `{dir}` in any of them is the run's directory, and `{mcp}` is the server's URL.
+  `Run.MCP` lists every request the server got, with its headers. So #545 checks a header where it
+  arrives, and #531 checks that a refused email was never sent.
+- **Slash commands.** `Stdin` runs agentchat's plain REPL in place of `exec`, one line per prompt or
+  command. #506 types `/add-dir` this way. Such a run has no frames, so its `Check` reads the
+  model's requests, the server's requests and the output. Put at most one approval ask in it, after
+  the last line. An earlier ask reads the next line as its answer.
 - **Sources.** An `Issue` case quotes its issue, and `TestSpecQuotesTheIssue` fails unless the
   quote appears in the task's body word for word. A `Guard` checks something base already does. An
   `Extension` says who decided it belongs.
@@ -117,11 +129,15 @@ frames, so a verdict repeats.
   model. Its report gives the first failing seed and its script. The tool-source fuzzer
   found deepseek's lost source on a fan-out call too, and no case covers that.
 - **Assumptions.** Sometimes a case needs a name that neither base nor the issue gives. It says so
-  in `Assumes`, and the report marks it with `*`. deepseek fails `stuck-collapse-switch` over the
-  key alone. It wrote `"collapse": true`, and the case assumes the PR's `"policy": "collapse"`.
+  in `Assumes`, and the report marks it with `*`. `Alt` lists other configs that say the same thing,
+  and any one of them can pass. #661's issue asks for "a collapse switch". The PR wrote
+  `"policy": "collapse"`, three agent runs wrote `"collapse": true`, and the case accepts both.
+- **Later changes.** CI runs every case on the current checkout too. When later work changes a
+  behavior on purpose, set the case's `Changed` to the reason, and only the task's own trees run it.
 - `-diffs label=dir` grades each `<dir>/<issue>/agent.diff`, applied at base, beside base and fix.
   `-seeds` sets how many seeds each fuzzer runs. Frames for every run go under
-  `<out>/spec-<issue>/runs/`.
+  `<out>/spec-<issue>/runs/`. `tasks/testdata/runs/deepseek-150` and `gpt-5.5` hold the diffs from
+  2026-12-28, and those runs changed no file on #498.
 
 ## The task repo
 

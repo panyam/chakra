@@ -9,11 +9,62 @@ import (
 	"sync"
 )
 
-// specMCPServer is a streamable-HTTP MCP server with one tool, echo, which
-// returns its message. It answers each POST with plain JSON.
-func specMCPServer() *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// MCPRequest is one HTTP request the stub MCP server received. A GET or
+// DELETE has no Method.
+type MCPRequest struct {
+	Method string          `json:"method"`
+	Tool   string          `json:"tool,omitempty"`
+	Args   json.RawMessage `json:"args,omitempty"`
+	Query  string          `json:"query,omitempty"`
+	Header http.Header     `json:"header"`
+}
+
+// mcpStub is the stub MCP server, with every request it got.
+type mcpStub struct {
+	*httptest.Server
+	mu       sync.Mutex
+	requests []MCPRequest
+}
+
+func (s *mcpStub) seen() []MCPRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]MCPRequest(nil), s.requests...)
+}
+
+// specMCPServer is a streamable-HTTP MCP server. Its echo tool returns the
+// message it gets, and each of tools returns its fixed result. It answers
+// each POST with plain JSON.
+func specMCPServer(tools []SpecTool) *mcpStub {
+	s := &mcpStub{}
+	defs := []any{map[string]any{
+		"name":        "echo",
+		"description": "Echo the message back.",
+		"inputSchema": map[string]any{
+			"type":       "object",
+			"properties": map[string]any{"message": map[string]any{"type": "string"}},
+		},
+		"annotations": map[string]any{"readOnlyHint": true},
+	}}
+	results := map[string]string{}
+	for _, t := range tools {
+		results[t.Name] = t.Result
+		defs = append(defs, map[string]any{
+			"name":        t.Name,
+			"description": t.Name,
+			"inputSchema": map[string]any{"type": "object"},
+			"annotations": map[string]any{"readOnlyHint": t.ReadOnly, "destructiveHint": !t.ReadOnly},
+		})
+	}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		record := func(m MCPRequest) {
+			m.Query, m.Header = r.URL.RawQuery, r.Header.Clone()
+			s.mu.Lock()
+			s.requests = append(s.requests, m)
+			s.mu.Unlock()
+		}
 		if r.Method != http.MethodPost {
+			record(MCPRequest{})
 			if r.Method == http.MethodDelete {
 				w.WriteHeader(http.StatusOK)
 				return
@@ -25,17 +76,16 @@ func specMCPServer() *httptest.Server {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
 			Params struct {
-				Name      string `json:"name"`
-				Arguments struct {
-					Message string `json:"message"`
-				} `json:"arguments"`
-				ProtocolVersion string `json:"protocolVersion"`
+				Name            string          `json:"name"`
+				Arguments       json.RawMessage `json:"arguments"`
+				ProtocolVersion string          `json:"protocolVersion"`
 			} `json:"params"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		record(MCPRequest{Method: req.Method, Tool: req.Params.Name, Args: req.Params.Arguments})
 		if len(req.ID) == 0 {
 			w.WriteHeader(http.StatusAccepted)
 			return
@@ -57,21 +107,21 @@ func specMCPServer() *httptest.Server {
 		case "ping":
 			result = map[string]any{}
 		case "tools/list":
-			result = map[string]any{"tools": []any{map[string]any{
-				"name":        "echo",
-				"description": "Echo the message back.",
-				"inputSchema": map[string]any{
-					"type":       "object",
-					"properties": map[string]any{"message": map[string]any{"type": "string"}},
-				},
-				"annotations": map[string]any{"readOnlyHint": true},
-			}}}
+			result = map[string]any{"tools": defs}
 		case "tools/call":
-			if req.Params.Name != "echo" {
+			text, ok := results[req.Params.Name]
+			if req.Params.Name == "echo" {
+				var a struct {
+					Message string `json:"message"`
+				}
+				json.Unmarshal(req.Params.Arguments, &a)
+				text, ok = a.Message, true
+			}
+			if !ok {
 				rpcErr = map[string]any{"code": -32602, "message": "unknown tool " + req.Params.Name}
 				break
 			}
-			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": req.Params.Arguments.Message}}}
+			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}}
 		default:
 			rpcErr = map[string]any{"code": -32601, "message": "method not found: " + req.Method}
 		}
@@ -84,15 +134,17 @@ func specMCPServer() *httptest.Server {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
+	return s
 }
 
 // modelRequest is what the scripted model saw in one request: how many
-// messages, and how many of them were tool results. The spec runner turns
-// each into a "model-request" frame, so a case can check what the host sent.
+// messages, how many of them were tool results and their text, and the tools
+// it was offered.
 type modelRequest struct {
 	N            int      `json:"n"`
 	Messages     int      `json:"messages"`
 	ToolMessages int      `json:"toolMessages"`
+	ToolResults  []string `json:"toolResults"`
 	Tools        []string `json:"tools"`
 }
 
@@ -118,7 +170,8 @@ func scriptedModel(script []SpecReply) *scripted {
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Messages []struct {
-				Role string `json:"role"`
+				Role    string          `json:"role"`
+				Content json.RawMessage `json:"content"`
 			} `json:"messages"`
 			Tools []struct {
 				Function struct {
@@ -133,6 +186,7 @@ func scriptedModel(script []SpecReply) *scripted {
 		for _, m := range body.Messages {
 			if m.Role == "tool" {
 				req.ToolMessages++
+				req.ToolResults = append(req.ToolResults, contentText(m.Content))
 			}
 		}
 		for _, t := range body.Tools {
@@ -163,6 +217,23 @@ func scriptedModel(script []SpecReply) *scripted {
 		writeSSE(w, calls, rep.Text)
 	}))
 	return s
+}
+
+// contentText is a chat message's text. Its content is a string or a list of
+// parts.
+func contentText(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var parts []struct {
+		Text string `json:"text"`
+	}
+	json.Unmarshal(raw, &parts)
+	for _, p := range parts {
+		text += p.Text
+	}
+	return text
 }
 
 type sseCall struct{ id, name, args string }

@@ -34,7 +34,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	agentchat := fs.String("agentchat", "", "the agentchat binary (default: build surfaces/chat)")
 	timeout := fs.Duration("timeout", 30*time.Minute, "the limit on one agent run, and on each test run")
 	keep := fs.Bool("keep", false, "keep each task's worktree")
-	check := fs.Bool("check", false, "run no agent; show that each task's PR tests fail at base and pass at fix")
+	check := fs.Bool("check", false, "run no agent; show that each task's PR tests, checks and spec cases fail at base and pass at fix")
 	spec := fs.Bool("spec", false, "run no agent; grade base, fix and each -diffs tree against each task's spec")
 	seeds := fs.Int("seeds", 30, "with -spec, how many seeds each fuzzer runs on each tree")
 	diffs := fs.String("diffs", "", "with -spec, comma-separated label=dir pairs: an exercise output dir whose <issue>/agent.diff is graded too")
@@ -95,6 +95,9 @@ func mainErr(argv []string, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "#%-4d base+pr_tests=%s fix=%s %s\n", t.Issue, passFail(!sig.PRFailsAtBase), passFail(sig.PRPassesAtFix), verdict)
 			for _, c := range sig.Checks {
 				fmt.Fprintf(stdout, "      check %s: base=%s fix=%s\n", c.Name, passFail(!c.FailsAtBase), passFail(c.PassesAtFix))
+			}
+			for _, p := range sig.Spec {
+				fmt.Fprintf(stdout, "      spec %s\n", p)
 			}
 		}
 		if bad > 0 {

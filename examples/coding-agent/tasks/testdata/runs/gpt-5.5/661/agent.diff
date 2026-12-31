@@ -1,0 +1,266 @@
+diff --git a/host/app.go b/host/app.go
+index c56229f6..e967e3e2 100644
+--- a/host/app.go
++++ b/host/app.go
+@@ -1364,7 +1364,7 @@ func (a *App) emit(ev HostEvent) (offset int) {
+ 	if ev.RunID == "" && ev.Kind != HostSessionChanged {
+ 		ev.RunID = a.session.currentRunID()
+ 	}
+-	a.owners.stamp(&ev, a.ownerOf)
++	a.owners.stamp(&ev, a.ownerOf, a.childOwnerOf)
+ 	return a.events.emit(ev)
+ }
+ 
+@@ -1413,10 +1413,14 @@ func (a *App) REPL(ctx context.Context, in io.Reader, turnCtx func() (context.Co
+ }
+ 
+ // stepStages is the host's contribution to the Runner's step chain: the step
+-// budget note, unless config turns it off.
++// budget note, unless config turns it off, followed by the configured stuck detector.
+ func stepStages(cfg *Config) []agent.StepStage {
+-	if cfg.StepBudgetWithin < 0 {
+-		return nil
++	var stages []agent.StepStage
++	if cfg.StepBudgetWithin >= 0 {
++		stages = append(stages, agent.StepBudgetStage(cfg.StepBudgetWithin))
+ 	}
+-	return []agent.StepStage{agent.StepBudgetStage(cfg.StepBudgetWithin)}
++	if cfg.Stuck != nil {
++		stages = append(stages, agent.NewStuckDetector(cfg.Stuck.toAgent()))
++	}
++	return stages
+ }
+diff --git a/host/config.go b/host/config.go
+index 43c94aab..a78eb5c8 100644
+--- a/host/config.go
++++ b/host/config.go
+@@ -34,6 +34,11 @@ type Config struct {
+ 	// quarter of MaxSteps and at least 3. Negative turns the note off.
+ 	StepBudgetWithin int `json:"stepBudgetWithin,omitempty"`
+ 
++	// Stuck enables the stuck detector before each model call. Nil leaves it
++	// off. The thresholds map to agent.StuckConfig; custom keys stay Go-only via
++	// WithStepStages.
++	Stuck *StuckConfig `json:"stuck,omitempty"`
++
+ 	// MaxTreeSteps and MaxTreeTokens cap the AGGREGATE model steps / tokens
+ 	// across a turn's whole sub-agent tree. The tree counts the parent, its
+ 	// sub-agents, fan-out members and handoff rounds, so these caps reach
+@@ -220,6 +225,25 @@ type Config struct {
+ 	Team *HostTeamConfig `json:"team,omitempty"`
+ }
+ 
++// StuckConfig is the config-file shape for agent.StuckConfig. A custom key is
++// intentionally absent; Go programs that need one use WithStepStages.
++type StuckConfig struct {
++	Repeats       int  `json:"repeats,omitempty"`
++	Alternations  int  `json:"alternations,omitempty"`
++	Errors        int  `json:"errors,omitempty"`
++	Window        int  `json:"window,omitempty"`
++	WindowRepeats int  `json:"windowRepeats,omitempty"`
++	Collapse      bool `json:"collapse,omitempty"`
++}
++
++func (c *StuckConfig) toAgent() agent.StuckConfig {
++	cfg := agent.StuckConfig{Repeats: c.Repeats, Alternations: c.Alternations, Errors: c.Errors, Window: c.Window, WindowRepeats: c.WindowRepeats}
++	if c.Collapse {
++		cfg.Policy = agent.CollapseStuckSteps(nil)
++	}
++	return cfg
++}
++
+ // SubAgentConfig is one delegatable persona. The host builds it into an
+ // agent.AgentSource over a child Runner that shares the main provider and a
+ // FilterSource-narrowed view of the server tools.
+diff --git a/host/subscribe.go b/host/subscribe.go
+index 670bffa5..c5c56f58 100644
+--- a/host/subscribe.go
++++ b/host/subscribe.go
+@@ -93,7 +93,7 @@ func (a *App) Subscribe(ctx context.Context) <-chan HostEvent {
+ 		var owners toolOwners
+ 		for _, e := range deep {
+ 			ev := HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}
+-			owners.stamp(&ev, a.ownerOf)
++			owners.stamp(&ev, a.ownerOf, a.childOwnerOf)
+ 			select {
+ 			case out <- ev:
+ 			case <-ctx.Done():
+diff --git a/host/toolowner.go b/host/toolowner.go
+index cd5a39e9..543baa12 100644
+--- a/host/toolowner.go
++++ b/host/toolowner.go
+@@ -12,28 +12,43 @@ import (
+ // later events. tool-begin always comes first, so a call's later events never
+ // look the name up again.
+ type toolOwners struct {
+-	byCall sync.Map // call id -> source id
++	byCall sync.Map // scope + call id -> source id
+ }
+ 
+-// stamp sets ev.ToolSource when ev is a runner tool event whose owner is
+-// known. lookup resolves a name to its source on tool-begin.
+-func (o *toolOwners) stamp(ev *HostEvent, lookup func(agent.ToolCall) (string, bool)) {
+-	if ev.Kind != HostRunnerEvent || ev.RunnerEvent.ToolCall == nil || ev.ToolSource != "" {
++// stamp sets ev.ToolSource when ev is a main-runner, sub-agent or team-member
++// tool event whose owner is known. mainLookup resolves names in the main
++// agent's full tool set; childLookup resolves names in a persona's tool set.
++func (o *toolOwners) stamp(ev *HostEvent, mainLookup, childLookup func(agent.ToolCall) (string, bool)) {
++	if ev.ToolSource != "" {
+ 		return
+ 	}
+-	call := ev.RunnerEvent.ToolCall
+-	switch ev.RunnerEvent.Kind {
++	scope := "main"
++	e := ev.RunnerEvent
++	lookup := mainLookup
++	if ev.Kind == HostSubAgentEvent {
++		scope = "child/" + ev.SubAgent.Scope
++		e = ev.SubAgent.Event
++		lookup = childLookup
++	} else if ev.Kind != HostRunnerEvent {
++		return
++	}
++	if e.ToolCall == nil {
++		return
++	}
++	call := e.ToolCall
++	cacheKey := scope + "\x00" + call.ID
++	switch e.Kind {
+ 	case agent.EventToolBegin:
+ 		if id, ok := lookup(*call); ok {
+ 			ev.ToolSource = id
+-			o.byCall.Store(call.ID, id)
++			o.byCall.Store(cacheKey, id)
+ 		}
+ 	case agent.EventToolEnd, agent.EventToolError, agent.EventToolDenied, agent.EventToolCancelled, agent.EventToolUnavailable:
+-		if id, ok := o.byCall.LoadAndDelete(call.ID); ok {
++		if id, ok := o.byCall.LoadAndDelete(cacheKey); ok {
+ 			ev.ToolSource = id.(string)
+ 		}
+ 	default:
+-		if id, ok := o.byCall.Load(call.ID); ok {
++		if id, ok := o.byCall.Load(cacheKey); ok {
+ 			ev.ToolSource = id.(string)
+ 		}
+ 	}
+@@ -43,7 +58,15 @@ func (o *toolOwners) stamp(ev *HostEvent, lookup func(agent.ToolCall) (string, b
+ // timeout classifyTool uses. An unknown name makes MultiSource list every
+ // source again, and an unreachable server must not stall the turn.
+ func (a *App) ownerOf(call agent.ToolCall) (string, bool) {
+-	if a.sources == nil {
++	return ownerOf(a.sources, call)
++}
++
++func (a *App) childOwnerOf(call agent.ToolCall) (string, bool) {
++	return ownerOf(a.servers.tools, call)
++}
++
++func ownerOf(src *agent.MultiSource, call agent.ToolCall) (string, bool) {
++	if src == nil {
+ 		return "", false
+ 	}
+ 	args := map[string]any{}
+@@ -52,5 +75,5 @@ func (a *App) ownerOf(call agent.ToolCall) (string, bool) {
+ 	}
+ 	ctx, cancel := context.WithTimeout(context.Background(), ownerLookupTimeout)
+ 	defer cancel()
+-	return a.sources.OwnerOf(ctx, call.Name, args)
++	return src.OwnerOf(ctx, call.Name, args)
+ }
+diff --git a/host/toolsource_test.go b/host/toolsource_test.go
+index edc1d944..b05e1e58 100644
+--- a/host/toolsource_test.go
++++ b/host/toolsource_test.go
+@@ -54,6 +54,29 @@ func (l *runnerEventLog) toolEnds() []HostEvent {
+ 	return out
+ }
+ 
++type hostEventLog struct {
++	mu     sync.Mutex
++	events []HostEvent
++}
++
++func (l *hostEventLog) On(ev HostEvent) {
++	l.mu.Lock()
++	l.events = append(l.events, ev)
++	l.mu.Unlock()
++}
++
++func (l *hostEventLog) subAgentToolEnds() []HostEvent {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	var out []HostEvent
++	for _, ev := range l.events {
++		if ev.Kind == HostSubAgentEvent && ev.SubAgent.Event.Kind == agent.EventToolEnd {
++			out = append(out, ev)
++		}
++	}
++	return out
++}
++
+ func TestWithToolSourceToolRunsInATurn(t *testing.T) {
+ 	ts := startTestServer(t)
+ 	stub := chakratest.NewStubProvider(
+@@ -133,6 +156,62 @@ func TestWithToolSourceReachesSubAgents(t *testing.T) {
+ 	}
+ }
+ 
++func TestWithToolSourceStampsSubAgentToolEvents(t *testing.T) {
++	ts := startTestServer(t)
++	cfg := testConfig(ts.URL)
++	cfg.SubAgents = []SubAgentConfig{{Name: "helper", Description: "helps"}}
++	stub := chakratest.NewStubProvider(
++		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "parent", Name: "helper", Args: core.NewRawJSON(json.RawMessage(`{"task":"what day is it"}`))}}},
++		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "child", Name: "today", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
++		chakratest.StubTurn{Text: "child done"},
++		chakratest.StubTurn{Text: "parent done"},
++	)
++	log := &hostEventLog{}
++	app, err := NewApp(cfg, io.Discard, strings.NewReader(""),
++		WithProvider(stub), WithToolSource("shared", nowSource(t, "today")), WithObserver(log))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app.Close()
++	if err := app.RunTurn(context.Background(), "ask helper"); err != nil {
++		t.Fatal(err)
++	}
++	ends := log.subAgentToolEnds()
++	if len(ends) != 1 {
++		t.Fatalf("%d sub-agent tool-end events, want 1", len(ends))
++	}
++	if got := ends[0].ToolSource; got != "shared" {
++		t.Fatalf("ToolSource = %q, want shared", got)
++	}
++}
++
++func TestWithToolSourceStampsTeamToolEvents(t *testing.T) {
++	ts := startTestServer(t)
++	cfg := testConfig(ts.URL)
++	cfg.Team = &HostTeamConfig{Start: "helper", Members: []TeamMemberConfig{{SubAgentConfig: SubAgentConfig{Name: "helper", Instructions: "help"}}}}
++	stub := chakratest.NewStubProvider(
++		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "member", Name: "today", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
++		chakratest.StubTurn{Text: "done"},
++	)
++	log := &hostEventLog{}
++	app, err := NewApp(cfg, io.Discard, strings.NewReader(""),
++		WithProvider(stub), WithToolSource("shared", nowSource(t, "today")), WithObserver(log))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer app.Close()
++	if err := app.RunTurn(context.Background(), "what day is it"); err != nil {
++		t.Fatal(err)
++	}
++	ends := log.subAgentToolEnds()
++	if len(ends) != 1 {
++		t.Fatalf("%d team tool-end events, want 1", len(ends))
++	}
++	if got := ends[0].ToolSource; got != "shared" {
++		t.Fatalf("ToolSource = %q, want shared", got)
++	}
++}
++
+ func TestWithToolSourceRefusesATakenID(t *testing.T) {
+ 	ts := startTestServer(t)
+ 	cases := map[string][]AppOption{

@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -155,9 +158,9 @@ func TestSpecQuotesTheIssue(t *testing.T) {
 	}
 }
 
-// This checkout includes #661's fix, so every case and a few seeds of each
-// fuzzer pass on an agentchat built here. A check that expects the opposite
-// fails with the reason.
+// This checkout includes every task's fix, so each case passes on an
+// agentchat built here, unless later work changed what it tests. A check
+// that expects the opposite fails with the reason.
 func TestSpecRunsOnThisCheckout(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds agentchat")
@@ -168,19 +171,109 @@ func TestSpecRunsOnThisCheckout(t *testing.T) {
 	}
 	tr := &tree{Label: "here", Agentchat: bin}
 	ctx := context.Background()
-	for _, c := range spec661.Cases {
-		if why := runCase(ctx, tr, c, t.TempDir()); why != "" {
-			t.Errorf("%s: %s", c.ID, why)
+	for issue, spec := range specs {
+		cases := slices.DeleteFunc(slices.Clone(spec.Cases), func(c Case) bool { return c.Changed != "" })
+		for i, whys := range runCases(ctx, cases, []*tree{tr}, t.TempDir()) {
+			if whys[0] != "" {
+				t.Errorf("#%d %s: %s", issue, cases[i].ID, whys[0])
+			}
 		}
-	}
-	for _, f := range spec661.Fuzz {
-		if res := runFuzz(ctx, tr, f, 4, t.TempDir()); res.Fail > 0 {
-			t.Errorf("fuzz %s: %d of 4 seeds fail; seed %d: %s\n  script: %s", f.ID, res.Fail, res.FirstSeed, res.First, res.Script)
+		for _, f := range spec.Fuzz {
+			if res := runFuzz(ctx, tr, f, 4, t.TempDir()); res.Fail > 0 {
+				t.Errorf("#%d fuzz %s: %d of 4 seeds fail; seed %d: %s\n  script: %s", issue, f.ID, res.Fail, res.FirstSeed, res.First, res.Script)
+			}
 		}
 	}
 	wrong := spec661.Cases[0]
 	wrong.Check = func(r Run) error { return allSource(r.Tool("helper", "echo"), "helper's echo", "nobody") }
-	if why := runCase(ctx, tr, wrong, t.TempDir()); !strings.Contains(why, `ToolSource "test", want "nobody"`) {
+	if why := runCase(ctx, tr, wrong, filepath.Join(t.TempDir(), "wrong")); !strings.Contains(why, `ToolSource "test", want "nobody"`) {
 		t.Errorf("a wrong check: %q", why)
+	}
+}
+
+// The exercise grades a worktree, and its report line has the score. A tree
+// that doesn't build passes nothing, and spec.log says why.
+func TestGradeSpec(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds agentchat")
+	}
+	ctx := context.Background()
+	score, err := gradeSpec(ctx, 661, filepath.Join("..", ".."), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := (result{Issue: 661, Spec: score}).line(); !strings.Contains(got, " spec=10/10 (2 assumed) ") {
+		t.Errorf("report line: %s", got)
+	}
+
+	broken, dir := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(broken, "surfaces", "chat"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if score, err = gradeSpec(ctx, 661, broken, dir); err != nil {
+		t.Fatal(err)
+	}
+	if score.Pass != 0 || score.Total != 10 {
+		t.Errorf("a tree that doesn't build scored %v", score)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "spec.log")); !strings.Contains(string(b), "build agentchat") {
+		t.Errorf("spec.log = %q", b)
+	}
+
+	if score, err = gradeSpec(ctx, 641, broken, dir); score != nil || err != nil {
+		t.Errorf("a task with no spec: %v, %v", score, err)
+	}
+	if got := total([]result{{Spec: &specScore{3, 4, 1}}, {}, {Spec: &specScore{5, 6, 0}}}); !strings.Contains(got, " spec=8/10 (1 assumed) ") {
+		t.Errorf("total: %s", got)
+	}
+}
+
+func TestSpecProblems(t *testing.T) {
+	cases := []Case{
+		{ID: "good-issue", Source: Issue("q")},
+		{ID: "good-guard", Source: Guard("g")},
+		{ID: "weak-issue", Source: Issue("q")},
+		{ID: "broken-guard", Source: Guard("g")},
+		{ID: "wrong-fix", Source: Issue("q")},
+	}
+	whys := [][]string{{"no", ""}, {"", ""}, {"", ""}, {"no", ""}, {"no", "no"}}
+	want := []string{
+		"weak-issue quotes the issue, and passes at base",
+		"broken-guard is a guard, and fails at base: no",
+		"wrong-fix fails at fix: no",
+	}
+	if got := specProblems(cases, whys); !slices.Equal(got, want) {
+		t.Errorf("specProblems = %q\nwant %q", got, want)
+	}
+}
+
+// A case with other configs passes when any one of them does, and reports
+// the first config's failure when none does.
+func TestCaseTriesItsOtherConfigs(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds agentchat")
+	}
+	bin, err := buildAgentchat(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := &tree{Label: "here", Agentchat: bin}
+	c := Case{
+		Config: `{"maxSteps": 1}`,
+		Alt:    []string{`{"maxSteps": 2}`, `{"maxSteps": 5}`},
+		Script: repeatEcho(4, echoHi),
+		Check: func(r Run) error {
+			if len(r.Requests) != 5 {
+				return fmt.Errorf("%d requests", len(r.Requests))
+			}
+			return nil
+		},
+	}
+	if why := runCase(context.Background(), tr, c, filepath.Join(t.TempDir(), "any")); why != "" {
+		t.Errorf("the third config passes: %s", why)
+	}
+	c.Alt = c.Alt[:1]
+	if why := runCase(context.Background(), tr, c, filepath.Join(t.TempDir(), "none")); why != "1 requests" {
+		t.Errorf("no config passes: %q, want the first one's failure", why)
 	}
 }

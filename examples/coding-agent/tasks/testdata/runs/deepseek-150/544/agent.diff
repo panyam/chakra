@@ -1,0 +1,770 @@
+diff --git a/runstore.go b/runstore.go
+index e6c0213c..8ed3e6aa 100644
+--- a/runstore.go
++++ b/runstore.go
+@@ -59,6 +59,25 @@ type RunStore interface {
+ 	SetRunLabels(ctx context.Context, req SetRunLabelsRequest) (SetRunLabelsResponse, error)
+ }
+ 
++// RunDeleter is the optional half of a RunStore that can remove a run for
++// good: its messages, its events and its labels. A surface that offers
++// "delete this session", and the retention sweep of issue 258, both call
++// it.
++//
++// It is separate from RunStore on purpose. Deleting is destructive and rare,
++// and a store that predates it keeps compiling as a RunStore. A caller that
++// needs to delete type-asserts for RunDeleter and reports the store as
++// unable to delete when the assertion fails, rather than pretending the
++// run is gone while the store still holds it.
++//
++// DeleteRun is idempotent. Deleting a run that doesn't exist is Found=false
++// and no error, so a retry after a lost reply, or a repeated sweep, is
++// harmless. Deleting a run does not touch the runs that were forked from
++// it: their ParentID then names a run that is gone, which is a dangling
++// lineage pointer, not data loss (their own logs are complete).
++type RunDeleter interface {
++	DeleteRun(ctx context.Context, req DeleteRunRequest) (DeleteRunResponse, error)
++}
+ // RunInfo is the header of a run. It has identity, lineage, and counts, but
+ // not the message or event bodies, so a listing is cheap. MessageCount is
+ // the current length of the message log. A picker renders the fork lineage
+@@ -276,6 +295,18 @@ type SetRunLabelsResponse struct {
+ 	Found bool
+ }
+ 
++// DeleteRunRequest names the run to remove.
++type DeleteRunRequest struct {
++	RunID string
++}
++
++// DeleteRunResponse reports whether the run existed. Found=false means
++// there was nothing to delete, which is not an error: the run is absent
++// either way.
++type DeleteRunResponse struct {
++	Found bool
++}
++
+ // MergeLabels applies the SetRunLabels rule to dst and returns it: each key
+ // of change is set, and a key with an empty value is removed. A nil dst is
+ // allocated when something is set. Backends share it so the rule has one
+diff --git a/store/gorm/runstore.go b/store/gorm/runstore.go
+index 085b900f..9d21061f 100644
+--- a/store/gorm/runstore.go
++++ b/store/gorm/runstore.go
+@@ -470,6 +470,30 @@ func (s *RunStore) SetRunLabels(ctx context.Context, req agent.SetRunLabelsReque
+ 	return agent.SetRunLabelsResponse{Found: found}, err
+ }
+ 
++// DeleteRun implements agent.RunDeleter. One transaction drops the run
++// row first and then its message and event rows, so the run stops being
++// observable at the same instant its logs do. The child tables have no
++// foreign key to agent_runs, so the deletes are separate statements: a
++// crash between them rolls the whole transaction back. Found comes from
++// the run-row delete, which is the run's existence marker.
++func (s *RunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
++	var found bool
++	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
++		res := tx.Where("id = ?", req.RunID).Delete(&runRow{})
++		if res.Error != nil {
++			return res.Error
++		}
++		found = res.RowsAffected > 0
++		if err := tx.Where("run_id = ?", req.RunID).Delete(&runMessageRow{}).Error; err != nil {
++			return err
++		}
++		return tx.Where("run_id = ?", req.RunID).Delete(&runEventRow{}).Error
++	})
++	return agent.DeleteRunResponse{Found: found}, err
++}
++
++var _ agent.RunDeleter = (*RunStore)(nil)
++
+ // encodeLabels stores no labels as "", so an unlabelled run's column stays
+ // at its default.
+ func encodeLabels(labels map[string]string) (string, error) {
+diff --git a/store/redis/runstore.go b/store/redis/runstore.go
+index 1eab855f..845341d4 100644
+--- a/store/redis/runstore.go
++++ b/store/redis/runstore.go
+@@ -46,8 +46,12 @@ const DefaultKeyPrefix = "mcpkit.agent.run"
+ //
+ //   - CreateRun is atomic (SETNX on the meta key).
+ //   - AppendMessages and AppendEvents check existence, then push without a
+-//     transaction. There is no delete API, so the gap between the two
+-//     steps cannot orphan data.
++//     transaction. A delete removes the meta key first, so an append racing
++//     it either sees the run before the delete and its list is dropped too,
++//     or sees it gone and writes nothing. It cannot leave orphan entries
++//     behind under a deleted run.
++//   - DeleteRun is atomic. One Lua script drops every key of the run, and
++//     it reads and deletes the meta key in the same execution.
+ //   - ForkRun is atomic. The whole fork runs as one Lua script, and the
+ //     meta write is its last effect. So the fork is an exact cut of the
+ //     source, and a failed fork leaves no observable run (see ForkRun).
+@@ -434,6 +438,37 @@ func (s *RunStore) ForkRun(ctx context.Context, req agent.ForkRunRequest) (agent
+ 	}
+ }
+ 
++// deleteScript removes every key of a run in one atomic execution. The
++// meta key is the run's existence marker, so its presence at the start
++// decides Found. Every key is DELed unconditionally, which also clears
++// any list entries left behind without a meta key.
++//
++// KEYS: 1 meta, 2 messages, 3 events, 4 updated
++// Returns 1 when the run existed, 0 otherwise.
++const deleteScript = `
++local found = redis.call('EXISTS', KEYS[1])
++redis.call('DEL', KEYS[1], KEYS[2], KEYS[3], KEYS[4])
++return found
++`
++
++// DeleteRun implements agent.RunDeleter. The delete and the existence
++// check share one Lua script, so a concurrent SetRunLabels or fork cannot
++// recreate the run between the check and the delete partway. See
++// deleteScript.
++func (s *RunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
++	keys := []string{
++		s.key(req.RunID, "meta"), s.key(req.RunID, "messages"),
++		s.key(req.RunID, "events"), s.key(req.RunID, "updated"),
++	}
++	n, err := s.client.Eval(ctx, deleteScript, keys).Int64()
++	if err != nil {
++		return agent.DeleteRunResponse{}, err
++	}
++	return agent.DeleteRunResponse{Found: n > 0}, nil
++}
++
++var _ agent.RunDeleter = (*RunStore)(nil)
++
+ // SetRunLabels implements agent.RunStore. It rewrites the meta key under
+ // WATCH, so a concurrent SetRunLabels or fork makes the transaction fail
+ // and it retries, and neither change is lost.
+diff --git a/store/runstore.go b/store/runstore.go
+index 4320464f..3b38deb2 100644
+--- a/store/runstore.go
++++ b/store/runstore.go
+@@ -213,3 +213,18 @@ func (s *InMemoryRunStore) SetRunLabels(ctx context.Context, req agent.SetRunLab
+ 	e.labels = agent.MergeLabels(e.labels, req.Labels)
+ 	return agent.SetRunLabelsResponse{Found: true}, nil
+ }
++
++// DeleteRun implements RunDeleter. Messages, events and labels live in
++// the one entry, so dropping it removes the whole run. The sequence
++// counter is left alone, so a generated ID is never reused.
++func (s *InMemoryRunStore) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if _, ok := s.runs[req.RunID]; !ok {
++		return agent.DeleteRunResponse{}, nil
++	}
++	delete(s.runs, req.RunID)
++	return agent.DeleteRunResponse{Found: true}, nil
++}
++
++var _ agent.RunDeleter = (*InMemoryRunStore)(nil)
+diff --git a/store/scoped.go b/store/scoped.go
+index 85b14ef3..0ca049d0 100644
+--- a/store/scoped.go
++++ b/store/scoped.go
+@@ -15,14 +15,21 @@ import (
+ // can't load the other user's. Build one with Scoped.
+ //
+ // A run outside the scope reads as missing. LoadRun, AppendMessages,
+-// AppendEvents, ForkRun and SetRunLabels report Found=false for it, and
+-// ListRuns leaves it out. CreateRun and ForkRun stamp the scope onto the new
+-// run, and SetRunLabels can't change a scope key, so a run never leaves the
+-// view it was made in. Claiming a RunID that exists outside the scope is
+-// Created=false, as for any existing run, and the run stays unreadable.
++// AppendEvents, ForkRun, SetRunLabels and DeleteRun report Found=false
++// for it, and ListRuns leaves it out. CreateRun and ForkRun stamp the
++// scope onto the new run, and SetRunLabels can't change a scope key, so a
++// run never leaves the view it was made in. Claiming a RunID that exists
++// outside the scope is Created=false, as for any existing run, and the
++// run stays unreadable.
+ //
+ // It is safe for concurrent use. It remembers the ids it has seen in scope,
+ // so an append costs one extra LoadRun only the first time.
++//
++// DeleteRun is offered only when the inner store implements
++// agent.RunDeleter. A ScopedRunStore over a store without one is not a
++// RunDeleter itself, so a caller type-asserting for it gets the same
++// unsupported answer it would for the bare store. When it is offered, a
++// run outside the scope is Found=false and nothing is deleted.
+ type ScopedRunStore struct {
+ 	inner agent.RunStore
+ 	scope map[string]string
+@@ -47,6 +54,11 @@ func Scoped(inner agent.RunStore, scope map[string]string) agent.RunStore {
+ // Scope returns a copy of the labels every run in the view carries.
+ func (s *ScopedRunStore) Scope() map[string]string { return maps.Clone(s.scope) }
+ 
++// Unwrap returns the store the view reads through, so a caller that needs
++// an optional capability such as agent.RunDeleter can look for it on the
++// inner store and still come back through the view (see store.AsDeleter).
++func (s *ScopedRunStore) Unwrap() agent.RunStore { return s.inner }
++
+ func (s *ScopedRunStore) matches(labels map[string]string) bool {
+ 	for k, v := range s.scope {
+ 		if labels[k] != v {
+@@ -62,6 +74,12 @@ func (s *ScopedRunStore) remember(id string) {
+ 	s.mu.Unlock()
+ }
+ 
++func (s *ScopedRunStore) forget(id string) {
++	s.mu.Lock()
++	delete(s.seen, id)
++	s.mu.Unlock()
++}
++
+ // inScope reports whether run id exists and is in the view.
+ func (s *ScopedRunStore) inScope(ctx context.Context, id string) (bool, error) {
+ 	s.mu.Lock()
+diff --git a/store/scoped_delete.go b/store/scoped_delete.go
+new file mode 100644
+index 00000000..a6deca6f
+--- /dev/null
++++ b/store/scoped_delete.go
+@@ -0,0 +1,62 @@
++package store
++
++import (
++	"context"
++
++	agent "github.com/panyam/chakra"
++)
++
++// scopedDeleter is a ScopedRunStore that also offers agent.RunDeleter. It
++// wraps the view rather than adding a DeleteRun method to ScopedRunStore,
++// so a view over a store with no delete stays a plain non-deleting store. A
++// caller type-asserts for agent.RunDeleter and hears "unsupported" either
++// way, instead of deleting through a method that can only fail.
++type scopedDeleter struct {
++	*ScopedRunStore
++}
++
++var (
++	_ agent.RunStore   = (*scopedDeleter)(nil)
++	_ agent.RunDeleter = (*scopedDeleter)(nil)
++)
++
++// DeleteRun implements agent.RunDeleter through the scope. A run outside
++// the view is Found=false and is left alone, so a caller can't delete a
++// run it can't see. A run inside the view is removed from the inner store.
++func (d *scopedDeleter) DeleteRun(ctx context.Context, req agent.DeleteRunRequest) (agent.DeleteRunResponse, error) {
++	if ok, err := d.inScope(ctx, req.RunID); !ok {
++		return agent.DeleteRunResponse{}, err
++	}
++	resp, err := d.inner.(agent.RunDeleter).DeleteRun(ctx, req)
++	if err == nil && resp.Found {
++		d.forget(req.RunID)
++	}
++	return resp, err
++}
++
++// AsDeleter returns a view of s that implements agent.RunDeleter, or nil
++// when s neither deletes nor wraps (see Unwrap) a store that does. Callers
++// that need to delete, such as a session manager, ask for the capability
++// here rather than asserting on the surface's store directly, so a store
++// scoped to an owner can still be deleted through, with the scope held.
++// The returned store keeps s's view: a run outside the scope reads as
++// missing and DeleteRun refuses it.
++func AsDeleter(s agent.RunStore) agent.RunDeleter {
++	for s != nil {
++		if scoped, ok := s.(*ScopedRunStore); ok {
++			if _, ok := scoped.inner.(agent.RunDeleter); !ok {
++				return nil
++			}
++			return &scopedDeleter{ScopedRunStore: scoped}
++		}
++		if d, ok := s.(agent.RunDeleter); ok {
++			return d
++		}
++		u, ok := s.(interface{ Unwrap() agent.RunStore })
++		if !ok {
++			return nil
++		}
++		s = u.Unwrap()
++	}
++	return nil
++}
+diff --git a/surfaces/web/gen/go/chakra/web/v1/host.pb.go b/surfaces/web/gen/go/chakra/web/v1/host.pb.go
+index 963f0c41..81ebc69b 100644
+--- a/surfaces/web/gen/go/chakra/web/v1/host.pb.go
++++ b/surfaces/web/gen/go/chakra/web/v1/host.pb.go
+@@ -1532,6 +1532,87 @@ func (*CloseSessionResponse) Descriptor() ([]byte, []int) {
+ 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{26}
+ }
+ 
++type DeleteSessionRequest struct {
++	state protoimpl.MessageState `protogen:"open.v1"`
++	// session_id of the conversation to delete, with its persisted run.
++	SessionId     string `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
++	unknownFields protoimpl.UnknownFields
++	sizeCache     protoimpl.SizeCache
++}
++
++func (x *DeleteSessionRequest) Reset() {
++	*x = DeleteSessionRequest{}
++	mi := &file_chakra_web_v1_host_proto_msgTypes[27]
++	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
++	ms.StoreMessageInfo(mi)
++}
++
++func (x *DeleteSessionRequest) String() string {
++	return protoimpl.X.MessageStringOf(x)
++}
++
++func (*DeleteSessionRequest) ProtoMessage() {}
++
++func (x *DeleteSessionRequest) ProtoReflect() protoreflect.Message {
++	mi := &file_chakra_web_v1_host_proto_msgTypes[27]
++	if x != nil {
++		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
++		if ms.LoadMessageInfo() == nil {
++			ms.StoreMessageInfo(mi)
++		}
++		return ms
++	}
++	return mi.MessageOf(x)
++}
++
++// Deprecated: Use DeleteSessionRequest.ProtoReflect.Descriptor instead.
++func (*DeleteSessionRequest) Descriptor() ([]byte, []int) {
++	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{27}
++}
++
++func (x *DeleteSessionRequest) GetSessionId() string {
++	if x != nil {
++		return x.SessionId
++	}
++	return ""
++}
++
++type DeleteSessionResponse struct {
++	state         protoimpl.MessageState `protogen:"open.v1"`
++	unknownFields protoimpl.UnknownFields
++	sizeCache     protoimpl.SizeCache
++}
++
++func (x *DeleteSessionResponse) Reset() {
++	*x = DeleteSessionResponse{}
++	mi := &file_chakra_web_v1_host_proto_msgTypes[28]
++	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
++	ms.StoreMessageInfo(mi)
++}
++
++func (x *DeleteSessionResponse) String() string {
++	return protoimpl.X.MessageStringOf(x)
++}
++
++func (*DeleteSessionResponse) ProtoMessage() {}
++
++func (x *DeleteSessionResponse) ProtoReflect() protoreflect.Message {
++	mi := &file_chakra_web_v1_host_proto_msgTypes[28]
++	if x != nil {
++		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
++		if ms.LoadMessageInfo() == nil {
++			ms.StoreMessageInfo(mi)
++		}
++		return ms
++	}
++	return mi.MessageOf(x)
++}
++
++// Deprecated: Use DeleteSessionResponse.ProtoReflect.Descriptor instead.
++func (*DeleteSessionResponse) Descriptor() ([]byte, []int) {
++	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{28}
++}
++
+ var File_chakra_web_v1_host_proto protoreflect.FileDescriptor
+ 
+ const file_chakra_web_v1_host_proto_rawDesc = "" +
+@@ -1639,7 +1720,11 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
+ 	"\x13CloseSessionRequest\x12\x1d\n" +
+ 	"\n" +
+ 	"session_id\x18\x01 \x01(\tR\tsessionId\"\x16\n" +
+-	"\x14CloseSessionResponse2\x86\b\n" +
++	"\x14CloseSessionResponse\"4\n" +
++	"\x14DeleteSessionRequest\x12\x1d\n" +
++	"\n" +
++	"session_id\x18\x01 \x01(\tR\tsessionId\"\x17\n" +
++	"\x15DeleteSessionResponse2\xed\b\n" +
+ 	"\vHostService\x12<\n" +
+ 	"\x05Watch\x12\x1b.chakra.web.v1.WatchRequest\x1a\x14.chakra.web.v1.Frame0\x01\x12E\n" +
+ 	"\x06Submit\x12\x1c.chakra.web.v1.SubmitRequest\x1a\x1d.chakra.web.v1.SubmitResponse\x12K\n" +
+@@ -1651,6 +1736,7 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
+ 	"\x0fListWebSessions\x12%.chakra.web.v1.ListWebSessionsRequest\x1a&.chakra.web.v1.ListWebSessionsResponse\x12W\n" +
+ 	"\fListProfiles\x12\".chakra.web.v1.ListProfilesRequest\x1a#.chakra.web.v1.ListProfilesResponse\x12W\n" +
+ 	"\fCloseSession\x12\".chakra.web.v1.CloseSessionRequest\x1a#.chakra.web.v1.CloseSessionResponse\x12Z\n" +
++	"\rDeleteSession\x12#.chakra.web.v1.DeleteSessionRequest\x1a$.chakra.web.v1.DeleteSessionResponse\x12Z\n" +
+ 	"\rResizeProcess\x12#.chakra.web.v1.ResizeProcessRequest\x1a$.chakra.web.v1.ResizeProcessResponse\x12W\n" +
+ 	"\fWriteProcess\x12\".chakra.web.v1.WriteProcessRequest\x1a#.chakra.web.v1.WriteProcessResponseBBZ@github.com/panyam/chakra/surfaces/web/gen/go/chakra/web/v1;webv1b\x06proto3"
+ 
+@@ -1666,7 +1752,7 @@ func file_chakra_web_v1_host_proto_rawDescGZIP() []byte {
+ 	return file_chakra_web_v1_host_proto_rawDescData
+ }
+ 
+-var file_chakra_web_v1_host_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
++var file_chakra_web_v1_host_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+ var file_chakra_web_v1_host_proto_goTypes = []any{
+ 	(*ResizeProcessRequest)(nil),    // 0: chakra.web.v1.ResizeProcessRequest
+ 	(*ResizeProcessResponse)(nil),   // 1: chakra.web.v1.ResizeProcessResponse
+@@ -1695,13 +1781,15 @@ var file_chakra_web_v1_host_proto_goTypes = []any{
+ 	(*ProfileInfo)(nil),             // 24: chakra.web.v1.ProfileInfo
+ 	(*CloseSessionRequest)(nil),     // 25: chakra.web.v1.CloseSessionRequest
+ 	(*CloseSessionResponse)(nil),    // 26: chakra.web.v1.CloseSessionResponse
+-	(*timestamppb.Timestamp)(nil),   // 27: google.protobuf.Timestamp
++	(*DeleteSessionRequest)(nil),    // 27: chakra.web.v1.DeleteSessionRequest
++	(*DeleteSessionResponse)(nil),   // 28: chakra.web.v1.DeleteSessionResponse
++	(*timestamppb.Timestamp)(nil),   // 29: google.protobuf.Timestamp
+ }
+ var file_chakra_web_v1_host_proto_depIdxs = []int32{
+ 	18, // 0: chakra.web.v1.CreateSessionRequest.provider:type_name -> chakra.web.v1.ProviderSpec
+ 	21, // 1: chakra.web.v1.ListWebSessionsResponse.sessions:type_name -> chakra.web.v1.WebSession
+-	27, // 2: chakra.web.v1.WebSession.created_at:type_name -> google.protobuf.Timestamp
+-	27, // 3: chakra.web.v1.WebSession.updated_at:type_name -> google.protobuf.Timestamp
++	29, // 2: chakra.web.v1.WebSession.created_at:type_name -> google.protobuf.Timestamp
++	29, // 3: chakra.web.v1.WebSession.updated_at:type_name -> google.protobuf.Timestamp
+ 	24, // 4: chakra.web.v1.ListProfilesResponse.profiles:type_name -> chakra.web.v1.ProfileInfo
+ 	4,  // 5: chakra.web.v1.HostService.Watch:input_type -> chakra.web.v1.WatchRequest
+ 	6,  // 6: chakra.web.v1.HostService.Submit:input_type -> chakra.web.v1.SubmitRequest
+@@ -1713,22 +1801,24 @@ var file_chakra_web_v1_host_proto_depIdxs = []int32{
+ 	19, // 12: chakra.web.v1.HostService.ListWebSessions:input_type -> chakra.web.v1.ListWebSessionsRequest
+ 	22, // 13: chakra.web.v1.HostService.ListProfiles:input_type -> chakra.web.v1.ListProfilesRequest
+ 	25, // 14: chakra.web.v1.HostService.CloseSession:input_type -> chakra.web.v1.CloseSessionRequest
+-	0,  // 15: chakra.web.v1.HostService.ResizeProcess:input_type -> chakra.web.v1.ResizeProcessRequest
+-	2,  // 16: chakra.web.v1.HostService.WriteProcess:input_type -> chakra.web.v1.WriteProcessRequest
+-	5,  // 17: chakra.web.v1.HostService.Watch:output_type -> chakra.web.v1.Frame
+-	7,  // 18: chakra.web.v1.HostService.Submit:output_type -> chakra.web.v1.SubmitResponse
+-	9,  // 19: chakra.web.v1.HostService.Dispatch:output_type -> chakra.web.v1.DispatchResponse
+-	11, // 20: chakra.web.v1.HostService.RespondToAsk:output_type -> chakra.web.v1.RespondToAskResponse
+-	13, // 21: chakra.web.v1.HostService.ListSessions:output_type -> chakra.web.v1.ListSessionsResponse
+-	15, // 22: chakra.web.v1.HostService.GetStatus:output_type -> chakra.web.v1.GetStatusResponse
+-	17, // 23: chakra.web.v1.HostService.CreateSession:output_type -> chakra.web.v1.CreateSessionResponse
+-	20, // 24: chakra.web.v1.HostService.ListWebSessions:output_type -> chakra.web.v1.ListWebSessionsResponse
+-	23, // 25: chakra.web.v1.HostService.ListProfiles:output_type -> chakra.web.v1.ListProfilesResponse
+-	26, // 26: chakra.web.v1.HostService.CloseSession:output_type -> chakra.web.v1.CloseSessionResponse
+-	1,  // 27: chakra.web.v1.HostService.ResizeProcess:output_type -> chakra.web.v1.ResizeProcessResponse
+-	3,  // 28: chakra.web.v1.HostService.WriteProcess:output_type -> chakra.web.v1.WriteProcessResponse
+-	17, // [17:29] is the sub-list for method output_type
+-	5,  // [5:17] is the sub-list for method input_type
++	27, // 15: chakra.web.v1.HostService.DeleteSession:input_type -> chakra.web.v1.DeleteSessionRequest
++	0,  // 16: chakra.web.v1.HostService.ResizeProcess:input_type -> chakra.web.v1.ResizeProcessRequest
++	2,  // 17: chakra.web.v1.HostService.WriteProcess:input_type -> chakra.web.v1.WriteProcessRequest
++	5,  // 18: chakra.web.v1.HostService.Watch:output_type -> chakra.web.v1.Frame
++	7,  // 19: chakra.web.v1.HostService.Submit:output_type -> chakra.web.v1.SubmitResponse
++	9,  // 20: chakra.web.v1.HostService.Dispatch:output_type -> chakra.web.v1.DispatchResponse
++	11, // 21: chakra.web.v1.HostService.RespondToAsk:output_type -> chakra.web.v1.RespondToAskResponse
++	13, // 22: chakra.web.v1.HostService.ListSessions:output_type -> chakra.web.v1.ListSessionsResponse
++	15, // 23: chakra.web.v1.HostService.GetStatus:output_type -> chakra.web.v1.GetStatusResponse
++	17, // 24: chakra.web.v1.HostService.CreateSession:output_type -> chakra.web.v1.CreateSessionResponse
++	20, // 25: chakra.web.v1.HostService.ListWebSessions:output_type -> chakra.web.v1.ListWebSessionsResponse
++	23, // 26: chakra.web.v1.HostService.ListProfiles:output_type -> chakra.web.v1.ListProfilesResponse
++	26, // 27: chakra.web.v1.HostService.CloseSession:output_type -> chakra.web.v1.CloseSessionResponse
++	28, // 28: chakra.web.v1.HostService.DeleteSession:output_type -> chakra.web.v1.DeleteSessionResponse
++	1,  // 29: chakra.web.v1.HostService.ResizeProcess:output_type -> chakra.web.v1.ResizeProcessResponse
++	3,  // 30: chakra.web.v1.HostService.WriteProcess:output_type -> chakra.web.v1.WriteProcessResponse
++	18, // [18:31] is the sub-list for method output_type
++	5,  // [5:18] is the sub-list for method input_type
+ 	5,  // [5:5] is the sub-list for extension type_name
+ 	5,  // [5:5] is the sub-list for extension extendee
+ 	0,  // [0:5] is the sub-list for field type_name
+@@ -1745,7 +1835,7 @@ func file_chakra_web_v1_host_proto_init() {
+ 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
+ 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_chakra_web_v1_host_proto_rawDesc), len(file_chakra_web_v1_host_proto_rawDesc)),
+ 			NumEnums:      0,
+-			NumMessages:   27,
++			NumMessages:   29,
+ 			NumExtensions: 0,
+ 			NumServices:   1,
+ 		},
+diff --git a/surfaces/web/gen/go/chakra/web/v1/webv1connect/host.connect.go b/surfaces/web/gen/go/chakra/web/v1/webv1connect/host.connect.go
+index 52a4bd86..e2507539 100644
+--- a/surfaces/web/gen/go/chakra/web/v1/webv1connect/host.connect.go
++++ b/surfaces/web/gen/go/chakra/web/v1/webv1connect/host.connect.go
+@@ -59,6 +59,9 @@ const (
+ 	// HostServiceCloseSessionProcedure is the fully-qualified name of the HostService's CloseSession
+ 	// RPC.
+ 	HostServiceCloseSessionProcedure = "/chakra.web.v1.HostService/CloseSession"
++	// HostServiceDeleteSessionProcedure is the fully-qualified name of the HostService's
++	// DeleteSession RPC.
++	HostServiceDeleteSessionProcedure = "/chakra.web.v1.HostService/DeleteSession"
+ 	// HostServiceResizeProcessProcedure is the fully-qualified name of the HostService's ResizeProcess
+ 	// RPC.
+ 	HostServiceResizeProcessProcedure = "/chakra.web.v1.HostService/ResizeProcess"
+@@ -106,6 +109,9 @@ type HostServiceClient interface {
+ 	// CloseSession closes the App for session_id and drops it from the roster.
+ 	// An unknown session_id is CodeNotFound.
+ 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
++	// DeleteSession closes the App for session_id, if one is live, and removes
++	// its run from the store for good: messages, events and labels.
++	DeleteSession(context.Context, *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error)
+ 	// ResizeProcess sets a terminal process's size, so a terminal view can fit
+ 	// its panel (#218). source and process_id are the process-output event's
+ 	// Source and ID. A process that isn't a terminal, has exited or is unknown
+@@ -188,6 +194,12 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
+ 			connect.WithSchema(hostServiceMethods.ByName("CloseSession")),
+ 			connect.WithClientOptions(opts...),
+ 		),
++		deleteSession: connect.NewClient[v1.DeleteSessionRequest, v1.DeleteSessionResponse](
++			httpClient,
++			baseURL+HostServiceDeleteSessionProcedure,
++			connect.WithSchema(hostServiceMethods.ByName("DeleteSession")),
++			connect.WithClientOptions(opts...),
++		),
+ 		resizeProcess: connect.NewClient[v1.ResizeProcessRequest, v1.ResizeProcessResponse](
+ 			httpClient,
+ 			baseURL+HostServiceResizeProcessProcedure,
+@@ -215,6 +227,7 @@ type hostServiceClient struct {
+ 	listWebSessions *connect.Client[v1.ListWebSessionsRequest, v1.ListWebSessionsResponse]
+ 	listProfiles    *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
+ 	closeSession    *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
++	deleteSession   *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
+ 	resizeProcess   *connect.Client[v1.ResizeProcessRequest, v1.ResizeProcessResponse]
+ 	writeProcess    *connect.Client[v1.WriteProcessRequest, v1.WriteProcessResponse]
+ }
+@@ -269,6 +282,11 @@ func (c *hostServiceClient) CloseSession(ctx context.Context, req *connect.Reque
+ 	return c.closeSession.CallUnary(ctx, req)
+ }
+ 
++// DeleteSession calls chakra.web.v1.HostService.DeleteSession.
++func (c *hostServiceClient) DeleteSession(ctx context.Context, req *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error) {
++	return c.deleteSession.CallUnary(ctx, req)
++}
++
+ // ResizeProcess calls chakra.web.v1.HostService.ResizeProcess.
+ func (c *hostServiceClient) ResizeProcess(ctx context.Context, req *connect.Request[v1.ResizeProcessRequest]) (*connect.Response[v1.ResizeProcessResponse], error) {
+ 	return c.resizeProcess.CallUnary(ctx, req)
+@@ -318,6 +336,9 @@ type HostServiceHandler interface {
+ 	// CloseSession closes the App for session_id and drops it from the roster.
+ 	// An unknown session_id is CodeNotFound.
+ 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
++	// DeleteSession closes the App for session_id, if one is live, and removes
++	// its run from the store for good: messages, events and labels.
++	DeleteSession(context.Context, *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error)
+ 	// ResizeProcess sets a terminal process's size, so a terminal view can fit
+ 	// its panel (#218). source and process_id are the process-output event's
+ 	// Source and ID. A process that isn't a terminal, has exited or is unknown
+@@ -396,6 +417,12 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
+ 		connect.WithSchema(hostServiceMethods.ByName("CloseSession")),
+ 		connect.WithHandlerOptions(opts...),
+ 	)
++	hostServiceDeleteSessionHandler := connect.NewUnaryHandler(
++		HostServiceDeleteSessionProcedure,
++		svc.DeleteSession,
++		connect.WithSchema(hostServiceMethods.ByName("DeleteSession")),
++		connect.WithHandlerOptions(opts...),
++	)
+ 	hostServiceResizeProcessHandler := connect.NewUnaryHandler(
+ 		HostServiceResizeProcessProcedure,
+ 		svc.ResizeProcess,
+@@ -430,6 +457,8 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
+ 			hostServiceListProfilesHandler.ServeHTTP(w, r)
+ 		case HostServiceCloseSessionProcedure:
+ 			hostServiceCloseSessionHandler.ServeHTTP(w, r)
++		case HostServiceDeleteSessionProcedure:
++			hostServiceDeleteSessionHandler.ServeHTTP(w, r)
+ 		case HostServiceResizeProcessProcedure:
+ 			hostServiceResizeProcessHandler.ServeHTTP(w, r)
+ 		case HostServiceWriteProcessProcedure:
+@@ -483,6 +512,10 @@ func (UnimplementedHostServiceHandler) CloseSession(context.Context, *connect.Re
+ 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.CloseSession is not implemented"))
+ }
+ 
++func (UnimplementedHostServiceHandler) DeleteSession(context.Context, *connect.Request[v1.DeleteSessionRequest]) (*connect.Response[v1.DeleteSessionResponse], error) {
++	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.DeleteSession is not implemented"))
++}
++
+ func (UnimplementedHostServiceHandler) ResizeProcess(context.Context, *connect.Request[v1.ResizeProcessRequest]) (*connect.Response[v1.ResizeProcessResponse], error) {
+ 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ResizeProcess is not implemented"))
+ }
+diff --git a/surfaces/web/hostservice.go b/surfaces/web/hostservice.go
+index ca5d210b..729db4e0 100644
+--- a/surfaces/web/hostservice.go
++++ b/surfaces/web/hostservice.go
+@@ -578,7 +578,8 @@ func (s *HostService) ListProfiles(context.Context, *connect.Request[webv1.ListP
+ }
+ 
+ // CloseSession closes the App for session_id and drops it from the roster. An
+-// unknown session_id is CodeNotFound.
++// unknown session_id is CodeNotFound. The session's run stays in the store, so
++// a later request rehydrates it. DeleteSession is the permanent sibling.
+ func (s *HostService) CloseSession(ctx context.Context, req *connect.Request[webv1.CloseSessionRequest]) (*connect.Response[webv1.CloseSessionResponse], error) {
+ 	if s.identity != nil && req.Msg.GetSessionId() == "" {
+ 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no session_id"))
+@@ -591,3 +592,30 @@ func (s *HostService) CloseSession(ctx context.Context, req *connect.Request[web
+ 	}
+ 	return connect.NewResponse(&webv1.CloseSessionResponse{}), nil
+ }
++
++// DeleteSession closes the App for session_id, if one is live, and deletes its
++// run from the store: messages, events and labels. Unlike CloseSession the
++// session is then gone from ListWebSessions and every other call, including
++// after a restart. An unknown session_id is CodeNotFound. A server whose store
++// cannot delete runs is CodeFailedPrecondition and leaves the session alone.
++// With WithIdentity, only the owner can delete one; anyone else is
++// CodePermissionDenied.
++func (s *HostService) DeleteSession(ctx context.Context, req *connect.Request[webv1.DeleteSessionRequest]) (*connect.Response[webv1.DeleteSessionResponse], error) {
++	if s.identity != nil && req.Msg.GetSessionId() == "" {
++		return nil, connect.NewError(connect.CodeNotFound, errors.New("no session_id"))
++	}
++	if err := s.authorize(ctx, req.Msg.GetSessionId()); err != nil {
++		return nil, err
++	}
++	err := s.sessions.Delete(ctx, req.Msg.GetSessionId())
++	switch {
++	case err == nil:
++		return connect.NewResponse(&webv1.DeleteSessionResponse{}), nil
++	case errors.Is(err, ErrSessionNotFound):
++		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", req.Msg.GetSessionId()))
++	case errors.Is(err, ErrDeleteUnsupported):
++		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
++	default:
++		return nil, connect.NewError(connect.CodeInternal, err)
++	}
++}
+diff --git a/surfaces/web/protos/chakra/web/v1/host.proto b/surfaces/web/protos/chakra/web/v1/host.proto
+index fbf8d227..95eea612 100644
+--- a/surfaces/web/protos/chakra/web/v1/host.proto
++++ b/surfaces/web/protos/chakra/web/v1/host.proto
+@@ -69,9 +69,19 @@ service HostService {
+   rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+ 
+   // CloseSession closes the App for session_id and drops it from the roster.
+-  // An unknown session_id is CodeNotFound.
++  // An unknown session_id is CodeNotFound. The session's run stays in the
++  // store, so a later request rehydrates the session.
+   rpc CloseSession(CloseSessionRequest) returns (CloseSessionResponse);
+ 
++  // DeleteSession closes the App for session_id, if one is live, and removes
++  // its run from the store for good: messages, events and labels. The
++  // session is gone from ListWebSessions and every other call, including
++  // after a server restart. An unknown session_id is CodeNotFound. A server
++  // whose store cannot delete runs is FailedPrecondition, and the session is
++  // left untouched. On a server with an identity function only the owner
++  // can delete; anyone else is PermissionDenied.
++  rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse);
++
+   // ResizeProcess sets a terminal process's size, so a terminal view can fit
+   // its panel (#218). source and process_id are the process-output event's
+   // Source and ID. A process that isn't a terminal, has exited or is unknown
+@@ -279,3 +289,9 @@ message CloseSessionRequest {
+   string session_id = 1;
+ }
+ message CloseSessionResponse {}
++
++message DeleteSessionRequest {
++  // session_id of the conversation to delete, with its persisted run.
++  string session_id = 1;
++}
++message DeleteSessionResponse {}
+diff --git a/surfaces/web/sessions.go b/surfaces/web/sessions.go
+index bc92aac5..6bb146af 100644
+--- a/surfaces/web/sessions.go
++++ b/surfaces/web/sessions.go
+@@ -14,6 +14,7 @@ import (
+ 
+ 	"github.com/panyam/chakra"
+ 	"github.com/panyam/chakra/host"
++	"github.com/panyam/chakra/store"
+ )
+ 
+ // DefaultSessionID is the id of the default session. An empty session_id
+@@ -31,6 +32,14 @@ var ErrNoSessionFactory = errors.New("web: session manager has no factory; canno
+ // neither holds nor finds in its store.
+ var ErrSessionNotFound = errors.New("web: session not found")
+ 
++// ErrDeleteUnsupported is returned by SessionManager.Delete when the
++// manager's RunStore can't delete runs (it does not implement
++// agent.RunDeleter). Nothing is deleted and the run stays in the store,
++// which is reported as an error rather than passed off as a deletion. Every
++// backend in this repo implements agent.RunDeleter; a store written against
++// an older RunStore interface does not.
++var ErrDeleteUnsupported = errors.New("web: this session store cannot delete runs (it does not implement RunDeleter)")
++
+ // Labels the manager keeps on a session's run, so they survive a restart
+ // when there is a store. See agent.CreateRunRequest.Labels.
+ const (
+@@ -333,9 +342,14 @@ func (m *SessionManager) Close(id string) bool {
+ }
+ 
+ // cleanup removes what a profile session left on disk once the session can't
+-// come back, which is when there is no store to resume it from.
++// come back, which is when there is no store to resume it from. Delete
++// removes it even with a store (see cleanupProfile).
+ func (m *SessionManager) cleanup(id string) {
+-	if m.store != nil {
++	m.cleanupProfile(id, m.store == nil)
++}
++
++func (m *SessionManager) cleanupProfile(id string, force bool) {
++	if m.store != nil && !force {
+ 		return
+ 	}
+ 	m.mu.Lock()
+@@ -346,6 +360,66 @@ func (m *SessionManager) cleanup(id string) {
+ 	}
+ }
+ 
++// Delete closes the session's live App, if any, and removes its run from
++// the store: messages, events and labels. Unlike Close, the session is gone
++// for good. A later Get, Info or List no longer finds it, and the deletion
++// holds across a restart, since the store no longer holds the run. A
++// profile session's on-disk files are removed too, because nothing can
++// resume it any more.
++//
++// An empty id resolves to the default session. Deleting a session that does
++// not exist is ErrSessionNotFound, the same as SetTitle. A manager without a
++// store deletes only the live session (there is no run to remove). A store
++// that can't delete is ErrDeleteUnsupported, and then nothing is closed or
++// removed, so the session is left exactly as it was rather than half gone.
++// ctx covers the store round-trips.
++//
++// Owner checking is the caller's job (HostService.authorize), as it is for
++// every other session operation. The store is the manager's own, shared by
++// every session, so a Delete here reaches any run the store holds.
++func (m *SessionManager) Delete(ctx context.Context, id string) error {
++	rid := resolve(id)
++	if m.store == nil {
++		if !m.Close(rid) {
++			return ErrSessionNotFound
++		}
++		m.cleanupProfile(rid, true)
++		return nil
++	}
++	deleter := store.AsDeleter(m.store)
++	if deleter == nil {
++		return ErrDeleteUnsupported
++	}
++	// Find the session in the store before touching the live App, so a
++	// missing session fails before anything is closed. A live session can sit
++	// at a run the store has not seen yet (a live-only default), so a live
++	// hit counts as a session too.
++	m.mu.Lock()
++	_, live := m.sessions[rid]
++	m.mu.Unlock()
++	if !live {
++		resp, err := m.store.LoadRun(ctx, agent.LoadRunRequest{RunID: rid})
++		if err != nil {
++			return err
++		}
++		if !resp.Found {
++			return ErrSessionNotFound
++		}
++	}
++	// Close the App first, so no turn can append to the run while it is being
++	// deleted, then drop the run. A failed delete leaves the session
++	// rehydratable from its run, exactly as Close leaves it.
++	m.Close(rid)
++	if _, err := deleter.DeleteRun(ctx, agent.DeleteRunRequest{RunID: rid}); err != nil {
++		return err
++	}
++	m.mu.Lock()
++	delete(m.infos, rid)
++	m.mu.Unlock()
++	m.cleanupProfile(rid, true)
++	return nil
++}
++
+ // profileOf returns the profile a session id belongs to, or "" for chat.
+ func profileOf(id string) string {
+ 	name, _, ok := strings.Cut(id, "-")

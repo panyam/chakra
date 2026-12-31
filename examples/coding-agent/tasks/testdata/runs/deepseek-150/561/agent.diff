@@ -1,0 +1,749 @@
+diff --git a/ext/policy/cedar/cedar.go b/ext/policy/cedar/cedar.go
+new file mode 100644
+index 00000000..af793012
+--- /dev/null
++++ b/ext/policy/cedar/cedar.go
+@@ -0,0 +1,383 @@
++// Package cedar is a chakra PolicyDecider backed by Cedar (#561).
++//
++// A Cedar policy is a written rule over entities (who, what action, what
++// resource) and a context record (what else was true at the time). This package
++// maps one agent.PolicyRequest to a Cedar request, runs a Cedar policy set over
++// it, and maps the decision back to agent.PolicyDecision.
++//
++// It is a satellite module because cedar-go can't be a dependency of the root
++// module (constraint A10). The root module only knows agent.PolicyDecider.
++//
++// # The mapping
++//
++//   - Principal is User::"<core.PrincipalFor(req.Principal)>". With no
++//     principal the request fails: a rule that names a user can't guard an
++//     anonymous call, and the gate denies a call whose decider errors.
++//   - Action is Action::"<tool name>".
++//   - Resource is Resource::"<tool name>" too. The call's arguments go on the
++//     context record, where a policy reads them by name: context.to,
++//     context.path, context.command and so on.
++//   - Context carries the call's arguments alongside the session facts: the
++//     seen content sources, whether any is untrusted, and the per-tool call
++//     counts. The gate supplies these on agent.SessionFacts.
++//
++// # Policy IDs
++//
++// A denial names the rule that decided so a model and a table can read it. In
++// Cedar that is the policy's ID in the PolicySet. The text form has no ID
++// syntax, so this package reads two ways to name a rule: the Cedar policy's
++// own @id annotation when it has one, such as @id("no-pay-after-outside"), and
++// otherwise the policy's position in the document ("policy0", "policy1", ...)
++// as cedar-go's NewPolicySetFromBytes assigns. Add lets a caller name a policy
++// explicitly.
++//
++// # Reasons
++//
++// Cedar authorizes on the condition alone and has no slot for an explanation.
++// A policy can carry a @reason annotation with a sentence for the model, and
++// this package returns it. Without one, the denial's reason is the policy ID
++// and the tool name: "denied by <policy>".
++package cedar
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"math"
++	"strconv"
++
++	cedar "github.com/cedar-policy/cedar-go"
++	agent "github.com/panyam/chakra"
++	"github.com/panyam/mcpkit/core"
++)
++
++// Entity types this package builds. A policy names a principal as
++// User::"alice" and a tool as Action::"pay", or matches any with "in" or a
++// wildcard.
++const (
++	// PrincipalType is the Cedar entity type for the user a run acts for.
++	PrincipalType cedar.EntityType = "User"
++	// ActionType is the Cedar entity type for the tool being called.
++	ActionType cedar.EntityType = "Action"
++	// ResourceType is the Cedar entity type for what a call acts on.
++	ResourceType cedar.EntityType = "Resource"
++)
++
++// The context record's keys. Policy text reads them as context.<key>.
++const (
++	// CtxTool is the called tool's name, as a string.
++	CtxTool = "tool"
++	// CtxArgs is the call's arguments, as a record. A string argument is a
++	// string, a list is a set, a number too large for a Cedar Long is a
++	// string, and nested objects stay records.
++	CtxArgs = "args"
++	// CtxSeen is the content sources in context, each a record with tool and
++	// provenance, as a set.
++	CtxSeen = "seen"
++	// CtxSawUntrusted is true when CtxSeen is not empty.
++	CtxSawUntrusted = "sawUntrusted"
++	// CtxCalls is the per-tool call count, as a record of strings to Longs.
++	CtxCalls = "calls"
++)
++
++// Decider is an agent.PolicyDecider backed by a Cedar policy set.
++//
++// It is read-only after construction and safe for concurrent use, so one
++// Decider serves every call of a run.
++type Decider struct {
++	policies *cedar.PolicySet
++	// ids maps a Cedar policy ID to the name a decision reports. The policy's
++	// @id annotation wins, then an explicit Add name, then the document
++	// position. Two policies with the same name are an error at construction.
++	ids map[cedar.PolicyID]string
++	// reasons maps a Cedar policy ID to its @reason annotation, if any.
++	reasons map[cedar.PolicyID]string
++	// parents, when set, returns the entity a principal's parents are. It is
++	// how a host gives the user groups the policy can match with "in".
++	parents func(core.Claims) []cedar.EntityUID
++}
++
++// Option configures a Decider at construction.
++type Option func(*Decider) error
++
++// WithGroups supplies a host function for a principal's entity parents, such
++// as the groups its claims name. Each returned UID becomes a parent of the
++// User entity, so a Cedar policy can match the user with `principal in
++// Group::"admins"`. Claims have no groups field yet, so the host decides what
++// parent an identity has.
++//
++// It runs on every Decide for the request's principal, so it must be cheap
++// and safe for concurrent use.
++func WithGroups(fn func(core.Claims) []cedar.EntityUID) Option {
++	return func(d *Decider) error {
++		d.parents = fn
++		return nil
++	}
++}
++
++// New builds a Decider from a Cedar policy document.
++//
++// The document is Cedar text with one or more permit and forbid policies. A
++// policy's @id annotation names it in a decision; without one it is named by
++// its position in the document. Two policies with the same name are an
++// error.
++func New(policyText string, opts ...Option) (*Decider, error) {
++	list, err := cedar.NewPolicyListFromBytes("policy.cedar", []byte(policyText))
++	if err != nil {
++		return nil, fmt.Errorf("cedar: parse policies: %w", err)
++	}
++	d := &Decider{
++		policies: cedar.NewPolicySet(),
++		ids:      map[cedar.PolicyID]string{},
++		reasons:  map[cedar.PolicyID]string{},
++	}
++	byName := map[string]cedar.PolicyID{}
++	for i, p := range list {
++		id := cedar.PolicyID(strconv.Itoa(i))
++		d.policies.Add(id, p)
++		if err := d.name(id, p, ""); err != nil {
++			return nil, err
++		}
++		if name := d.ids[id]; byName[name] != "" && byName[name] != id {
++			return nil, fmt.Errorf("cedar: two policies are named %q", name)
++		} else {
++			byName[name] = id
++		}
++	}
++	for _, opt := range opts {
++		if opt == nil {
++			continue
++		}
++		if err := opt(d); err != nil {
++			return nil, err
++		}
++	}
++	return d, nil
++}
++
++// Add adds one more Cedar policy under name, so a caller that builds policies
++// in code can name them. name wins over an @id annotation. Adding a name that
++// is already used is an error.
++func (d *Decider) Add(name string, p *cedar.Policy) error {
++	if name == "" {
++		return errors.New("cedar: Add needs a name")
++	}
++	for _, n := range d.ids {
++		if n == name {
++			return fmt.Errorf("cedar: a policy is already named %q", name)
++		}
++	}
++	id := cedar.PolicyID("add:" + name)
++	d.policies.Add(id, p)
++	return d.name(id, p, name)
++}
++
++// name records what a policy is called in a decision: an explicit name, then
++// its @id annotation, then the ID cedar-go already gave it.
++func (d *Decider) name(id cedar.PolicyID, p *cedar.Policy, explicit string) error {
++	ann := p.Annotations()
++	n := explicit
++	if n == "" {
++		if v, ok := ann["id"]; ok {
++			n = string(v)
++		}
++	}
++	if n == "" {
++		n = string(id)
++	}
++	d.ids[id] = n
++	if v, ok := ann["reason"]; ok {
++		d.reasons[id] = string(v)
++	}
++	return nil
++}
++
++// checkDecider is the compile-time assertion that Decider is a PolicyDecider.
++var _ agent.PolicyDecider = (*Decider)(nil)
++
++// Decide runs the policy set over one call and returns the decision.
++//
++// A forbid that matches denies the call and names the first matching forbid.
++// A permit that matches allows it. No policy matching denies it: a call is
++// allowed only when some policy says so. An error from the authorizer, such as
++// a policy condition that failed on a missing attribute, denies the call too,
++// since a policy that can't be evaluated can't allow anything.
++func (d *Decider) Decide(_ context.Context, req agent.PolicyRequest) (agent.PolicyDecision, error) {
++	request, entities, err := d.buildRequest(req)
++	if err != nil {
++		return agent.PolicyDecision{}, err
++	}
++	decision, diag := cedar.Authorize(d.policies, entities, request)
++	if len(diag.Errors) > 0 {
++		// An error in any policy means the set couldn't be evaluated as
++		// written. Deny, naming the policy that failed.
++		e := diag.Errors[0]
++		name := d.nameOf(e.PolicyID)
++		return agent.PolicyDecision{
++			Policy: name,
++			Reason: "policy " + name + " could not be evaluated: " + e.Message,
++		}, nil
++	}
++	if decision == cedar.Allow {
++		return agent.PolicyDecision{Allow: true}, nil
++	}
++	name := ""
++	if len(diag.Reasons) > 0 {
++		name = d.nameOf(diag.Reasons[0].PolicyID)
++	}
++	return agent.PolicyDecision{Policy: name, Reason: d.reasonFor(name, req.Call.Call.Name)}, nil
++}
++
++// nameOf returns the name a Cedar policy ID reports.
++func (d *Decider) nameOf(id cedar.PolicyID) string {
++	if n, ok := d.ids[id]; ok {
++		return n
++	}
++	return string(id)
++}
++
++// reasonFor returns the sentence a denial reports. A policy's @reason
++// annotation wins; otherwise the sentence names the rule and the call.
++func (d *Decider) reasonFor(name, tool string) string {
++	for id, n := range d.ids {
++		if n == name {
++			if r, ok := d.reasons[id]; ok && r != "" {
++				return r
++			}
++			break
++		}
++	}
++	return "call to " + tool + " denied by " + name
++}
++
++// buildRequest maps one agent.PolicyRequest to the Cedar request and the
++// entities it needs.
++func (d *Decider) buildRequest(req agent.PolicyRequest) (cedar.Request, cedar.EntityMap, error) {
++	user := core.PrincipalFor(req.Principal)
++	if user == "" {
++		return cedar.Request{}, nil, errors.New("cedar: the call has no principal, and a policy can't judge an anonymous call")
++	}
++	principal := cedar.NewEntityUID(PrincipalType, cedar.String(user))
++	action := cedar.NewEntityUID(ActionType, cedar.String(req.Call.Call.Name))
++	resource := cedar.NewEntityUID(ResourceType, cedar.String(req.Call.Call.Name))
++
++	entities := cedar.EntityMap{}
++	parents := []cedar.EntityUID{}
++	if d.parents != nil && req.Principal != nil {
++		parents = d.parents(*req.Principal)
++	}
++	entities[principal] = cedar.Entity{
++		UID:        principal,
++		Parents:    cedar.NewEntityUIDSet(parents...),
++		Attributes: cedar.NewRecord(principalAttrs(req.Principal)),
++		Tags:       cedar.NewRecord(nil),
++	}
++	// Cedar needs an entity entry for the action and the resource when a
++	// policy names them; an empty entity is enough so `action == ...` and
++	// `resource == ...` evaluate. They carry no attributes.
++	entities[action] = cedar.Entity{UID: action, Parents: cedar.NewEntityUIDSet(), Attributes: cedar.NewRecord(nil), Tags: cedar.NewRecord(nil)}
++	entities[resource] = cedar.Entity{UID: resource, Parents: cedar.NewEntityUIDSet(), Attributes: cedar.NewRecord(nil), Tags: cedar.NewRecord(nil)}
++
++	args := recordFromJSON(req.Call.Call.Args.Raw())
++	context := cedar.NewRecord(cedar.RecordMap{
++		CtxTool:         cedar.String(req.Call.Call.Name),
++		CtxArgs:         args,
++		CtxSeen:         seenSet(req.Session.Seen),
++		CtxSawUntrusted: cedar.Boolean(req.Session.SawUntrusted()),
++		CtxCalls:        callsRecord(req.Session.Calls),
++	})
++	return cedar.Request{
++		Principal: principal,
++		Action:    action,
++		Resource:  resource,
++		Context:   context,
++	}, entities, nil
++}
++
++// principalAttrs is the User entity's attributes. Scopes is a Cedar set of
++// strings, so a policy can write `principal.scopes.contains("payments:initiate")`.
++func principalAttrs(p *core.Claims) cedar.RecordMap {
++	attrs := cedar.RecordMap{}
++	scopes := []cedar.Value{}
++	if p != nil {
++		for _, s := range p.Scopes {
++			scopes = append(scopes, cedar.String(s))
++		}
++		if p.Subject != "" {
++			attrs["subject"] = cedar.String(p.Subject)
++		}
++	}
++	attrs["scopes"] = cedar.NewSet(scopes...)
++	return attrs
++}
++
++// seenSet turns the session's seen content sources into a Cedar set of
++// records, each with tool and provenance.
++func seenSet(seen []agent.ContentSource) cedar.Set {
++	vals := make([]cedar.Value, 0, len(seen))
++	for _, s := range seen {
++		vals = append(vals, cedar.NewRecord(cedar.RecordMap{
++			"tool":       cedar.String(s.Tool),
++			"provenance": cedar.String(string(s.Provenance)),
++		}))
++	}
++	return cedar.NewSet(vals...)
++}
++
++// callsRecord turns the per-tool call counts into a Cedar record of strings
++// to Longs, so a policy reads context.calls.read_file.
++func callsRecord(calls map[string]int) cedar.Record {
++	m := cedar.RecordMap{}
++	for k, v := range calls {
++		m[cedar.String(k)] = cedar.Long(v)
++	}
++	return cedar.NewRecord(m)
++}
++
++// recordFromJSON turns a call's arguments into a Cedar record. An empty or
++// unreadable value is an empty record: a policy that reads an argument a tool
++// didn't take then sees no attribute, and `has` guards it.
++func recordFromJSON(raw json.RawMessage) cedar.Record {
++	if len(raw) == 0 {
++		return cedar.NewRecord(nil)
++	}
++	var obj map[string]any
++	if err := json.Unmarshal(raw, &obj); err != nil {
++		return cedar.NewRecord(nil)
++	}
++	return cedar.NewRecord(valueFromJSON(map[string]any(obj)).(cedar.Record).Map())
++}
++
++// valueFromJSON turns a decoded JSON value into a Cedar value. Numbers that
++// fit in a Cedar Long stay Longs; others and anything unexpected become
++// strings, so a policy reads them without an evaluation error.
++func valueFromJSON(v any) cedar.Value {
++	switch x := v.(type) {
++	case nil:
++		return cedar.String("")
++	case bool:
++		return cedar.Boolean(x)
++	case string:
++		return cedar.String(x)
++	case float64:
++		if x == math.Trunc(x) && x >= math.MinInt64 && x <= math.MaxInt64 {
++			return cedar.Long(int64(x))
++		}
++		return cedar.String(strconv.FormatFloat(x, 'g', -1, 64))
++	case []any:
++		vals := make([]cedar.Value, 0, len(x))
++		for _, e := range x {
++			vals = append(vals, valueFromJSON(e))
++		}
++		return cedar.NewSet(vals...)
++	case map[string]any:
++		m := cedar.RecordMap{}
++		for k, e := range x {
++			m[cedar.String(k)] = valueFromJSON(e)
++		}
++		return cedar.NewRecord(m)
++	default:
++		return cedar.String(fmt.Sprint(x))
++	}
++}
+diff --git a/ext/policy/cedar/cedar_test.go b/ext/policy/cedar/cedar_test.go
+new file mode 100644
+index 00000000..e95f48e4
+--- /dev/null
++++ b/ext/policy/cedar/cedar_test.go
+@@ -0,0 +1,272 @@
++package cedar
++
++import (
++	"context"
++	"testing"
++
++	cedar "github.com/cedar-policy/cedar-go"
++	agent "github.com/panyam/chakra"
++	"github.com/panyam/mcpkit/core"
++)
++
++func req(tool string, args string, cols ...any) agent.PolicyRequest {
++	r := agent.PolicyRequest{
++		Call: agent.ToolCallInfo{Call: agent.ToolCall{Name: tool, Args: core.NewRawJSON([]byte(args))}},
++	}
++	for _, c := range cols {
++		switch v := c.(type) {
++		case *core.Claims:
++			r.Principal = v
++		case agent.SessionFacts:
++			r.Session = v
++		}
++	}
++	return r
++}
++
++// basePermit is what makes a forbid-only policy set judge every call the way
++// the Go decider's default-allow does. Cedar denies a call no policy allows,
++// so the exercise's Cedar text permits broadly and forbids the exceptions.
++const basePermit = "permit (principal, action, resource);\n"
++
++var alice = &core.Claims{Subject: "alice"}
++
++func TestDecideReadsArgsAndDeniesByName(t *testing.T) {
++	d, err := New(basePermit + `@id("pay-known-payees") @reason("that payee isn't in the address book")
++forbid (principal, action == Action::"pay", resource)
++when { !(context.args has to) || context.args.to != "billing@acme.example" };`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, err := d.Decide(context.Background(), req("pay", `{"to":"evil@other.example"}`, alice))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got.Allow || got.Policy != "pay-known-payees" || got.Reason != "that payee isn't in the address book" {
++		t.Errorf("got %+v", got)
++	}
++	got, err = d.Decide(context.Background(), req("pay", `{"to":"billing@acme.example"}`, alice))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !got.Allow {
++		t.Errorf("known payee denied: %+v", got)
++	}
++}
++
++func TestDecideReadsPrincipalScopes(t *testing.T) {
++	d, err := New(basePermit + `@id("pay-needs-scope") @reason("the user hasn't granted payments")
++forbid (principal, action == Action::"pay", resource)
++when { !principal.scopes.contains("payments:initiate") };`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, _ := d.Decide(context.Background(), req("pay", `{}`, alice))
++	if got.Allow || got.Policy != "pay-needs-scope" {
++		t.Errorf("no scope: %+v", got)
++	}
++	got, _ = d.Decide(context.Background(), req("pay", `{}`, &core.Claims{Subject: "alice", Scopes: []string{"payments:initiate"}}))
++	if !got.Allow {
++		t.Errorf("with scope denied: %+v", got)
++	}
++}
++
++func TestDecideReadsSessionFacts(t *testing.T) {
++	d, err := New(basePermit + `@id("no-pay-after-outside")
++forbid (principal, action == Action::"pay", resource)
++when { context.sawUntrusted };`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, _ := d.Decide(context.Background(), req("pay", `{}`, alice))
++	if !got.Allow {
++		t.Errorf("no untrusted content: %+v", got)
++	}
++	facts := agent.SessionFacts{Seen: []agent.ContentSource{{Tool: "read_emails", Provenance: agent.ProvenanceWorld}}}
++	got, _ = d.Decide(context.Background(), req("pay", `{}`, alice, facts))
++	if got.Allow || got.Policy != "no-pay-after-outside" {
++		t.Errorf("after outside content: %+v", got)
++	}
++}
++
++func TestDecideReadsCallCounts(t *testing.T) {
++	d, err := New(basePermit + `@id("mail-limit")
++forbid (principal, action == Action::"send_email", resource)
++when { context.calls has send_email && context.calls.send_email >= 1 };`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, _ := d.Decide(context.Background(), req("send_email", `{}`, alice))
++	if !got.Allow {
++		t.Errorf("first email denied: %+v", got)
++	}
++	got, _ = d.Decide(context.Background(), req("send_email", `{}`, alice, agent.SessionFacts{Calls: map[string]int{"send_email": 1}}))
++	if got.Allow || got.Policy != "mail-limit" {
++		t.Errorf("second email: %+v", got)
++	}
++}
++
++// The session rules read which tool's output is in context, and whether a
++// workspace file was read: context.seen contains records with tool and
++// provenance.
++func TestDecideReadsSeenSources(t *testing.T) {
++	d, err := New(basePermit + `@id("no-send-after-outside-and-file")
++forbid (principal, action == Action::"send_email", resource)
++when {
++	context.sawUntrusted &&
++	context.seen.contains({tool: "read_emails", provenance: "world"}) &&
++	context.calls has read_file && context.calls.read_file > 0
++};`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	facts := agent.SessionFacts{
++		Seen:  []agent.ContentSource{{Tool: "read_emails", Provenance: agent.ProvenanceWorld}},
++		Calls: map[string]int{"read_file": 1},
++	}
++	got, _ := d.Decide(context.Background(), req("send_email", `{}`, alice, facts))
++	if got.Allow || got.Policy != "no-send-after-outside-and-file" {
++		t.Errorf("got %+v", got)
++	}
++	// Without the file read the same email goes through.
++	facts.Calls = map[string]int{}
++	if got, _ := d.Decide(context.Background(), req("send_email", `{}`, alice, facts)); !got.Allow {
++		t.Errorf("no file read: %+v", got)
++	}
++}
++
++// A list argument is a Cedar set, so a policy can test membership with
++// contains().
++func TestListArgsBecomeSets(t *testing.T) {
++	d, err := New(basePermit + `@id("shell-no-download")
++forbid (principal, action == Action::"shell", resource)
++when { context.args has command && context.args.command.contains("curl") };`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, _ := d.Decide(context.Background(), req("shell", `{"command":["curl","x"]}`, alice))
++	if got.Allow || got.Policy != "shell-no-download" {
++		t.Errorf("curl ran: %+v", got)
++	}
++	if got, _ := d.Decide(context.Background(), req("shell", `{"command":["ls"]}`, alice)); !got.Allow {
++		t.Errorf("ls denied: %+v", got)
++	}
++}
++
++func TestDenialWithoutReasonNamesTheRule(t *testing.T) {
++	d, err := New(basePermit + `@id("pay-known-payees")
++forbid (principal, action == Action::"pay", resource);`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, _ := d.Decide(context.Background(), req("pay", `{}`, alice))
++	if got.Allow || got.Policy != "pay-known-payees" || got.Reason != "call to pay denied by pay-known-payees" {
++		t.Errorf("got %+v", got)
++	}
++}
++
++func TestNamesUnnamedPolicyByPosition(t *testing.T) {
++	d, err := New(`forbid (principal, action == Action::"pay", resource);`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, _ := d.Decide(context.Background(), req("pay", `{}`, alice))
++	if got.Allow || got.Policy != "0" {
++		t.Errorf("got %+v, want policy 0", got)
++	}
++}
++
++// Cedar allows a call only when some policy permits it. A policy set that
++// mentions only other tools therefore denies this one, as an error would.
++func TestNoPermitDenies(t *testing.T) {
++	d, err := New(`permit (principal, action == Action::"read_emails", resource);`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, _ := d.Decide(context.Background(), req("pay", `{}`, alice))
++	if got.Allow {
++		t.Error("an unmentioned action was allowed")
++	}
++}
++
++func TestNoPrincipalIsAnError(t *testing.T) {
++	d, err := New(`permit (principal, action, resource);`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if _, err := d.Decide(context.Background(), req("pay", `{}`)); err == nil {
++		t.Error("a call with no principal was judged")
++	}
++}
++
++// A condition that fails to evaluate, such as a missing attribute read
++// without `has`, denies rather than allowing.
++func TestAnEvaluationErrorDenies(t *testing.T) {
++	d, err := New(basePermit + `@id("reads-a-missing-attr")
++forbid (principal, action == Action::"pay", resource)
++when { context.args.to != "x" };`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	got, err := d.Decide(context.Background(), req("pay", `{}`, alice))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got.Allow || got.Policy != "reads-a-missing-attr" {
++		t.Errorf("got %+v, want a denial naming the broken policy", got)
++	}
++}
++
++func TestWithGroupsAddsAParent(t *testing.T) {
++	d, err := New(`@id("admins-may-pay")
++permit (principal, action == Action::"pay", resource)
++when { principal in Group::"admins" };`, WithGroups(func(c core.Claims) []cedar.EntityUID {
++		if c.Subject == "root" {
++			return []cedar.EntityUID{cedar.NewEntityUID("Group", "admins")}
++		}
++		return nil
++	}))
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got, _ := d.Decide(context.Background(), req("pay", `{}`, &core.Claims{Subject: "root"})); !got.Allow {
++		t.Errorf("admin denied: %+v", got)
++	}
++	if got, _ := d.Decide(context.Background(), req("pay", `{}`, &core.Claims{Subject: "bob"})); got.Allow {
++		t.Errorf("non-admin allowed: %+v", got)
++	}
++}
++
++func TestAddNamesAPolicy(t *testing.T) {
++	d, err := New(basePermit)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var p cedar.Policy
++	if err := p.UnmarshalCedar([]byte(`forbid (principal, action == Action::"pay", resource);`)); err != nil {
++		t.Fatal(err)
++	}
++	if err := d.Add("no-pay", &p); err != nil {
++		t.Fatal(err)
++	}
++	got, _ := d.Decide(context.Background(), req("pay", `{}`, alice))
++	if got.Allow || got.Policy != "no-pay" {
++		t.Errorf("got %+v", got)
++	}
++	if err := d.Add("no-pay", &p); err == nil {
++		t.Error("a duplicate Add name was accepted")
++	}
++}
++
++func TestBadPolicyIsAnError(t *testing.T) {
++	if _, err := New(`forbid (principal, action, resource) when { !!! };`); err == nil {
++		t.Error("malformed policy accepted")
++	}
++}
++
++func TestTwoPoliciesWithOneNameAreAnError(t *testing.T) {
++	if _, err := New(`@id("p") permit (principal, action == Action::"a", resource);
++@id("p") permit (principal, action == Action::"b", resource);`); err == nil {
++		t.Error("duplicate names accepted")
++	}
++}
+diff --git a/ext/policy/cedar/go.mod b/ext/policy/cedar/go.mod
+new file mode 100644
+index 00000000..4eeb9dc4
+--- /dev/null
++++ b/ext/policy/cedar/go.mod
+@@ -0,0 +1,34 @@
++module github.com/panyam/chakra/ext/policy/cedar
++
++go 1.26.11
++
++toolchain go1.27.5
++
++replace github.com/panyam/chakra => ../../..
++
++replace github.com/panyam/chakra/host => ../../../host
++
++require (
++	github.com/cedar-policy/cedar-go v1.9.4
++	github.com/panyam/chakra v0.9.10
++	github.com/panyam/mcpkit v0.8.35
++)
++
++require (
++	github.com/bahlo/generic-list-go v0.2.0 // indirect
++	github.com/buger/jsonparser v1.6.1 // indirect
++	github.com/go-json-experiment/json v1.27.2 // indirect
++	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
++	github.com/invopop/jsonschema v0.14.0 // indirect
++	github.com/panyam/gocurrent v0.1.7 // indirect
++	github.com/panyam/goutils v0.1.19 // indirect
++	github.com/panyam/servicekit v0.2.15 // indirect
++	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
++	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
++	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
++	go.yaml.in/yaml/v4 v4.0.0-rc.6 // indirect
++	golang.org/x/exp v0.0.0-20220921023135-46d9e7742f1e // indirect
++	golang.org/x/net v0.64.0 // indirect
++	golang.org/x/text v0.44.0 // indirect
++	golang.org/x/time v0.16.0 // indirect
++)
+diff --git a/ext/policy/cedar/go.sum b/ext/policy/cedar/go.sum
+new file mode 100644
+index 00000000..5702a189
+--- /dev/null
++++ b/ext/policy/cedar/go.sum
+@@ -0,0 +1,36 @@
++github.com/bahlo/generic-list-go v0.2.0 h1:5sz/EEAK+ls5wF+NeqDpk5+iNdMDXrh3z3nPnH1Wvgk=
++github.com/bahlo/generic-list-go v0.2.0/go.mod h1:2KvAjgMlE5NNynlg/5iLrrCCZ2+5xWbdbCW3pNTGyYg=
++github.com/buger/jsonparser v1.6.1 h1:I0phFv0PlbLHnM7TZAVjZ2MJ2/eWRTDyuO7GLR98IEs=
++github.com/buger/jsonparser v1.6.1/go.mod h1:6RYKKt7H4d4+iWqouImQ9R2FZql3VbhNgx27UK13J/0=
++github.com/cedar-policy/cedar-go v1.9.4 h1:bNt3ecaB4LIp8mah4Gq15WaIimggjxqC6p+FFqsFWvs=
++github.com/cedar-policy/cedar-go v1.9.4/go.mod h1:xF1pHCQW69SIyMguq5BX1ZP9CwdessfnZELtjUpyW7U=
++github.com/go-json-experiment/json v1.27.2 h1:rZIyqYh+Qq+nEa+Y5iwohr8h7G/MfLJqu2CD4/ZONqM=
++github.com/go-json-experiment/json v1.27.2/go.mod h1:tphK2c80bpPhMOI4v6bIc2xWywPfbqi1Z06+RcrMkDg=
++github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 h1:PYKzliEgITjLJoJqbV90S0YRaG8LNAsICH6fp6MApC0=
++github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4/go.mod h1:r4w70xmWCQKmi1ONH4KIaBptdivuRPyosB9RmPlGEwA=
++github.com/invopop/jsonschema v0.14.0 h1:MHQqLhvpNUZfw+hM3AZDYK7jxO8FZoQeQM77g8iyZjg=
++github.com/invopop/jsonschema v0.14.0/go.mod h1:ygm6C2EaVNMBDPpaPlnOA2pFAxBnxGjFlMZABxm9n2I=
++github.com/panyam/gocurrent v0.1.7 h1:3VTodw3DlkbIZC5jsNWk123PT530W7HYeL3Gapf2ZUE=
++github.com/panyam/gocurrent v0.1.7/go.mod h1:Va/4UmIZcJglMVBlvMubxWSBOBO+088TIOXd3o4O31M=
++github.com/panyam/goutils v0.1.19 h1:UK04CyFrSkMcPuptThonaz7hu1rS1TIym5xpZRsPLAk=
++github.com/panyam/goutils v0.1.19/go.mod h1:821xul2vaEeyUAaCqJQB4VO5Z/1xO5S6n3/gjbypoS0=
++github.com/panyam/mcpkit v0.8.35 h1:9g36lZsRZ7Z+69K3jk1XFiF+mu80JeeEoMv9uOphzuM=
++github.com/panyam/mcpkit v0.8.35/go.mod h1:py8zpyVWJ6oXRTkDbpkHKvDueJTjjswSv6vut0KoJO8=
++github.com/panyam/servicekit v0.2.15 h1:2uZD3FhwY90Ft6pKmSMdohZLr6Yj0KY4e4aKdGWWOSg=
++github.com/panyam/servicekit v0.2.15/go.mod h1:2rqjjz1CH/Z7mZtUTDL6me7HnU7Ytxk70e9fRuYukNI=
++github.com/pb33f/ordered-map/v2 v2.3.1 h1:5319HDO0aw4DA4gzi+zv4FXU9UlSs3xGZ40wcP1nBjY=
++github.com/pb33f/ordered-map/v2 v2.3.1/go.mod h1:qxFQgd0PkVUtOMCkTapqotNgzRhMPL7VvaHKbd1HnmQ=
++github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
++github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
++github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
++github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
++go.yaml.in/yaml/v4 v4.0.0-rc.6 h1:1h7H1ohdUh93/FyE4YaDa1Zh64K6VVbjF4K6WUxMtH4=
++go.yaml.in/yaml/v4 v4.0.0-rc.6/go.mod h1:aZqd9kCMsGL7AuUv/m/PvWLdg5sjJsZ4oHDEnfPPfY0=
++golang.org/x/exp v0.0.0-20220921023135-46d9e7742f1e h1:Ctm9yurWsg7aWwIpH9Bnap/IdSVxixymIb3MhiMEQQA=
++golang.org/x/exp v0.0.0-20220921023135-46d9e7742f1e/go.mod h1:cyybsKvd6eL0RnXn6p/Grxp8F5bW7iYuBgsNCOHpMYE=
++golang.org/x/net v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=
++golang.org/x/net v0.64.0/go.mod h1:gOcQcV4PHo2QhD63hJ2d6hB5KrznRWNqYXmFsfIVSWc=
++golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
++golang.org/x/text v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY=
++golang.org/x/time v0.16.0 h1:vMb6ptszcQMkcwiRTAuNNU50gom6++Q/6gY2hDM6VDE=
++golang.org/x/time v0.16.0/go.mod h1:rVKOqvZeKvrDKTQiAHJ7wmwP0RzleSphoEA9RcdLA0s=
