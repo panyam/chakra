@@ -41,22 +41,72 @@ func (a *App) ScopeRuns(labels map[string]string) error {
 	return nil
 }
 
-// runBlobs returns where offloaded tool results go. With a RunStore that keeps
-// blobs (store.WithBlobs), they join the active run's, and a resumed session
-// can still read them. Without one, they are in memory and go with the App.
+// runBlobs returns where the session's images, files and offloaded tool
+// results go. With a RunStore that keeps blobs (store.WithBlobs), they join
+// the active run's, and a resumed session can still read them. Without one,
+// they are in memory and go with the App.
+//
+// refs says whether events may refer to them. It is false for a RunStore
+// without blobs, since its saved events would then refer to memory that a
+// restart clears. Those events keep their bytes.
 //
 // The run is read on each call, since a session can resume another run or
 // fork. It doesn't take turnMu, which the running turn holds.
-func (a *App) runBlobs() func(context.Context) agent.RunBlobs {
+func (a *App) runBlobs() (blobs func(context.Context) agent.RunBlobs, refs bool) {
 	if k, ok := a.session.store.(agent.BlobKeeper); ok {
-		if blobs := k.Blobs(); blobs != nil {
+		if kept := k.Blobs(); kept != nil {
 			return func(context.Context) agent.RunBlobs {
-				return agent.RunBlobs{Store: blobs, RunID: a.session.currentRunID()}
-			}
+				return agent.RunBlobs{Store: kept, RunID: a.session.currentRunID()}
+			}, true
 		}
 	}
 	mem := agent.RunBlobs{Store: store.NewInMemoryBlobStore(), RunID: "app"}
-	return func(context.Context) agent.RunBlobs { return mem }
+	return func(context.Context) agent.RunBlobs { return mem }, a.session.store == nil
+}
+
+// packEvent moves the media in ev into the session's blobs, and leaves
+// agent.BlobData in their place. So the event log holds a picture once however
+// many events have it, and a client loads it only to show it. The messages
+// that the model reads keep their bytes. If a blob can't be stored, the event
+// keeps its bytes too, and saving the turn reports the fault.
+func (a *App) packEvent(ev HostEvent) HostEvent {
+	if !a.blobRefs {
+		return ev
+	}
+	run := a.blobs(context.Background())
+	if run.RunID == "" {
+		return ev
+	}
+	pack := func(e agent.Event) agent.Event {
+		if e.ToolResult == nil && e.Result == nil {
+			return e
+		}
+		if out, err := run.PackEvents(context.Background(), []agent.Event{e}); err == nil {
+			return out[0]
+		}
+		return e
+	}
+	switch ev.Kind {
+	case HostRunnerEvent:
+		ev.RunnerEvent = pack(ev.RunnerEvent)
+	case HostSubAgentEvent:
+		ev.SubAgent.Event = pack(ev.SubAgent.Event)
+	case HostTurnDone:
+		ev.Result = pack(agent.Event{Result: ev.Result}).Result
+	}
+	return ev
+}
+
+// Blob opens one of the session's images or files. The session's events refer
+// to it with agent.BlobData, and agent.ParseBlobData reads the hash. The
+// caller closes Body when Found. A hash that only another session has is
+// Found=false.
+func (a *App) Blob(ctx context.Context, hash string) (agent.GetBlobResponse, error) {
+	run := a.blobs(ctx)
+	if run.RunID == "" {
+		return agent.GetBlobResponse{}, nil
+	}
+	return run.Store.GetBlob(ctx, agent.GetBlobRequest{RunID: run.RunID, Hash: hash})
 }
 
 // WithConnectionTypes builds the connections of the Types in t with t's

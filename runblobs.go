@@ -71,14 +71,14 @@ func (r RunBlobs) out(ctx context.Context) swap {
 		if err != nil {
 			return "", "", err
 		}
-		return BlobData(resp.Hash), "", nil
+		return BlobData(resp.Hash, resp.Size), "", nil
 	}
 }
 
 // in reads a blob back as base64.
 func (r RunBlobs) in(ctx context.Context) swap {
 	return func(mime, data string) (string, string, error) {
-		hash, ok := BlobDataHash(data)
+		hash, _, ok := ParseBlobData(data)
 		if !ok {
 			return data, "", nil
 		}

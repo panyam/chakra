@@ -144,10 +144,9 @@ func jsonSize(ev HostEvent) int {
 // It looks only in the session's own blobs, so another session's ref is
 // Found=false. So is a ref that isn't there, and every ref in a session
 // without offloading.
+//
+// Its images and files are agent.BlobData, as in an event, and Blob opens one.
 func (a *App) ToolResult(ctx context.Context, ref string) (result core.ToolResult, found bool, err error) {
-	if a.blobs == nil {
-		return core.ToolResult{}, false, nil
-	}
 	run := a.blobs(ctx)
 	if run.RunID == "" {
 		return core.ToolResult{}, false, nil

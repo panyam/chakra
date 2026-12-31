@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 )
 
@@ -159,17 +160,25 @@ func CheckBlobPrefix(prefix string) error {
 
 const blobDataPrefix = "blob:"
 
-// BlobData returns what stands in a Data field for the blob named hash:
-// "blob:" and the hash. It fits where base64 goes, in Part.Data and in a tool
-// result's Data and Resource.Blob, since base64 has no colon.
-func BlobData(hash string) string { return blobDataPrefix + hash }
+// BlobData returns what stands in a Data field for a blob of the run:
+// "blob:", its hash, a colon and its size. It fits where base64 goes, in
+// Part.Data and in a tool result's Data and Resource.Blob, since base64 has no
+// colon. The size lets a client say how big a file is before it loads it.
+func BlobData(hash string, size int64) string {
+	return blobDataPrefix + hash + ":" + strconv.FormatInt(size, 10)
+}
 
-// BlobDataHash returns the hash in a Data field that BlobData wrote. ok is
-// false for anything else, such as base64.
-func BlobDataHash(data string) (hash string, ok bool) {
-	hash, ok = strings.CutPrefix(data, blobDataPrefix)
-	if !ok || CheckBlobHash(hash) != nil {
-		return "", false
+// ParseBlobData reads a Data field that BlobData wrote. ok is false for
+// anything else, such as base64.
+func ParseBlobData(data string) (hash string, size int64, ok bool) {
+	rest, ok := strings.CutPrefix(data, blobDataPrefix)
+	at := strings.LastIndexByte(rest, ':')
+	if !ok || at < 0 || CheckBlobHash(rest[:at]) != nil {
+		return "", 0, false
 	}
-	return hash, true
+	size, err := strconv.ParseInt(rest[at+1:], 10, 64)
+	if err != nil || size < 0 {
+		return "", 0, false
+	}
+	return rest[:at], size, true
 }

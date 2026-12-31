@@ -124,3 +124,74 @@ func mustJSON(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+// The event log has a reference to a picture, live and replayed, and the
+// model gets the bytes. A RunStore without blobs keeps the bytes in its
+// events, since a reference to this process's memory would break later.
+func TestEventsReferToPictures(t *testing.T) {
+	picture := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("\x89PNG\x00"), 1000))
+	for _, tt := range []struct {
+		about string
+		store agent.RunStore
+		refs  bool
+	}{
+		{"no store", nil, true},
+		{"a store with blobs", store.WithBlobs(store.NewInMemoryRunStore(), store.NewInMemoryBlobStore()), true},
+		{"a store without blobs", store.NewInMemoryRunStore(), false},
+	} {
+		t.Run(tt.about, func(t *testing.T) {
+			ctx := context.Background()
+			opts := []AppOption{WithToolSource("site", blobTools{picture: picture})}
+			if tt.store != nil {
+				opts = append(opts, WithRunStore(tt.store))
+			}
+			p := chakratest.NewStubProvider(
+				chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c", Name: "shot", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
+				chakratest.StubTurn{Text: "done"})
+			app, err := NewApp(&Config{Model: ModelConfig{BaseURL: "http://stub", Model: "m"}}, io.Discard, strings.NewReader(""), append(opts, WithProvider(p))...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer app.Close()
+			if err := app.RunTurn(ctx, "look"); err != nil {
+				t.Fatal(err)
+			}
+			if got := mustJSON(t, p.Requests()[1].Messages); !strings.Contains(got, picture) {
+				t.Error("the model doesn't get the picture")
+			}
+			// Everything is stored by now, so this reads the RunStore.
+			page, err := app.ListEvents(ctx, ListEventsRequest{Limit: 1000})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var data string
+			for _, ev := range page.Events {
+				if tt.refs && strings.Contains(mustJSON(t, ev), picture) {
+					t.Errorf("a %s event has the picture's bytes", ev.Kind)
+				}
+				if r := ev.RunnerEvent.ToolResult; r != nil {
+					data = r.Content[0].Data
+				}
+			}
+			hash, size, ok := agent.ParseBlobData(data)
+			if ok != tt.refs {
+				t.Fatalf("the event's data is a reference: %v, want %v", ok, tt.refs)
+			}
+			if !ok {
+				return
+			}
+			got, err := app.Blob(ctx, hash)
+			if err != nil || !got.Found {
+				t.Fatalf("Blob = %+v, %v", got, err)
+			}
+			defer got.Body.Close()
+			b, _ := io.ReadAll(got.Body)
+			if base64.StdEncoding.EncodeToString(b) != picture || size != int64(len(b)) {
+				t.Errorf("the blob has %d bytes and the event says %d", len(b), size)
+			}
+			if other, err := app.Blob(ctx, agent.BlobHash([]byte("another session's"))); err != nil || other.Found {
+				t.Errorf("a blob this session doesn't have: %+v, %v", other, err)
+			}
+		})
+	}
+}
