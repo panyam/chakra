@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file chakra/web/v1/tools.proto.
  */
 export const file_chakra_web_v1_tools: GenFile = /*@__PURE__*/
-  fileDesc("ChljaGFrcmEvd2ViL3YxL3Rvb2xzLnByb3RvEg1jaGFrcmEud2ViLnYxIjcKCFRvb2xDYWxsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJYXJnc19qc29uGAMgASgJIrcBCgpUb29sUmVzdWx0EicKB2NvbnRlbnQYASADKAsyFi5jaGFrcmEud2ViLnYxLkNvbnRlbnQSEAoIaXNfZXJyb3IYAiABKAgSMgoSc3RydWN0dXJlZF9jb250ZW50GAMgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEiUKBG1ldGEYBCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhMKC3Jlc3VsdF90eXBlGAUgASgJIswCCgdDb250ZW50EgwKBHR5cGUYASABKAkSDAoEdGV4dBgCIAEoCRIRCgltaW1lX3R5cGUYAyABKAkSDAoEZGF0YRgEIAEoCRIwCghyZXNvdXJjZRgFIAEoCzIeLmNoYWtyYS53ZWIudjEuUmVzb3VyY2VDb250ZW50EgsKA3VyaRgGIAEoCRIMCgRuYW1lGAcgASgJEg0KBXRpdGxlGAggASgJEhMKC2Rlc2NyaXB0aW9uGAkgASgJEhEKBHNpemUYCiABKANIAIgBARIiCgVpY29ucxgLIAMoCzITLmNoYWtyYS53ZWIudjEuSWNvbhIsCgthbm5vdGF0aW9ucxgMIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSJQoEbWV0YRgNIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3RCBwoFX3NpemUiTQoPUmVzb3VyY2VDb250ZW50EgsKA3VyaRgBIAEoCRIRCgltaW1lX3R5cGUYAiABKAkSDAoEdGV4dBgDIAEoCRIMCgRibG9iGAQgASgJIkQKBEljb24SCwoDc3JjGAEgASgJEhEKCW1pbWVfdHlwZRgCIAEoCRINCgVzaXplcxgDIAMoCRINCgV0aGVtZRgEIAEoCSKBAgoHVG9vbERlZhIMCgRuYW1lGAEgASgJEg0KBXRpdGxlGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhkKEWlucHV0X3NjaGVtYV9qc29uGAQgASgJEhoKEm91dHB1dF9zY2hlbWFfanNvbhgFIAEoCRIsCgthbm5vdGF0aW9ucxgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSJQoEbWV0YRgHIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSIgoFaWNvbnMYCCADKAsyEy5jaGFrcmEud2ViLnYxLkljb24SFAoMdGFza19zdXBwb3J0GAkgASgJIpcBCgtFbGljaXRhdGlvbhIPCgdtZXNzYWdlGAEgASgJEh0KFXJlcXVlc3RlZF9zY2hlbWFfanNvbhgCIAEoCRIMCgRtb2RlGAMgASgJEgsKA3VybBgEIAEoCRIWCg5lbGljaXRhdGlvbl9pZBgFIAEoCRIlCgRtZXRhGAYgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCLuAwoHTWNwVGFzaxIPCgd0YXNrX2lkGAEgASgJEg4KBnN0YXR1cxgCIAEoCRIWCg5zdGF0dXNfbWVzc2FnZRgDIAEoCRISCgpjcmVhdGVkX2F0GAQgASgJEhcKD2xhc3RfdXBkYXRlZF9hdBgFIAEoCRITCgZ0dGxfbXMYBiABKANIAIgBARIdChBwb2xsX2ludGVydmFsX21zGAcgASgDSAGIAQESKQoGcmVzdWx0GAggASgLMhkuY2hha3JhLndlYi52MS5Ub29sUmVzdWx0EioKBWVycm9yGAkgASgLMhsuY2hha3JhLndlYi52MS5NY3BUYXNrRXJyb3ISQQoOaW5wdXRfcmVxdWVzdHMYCiADKAsyKS5jaGFrcmEud2ViLnYxLk1jcFRhc2suSW5wdXRSZXF1ZXN0c0VudHJ5EhMKC3Jlc3VsdF90eXBlGAsgASgJEicKBmV4dHJhcxgMIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QaUQoSSW5wdXRSZXF1ZXN0c0VudHJ5EgsKA2tleRgBIAEoCRIqCgV2YWx1ZRgCIAEoCzIbLmNoYWtyYS53ZWIudjEuSW5wdXRSZXF1ZXN0OgI4AUIJCgdfdHRsX21zQhMKEV9wb2xsX2ludGVydmFsX21zIlMKDE1jcFRhc2tFcnJvchIMCgRjb2RlGAEgASgFEg8KB21lc3NhZ2UYAiABKAkSJAoEZGF0YRgDIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZSIzCgxJbnB1dFJlcXVlc3QSDgoGbWV0aG9kGAEgASgJEhMKC3BhcmFtc19qc29uGAIgASgJQjxaOmdpdGh1Yi5jb20vcGFueWFtL2NoYWtyYS9zZXJ2ZXIvZ2VuL2dvL2NoYWtyYS93ZWIvdjE7d2VidjFiBnByb3RvMw", [file_google_protobuf_struct]);
+  fileDesc("ChljaGFrcmEvd2ViL3YxL3Rvb2xzLnByb3RvEg1jaGFrcmEud2ViLnYxIjcKCFRvb2xDYWxsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJYXJnc19qc29uGAMgASgJIrcBCgpUb29sUmVzdWx0EicKB2NvbnRlbnQYASADKAsyFi5jaGFrcmEud2ViLnYxLkNvbnRlbnQSEAoIaXNfZXJyb3IYAiABKAgSMgoSc3RydWN0dXJlZF9jb250ZW50GAMgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEiUKBG1ldGEYBCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhMKC3Jlc3VsdF90eXBlGAUgASgJIvECCgdDb250ZW50EgwKBHR5cGUYASABKAkSDAoEdGV4dBgCIAEoCRIRCgltaW1lX3R5cGUYAyABKAkSDAoEZGF0YRgEIAEoCRIwCghyZXNvdXJjZRgFIAEoCzIeLmNoYWtyYS53ZWIudjEuUmVzb3VyY2VDb250ZW50EgsKA3VyaRgGIAEoCRIMCgRuYW1lGAcgASgJEg0KBXRpdGxlGAggASgJEhMKC2Rlc2NyaXB0aW9uGAkgASgJEhEKBHNpemUYCiABKANIAIgBARIiCgVpY29ucxgLIAMoCzITLmNoYWtyYS53ZWIudjEuSWNvbhIsCgthbm5vdGF0aW9ucxgMIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSJQoEbWV0YRgNIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSIwoGc3RvcmVkGA4gASgLMhMuY2hha3JhLndlYi52MS5CbG9iQgcKBV9zaXplIiIKBEJsb2ISDAoEaGFzaBgBIAEoCRIMCgRzaXplGAIgASgDInIKD1Jlc291cmNlQ29udGVudBILCgN1cmkYASABKAkSEQoJbWltZV90eXBlGAIgASgJEgwKBHRleHQYAyABKAkSDAoEYmxvYhgEIAEoCRIjCgZzdG9yZWQYBSABKAsyEy5jaGFrcmEud2ViLnYxLkJsb2IiRAoESWNvbhILCgNzcmMYASABKAkSEQoJbWltZV90eXBlGAIgASgJEg0KBXNpemVzGAMgAygJEg0KBXRoZW1lGAQgASgJIoECCgdUb29sRGVmEgwKBG5hbWUYASABKAkSDQoFdGl0bGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSGQoRaW5wdXRfc2NoZW1hX2pzb24YBCABKAkSGgoSb3V0cHV0X3NjaGVtYV9qc29uGAUgASgJEiwKC2Fubm90YXRpb25zGAYgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIlCgRtZXRhGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIiCgVpY29ucxgIIAMoCzITLmNoYWtyYS53ZWIudjEuSWNvbhIUCgx0YXNrX3N1cHBvcnQYCSABKAkilwEKC0VsaWNpdGF0aW9uEg8KB21lc3NhZ2UYASABKAkSHQoVcmVxdWVzdGVkX3NjaGVtYV9qc29uGAIgASgJEgwKBG1vZGUYAyABKAkSCwoDdXJsGAQgASgJEhYKDmVsaWNpdGF0aW9uX2lkGAUgASgJEiUKBG1ldGEYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Iu4DCgdNY3BUYXNrEg8KB3Rhc2tfaWQYASABKAkSDgoGc3RhdHVzGAIgASgJEhYKDnN0YXR1c19tZXNzYWdlGAMgASgJEhIKCmNyZWF0ZWRfYXQYBCABKAkSFwoPbGFzdF91cGRhdGVkX2F0GAUgASgJEhMKBnR0bF9tcxgGIAEoA0gAiAEBEh0KEHBvbGxfaW50ZXJ2YWxfbXMYByABKANIAYgBARIpCgZyZXN1bHQYCCABKAsyGS5jaGFrcmEud2ViLnYxLlRvb2xSZXN1bHQSKgoFZXJyb3IYCSABKAsyGy5jaGFrcmEud2ViLnYxLk1jcFRhc2tFcnJvchJBCg5pbnB1dF9yZXF1ZXN0cxgKIAMoCzIpLmNoYWtyYS53ZWIudjEuTWNwVGFzay5JbnB1dFJlcXVlc3RzRW50cnkSEwoLcmVzdWx0X3R5cGUYCyABKAkSJwoGZXh0cmFzGAwgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBpRChJJbnB1dFJlcXVlc3RzRW50cnkSCwoDa2V5GAEgASgJEioKBXZhbHVlGAIgASgLMhsuY2hha3JhLndlYi52MS5JbnB1dFJlcXVlc3Q6AjgBQgkKB190dGxfbXNCEwoRX3BvbGxfaW50ZXJ2YWxfbXMiUwoMTWNwVGFza0Vycm9yEgwKBGNvZGUYASABKAUSDwoHbWVzc2FnZRgCIAEoCRIkCgRkYXRhGAMgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIjMKDElucHV0UmVxdWVzdBIOCgZtZXRob2QYASABKAkSEwoLcGFyYW1zX2pzb24YAiABKAlCPFo6Z2l0aHViLmNvbS9wYW55YW0vY2hha3JhL3NlcnZlci9nZW4vZ28vY2hha3JhL3dlYi92MTt3ZWJ2MWIGcHJvdG8z", [file_google_protobuf_struct]);
 
 /**
  * ToolCall is one call that a model asked for.
@@ -171,7 +171,7 @@ export type Content = Message<"chakra.web.v1.Content"> & {
   mimeType: string;
 
   /**
-   * data is base64, as MCP sends it.
+   * data is base64, as MCP sends it. It is empty when stored is set.
    *
    * @generated from field: string data = 4;
    */
@@ -221,6 +221,14 @@ export type Content = Message<"chakra.web.v1.Content"> & {
    * @generated from field: google.protobuf.Struct meta = 13;
    */
   meta?: JsonObject | undefined;
+
+  /**
+   * stored has the data of an image, audio or other file that the session
+   * keeps in a file of its own.
+   *
+   * @generated from field: chakra.web.v1.Blob stored = 14;
+   */
+  stored?: Blob | undefined;
 };
 
 /**
@@ -248,7 +256,7 @@ export type ContentJson = {
   mimeType?: string;
 
   /**
-   * data is base64, as MCP sends it.
+   * data is base64, as MCP sends it. It is empty when stored is set.
    *
    * @generated from field: string data = 4;
    */
@@ -298,6 +306,14 @@ export type ContentJson = {
    * @generated from field: google.protobuf.Struct meta = 13;
    */
   meta?: StructJson;
+
+  /**
+   * stored has the data of an image, audio or other file that the session
+   * keeps in a file of its own.
+   *
+   * @generated from field: chakra.web.v1.Blob stored = 14;
+   */
+  stored?: BlobJson;
 };
 
 /**
@@ -306,6 +322,55 @@ export type ContentJson = {
  */
 export const ContentSchema: GenMessage<Content, {jsonType: ContentJson}> = /*@__PURE__*/
   messageDesc(file_chakra_web_v1_tools, 2);
+
+/**
+ * Blob is a file of the session. A GET of
+ * /chakra.web.v1.HostService/blobs/{hash}?session_id={id}&type={mime type}
+ * returns its bytes.
+ *
+ * @generated from message chakra.web.v1.Blob
+ */
+export type Blob = Message<"chakra.web.v1.Blob"> & {
+  /**
+   * hash is "sha256:" and 64 hex digits.
+   *
+   * @generated from field: string hash = 1;
+   */
+  hash: string;
+
+  /**
+   * @generated from field: int64 size = 2;
+   */
+  size: bigint;
+};
+
+/**
+ * Blob is a file of the session. A GET of
+ * /chakra.web.v1.HostService/blobs/{hash}?session_id={id}&type={mime type}
+ * returns its bytes.
+ *
+ * @generated from message chakra.web.v1.Blob
+ */
+export type BlobJson = {
+  /**
+   * hash is "sha256:" and 64 hex digits.
+   *
+   * @generated from field: string hash = 1;
+   */
+  hash?: string;
+
+  /**
+   * @generated from field: int64 size = 2;
+   */
+  size?: string;
+};
+
+/**
+ * Describes the message chakra.web.v1.Blob.
+ * Use `create(BlobSchema)` to create a new message.
+ */
+export const BlobSchema: GenMessage<Blob, {jsonType: BlobJson}> = /*@__PURE__*/
+  messageDesc(file_chakra_web_v1_tools, 3);
 
 /**
  * @generated from message chakra.web.v1.ResourceContent
@@ -327,11 +392,16 @@ export type ResourceContent = Message<"chakra.web.v1.ResourceContent"> & {
   text: string;
 
   /**
-   * blob is base64, as MCP sends it.
+   * blob is base64, as MCP sends it. It is empty when stored is set.
    *
    * @generated from field: string blob = 4;
    */
   blob: string;
+
+  /**
+   * @generated from field: chakra.web.v1.Blob stored = 5;
+   */
+  stored?: Blob | undefined;
 };
 
 /**
@@ -354,11 +424,16 @@ export type ResourceContentJson = {
   text?: string;
 
   /**
-   * blob is base64, as MCP sends it.
+   * blob is base64, as MCP sends it. It is empty when stored is set.
    *
    * @generated from field: string blob = 4;
    */
   blob?: string;
+
+  /**
+   * @generated from field: chakra.web.v1.Blob stored = 5;
+   */
+  stored?: BlobJson;
 };
 
 /**
@@ -366,7 +441,7 @@ export type ResourceContentJson = {
  * Use `create(ResourceContentSchema)` to create a new message.
  */
 export const ResourceContentSchema: GenMessage<ResourceContent, {jsonType: ResourceContentJson}> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_tools, 3);
+  messageDesc(file_chakra_web_v1_tools, 4);
 
 /**
  * @generated from message chakra.web.v1.Icon
@@ -423,7 +498,7 @@ export type IconJson = {
  * Use `create(IconSchema)` to create a new message.
  */
 export const IconSchema: GenMessage<Icon, {jsonType: IconJson}> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_tools, 4);
+  messageDesc(file_chakra_web_v1_tools, 5);
 
 /**
  * ToolDef describes a tool the model can call.
@@ -542,7 +617,7 @@ export type ToolDefJson = {
  * Use `create(ToolDefSchema)` to create a new message.
  */
 export const ToolDefSchema: GenMessage<ToolDef, {jsonType: ToolDefJson}> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_tools, 5);
+  messageDesc(file_chakra_web_v1_tools, 6);
 
 /**
  * Elicitation is MCP's elicitation request, a question for the user.
@@ -633,7 +708,7 @@ export type ElicitationJson = {
  * Use `create(ElicitationSchema)` to create a new message.
  */
 export const ElicitationSchema: GenMessage<Elicitation, {jsonType: ElicitationJson}> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_tools, 6);
+  messageDesc(file_chakra_web_v1_tools, 7);
 
 /**
  * McpTask is MCP's task state.
@@ -790,7 +865,7 @@ export type McpTaskJson = {
  * Use `create(McpTaskSchema)` to create a new message.
  */
 export const McpTaskSchema: GenMessage<McpTask, {jsonType: McpTaskJson}> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_tools, 7);
+  messageDesc(file_chakra_web_v1_tools, 8);
 
 /**
  * @generated from message chakra.web.v1.McpTaskError
@@ -837,7 +912,7 @@ export type McpTaskErrorJson = {
  * Use `create(McpTaskErrorSchema)` to create a new message.
  */
 export const McpTaskErrorSchema: GenMessage<McpTaskError, {jsonType: McpTaskErrorJson}> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_tools, 8);
+  messageDesc(file_chakra_web_v1_tools, 9);
 
 /**
  * @generated from message chakra.web.v1.InputRequest
@@ -874,5 +949,5 @@ export type InputRequestJson = {
  * Use `create(InputRequestSchema)` to create a new message.
  */
 export const InputRequestSchema: GenMessage<InputRequest, {jsonType: InputRequestJson}> = /*@__PURE__*/
-  messageDesc(file_chakra_web_v1_tools, 9);
+  messageDesc(file_chakra_web_v1_tools, 10);
 

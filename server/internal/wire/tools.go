@@ -81,25 +81,44 @@ func toToolResult(m *webv1.ToolResult) *core.ToolResult {
 }
 
 func content(c core.Content) *webv1.Content {
+	data, stored := blob(c.Data)
 	m := &webv1.Content{
-		Type: c.Type, Text: c.Text, MimeType: c.MimeType, Data: c.Data, Uri: c.URI, Name: c.Name, Title: c.Title,
+		Type: c.Type, Text: c.Text, MimeType: c.MimeType, Data: data, Stored: stored, Uri: c.URI, Name: c.Name, Title: c.Title,
 		Description: c.Description, Size: c.Size, Icons: each(c.Icons, icon), Annotations: mapObject(c.Annotations), Meta: mapObject(c.Meta),
 	}
 	if r := c.Resource; r != nil {
-		m.Resource = &webv1.ResourceContent{Uri: r.URI, MimeType: r.MimeType, Text: r.Text, Blob: r.Blob}
+		data, stored := blob(r.Blob)
+		m.Resource = &webv1.ResourceContent{Uri: r.URI, MimeType: r.MimeType, Text: r.Text, Blob: data, Stored: stored}
 	}
 	return m
 }
 
 func toContent(m *webv1.Content) core.Content {
 	c := core.Content{
-		Type: m.GetType(), Text: m.GetText(), MimeType: m.GetMimeType(), Data: m.GetData(), URI: m.GetUri(), Name: m.GetName(), Title: m.GetTitle(),
+		Type: m.GetType(), Text: m.GetText(), MimeType: m.GetMimeType(), Data: toBlob(m.GetData(), m.GetStored()), URI: m.GetUri(), Name: m.GetName(), Title: m.GetTitle(),
 		Description: m.GetDescription(), Size: m.Size, Icons: each(m.GetIcons(), toIcon), Annotations: toMap(m.GetAnnotations()), Meta: toMap(m.GetMeta()),
 	}
 	if r := m.GetResource(); r != nil {
-		c.Resource = &core.ResourceContent{URI: r.GetUri(), MimeType: r.GetMimeType(), Text: r.GetText(), Blob: r.GetBlob()}
+		c.Resource = &core.ResourceContent{URI: r.GetUri(), MimeType: r.GetMimeType(), Text: r.GetText(), Blob: toBlob(r.GetBlob(), r.GetStored())}
 	}
 	return c
+}
+
+// blob splits a data field into base64 and a reference to one of the session's
+// files. One of them is empty.
+func blob(data string) (string, *webv1.Blob) {
+	hash, size, ok := agent.ParseBlobData(data)
+	if !ok {
+		return data, nil
+	}
+	return "", &webv1.Blob{Hash: hash, Size: size}
+}
+
+func toBlob(data string, m *webv1.Blob) string {
+	if m == nil {
+		return data
+	}
+	return agent.BlobData(m.GetHash(), m.GetSize())
 }
 
 func icon(i core.Icon) *webv1.Icon {

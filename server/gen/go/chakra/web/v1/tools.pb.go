@@ -171,17 +171,20 @@ type Content struct {
 	Type     string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
 	Text     string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	MimeType string `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
-	// data is base64, as MCP sends it.
-	Data          string           `protobuf:"bytes,4,opt,name=data,proto3" json:"data,omitempty"`
-	Resource      *ResourceContent `protobuf:"bytes,5,opt,name=resource,proto3" json:"resource,omitempty"`
-	Uri           string           `protobuf:"bytes,6,opt,name=uri,proto3" json:"uri,omitempty"`
-	Name          string           `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`
-	Title         string           `protobuf:"bytes,8,opt,name=title,proto3" json:"title,omitempty"`
-	Description   string           `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
-	Size          *int64           `protobuf:"varint,10,opt,name=size,proto3,oneof" json:"size,omitempty"`
-	Icons         []*Icon          `protobuf:"bytes,11,rep,name=icons,proto3" json:"icons,omitempty"`
-	Annotations   *structpb.Struct `protobuf:"bytes,12,opt,name=annotations,proto3" json:"annotations,omitempty"`
-	Meta          *structpb.Struct `protobuf:"bytes,13,opt,name=meta,proto3" json:"meta,omitempty"`
+	// data is base64, as MCP sends it. It is empty when stored is set.
+	Data        string           `protobuf:"bytes,4,opt,name=data,proto3" json:"data,omitempty"`
+	Resource    *ResourceContent `protobuf:"bytes,5,opt,name=resource,proto3" json:"resource,omitempty"`
+	Uri         string           `protobuf:"bytes,6,opt,name=uri,proto3" json:"uri,omitempty"`
+	Name        string           `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`
+	Title       string           `protobuf:"bytes,8,opt,name=title,proto3" json:"title,omitempty"`
+	Description string           `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
+	Size        *int64           `protobuf:"varint,10,opt,name=size,proto3,oneof" json:"size,omitempty"`
+	Icons       []*Icon          `protobuf:"bytes,11,rep,name=icons,proto3" json:"icons,omitempty"`
+	Annotations *structpb.Struct `protobuf:"bytes,12,opt,name=annotations,proto3" json:"annotations,omitempty"`
+	Meta        *structpb.Struct `protobuf:"bytes,13,opt,name=meta,proto3" json:"meta,omitempty"`
+	// stored has the data of an image, audio or other file that the session
+	// keeps in a file of its own.
+	Stored        *Blob `protobuf:"bytes,14,opt,name=stored,proto3" json:"stored,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -307,20 +310,84 @@ func (x *Content) GetMeta() *structpb.Struct {
 	return nil
 }
 
+func (x *Content) GetStored() *Blob {
+	if x != nil {
+		return x.Stored
+	}
+	return nil
+}
+
+// Blob is a file of the session. A GET of
+// /chakra.web.v1.HostService/blobs/{hash}?session_id={id}&type={mime type}
+// returns its bytes.
+type Blob struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// hash is "sha256:" and 64 hex digits.
+	Hash          string `protobuf:"bytes,1,opt,name=hash,proto3" json:"hash,omitempty"`
+	Size          int64  `protobuf:"varint,2,opt,name=size,proto3" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Blob) Reset() {
+	*x = Blob{}
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Blob) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Blob) ProtoMessage() {}
+
+func (x *Blob) ProtoReflect() protoreflect.Message {
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Blob.ProtoReflect.Descriptor instead.
+func (*Blob) Descriptor() ([]byte, []int) {
+	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Blob) GetHash() string {
+	if x != nil {
+		return x.Hash
+	}
+	return ""
+}
+
+func (x *Blob) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
 type ResourceContent struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Uri      string                 `protobuf:"bytes,1,opt,name=uri,proto3" json:"uri,omitempty"`
 	MimeType string                 `protobuf:"bytes,2,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
 	Text     string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
-	// blob is base64, as MCP sends it.
+	// blob is base64, as MCP sends it. It is empty when stored is set.
 	Blob          string `protobuf:"bytes,4,opt,name=blob,proto3" json:"blob,omitempty"`
+	Stored        *Blob  `protobuf:"bytes,5,opt,name=stored,proto3" json:"stored,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResourceContent) Reset() {
 	*x = ResourceContent{}
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[3]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -332,7 +399,7 @@ func (x *ResourceContent) String() string {
 func (*ResourceContent) ProtoMessage() {}
 
 func (x *ResourceContent) ProtoReflect() protoreflect.Message {
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[3]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -345,7 +412,7 @@ func (x *ResourceContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceContent.ProtoReflect.Descriptor instead.
 func (*ResourceContent) Descriptor() ([]byte, []int) {
-	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{3}
+	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ResourceContent) GetUri() string {
@@ -376,6 +443,13 @@ func (x *ResourceContent) GetBlob() string {
 	return ""
 }
 
+func (x *ResourceContent) GetStored() *Blob {
+	if x != nil {
+		return x.Stored
+	}
+	return nil
+}
+
 type Icon struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Src           string                 `protobuf:"bytes,1,opt,name=src,proto3" json:"src,omitempty"`
@@ -388,7 +462,7 @@ type Icon struct {
 
 func (x *Icon) Reset() {
 	*x = Icon{}
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[4]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -400,7 +474,7 @@ func (x *Icon) String() string {
 func (*Icon) ProtoMessage() {}
 
 func (x *Icon) ProtoReflect() protoreflect.Message {
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[4]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -413,7 +487,7 @@ func (x *Icon) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Icon.ProtoReflect.Descriptor instead.
 func (*Icon) Descriptor() ([]byte, []int) {
-	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{4}
+	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Icon) GetSrc() string {
@@ -464,7 +538,7 @@ type ToolDef struct {
 
 func (x *ToolDef) Reset() {
 	*x = ToolDef{}
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[5]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -476,7 +550,7 @@ func (x *ToolDef) String() string {
 func (*ToolDef) ProtoMessage() {}
 
 func (x *ToolDef) ProtoReflect() protoreflect.Message {
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[5]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -489,7 +563,7 @@ func (x *ToolDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolDef.ProtoReflect.Descriptor instead.
 func (*ToolDef) Descriptor() ([]byte, []int) {
-	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{5}
+	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ToolDef) GetName() string {
@@ -573,7 +647,7 @@ type Elicitation struct {
 
 func (x *Elicitation) Reset() {
 	*x = Elicitation{}
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[6]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -585,7 +659,7 @@ func (x *Elicitation) String() string {
 func (*Elicitation) ProtoMessage() {}
 
 func (x *Elicitation) ProtoReflect() protoreflect.Message {
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[6]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -598,7 +672,7 @@ func (x *Elicitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Elicitation.ProtoReflect.Descriptor instead.
 func (*Elicitation) Descriptor() ([]byte, []int) {
-	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{6}
+	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Elicitation) GetMessage() string {
@@ -668,7 +742,7 @@ type McpTask struct {
 
 func (x *McpTask) Reset() {
 	*x = McpTask{}
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[7]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -680,7 +754,7 @@ func (x *McpTask) String() string {
 func (*McpTask) ProtoMessage() {}
 
 func (x *McpTask) ProtoReflect() protoreflect.Message {
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[7]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -693,7 +767,7 @@ func (x *McpTask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpTask.ProtoReflect.Descriptor instead.
 func (*McpTask) Descriptor() ([]byte, []int) {
-	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{7}
+	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *McpTask) GetTaskId() string {
@@ -791,7 +865,7 @@ type McpTaskError struct {
 
 func (x *McpTaskError) Reset() {
 	*x = McpTaskError{}
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[8]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -803,7 +877,7 @@ func (x *McpTaskError) String() string {
 func (*McpTaskError) ProtoMessage() {}
 
 func (x *McpTaskError) ProtoReflect() protoreflect.Message {
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[8]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -816,7 +890,7 @@ func (x *McpTaskError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use McpTaskError.ProtoReflect.Descriptor instead.
 func (*McpTaskError) Descriptor() ([]byte, []int) {
-	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{8}
+	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *McpTaskError) GetCode() int32 {
@@ -850,7 +924,7 @@ type InputRequest struct {
 
 func (x *InputRequest) Reset() {
 	*x = InputRequest{}
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[9]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -862,7 +936,7 @@ func (x *InputRequest) String() string {
 func (*InputRequest) ProtoMessage() {}
 
 func (x *InputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_chakra_web_v1_tools_proto_msgTypes[9]
+	mi := &file_chakra_web_v1_tools_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -875,7 +949,7 @@ func (x *InputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InputRequest.ProtoReflect.Descriptor instead.
 func (*InputRequest) Descriptor() ([]byte, []int) {
-	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{9}
+	return file_chakra_web_v1_tools_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *InputRequest) GetMethod() string {
@@ -908,7 +982,7 @@ const file_chakra_web_v1_tools_proto_rawDesc = "" +
 	"\x12structured_content\x18\x03 \x01(\v2\x16.google.protobuf.ValueR\x11structuredContent\x12+\n" +
 	"\x04meta\x18\x04 \x01(\v2\x17.google.protobuf.StructR\x04meta\x12\x1f\n" +
 	"\vresult_type\x18\x05 \x01(\tR\n" +
-	"resultType\"\xb1\x03\n" +
+	"resultType\"\xde\x03\n" +
 	"\aContent\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x1b\n" +
@@ -923,13 +997,18 @@ const file_chakra_web_v1_tools_proto_rawDesc = "" +
 	" \x01(\x03H\x00R\x04size\x88\x01\x01\x12)\n" +
 	"\x05icons\x18\v \x03(\v2\x13.chakra.web.v1.IconR\x05icons\x129\n" +
 	"\vannotations\x18\f \x01(\v2\x17.google.protobuf.StructR\vannotations\x12+\n" +
-	"\x04meta\x18\r \x01(\v2\x17.google.protobuf.StructR\x04metaB\a\n" +
-	"\x05_size\"h\n" +
+	"\x04meta\x18\r \x01(\v2\x17.google.protobuf.StructR\x04meta\x12+\n" +
+	"\x06stored\x18\x0e \x01(\v2\x13.chakra.web.v1.BlobR\x06storedB\a\n" +
+	"\x05_size\".\n" +
+	"\x04Blob\x12\x12\n" +
+	"\x04hash\x18\x01 \x01(\tR\x04hash\x12\x12\n" +
+	"\x04size\x18\x02 \x01(\x03R\x04size\"\x95\x01\n" +
 	"\x0fResourceContent\x12\x10\n" +
 	"\x03uri\x18\x01 \x01(\tR\x03uri\x12\x1b\n" +
 	"\tmime_type\x18\x02 \x01(\tR\bmimeType\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x12\n" +
-	"\x04blob\x18\x04 \x01(\tR\x04blob\"a\n" +
+	"\x04blob\x18\x04 \x01(\tR\x04blob\x12+\n" +
+	"\x06stored\x18\x05 \x01(\v2\x13.chakra.web.v1.BlobR\x06stored\"a\n" +
 	"\x04Icon\x12\x10\n" +
 	"\x03src\x18\x01 \x01(\tR\x03src\x12\x1b\n" +
 	"\tmime_type\x18\x02 \x01(\tR\bmimeType\x12\x14\n" +
@@ -994,45 +1073,48 @@ func file_chakra_web_v1_tools_proto_rawDescGZIP() []byte {
 	return file_chakra_web_v1_tools_proto_rawDescData
 }
 
-var file_chakra_web_v1_tools_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_chakra_web_v1_tools_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_chakra_web_v1_tools_proto_goTypes = []any{
 	(*ToolCall)(nil),        // 0: chakra.web.v1.ToolCall
 	(*ToolResult)(nil),      // 1: chakra.web.v1.ToolResult
 	(*Content)(nil),         // 2: chakra.web.v1.Content
-	(*ResourceContent)(nil), // 3: chakra.web.v1.ResourceContent
-	(*Icon)(nil),            // 4: chakra.web.v1.Icon
-	(*ToolDef)(nil),         // 5: chakra.web.v1.ToolDef
-	(*Elicitation)(nil),     // 6: chakra.web.v1.Elicitation
-	(*McpTask)(nil),         // 7: chakra.web.v1.McpTask
-	(*McpTaskError)(nil),    // 8: chakra.web.v1.McpTaskError
-	(*InputRequest)(nil),    // 9: chakra.web.v1.InputRequest
-	nil,                     // 10: chakra.web.v1.McpTask.InputRequestsEntry
-	(*structpb.Value)(nil),  // 11: google.protobuf.Value
-	(*structpb.Struct)(nil), // 12: google.protobuf.Struct
+	(*Blob)(nil),            // 3: chakra.web.v1.Blob
+	(*ResourceContent)(nil), // 4: chakra.web.v1.ResourceContent
+	(*Icon)(nil),            // 5: chakra.web.v1.Icon
+	(*ToolDef)(nil),         // 6: chakra.web.v1.ToolDef
+	(*Elicitation)(nil),     // 7: chakra.web.v1.Elicitation
+	(*McpTask)(nil),         // 8: chakra.web.v1.McpTask
+	(*McpTaskError)(nil),    // 9: chakra.web.v1.McpTaskError
+	(*InputRequest)(nil),    // 10: chakra.web.v1.InputRequest
+	nil,                     // 11: chakra.web.v1.McpTask.InputRequestsEntry
+	(*structpb.Value)(nil),  // 12: google.protobuf.Value
+	(*structpb.Struct)(nil), // 13: google.protobuf.Struct
 }
 var file_chakra_web_v1_tools_proto_depIdxs = []int32{
 	2,  // 0: chakra.web.v1.ToolResult.content:type_name -> chakra.web.v1.Content
-	11, // 1: chakra.web.v1.ToolResult.structured_content:type_name -> google.protobuf.Value
-	12, // 2: chakra.web.v1.ToolResult.meta:type_name -> google.protobuf.Struct
-	3,  // 3: chakra.web.v1.Content.resource:type_name -> chakra.web.v1.ResourceContent
-	4,  // 4: chakra.web.v1.Content.icons:type_name -> chakra.web.v1.Icon
-	12, // 5: chakra.web.v1.Content.annotations:type_name -> google.protobuf.Struct
-	12, // 6: chakra.web.v1.Content.meta:type_name -> google.protobuf.Struct
-	12, // 7: chakra.web.v1.ToolDef.annotations:type_name -> google.protobuf.Struct
-	12, // 8: chakra.web.v1.ToolDef.meta:type_name -> google.protobuf.Struct
-	4,  // 9: chakra.web.v1.ToolDef.icons:type_name -> chakra.web.v1.Icon
-	12, // 10: chakra.web.v1.Elicitation.meta:type_name -> google.protobuf.Struct
-	1,  // 11: chakra.web.v1.McpTask.result:type_name -> chakra.web.v1.ToolResult
-	8,  // 12: chakra.web.v1.McpTask.error:type_name -> chakra.web.v1.McpTaskError
-	10, // 13: chakra.web.v1.McpTask.input_requests:type_name -> chakra.web.v1.McpTask.InputRequestsEntry
-	12, // 14: chakra.web.v1.McpTask.extras:type_name -> google.protobuf.Struct
-	11, // 15: chakra.web.v1.McpTaskError.data:type_name -> google.protobuf.Value
-	9,  // 16: chakra.web.v1.McpTask.InputRequestsEntry.value:type_name -> chakra.web.v1.InputRequest
-	17, // [17:17] is the sub-list for method output_type
-	17, // [17:17] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	12, // 1: chakra.web.v1.ToolResult.structured_content:type_name -> google.protobuf.Value
+	13, // 2: chakra.web.v1.ToolResult.meta:type_name -> google.protobuf.Struct
+	4,  // 3: chakra.web.v1.Content.resource:type_name -> chakra.web.v1.ResourceContent
+	5,  // 4: chakra.web.v1.Content.icons:type_name -> chakra.web.v1.Icon
+	13, // 5: chakra.web.v1.Content.annotations:type_name -> google.protobuf.Struct
+	13, // 6: chakra.web.v1.Content.meta:type_name -> google.protobuf.Struct
+	3,  // 7: chakra.web.v1.Content.stored:type_name -> chakra.web.v1.Blob
+	3,  // 8: chakra.web.v1.ResourceContent.stored:type_name -> chakra.web.v1.Blob
+	13, // 9: chakra.web.v1.ToolDef.annotations:type_name -> google.protobuf.Struct
+	13, // 10: chakra.web.v1.ToolDef.meta:type_name -> google.protobuf.Struct
+	5,  // 11: chakra.web.v1.ToolDef.icons:type_name -> chakra.web.v1.Icon
+	13, // 12: chakra.web.v1.Elicitation.meta:type_name -> google.protobuf.Struct
+	1,  // 13: chakra.web.v1.McpTask.result:type_name -> chakra.web.v1.ToolResult
+	9,  // 14: chakra.web.v1.McpTask.error:type_name -> chakra.web.v1.McpTaskError
+	11, // 15: chakra.web.v1.McpTask.input_requests:type_name -> chakra.web.v1.McpTask.InputRequestsEntry
+	13, // 16: chakra.web.v1.McpTask.extras:type_name -> google.protobuf.Struct
+	12, // 17: chakra.web.v1.McpTaskError.data:type_name -> google.protobuf.Value
+	10, // 18: chakra.web.v1.McpTask.InputRequestsEntry.value:type_name -> chakra.web.v1.InputRequest
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_chakra_web_v1_tools_proto_init() }
@@ -1041,14 +1123,14 @@ func file_chakra_web_v1_tools_proto_init() {
 		return
 	}
 	file_chakra_web_v1_tools_proto_msgTypes[2].OneofWrappers = []any{}
-	file_chakra_web_v1_tools_proto_msgTypes[7].OneofWrappers = []any{}
+	file_chakra_web_v1_tools_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_chakra_web_v1_tools_proto_rawDesc), len(file_chakra_web_v1_tools_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
