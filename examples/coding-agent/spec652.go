@@ -176,7 +176,7 @@ var spec652 = Spec{
 		{
 			ID:      "index-lists-every-demo",
 			Source:  Issue(q652Index),
-			Assumes: "a rule with index in its name, whose command takes -addr as the repo's other servers do",
+			Assumes: ".devloop.yaml has a rule with index in its name, and its command takes -addr, as the repo's other servers do",
 			Do: func(l *Lab) error {
 				rules, err := devRules(l)
 				if err != nil {

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -50,7 +51,9 @@ func Extension(why string) Source { return Source{"extension", why} }
 // Case is one behavior: a config merged into the base config, the model's
 // replies in order, and a check on the run. Assumes records a name the case
 // needs that neither base nor the issue gives, such as a config key. A tree
-// can fail such a case for the name alone, so the report marks it.
+// can fail such a case for the name alone, so the report marks it. With
+// -spec-given the agent reads the text, so it has to make sense beside the
+// issue and nothing else.
 type Case struct {
 	ID      string
 	Source  Source
@@ -390,6 +393,23 @@ func prepareTree(ctx context.Context, repo, commit, diff, dir, label string) (*t
 		}
 	}
 	return newTree(dir, filepath.Join(filepath.Dir(dir), label+"-bin"), label)
+}
+
+// assumptions lists what spec's cases and fuzzers assume, each once.
+func (s *Spec) assumptions() []string {
+	var out []string
+	add := func(a string) {
+		if a != "" && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	for _, c := range s.Cases {
+		add(c.Assumes)
+	}
+	for _, f := range s.Fuzz {
+		add(f.Assumes)
+	}
+	return out
 }
 
 // specScore is how many of a spec's cases passed on one tree. Assumed counts

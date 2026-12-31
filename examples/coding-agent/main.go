@@ -36,6 +36,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	keep := fs.Bool("keep", false, "keep each task's worktree")
 	check := fs.Bool("check", false, "run no agent; show that each task's PR tests and spec cases fail at base and pass at fix")
 	spec := fs.Bool("spec", false, "run no agent; grade base, fix and each -diffs tree against each task's spec")
+	given := fs.Bool("spec-given", false, "add the names each spec assumes to its prompt, and print the score as spec_given")
 	seeds := fs.Int("seeds", 30, "with -spec, how many seeds each fuzzer runs on each tree")
 	mutants := fs.Int("mutants", 0, "with -spec, also try this many small changes to the fix, and count how many each spec catches; -1 tries every one")
 	diffs := fs.String("diffs", "", "with -spec, comma-separated label=dir pairs: an exercise output dir whose <issue>/agent.diff is graded too")
@@ -52,7 +53,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 		}
 		*out = d
 	}
-	o := options{agentchat: *agentchat, active: *live, out: *out, timeout: *timeout, keep: *keep}
+	o := options{agentchat: *agentchat, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
 
 	var tf *TaskFile
 	stub := *live == "" && !*check && !*spec && *pickN == 0

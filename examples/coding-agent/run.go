@@ -24,6 +24,8 @@ type options struct {
 	out       string
 	timeout   time.Duration
 	keep      bool
+	// specGiven adds the spec's assumed names to the prompt.
+	specGiven bool
 }
 
 // result is one task's row in the report.
@@ -38,6 +40,11 @@ type result struct {
 	// Spec is the change's score on the issue's spec, or nil when the task
 	// has none.
 	Spec *specScore `json:"spec,omitempty"`
+
+	// SpecGiven is whether the prompt had the spec's assumed names. Such a
+	// score says how well the agent builds to an interface, so it prints
+	// under another name and never adds to a score from the issue alone.
+	SpecGiven bool `json:"specGiven,omitempty"`
 
 	// RiskyAsks and OtherAsks count the approval prompts exec refused.
 	// Nobody answers one in a headless run, so each would have been a
@@ -71,18 +78,27 @@ type result struct {
 // editTools change a file.
 var editTools = map[string]bool{"write_file": true, "edit_file": true, "apply_patch": true, "delete_file": true}
 
-// prompt is what the agent reads: the issue, and how to finish.
-func prompt(t Task) string {
-	return fmt.Sprintf("Resolve this GitHub issue in the repository.\n\n# %s\n\n%s\n\n"+
+// prompt is what the agent reads: the issue, the names the issue leaves open
+// when given has some, and how to finish.
+func prompt(t Task, given []string) string {
+	names := ""
+	if len(given) > 0 {
+		names = "The issue leaves some names open. Use these:\n\n- " + strings.Join(given, "\n- ") + "\n\n"
+	}
+	return fmt.Sprintf("Resolve this GitHub issue in the repository.\n\n# %s\n\n%s\n\n%s"+
 		"Make the change, add or update tests for it, and run the tests for what you touched. Do not commit.",
-		t.Title, t.Body)
+		t.Title, t.Body, names)
 }
 
 // runTask replays one task: a worktree at Base, the agent in it through
 // agentchat exec, then the grade. It keeps the transcript, the diff and both
 // test logs under out/<issue>.
 func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, error) {
-	res := result{Issue: t.Issue}
+	res := result{Issue: t.Issue, SpecGiven: o.specGiven}
+	var given []string
+	if spec := t.spec(); o.specGiven && spec != nil {
+		given = spec.assumptions()
+	}
 	dir := filepath.Join(o.out, strconv.Itoa(t.Issue))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return res, err
@@ -102,7 +118,7 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 		"--checkpoint-store", filepath.Join(dir, "checkpoints"),
 		"--approve", "reversible-auto",
 		"--json",
-		"--prompt", prompt(t),
+		"--prompt", prompt(t, given),
 	}
 	if o.active != "" {
 		args = append(args, "--active", o.active)
@@ -399,9 +415,17 @@ func (r result) line() string {
 	if r.FirstEdit > 0 {
 		firstEdit = fmt.Sprint(r.FirstEdit)
 	}
-	return fmt.Sprintf("#%-4d spec=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d steps=%d first_edit=%s rereads=%d exit=%d tokens=%d/%d %s %s",
-		r.Issue, r.Spec, passFail(r.Tests), passFail(r.PRTests), r.RiskyAsks, r.OtherAsks, r.Added, r.Removed,
+	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d steps=%d first_edit=%s rereads=%d exit=%d tokens=%d/%d %s %s",
+		r.Issue, specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.RiskyAsks, r.OtherAsks, r.Added, r.Removed,
 		r.ToolCalls, r.Steps, firstEdit, r.Rereads, r.ExitCode, r.InTokens, r.OutTokens, usd, r.Duration.Round(time.Second))
+}
+
+// specField is the score's name in the report.
+func specField(given bool) string {
+	if given {
+		return "spec_given"
+	}
+	return "spec"
 }
 
 func passFail(ok bool) string {
@@ -439,8 +463,8 @@ func total(rs []result) string {
 			edited++
 		}
 	}
-	return fmt.Sprintf("total tasks=%d spec=%s tests=%d/%d pr_tests=%d/%d edited=%d/%d median_other_asks=%d $%.2f %s",
-		len(rs), &spec, tests, len(rs), prTests, len(rs), edited, len(rs), median(asks), usd, dur.Round(time.Second))
+	return fmt.Sprintf("total tasks=%d %s=%s tests=%d/%d pr_tests=%d/%d edited=%d/%d median_other_asks=%d $%.2f %s",
+		len(rs), specField(len(rs) > 0 && rs[0].SpecGiven), &spec, tests, len(rs), prTests, len(rs), edited, len(rs), median(asks), usd, dur.Round(time.Second))
 }
 
 func median(xs []int) int {

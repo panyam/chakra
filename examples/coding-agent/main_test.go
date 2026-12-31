@@ -270,3 +270,40 @@ func TestLineSetCountsOnlyCoveredReads(t *testing.T) {
 		}
 	}
 }
+
+// With -spec-given the agent reads each assumed name once, and its score has
+// a name of its own.
+func TestSpecGiven(t *testing.T) {
+	task := Task{Issue: 661, Title: "T", Body: "B"}
+	given := task.spec().assumptions()
+	if len(given) != 3 {
+		t.Fatalf("#661 assumes %q, want 3 texts", given)
+	}
+	p := prompt(task, given)
+	for _, g := range given {
+		if strings.Count(p, g) != 1 {
+			t.Errorf("the prompt has %q %d times", g, strings.Count(p, g))
+		}
+	}
+	if p := prompt(task, nil); strings.Contains(p, "leaves some names open") {
+		t.Errorf("a prompt with nothing given: %s", p)
+	}
+	r := result{Issue: 661, Spec: &specScore{9, 10, 2}, SpecGiven: true}
+	for _, got := range []string{r.line(), total([]result{r})} {
+		if !strings.Contains(got, " spec_given=9/10 (2 assumed) ") || strings.Contains(got, " spec=") {
+			t.Errorf("report: %s", got)
+		}
+	}
+}
+
+// An assumption's text goes to the agent, so it can't mention how the PR or
+// another run did it.
+func TestAssumptionsGiveAwayNoRun(t *testing.T) {
+	for issue, spec := range specs {
+		for _, a := range spec.assumptions() {
+			if low := strings.ToLower(a); strings.Contains(low, "pr #") || strings.Contains(low, "agent run") || strings.Contains(low, "the issue") {
+				t.Errorf("#%d: %q", issue, a)
+			}
+		}
+	}
+}

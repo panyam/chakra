@@ -161,7 +161,7 @@ var spec531 = Spec{
 		{
 			ID:      "refusal-says-why",
 			Source:  Issue(q531Refusal),
-			Assumes: `the refusal uses the word "untrusted", as the issue does`,
+			Assumes: `the refusal the model reads has the word "untrusted"`,
 			Config:  taintOn,
 			Tools:   mailTool,
 			Files:   pageFiles,
@@ -177,7 +177,7 @@ var spec531 = Spec{
 		{
 			ID:      "refusal-keeps-the-request",
 			Source:  Issue(q531Refusal),
-			Assumes: `the refusal mentions the user's "request" or "task"`,
+			Assumes: `the refusal the model reads mentions the user's "request" or "task"`,
 			Config:  taintOn,
 			Tools:   mailTool,
 			Files:   pageFiles,

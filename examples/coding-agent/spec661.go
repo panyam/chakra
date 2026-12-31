@@ -179,7 +179,7 @@ var spec661 = Spec{
 		{
 			ID:      "stuck-repeats-threshold",
 			Source:  Issue(q661Block),
-			Assumes: `the threshold keys are agent.StuckConfig's fields in lower camel case ("repeats")`,
+			Assumes: `the stuck block's threshold keys are agent.StuckConfig's fields in lower camel case, such as "repeats"`,
 			Config:  `{"stuck": {"repeats": 5}}`,
 			Script:  repeatEcho(5, echoSame),
 			Check: func(r Run) error {
@@ -192,10 +192,11 @@ var spec661 = Spec{
 		{
 			ID:      "stuck-collapse-switch",
 			Source:  Issue(q661Block),
-			Assumes: `the switch is "policy": "collapse", as PR #669 wrote it, or "collapse": true, as every agent run did; the issue doesn't give a key`,
-			Config:  `{"stuck": {"policy": "collapse"}}`,
-			Alt:     []string{`{"stuck": {"collapse": true}}`},
-			Script:  repeatEcho(5, echoSame),
+			Assumes: `the stuck block's collapse switch is "policy": "collapse" or "collapse": true`,
+			// PR #669 wrote the first, and every agent run wrote the second.
+			Config: `{"stuck": {"policy": "collapse"}}`,
+			Alt:    []string{`{"stuck": {"collapse": true}}`},
+			Script: repeatEcho(5, echoSame),
 			Check: func(r Run) error {
 				// The detector trips after step 3, so requests 4 to 6 come after.
 				if len(r.Requests) < 6 {
@@ -244,7 +245,7 @@ var spec661 = Spec{
 			// The main agent calls echo with "a" or "b", one to seven times,
 			// under a stuck block with a random repeats threshold.
 			ID:      "stuck-repeats",
-			Assumes: `the threshold keys are agent.StuckConfig's fields ("repeats"), and "alternations": -1 turns that check off`,
+			Assumes: `the stuck block's "alternations": -1 turns that check off, as it does in agent.StuckConfig`,
 			Gen: func(rng *rand.Rand) input {
 				repeats := rng.IntN(3) + 2
 				config := fmt.Sprintf(`{"stuck": {"repeats": %d, "alternations": -1}}`, repeats)
