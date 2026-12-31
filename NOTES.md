@@ -2008,7 +2008,7 @@ it.
   last slave fd closes, so a process can't finish exiting until its output is read. Linux keeps
   the output in the terminal after exit. #218's drain test passed on macOS with the bug present,
   and failed in a Linux container. CI is Linux. Run `ext/exec` on Linux before believing a
-  pty change (the command is in CLAUDE.md Traps).
+  pty change (the command is in `ext/exec/AGENTS.md`).
 - **The Playwright checks share one server** (`make test-web-e2e`, `surfaces/web/internal/e2eserver`).
   The picker check switches chat's connection, and a later check saw it. A check must not assert
   state another check changes. They also run against the committed bundle, so rebuild it with
@@ -2171,7 +2171,7 @@ so it runs through a `CONFIG` parameter.
 2. **Backgrounded demo-server logs must be redirected off the terminal** (`>$LOG 2>&1`). They,
    and mcpkit's per-connection SSE logging, clobber the inline TUI's input region.
 
-**Never commit compiled binaries.** The root `CLAUDE.md` says so, and CI now enforces it.
+**Never commit compiled binaries.** The root `AGENTS.md` says so, and CI now enforces it.
 
 ### Event log cursors (#681, #682)
 
