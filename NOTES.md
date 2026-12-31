@@ -2009,6 +2009,12 @@ it.
   the output in the terminal after exit. #218's drain test passed on macOS with the bug present,
   and failed in a Linux container. CI is Linux. Run `ext/exec` on Linux before believing a
   pty change (the command is in `ext/exec/AGENTS.md`).
+- **Local CI runs of several branches share this machine.** With three at once, the dogfood tests in
+  `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. Rerun
+  them alone before looking for a bug.
+- **Two green PRs can break main together.** #752 added a check that read `CLAUDE.md`, and #754 moved
+  its text to `AGENTS.md`. Local CI also cancels a PR's run when it merges, so look at main's own run
+  after a merge.
 - **The Playwright checks share one server** (`make test-web-e2e`, `surfaces/web/internal/e2eserver`).
   The picker check switches chat's connection, and a later check saw it. A check must not assert
   state another check changes. They also run against the committed bundle, so rebuild it with
