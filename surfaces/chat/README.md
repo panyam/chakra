@@ -700,11 +700,39 @@ A relative folder is read under every workspace root. A skill's folder can be a 
 | `/add-dir <path>` | adds a workspace root |
 | `/undo`, `/checkpoints` | with `--workspace` |
 | `/diff`, `/review` | with `git` in the workspace file |
+| `/show [n]` | shows result `n` of a tool whole, or the last one |
 | `/keys` | prints the key cheatsheet |
 | `/quit`, `/exit` | exits |
 | `/d`, `/c` | during elicitation: decline, cancel |
 
 `ctrl+c` cancels the running turn in `plain`, and quits the other two. There `ctrl+x` stops the turn (`--stop-key`), and `esc` does too in the TUI. `/servers` opens as an overlay, except in `plain`. Sessions sort by recency, except on redis, which lists them in SCAN order.
+
+### Tool results
+
+A result starts as about 10 lines, drawn by its type, as [agentweb does](../web/ts/README.md#tool-results):
+
+```
+⚙ picture({})
+  ✓ picture
+    dot · image/png · 70 B
+    http://localhost:8090/chakra.web.v1.HostService/blobs/sha256:6b7f…
+⚙ logs({})
+  ✓ logs
+    row 0
+    …
+    … /show 4 has the rest
+```
+
+An image or another file has a link:
+
+| Session | Link |
+|---|---|
+| `--connect` | the file's address on the server |
+| `--connect` and `--token` | none at first, since a browser has no token there. `/show <n>` downloads the file and links to it |
+| in this terminal | a copy in a private temporary folder |
+
+agentchat leaves the copies there when it exits, and the system deletes them later. An SVG or a web page is
+saved as `.txt`, because it could run scripts when it opens from disk.
 
 ### Keys
 
@@ -729,7 +757,7 @@ A help bar sits under the status line. `?` on an empty prompt expands it, and in
 |---|---|---|
 | `esc` | INS (default) | enter NAV |
 | `↑↓`, `jk` | NAV | move the cell cursor |
-| `space` | NAV | fold or unfold a cell |
+| `space` | NAV | fold or unfold a cell. A cell with a shortened result first shows it whole |
 | `g` / `G` | NAV | jump to the ends |
 | `esc`, `i` | NAV | back to INS |
 | `pgup` / `pgdn`, wheel | both | scroll |

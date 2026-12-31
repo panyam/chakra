@@ -70,7 +70,7 @@ func TestPlainSwitchesOnlyThisTerminal(t *testing.T) {
 	lines := readLines(ctx, in)
 	next := make(chan *hostclient.Session, 1)
 	run := func(id string) {
-		s, err := plainLoop(ctx, c.Session(id), &switcher{c: c, current: id}, lines, out, false, nil)
+		s, err := plainLoop(ctx, c.Session(id), &switcher{c: c, current: id}, lines, out, false, nil, nil)
 		if err != nil && ctx.Err() == nil {
 			t.Error(err)
 		}

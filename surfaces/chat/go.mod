@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	connectrpc.com/connect v1.19.2
+	github.com/alecthomas/chroma/v2 v2.20.0
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/glamour v1.0.0
@@ -25,7 +26,6 @@ require (
 )
 
 require (
-	github.com/alecthomas/chroma/v2 v2.20.0 // indirect
 	github.com/alexedwards/scs/v2 v2.9.0 // indirect
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect

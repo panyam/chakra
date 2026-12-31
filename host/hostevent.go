@@ -320,6 +320,25 @@ func NewTerminalRenderer(w io.Writer) Observer { return newRenderer(w, envColorE
 // NewTerminalRendererColor is NewTerminalRenderer with an explicit color
 // decision. A surface uses it after resolving --no-color, or its own
 // precedence chain, to suppress the ANSI dim styling to match.
-func NewTerminalRendererColor(w io.Writer, colorEnabled bool) Observer {
-	return newRenderer(w, colorEnabled)
+func NewTerminalRendererColor(w io.Writer, colorEnabled bool, opts ...TerminalOption) Observer {
+	r := newRenderer(w, colorEnabled)
+	for _, o := range opts {
+		o(r)
+	}
+	return r
 }
+
+// TerminalOption changes how the terminal renderer draws.
+type TerminalOption func(*renderer)
+
+// WithToolResults sets how a tool's result is drawn. draw returns the text for
+// it, which may have ANSI styles in it. One line goes behind the tool's name,
+// and more lines go under it, indented by ToolResultIndent. draw runs on each
+// tool-end event, in order, and must remove control characters that the tool
+// sent. Without this option a result is one line, cut to 100 characters.
+func WithToolResults(draw func(agent.ToolCall, *core.ToolResult) string) TerminalOption {
+	return func(r *renderer) { r.result = draw }
+}
+
+// ToolResultIndent is how many columns WithToolResults' lines are indented.
+const ToolResultIndent = 4

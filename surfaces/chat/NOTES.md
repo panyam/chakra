@@ -164,6 +164,21 @@ so without the flag it shows raw counts.
 
 ---
 
+## Tool results
+
+- **The type rules are written twice**, in `content.go` and in `surfaces/web/ts/src/view/content.ts`.
+  `surfaces/web/ts/test/results.json` has examples, and both test suites read it. A new rule needs an
+  example there.
+- **The host draws none of it.** `host.WithToolResults` takes a function, so chroma and glamour are
+  only here. `results.draw` runs on the event goroutine.
+- **A number for `/show` counts results from the session's first event**, so two terminals agree, and
+  `restart()` counts again from 1.
+- **`clean` goes before the colors, never after.** It strips every escape sequence, ours too.
+- **Saved files go to a temporary folder and not to the session's.** agentchat only has the client
+  side of a session, also for its own, so it can't tell when somebody deletes one.
+
+---
+
 ## Color accessibility
 
 `color.go` holds **one** color decision that drives every surface.

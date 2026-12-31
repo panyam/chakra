@@ -1,0 +1,18 @@
+[
+  { "name": "plain text", "result": { "content": [{ "type": "text", "text": "just text" }] }, "parts": [{ "type": "", "text": "just text", "language": "" }] },
+  { "name": "an empty text", "result": { "content": [{ "type": "text", "text": "" }] }, "parts": [] },
+  { "name": "text that is a JSON list", "result": { "content": [{ "type": "text", "text": "[{\"id\":12345678901234567890}]" }] }, "parts": [{ "type": "application/json", "text": "[{\"id\":12345678901234567890}]", "language": "json" }] },
+  { "name": "text with JSON at its start", "result": { "content": [{ "type": "text", "text": "{\"a\": 1} trailing" }] }, "parts": [{ "type": "", "text": "{\"a\": 1} trailing", "language": "" }] },
+  { "name": "a bare number", "result": { "content": [{ "type": "text", "text": "42" }] }, "parts": [{ "type": "", "text": "42", "language": "" }] },
+  { "name": "a text with its own type", "result": { "content": [{ "type": "text", "mimeType": "Text/X-Go; charset=utf-8", "text": "package a" }] }, "parts": [{ "type": "text/x-go", "text": "package a", "language": "go" }] },
+  { "name": "a markdown file", "result": { "content": [{ "type": "resource", "resource": { "uri": "file:///a.md", "mimeType": "text/markdown", "text": "# a" } }] }, "parts": [{ "type": "text/markdown", "text": "# a", "uri": "file:///a.md", "language": "markdown" }] },
+  { "name": "a diff", "result": { "content": [{ "type": "resource", "resource": { "uri": "file:///a", "mimeType": "text/x-patch", "text": "+a" } }] }, "parts": [{ "type": "text/x-patch", "text": "+a", "uri": "file:///a", "language": "diff" }] },
+  { "name": "JSON and XML by suffix", "result": { "content": [{ "type": "text", "mimeType": "application/ld+json", "text": "{}" }, { "type": "text", "mimeType": "application/rss+xml", "text": "<rss/>" }] }, "parts": [{ "type": "application/ld+json", "text": "{}", "language": "json" }, { "type": "application/rss+xml", "text": "<rss/>", "language": "xml" }] },
+  { "name": "HTML is plain text", "result": { "content": [{ "type": "text", "mimeType": "text/html", "text": "<b>x</b>" }] }, "parts": [{ "type": "text/html", "text": "<b>x</b>", "language": "" }] },
+  { "name": "a picture", "result": { "content": [{ "type": "image", "mimeType": "Image/PNG; q=1", "data": "AAAA", "name": "dot", "title": "Dot" }] }, "parts": [{ "type": "image/png", "data": "AAAA", "name": "Dot", "language": "" }] },
+  { "name": "a zip file", "result": { "content": [{ "type": "resource", "resource": { "uri": "file:///a.zip", "mimeType": "application/zip", "blob": "UEs=" } }] }, "parts": [{ "type": "application/zip", "data": "UEs=", "uri": "file:///a.zip", "language": "" }] },
+  { "name": "a link", "result": { "content": [{ "type": "resource_link", "uri": "https://x.test/r", "name": "r", "title": "Report", "description": "all of it" }] }, "parts": [{ "type": "resource_link", "text": "all of it", "uri": "https://x.test/r", "name": "Report", "language": "" }] },
+  { "name": "an unknown kind", "result": { "content": [{ "type": "hologram", "data": "AA==" }] }, "parts": [{ "type": "hologram", "data": "AA==", "language": "" }] },
+  { "name": "structured content alone", "result": { "content": [], "structuredContent": { "a": "<b>" } }, "parts": [{ "type": "application/json", "text": "{\"a\":\"<b>\"}", "language": "json" }] },
+  { "name": "structured content beside text", "result": { "content": [{ "type": "text", "text": "42" }], "structuredContent": { "answer": 42 } }, "parts": [{ "type": "", "text": "42", "language": "" }] }
+]

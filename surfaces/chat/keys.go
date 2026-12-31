@@ -50,7 +50,7 @@ func newAppKeys() appKeys {
 		Stop:     stopBinding(defaultStopKey),
 
 		Select: key.NewBinding(key.WithKeys("up", "down", "k", "j"), key.WithHelp("↑↓/jk", "select")),
-		Fold:   key.NewBinding(key.WithKeys(" ", "enter"), key.WithHelp("space", "fold")),
+		Fold:   key.NewBinding(key.WithKeys(" ", "enter"), key.WithHelp("space", "fold / open")),
 		Ends:   key.NewBinding(key.WithKeys("g", "G"), key.WithHelp("g/G", "ends")),
 		Insert: key.NewBinding(key.WithKeys("esc", "i"), key.WithHelp("esc/i", "type")),
 		Nav:    key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "select cells")),

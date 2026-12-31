@@ -69,7 +69,7 @@ sequenceDiagram
 | `WithMemoryStore` | the working-memory store; in memory by default |
 | `WithSkillDirs`, `WithRoots`, `WithAllowedRoots` | local skill folders, workspace roots, what `/add-dir` may add |
 | `WithSystemPromptBuilder` | edits to the computed system prompt |
-| `WithObserver` | a `HostEvent` listener; replaces the terminal renderer |
+| `WithObserver` | a `HostEvent` listener; replaces the terminal renderer. `NewTerminalRendererColor` with `WithToolResults` draws tool results your own way |
 | `WithElicitationUI`, `WithBrowserOpener` | how the user is asked; how an OAuth URL opens |
 | `WithTracerProvider`, `WithMeterProvider`, `WithLogger` | tracing (SEP-414), metrics, structured logs |
 | `WithConfigOverlay` | saves runtime picks to `<config>.local.json` |

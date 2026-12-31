@@ -156,7 +156,8 @@ const languages: Record<string, string> = {
 
 const isJsonType = (type: string) => /^(application|text)\/json$|\+json$/.test(type);
 const isMarkdownType = (type: string) => /^text\/(x-)?markdown$/.test(type);
-const language = (type: string) => (isJsonType(type) ? "json" : (languages[type] ?? (type.endsWith("+xml") ? "xml" : "")));
+// language is the block language of a type that is code, or "".
+export const language = (type: string) => (isJsonType(type) ? "json" : (languages[type] ?? (type.endsWith("+xml") ? "xml" : "")));
 
 // pictures are the types that show in an <img>, which runs no script and loads
 // nothing else, also for an SVG.

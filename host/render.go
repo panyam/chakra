@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/provider"
@@ -27,6 +28,8 @@ type renderer struct {
 	// procTail holds each process's last unfinished line until the rest of it
 	// arrives, so a line split across two events prints once.
 	procTail map[string]string
+	// result draws a tool's result (WithToolResults).
+	result func(agent.ToolCall, *core.ToolResult) string
 }
 
 // newRenderer builds a terminal renderer. colorEnabled=false renders every
@@ -83,7 +86,20 @@ func (r *renderer) handle(e agent.Event) {
 		if e.ToolResult != nil && e.ToolResult.IsError {
 			status = "✗"
 		}
-		fmt.Fprintf(r.out, "%s\n", r.dim("  "+status+" "+e.ToolCall.Name+": "+snippet(resultText(e.ToolResult), 100)))
+		head := "  " + status + " " + e.ToolCall.Name
+		if r.result == nil {
+			fmt.Fprintf(r.out, "%s\n", r.dim(head+": "+snippet(resultText(e.ToolResult), 100)))
+			return
+		}
+		switch text := strings.Trim(r.result(*e.ToolCall, e.ToolResult), "\n"); {
+		case text == "":
+			fmt.Fprintf(r.out, "%s\n", r.dim(head))
+		case !strings.Contains(text, "\n"):
+			fmt.Fprintf(r.out, "%s%s\n", r.dim(head+": "), text)
+		default:
+			indent := "\n" + strings.Repeat(" ", ToolResultIndent)
+			fmt.Fprintf(r.out, "%s%s%s\n", r.dim(head), indent, strings.ReplaceAll(text, "\n", indent))
+		}
 	case agent.EventToolError:
 		fmt.Fprintf(r.out, "%s\n", r.dim("  ✗ "+e.ToolCall.Name+" failed: "+snippet(e.Error, 120)))
 	case agent.EventToolDenied:
@@ -232,8 +248,18 @@ func resultText(res *core.ToolResult) string {
 	return strings.Join(parts, " ")
 }
 
+// snippet is the start of s on one line. The text can come from a tool or a
+// server, so it drops control characters, which could move the cursor.
 func snippet(s string, n int) string {
-	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t':
+			return ' '
+		case unicode.IsControl(r):
+			return -1
+		}
+		return r
+	}, s)
 	if len(s) <= n {
 		return s
 	}

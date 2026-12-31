@@ -29,10 +29,11 @@ func serveInProcess(app *host.App) (s *hostclient.Session, stop func()) {
 // plain is the line-based mode. One goroutine handles the session's events, the
 // typed lines and Ctrl-C, so output never mixes.
 type plain struct {
-	s      *hostclient.Session
-	out    io.Writer
-	buf    *bytes.Buffer
-	render host.Observer
+	s       *hostclient.Session
+	out     io.Writer
+	buf     *bytes.Buffer
+	render  host.Observer
+	results *results
 
 	// pending is the id of the message this terminal sent, until its turn
 	// ends. Lines wait meanwhile, so a piped script runs in order.
@@ -71,7 +72,7 @@ const (
 // runPlain runs the session in line mode until /quit or the end of in. A value
 // on interrupt is a Ctrl-C.
 func runPlain(ctx context.Context, s *hostclient.Session, in io.Reader, out io.Writer, color bool, interrupt <-chan os.Signal) error {
-	_, err := plainLoop(ctx, s, nil, readLines(ctx, in), out, color, interrupt)
+	_, err := plainLoop(ctx, s, nil, readLines(ctx, in), out, color, interrupt, &fileLinks{s: s})
 	return err
 }
 
@@ -95,11 +96,16 @@ func readLines(ctx context.Context, in io.Reader) <-chan string {
 
 // plainLoop runs one session, and returns the next one when the user switches.
 // sessions may be nil.
-func plainLoop(ctx context.Context, s *hostclient.Session, sessions *switcher, lines <-chan string, out io.Writer, color bool, interrupt <-chan os.Signal) (*hostclient.Session, error) {
+func plainLoop(ctx context.Context, s *hostclient.Session, sessions *switcher, lines <-chan string, out io.Writer, color bool, interrupt <-chan os.Signal, files *fileLinks) (*hostclient.Session, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	p := &plain{s: s, sessions: sessions, out: out, buf: &bytes.Buffer{}, mine: map[string]bool{}, size: stdoutSize, done: make(chan func())}
-	p.render = host.NewTerminalRendererColor(p.buf, color)
+	p.results = newResults(color)
+	p.results.files = files
+	if cols, _, ok := p.size(); ok {
+		p.results.setWidth(cols)
+	}
+	p.render = host.NewTerminalRendererColor(p.buf, color, host.WithToolResults(p.results.draw))
 
 	events, ended := make(chan func()), make(chan error, 1)
 	post := func(f func()) {
@@ -239,6 +245,7 @@ func (p *plain) openAsk(ctx context.Context, id int64, req core.ElicitationReque
 // reset runs when the session's events come again from the start.
 func (p *plain) reset() {
 	p.running, p.ask = "", nil
+	p.results.reset()
 	p.say("the session changed, showing it from the start")
 }
 
@@ -271,6 +278,18 @@ func (p *plain) line(ctx context.Context, line string) {
 	case isShare(line):
 		p.command = true
 		p.call(ctx, func() func() { return p.share(ctx) })
+	case isShow(line):
+		p.command = true
+		p.call(ctx, func() func() {
+			text, err := p.results.show(ctx, line)
+			if err != nil {
+				text = "error: " + printable(err.Error())
+			}
+			return func() {
+				p.command = false
+				p.say(text)
+			}
+		})
 	case p.sessions.owns(line):
 		p.command = true
 		p.call(ctx, func() func() {
