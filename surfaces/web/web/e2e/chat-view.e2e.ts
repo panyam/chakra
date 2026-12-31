@@ -213,3 +213,30 @@ test("an unsafe diagram runs nothing and makes no request", async ({ page }) => 
   expect(requests).toEqual([]);
   expect(await page.evaluate(() => (window as any).hit)).toBeUndefined();
 });
+
+test("a diagram opens full screen, zooms and moves", async ({ page }) => {
+  await set(page, { items: [{ role: "assistant", text: "```mermaid\ngraph TD\n  A[Start] --> B{ok?}\n```" }] });
+  await page.getByRole("button", { name: "Open the diagram full screen" }).click();
+  const view = page.getByRole("dialog", { name: "Diagram" });
+  const pic = view.getByRole("img");
+  const box = async () => (await pic.boundingBox())!;
+  const first = await box();
+  const screen = page.viewportSize()!;
+  expect(Math.abs(first.x + first.width / 2 - screen.width / 2)).toBeLessThan(2);
+
+  await view.getByRole("button", { name: "Zoom in" }).click();
+  expect((await box()).width).toBeCloseTo(first.width * 1.25, 0);
+  await page.mouse.move(first.x + 10, first.y + 10);
+  await page.mouse.wheel(0, -200);
+  await expect.poll(async () => (await box()).width).toBeGreaterThan(first.width * 1.5);
+  const zoomed = await box();
+  await page.mouse.down();
+  await page.mouse.move(first.x + 60, first.y + 40);
+  await page.mouse.up();
+  expect((await box()).x - zoomed.x).toBeCloseTo(50, 0);
+  await view.getByRole("button", { name: "Reset the view" }).click();
+  expect((await box()).width).toBeCloseTo(first.width, 0);
+  await page.keyboard.press("Escape");
+  await expect(view).toHaveCount(0);
+  await expect(page.locator(".viewer img")).toHaveCount(0);
+});

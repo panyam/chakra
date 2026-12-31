@@ -2,6 +2,7 @@ import { copyText } from "./clipboard.js";
 import "./diff.js";
 import "./highlight.js";
 import "./mermaid.js";
+import { Viewer } from "./viewer.js";
 import { blockSource, drawMessage, make } from "./message.js";
 
 // ChatItem is one entry of the log.
@@ -103,6 +104,7 @@ export class ChakraChatView extends HTMLElement {
   private streamEl: HTMLElement | null = null;
   private pendingEl: HTMLElement | null = null;
   private askKey = "";
+  private viewer = new Viewer();
   // following is true while the log is at its end, so new text scrolls into
   // view. It is false once the user scrolls up.
   private following = true;
@@ -115,6 +117,7 @@ export class ChakraChatView extends HTMLElement {
     this.root = this.attachShadow({ mode: "open" });
     this.root.innerHTML = TEMPLATE;
     this.parts = findParts(this.root);
+    this.root.append(this.viewer.el);
     const { log, form, input } = this.parts;
     log.addEventListener("scroll", () => {
       if (log.clientHeight) this.following = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
@@ -260,7 +263,7 @@ export class ChakraChatView extends HTMLElement {
   // drawTheme picks the colors of code and diffs.
   private drawTheme(): void {
     const dark = this.isDark();
-    for (const el of [this.parts.log, this.parts.ask]) el.classList.toggle("dark", dark);
+    for (const el of [this.parts.log, this.parts.ask, this.viewer.el]) el.classList.toggle("dark", dark);
   }
 
   // isDark reads the background that shows, since a page can set its own colors
@@ -303,12 +306,13 @@ export class ChakraChatView extends HTMLElement {
   }
 
   private clicked(e: MouseEvent): void {
-    const at = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches("a, .copy, .stop, .dismiss"));
+    const at = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.matches("a, .copy, .stop, .dismiss, .diagram"));
     if (!at || at.getRootNode() !== this.root || at.closest("[data-node]")) return; // the page's own
     if (at.matches(".stop")) this.send("chat-stop");
     else if (at.matches(".dismiss")) this.send("chat-dismiss");
+    else if (at.matches(".diagram")) this.viewer.showImage(at.querySelector("img")!, at.matches(".dark"));
     else if (at.matches(".copy")) {
-      void copyText(blockSource(at), this.root).then((ok) => {
+      void copyText(blockSource(at), at.closest("dialog") ?? this.root).then((ok) => {
         at.textContent = ok ? "Copied" : "Copy failed";
         setTimeout(() => (at.textContent = "Copy"), 2000);
       });
@@ -408,15 +412,24 @@ const TEMPLATE = `
   .code pre code { background: none; padding: 0; }
   .code-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 10px; color: var(--cv-muted); font-size: 12px; border-bottom: 1px solid var(--cv-border); }
   /* A diagram has the background it was drawn for, also after the theme changes. */
-  .diagram { padding: 10px; background: #fff; overflow-x: auto; }
+  .diagram { display: block; width: 100%; border: 0; border-radius: 0; cursor: zoom-in; padding: 10px; background: #fff; overflow-x: auto; }
   .diagram.dark { background: #1c1c1e; }
   .diagram img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+  .viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: var(--cv-fg); background: var(--cv-bg); }
+  .viewer[open] { display: flex; flex-direction: column; }
+  .viewer-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--cv-border); }
+  .viewer-title { flex: 1; font-weight: 600; }
+  .viewer-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
+  .viewer-stage { padding: 0; overflow: hidden; }
+  .stage { height: 100%; overflow: hidden; touch-action: none; cursor: grab; background: #fff; }
+  .stage.dark { background: #1c1c1e; }
+  .stage img { display: block; max-width: none; transform-origin: 0 0; pointer-events: none; user-select: none; }
   .code .diff { padding: 8px 0; }
   .diff code { display: inline-block; min-width: 100%; }
   .diff .dl { display: block; padding: 0 10px; }
   .diff .add { background: #1a7f3722; } .diff .del { background: #cf222e1f; }
   .diff .hunk, .diff .meta { color: var(--cv-muted); }
-  .log, .ask { --hl-word: #8250df; --hl-text: #0a6640; --hl-value: #0550ae; --hl-name: #953800; }
+  .log, .ask, .viewer { --hl-word: #8250df; --hl-text: #0a6640; --hl-value: #0550ae; --hl-name: #953800; }
   .dark { --hl-word: #d2a8ff; --hl-text: #7ee2a8; --hl-value: #79c0ff; --hl-name: #ffa657; }
   .hl-comment, .hl-quote, .hl-meta { color: var(--cv-muted); }
   .hl-keyword, .hl-tag, .hl-selector-tag { color: var(--hl-word); }

@@ -16,8 +16,11 @@ async function draw({ text, dark }: Block): Promise<Node> {
     img.width = Math.ceil(width);
     img.height = Math.ceil(height);
   }
-  const box = document.createElement("div");
+  const box = document.createElement("button");
+  box.type = "button";
   box.className = dark ? "diagram dark" : "diagram";
+  box.title = "Open full screen";
+  box.setAttribute("aria-label", "Open the diagram full screen");
   box.append(img);
   return box;
 }
