@@ -675,10 +675,9 @@ own context, never the parent's. The parent sees the child's *activity*, not its
 *and* calls MCP server tools, so it needs the session push. On finish, `OnComplete(name,
 *TurnResult, err)` delivers the result. Depth and budget are checked at spawn.
 
-Host `onAsyncComplete` works like `tasks_bg.go`. It ingests a `subagent.completed`
-`IncomingEvent` into the injection policy, and also calls `triggers.OnEvent` and posts a
-`HostMessage` notice. The result is then drained into the next turn's context, or it fires a
-proactive turn.
+Host `onAsyncComplete` works like `tasks_bg.go`. It hands a `subagent.completed` `IncomingEvent` to
+`App.receive`, as every event does, and posts a `HostMessage` notice. The next turn reads the result
+from the inbox, or a trigger starts a turn for it.
 
 **It is not an MCP task.** It has no wire and no model-visible poll or cancel, and the ephemeral
 goroutine dies with the process. For poll/cancel/durability use a real `ext/tasks` task. The
@@ -1004,9 +1003,9 @@ sections, commands, context stages. None is a lifecycle hook. The first real ext
 returns its input unchanged and exists for its side effect. A producer that produces nothing is a
 hook in disguise.
 
-So `Extension` gained `TurnStart`. **Both** turn entry points call it, `RunTurn` in `app.go` and
-`runProactiveTurn` in `events.go`. A trigger firing runs the model over history exactly as a user
-turn does. An extension that saw only one entry point would scope its state to the wrong thing. It
+So `Extension` gained `TurnStart`. Every turn calls it, because every turn runs through `runOneTurn`
+in `app.go`. A trigger's turn once had a path of its own (`runProactiveTurn`), and that path fell
+behind: the store never got those turns (#736). Start a new kind of turn with `queueTurn`. It
 runs before history is touched, so a failure aborts cleanly. `BaseExtension` no-ops it.
 
 `App` now also keeps its extensions. They used to be only on `appOptions`, and were dropped after

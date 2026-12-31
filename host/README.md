@@ -383,6 +383,26 @@ func inbox(rendered func(clip string)) host.AppOption {
 func main() { _ = inbox(func(string) {}) }
 ```
 
+### One inbox for events and messages
+
+Messages wait in the same inbox as events. Events come from server streams, `App.Deliver`, finished
+background tasks and finished sub-agents.
+
+| | Event | Message |
+|---|---|---|
+| a running turn reads it | if its hint says `critical` | always |
+| an idle session starts a turn | if a trigger matches | unless `Wait`, up to `MaxWakes` |
+| a burst | merges, if the hint says so | never merges |
+| a restart before the model read it | is lost | is kept |
+
+A turn that fails or is cancelled puts back what it read, for the next turn. The run stores a turn
+that an event or a message started like any other.
+
+An event's text counts for the taint gate and for a policy's `Seen` in three cases: a sub-agent
+finished, a background task finished and its tool's output would count, or `spotlight.tools` labels
+the event's name `world` or `agent`. Label an event that relays other people's text, such as
+`"mail.arrived": "world"`.
+
 A team session takes no messages. `App.AwaitPause` tells a program when a session finishes its turn or
 waits for its user.
 
