@@ -5,7 +5,29 @@ import (
 
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/server"
+	"github.com/panyam/goapplib/compress"
+	"github.com/panyam/goapplib/static"
 )
+
+// staticFiles holds each compressed file for every handler in the process.
+var staticFiles = static.FileServer(http.FS(staticAssets()), static.Options{
+	Encoders: []compress.Encoder{compress.Brotli(9, 0), compress.Gzip(9)},
+	Hashed:   static.HashedName,
+})
+
+// staticHandler serves the bundle. A browser keeps the chunks with a hash in
+// their name, and asks whether app.js and the other files changed.
+//
+// Every answer varies by origin. A page on another origin can load
+// chakra-chat.js, and the CORS layer adds its headers only to a request with an
+// Origin. A plain fetch from agentweb's own page has none. Without Vary, a
+// browser could give the other page that copy, and then block it.
+func staticHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "Origin")
+		staticFiles.ServeHTTP(w, r)
+	})
+}
 
 // Handler builds the one mux the web surface serves. The server package's
 // HostService handles the API under its proto service path, the frontend
@@ -27,7 +49,7 @@ func HandlerWithSessions(mgr *SessionManager, opts ...Option) http.Handler {
 func handlerFor(svc *server.HostService) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(svc.Handler())
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticAssets()))))
+	mux.Handle("/static/", http.StripPrefix("/static/", staticHandler()))
 	addPages(mux, svc)
 	return mux
 }

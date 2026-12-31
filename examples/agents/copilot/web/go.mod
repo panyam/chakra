@@ -38,6 +38,7 @@ require (
 	charm.land/lipgloss/v2 v2.0.3 // indirect
 	connectrpc.com/connect v1.19.2 // indirect
 	github.com/alexedwards/scs/v2 v2.9.0 // indirect
+	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
@@ -67,6 +68,7 @@ require (
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect
+	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.0 // indirect
 	github.com/mattn/go-runewidth v0.0.23 // indirect
 	github.com/mattn/go-sqlite3 v1.14.22 // indirect
@@ -83,6 +85,7 @@ require (
 	github.com/panyam/chakra/store/redis v0.10.1 // indirect
 	github.com/panyam/demokit v0.0.36 // indirect
 	github.com/panyam/eventkit v0.0.2 // indirect
+	github.com/panyam/goapplib v0.8.49 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
 	github.com/panyam/massrelay v0.3.19 // indirect

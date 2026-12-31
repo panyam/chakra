@@ -12,11 +12,13 @@ require (
 	github.com/panyam/chakra/ext/files v0.10.1
 	github.com/panyam/chakra/host v0.10.1
 	github.com/panyam/chakra/surfaces v0.10.1
+	github.com/panyam/goapplib v0.8.49
 	github.com/panyam/mcpkit v0.8.39
 	github.com/panyam/servicekit v0.2.20
 )
 
 require (
+	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
@@ -24,6 +26,7 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
+	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/panyam/eventkit v0.0.2 // indirect
 	github.com/panyam/mcpkit/ext/otel v0.8.39 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
