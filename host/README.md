@@ -631,6 +631,8 @@ folder's label acts as a server id in `load_skill`, and can't equal a configured
 |---|---|
 | bad frontmatter | skipped with a `skill-skipped` event |
 | missing folder | skipped quietly |
+| symlinks | followed. In a folder that isn't `Own`, one that leads out of `Within` skips the skill |
+| same files in two folders | listed once, from the first folder |
 | files | listed with `sha256:` digests; an edited SKILL.md asks again |
 | `Own` folder | the user's own; others rank below the host's instructions |
 | `allowed-tools` | grants tools for the rest of the turn |
