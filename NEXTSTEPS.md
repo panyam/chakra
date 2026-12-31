@@ -6,12 +6,12 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## At a glance
 
 - Six feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent, #711 attach (terminal, browser and phone on one live session). Each is worked in its own session and worktree. Mission #337 is paused, and #607's benchmarks are parked.
-- #711 has all 18 tickets closed, and waits for a run by hand with a real phone. `make attach-exercise` last ran on 2026-12-31 at 5380adeb, and all 7 steps pass with agentchat and with `ATTACH_CLIENTS=go`.
-- #604 has 5 of 23 tickets closed. Next: #687, or the second PR of #746. `make coding-harness-exercise` matches its expected results at 5380adeb. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
+- #711 has all 18 tickets closed, and waits for a run by hand with a real phone. `make attach-exercise` last ran on 2026-12-31 at 31c2c20e, and all 7 steps pass with agentchat and with `ATTACH_CLIENTS=go`.
+- #604 has 5 of 23 tickets closed. Next: #687, or the third PR of #746. `make coding-harness-exercise` matches its expected results at 31c2c20e. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - Docsite follow-up: #674. mcpkit follow-up: panyam/mcpkit#1816.
 - #632 has 3 of 9 tickets closed. Next: #635, which builds `make work-agent-exercise`.
-- This run: PR 747 merged. It is the first of three PRs for #746.
+- This run: PR 748 merged, the second of three PRs for #746. PR 749 is in review.
 
 ## Across threads
 
@@ -46,7 +46,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
   - A slash command that changes a session tells every client, as a `session-updated` event. Messages and approval answers show which client sent them, also after a restart, and both status lines show the approval mode. New: `CmdResult.Changed`, `host.App.DispatchWith`, `host.App.Settings`, `TurnOptions.By`, `hostclient.Options.By` (PR 744).
   - `/share` in agentchat and agentweb, and agentweb's Share button, show a link and a QR code for each address of the server. `--public-url` (`AGENTWEB_PUBLIC_URL`) adds a tunnel's or a proxy's address, and lets pages opened there call the API. New: the `GetSessionLinks` RPC, `server.WithLinks`, `hostclient.Session.Links` (PR 743).
   - agentweb and `<chakra-chat>` format the agent's markdown once a message is complete, and each model step's text is its own message. agentweb's chat also shows tool calls and thinking. New: `<chakra-chat-view>` in `@panyam/chakra-web/view`, a chat box for any page. `chakra-chat.js` grows from 24 KB to 53 KB compressed (PR 747).
-- **Next action**: for #711, do its outcome by hand with a real phone and a real model: `make dogfood`, `/share`, scan the first code, approve a call from the phone. Its "Done when" list needs that before it closes. #726 then replaces `--access-token` with a login. For the other missions, #611, #616, #624 or #635, one per worktree, and #687 for #604. #746 continues with diagrams, colored code, diffs and Expand, then with tool results by content type. panyam/diffpp#176 waits for a release that has both of its first two PRs.
+  - The chat view draws Mermaid diagrams, colors code and diffs, and shows the start of a long message with an Expand button. A client that prints an approval's question itself now needs `host.PlainQuestion`, since the file tools fence their diffs. New: `registerBlock` and `maxLines` in `@panyam/chakra-web/view`, `host.FenceDiff` (PR 748).
+- **Next action**: for #711, do its outcome by hand with a real phone and a real model: `make dogfood`, `/share`, scan the first code, approve a call from the phone. Its "Done when" list needs that before it closes. #726 then replaces `--access-token` with a login. For the other missions, #611, #616, #624 or #635, one per worktree, and #687 for #604. #746 has one PR left, tool results by content type. panyam/diffpp#176 waits for the next release.
 - **Open questions**:
   - #646 plans an "inbox API" for approvals that wait for a person. `host.WithInbox` is what the model hasn't read (PR 740). Which one gets another name?
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.
