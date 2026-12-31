@@ -22,7 +22,12 @@ function kind(line: string, before: string, after: string): string {
   return "";
 }
 
-const draw = ({ text }: { text: string }): Node => mdNodes([{ tag: "pre", attrs: { class: "diff" }, children: [{ tag: "code", children: diffLines(text) }] }])[0]!;
+// diffElement returns a diff as a colored code block.
+export function diffElement(text: string): Node {
+  return mdNodes([{ tag: "pre", attrs: { class: "diff" }, children: [{ tag: "code", children: diffLines(text) }] }])[0]!;
+}
+
+const draw = ({ text }: { text: string }) => diffElement(text);
 
 registerBlock("diff", { draw });
 registerBlock("patch", { draw });

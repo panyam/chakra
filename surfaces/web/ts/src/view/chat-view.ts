@@ -3,7 +3,7 @@ import "./diff.js";
 import "./highlight.js";
 import "./mermaid.js";
 import { Viewer } from "./viewer.js";
-import { blockSource, drawMessage, drawText, make } from "./message.js";
+import { blockSource, drawMessage, drawQuestion, drawText, make } from "./message.js";
 
 // ChatItem is one entry of the log.
 export interface ChatItem {
@@ -314,7 +314,7 @@ export class ChakraChatView extends HTMLElement {
           b.addEventListener("click", () => this.send("chat-ask", { id: ask.id, action: a.action }));
           row.append(b);
         }
-        box.append(make("div", "ask-msg", ask.message), fields, row);
+        box.append(drawQuestion(ask.message), fields, row);
       }
     }
     box.querySelectorAll<HTMLInputElement>(".fields input").forEach((c, i) => (c.checked = !!ask?.fields?.[i]?.value));
@@ -445,6 +445,7 @@ const TEMPLATE = `
   .raw { white-space: pre-wrap; overflow-wrap: anywhere; }
   .expand { display: block; margin-top: 8px; font-size: 12px; white-space: normal; }
   .viewer .md, .viewer .raw { max-width: 60rem; margin: 0 auto; }
+  .ask .diff { margin: 6px 0; padding: 6px 0; font: 12px/1.5 ui-monospace, monospace; border: 1px solid var(--cv-border); border-radius: 6px; overflow-x: auto; }
   .code .diff { padding: 8px 0; }
   .diff code { display: inline-block; min-width: 100%; }
   .diff .dl { display: block; padding: 0 10px; }

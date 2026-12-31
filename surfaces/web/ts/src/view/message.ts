@@ -1,4 +1,5 @@
 import { blockType } from "./blocks.js";
+import { diffElement } from "./diff.js";
 import { markdownStart, mdNodes, textHeight, textStart, type MarkdownOptions } from "./markdown.js";
 
 export interface MessageOptions extends MarkdownOptions {
@@ -43,6 +44,19 @@ export function drawText(text: string, maxLines: number): HTMLElement {
   const body = make("div", "raw", textStart(text, maxLines));
   body.append(expandButton(text));
   return body;
+}
+
+// drawQuestion returns a question's text, with its diffs colored. The host
+// marks a diff with a fence and indents its lines. A question shows whole,
+// since the user decides on all of it.
+export function drawQuestion(text: string): HTMLElement {
+  const box = make("div", "ask-msg", "");
+  // The odd parts are the diffs.
+  text.split(/^```diff\n([\s\S]*?)\n```(?:\n|$)/m).forEach((part, i) => {
+    if (i % 2) box.append(diffElement(part.replace(/^ {2}/gm, "")));
+    else if (part) box.append(part);
+  });
+  return box;
 }
 
 function expandButton(text: string): HTMLElement {

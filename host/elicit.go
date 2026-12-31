@@ -18,7 +18,7 @@ import (
 // AskForm. Input that ends counts as cancel.
 func terminalElicitationUI(in *bufio.Reader, out io.Writer) agent.ElicitationUI {
 	return func(ctx context.Context, req core.ElicitationRequest) (core.ElicitationResult, error) {
-		fmt.Fprintf(out, "\n? %s\n", req.Message)
+		fmt.Fprintf(out, "\n? %s\n", PlainQuestion(req.Message))
 		form, err := NewAskForm(req)
 		if err != nil {
 			return core.ElicitationResult{}, err

@@ -116,7 +116,7 @@ func (p *askPanel) asking() bool { return p.open != nil }
 // be read gets no panel, and the text says so. Another client may still
 // answer it.
 func (p *askPanel) show(m askMsg) string {
-	text := printable(m.req.Message)
+	text := printable(host.PlainQuestion(m.req.Message))
 	form, err := host.NewAskForm(m.req)
 	if err != nil {
 		return "? " + text + "\n  this terminal can't show the form: " + printable(err.Error())

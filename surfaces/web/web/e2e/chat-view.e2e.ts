@@ -273,3 +273,16 @@ test("a long message shows its start, and Expand opens all of it", async ({ page
   await expect(log).toContainText("line 59");
   await expect(log.getByRole("button", { name: /Expand/ })).toHaveCount(0);
 });
+
+test("a question's diff is colored, and the rest of the question is text", async ({ page }) => {
+  const message = "Apply 2 changes to a.md?\n\nChange 1:\n```diff\n  - ```\n  + ```diff\n  +   x\n  + ```\n```\n\nChange 2:\n```diff\n  - <b>old</b>\n```\n";
+  await set(page, { items: [], ask: { id: "1", message, actions: [{ action: "accept", label: "Approve", primary: true }] } });
+  const ask = page.locator(".ask-msg");
+  await expect(ask.locator(".add")).toHaveText(["+ ```diff\n", "+   x\n", "+ ```"]);
+  await expect(ask.locator(".del")).toHaveText(["- ```\n", "- <b>old</b>"]);
+  await expect(ask).toContainText("Change 2:");
+  // Text that no host marked is not a diff.
+  await set(page, { items: [], ask: { id: "2", message: "Write list.md:\n  - item\n  ```diff\n  - x\n  ```", actions: [] } });
+  await expect(ask).toContainText("- item");
+  await expect(ask.locator(".diff")).toHaveCount(0);
+});
