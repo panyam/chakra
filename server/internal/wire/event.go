@@ -30,7 +30,7 @@ func EventToProto(ev host.HostEvent) *webv1.Frame {
 	case host.HostSubAgentEvent:
 		f.Event = &webv1.Frame_SubAgentEvent{SubAgentEvent: &webv1.SubAgentEvent{Scope: ev.SubAgent.Scope, Depth: int32(ev.SubAgent.Depth), Event: runnerEvent(ev.SubAgent.Event)}}
 	case host.HostUserInput:
-		f.Event = &webv1.Frame_UserInput{UserInput: &webv1.UserInput{TurnId: ev.TurnID, Text: ev.Message, Steer: ev.Label == steerLabel, ClientMessageId: ev.ClientMessageID}}
+		f.Event = &webv1.Frame_UserInput{UserInput: &webv1.UserInput{TurnId: ev.TurnID, Text: ev.Message, Steer: ev.Label == steerLabel, ClientMessageId: ev.ClientMessageID, By: ev.By}}
 	case host.HostTurnDone:
 		f.Event = &webv1.Frame_TurnDone{TurnDone: &webv1.TurnDone{TurnId: ev.TurnID, Result: turnResult(ev.Result)}}
 	case host.HostTurnFailed:
@@ -122,7 +122,8 @@ func EventFromProto(f *webv1.Frame) host.HostEvent {
 	case *webv1.Frame_SubAgentEvent:
 		ev.SubAgent = agent.SubAgentEvent{Scope: v.SubAgentEvent.GetScope(), Depth: int(v.SubAgentEvent.GetDepth()), Event: toRunnerEvent(v.SubAgentEvent.GetEvent())}
 	case *webv1.Frame_UserInput:
-		ev.TurnID, ev.Message, ev.ClientMessageID = v.UserInput.GetTurnId(), v.UserInput.GetText(), v.UserInput.GetClientMessageId()
+		ev.TurnID, ev.Message = v.UserInput.GetTurnId(), v.UserInput.GetText()
+		ev.ClientMessageID, ev.By = v.UserInput.GetClientMessageId(), v.UserInput.GetBy()
 		if v.UserInput.GetSteer() {
 			ev.Label = steerLabel
 		}

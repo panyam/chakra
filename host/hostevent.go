@@ -211,8 +211,8 @@ type HostEvent struct {
 	// AskID identifies a pending ask on HostElicitRequest / HostElicitResolved,
 	// and a surface passes it back to RespondToAsk. Elicit holds the request
 	// on HostElicitRequest. By names the resolving surface on
-	// HostElicitResolved, and the client that ran the command on
-	// HostSessionUpdated. It is a label for people, such as "phone". Any
+	// HostElicitResolved, the client that sent the message on HostUserInput,
+	// and the one that ran the command on HostSessionUpdated. It is a label for people, such as "phone". Any
 	// client can send any label, so it grants nothing.
 	AskID  int64
 	Elicit *core.ElicitationRequest

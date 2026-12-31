@@ -549,6 +549,7 @@ pkg github.com/panyam/chakra/host, type TriggerConfig struct, Server string
 pkg github.com/panyam/chakra/host, type TurnEnder interface
 pkg github.com/panyam/chakra/host, type TurnEnder interface, TurnEnd(context.Context, *agent.TurnResult, error)
 pkg github.com/panyam/chakra/host, type TurnOptions struct
+pkg github.com/panyam/chakra/host, type TurnOptions struct, By string
 pkg github.com/panyam/chakra/host, type TurnOptions struct, ClientMessageID string
 pkg github.com/panyam/chakra/host, type TurnOptions struct, ResponseSchema core.RawJSON
 pkg github.com/panyam/chakra/host, var ErrClientMessageIDReused

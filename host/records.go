@@ -66,6 +66,7 @@ type framingRecord struct {
 	Label           string `json:"label,omitempty"`
 	ClientMessageID string `json:"clientMessageId,omitempty"`
 	Err             string `json:"err,omitempty"`
+	By              string `json:"by,omitempty"`
 }
 
 // framingKinds maps each host event kind that frames a turn to its record
@@ -104,7 +105,7 @@ func framingEvent(ev HostEvent) (agent.Event, bool) {
 	if !ok {
 		return agent.Event{}, false
 	}
-	data, err := json.Marshal(framingRecord{Message: ev.Message, Label: ev.Label, ClientMessageID: ev.ClientMessageID, Err: ev.Err})
+	data, err := json.Marshal(framingRecord{Message: ev.Message, Label: ev.Label, ClientMessageID: ev.ClientMessageID, Err: ev.Err, By: ev.By})
 	if err != nil {
 		return agent.Event{}, false
 	}
@@ -178,7 +179,7 @@ func (r *replayer) next(e agent.Event) (HostEvent, bool) {
 			return HostEvent{}, false
 		}
 	}
-	ev := HostEvent{Kind: kind, TurnID: e.Record.TurnID, Message: d.Message, Label: d.Label, ClientMessageID: d.ClientMessageID, Err: d.Err}
+	ev := HostEvent{Kind: kind, TurnID: e.Record.TurnID, Message: d.Message, Label: d.Label, ClientMessageID: d.ClientMessageID, Err: d.Err, By: d.By}
 	if kind == HostTurnDone {
 		ev.Result = r.lastResult
 	}

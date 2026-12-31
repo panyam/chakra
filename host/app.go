@@ -1162,6 +1162,12 @@ type TurnOptions struct {
 	// can match the event to the message it already shows. Submit also uses
 	// it to run a resent message only once. Empty gets a generated turn id.
 	ClientMessageID string
+
+	// By is a label for the client that sent the message, such as "terminal"
+	// or "phone". The user-input event has it, so every surface can show who
+	// asked. The model and the policy never see it. A resent message keeps
+	// the label it first had.
+	By string
 }
 
 // RunTurnWith is RunTurn with per-turn options, for a caller such as a
@@ -1258,7 +1264,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID string, in turnInput) (late
 		a.emit(HostEvent{Kind: HostTriggerFired, Label: in.label, TurnID: turnID})
 	}
 	if fromUser && !in.announced {
-		a.emit(HostEvent{Kind: HostUserInput, Message: input, TurnID: turnID, ClientMessageID: opts.ClientMessageID})
+		a.emit(HostEvent{Kind: HostUserInput, Message: input, TurnID: turnID, ClientMessageID: opts.ClientMessageID, By: opts.By})
 	}
 	if err := a.startExtensionTurns(ctx); err != nil {
 		return nil, a.failTurn(ctx, turnID, err)
@@ -1491,7 +1497,7 @@ func (a *App) REPL(ctx context.Context, in io.Reader, turnCtx func() (context.Co
 			}
 		default:
 			tctx, cancel := turnCtx()
-			a.RunTurn(tctx, line)
+			a.RunTurnWith(tctx, line, TurnOptions{By: localSurface})
 			cancel()
 		}
 		a.promptREPL()

@@ -28,7 +28,7 @@ var (
 	hostFields = map[host.HostEventKind][]string{
 		host.HostRunnerEvent:        {"RunnerEvent", "ToolSource"},
 		host.HostSubAgentEvent:      {"SubAgent", "ToolSource"},
-		host.HostUserInput:          {"TurnID", "Message", "Label", "ClientMessageID"},
+		host.HostUserInput:          {"TurnID", "Message", "Label", "ClientMessageID", "By"},
 		host.HostTurnDone:           {"TurnID", "Result"},
 		host.HostTurnFailed:         {"TurnID", "Err"},
 		host.HostTurnCancelled:      {"TurnID", "Err"},
