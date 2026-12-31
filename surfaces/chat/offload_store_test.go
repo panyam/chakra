@@ -4,11 +4,10 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/panyam/chakra"
-	"github.com/panyam/chakra/surfaces"
-	"github.com/panyam/mcpkit/core"
 )
 
 // buildWithOffload builds agentchat's App from a config file whose offload
@@ -37,34 +36,27 @@ type discard struct{}
 func (*discard) Write(p []byte) (int, error) { return len(p), nil }
 
 // #93. Offload set in config.json, with no --offload-threshold, still puts
-// blobs in --session-store's backend, so a resumed session's stubs resolve
-// after a restart.
+// results with --session-store's sessions, so a resumed session's stubs
+// resolve after a restart.
 func TestConfigOffloadUsesTheSessionStoreForBlobs(t *testing.T) {
-	db := filepath.Join(t.TempDir(), "s.db")
-	setup := buildWithOffload(t, "--session-store", "sqlite://"+db)
-	if setup.toolResults == nil {
-		t.Fatal("offload from config.json left blobs in memory")
-	}
-	ctx := context.Background()
-	if _, err := setup.toolResults.PutToolResult(ctx, agent.PutToolResultRequest{
-		Ref:    "res:a",
-		Result: core.ToolResult{Content: []core.Content{{Type: "text", Text: "payload"}}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	// A later process opens the same file.
-	again, err := surfaces.ToolResultStoreFromSpec("sqlite://"+db, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp, err := again.GetToolResult(ctx, agent.GetToolResultRequest{Ref: "res:a"}); err != nil || !resp.Found {
-		t.Fatalf("the blob didn't survive a reopen: %+v, %v", resp, err)
-	}
-}
-
-func TestConfigOffloadUsesTheOffloadDir(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "blobs")
-	if setup := buildWithOffload(t, "--offload-dir", dir); setup.toolResults == nil {
-		t.Fatal("--offload-dir with offload from config.json left blobs in memory")
+	dir := t.TempDir()
+	for _, c := range []struct {
+		want  string
+		flags []string
+	}{
+		{filepath.Join(dir, "s"), nil},
+		{filepath.Join(dir, "blobs"), []string{"--blob-dir", filepath.Join(dir, "blobs")}},
+	} {
+		setup := buildWithOffload(t, append(c.flags, "--session-store", "sqlite://"+filepath.Join(dir, "s.db"))...)
+		k, ok := setup.store.(agent.BlobKeeper)
+		if !ok || k.Blobs() == nil {
+			t.Fatal("offload from config.json left blobs in memory")
+		}
+		if _, err := k.Blobs().PutBlob(context.Background(), agent.PutBlobRequest{RunID: "s1", Body: strings.NewReader("payload")}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(c.want, "s1", "blobs")); err != nil {
+			t.Error(err)
+		}
 	}
 }

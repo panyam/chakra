@@ -131,6 +131,36 @@ func (s *FileBlobStore) GetBlob(ctx context.Context, req agent.GetBlobRequest) (
 	return agent.GetBlobResponse{Body: f, Size: info.Size(), Found: true}, nil
 }
 
+// FindBlob implements agent.BlobStore.
+func (s *FileBlobStore) FindBlob(ctx context.Context, req agent.FindBlobRequest) (agent.FindBlobResponse, error) {
+	dir, err := s.blobs(req.RunID)
+	if err != nil {
+		return agent.FindBlobResponse{}, err
+	}
+	if err := agent.CheckBlobPrefix(req.Prefix); err != nil {
+		return agent.FindBlobResponse{}, err
+	}
+	files, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return agent.FindBlobResponse{}, nil
+	}
+	if err != nil {
+		return agent.FindBlobResponse{}, fmt.Errorf("store: finding a blob: %w", err)
+	}
+	var out agent.FindBlobResponse
+	for _, f := range files {
+		hash := "sha256:" + f.Name()
+		if !strings.HasPrefix(hash, req.Prefix) || agent.CheckBlobHash(hash) != nil {
+			continue
+		}
+		if out.Found {
+			return agent.FindBlobResponse{}, agent.ErrAmbiguousBlob
+		}
+		out = agent.FindBlobResponse{Hash: hash, Found: true}
+	}
+	return out, nil
+}
+
 // CopyBlobs implements agent.BlobStore.
 func (s *FileBlobStore) CopyBlobs(ctx context.Context, req agent.CopyBlobsRequest) (agent.CopyBlobsResponse, error) {
 	from, err := s.blobs(req.FromRunID)

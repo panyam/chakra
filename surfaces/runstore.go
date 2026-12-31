@@ -6,6 +6,7 @@ package surfaces
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/redis/go-redis/v9"
@@ -68,56 +69,51 @@ func openSQLite(path string) gorm.Dialector {
 	return sqlite.Open(path + "?_busy_timeout=5000&_txlock=immediate")
 }
 
-// ToolResultStoreFromSpec maps a session-store spec to the store that holds
-// offloaded tool results, so blobs live in the same backend as the sessions
-// whose stubs point at them (#93). A non-empty dir wins over spec, and
-// results become files under it (store.FileToolResultStore), which survive a
-// restart with no server.
+// SessionStoreFromSpec is RunStoreFromSpec with the sessions' images and big
+// tool results in blobs (store.WithBlobs), one folder per session:
 //
-//   - "" (empty)        returns (nil, nil), so the host uses its in-memory
-//     default.
-//   - "memory"          one in-memory store. A surface that hosts several Apps
-//     shares it between them, so a session the surface rehydrates in the same
-//     process still finds its blobs. They die with the process.
-//   - "sqlite://…", "redis://…", "postgres://…"
-//     restart-surviving blobs in that backend, on a connection of their own.
+//	<blobDir>/<session id>/blobs/
 //
-// An unknown spec is an error, as for RunStoreFromSpec. The host reads the
-// store only when its Config.Offload is set.
-func ToolResultStoreFromSpec(spec, dir string) (agent.ToolResultStore, error) {
-	if dir != "" {
-		return store.NewFileToolResultStore(dir)
+// An empty blobDir picks the place from spec.
+//
+//   - "sqlite://…/sessions.db" uses the folder beside it named like it,
+//     …/sessions/.
+//   - "memory" keeps the blobs in memory too.
+//   - "redis://…" and "postgres://…" have no folder of their own, since
+//     several machines can share them. Without a blobDir, images are stored
+//     inline, and offloaded results are lost on a restart.
+//
+// An empty spec saves no sessions, so it returns (nil, nil) and ignores
+// blobDir.
+func SessionStoreFromSpec(spec, blobDir string) (agent.RunStore, error) {
+	runs, err := RunStoreFromSpec(spec)
+	if err != nil || runs == nil {
+		return nil, err
 	}
-	switch {
-	case spec == "":
-		return nil, nil
-	case spec == "memory":
-		return store.NewInMemoryToolResultStore(), nil
-	case strings.HasPrefix(spec, "redis://"):
-		addr := strings.TrimPrefix(spec, "redis://")
-		if addr == "" {
-			return nil, fmt.Errorf("surfaces: --session-store redis:// needs host:port")
+	if blobDir == "" {
+		if spec == "memory" {
+			return store.WithBlobs(runs, store.NewInMemoryBlobStore()), nil
 		}
-		return redisstore.NewToolResultStore(redis.NewClient(&redis.Options{Addr: addr})), nil
-	case strings.HasPrefix(spec, "sqlite://"):
-		path := strings.TrimPrefix(spec, "sqlite://")
-		if path == "" {
-			return nil, fmt.Errorf("surfaces: --session-store sqlite:// needs a file path")
+		db, ok := strings.CutPrefix(spec, "sqlite://")
+		if !ok {
+			return runs, nil
 		}
-		db, err := openGormDB(openSQLite(path))
-		if err != nil {
-			return nil, err
-		}
-		return gormstore.NewToolResultStore(db)
-	case isPostgres(spec):
-		db, err := openGormDB(postgres.Open(spec))
-		if err != nil {
-			return nil, err
-		}
-		return gormstore.NewToolResultStore(db)
-	default:
-		return nil, fmt.Errorf("surfaces: unknown --session-store %q", spec)
+		blobDir = blobDirFor(db)
 	}
+	blobs, err := store.NewFileBlobStore(blobDir)
+	if err != nil {
+		return nil, err
+	}
+	return store.WithBlobs(runs, blobs), nil
+}
+
+// blobDirFor names the folder beside a SQLite file. A file without an
+// extension can't share its name with a folder.
+func blobDirFor(db string) string {
+	if ext := filepath.Ext(db); ext != "" && ext != filepath.Base(db) {
+		return strings.TrimSuffix(db, ext)
+	}
+	return db + "-sessions"
 }
 
 // openGormStore opens the dialector and wraps it in the RunStore.

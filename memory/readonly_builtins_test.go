@@ -17,7 +17,9 @@ func TestBuiltinToolsDeclareReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	off := agent.NewOffloadingSource(agent.NewFuncSource(), store.NewInMemoryToolResultStore(), agent.OffloadConfig{})
+	off := agent.NewOffloadingSource(agent.NewFuncSource(), func(context.Context) agent.RunBlobs {
+		return agent.RunBlobs{Store: store.NewInMemoryBlobStore(), RunID: "r"}
+	}, agent.OffloadConfig{})
 	want := map[string]bool{
 		RecallToolName:            true,
 		agent.ListAgentsToolName:  true,

@@ -29,6 +29,7 @@ var (
 	_ agent.RunStore   = (*BlobRunStore)(nil)
 	_ agent.RunDeleter = (*BlobRunStore)(nil)
 	_ agent.RunReader  = (*BlobRunStore)(nil)
+	_ agent.BlobKeeper = (*BlobRunStore)(nil)
 )
 
 // WithBlobs returns a view of inner that keeps media in blobs. Put it directly
@@ -37,7 +38,7 @@ func WithBlobs(inner agent.RunStore, blobs agent.BlobStore) *BlobRunStore {
 	return &BlobRunStore{inner: inner, blobs: blobs}
 }
 
-// Blobs returns the store that holds the runs' blobs.
+// Blobs implements agent.BlobKeeper.
 func (s *BlobRunStore) Blobs() agent.BlobStore { return s.blobs }
 
 func (s *BlobRunStore) run(id string) agent.RunBlobs {

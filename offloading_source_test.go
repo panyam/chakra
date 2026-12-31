@@ -31,11 +31,11 @@ func (s *scriptedSource) Call(context.Context, string, map[string]any) (*core.To
 	return &r, nil
 }
 
-func newOffloader(t *testing.T, result core.ToolResult, cfg OffloadConfig) (*OffloadingSource, *memResults) {
+func newOffloader(t *testing.T, result core.ToolResult, cfg OffloadConfig) (*OffloadingSource, *memBlobs) {
 	t.Helper()
-	store := newMemResults()
+	store := newMemBlobs()
 	src := &scriptedSource{def: core.ToolDef{Name: "dump"}, result: result}
-	return NewOffloadingSource(src, store, cfg), store
+	return NewOffloadingSource(src, store.run, cfg), store
 }
 
 func callDump(t *testing.T, o *OffloadingSource) *core.ToolResult {
@@ -54,7 +54,7 @@ func TestOffloadingSource_SmallResultInlineUnchanged(t *testing.T) {
 		t.Fatalf("small result was altered: %q", toolResultText(res))
 	}
 	// nothing stored
-	if resp, _ := store.GetToolResult(context.Background(), GetToolResultRequest{Ref: "res:anything"}); resp.Found {
+	if store.count() != 0 {
 		t.Fatal("small result should not have been offloaded")
 	}
 }
@@ -78,11 +78,11 @@ func TestOffloadingSource_LargeResultStubbedAndStored(t *testing.T) {
 
 	// the ref in the stub resolves to the full result
 	ref := extractRef(t, stub)
-	resp, err := store.GetToolResult(context.Background(), GetToolResultRequest{Ref: ref})
-	if err != nil || !resp.Found {
+	res2, found, err := store.run(context.Background()).OffloadedResult(context.Background(), ref)
+	if err != nil || !found {
 		t.Fatalf("stored ref %q not found: %v", ref, err)
 	}
-	if toolResultText(&resp.Result) != big {
+	if toolResultText(&res2) != big {
 		t.Fatal("stored result does not match the original payload")
 	}
 }

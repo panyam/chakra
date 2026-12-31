@@ -54,7 +54,7 @@ type state struct {
 	mu     sync.Mutex
 	slots  *agent.Slots
 	m      *common.Meter
-	stores []*caseStore
+	stores []*caseBlobs
 }
 
 // meter returns the ladder's meter, wrapping p the first time.
@@ -105,9 +105,10 @@ func (s *state) reset() error {
 	return nil
 }
 
-// store returns an empty tool result store that each case's Setup clears.
-func (s *state) store() *caseStore {
-	cs := &caseStore{}
+// blobs returns an empty place for offloaded pages that each case's Setup
+// clears.
+func (s *state) blobs() *caseBlobs {
+	cs := &caseBlobs{}
 	cs.clear()
 	s.mu.Lock()
 	s.stores = append(s.stores, cs)

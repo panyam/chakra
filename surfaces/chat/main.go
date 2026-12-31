@@ -129,8 +129,8 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.String("stop-key", defaultStopKey, "with --ui tui or notebook, the key that stops the running turn, such as ctrl+x, alt+s or f2. The TUI also takes esc")
 	fl.Int("context-window", 0, "model context window in tokens; enables a 'N% context left' gauge in the status line (0 = show token counts only)")
 	fl.Bool("no-color", false, "disable color/ANSI styling on every surface (also honored via NO_COLOR / TERM=dumb)")
-	fl.Int("offload-threshold", 0, "offload tool results at/over N bytes to a store, feeding the model a stub + read_tool_result (0 = off; blobs use --session-store's backend)")
-	fl.String("offload-dir", "", "store offloaded tool results as files under this directory (no server needed); overrides --session-store for blobs")
+	fl.Int("offload-threshold", 0, "offload tool results at/over N bytes to a store, feeding the model a stub + read_tool_result (0 = off; see --blob-dir for where they go)")
+	fl.String("blob-dir", "", "with --session-store, keep each session's images and big tool results in <dir>/<session id>/blobs (empty = a folder beside the sqlite file; with redis or postgres, images are stored inline and big results only in memory)")
 	fl.Bool("memory", false, "enable working memory: remember/recall/forget tools the model manages across turns (in-memory store)")
 	fl.Bool("memory-inject-summary", false, "with --memory, prepend a summary of the scratchpad before each turn (costs tokens; off = recall on demand)")
 	fl.Int("memory-summary-max-items", 0, "with --memory-inject-summary, cap the injected summary to the newest N notes (0 = all)")
@@ -166,10 +166,7 @@ type appSetup struct {
 	app   *host.App
 	cfg   *host.Config
 	store agent.RunStore
-	// toolResults is the offload blob store handed to the App, or nil when
-	// the App uses its in-memory default.
-	toolResults agent.ToolResultStore
-	close       func()
+	close func()
 }
 
 // buildApp builds the App from the flags, and every agentchat mode shares it.
@@ -242,7 +239,7 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 		appOpts = append(slices.Clip(appOpts), host.WithConfigOverlay(configPath))
 	}
 	sessionStore := v.GetString("session-store")
-	st, err := surfaces.RunStoreFromSpec(sessionStore)
+	st, err := surfaces.SessionStoreFromSpec(sessionStore, v.GetString("blob-dir"))
 	if err != nil {
 		closeAll()
 		return nil, err
@@ -265,21 +262,10 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 			return nil, err
 		}
 	}
-	// Offload can come from --offload-threshold, config.json or configure.
-	// Whichever set it, blobs go where --offload-dir or --session-store say,
-	// so a resumed session's stubs still resolve (#93).
-	var toolResults agent.ToolResultStore
-	if cfg.Offload != nil {
-		if toolResults, err = surfaces.ToolResultStoreFromSpec(sessionStore, v.GetString("offload-dir")); err != nil {
-			closeAll()
-			return nil, err
-		}
-	}
 	app, err := surfaces.BuildApp(surfaces.AppSpec{
 		Config:         cfg,
 		Workspace:      wsCfg,
 		RunStore:       st,
-		ToolResults:    toolResults,
 		Memory:         memorySpec(v, sessionStore),
 		Compaction:     compaction(v),
 		TracerProvider: tel.Tracer,
@@ -294,7 +280,7 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 		return nil, err
 	}
 	closers = append(closers, app.Close)
-	return &appSetup{app: app, cfg: cfg, store: st, toolResults: toolResults, close: closeAll}, nil
+	return &appSetup{app: app, cfg: cfg, store: st, close: closeAll}, nil
 }
 
 // memorySpec reads the --memory flags, or returns nil without --memory.

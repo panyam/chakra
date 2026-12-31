@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"maps"
+	"strings"
 	"sync"
 
 	agent "github.com/panyam/chakra"
@@ -62,6 +63,29 @@ func (s *InMemoryBlobStore) GetBlob(ctx context.Context, req agent.GetBlobReques
 		return agent.GetBlobResponse{}, nil
 	}
 	return agent.GetBlobResponse{Body: seekBody{bytes.NewReader(b)}, Size: int64(len(b)), Found: true}, nil
+}
+
+// FindBlob implements agent.BlobStore.
+func (s *InMemoryBlobStore) FindBlob(ctx context.Context, req agent.FindBlobRequest) (agent.FindBlobResponse, error) {
+	if req.RunID == "" {
+		return agent.FindBlobResponse{}, agent.ErrInvalidBlobRun
+	}
+	if err := agent.CheckBlobPrefix(req.Prefix); err != nil {
+		return agent.FindBlobResponse{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out agent.FindBlobResponse
+	for hash := range s.runs[req.RunID] {
+		if !strings.HasPrefix(hash, req.Prefix) {
+			continue
+		}
+		if out.Found {
+			return agent.FindBlobResponse{}, agent.ErrAmbiguousBlob
+		}
+		out = agent.FindBlobResponse{Hash: hash, Found: true}
+	}
+	return out, nil
 }
 
 // CopyBlobs implements agent.BlobStore.

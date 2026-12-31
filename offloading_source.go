@@ -1,11 +1,11 @@
 package agent
 
 import (
+	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 
@@ -41,8 +41,7 @@ const defaultMediaThreshold = 1 << 20
 const defaultReadLimit = 4000
 
 // OffloadConfig tunes an OffloadingSource. The zero value is usable and
-// gives the default threshold and preview. Store is the only required
-// input, and the constructor takes it as an argument.
+// gives the default threshold and preview.
 type OffloadConfig struct {
 	// Threshold is the offload cutoff in bytes of flattened result text.
 	// Zero means 4096 bytes. Results below it inline
@@ -80,9 +79,12 @@ type OffloadConfig struct {
 // inline. Errors are usually short, and truncating one is worse than
 // keeping it. The stored blob keeps the full result, including
 // StructuredContent. The stub is text-only.
+//
+// A result is stored as JSON, and each of its images and files as a blob of
+// its own (RunBlobs.PackResult).
 type OffloadingSource struct {
 	src   ToolSource
-	store ToolResultStore
+	blobs func(context.Context) RunBlobs
 	cfg   OffloadConfig
 	read  *FuncSource
 }
@@ -122,12 +124,13 @@ type readToolResultArgs struct {
 // whole payload, and offloading exists to avoid exactly that.
 const defaultGrepMaxLines = 200
 
-// NewOffloadingSource wraps src, offloading over-threshold results into
-// store. Store is required; a nil store panics at construction rather
-// than silently dropping results at call time.
-func NewOffloadingSource(src ToolSource, store ToolResultStore, cfg OffloadConfig) *OffloadingSource {
-	if store == nil {
-		panic("agent: NewOffloadingSource requires a non-nil ToolResultStore")
+// NewOffloadingSource wraps src and moves over-threshold results into blobs.
+// It calls blobs for the current run each time it stores or reads one, so a
+// caller that switches runs needs no new source. A nil blobs panics here
+// rather than on the first big result.
+func NewOffloadingSource(src ToolSource, blobs func(context.Context) RunBlobs, cfg OffloadConfig) *OffloadingSource {
+	if blobs == nil {
+		panic("agent: NewOffloadingSource needs a blobs func")
 	}
 	if cfg.Threshold == 0 {
 		cfg.Threshold = defaultOffloadThreshold
@@ -138,7 +141,7 @@ func NewOffloadingSource(src ToolSource, store ToolResultStore, cfg OffloadConfi
 	if cfg.MediaThreshold == 0 {
 		cfg.MediaThreshold = defaultMediaThreshold
 	}
-	o := &OffloadingSource{src: src, store: store, cfg: cfg, read: NewFuncSource()}
+	o := &OffloadingSource{src: src, blobs: blobs, cfg: cfg, read: NewFuncSource()}
 	// Neither step can fail for a fresh FuncSource, one unique name and a
 	// fixed struct. Ignore the errors to keep the constructor total.
 	def, _ := funcToolDef[readToolResultArgs](ReadToolResultName,
@@ -192,13 +195,9 @@ func (o *OffloadingSource) maybeOffload(ctx context.Context, name string, res *c
 	if len(text) < threshold && !o.mediaOver(media) {
 		return res, nil
 	}
-	ref := contentRef(text, mediaData(res, media)...)
-	got, err := o.store.GetToolResult(ctx, GetToolResultRequest{Ref: ref})
-	seen := err == nil && got.Found
-	if !seen {
-		if _, err := o.store.PutToolResult(ctx, PutToolResultRequest{Ref: ref, Result: *res}); err != nil {
-			return nil, fmt.Errorf("agent: offloading %q result: %w", name, err)
-		}
+	ref, seen, err := o.blobs(ctx).putResult(ctx, res)
+	if err != nil {
+		return nil, fmt.Errorf("agent: offloading %q result: %w", name, err)
 	}
 	return &core.ToolResult{
 		Content: []core.Content{{Type: "text", Text: o.stub(ref, text, res, media, seen)}},
@@ -234,21 +233,6 @@ func mediaItems(res *core.ToolResult) []mediaItem {
 			continue
 		}
 		out = append(out, mediaItem{index: i, mime: mime, size: Part{Data: data}.Size()})
-	}
-	return out
-}
-
-// mediaData returns what identifies each media item for the ref: its type,
-// MIME type and data.
-func mediaData(res *core.ToolResult, media []mediaItem) []string {
-	out := make([]string, 0, len(media))
-	for _, m := range media {
-		c := res.Content[m.index]
-		data := c.Data
-		if c.Resource != nil && data == "" {
-			data = c.Resource.Blob
-		}
-		out = append(out, c.Type+"\x00"+m.mime+"\x00"+data)
 	}
 	return out
 }
@@ -312,21 +296,21 @@ func (o *OffloadingSource) readPart(ctx context.Context, in readToolResultArgs) 
 	text := func(s string) *core.ToolResult {
 		return &core.ToolResult{Content: []core.Content{{Type: "text", Text: s}}}
 	}
-	resp, err := o.store.GetToolResult(ctx, GetToolResultRequest{Ref: in.Ref})
+	res, found, err := o.blobs(ctx).OffloadedResult(ctx, in.Ref)
 	if err != nil {
 		return errorToolResult(fmt.Sprintf("reading tool result %q: %v", in.Ref, err)), nil
 	}
-	if !resp.Found {
-		return text(fmt.Sprintf("tool result %q is no longer available (expired or evicted); re-run the tool if you still need it.", in.Ref)), nil
+	if !found {
+		return text(fmt.Sprintf("tool result %q is no longer available; re-run the tool if you still need it.", in.Ref)), nil
 	}
-	media := mediaItems(&resp.Result)
+	media := mediaItems(&res)
 	if in.Part < 1 || in.Part > len(media) {
 		return text(fmt.Sprintf("%s has %d part(s); part %d doesn't exist.", in.Ref, len(media), in.Part)), nil
 	}
 	m := media[in.Part-1]
 	return &core.ToolResult{Content: []core.Content{
 		{Type: "text", Text: fmt.Sprintf("part %d of %s: %s, %s", in.Part, in.Ref, m.mime, humanSize(m.size))},
-		resp.Result.Content[m.index],
+		res.Content[m.index],
 	}}, nil
 }
 
@@ -334,9 +318,9 @@ func (o *OffloadingSource) readPart(ctx context.Context, in readToolResultArgs) 
 // result. It shows the size, the ref, a leading preview, and the retrieval
 // instruction. Imagine a model that re-reads a file it has already paged
 // through. Without a hint it pages through the file again (#109). So when
-// the store already held the result, the stub says so. It keeps the
-// preview, since a store shared across conversations shows the repeat
-// stub to a conversation that never saw the first (#464).
+// the run already had the result, the stub says so. It keeps the
+// preview, since compaction can drop the first stub from the context, and
+// sub-agents that share a store see each other's (#464).
 //
 // A result with media previews its text without the part notes, which say
 // "not sent" and would mislead here. Its size counts the media, and a line
@@ -392,16 +376,16 @@ func OffloadedRef(res *core.ToolResult) (ref string, ok bool) {
 
 // readToolResult serves a window or grep over an offloaded result. An
 // unknown ref is a graceful (non-error) answer, since a stub can outlive
-// its blob once a backend evicts it.
+// its blob, and a model can mistype a ref.
 func (o *OffloadingSource) readToolResult(ctx context.Context, in readToolResultArgs) (string, error) {
-	resp, err := o.store.GetToolResult(ctx, GetToolResultRequest{Ref: in.Ref})
+	res, found, err := o.blobs(ctx).OffloadedResult(ctx, in.Ref)
 	if err != nil {
 		return "", fmt.Errorf("reading tool result %q: %w", in.Ref, err)
 	}
-	if !resp.Found {
-		return fmt.Sprintf("tool result %q is no longer available (expired or evicted); re-run the tool if you still need it.", in.Ref), nil
+	if !found {
+		return fmt.Sprintf("tool result %q is no longer available; re-run the tool if you still need it.", in.Ref), nil
 	}
-	text := toolResultText(&resp.Result)
+	text := toolResultText(&res)
 
 	if in.Pattern != "" {
 		re, err := regexp.Compile(in.Pattern)
@@ -504,19 +488,63 @@ func grepLines(lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern s
 	return strings.Join(out, "\n")
 }
 
-// contentRef names a stored result by its content: its text, then each
-// media item's identity from mediaData. A result with no media hashes its
-// text alone, so text refs match the ones older versions minted. Re-reading an unchanged
-// file stores the same output twice, and both copies get one ref. So the
-// second stub can say the result was seen before. The ref uses 48 bits of
-// SHA-256, the same width ext/files uses for its file hashes. That is
-// enough that two different results in one store don't collide by accident.
-func contentRef(text string, media ...string) string {
-	h := sha256.New()
-	h.Write([]byte(text))
-	for _, m := range media {
-		h.Write([]byte{0})
-		h.Write([]byte(m))
+// refDigits is how much of the hash a ref has, 48 bits. A model copies a ref
+// into its next call, so it is short.
+const refDigits = 12
+
+// putResult stores res as JSON, with its media in blobs of their own, and
+// returns its ref. The ref is the start of the JSON's hash, so equal results
+// get one ref, and seen says that the run already had this one.
+func (r RunBlobs) putResult(ctx context.Context, res *core.ToolResult) (ref string, seen bool, err error) {
+	packed, err := r.PackResult(ctx, res)
+	if err != nil {
+		return "", false, err
 	}
-	return "res:" + hex.EncodeToString(h.Sum(nil)[:6])
+	raw, err := json.Marshal(packed)
+	if err != nil {
+		return "", false, err
+	}
+	hash := BlobHash(raw)
+	ref = "res:" + strings.TrimPrefix(hash, blobHashPrefix)[:refDigits]
+	got, err := r.Store.GetBlob(ctx, GetBlobRequest{RunID: r.RunID, Hash: hash})
+	if err != nil {
+		return "", false, err
+	}
+	if got.Found {
+		return ref, true, got.Body.Close()
+	}
+	_, err = r.Store.PutBlob(ctx, PutBlobRequest{RunID: r.RunID, Body: bytes.NewReader(raw)})
+	return ref, false, err
+}
+
+// OffloadedResult returns the full result that an OffloadingSource stored
+// under ref, which OffloadedRef reads from a stub. found is false for a ref
+// this run doesn't have, including one that isn't a ref at all.
+func (r RunBlobs) OffloadedResult(ctx context.Context, ref string) (res core.ToolResult, found bool, err error) {
+	digits, ok := strings.CutPrefix(ref, "res:")
+	if !ok || CheckBlobPrefix(blobHashPrefix+digits) != nil {
+		return res, false, nil
+	}
+	at, err := r.Store.FindBlob(ctx, FindBlobRequest{RunID: r.RunID, Prefix: blobHashPrefix + digits})
+	if err != nil || !at.Found {
+		return res, false, err
+	}
+	got, err := r.Store.GetBlob(ctx, GetBlobRequest{RunID: r.RunID, Hash: at.Hash})
+	if err != nil || !got.Found {
+		return res, false, err
+	}
+	defer got.Body.Close()
+	raw, err := io.ReadAll(got.Body)
+	if err != nil {
+		return res, false, err
+	}
+	var packed core.ToolResult
+	if json.Unmarshal(raw, &packed) != nil || packed.Content == nil {
+		return res, false, nil // the ref matched an image or a file
+	}
+	full, err := r.UnpackResult(ctx, &packed)
+	if err != nil {
+		return res, false, err
+	}
+	return *full, true, nil
 }

@@ -11,6 +11,12 @@ import (
 	agent "github.com/panyam/chakra"
 )
 
+// twinA and twinB are contents whose hashes both start with b3de1bbe.
+const (
+	twinA = "twin 117425"
+	twinB = "twin 119165"
+)
+
 // CheckBlobStore runs the agent.BlobStore contract against an empty store.
 // Each backend calls it from its own tests.
 func CheckBlobStore(t *testing.T, s agent.BlobStore) {
@@ -87,6 +93,36 @@ func CheckBlobStore(t *testing.T, s agent.BlobStore) {
 		del(t, "a")
 		if _, ok := get(t, "a/b", agent.BlobHash([]byte("of a/b"))); !ok {
 			t.Error("deleting run a removed a blob of run a/b")
+		}
+	})
+
+	t.Run("find by the start of the hash", func(t *testing.T) {
+		h := put(t, "find", "one")
+		find := func(run, prefix string) (agent.FindBlobResponse, error) {
+			return s.FindBlob(ctx, agent.FindBlobRequest{RunID: run, Prefix: prefix})
+		}
+		for _, n := range []int{8, 12, 64} {
+			if got, err := find("find", h[:len("sha256:")+n]); err != nil || !got.Found || got.Hash != h {
+				t.Errorf("FindBlob with %d digits = %+v, %v", n, got, err)
+			}
+		}
+		if got, err := find("stranger", h); err != nil || got.Found {
+			t.Errorf("FindBlob in another run = %+v, %v", got, err)
+		}
+		if got, err := find("find", "sha256:0123456789ab"); err != nil || got.Found {
+			t.Errorf("FindBlob of nothing = %+v, %v", got, err)
+		}
+		// These two contents share their first 8 digits.
+		put(t, "twins", twinA)
+		put(t, "twins", twinB)
+		p := agent.BlobHash([]byte(twinA))[:len("sha256:")+8]
+		if _, err := find("twins", p); !errors.Is(err, agent.ErrAmbiguousBlob) {
+			t.Errorf("FindBlob with two matches = %v, want ErrAmbiguousBlob", err)
+		}
+		for _, bad := range []string{"", "sha256:", "sha256:abc", "sha256:../../../x", strings.TrimPrefix(h, "sha256:")} {
+			if _, err := find("find", bad); !errors.Is(err, agent.ErrInvalidBlobHash) {
+				t.Errorf("FindBlob(%q) = %v, want ErrInvalidBlobHash", bad, err)
+			}
 		}
 	})
 

@@ -119,6 +119,7 @@ pkg github.com/panyam/chakra, func BlobDataHash(string) (string, bool)
 pkg github.com/panyam/chakra, func BlobHash([]byte) string
 pkg github.com/panyam/chakra, func CapabilitiesOf(Provider) Capabilities
 pkg github.com/panyam/chakra, func CheckBlobHash(string) error
+pkg github.com/panyam/chakra, func CheckBlobPrefix(string) error
 pkg github.com/panyam/chakra, func CollapseStuckSteps(StuckKeyFunc) StuckPolicy
 pkg github.com/panyam/chakra, func CombineClassifiers(...ClassifyFunc) ClassifyFunc
 pkg github.com/panyam/chakra, func CombineReach(...ReachFunc) ReachFunc
@@ -151,7 +152,7 @@ pkg github.com/panyam/chakra, func NewFanOutSource(FanOutConfig) (*FanOutSource,
 pkg github.com/panyam/chakra, func NewFilterSource(ToolSource, func(core.ToolDef) bool) *FilterSource
 pkg github.com/panyam/chakra, func NewFuncSource() *FuncSource
 pkg github.com/panyam/chakra, func NewMultiSource(...MultiOption) *MultiSource
-pkg github.com/panyam/chakra, func NewOffloadingSource(ToolSource, ToolResultStore, OffloadConfig) *OffloadingSource
+pkg github.com/panyam/chakra, func NewOffloadingSource(ToolSource, func(context.Context) RunBlobs, OffloadConfig) *OffloadingSource
 pkg github.com/panyam/chakra, func NewPlanTool() *PlanTool
 pkg github.com/panyam/chakra, func NewPolicyGate(PolicyGateConfig) (*PolicyGate, error)
 pkg github.com/panyam/chakra, func NewRepeatCache(RepeatCacheConfig) ToolMiddleware
@@ -317,6 +318,7 @@ pkg github.com/panyam/chakra, method (PolicyDeciderFunc) Decide(context.Context,
 pkg github.com/panyam/chakra, method (PolicyRequest) NotGiven() []Reach
 pkg github.com/panyam/chakra, method (Reach) String() string
 pkg github.com/panyam/chakra, method (Recorders) Record(context.Context, DecisionRecord)
+pkg github.com/panyam/chakra, method (RunBlobs) OffloadedResult(context.Context, string) (core.ToolResult, bool, error)
 pkg github.com/panyam/chakra, method (RunBlobs) PackEvents(context.Context, []Event) ([]Event, error)
 pkg github.com/panyam/chakra, method (RunBlobs) PackMessages(context.Context, []Message) ([]Message, error)
 pkg github.com/panyam/chakra, method (RunBlobs) PackResult(context.Context, *core.ToolResult) (*core.ToolResult, error)
@@ -372,9 +374,12 @@ pkg github.com/panyam/chakra, type AsyncAgentSourceConfig struct, Runner *Runner
 pkg github.com/panyam/chakra, type AsyncResult struct
 pkg github.com/panyam/chakra, type AsyncResult struct, Ack string
 pkg github.com/panyam/chakra, type AsyncResult struct, Await func(context.Context) (IncomingEvent, error)
+pkg github.com/panyam/chakra, type BlobKeeper interface
+pkg github.com/panyam/chakra, type BlobKeeper interface, Blobs() BlobStore
 pkg github.com/panyam/chakra, type BlobStore interface
 pkg github.com/panyam/chakra, type BlobStore interface, CopyBlobs(context.Context, CopyBlobsRequest) (CopyBlobsResponse, error)
 pkg github.com/panyam/chakra, type BlobStore interface, DeleteBlobs(context.Context, DeleteBlobsRequest) (DeleteBlobsResponse, error)
+pkg github.com/panyam/chakra, type BlobStore interface, FindBlob(context.Context, FindBlobRequest) (FindBlobResponse, error)
 pkg github.com/panyam/chakra, type BlobStore interface, GetBlob(context.Context, GetBlobRequest) (GetBlobResponse, error)
 pkg github.com/panyam/chakra, type BlobStore interface, PutBlob(context.Context, PutBlobRequest) (PutBlobResponse, error)
 pkg github.com/panyam/chakra, type CallClass struct
@@ -512,6 +517,12 @@ pkg github.com/panyam/chakra, type FanOutResult struct, Name string
 pkg github.com/panyam/chakra, type FanOutResult struct, Text string
 pkg github.com/panyam/chakra, type FanOutSource struct
 pkg github.com/panyam/chakra, type FilterSource struct
+pkg github.com/panyam/chakra, type FindBlobRequest struct
+pkg github.com/panyam/chakra, type FindBlobRequest struct, Prefix string
+pkg github.com/panyam/chakra, type FindBlobRequest struct, RunID string
+pkg github.com/panyam/chakra, type FindBlobResponse struct
+pkg github.com/panyam/chakra, type FindBlobResponse struct, Found bool
+pkg github.com/panyam/chakra, type FindBlobResponse struct, Hash string
 pkg github.com/panyam/chakra, type ForkRunRequest struct
 pkg github.com/panyam/chakra, type ForkRunRequest struct, AtMessage int
 pkg github.com/panyam/chakra, type ForkRunRequest struct, NewRunID string
@@ -541,11 +552,6 @@ pkg github.com/panyam/chakra, type GetBlobResponse struct
 pkg github.com/panyam/chakra, type GetBlobResponse struct, Body io.ReadCloser
 pkg github.com/panyam/chakra, type GetBlobResponse struct, Found bool
 pkg github.com/panyam/chakra, type GetBlobResponse struct, Size int64
-pkg github.com/panyam/chakra, type GetToolResultRequest struct
-pkg github.com/panyam/chakra, type GetToolResultRequest struct, Ref string
-pkg github.com/panyam/chakra, type GetToolResultResponse struct
-pkg github.com/panyam/chakra, type GetToolResultResponse struct, Found bool
-pkg github.com/panyam/chakra, type GetToolResultResponse struct, Result core.ToolResult
 pkg github.com/panyam/chakra, type GrantFunc func(context.Context, ToolCallInfo) bool
 pkg github.com/panyam/chakra, type GuidedDecoding struct
 pkg github.com/panyam/chakra, type GuidedDecoding struct, Grammar string
@@ -716,10 +722,6 @@ pkg github.com/panyam/chakra, type PutMemoryRequest struct
 pkg github.com/panyam/chakra, type PutMemoryRequest struct, Item MemoryItem
 pkg github.com/panyam/chakra, type PutMemoryRequest struct, Namespace string
 pkg github.com/panyam/chakra, type PutMemoryResponse struct
-pkg github.com/panyam/chakra, type PutToolResultRequest struct
-pkg github.com/panyam/chakra, type PutToolResultRequest struct, Ref string
-pkg github.com/panyam/chakra, type PutToolResultRequest struct, Result core.ToolResult
-pkg github.com/panyam/chakra, type PutToolResultResponse struct
 pkg github.com/panyam/chakra, type Reach struct
 pkg github.com/panyam/chakra, type Reach struct, Action string
 pkg github.com/panyam/chakra, type Reach struct, ID string
@@ -997,9 +999,6 @@ pkg github.com/panyam/chakra, type ToolMiddleware func(context.Context, ToolCall
 pkg github.com/panyam/chakra, type ToolOwner struct
 pkg github.com/panyam/chakra, type ToolOwner struct, Def core.ToolDef
 pkg github.com/panyam/chakra, type ToolOwner struct, SourceID string
-pkg github.com/panyam/chakra, type ToolResultStore interface
-pkg github.com/panyam/chakra, type ToolResultStore interface, GetToolResult(context.Context, GetToolResultRequest) (GetToolResultResponse, error)
-pkg github.com/panyam/chakra, type ToolResultStore interface, PutToolResult(context.Context, PutToolResultRequest) (PutToolResultResponse, error)
 pkg github.com/panyam/chakra, type ToolRule int
 pkg github.com/panyam/chakra, type ToolSelector func(context.Context, []Message, []core.ToolDef) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, type ToolSource interface
@@ -1081,6 +1080,7 @@ pkg github.com/panyam/chakra, type Usage struct, InputTokens int
 pkg github.com/panyam/chakra, type Usage struct, OutputTokens int
 pkg github.com/panyam/chakra, type Usage struct, ReasoningTokens int
 pkg github.com/panyam/chakra, type WindowStrategy string
+pkg github.com/panyam/chakra, var ErrAmbiguousBlob
 pkg github.com/panyam/chakra, var ErrContextBudget
 pkg github.com/panyam/chakra, var ErrInputRequired
 pkg github.com/panyam/chakra, var ErrInvalidBlobHash
@@ -1761,16 +1761,13 @@ pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Thinking *bool
 pkg github.com/panyam/chakra/provider, var GeminiThinkingLevels
 pkg github.com/panyam/chakra/provider, var ResponsesEfforts
 pkg github.com/panyam/chakra/store, func NewFileBlobStore(string) (*FileBlobStore, error)
-pkg github.com/panyam/chakra/store, func NewFileToolResultStore(string) (*FileToolResultStore, error)
 pkg github.com/panyam/chakra/store, func NewInMemoryBlobStore() *InMemoryBlobStore
 pkg github.com/panyam/chakra/store, func NewInMemoryMemoryStore(...MemoryStoreOption) *InMemoryMemoryStore
 pkg github.com/panyam/chakra/store, func NewInMemoryRunStore() *InMemoryRunStore
 pkg github.com/panyam/chakra/store, func NewInMemorySemanticStore(agent.Embedder, ...InMemorySemanticStoreOption) (*InMemorySemanticStore, error)
-pkg github.com/panyam/chakra/store, func NewInMemoryToolResultStore(...ToolResultStoreOption) *InMemoryToolResultStore
 pkg github.com/panyam/chakra/store, func Scoped(agent.RunStore, map[string]string) agent.RunStore
 pkg github.com/panyam/chakra/store, func WithBlobs(agent.RunStore, agent.BlobStore) *BlobRunStore
 pkg github.com/panyam/chakra/store, func WithMaxMemories(int) MemoryStoreOption
-pkg github.com/panyam/chakra/store, func WithMaxToolResults(int) ToolResultStoreOption
 pkg github.com/panyam/chakra/store, func WithSemanticMaxMemories(int) InMemorySemanticStoreOption
 pkg github.com/panyam/chakra/store, func WithSemanticTracerProvider(core.TracerProvider) InMemorySemanticStoreOption
 pkg github.com/panyam/chakra/store, method (*BlobRunStore) AppendEvents(context.Context, agent.AppendEventsRequest) (agent.AppendEventsResponse, error)
@@ -1787,12 +1784,12 @@ pkg github.com/panyam/chakra/store, method (*BlobRunStore) LoadRunInfo(context.C
 pkg github.com/panyam/chakra/store, method (*BlobRunStore) SetRunLabels(context.Context, agent.SetRunLabelsRequest) (agent.SetRunLabelsResponse, error)
 pkg github.com/panyam/chakra/store, method (*FileBlobStore) CopyBlobs(context.Context, agent.CopyBlobsRequest) (agent.CopyBlobsResponse, error)
 pkg github.com/panyam/chakra/store, method (*FileBlobStore) DeleteBlobs(context.Context, agent.DeleteBlobsRequest) (agent.DeleteBlobsResponse, error)
+pkg github.com/panyam/chakra/store, method (*FileBlobStore) FindBlob(context.Context, agent.FindBlobRequest) (agent.FindBlobResponse, error)
 pkg github.com/panyam/chakra/store, method (*FileBlobStore) GetBlob(context.Context, agent.GetBlobRequest) (agent.GetBlobResponse, error)
 pkg github.com/panyam/chakra/store, method (*FileBlobStore) PutBlob(context.Context, agent.PutBlobRequest) (agent.PutBlobResponse, error)
-pkg github.com/panyam/chakra/store, method (*FileToolResultStore) GetToolResult(context.Context, agent.GetToolResultRequest) (agent.GetToolResultResponse, error)
-pkg github.com/panyam/chakra/store, method (*FileToolResultStore) PutToolResult(context.Context, agent.PutToolResultRequest) (agent.PutToolResultResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryBlobStore) CopyBlobs(context.Context, agent.CopyBlobsRequest) (agent.CopyBlobsResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryBlobStore) DeleteBlobs(context.Context, agent.DeleteBlobsRequest) (agent.DeleteBlobsResponse, error)
+pkg github.com/panyam/chakra/store, method (*InMemoryBlobStore) FindBlob(context.Context, agent.FindBlobRequest) (agent.FindBlobResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryBlobStore) GetBlob(context.Context, agent.GetBlobRequest) (agent.GetBlobResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryBlobStore) PutBlob(context.Context, agent.PutBlobRequest) (agent.PutBlobResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemoryMemoryStore) DeleteMemory(context.Context, agent.DeleteMemoryRequest) (agent.DeleteMemoryResponse, error)
@@ -1812,10 +1809,9 @@ pkg github.com/panyam/chakra/store, method (*InMemoryRunStore) SetRunLabels(cont
 pkg github.com/panyam/chakra/store, method (*InMemorySemanticStore) DeleteMemory(context.Context, agent.DeleteMemoryRequest) (agent.DeleteMemoryResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemorySemanticStore) ListMemories(context.Context, agent.ListMemoriesRequest) (agent.ListMemoriesResponse, error)
 pkg github.com/panyam/chakra/store, method (*InMemorySemanticStore) PutMemory(context.Context, agent.PutMemoryRequest) (agent.PutMemoryResponse, error)
-pkg github.com/panyam/chakra/store, method (*InMemoryToolResultStore) GetToolResult(context.Context, agent.GetToolResultRequest) (agent.GetToolResultResponse, error)
-pkg github.com/panyam/chakra/store, method (*InMemoryToolResultStore) PutToolResult(context.Context, agent.PutToolResultRequest) (agent.PutToolResultResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) AppendEvents(context.Context, agent.AppendEventsRequest) (agent.AppendEventsResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) AppendMessages(context.Context, agent.AppendMessagesRequest) (agent.AppendMessagesResponse, error)
+pkg github.com/panyam/chakra/store, method (*ScopedRunStore) Blobs() agent.BlobStore
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) CreateRun(context.Context, agent.CreateRunRequest) (agent.CreateRunResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) DeleteRun(context.Context, agent.DeleteRunRequest) (agent.DeleteRunResponse, error)
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) ForkRun(context.Context, agent.ForkRunRequest) (agent.ForkRunResponse, error)
@@ -1828,16 +1824,13 @@ pkg github.com/panyam/chakra/store, method (*ScopedRunStore) Scope() map[string]
 pkg github.com/panyam/chakra/store, method (*ScopedRunStore) SetRunLabels(context.Context, agent.SetRunLabelsRequest) (agent.SetRunLabelsResponse, error)
 pkg github.com/panyam/chakra/store, type BlobRunStore struct
 pkg github.com/panyam/chakra/store, type FileBlobStore struct
-pkg github.com/panyam/chakra/store, type FileToolResultStore struct
 pkg github.com/panyam/chakra/store, type InMemoryBlobStore struct
 pkg github.com/panyam/chakra/store, type InMemoryMemoryStore struct
 pkg github.com/panyam/chakra/store, type InMemoryRunStore struct
 pkg github.com/panyam/chakra/store, type InMemorySemanticStore struct
 pkg github.com/panyam/chakra/store, type InMemorySemanticStoreOption func(*InMemorySemanticStore)
-pkg github.com/panyam/chakra/store, type InMemoryToolResultStore struct
 pkg github.com/panyam/chakra/store, type MemoryStoreOption func(*InMemoryMemoryStore)
 pkg github.com/panyam/chakra/store, type ScopedRunStore struct
-pkg github.com/panyam/chakra/store, type ToolResultStoreOption func(*InMemoryToolResultStore)
 pkg github.com/panyam/chakra/think, const SearchBeam SearchPolicy
 pkg github.com/panyam/chakra/think, const SearchBestFirst SearchPolicy
 pkg github.com/panyam/chakra/think, const SearchMCTS SearchPolicy

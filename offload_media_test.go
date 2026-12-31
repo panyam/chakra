@@ -64,11 +64,11 @@ func TestOffloadingSource_LargeBlobResourceIsOffloaded(t *testing.T) {
 
 func TestOffloadingSource_SameCaptionDifferentImagesGetDifferentRefs(t *testing.T) {
 	ctx := context.Background()
-	store := newMemResults()
+	store := newMemBlobs()
 	refs := map[string]bool{}
 	for _, fill := range []byte{1, 2} {
 		src := &scriptedSource{def: core.ToolDef{Name: "dump"}, result: imageResult("screenshot", 2<<20, fill)}
-		res, err := NewOffloadingSource(src, store, OffloadConfig{}).Call(ctx, "dump", nil)
+		res, err := NewOffloadingSource(src, store.run, OffloadConfig{}).Call(ctx, "dump", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,11 +83,36 @@ func TestOffloadingSource_SameCaptionDifferentImagesGetDifferentRefs(t *testing.
 	}
 }
 
-func TestOffloadingSource_TextOnlyRefUnchanged(t *testing.T) {
-	payload := strings.Repeat("y", 5000)
-	o, _ := newOffloader(t, textResult(payload), OffloadConfig{})
-	if got, want := extractRef(t, toolResultText(callDump(t, o))), contentRef(payload); got != want {
-		t.Fatalf("text-only ref changed: got %s, want %s", got, want)
+// The stored result has no base64, so a client can fetch the image by itself.
+func TestOffloadingSource_MediaIsABlobOfItsOwn(t *testing.T) {
+	in := imageResult("screenshot", 2<<20, 5)
+	o, blobs := newOffloader(t, in, OffloadConfig{})
+	callDump(t, o)
+	raw, err := base64.StdEncoding.DecodeString(in.Content[1].Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := blobs.m[BlobHash(raw)]; !ok {
+		t.Error("the image isn't a blob")
+	}
+	if n := blobs.count(); n != 2 {
+		t.Errorf("%d blobs, want the result and its image", n)
+	}
+	for h, b := range blobs.m {
+		if strings.Contains(string(b), in.Content[1].Data) {
+			t.Errorf("%s has the image as base64", h)
+		}
+	}
+}
+
+func TestOffloadedResult_RefOfAnImageIsNotAResult(t *testing.T) {
+	in := imageResult("screenshot", 2<<20, 5)
+	o, blobs := newOffloader(t, in, OffloadConfig{})
+	callDump(t, o)
+	raw, _ := base64.StdEncoding.DecodeString(in.Content[1].Data)
+	ref := "res:" + strings.TrimPrefix(BlobHash(raw), "sha256:")[:12]
+	if res, found, err := blobs.run(context.Background()).OffloadedResult(context.Background(), ref); found || err != nil {
+		t.Errorf("OffloadedResult = %+v, %v, %v", res, found, err)
 	}
 }
 
@@ -145,12 +170,12 @@ func TestReadToolResult_PartReachesTheModelAsAPart(t *testing.T) {
 
 func TestOffloadingSource_LongTextDifferentImagesGetDifferentRefs(t *testing.T) {
 	ctx := context.Background()
-	store := newMemResults()
+	store := newMemBlobs()
 	caption := strings.Repeat("log line\n", 1000)
 	var refs []string
 	for _, fill := range []byte{1, 2} {
 		src := &scriptedSource{def: core.ToolDef{Name: "dump"}, result: imageResult(caption, 60<<10, fill)}
-		res, err := NewOffloadingSource(src, store, OffloadConfig{}).Call(ctx, "dump", nil)
+		res, err := NewOffloadingSource(src, store.run, OffloadConfig{}).Call(ctx, "dump", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

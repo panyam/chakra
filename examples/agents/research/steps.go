@@ -88,7 +88,7 @@ func withSubAgents(cfg agent.RunnerConfig, c *corpus, st *state, childStages []a
 	}
 	var fetch agent.ToolSource = onlyTool{all, "fetch"}
 	if offload {
-		fetch = agent.NewOffloadingSource(fetch, st.store(), agent.OffloadConfig{})
+		fetch = agent.NewOffloadingSource(fetch, st.blobs().run, agent.OffloadConfig{})
 	}
 	m := agent.NewMultiSource()
 	if err := m.Add("research", fan); err != nil {

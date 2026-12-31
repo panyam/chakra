@@ -6,7 +6,7 @@ pkg github.com/panyam/chakra/surfaces, func LiveModel(string, string) (eval.Mode
 pkg github.com/panyam/chakra/surfaces, func LoadWorkspaceFile(string) (*WorkspaceFile, error)
 pkg github.com/panyam/chakra/surfaces, func MemoryStore(MemorySpec, *host.Config, core.TracerProvider) (agent.MemoryStore, error)
 pkg github.com/panyam/chakra/surfaces, func RunStoreFromSpec(string) (agent.RunStore, error)
-pkg github.com/panyam/chakra/surfaces, func ToolResultStoreFromSpec(string, string) (agent.ToolResultStore, error)
+pkg github.com/panyam/chakra/surfaces, func SessionStoreFromSpec(string, string) (agent.RunStore, error)
 pkg github.com/panyam/chakra/surfaces, func WorkspaceExtensions(WorkspaceConfig) ([]host.Extension, error)
 pkg github.com/panyam/chakra/surfaces, func WorkspaceSkillDirs(WorkspaceConfig) ([]host.SkillDir, error)
 pkg github.com/panyam/chakra/surfaces, method (*PrefixWord) UnmarshalJSON([]byte) error
@@ -27,7 +27,6 @@ pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Options []host.AppOp
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Out io.Writer
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Outside string
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, RunStore agent.RunStore
-pkg github.com/panyam/chakra/surfaces, type AppSpec struct, ToolResults agent.ToolResultStore
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, TracerProvider core.TracerProvider
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Workspace WorkspaceConfig
 pkg github.com/panyam/chakra/surfaces, type ArgsFile struct
