@@ -1929,6 +1929,7 @@ pkg github.com/panyam/chakra/server/hostclient, method (*Session) Commands(conte
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) CompleteCommand(context.Context, string, string) ([]string, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Delete(context.Context) error
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Dispatch(context.Context, string) (host.CmdResult, error)
+pkg github.com/panyam/chakra/server/hostclient, method (*Session) DispatchWith(context.Context, string, DispatchOptions) (host.CmdResult, error)
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) Events(context.Context, EventOptions) error
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) ID() string
 pkg github.com/panyam/chakra/server/hostclient, method (*Session) InterruptCalls(context.Context, string, ...string) ([]string, error)
@@ -1948,6 +1949,8 @@ pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct, Ret
 pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct
 pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct, Profile string
 pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct, Provider *webv1.ProviderSpec
+pkg github.com/panyam/chakra/server/hostclient, type DispatchOptions struct
+pkg github.com/panyam/chakra/server/hostclient, type DispatchOptions struct, MessageID string
 pkg github.com/panyam/chakra/server/hostclient, type EventOptions struct
 pkg github.com/panyam/chakra/server/hostclient, type EventOptions struct, After string
 pkg github.com/panyam/chakra/server/hostclient, type EventOptions struct, Connection func(ConnectionState)
@@ -1965,6 +1968,7 @@ pkg github.com/panyam/chakra/server/hostclient, type ListSessionsOptions struct
 pkg github.com/panyam/chakra/server/hostclient, type ListSessionsOptions struct, After string
 pkg github.com/panyam/chakra/server/hostclient, type ListSessionsOptions struct, Limit int
 pkg github.com/panyam/chakra/server/hostclient, type Options struct
+pkg github.com/panyam/chakra/server/hostclient, type Options struct, By string
 pkg github.com/panyam/chakra/server/hostclient, type Options struct, HTTPClient connect.HTTPClient
 pkg github.com/panyam/chakra/server/hostclient, type Options struct, RetryDelay func(int) time.Duration
 pkg github.com/panyam/chakra/server/hostclient, type Options struct, Token string

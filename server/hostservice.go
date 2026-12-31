@@ -395,6 +395,10 @@ func (s *HostService) Submit(ctx context.Context, req *connect.Request[webv1.Sub
 		opts.ResponseSchema = core.NewRawJSON(json.RawMessage(raw))
 	}
 	opts.ClientMessageID = req.Msg.GetClientMessageId()
+	opts.By = req.Msg.GetBy()
+	if err := checkLabel(opts.By); err != nil {
+		return nil, err
+	}
 	// The turn runs past the request. A browser that drops the connection
 	// mid-turn hasn't asked to stop, and Cancel is how it would. The handler
 	// still returns when the request ends, so a server shutting down doesn't
@@ -550,14 +554,18 @@ func (s *HostService) CompleteCommand(ctx context.Context, req *connect.Request[
 }
 
 // Dispatch runs a slash command on the selected session and returns its
-// CmdResult as {kind, json}. An unknown command is CodeInvalidArgument (a client
-// can retry it as a turn); any other command error is CodeInternal.
+// CmdResult. An unknown command is CodeInvalidArgument (a client can retry it as
+// a turn); any other command error is CodeInternal. When the command changes the
+// session, every Watch gets a session-updated event with the request's By.
 func (s *HostService) Dispatch(ctx context.Context, req *connect.Request[webv1.DispatchRequest]) (*connect.Response[webv1.DispatchResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
 	if err != nil {
 		return nil, err
 	}
-	res, err := app.Dispatch(ctx, req.Msg.GetLine())
+	if err := checkLabel(req.Msg.GetBy()); err != nil {
+		return nil, err
+	}
+	res, err := app.DispatchWith(ctx, req.Msg.GetLine(), host.DispatchOptions{By: req.Msg.GetBy(), ClientMessageID: req.Msg.GetClientMessageId()})
 	if errors.Is(err, host.ErrUnknownCommand) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -565,6 +573,18 @@ func (s *HostService) Dispatch(ctx context.Context, req *connect.Request[webv1.D
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 	return connect.NewResponse(&webv1.DispatchResponse{Result: wire.CommandToProto(res)}), nil
+}
+
+// maxLabel is the longest By a client may give itself, in bytes. The store
+// keeps it with every message.
+const maxLabel = 64
+
+// checkLabel refuses a By that is too long to show beside a message.
+func checkLabel(by string) error {
+	if len(by) > maxLabel {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("by is %d bytes, and a client's label has at most %d", len(by), maxLabel))
+	}
+	return nil
 }
 
 // RespondToAsk answers a pending elicitation on the selected session. A client
@@ -587,6 +607,9 @@ func (s *HostService) RespondToAsk(ctx context.Context, req *connect.Request[web
 		result.Content = c.AsMap()
 	}
 	by := req.Msg.GetBy()
+	if err := checkLabel(by); err != nil {
+		return nil, err
+	}
 	if by == "" {
 		by = "web"
 	}
@@ -621,8 +644,8 @@ func (s *HostService) ListRuns(ctx context.Context, req *connect.Request[webv1.L
 	return connect.NewResponse(resp), nil
 }
 
-// GetStatus returns the selected session's active model label and run id for
-// the status line. It also returns the connections for the header's model
+// GetStatus returns the selected session's active model label, run id and
+// approval mode for the status line. It also returns the connections for the header's model
 // picker.
 func (s *HostService) GetStatus(ctx context.Context, req *connect.Request[webv1.GetStatusRequest]) (*connect.Response[webv1.GetStatusResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
@@ -636,6 +659,7 @@ func (s *HostService) GetStatus(ctx context.Context, req *connect.Request[webv1.
 		Providers:      names,
 		ActiveProvider: active,
 		Features:       serverFeatures,
+		ApprovalMode:   app.Settings().ApprovalMode,
 	}), nil
 }
 

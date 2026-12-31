@@ -65,7 +65,7 @@ func (s *Session) Submit(ctx context.Context, input string, o SubmitOptions) (Su
 	res := SubmitResult{MessageID: id}
 	for attempt := 1; ; attempt++ {
 		resp, err := s.c.rpc.Submit(ctx, connect.NewRequest(&webv1.SubmitRequest{
-			SessionId: s.id, Input: input, ResponseSchema: o.ResponseSchema, ClientMessageId: id,
+			SessionId: s.id, Input: input, ResponseSchema: o.ResponseSchema, ClientMessageId: id, By: s.c.by,
 		}))
 		if err == nil {
 			res.Steered = resp.Msg.GetSteered()
@@ -154,7 +154,20 @@ func (s *Session) InterruptCalls(ctx context.Context, turnID string, callIDs ...
 // host.ErrUnknownCommand, and the caller can submit it as a message. Dispatch
 // doesn't retry, since a command could then run twice.
 func (s *Session) Dispatch(ctx context.Context, line string) (host.CmdResult, error) {
-	resp, err := s.c.rpc.Dispatch(ctx, connect.NewRequest(&webv1.DispatchRequest{SessionId: s.id, Line: line}))
+	return s.DispatchWith(ctx, line, DispatchOptions{})
+}
+
+// DispatchOptions are a slash command's optional settings.
+type DispatchOptions struct {
+	// MessageID is an id for this command. A command that changes the session
+	// has it on its HostSessionUpdated event (HostEvent.ClientMessageID), so a
+	// client that shows the result itself can skip its own event.
+	MessageID string
+}
+
+// DispatchWith is Dispatch with options.
+func (s *Session) DispatchWith(ctx context.Context, line string, o DispatchOptions) (host.CmdResult, error) {
+	resp, err := s.c.rpc.Dispatch(ctx, connect.NewRequest(&webv1.DispatchRequest{SessionId: s.id, Line: line, By: s.c.by, ClientMessageId: o.MessageID}))
 	if err != nil {
 		return host.CmdResult{}, unknownCommand(err)
 	}
@@ -193,13 +206,16 @@ func (s *Session) CompleteCommand(ctx context.Context, name, prefix string) ([]s
 var ErrAskClosed = errors.New("hostclient: the question is already answered")
 
 // RespondToAsk answers the approval or question that a HostElicitRequest event
-// announced, by its AskID. by names this client to the others, such as
-// "terminal". The first answer wins, and a later one returns an error that
+// announced, by its AskID. by is this client's label for the others, such as
+// "terminal", and empty uses Options.By. The first answer wins, and a later one returns an error that
 // matches ErrAskClosed.
 func (s *Session) RespondToAsk(ctx context.Context, askID int64, result core.ElicitationResult, by string) error {
 	action := wire.AskActionToProto(result.Action)
 	if action == webv1.AskAction_ASK_ACTION_UNSPECIFIED {
 		return fmt.Errorf("hostclient: %q isn't an action: use accept, decline or cancel", result.Action)
+	}
+	if by == "" {
+		by = s.c.by
 	}
 	req := &webv1.RespondToAskRequest{SessionId: s.id, AskId: askID, Action: action, By: by}
 	if len(result.Content) > 0 {
