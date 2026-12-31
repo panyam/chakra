@@ -45,8 +45,8 @@ type TurnEndInfo struct {
 }
 
 // TurnEndVerdict is a TurnEndHook's decision. The zero value accepts. At
-// most one of Continue and Stop may be set, and a hook that sets both fails
-// the turn.
+// most one of Continue, Stop and Unverified may be set, and a hook that sets
+// two fails the turn.
 type TurnEndVerdict struct {
 	// Continue refuses the answer when not empty. The text is appended to
 	// the turn as a note, and the loop takes another step. The note goes in
@@ -73,6 +73,14 @@ type TurnEndVerdict struct {
 	// resent a draft that it was told was wrong, or the caller counts answer
 	// tries apart from MaxSteps.
 	Stop string
+	// Unverified accepts the answer when not empty, and records why nothing
+	// vouches for it. For example, the tests still fail on the last step, or
+	// the command that runs them is missing. The text joins
+	// TurnResult.Unverified. The hooks after this one still run, and one of
+	// them may refuse the answer. The marks then drop, since the next answer
+	// is judged afresh. A hook that sets it with Continue or Stop fails the
+	// turn.
+	Unverified string
 }
 
 // ErrTurnStopped means a TurnEndHook's verdict set Stop, or a StepStage
@@ -84,20 +92,28 @@ type TurnEndVerdict struct {
 // that step's model call never happens.
 var ErrTurnStopped = errors.New("agent: turn stopped")
 
-// turnEnd runs the hooks in order and returns the first verdict that doesn't
-// accept. When every hook accepts, it returns the zero verdict.
-func (r *Runner) turnEnd(ctx context.Context, info TurnEndInfo) (TurnEndVerdict, error) {
+// turnEnd runs the hooks in order and returns the first verdict that refuses.
+// When every hook accepts, it returns the zero verdict and each hook's
+// Unverified reason, in hook order.
+func (r *Runner) turnEnd(ctx context.Context, info TurnEndInfo) (TurnEndVerdict, []string, error) {
+	var unverified []string
 	for _, h := range r.cfg.TurnEnd {
 		v, err := h(ctx, info)
 		if err != nil {
-			return TurnEndVerdict{}, err
+			return TurnEndVerdict{}, nil, err
 		}
 		if v.Continue != "" && v.Stop != "" {
-			return TurnEndVerdict{}, errors.New("verdict sets both Continue and Stop")
+			return TurnEndVerdict{}, nil, errors.New("verdict sets both Continue and Stop")
+		}
+		if v.Unverified != "" && (v.Continue != "" || v.Stop != "") {
+			return TurnEndVerdict{}, nil, errors.New("verdict sets Unverified on an answer it refuses")
 		}
 		if v.Continue != "" || v.Stop != "" {
-			return v, nil
+			return v, nil, nil
+		}
+		if v.Unverified != "" {
+			unverified = append(unverified, v.Unverified)
 		}
 	}
-	return TurnEndVerdict{}, nil
+	return TurnEndVerdict{}, unverified, nil
 }

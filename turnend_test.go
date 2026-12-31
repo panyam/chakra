@@ -276,3 +276,51 @@ func TestTurnEndContinueAsUserReachesTheNextRequestAsAUserMessage(t *testing.T) 
 		}
 	}
 }
+
+func verdicts(vs ...TurnEndVerdict) TurnEndHook {
+	n := 0
+	return func(context.Context, TurnEndInfo) (TurnEndVerdict, error) {
+		v := vs[min(n, len(vs)-1)]
+		n++
+		return v, nil
+	}
+}
+
+func TestTurnEndUnverifiedAcceptsAndKeepsEveryReason(t *testing.T) {
+	stub := NewStubProvider(StubTurn{Text: "done"})
+	res, events, err := runTurnEnd(t, RunnerConfig{Provider: stub, TurnEnd: []TurnEndHook{
+		verdicts(TurnEndVerdict{Unverified: "tests fail"}),
+		verdicts(TurnEndVerdict{}),
+		verdicts(TurnEndVerdict{Unverified: "lint is missing"}),
+	}})
+	if err != nil || res.Text != "done" || res.Steps != 1 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got := strings.Join(res.Unverified, "|"); got != "tests fail|lint is missing" {
+		t.Errorf("Unverified = %q", got)
+	}
+	b, err := json.Marshal(kindsOf(events, EventTurnEnd)[0])
+	if err != nil || !strings.Contains(string(b), `"unverified":["tests fail","lint is missing"]`) {
+		t.Errorf("turn-end event %s %v", b, err)
+	}
+}
+
+func TestTurnEndRefusalDropsAnEarlierHooksUnverified(t *testing.T) {
+	stub := NewStubProvider(StubTurn{Text: "done"}, StubTurn{Text: "really done"})
+	res, _, err := runTurnEnd(t, RunnerConfig{Provider: stub, TurnEnd: []TurnEndHook{
+		verdicts(TurnEndVerdict{Unverified: "tests fail"}, TurnEndVerdict{}),
+		verdicts(TurnEndVerdict{Continue: "add a changelog line"}, TurnEndVerdict{}),
+	}})
+	if err != nil || res.Text != "really done" || len(res.Unverified) != 0 {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestTurnEndUnverifiedWithARefusalIsAnError(t *testing.T) {
+	for _, v := range []TurnEndVerdict{{Unverified: "x", Continue: "y"}, {Unverified: "x", Stop: "y"}} {
+		_, _, err := runTurnEnd(t, RunnerConfig{Provider: NewStubProvider(StubTurn{Text: "done"}), TurnEnd: []TurnEndHook{verdicts(v)}})
+		if err == nil || !strings.Contains(err.Error(), "Unverified") {
+			t.Errorf("%+v: err = %v", v, err)
+		}
+	}
+}

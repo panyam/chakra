@@ -1047,6 +1047,7 @@ pkg github.com/panyam/chakra, type TurnEndVerdict struct, AsUser bool
 pkg github.com/panyam/chakra, type TurnEndVerdict struct, Continue string
 pkg github.com/panyam/chakra, type TurnEndVerdict struct, Free bool
 pkg github.com/panyam/chakra, type TurnEndVerdict struct, Stop string
+pkg github.com/panyam/chakra, type TurnEndVerdict struct, Unverified string
 pkg github.com/panyam/chakra, type TurnRequest struct
 pkg github.com/panyam/chakra, type TurnRequest struct, Control <-chan Control
 pkg github.com/panyam/chakra, type TurnRequest struct, Emit func(Event)
@@ -1065,6 +1066,7 @@ pkg github.com/panyam/chakra, type TurnResult struct, Steps int
 pkg github.com/panyam/chakra, type TurnResult struct, Structured core.RawJSON
 pkg github.com/panyam/chakra, type TurnResult struct, StructuredError string
 pkg github.com/panyam/chakra, type TurnResult struct, Text string
+pkg github.com/panyam/chakra, type TurnResult struct, Unverified []string
 pkg github.com/panyam/chakra, type TurnResult struct, Usage Usage
 pkg github.com/panyam/chakra, type TurnResult struct, UsageByModel map[string]Usage
 pkg github.com/panyam/chakra, type TurnStartHook struct

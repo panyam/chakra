@@ -383,6 +383,12 @@ type TurnResult struct {
 	// The turn itself still succeeds, so a caller that needs a valid
 	// document checks this rather than the error.
 	StructuredError string `json:"structuredError,omitempty"`
+
+	// Unverified says why the turn-end hooks accepted an answer they couldn't
+	// vouch for, one entry per hook. It is empty when every hook was
+	// satisfied, and also when no hook ran. A partial result leaves it empty,
+	// since its turn accepted no answer.
+	Unverified []string `json:"unverified,omitempty"`
 }
 
 // Control is the turn's steering envelope. Surfaces send Controls on
@@ -741,7 +747,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 				info.Draft, info.Text, info.StructuredError, info.Usage = resp.Text, string(s.Raw()), invalid, usage
 			}
 			info.Messages = added
-			verdict, err := r.turnEnd(stepCtx, info)
+			verdict, unverified, err := r.turnEnd(stepCtx, info)
 			if err != nil {
 				stepSpan.RecordError(err)
 				stepSpan.End()
@@ -778,6 +784,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 				Logprobs:        resp.Logprobs,
 				Structured:      structured,
 				StructuredError: structuredErr,
+				Unverified:      unverified,
 			}
 			turnSpan.SetAttribute("agent.steps", fmt.Sprint(counted+1))
 			turnSpan.SetAttribute("agent.finish_reason", resp.FinishReason)
