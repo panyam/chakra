@@ -6,12 +6,12 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 ## At a glance
 
 - Six feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent, #711 attach (terminal, browser and phone on one live session). Each is worked in its own session and worktree. Mission #337 is paused, and #607's benchmarks are parked.
-- #711 has 15 of 18 tickets closed. Next: #707, then #710. `make attach-exercise` last ran on 2026-12-30 at 2870dd23, and all 6 steps pass with agentchat and with `ATTACH_CLIENTS=go`.
+- #711 has 17 of 18 tickets closed. The last one, #710, is in PR 743 (branch `share-link`, another session). `make attach-exercise` last ran on 2026-12-30 at 2f170f4f, and all 7 steps pass with agentchat and with `ATTACH_CLIENTS=go`.
 - #604 has 5 of 22 tickets closed. Next: #687. `make coding-harness-exercise` matches its expected results at 4f8be232. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps (21/34 checks, gpt-5.5 28/34).
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - Docsite follow-up: #674. mcpkit follow-up: panyam/mcpkit#1816.
 - #632 has 3 of 9 tickets closed. Next: #635, which builds `make work-agent-exercise`.
-- This run: PR 740 merged and closed #736. PR 738 merged and closed #737. No PR is open.
+- This run: PR 744 merged and closed #707 and #708. PR 743 is open.
 
 ## Across threads
 
@@ -43,7 +43,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
   - `approval.outside` (`allow`, `ask`, `refuse`) decides a call that reaches outside the session's folders, and a policy sees what a call reaches and who started the turn. New: `host.WithPolicy`, `agent.ReachReporter`, `AppSpec.Outside`. `SessionFacts.UserText` is empty in a turn that an event started (PR 738).
   - A session can message another on the same server, with `list_sessions`, `message_session` and `tell_me_when_done`. agentweb has them on, except with `--byok`. New: `host.App.DeliverMessage`, `host.WithInbox`, `host.App.AwaitPause`, `SessionManager.Messaging`, and the `MessageSession` RPC. The run now stores a trigger's turn and the events a turn read. With `taintGate`, a finished sub-agent's result taints the session. SQLite no longer loses a turn when two sessions finish together (PR 740).
   - agentweb's session list is a table with sort, search and filters, and the URL holds them, as in `/code/sessions?status=waiting` (PR 742).
-- **Next action**: for #711, do its outcome by hand with a real phone (`make dogfood`), then #707 (tell every client when a slash command changes the session) or #710 (a link and QR code). For the other missions, #611, #616, #624 or #635, one per worktree, and #687 for #604.
+  - A slash command that changes a session tells every client, as a `session-updated` event. Messages and approval answers show which client sent them, also after a restart, and both status lines show the approval mode. New: `CmdResult.Changed`, `host.App.DispatchWith`, `host.App.Settings`, `TurnOptions.By`, `hostclient.Options.By` (PR 744).
+- **Next action**: for #711, merge PR 743 (a link and QR code), then do its outcome by hand with a real phone and a real model (`make dogfood`). Its "Done when" list needs that before it closes. For the other missions, #611, #616, #624 or #635, one per worktree, and #687 for #604.
 - **Open questions**:
   - #646 plans an "inbox API" for approvals that wait for a person. `host.WithInbox` is what the model hasn't read (PR 740). Which one gets another name?
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.

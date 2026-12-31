@@ -27,7 +27,9 @@ would change every RPC's path and break deployed clients.
 ## The API
 
 The proto is `chakra.web.v1.HostService` in `protos/`, with generated Go +
-Connect under `gen/go/`.
+Connect under `gen/go/`. After an edit, run `buf generate` in `protos/`, then
+`pnpm run gen` in `surfaces/web/ts`. Don't write `buf lint && buf generate`: an
+old lint warning exits non-zero, so nothing is generated.
 
 | RPC | App method | Shape |
 |-----|-----------|-------|
