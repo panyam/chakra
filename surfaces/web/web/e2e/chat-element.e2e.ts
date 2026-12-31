@@ -68,12 +68,11 @@ test("a page's renderer shows a tool result as a card that stays in the transcri
   const card = chat.locator('.line.card[data-tool="lookup"]');
   await expect(card).toHaveText("Answer: 42");
 
-  // The next turn clears the tool's status line and the thinking, and the
-  // card stays after the question it answered.
+  // The tool's status line and the card stay after the question they answered.
   await send("are you sure?");
   await expect(chat.locator(".line.assistant").nth(1)).toHaveText("Still 42.");
-  await expect(chat.locator(".line.tool")).toHaveCount(0);
-  await expect(chat.locator(".log > .line")).toHaveClass([/user/, /card/, /assistant/, /user/, /assistant/]);
+  await expect(chat.locator(".line.tool")).toHaveText("lookup · done");
+  await expect(chat.locator(".log > .line")).toHaveClass([/user/, /tool/, /card/, /assistant/, /user/, /assistant/]);
 
   // A reload replays the session's events, so the card comes back.
   await page.evaluate(([id, server]) => {
@@ -85,5 +84,5 @@ test("a page's renderer shows a tool result as a card that stays in the transcri
     el.renderTool("lookup", () => Object.assign(document.createElement("div"), { textContent: "Answer again" }));
   }, [(await chat.getAttribute("session-id")) ?? "", server]);
   await expect(page.locator("#resumed .line.card")).toHaveText("Answer again");
-  await expect(page.locator("#resumed .log > .line")).toHaveClass([/user/, /card/, /assistant/, /user/, /assistant/]);
+  await expect(page.locator("#resumed .log > .line")).toHaveClass([/user/, /tool/, /card/, /assistant/, /user/, /assistant/]);
 });

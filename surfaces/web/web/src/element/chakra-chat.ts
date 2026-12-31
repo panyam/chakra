@@ -324,7 +324,8 @@ const actions = (["accept", "decline", "cancel"] as const).map((action) => ({ ac
 function transcriptAnchor(a: Activity, ev: Frame): number {
   const re = ev.event.case === "runnerEvent" ? ev.event.value.event : undefined;
   const id = re?.case === "toolEnd" ? re.value.call?.id : undefined;
-  return a.tools.find((t) => t.id === id)?.anchor ?? a.anchor;
+  // From the end, since an earlier turn can have a call with the same id.
+  return a.tools.filter((t) => t.id === id).at(-1)?.anchor ?? a.anchor;
 }
 
 function promptCard(p: Prompt): HTMLElement {

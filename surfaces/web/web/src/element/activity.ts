@@ -1,6 +1,6 @@
 import type { Frame } from "@panyam/chakra-web";
 
-// ToolLine is one tool call in the turn on screen.
+// ToolLine is one tool call of the session.
 export interface ToolLine {
   id: string;
   name: string;
@@ -10,12 +10,11 @@ export interface ToolLine {
   anchor: number;
 }
 
-// Activity is what the element shows for the latest turn besides the
-// transcript: its thinking text and its tool calls. ConversationStore keeps
-// the transcript, and this keeps the rest. A new turn clears it, so the tools
-// of the last turn stay visible until the next one starts. anchor is how many
-// transcript lines existed when the turn began. The element draws the
-// thinking there, after the question, and each call at its own anchor.
+// Activity is what the chat shows besides the transcript: the latest turn's
+// thinking, and every tool call. ConversationStore keeps the transcript, and
+// this keeps the rest. A new turn clears the thinking. anchor is how many
+// transcript lines existed when the turn began. The chat draws the thinking
+// there, after the question, and each call at its own anchor.
 export interface Activity {
   thinking: string;
   tools: ToolLine[];
@@ -41,7 +40,8 @@ export function foldActivity(a: Activity, ev: Frame, transcriptLength = 0): Acti
   const re = ev.event.value.event;
   switch (re.case) {
     case "turnBegin":
-      return { ...emptyActivity, anchor: transcriptLength };
+      // A turn that broke off can leave a call with no end.
+      return { thinking: "", anchor: transcriptLength, tools: a.tools.map((t) => (t.status === "running" ? { ...t, status: "cancelled" } : t)) };
     case "thinkingDelta":
       return { ...a, thinking: a.thinking + re.value.text };
     case "toolBegin": {
