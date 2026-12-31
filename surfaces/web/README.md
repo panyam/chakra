@@ -18,6 +18,10 @@ serve binary over the mux, the same way `cmd/agentchat` is thin over the host.
 go run ./cmd/agentweb --addr :8090 --config path/to/host-config.json
 ```
 
+`--profile <name or folder>` gives the config, the workspace file and the session store in one flag,
+and `agentchat up` attaches to that server. See
+[profiles](../chat/README.md#keep-one-server-with-a-profile).
+
 agentweb has no terminal, so an approval ask waits until some surface answers
 it through `RespondToAsk`, or until the turn is cancelled. A turn with no tab
 open just waits at the ask (issue 121). Before that, the empty stdin declined
