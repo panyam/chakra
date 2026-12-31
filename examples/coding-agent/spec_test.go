@@ -147,8 +147,8 @@ func TestSpecQuotesTheIssue(t *testing.T) {
 		}
 		for _, c := range spec.Cases {
 			switch {
-			case c.Check == nil:
-				t.Errorf("#%d %s has no check", issue, c.ID)
+			case (c.Check == nil) == (c.Do == nil):
+				t.Errorf("#%d %s needs a Check or a Do", issue, c.ID)
 			case c.Source.Kind == "issue" && !strings.Contains(body, c.Source.Text):
 				t.Errorf("#%d %s quotes %q, and the issue doesn't say it", issue, c.ID, c.Source.Text)
 			case c.Source.Kind != "issue" && c.Source.Kind != "guard" && c.Source.Kind != "extension" || c.Source.Text == "":
@@ -158,6 +158,16 @@ func TestSpecQuotesTheIssue(t *testing.T) {
 	}
 }
 
+// thisCheckout is the repo these tests run in, as a tree to grade.
+func thisCheckout(t *testing.T) *tree {
+	t.Helper()
+	tr, err := newTree(filepath.Join("..", ".."), t.TempDir(), "here")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tr
+}
+
 // This checkout includes every task's fix, so each case passes on an
 // agentchat built here, unless later work changed what it tests. A check
 // that expects the opposite fails with the reason.
@@ -165,19 +175,23 @@ func TestSpecRunsOnThisCheckout(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds agentchat")
 	}
-	bin, err := buildAgentchat(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	tr := &tree{Label: "here", Agentchat: bin}
+	tr := thisCheckout(t)
 	ctx := context.Background()
+	var cases []Case
 	for issue, spec := range specs {
-		cases := slices.DeleteFunc(slices.Clone(spec.Cases), func(c Case) bool { return c.Changed != "" })
-		for i, whys := range runCases(ctx, cases, []*tree{tr}, t.TempDir()) {
-			if whys[0] != "" {
-				t.Errorf("#%d %s: %s", issue, cases[i].ID, whys[0])
+		for _, c := range spec.Cases {
+			if c.Changed == "" {
+				c.ID = fmt.Sprintf("%d-%s", issue, c.ID)
+				cases = append(cases, c)
 			}
 		}
+	}
+	for i, whys := range runCases(ctx, cases, []*tree{tr}, t.TempDir()) {
+		if whys[0] != "" {
+			t.Errorf("#%s: %s", cases[i].ID, whys[0])
+		}
+	}
+	for issue, spec := range specs {
 		for _, f := range spec.Fuzz {
 			if res := runFuzz(ctx, tr, f, 4, t.TempDir()); res.Fail > 0 {
 				t.Errorf("#%d fuzz %s: %d of 4 seeds fail; seed %d: %s\n  script: %s", issue, f.ID, res.Fail, res.FirstSeed, res.First, res.Script)
@@ -253,11 +267,7 @@ func TestCaseTriesItsOtherConfigs(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds agentchat")
 	}
-	bin, err := buildAgentchat(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	tr := &tree{Label: "here", Agentchat: bin}
+	tr := thisCheckout(t)
 	c := Case{
 		Config: `{"maxSteps": 1}`,
 		Alt:    []string{`{"maxSteps": 2}`, `{"maxSteps": 5}`},
