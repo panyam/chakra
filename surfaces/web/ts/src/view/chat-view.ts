@@ -1,4 +1,6 @@
 import { copyText } from "./clipboard.js";
+import "./diff.js";
+import "./highlight.js";
 import { blockSource, drawMessage, make } from "./message.js";
 
 // ChatItem is one entry of the log.
@@ -104,6 +106,8 @@ export class ChakraChatView extends HTMLElement {
   // view. It is false once the user scrolls up.
   private following = true;
   private resize: ResizeObserver | null = null;
+  private systemTheme = matchMedia("(prefers-color-scheme: dark)");
+  private onTheme = () => this.drawTheme();
 
   constructor() {
     super();
@@ -143,10 +147,13 @@ export class ChakraChatView extends HTMLElement {
     // panel shows again.
     this.resize = new ResizeObserver(() => this.toEnd());
     this.resize.observe(this.parts.log);
+    this.systemTheme.addEventListener("change", this.onTheme);
+    this.drawTheme();
   }
 
   disconnectedCallback(): void {
     this.resize?.disconnect();
+    this.systemTheme.removeEventListener("change", this.onTheme);
   }
 
   // state is what the view shows. Items that didn't change keep their
@@ -157,6 +164,7 @@ export class ChakraChatView extends HTMLElement {
 
   set state(s: ChatState) {
     this.current = s;
+    this.drawTheme();
     this.drawLog();
     this.drawAsk();
     const { notice, noticeText, dismiss, error } = this.parts;
@@ -248,11 +256,17 @@ export class ChakraChatView extends HTMLElement {
     return drawMessage(text, { pathLinks: this.pathLinks, dark: () => this.isDark(), changed: () => this.toEnd() });
   }
 
+  // drawTheme picks the colors of code and diffs.
+  private drawTheme(): void {
+    const dark = this.isDark();
+    for (const el of [this.parts.log, this.parts.ask]) el.classList.toggle("dark", dark);
+  }
+
   // isDark reads the background that shows, since a page can set its own colors
   // whatever the system's theme is.
   private isDark(): boolean {
     const [r, g, b, a] = (getComputedStyle(this).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
-    if (b === undefined || a === 0) return matchMedia("(prefers-color-scheme: dark)").matches;
+    if (b === undefined || a === 0) return this.systemTheme.matches;
     return r! * 0.3 + g! * 0.6 + b * 0.1 < 128;
   }
 
@@ -392,6 +406,18 @@ const TEMPLATE = `
   .code pre { margin: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; overflow-wrap: normal; }
   .code pre code { background: none; padding: 0; }
   .code-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 10px; color: var(--cv-muted); font-size: 12px; border-bottom: 1px solid var(--cv-border); }
+  .code .diff { padding: 8px 0; }
+  .diff code { display: inline-block; min-width: 100%; }
+  .diff .dl { display: block; padding: 0 10px; }
+  .diff .add { background: #1a7f3722; } .diff .del { background: #cf222e1f; }
+  .diff .hunk, .diff .meta { color: var(--cv-muted); }
+  .log, .ask { --hl-word: #8250df; --hl-text: #0a6640; --hl-value: #0550ae; --hl-name: #953800; }
+  .dark { --hl-word: #d2a8ff; --hl-text: #7ee2a8; --hl-value: #79c0ff; --hl-name: #ffa657; }
+  .hl-comment, .hl-quote, .hl-meta { color: var(--cv-muted); }
+  .hl-keyword, .hl-tag, .hl-selector-tag { color: var(--hl-word); }
+  .hl-string, .hl-regexp, .hl-addition { color: var(--hl-text); }
+  .hl-number, .hl-literal, .hl-attr, .hl-attribute, .hl-variable, .hl-symbol { color: var(--hl-value); }
+  .hl-title, .hl-name, .hl-type, .hl-built_in, .hl-section { color: var(--hl-name); }
   .block-error { padding: 4px 10px; border-top: 1px solid var(--cv-border); color: var(--cv-error); font-size: 12px; white-space: pre-wrap; }
   .copy { border: 0; padding: 2px 6px; font-size: 12px; color: inherit; }
 

@@ -158,3 +158,20 @@ test("a page draws its own kind of block, and a block that fails shows its sourc
   await expect(blocks.nth(0).getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("hi there");
 });
+
+test("code and diffs are colored for the background they are on", async ({ page }) => {
+  const items = [{ role: "assistant", text: "```go\nfunc main() {}\n```\n\n```diff\n@@ -1 +1 @@\n-old\n+new\n```\n\n```nope\nplain\n```" }];
+  await set(page, { items });
+  const word = page.locator(".hl-keyword", { hasText: "func" });
+  await expect(word).toBeVisible();
+  await expect(page.locator(".diff .add")).toHaveText("+new");
+  const [del, add] = await Promise.all([".del", ".add"].map((c) => page.locator(c).boundingBox()));
+  expect(add!.y).toBeGreaterThan(del!.y); // one line under the other
+  await expect(page.locator(".diff .del")).toHaveText("-old\n");
+  await expect(page.locator(".code").nth(2).locator("pre")).toHaveText("plain");
+  await expect(word).toHaveCSS("color", "rgb(130, 80, 223)");
+  // The system's theme is light, and the page's own color is dark.
+  await page.addStyleTag({ content: "chakra-chat-view { --chakra-bg: #111; --chakra-fg: #eee }" });
+  await set(page, { items: [...items] });
+  await expect(word).toHaveCSS("color", "rgb(210, 168, 255)");
+});
