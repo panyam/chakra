@@ -99,6 +99,12 @@ func WithProfile(p Profile) Option { return server.WithProfile(p) }
 // WithChatSources is server.WithChatSources.
 func WithChatSources(sources ...Source) Option { return server.WithChatSources(sources...) }
 
+// Links is server.Links.
+type Links = server.Links
+
+// WithLinks is server.WithLinks.
+func WithLinks(l Links) Option { return server.WithLinks(l) }
+
 // WithSessionBuilder is server.WithSessionBuilder.
 func WithSessionBuilder(b SessionBuilder) Option { return server.WithSessionBuilder(b) }
 

@@ -71,6 +71,9 @@ const (
 	// HostServiceUpdateSessionProcedure is the fully-qualified name of the HostService's UpdateSession
 	// RPC.
 	HostServiceUpdateSessionProcedure = "/chakra.web.v1.HostService/UpdateSession"
+	// HostServiceGetSessionLinksProcedure is the fully-qualified name of the HostService's
+	// GetSessionLinks RPC.
+	HostServiceGetSessionLinksProcedure = "/chakra.web.v1.HostService/GetSessionLinks"
 	// HostServiceListProfilesProcedure is the fully-qualified name of the HostService's ListProfiles
 	// RPC.
 	HostServiceListProfilesProcedure = "/chakra.web.v1.HostService/ListProfiles"
@@ -156,6 +159,9 @@ type HostServiceClient interface {
 	// mask, is InvalidArgument, and an unknown session_id is NotFound. Under
 	// WithIdentity only the owner can update.
 	UpdateSession(context.Context, *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error)
+	// GetSessionLinks returns the addresses of a session's page that another
+	// device, such as a phone, can open.
+	GetSessionLinks(context.Context, *connect.Request[v1.GetSessionLinksRequest]) (*connect.Response[v1.GetSessionLinksResponse], error)
 	// ListProfiles returns the kinds of session CreateSession can build, so a
 	// page can offer a "new session" picker without hardcoding names. The
 	// default chat profile comes first.
@@ -288,6 +294,12 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(hostServiceMethods.ByName("UpdateSession")),
 			connect.WithClientOptions(opts...),
 		),
+		getSessionLinks: connect.NewClient[v1.GetSessionLinksRequest, v1.GetSessionLinksResponse](
+			httpClient,
+			baseURL+HostServiceGetSessionLinksProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("GetSessionLinks")),
+			connect.WithClientOptions(opts...),
+		),
 		listProfiles: connect.NewClient[v1.ListProfilesRequest, v1.ListProfilesResponse](
 			httpClient,
 			baseURL+HostServiceListProfilesProcedure,
@@ -344,6 +356,7 @@ type hostServiceClient struct {
 	createSession      *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
 	listSessions       *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
 	updateSession      *connect.Client[v1.UpdateSessionRequest, v1.UpdateSessionResponse]
+	getSessionLinks    *connect.Client[v1.GetSessionLinksRequest, v1.GetSessionLinksResponse]
 	listProfiles       *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
 	closeSession       *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
 	deleteSession      *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
@@ -425,6 +438,11 @@ func (c *hostServiceClient) ListSessions(ctx context.Context, req *connect.Reque
 // UpdateSession calls chakra.web.v1.HostService.UpdateSession.
 func (c *hostServiceClient) UpdateSession(ctx context.Context, req *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error) {
 	return c.updateSession.CallUnary(ctx, req)
+}
+
+// GetSessionLinks calls chakra.web.v1.HostService.GetSessionLinks.
+func (c *hostServiceClient) GetSessionLinks(ctx context.Context, req *connect.Request[v1.GetSessionLinksRequest]) (*connect.Response[v1.GetSessionLinksResponse], error) {
+	return c.getSessionLinks.CallUnary(ctx, req)
 }
 
 // ListProfiles calls chakra.web.v1.HostService.ListProfiles.
@@ -522,6 +540,9 @@ type HostServiceHandler interface {
 	// mask, is InvalidArgument, and an unknown session_id is NotFound. Under
 	// WithIdentity only the owner can update.
 	UpdateSession(context.Context, *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error)
+	// GetSessionLinks returns the addresses of a session's page that another
+	// device, such as a phone, can open.
+	GetSessionLinks(context.Context, *connect.Request[v1.GetSessionLinksRequest]) (*connect.Response[v1.GetSessionLinksResponse], error)
 	// ListProfiles returns the kinds of session CreateSession can build, so a
 	// page can offer a "new session" picker without hardcoding names. The
 	// default chat profile comes first.
@@ -650,6 +671,12 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(hostServiceMethods.ByName("UpdateSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	hostServiceGetSessionLinksHandler := connect.NewUnaryHandler(
+		HostServiceGetSessionLinksProcedure,
+		svc.GetSessionLinks,
+		connect.WithSchema(hostServiceMethods.ByName("GetSessionLinks")),
+		connect.WithHandlerOptions(opts...),
+	)
 	hostServiceListProfilesHandler := connect.NewUnaryHandler(
 		HostServiceListProfilesProcedure,
 		svc.ListProfiles,
@@ -718,6 +745,8 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 			hostServiceListSessionsHandler.ServeHTTP(w, r)
 		case HostServiceUpdateSessionProcedure:
 			hostServiceUpdateSessionHandler.ServeHTTP(w, r)
+		case HostServiceGetSessionLinksProcedure:
+			hostServiceGetSessionLinksHandler.ServeHTTP(w, r)
 		case HostServiceListProfilesProcedure:
 			hostServiceListProfilesHandler.ServeHTTP(w, r)
 		case HostServiceCloseSessionProcedure:
@@ -797,6 +826,10 @@ func (UnimplementedHostServiceHandler) ListSessions(context.Context, *connect.Re
 
 func (UnimplementedHostServiceHandler) UpdateSession(context.Context, *connect.Request[v1.UpdateSessionRequest]) (*connect.Response[v1.UpdateSessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.UpdateSession is not implemented"))
+}
+
+func (UnimplementedHostServiceHandler) GetSessionLinks(context.Context, *connect.Request[v1.GetSessionLinksRequest]) (*connect.Response[v1.GetSessionLinksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.GetSessionLinks is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {

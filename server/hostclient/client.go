@@ -46,6 +46,7 @@ type Options struct {
 type Client struct {
 	rpc   webv1connect.HostServiceClient
 	delay func(int) time.Duration
+	base  string
 }
 
 // New returns a client for the server at baseURL, such as
@@ -64,7 +65,7 @@ func New(baseURL string, o Options) *Client {
 	if o.Token != "" {
 		opts = append(opts, connect.WithInterceptors(bearer(o.Token)))
 	}
-	return &Client{rpc: webv1connect.NewHostServiceClient(hc, baseURL, opts...), delay: delay}
+	return &Client{rpc: webv1connect.NewHostServiceClient(hc, baseURL, opts...), delay: delay, base: baseURL}
 }
 
 func backoff(attempt int) time.Duration {
