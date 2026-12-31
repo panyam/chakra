@@ -247,6 +247,8 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--max-tree-steps` | 0 (none) | steps across a turn's sub-agent tree; overrides the config |
 | `--max-tree-tokens` | 0 (none) | tokens across the sub-agent tree; overrides the config |
 | `--max-event-log` | 100000 | in-memory session event log cap; 0 is unbounded |
+| `--pictures` | `auto` | images in the terminal: `auto`, `on`, `off` ([Pictures](#pictures-and-diagrams)) |
+| `--draw` | | `<language>=<command>` that draws a diagram, repeatable |
 | `--session-store` | off | `memory`, `sqlite://`, `redis://` or `postgres://` URL |
 | `--connect` | | attaches to the chakra server at this URL |
 | `--token` | | the server's access token; needs `--connect` |
@@ -701,6 +703,39 @@ An image or another file has a link:
 
 agentchat leaves the copies there when it exits, and the system deletes them later. An SVG or a web page is
 saved as `.txt`, because it could run scripts when it opens from disk.
+
+### Pictures and diagrams
+
+An image shows in place in some terminals, above its link:
+
+| Terminal | Shows images |
+|---|---|
+| Ghostty, Kitty, iTerm2 3.7 or later | yes |
+| one of those in tmux | after `tmux set -g allow-passthrough on` |
+| others, or an image over 8 MB | no, only the link |
+
+`--pictures on` tries it in a terminal that isn't in the table. `--pictures off` shows only links.
+
+A Mermaid block in a reply, or an SVG from a tool, becomes a picture with two links:
+
+```
+picture file:///…/9762f49553aa0746.png
+source file:///…/99b3d9299e94b790.txt
+```
+
+Without images in the terminal, a reply shows the Mermaid source and then the links.
+
+| Diagram | Drawn by |
+|---|---|
+| `mermaid`, `svg` | a Chrome, Chromium or Edge on this machine, in the background and with no network |
+| any other language | the command that `--draw` gives it |
+
+`--draw` can be repeated, and its command goes before Chrome. `{in}` is a file with the source, and
+`{out}` is the PNG to write:
+
+```
+agentchat --draw 'dot=dot -Tpng {in} -o {out}' --draw 'mermaid=mmdc -i {in} -o {out}'
+```
 
 ### Keys
 
