@@ -175,6 +175,30 @@ importers:
       '@connectrpc/connect-web':
         specifier: ^2.1.0
         version: 2.1.2(@bufbuild/protobuf@2.14.0)(@connectrpc/connect@2.1.2(@bufbuild/protobuf@2.14.0))
+      '@mermaid-js/diagram-class':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-er':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-flowchart':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-gantt':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-pie':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-sequence':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/diagram-state':
+        specifier: 13.0.0
+        version: 13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))
+      '@mermaid-js/mermaid-base':
+        specifier: 13.0.0
+        version: 13.0.0
       highlight.js:
         specifier: 11.13.0
         version: 11.13.0
@@ -586,6 +610,69 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@mermaid-js/core@13.0.0':
+    resolution: {integrity: sha512-JRZ3X1hfxN/WOmtM+7eAAFoqOmnPWjti4i6O7csP7YVSVtwETZFMHdtj7uZ+sP1AqbOElO9cPCCPMdF6NZmjmQ==}
+    engines: {node: '>=20'}
+
+  '@mermaid-js/diagram-class@13.0.0':
+    resolution: {integrity: sha512-69senhdGf7ReXIsk4Bg0lwmUOn/RhJvAUbe65zWPGJR5O6AtEXxNpzKDMjoSUBLnBZonyNmaNqKX3lhqYjPPdg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0
+
+  '@mermaid-js/diagram-er@13.0.0':
+    resolution: {integrity: sha512-4nQNNNWExbCz21m/kZedF1HFGoVDDJplagk4bX7WEDbcaClT04fiLoS4FbZabluv14dfdcmNoNE/dsSs/aMBLA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0
+
+  '@mermaid-js/diagram-flowchart@13.0.0':
+    resolution: {integrity: sha512-w9WS/LHDkrxhhnjBHGH7uXi5yt6xu1KYg00HqC6O67mJxYKLmkI1Fc6z2eScwRQ4Sbx3BC0aYy9X8UzdSkjA2w==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0
+
+  '@mermaid-js/diagram-gantt@13.0.0':
+    resolution: {integrity: sha512-1uRFgbc6Abu6dMt4B+BYI8sDFWq07oiAW5U7HWWXkLFyxsyx2CPGv8Zwjk0C005q7uhopZAhZ5zRZq+ExPxaIw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0
+
+  '@mermaid-js/diagram-pie@13.0.0':
+    resolution: {integrity: sha512-K8uqH00Mkz/yCyiYNxjiLQmsA+icwaCdo9RJ1x2kUpQ6+ukrSaAkA6kVinIOp22nY+HZt9w46imiHFloPZZRgA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0
+
+  '@mermaid-js/diagram-sequence@13.0.0':
+    resolution: {integrity: sha512-M+GgSP2efDB7lbpQ16//KxcPsq8JgTkVyxLd7vF1yeKP/nzhyyvHOsL8ABNqe0lXCfPtR+pA5dNPoFcTUhM34A==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0
+
+  '@mermaid-js/diagram-state@13.0.0':
+    resolution: {integrity: sha512-1JFEZv13FoWX8jjaD/bSvYpAsjFHMM3NwxHMMX0PqPEePjJw04Te8J3xSnUsUwaeZrNKuS/S31rnG+0wLOHnGw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0
+
+  '@mermaid-js/mermaid-base@13.0.0':
+    resolution: {integrity: sha512-PwJMOTxGztNyocJeGWtWVtny3xnPdWjFK74q+LKk8zOWjjD0n10R00TStRT2AM+Bb9bieRM6axzNrioW/1Yi8A==}
+    engines: {node: '>=20'}
+
+  '@mermaid-js/shared@13.0.0':
+    resolution: {integrity: sha512-6joIC1KFJ4v2GaAFG72ypXk5Ja5oH/HwN51gY7H28+gCb7ZRg91Z7cPDrW0e8QTSsOjXIEMkzDw4vtg1mNm8CQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0
 
   '@oxc-project/types@0.162.0':
     resolution: {integrity: sha512-SVukuGasuFVkkizEZzNKauDslMfxkN7zxH/62XF81EBwOutSbuiR+ZfhUNB5ub3qPou2Wdr0Pho2Q5fGal2hLQ==}
@@ -1620,6 +1707,51 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  '@mermaid-js/core@13.0.0': {}
+
+  '@mermaid-js/diagram-class@13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0(@mermaid-js/core@13.0.0)
+
+  '@mermaid-js/diagram-er@13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0(@mermaid-js/core@13.0.0)
+
+  '@mermaid-js/diagram-flowchart@13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0(@mermaid-js/core@13.0.0)
+
+  '@mermaid-js/diagram-gantt@13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0(@mermaid-js/core@13.0.0)
+
+  '@mermaid-js/diagram-pie@13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0(@mermaid-js/core@13.0.0)
+
+  '@mermaid-js/diagram-sequence@13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0(@mermaid-js/core@13.0.0)
+
+  '@mermaid-js/diagram-state@13.0.0(@mermaid-js/core@13.0.0)(@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0))':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+      '@mermaid-js/shared': 13.0.0(@mermaid-js/core@13.0.0)
+
+  '@mermaid-js/mermaid-base@13.0.0':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
+
+  '@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0
 
   '@oxc-project/types@0.162.0': {}
 

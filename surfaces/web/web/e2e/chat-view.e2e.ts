@@ -175,3 +175,41 @@ test("code and diffs are colored for the background they are on", async ({ page 
   await set(page, { items: [...items] });
   await expect(word).toHaveCSS("color", "rgb(210, 168, 255)");
 });
+
+test("each kind of diagram is drawn, and a broken or unknown one shows its source", async ({ page }) => {
+  const diagrams = [
+    "graph TD\n  A[Start] --> B{ok?}\n  B -->|yes| C[Done]",
+    "sequenceDiagram\n  A->>B: hi",
+    "classDiagram\n  Animal <|-- Duck",
+    "stateDiagram-v2\n  [*] --> Idle",
+    "erDiagram\n  USER ||--o{ ORDER : places",
+    "gantt\n  title Plan\n  section A\n  Work :a1, 2026-01-01, 3d",
+    'pie\n  "a" : 1\n  "b" : 2',
+  ];
+  await set(page, { items: [...diagrams, "graph TD\n  A[", "mindmap\n  root"].map((d) => ({ role: "assistant", text: `\`\`\`mermaid\n${d}\n\`\`\`` })) });
+  await expect(page.locator(".diagram img")).toHaveCount(diagrams.length);
+  for (const img of await page.locator(".diagram img").all()) expect((await img.boundingBox())!.width).toBeGreaterThan(20);
+  await expect(page.locator(".block-error")).toHaveCount(2);
+  await expect(page.locator(".code").nth(7).locator("pre")).toHaveText("graph TD\n  A[");
+  await expect(page.locator(".code").nth(8).locator("pre")).toHaveText("mindmap\n  root");
+  // Mermaid draws outside the view first, and leaves nothing there.
+  expect(await page.evaluate(() => [...document.body.children].map((e) => e.tagName))).toEqual(["CHAKRA-CHAT-VIEW", "SCRIPT"]);
+});
+
+test("an unsafe diagram runs nothing and makes no request", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (r) => !r.url().startsWith("data:") && requests.push(r.url()));
+  const unsafe = [
+    'flowchart TD\n  A@{ img: "https://evil.example/a.png", label: "x", w: 60, h: 60 }',
+    'flowchart TD\n  A["<img src=https://evil.example/b.png onerror=window.hit=1>"]',
+    '%%{init: {"themeCSS": ".node{background:url(https://evil.example/c.png)}"}}%%\nflowchart TD\n  A-->B',
+    '%%{init: {"securityLevel":"loose"}}%%\nflowchart TD\n  A["<img src=x onerror=window.hit=2>"]\n  click A "javascript:window.hit=3"',
+    "sequenceDiagram\n  A->>B: hi\n  Note over A: <img src=https://evil.example/d.png>",
+  ];
+  await set(page, { items: unsafe.map((d) => ({ role: "assistant", text: `\`\`\`mermaid\n${d}\n\`\`\`` })) });
+  await expect(page.locator(".diagram img")).toHaveCount(unsafe.length);
+  await page.locator(".diagram img").nth(3).click();
+  await page.waitForTimeout(300);
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => (window as any).hit)).toBeUndefined();
+});

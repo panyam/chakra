@@ -1,6 +1,7 @@
 import { copyText } from "./clipboard.js";
 import "./diff.js";
 import "./highlight.js";
+import "./mermaid.js";
 import { blockSource, drawMessage, make } from "./message.js";
 
 // ChatItem is one entry of the log.
@@ -406,6 +407,10 @@ const TEMPLATE = `
   .code pre { margin: 0; padding: 8px 10px; overflow-x: auto; white-space: pre; overflow-wrap: normal; }
   .code pre code { background: none; padding: 0; }
   .code-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 10px; color: var(--cv-muted); font-size: 12px; border-bottom: 1px solid var(--cv-border); }
+  /* A diagram has the background it was drawn for, also after the theme changes. */
+  .diagram { padding: 10px; background: #fff; overflow-x: auto; }
+  .diagram.dark { background: #1c1c1e; }
+  .diagram img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
   .code .diff { padding: 8px 0; }
   .diff code { display: inline-block; min-width: 100%; }
   .diff .dl { display: block; padding: 0 10px; }
