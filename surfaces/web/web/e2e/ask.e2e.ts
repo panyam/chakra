@@ -12,13 +12,13 @@ for (const [name, query, size] of [
     await page.goto(`/chat/sessions/${sessionId}${query}`);
     await page.getByPlaceholder(/Message the agent/).fill("go");
     await page.keyboard.press("Enter");
-    const message = page.locator(".conv-ask-msg");
+    const message = page.locator(".ask-msg");
     await expect(message).toBeVisible();
     await message.evaluate((el) => (el.textContent = Array.from({ length: 80 }, (_, i) => `+ line ${i}`).join("\n")));
     await page.getByRole("button", { name: "Decline" }).click({ trial: true, timeout: 3000 });
     await message.evaluate((el) => el.scrollTo(0, el.scrollHeight));
     expect(await message.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Approve" }).click({ timeout: 3000 });
-    await expect(page.getByText("The answer is 42.").first()).toBeVisible();
+    await expect(page.getByRole("log").getByText("The answer is 42.")).toBeVisible();
   });
 }

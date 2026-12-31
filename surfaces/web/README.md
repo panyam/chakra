@@ -387,7 +387,8 @@ Layout map (`web/src/`):
 | `conversation.ts` | shared store: folds the session's events, drives `Submit` / `RespondToAsk` |
 | `client-name.ts` | this browser's label, and the message ids it recognises its own events by |
 | `asks.ts` | builds an ask's answer from its `requestedSchema`: the checkboxes, then the result |
-| `ConversationPanel.tsx` | the Conversation Solid island (transcript, ask prompt, compose box) |
+| `ChatPanel.ts` | the session's chat, a `<chakra-chat-view>` from `../ts/src/view` |
+| `chat-items.ts` | what the chat shows for a session, shared with `<chakra-chat>` |
 | `dock.ts` | framework-neutral panel registry + saved-layout persistence + reconcile |
 | `DockviewWorkspace.ts` | dockview-core glue: adopt island hosts into panels |
 | `MobileOverlays.tsx` | phone layout: the chat as the hero, a bottom bar (Chat, Agents, Activity, Tools) and a More drawer (Memory, Usage) whose panels open over the tab with a back bar. Every panel remains mounted, only hidden |

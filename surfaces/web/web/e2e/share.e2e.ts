@@ -40,10 +40,10 @@ test("a phone scans the code and approves the tool call", async ({ page, browser
   await phone.goto(links[0]);
   await expect(phone.getByPlaceholder(/Message the agent/)).toBeVisible();
   void request.post(rpc + "Submit", { data: { sessionId, input: "go" } }).catch(() => {});
-  await phone.locator(".conv-ask-msg").waitFor();
+  await phone.locator(".ask-msg").waitFor();
   await phone.getByRole("button", { name: /accept|approve|yes|allow/i }).first().click();
-  await expect(phone.locator(".conv-ask-msg")).toHaveCount(0);
-  await expect(page.locator(".conv-ask-msg")).toHaveCount(0);
+  await expect(phone.locator(".ask-msg")).toHaveCount(0);
+  await expect(page.locator(".ask-msg")).toHaveCount(0);
   await phone.context().close();
 });
 

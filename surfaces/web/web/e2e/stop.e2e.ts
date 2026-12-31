@@ -17,10 +17,10 @@ for (const [name, query, size] of [
     await expect(stop).toHaveCount(0);
 
     const turn = request.post(rpc + "Submit", { data: { sessionId, input: "go" } }).catch(() => {});
-    await expect(page.locator(".conv-ask-msg")).toBeVisible();
+    await expect(page.locator(".ask-msg")).toBeVisible();
     await stop.click({ timeout: 3000 });
-    await expect(page.getByText("turn cancelled").first()).toBeVisible();
-    await expect(page.locator(".conv-ask-msg")).toHaveCount(0);
+    await expect(page.getByRole("log").getByText("turn cancelled")).toBeVisible();
+    await expect(page.locator(".ask-msg")).toHaveCount(0);
     await expect(stop).toHaveCount(0);
     await turn;
   });

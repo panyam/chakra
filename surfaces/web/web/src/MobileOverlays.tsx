@@ -2,7 +2,7 @@ import { For, Show, createSignal, onCleanup, type JSX } from "solid-js";
 import { SolidIsland } from "@panyam/tsappkit-solid";
 import type { EventBus } from "@panyam/tsappkit";
 import type { PanelStores } from "./stores.js";
-import { Conversation } from "./ConversationPanel.js";
+import { chatPanel } from "./ChatPanel.js";
 import { SubAgentTree } from "./SubAgentPanel.js";
 import { Timeline } from "./TimelinePanel.js";
 import { Memory } from "./MemoryPanel.js";
@@ -24,7 +24,7 @@ interface PanelDef {
 }
 
 const PANELS: Record<MobilePanel, PanelDef> = {
-  chat: { name: "Chat", body: (s) => <Conversation store={s.conversation} compact /> },
+  chat: { name: "Chat", body: (s) => chatPanel(s.conversation) },
   agents: { name: "Agents", body: (s) => <SubAgentTree store={s.subAgents} /> },
   activity: { name: "Activity", body: (s) => <Timeline store={s.timeline} /> },
   tools: { name: "Tools", body: (s) => <Tools store={s.tools} /> },
