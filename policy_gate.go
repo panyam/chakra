@@ -275,10 +275,22 @@ func (g *PolicyGate) note(tool string, prov Provenance) {
 	if prov != ProvenanceWorld && prov != ProvenanceAgent {
 		return
 	}
-	src := ContentSource{Tool: tool, Provenance: prov}
+	g.addSeen(ContentSource{Tool: tool, Provenance: prov})
+}
+
+// addSeen records src once. Caller holds g.mu.
+func (g *PolicyGate) addSeen(src ContentSource) {
 	if !slices.Contains(g.seen, src) {
 		g.seen = append(g.seen, src)
 	}
+}
+
+// NoteContent adds content that no tool call returned, such as a message from
+// another agent, to SessionFacts.Seen.
+func (g *PolicyGate) NoteContent(src ContentSource) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.addSeen(src)
 }
 
 // Facts returns a copy of the session facts as they stand. Calls includes

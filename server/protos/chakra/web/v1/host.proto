@@ -137,6 +137,29 @@ service HostService {
   // process's input. It comes from the user, so it doesn't pass the approval
   // gate, and it doesn't enter the model's context.
   rpc WriteProcess(WriteProcessRequest) returns (WriteProcessResponse);
+
+  // MessageSession gives a session a message that isn't from its user
+  // (App.DeliverMessage). A script says a build is done, or another server
+  // passes on what its agent said. It returns once the message is stored, and
+  // an idle session then starts a turn. A caller past the rate limit gets
+  // ResourceExhausted.
+  rpc MessageSession(MessageSessionRequest) returns (MessageSessionResponse);
+}
+
+message MessageSessionRequest {
+  // session_id is the session that gets the message.
+  string session_id = 1;
+  // from_name says who is sending, such as "nightly build". The model and the
+  // user both see it. It is required.
+  string from_name = 2;
+  // text is for the model. One of text and event is required.
+  string text = 3;
+  string event = 4;
+  string data_json = 5;
+}
+
+message MessageSessionResponse {
+  string message_id = 1;
 }
 
 message ResizeProcessRequest {

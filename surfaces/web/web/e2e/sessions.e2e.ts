@@ -147,3 +147,19 @@ test("the phone layout has the same list, and links keep it", async ({ page, req
   await page.getByRole("link", { name: /Sessions/ }).click();
   await expect(page).toHaveURL("/chat/sessions?layout=mobile");
 });
+
+test("a message from outside shows who sent it, starts a turn, and comes back after a reload", async ({ page, request }) => {
+  const id = await makeSession(request, "Waiting for the build");
+  await page.goto(`/chat/sessions/${id}`);
+  await call(request, "MessageSession", { sessionId: id, fromName: "nightly build", text: "the build is green" });
+  const line = page.getByText("message from nightly build: the build is green").first();
+  await expect(line).toBeVisible();
+  // It started a turn, and the turn ended.
+  await expect
+    .poll(async () => (await call(request, "ListEvents", { sessionId: id })).frames.map((f: any) => f.kind))
+    .toEqual(expect.arrayContaining(["session-message", "trigger-fired", "turn-done"]));
+  await expect(page.getByText("on it").first()).toBeVisible();
+  await expect(page.getByText("from another surface")).toHaveCount(0);
+  await page.reload();
+  await expect(line).toBeVisible();
+});

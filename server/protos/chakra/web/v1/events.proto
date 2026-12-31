@@ -59,6 +59,7 @@ message Frame {
     Handoff handoff = 30;
     ProcessOutput process_output = 31;
     AppRecord record = 32;
+    SessionMessage session_message = 33;
   }
 }
 
@@ -201,6 +202,30 @@ message AppRecord {
   string kind = 1;
   string data_json = 2;
   string turn_id = 3;
+}
+
+// SessionMessage is a message from another session, or from a program. The
+// user didn't write it, and a client shows who did.
+message SessionMessage {
+  string id = 1;
+  SessionRef from = 2;
+  string text = 3;
+  // event names what happened, for code to act on, and data_json is its JSON.
+  // Both are empty for a message that is only text.
+  string event = 4;
+  string data_json = 5;
+  google.protobuf.Timestamp time = 6;
+  // handled is true when the server's code took the message, so the model
+  // doesn't read it.
+  bool handled = 7;
+}
+
+// SessionRef names a session. session_id is empty for a program that has none.
+message SessionRef {
+  string session_id = 1;
+  string title = 2;
+  // product is the kind of session, such as "coding".
+  string product = 3;
 }
 
 // SubAgentEvent is an event of a sub-agent's own turn.

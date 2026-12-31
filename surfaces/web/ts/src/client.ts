@@ -45,6 +45,7 @@ const SESSION_METHODS: ReadonlySet<string> = new Set([
   "deleteSession",
   "resizeProcess",
   "writeProcess",
+  "messageSession",
 ]);
 
 // scoped returns a client whose session calls carry sessionId, so the stores

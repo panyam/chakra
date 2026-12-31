@@ -122,6 +122,10 @@ type InjectedContext struct {
 	// verbatim and is not normalized. So an unrecognized value reaches the
 	// caller unchanged rather than being defaulted.
 	Priority string
+
+	// Retained is set for a session-retention entry. The policy still has it,
+	// and the next Drain returns it again.
+	Retained bool
 }
 
 // EventInjectionPolicy is the host half of the context-hints SEP draft. It
@@ -367,7 +371,7 @@ func (p *EventInjectionPolicy) drain(critical bool) []InjectedContext {
 			}
 			continue
 		}
-		out = append(out, InjectedContext{Event: rc.ev, Text: renderEvent(rc.ev, p.hint(rc.ev)), Priority: rc.priority})
+		out = append(out, InjectedContext{Event: rc.ev, Text: renderEvent(rc.ev, p.hint(rc.ev)), Priority: rc.priority, Retained: rc.session})
 	}
 	return out
 }

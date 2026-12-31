@@ -33,7 +33,9 @@ const (
 	// (Err). It covers persistence, a server's tool or event registration,
 	// and a model connection that had to resend full history.
 	HostSessionWarn HostEventKind = "session-warn"
-	// HostTriggerFired reports a proactive-turn trigger (Label).
+	// HostTriggerFired reports a turn the user didn't start (TurnID): a
+	// trigger's, with the trigger's Label, or one for a message from another
+	// session, with the Label "session message".
 	HostTriggerFired HostEventKind = "trigger-fired"
 	// HostSkillsLoaded reports a server's skills load (ServerID, Loaded,
 	// Skipped).
@@ -92,6 +94,10 @@ const (
 	// the RunStore delivers it again, at the same position with the same
 	// Cursor.
 	HostRecord HostEventKind = "record"
+	// HostSessionMessage reports a message from another session
+	// (SessionMessage), when it arrives (#736). The model may read it later.
+	// A replay from the RunStore delivers it again.
+	HostSessionMessage HostEventKind = "session-message"
 )
 
 // ProcessOutput is one stretch of a process's output, from an extension that
@@ -217,6 +223,9 @@ type HostEvent struct {
 
 	// Record is the app's record on HostRecord.
 	Record *agent.Record
+
+	// SessionMessage is the message on HostSessionMessage.
+	SessionMessage *SessionMessage
 
 	// Cursor is the event's position in the session's event log. Pass it to
 	// App.SubscribeFrom to get the events after this one. A persisted event

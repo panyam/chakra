@@ -3,6 +3,7 @@ import { Code, ConnectError, type Client } from "@connectrpc/connect";
 import type { HostService } from "@panyam/chakra-web";
 import { AskAction, type CommandResult, type Frame } from "@panyam/chakra-web";
 import { askFields, askResult, parseSchema, type AskField } from "./asks.js";
+import { sessionMessageText } from "./messages.js";
 
 // Turn is one committed line of the conversation transcript. from names the
 // surface a turn originated on when it was NOT this browser (e.g. a turn started
@@ -232,6 +233,14 @@ export function createConversationStore(client: Client<typeof HostService>): Con
         break;
       case "message":
         if (e.value.text) push({ role: "system", text: e.value.text });
+        break;
+      case "sessionMessage":
+        push({ role: "system", text: sessionMessageText(e.value) });
+        break;
+      case "triggerFired":
+        // A turn the user didn't start. The host says so here, so its reply
+        // didn't come from another surface.
+        pendingLocalTurns++;
         break;
       case "userInput": {
         const { text } = e.value;

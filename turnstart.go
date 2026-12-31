@@ -46,6 +46,8 @@ const (
 	// StarterEvent is a turn the host started for an event, with no new
 	// message from the user.
 	StarterEvent TurnStarter = "event"
+	// StarterSession is a turn a message from another session started.
+	StarterSession TurnStarter = "session"
 )
 
 // starterOf works out who started a turn from its history, for a caller that

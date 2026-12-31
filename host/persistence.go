@@ -234,6 +234,8 @@ func (a *App) restoreRunLocked(run agent.Run) {
 		// The user's approvals were for the run being left, and go.
 		a.policy.Restore(run.Messages)
 	}
+	// After the gates, which it tells about the messages the run has read.
+	a.restoreInbox(run)
 	for _, ext := range a.extensions {
 		if r, ok := ext.(RunRestorer); ok {
 			r.RestoreRun(run)
@@ -279,6 +281,8 @@ func (a *App) Fork(ctx context.Context, newRunID string, atMessage int) (string,
 		return "", fmt.Errorf("host: loading fork %q: %w", resp.RunID, err)
 	}
 	a.events.switchRun(len(loaded.Run.Events), func() { a.session.setRunID(resp.RunID) })
+	// Unread messages went to the original, and stay with it.
+	a.inbox.restore(nil, 0)
 	return resp.RunID, nil
 }
 

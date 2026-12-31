@@ -42,7 +42,7 @@ func (a *App) onTaskComplete(serverID string, bt *client.BackgroundTask) {
 	raw, _ := json.Marshal(payload)
 	ev := agent.IncomingEvent{
 		Server: serverID,
-		Name:   "task.completed",
+		Name:   eventTaskCompleted,
 		ID:     bt.TaskID,
 		Time:   time.Now(),
 		Data:   core.NewRawJSON(raw),

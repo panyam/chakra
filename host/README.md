@@ -64,6 +64,7 @@ sequenceDiagram
 | `WithToolResultStore` | where offloaded tool results live |
 | `WithToolSource` | a Go tool source beside the servers |
 | `WithStepStages` | step stages for the main agent |
+| `WithInbox` | how messages from other sessions arrive |
 | `WithPolicy` | a policy that allows, asks about or refuses each tool call |
 | `WithExtension` | extensions: tools, middleware, renderers, stages |
 | `WithMemoryStore` | the working-memory store; in memory by default |
@@ -332,6 +333,78 @@ An `ApprovalChooser` approves part of a call, such as some hunks of an edit.
 | form | shown through its `present` UI, on every surface |
 | result | `agent.Choice`: run or not, narrowed arguments, a note |
 | accept-only surface | a form with no fields approves the whole call |
+
+## Messages from other sessions
+
+Say one session fixes a library and another waits for the fix. The first tells the second, and the
+second carries on. The server side is in `server/README.md`, "Messages between sessions". This is what
+the receiving App does.
+
+| The session is | What happens |
+|---|---|
+| running | the model reads the message before its next call |
+| idle | a turn starts for it |
+| idle, with `InboxConfig.Wait` | the message waits for the user's next turn |
+| past `MaxWakes` turns with nothing from the user | the same |
+| closed | the model reads it after `Resume` |
+
+`App.DeliverMessage` stores the message before it returns, and surfaces get a `HostSessionMessage`. The
+model reads it as a system message inside a fence, with the sender's name. It counts as an agent's
+output for the taint gate and for a policy's `Seen`. It can't answer an approval.
+
+```go
+package main
+
+import (
+	"context"
+
+	"github.com/panyam/chakra/host"
+)
+
+func inbox(rendered func(clip string)) host.AppOption {
+	return host.WithInbox(host.InboxConfig{
+		Wait: true, // don't start a turn; the user's next one reads it
+		Handlers: map[string]host.MessageHandler{
+			// Go code takes this event, and the model never sees it.
+			"clip.rendered": func(_ context.Context, m host.SessionMessage) error {
+				var d struct {
+					Clip string `json:"clip"`
+				}
+				if err := m.Data.Bind(&d); err != nil {
+					return err // the sender gets this
+				}
+				rendered(d.Clip)
+				return nil
+			},
+		},
+	})
+}
+
+func main() { _ = inbox(func(string) {}) }
+```
+
+### One inbox for events and messages
+
+Messages wait in the same inbox as events. Events come from server streams, `App.Deliver`, finished
+background tasks and finished sub-agents.
+
+| | Event | Message |
+|---|---|---|
+| a running turn reads it | if its hint says `critical` | always |
+| an idle session starts a turn | if a trigger matches | unless `Wait`, up to `MaxWakes` |
+| a burst | merges, if the hint says so | never merges |
+| a restart before the model read it | is lost | is kept |
+
+A turn that fails or is cancelled puts back what it read, for the next turn. The run stores a turn
+that an event or a message started like any other.
+
+An event's text counts for the taint gate and for a policy's `Seen` in three cases: a sub-agent
+finished, a background task finished and its tool's output would count, or `spotlight.tools` labels
+the event's name `world` or `agent`. Label an event that relays other people's text, such as
+`"mail.arrived": "world"`.
+
+A team session takes no messages. `App.AwaitPause` tells a program when a session finishes its turn or
+waits for its user.
 
 ## Sampling requests from servers
 

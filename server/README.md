@@ -188,6 +188,58 @@ the run from the store, and removes a coding session's files. Under
 deleted (InvalidArgument). When the store isn't an `agent.RunDeleter`, the
 RPC answers Unimplemented and leaves the session open.
 
+### Messages between sessions
+
+`SessionManager.Messaging(id)` is an extension with three tools for session `id` (#736).
+
+| Tool | Does |
+|---|---|
+| `list_sessions` | lists the sessions it may message, with title, product, sources and status |
+| `message_session` | sends one a message; the approval gate treats it like any tool that isn't read-only |
+| `tell_me_when_done` | brings one message when that session finishes its turn or needs its user |
+
+```go
+package main
+
+import (
+	"context"
+	"io"
+	"strings"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/server"
+)
+
+func manager(cfg *host.Config, store agent.RunStore) *server.SessionManager {
+	var mgr *server.SessionManager
+	mgr = server.NewSessionManagerFor(func(_ context.Context, s server.SessionSpec) (*host.App, error) {
+		return host.NewApp(cfg, io.Discard, strings.NewReader(""),
+			host.WithRunStore(store), host.WithExtension(mgr.Messaging(s.ID)))
+	}, store)
+	return mgr
+}
+
+func main() { _ = manager(&host.Config{}, nil) }
+```
+
+| Server | A session may message |
+|---|---|
+| no sign-in | every other session |
+| `WithIdentity` | its owner's other sessions |
+| `WithPrivateSessions` with no sign-in | none |
+
+One session may send another 20 messages an hour, of 8 KB each. After 8 turns in a row that messages
+started, later messages wait for the user. The hourly count and `tell_me_when_done` are in memory, so
+a restart clears both.
+
+A script uses `MessageSession` over `HostService`, with the same access as `Submit`:
+
+```
+curl -H 'Content-Type: application/json' localhost:8090/chakra.web.v1.HostService/MessageSession \
+  -d '{"sessionId": "...", "fromName": "nightly build", "text": "the build is green"}'
+```
+
 ### Stopping and resending a turn
 
 Say a browser sends a message and its connection drops before the reply.

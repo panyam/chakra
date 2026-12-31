@@ -523,6 +523,9 @@ type SpotlightConfig struct {
 	// model unfenced, and the mitigation is lost. An unrecognised label is
 	// treated as "world" rather than rejected, so a typo fences output
 	// instead of exposing it.
+	//
+	// An event's name works here too. "mail.arrived": "world" makes the
+	// event's text count for the taint gate and the policy.
 	Tools map[string]string `json:"tools,omitempty"`
 }
 

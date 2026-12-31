@@ -190,7 +190,10 @@ func TestAProactiveTurnIsNotTheUsers(t *testing.T) {
 		}),
 	}))
 	s.say(t, "yes")
-	s.app.runProactiveTurn(context.Background(), &agent.TriggerFiring{Binding: agent.TriggerBinding{Label: "deploy", Instructions: "Open T1."}})
+	firing := &agent.TriggerFiring{Binding: agent.TriggerBinding{Label: "deploy", Instructions: "Open T1."}}
+	if err := s.app.runTurns(context.Background(), "t1", triggeredTurn(firing)); err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 1 || got[0].StartedBy != agent.StarterEvent || got[0].UserText != "" {
 		t.Errorf("the policy saw %+v, want an event's turn with no user text", got)
 	}

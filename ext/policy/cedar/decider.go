@@ -18,7 +18,7 @@
 //     calls (a record of how often each tool ran), user_text (the user's
 //     latest message, "" without the gate's TurnStart hook), and turn_calls
 //     (calls since that message, in the same shape as calls).
-//     started_by is "user" or "event", and "" without the hook.
+//     started_by is "user", "event" or "session", and "" without the hook.
 //   - context.reach: what the call touches (agent.Reach). outside and unknown
 //     are Booleans, and items is a Set of {kind, id, action, where}. unknown
 //     says that the tool can't tell what the call touches.

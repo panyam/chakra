@@ -64,7 +64,7 @@ card to Done.
 5. **+ critical events.** The page marks each event `priority: critical`.
    Other events wait for the next turn's start. The host passes a critical
    one to the agent before its next model call, mid-turn included, through
-   its `host.critical-events` step stage.
+   its `host.inbox` step stage.
 6. **+ stale-edit guard.** Tool middleware refuses an edit to a card the user
    changed after the agent last read the board, and says what changed. The
    refusal is a free result, so it costs no step. This is #282's question

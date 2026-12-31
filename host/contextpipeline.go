@@ -93,8 +93,8 @@ type contextPipeline struct {
 	transient []ContextStage
 }
 
-// runDurable applies the durable stages and appends the user's message,
-// returning what the session should keep as its history.
+// runDurable applies the durable stages and appends the user's message, if
+// the turn has one, returning what the session should keep as its history.
 //
 // It is separate from runTransient, rather than one assemble call, because
 // the host must do real work between the two phases. The run id is created
@@ -103,12 +103,12 @@ type contextPipeline struct {
 // query the shared default scratchpad instead of this session's. The phases
 // are two methods because a mandatory step sits between them, not because
 // the pipeline wanted splitting.
-func (p *contextPipeline) runDurable(ctx context.Context, prior []agent.Message, user agent.Message) []agent.Message {
+func (p *contextPipeline) runDurable(ctx context.Context, prior []agent.Message, user ...agent.Message) []agent.Message {
 	out := prior
 	for _, st := range p.durable {
 		out = st.Run(ctx, out)
 	}
-	return append(out, user)
+	return append(out, user...)
 }
 
 // runTransient weaves the per-turn producers into a copy of history and

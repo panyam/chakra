@@ -94,9 +94,8 @@ type App struct {
 	watchCtx  context.Context
 	watchStop context.CancelFunc
 
-	injection *agent.EventInjectionPolicy
-	triggers  *agent.TriggerPolicy
-	approval  *agent.TieredApproval
+	triggers *agent.TriggerPolicy
+	approval *agent.TieredApproval
 	// policy runs before approval, and calls it. Nil without WithPolicy or
 	// approval.outside.
 	policy *agent.PolicyGate
@@ -179,6 +178,8 @@ type App struct {
 
 	// turns holds the running turn's id; see CancelTurn.
 	turns turnControl
+	// inbox holds messages from other sessions; see DeliverMessage.
+	inbox inbox
 
 	// asks counts the questions nobody has answered yet; see Activity.
 	asks atomic.Int32
@@ -238,6 +239,7 @@ type App struct {
 type AppOption func(*appOptions)
 
 type appOptions struct {
+	inbox           InboxConfig
 	skillDirs       []SkillDir
 	roots           []string
 	limitRoots      bool
@@ -712,7 +714,8 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	app.watchCtx, app.watchStop = context.WithCancel(context.Background())
 	// Before the group starts: a server that is ready at once installs its
 	// event hints from the ready-observer, which needs the policy to exist.
-	app.injection = agent.NewEventInjectionPolicy(agent.EventInjectionConfig{Hints: hintOverrides(cfg)})
+	app.inbox.events = agent.NewEventInjectionPolicy(agent.EventInjectionConfig{Hints: hintOverrides(cfg)})
+	app.inbox.source = app.eventSource(cfg.Spotlight.labels())
 	// The fan-in always exists, because App.Deliver feeds it even when no
 	// server has events configured.
 	app.streams.ctx, app.streams.stop = context.WithCancel(context.Background())
@@ -899,12 +902,14 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		o.promptMutate(app.promptBuilder)
 	}
 
+	app.inbox.cfg = o.inbox
+
 	// The pre-turn context pipeline, in declared order. Built after the
-	// producers exist (injection above, memory below) so a nil producer
+	// producers exist (the inbox above, memory below) so a nil producer
 	// contributes no stage at all rather than a stage that no-ops. See
 	// contextPipeline for the order's rationale and where a new stage goes.
 	app.context = contextPipeline{
-		durable:   []ContextStage{app.injectionStage()},
+		durable:   []ContextStage{app.inboxAtStart()},
 		transient: app.memoryStages(),
 	}
 
@@ -914,7 +919,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		Tools:            runnerTools,
 		InstructionsFunc: app.promptBuilder.Build,
 		MaxSteps:         cfg.MaxSteps,
-		StepStages:       append(stepStages(cfg), app.steerStage(), app.criticalEventStage()),
+		StepStages:       append(stepStages(cfg), app.steerStage(), app.inboxMidTurn()),
 		TracerProvider:   o.tp,
 		MeterProvider:    o.mp,
 		// Only the main Runner sets the tree budget; sub-agent / fan-out /
@@ -1036,6 +1041,7 @@ func (a *App) Close() {
 	// request. Closing the App is the last chance to stop it. Close waits for
 	// it to unwind, so the turn never uses an extension closed under it.
 	a.turns.close()
+	a.inbox.close()
 	a.turnMu.Lock()
 	a.turnMu.Unlock() //nolint:staticcheck // waits for the running turn
 	if a.watchStop != nil {
@@ -1167,13 +1173,32 @@ func (a *App) RunTurnWith(ctx context.Context, input string, opts TurnOptions) e
 		a.emit(HostEvent{Kind: HostTurnFailed, Err: err.Error(), TurnID: turnID})
 		return err
 	}
-	late, err := a.runOneTurn(ctx, turnID, input, opts, false)
+	return a.runTurns(ctx, turnID, turnInput{text: input, opts: opts, starter: agent.StarterUser})
+}
+
+// turnInput is what a turn starts with.
+type turnInput struct {
+	// text is the user's message, or a trigger's instructions. It is empty for
+	// a turn that another session's message starts. The inbox has the message.
+	text string
+	// label says what started a turn that the user didn't.
+	label string
+	opts  TurnOptions
+	// announced says the input's user-input event was already emitted, which
+	// is true of steers that missed their turn.
+	announced bool
+	starter   agent.TurnStarter
+}
+
+// runTurns runs one turn, and then the steers that came too late for it.
+func (a *App) runTurns(ctx context.Context, turnID string, in turnInput) error {
+	late, err := a.runOneTurn(ctx, turnID, in)
 	// Steers that arrived after the turn's last model call run next, already
 	// announced when they were queued. A failed turn doesn't drop them: the
 	// user said them, and the next turn is where they can still be answered.
 	for len(late) > 0 {
 		var next error
-		late, next = a.runOneTurn(ctx, mintTurnID(), joinSteers(late), TurnOptions{}, true)
+		late, next = a.runOneTurn(ctx, mintTurnID(), turnInput{text: joinSteers(late), announced: true, starter: agent.StarterUser})
 		if err == nil {
 			err = next
 		}
@@ -1182,11 +1207,22 @@ func (a *App) RunTurnWith(ctx context.Context, input string, opts TurnOptions) e
 }
 
 // runOneTurn runs one turn, turnID, and returns the steers it never drained.
-// announced says the input's user-input event was already emitted, which is
-// true of steers that missed their turn.
-func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOptions, announced bool) (late []string, _ error) {
+func (a *App) runOneTurn(ctx context.Context, turnID string, in turnInput) (late []string, _ error) {
 	a.turnMu.Lock()
 	defer a.turnMu.Unlock()
+	input, opts, fromUser := in.text, in.opts, in.starter == agent.StarterUser
+	if fromUser {
+		a.inbox.userSpoke()
+	} else if in.starter == agent.StarterSession && !a.inbox.startTurn() {
+		// The turn that just ended read every message.
+		return nil, nil
+	}
+	if !fromUser {
+		// The turn printed over the REPL's input marker.
+		defer a.promptREPL()
+	}
+	kept := false
+	defer func() { a.inbox.settle(kept) }()
 	a.events.beginTurn()
 	defer a.events.endTurn()
 	if a.session.store != nil {
@@ -1211,8 +1247,14 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	a.waitForServers(ctx)
 	a.grants.endTurn()
 	defer a.grants.endTurn()
-	a.triggers.NotifyEngagement()
-	if !announced {
+	if fromUser {
+		a.triggers.NotifyEngagement()
+	}
+	if !fromUser {
+		// A surface learns of the turn here, as for a trigger's.
+		a.emit(HostEvent{Kind: HostTriggerFired, Label: in.label, TurnID: turnID})
+	}
+	if fromUser && !in.announced {
 		a.emit(HostEvent{Kind: HostUserInput, Message: input, TurnID: turnID, ClientMessageID: opts.ClientMessageID})
 	}
 	if err := a.startExtensionTurns(ctx); err != nil {
@@ -1220,7 +1262,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	}
 	// Screening runs on the message as the user wrote it, before any
 	// transform expands it, and before it joins the history.
-	if a.screen != nil {
+	if a.screen != nil && fromUser {
 		r, err := a.screen.Screen(ctx, input)
 		if err == nil && r.Action == agent.ScreenBlock {
 			err = fmt.Errorf("%w: %s", ErrMessageBlocked, r.Reason)
@@ -1235,20 +1277,30 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 	// This runs before the user message exists, so history keeps the expanded
 	// text and the model reads it. It also runs ahead of ensureRunLocked, so a
 	// failed transform leaves no empty run in the session list.
-	{
+	if fromUser {
 		transformed, terr := a.transformInput(ctx, input)
 		if terr != nil {
 			return nil, a.failTurn(ctx, turnID, terr)
 		}
 		input = transformed
 	}
-	userMsg := agent.Message{ID: turnID, Role: agent.RoleUser, Text: input}
-	a.history = a.context.runDurable(ctx, a.history, userMsg)
+	var given []agent.Message
+	switch {
+	case fromUser:
+		given = []agent.Message{{ID: turnID, Role: agent.RoleUser, Text: input}}
+	case input != "":
+		given = []agent.Message{{Role: agent.RoleSystem, Text: input}}
+	}
+	// said is what the turn adds to history before the model runs. It is
+	// stored with the answer, or rolled back with the turn.
+	before := len(a.history)
+	a.history = a.context.runDurable(ctx, a.history, given...)
+	said := slices.Clone(a.history[before:])
 
 	persist := a.session.store != nil
 	if persist {
 		if err := a.ensureRunLocked(ctx); err != nil {
-			a.history = a.history[:len(a.history)-1]
+			a.history = a.history[:before]
 			return nil, a.failTurn(ctx, turnID, err)
 		}
 	}
@@ -1288,6 +1340,7 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 			Control:        ctrl,
 			ResponseSchema: opts.ResponseSchema,
 			TurnID:         turnID,
+			Starter:        in.starter,
 		})
 		a.toolCtl.stop()
 	}
@@ -1299,21 +1352,23 @@ func (a *App) runOneTurn(ctx context.Context, turnID, input string, opts TurnOpt
 		// roll back.
 		if result != nil && (errors.Is(err, agent.ErrMaxSteps) || errors.Is(err, agent.ErrContextBudget) ||
 			errors.Is(err, agent.ErrTurnStopped)) {
-			kept := agent.DropUnansweredToolCalls(result.Messages)
-			a.history = append(a.history, kept...)
+			kept = true
+			msgs := agent.DropUnansweredToolCalls(result.Messages)
+			a.history = append(a.history, msgs...)
 			if persist {
-				a.persistTurnLocked(ctx, append([]agent.Message{userMsg}, kept...))
+				a.persistTurnLocked(ctx, append(said, msgs...))
 			}
 			a.endExtensionTurns(ctx, result, err)
 			return nil, a.failTurn(ctx, turnID, err)
 		}
-		a.history = a.history[:len(a.history)-1]
+		a.history = a.history[:before]
 		a.endExtensionTurns(ctx, nil, err)
 		return nil, a.failTurn(ctx, turnID, err)
 	}
+	kept = true
 	a.history = append(a.history, result.Messages...)
 	if persist {
-		a.persistTurnLocked(ctx, append([]agent.Message{userMsg}, result.Messages...))
+		a.persistTurnLocked(ctx, append(said, result.Messages...))
 	}
 	a.endExtensionTurns(ctx, result, nil)
 	a.emit(HostEvent{Kind: HostTurnDone, Result: result, TurnID: turnID})

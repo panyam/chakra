@@ -121,13 +121,11 @@ func (a *App) Settle(ctx context.Context) error {
 	}
 }
 
-// consumeEvents is the single goroutine that owns the policy pipeline. It
-// ingests each event into injection and evaluates the triggers. A firing
-// goes to streams.turns, which runs the proactive turns one at a time, and
-// runProactiveTurn holds turnMu against typed turns. So the consumer keeps
-// ingesting while a trigger's turn runs, and a critical event reaches that
-// turn's next model call (#400). A Settle marker goes through streams.turns
-// too, so it closes only after the turns queued before it.
+// consumeEvents takes the events of every stream and of Deliver, one at a
+// time. A trigger's turn runs on another goroutine (queueTurn). So the
+// consumer keeps receiving meanwhile, and a critical event reaches that turn's
+// next model call (#400). A Settle marker goes through the same queue of
+// turns, so it closes only after the ones before it.
 func (a *App) consumeEvents(ctx context.Context) {
 	for {
 		select {
@@ -143,82 +141,9 @@ func (a *App) consumeEvents(ctx context.Context) {
 				}
 				continue
 			}
-			a.injection.Ingest(ev)
-			if firing := a.triggers.OnEvent(ev); firing != nil {
-				a.streams.turns.Send(func() {
-					if ctx.Err() == nil {
-						a.runProactiveTurn(ctx, firing)
-					}
-				})
-			}
+			a.receive(ev)
 			a.streams.consumed.Add(1)
 		}
-	}
-}
-
-// runProactiveTurn executes a trigger firing as a full turn: the binding's
-// instructions enter history as a system message (alongside any drained
-// event context), the model responds, and the transcript marks the turn
-// with the binding's label.
-func (a *App) runProactiveTurn(ctx context.Context, firing *agent.TriggerFiring) {
-	a.turnMu.Lock()
-	defer a.turnMu.Unlock()
-	a.events.beginTurn()
-	defer a.events.endTurn()
-	turnID := mintTurnID()
-	ctx = a.turns.start(ctx, turnID)
-	defer a.turns.stop()
-	a.emit(HostEvent{Kind: HostTriggerFired, Label: firing.Binding.Label, TurnID: turnID})
-	if err := a.startExtensionTurns(ctx); err != nil {
-		a.failTurn(ctx, turnID, err)
-		return
-	}
-	a.history = a.context.runDurable(ctx, a.history,
-		agent.Message{Role: agent.RoleSystem, Text: firing.Binding.Instructions})
-	result, err := a.runner.RunTurn(ctx, agent.TurnRequest{
-		History: a.history,
-		Emit:    func(e agent.Event) { a.emit(HostEvent{Kind: HostRunnerEvent, RunnerEvent: e}) },
-		TurnID:  turnID,
-		Starter: agent.StarterEvent,
-	})
-	if err != nil {
-		a.endExtensionTurns(ctx, nil, err)
-		a.failTurn(ctx, turnID, err)
-		return
-	}
-	a.history = append(a.history, result.Messages...)
-	a.endExtensionTurns(ctx, result, nil)
-	a.emit(HostEvent{Kind: HostTurnDone, Result: result, TurnID: turnID})
-	a.promptREPL()
-}
-
-// injectionStage is the durable context producer for incoming events: it
-// drains pending injected context into history as
-// system messages. Caller holds turnMu.
-func (a *App) injectionStage() ContextStage {
-	return ContextStage{Name: "events", Run: func(_ context.Context, msgs []agent.Message) []agent.Message {
-		for _, inj := range a.injection.Drain() {
-			msgs = append(msgs, agent.Message{Role: agent.RoleSystem, Text: inj.Text})
-		}
-		return msgs
-	}}
-}
-
-// criticalEventStage brings events marked priority "critical" into the
-// running turn, before each model call (#383). Other events wait for the
-// next turn's start, where injectionStage drains them. The stage is a
-// session one, so a note it adds stays in the turn's record and in history
-// afterwards, as a turn-start note does.
-func (a *App) criticalEventStage() agent.StepStage {
-	return agent.StepStage{
-		Name:  "host.critical-events",
-		Scope: agent.ScopeSession,
-		Run: func(_ context.Context, _ agent.StepInfo, v agent.StepView) (agent.StepView, error) {
-			for _, inj := range a.injection.DrainCritical() {
-				v.Messages = append(v.Messages, agent.Message{Role: agent.RoleSystem, Text: inj.Text})
-			}
-			return v, nil
-		},
 	}
 }
 
@@ -296,7 +221,7 @@ func (a *App) discoverEventHints(serverID string, c *client.Client) {
 	}
 	for _, d := range defs {
 		if h, ok := agent.HintFromMeta(d.Meta); ok {
-			a.injection.SetHint(d.Name, h)
+			a.inbox.events.SetHint(d.Name, h)
 		}
 	}
 }

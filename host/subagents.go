@@ -1,7 +1,6 @@
 package host
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -89,11 +88,10 @@ func (a *App) buildAsyncPersonaSource(sub SubAgentConfig, serverTools *agent.Mul
 }
 
 // onAsyncComplete delivers a finished async sub-agent's result back into the
-// conversation. It follows the background-task completion path (tasks_bg.go).
-// It builds a subagent.completed event and Ingests it, so the event is injected
-// on the next turn or a trigger fires a proactive turn. Then it notifies the
-// surface. It runs on the child's goroutine, and injection.Ingest, emit, and
-// runProactiveTurn are each safe to call from there.
+// conversation, as a subagent.completed event. The next turn reads it, or a
+// trigger starts one for it. Then it notifies the surface. It runs on the
+// child's goroutine. It calls receive and not Deliver, so the result is in the
+// inbox by the time the surface hears of it.
 func (a *App) onAsyncComplete(name string, result *agent.TurnResult, err error) {
 	payload := map[string]any{"subAgent": name, "status": "completed"}
 	switch {
@@ -106,16 +104,13 @@ func (a *App) onAsyncComplete(name string, result *agent.TurnResult, err error) 
 	raw, _ := json.Marshal(payload)
 	ev := agent.IncomingEvent{
 		Server: name,
-		Name:   "subagent.completed",
+		Name:   eventSubAgentCompleted,
 		ID:     name,
 		Time:   time.Now(),
 		Data:   core.NewRawJSON(raw),
 	}
-	a.injection.Ingest(ev)
+	a.receive(ev)
 	a.emit(HostEvent{Kind: HostMessage, Message: fmt.Sprintf("sub-agent %q finished; its result will be in context on your next turn", name)})
-	if firing := a.triggers.OnEvent(ev); firing != nil {
-		a.runProactiveTurn(context.Background(), firing)
-	}
 }
 
 // buildPersonaSource constructs one persona as an agent.AgentSource. The

@@ -394,6 +394,20 @@ describe("ConversationStore user-input", () => {
     expect(out.turns.some((t) => "from" in t)).toBe(false);
   });
 
+  it("shows a message from another session as that session's, and its turn's reply as this one's", () => {
+    const out = runIngest([
+      frame({ case: "sessionMessage", value: { id: "smsg-1", from: { sessionId: "coding-a", title: "Fix the library" }, text: "it's in" } }),
+      frame({ case: "triggerFired", value: { turnId: "t1", label: "session message" } }),
+      runner({ case: "turnBegin", value: {} }),
+      runner({ case: "textDelta", value: { text: "carrying on" } }),
+      frame({ case: "turnDone", value: {} }),
+    ]);
+    expect(out.turns).toEqual([
+      { role: "system", text: "message from Fix the library: it's in" },
+      { role: "assistant", text: "carrying on" },
+    ]);
+  });
+
   it("doesn't repeat a message this surface already showed when it sent it", () =>
     createRoot(async (dispose) => {
       const store = createConversationStore(okClient);
