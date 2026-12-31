@@ -102,12 +102,12 @@ go run . -spec -only 661 -diffs deepseek=tasks/testdata/runs/deepseek
 ```
 
 A spec is Go in this module, such as `spec661.go`, and `specs` maps an issue to it. Nothing in it
-imports the agent's code, so a rename can't fail it. Every run goes through `agentchat exec --json`,
+imports the agent's code, so a rename can't fail it. Most runs go through `agentchat exec --json`,
 against a scripted model and a stub MCP server. The same inputs give the same
 frames, so a verdict repeats.
 
-#506, #531, #545 and #661 have specs. The other tasks print `spec=-`. #641 won't get one, because its issue
-asks for a design and gives no package or type name.
+Every task but #641 has a spec. #641 prints `spec=-`, because its issue asks for a design and gives no
+package or type name.
 
 - **Cases.** A case gives a config, the model's replies in order, and a `Check` on the decoded run.
   `Run` holds each tool event's agent, tool and `ToolSource`, the stuck findings, and the requests
@@ -120,6 +120,17 @@ asks for a design and gives no package or type name.
   command. #506 types `/add-dir` this way. Such a run has no frames, so its `Check` reads the
   model's requests, the server's requests and the output. Put at most one approval ask in it, after
   the last line. An earlier ask reads the next line as its answer.
+- **Other programs.** Some behavior never goes through agentchat, such as an RPC or what a make
+  target prints. A case with a `Do` gets a `Lab` in place of a script. The lab builds a program of
+  the tree, starts a server on a free port, runs a command, or runs agentchat. It stops everything
+  when `Do` returns. #544 restarts agentweb on one database this way, and #561 counts the
+  statements the policy exercise runs in `ext/policy/cedar`.
+- **Probes.** #544 needs two signed-in users, and agentweb has no flag for that. A probe is a small
+  `main.go` under `tasks/testdata/probes/`. `Lab.Probe` compiles it inside one of the tree's
+  modules, through `go build -overlay`, so the tree gets no new file. A probe uses only names the
+  base commit has.
+- **Out of reach.** #560's gate records every decision and denies on a decider's error. Both are Go
+  calls that no program shows, so no case covers them.
 - **Sources.** An `Issue` case quotes its issue, and `TestSpecQuotesTheIssue` fails unless the
   quote appears in the task's body word for word. A `Guard` checks something base already does. An
   `Extension` says who decided it belongs.

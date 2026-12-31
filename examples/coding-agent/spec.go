@@ -17,9 +17,10 @@ import (
 	"time"
 )
 
-// A spec describes a task's behavior from its issue, in Go. Each case runs
-// agentchat headless against a scripted model and an MCP server, and its
-// Check reads the JSON frames agentchat prints. Nothing here imports the
+// A spec describes a task's behavior from its issue, in Go. Most cases run
+// agentchat headless against a scripted model and an MCP server, and their
+// Check reads the JSON frames agentchat prints. The others run another program
+// of the tree, through a Lab. Nothing here imports the
 // agent's code, so the PR's fix, the agent's change and the base commit are
 // graded the same way, whatever they name their types.
 
@@ -70,6 +71,11 @@ type Case struct {
 	Tools []SpecTool        // tools the MCP server lists beside echo
 
 	Check func(Run) error
+
+	// Do, when set, replaces all of the above from Config down. The case
+	// builds and runs what it needs through the Lab, and returns why the
+	// tree fails it.
+	Do func(*Lab) error
 
 	// Changed says how later work changed this behavior on purpose. Such a
 	// case still grades the task's own trees, and the test that runs every
@@ -328,15 +334,8 @@ func decodeRun(out []byte) Run {
 	return r
 }
 
-// tree is a chakra source tree with agentchat built from it.
-type tree struct {
-	Label     string
-	Dir       string
-	Agentchat string
-}
-
-// prepareTree extracts commit from repo into dir, applies diff when given,
-// and builds agentchat there.
+// prepareTree extracts commit from repo into dir, and applies diff when
+// given. The tree's binaries go in dir's sibling <label>-bin.
 func prepareTree(ctx context.Context, repo, commit, diff, dir, label string) (*tree, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
@@ -366,19 +365,7 @@ func prepareTree(ctx context.Context, repo, commit, diff, dir, label string) (*t
 			return nil, fmt.Errorf("apply %s: %v\n%s", diff, err, out)
 		}
 	}
-	return buildTree(dir, filepath.Join(dir, "agentchat"), label)
-}
-
-// buildTree builds the source tree at dir's agentchat into bin.
-func buildTree(dir, bin, label string) (*tree, error) {
-	bin, err := filepath.Abs(bin)
-	if err != nil {
-		return nil, err
-	}
-	if out, err := run(filepath.Join(dir, "surfaces", "chat"), "go", "build", "-o", bin, "."); err != nil {
-		return nil, fmt.Errorf("build agentchat in %s: %v\n%s", label, err, out)
-	}
-	return &tree{Label: label, Dir: dir, Agentchat: bin}, nil
+	return newTree(dir, filepath.Join(filepath.Dir(dir), label+"-bin"), label)
 }
 
 // specScore is how many of a spec's cases passed on one tree. Assumed counts
@@ -402,8 +389,8 @@ func (s *specScore) String() string {
 }
 
 // gradeSpec runs issue's spec on the source tree at wt, and keeps the report
-// in dir/spec.log. It returns nil when the issue has no spec. A tree whose
-// agentchat doesn't build passes no case.
+// in dir/spec.log. It returns nil when the issue has no spec. A case whose
+// program doesn't build fails.
 func gradeSpec(ctx context.Context, issue int, wt, dir string) (*specScore, error) {
 	spec := specs[issue]
 	if spec == nil {
@@ -424,10 +411,9 @@ func gradeSpec(ctx context.Context, issue int, wt, dir string) (*specScore, erro
 			score.Assumed++
 		}
 	}
-	t, err := buildTree(wt, filepath.Join(work, "agentchat"), "agent")
+	t, err := newTree(wt, filepath.Join(work, "bin"), "agent")
 	if err != nil {
-		fmt.Fprintln(log, err)
-		return score, nil
+		return nil, err
 	}
 	score.Pass = reportSpec(ctx, issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log)[0]
 	return score, nil
@@ -481,6 +467,10 @@ func specProblems(cases []Case, whys [][]string) []string {
 // runScript runs one input on one tree in dir, which it empties first. It
 // leaves the config, frames, requests and stderr there.
 func runScript(ctx context.Context, t *tree, in input, dir string) (Run, error) {
+	agentchat, err := t.agentchat()
+	if err != nil {
+		return Run{}, err
+	}
 	// A session store left by an earlier run would change this one.
 	if err := os.RemoveAll(dir); err != nil {
 		return Run{}, err
@@ -488,8 +478,7 @@ func runScript(ctx context.Context, t *tree, in input, dir string) (Run, error) 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Run{}, err
 	}
-	dir, err := filepath.Abs(dir)
-	if err != nil {
+	if dir, err = filepath.Abs(dir); err != nil {
 		return Run{}, err
 	}
 	// A temp directory on macOS is behind a symlink, and a workspace root
@@ -552,7 +541,7 @@ func runScript(ctx context.Context, t *tree, in input, dir string) (Run, error) 
 	for _, a := range in.Args {
 		args = append(args, fill(a))
 	}
-	cmd := exec.CommandContext(ctx, t.Agentchat, args...)
+	cmd := exec.CommandContext(ctx, agentchat, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), in.Env...)
 	cmd.Stdin = strings.NewReader(fill(in.Stdin))
@@ -601,6 +590,9 @@ func firstLine(s string) string {
 // runCase runs c on t and returns "" when its check holds on any of its
 // configs, else why the first one failed.
 func runCase(ctx context.Context, t *tree, c Case, dir string) string {
+	if c.Do != nil {
+		return runDo(ctx, t, c, dir)
+	}
 	try := func(config, dir string) string {
 		r, err := runScript(ctx, t, c.input(config), dir)
 		if err == nil {
@@ -621,6 +613,23 @@ func runCase(ctx context.Context, t *tree, c Case, dir string) string {
 		}
 	}
 	return why
+}
+
+// labTimeout is how long a case's Do can take, with the builds it asks for.
+const labTimeout = 5 * time.Minute
+
+func runDo(ctx context.Context, t *tree, c Case, dir string) string {
+	ctx, cancel := context.WithTimeout(ctx, labTimeout)
+	defer cancel()
+	l, err := newLab(ctx, t, dir)
+	if err != nil {
+		return err.Error()
+	}
+	defer l.close()
+	if err := c.Do(l); err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // runCases runs every case on every tree, a few at a time. whys[c][t] is
