@@ -172,3 +172,116 @@ func TestTheLanguageServerChecksTheFormattedFile(t *testing.T) {
 		t.Errorf("file = %q", b)
 	}
 }
+
+// checksConfig loads body as the workspace file's exec section.
+func checksConfig(t *testing.T, ws, body string) WorkspaceConfig {
+	t.Helper()
+	cfg := WorkspaceConfig{Roots: []string{ws}, CheckpointStore: t.TempDir()}
+	if err := cfg.LoadFile(writeWorkspaceFile(t, `{"exec": {"sandbox": "unconfined", `+body+`}}`)); err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func TestWorkspaceFileChecksRunAfterEachFileTool(t *testing.T) {
+	ws := t.TempDir()
+	cfg := checksConfig(t, ws, `
+		"formatters": [{"name": "tidy", "argv": ["sh", "-c", "sed s/messy/tidy/ \"$0\" > \"$0.tmp\" && mv \"$0.tmp\" \"$0\"", "{file}"], "extensions": [".txt"], "timeout": "20s"}],
+		"checks": [{"name": "count", "argv": ["sh", "-c", "ls *.txt | wc -l; exit 1"], "extensions": [".txt"]}]`)
+	if got := cfg.Exec.Formatters[0].Timeout; got != 20*time.Second {
+		t.Errorf("timeout = %v", got)
+	}
+	patch := "*** Begin Patch\n*** Update File: a.txt\n-two\n+messy two\n*** Add File: b.txt\n+b\n*** End Patch"
+	got := toolResults(t, cfg,
+		call("c1", "write_file", map[string]any{"path": "a.txt", "content": "messy\ntwo\n"}),
+		call("c2", "edit_file", map[string]any{"path": "a.txt", "expect_hash": files.Hash("tidy\ntwo\n"), "edits": []map[string]any{{"old": "tidy", "new": "messy one"}}}),
+		call("c3", "apply_patch", map[string]any{"input": patch}),
+		call("c4", "delete_file", map[string]any{"path": "b.txt", "expect_hash": files.Hash("b\n")}),
+		call("c5", "write_file", map[string]any{"path": "a.md", "content": "messy"}),
+	)
+	for i, want := range [][]string{
+		{"Formatter tidy", "rewrote", "Check count"},
+		{"Formatter tidy", "rewrote", "Check count"},
+		{"Formatter tidy", "rewrote", "Check count"},
+		{"Check count"},
+		nil,
+	} {
+		for _, w := range want {
+			if !strings.Contains(got[i], w) {
+				t.Errorf("call %d has no %q:\n%s", i+1, w, got[i])
+			}
+		}
+	}
+	if strings.Contains(got[3], "Formatter") {
+		t.Errorf("the formatter reported a deleted file:\n%s", got[3])
+	}
+	if strings.Contains(got[4], "Check count") || strings.Contains(got[4], "Formatter") {
+		t.Errorf("a .md write ran a .txt check:\n%s", got[4])
+	}
+	if b, _ := os.ReadFile(filepath.Join(ws, "a.txt")); string(b) != "tidy one\ntidy two\n" {
+		t.Errorf("a.txt = %q", b)
+	}
+}
+
+// Both cases of the switch: the tool is there only when the file asks for it,
+// and a file with no checks gets the same tools as before.
+func TestWorkspaceFileCheckSwitch(t *testing.T) {
+	const check = `"checks": [{"name": "lint", "argv": ["true"]}]`
+	const command = `"commands": [{"name": "ok", "argv": ["true"], "description": "ok"}]`
+	for body, want := range map[string]string{
+		check:                           "",
+		check + `, "checkSwitch": true`: exec.SetChecksTool,
+		command:                         "run_ok",
+	} {
+		exts, err := WorkspaceExtensions(checksConfig(t, t.TempDir(), body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range exts {
+			ex, ok := e.(*exec.Extension)
+			if !ok {
+				continue
+			}
+			if hooked := len(ex.Middleware()) > 0; hooked != strings.Contains(body, "checks") {
+				t.Errorf("%s: middleware = %v", body, hooked)
+			}
+			src, err := ex.Tools()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if src == nil {
+				continue
+			}
+			defs, err := src.Tools(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range defs {
+				names = append(names, d.Name)
+			}
+		}
+		if got := strings.Join(names, ","); got != want {
+			t.Errorf("%s: tools = %q, want %q", body, got, want)
+		}
+	}
+}
+
+func TestWorkspaceFileRejectsABadCheck(t *testing.T) {
+	for body, want := range map[string]string{
+		`"checks": [{"name": "vet", "argv": ["go", "vet"], "extension": [".go"]}]`: `"extension"`,
+		`"formaters": []`: `"formaters"`,
+		`"formatters": [{"name": "fmt", "argv": ["gofmt"], "timeout": "soon"}]`:                    "exec.formatters[fmt].timeout",
+		`"checks": [{"name": "vet", "argv": ["go"], "timeout": "soon"}]`:                           "exec.checks[vet].timeout",
+		`"commands": [{"name": "ok", "argv": ["true"], "description": "ok"}], "checkSwitch": true`: "CheckSwitch",
+	} {
+		cfg := WorkspaceConfig{Roots: []string{t.TempDir()}, CheckpointStore: t.TempDir()}
+		err := cfg.LoadFile(writeWorkspaceFile(t, `{"exec": {"sandbox": "unconfined", `+body+`}}`))
+		if err == nil {
+			_, err = WorkspaceExtensions(cfg)
+		}
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want one naming %s", body, err, want)
+		}
+	}
+}
