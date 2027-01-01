@@ -19,7 +19,7 @@ func TestStubRun(t *testing.T) {
 	if err := mainErr([]string{"-out", t.TempDir()}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, want := range []string{"#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 exit=0 tokens=5000/500", "total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1"} {
+	for _, want := range []string{"#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 exit=0 tokens=5000/500", "edit_call=2 outside=0", "total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
@@ -131,7 +131,7 @@ not json
 		t.Fatal(err)
 	}
 	var r result
-	if err := readTranscript(path, &r); err != nil {
+	if err := (agentchat{}).read(path, &r); err != nil {
 		t.Fatal(err)
 	}
 	if r.RiskyAsks != 1 || r.OtherAsks != 1 || len(r.AskMessages) != 2 || r.ToolCalls != 7 || r.InTokens != 900 || r.OutTokens != 40 || r.ExitCode != 2 || r.USD == nil || *r.USD != 0.25 {
@@ -142,6 +142,9 @@ not json
 	if r.Steps != 5 || r.FirstEdit != 4 || r.Rereads != 1 {
 		t.Errorf("steps=%d first_edit=%d rereads=%d, want 5, 4 and 1", r.Steps, r.FirstEdit, r.Rereads)
 	}
+	if r.EditCall != 5 {
+		t.Errorf("edit_call=%d, want 5", r.EditCall)
+	}
 	if r.Edits != 2 || r.FailedEdits != 1 || r.EditChars != 18 {
 		t.Errorf("edits=%d failed=%d chars=%d, want 2, 1 and 18", r.Edits, r.FailedEdits, r.EditChars)
 	}
@@ -149,7 +152,7 @@ not json
 	if err := os.WriteFile(path, []byte(`{"kind":"run-start","payload":{}}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := readTranscript(path, &r); err == nil || !strings.Contains(err.Error(), "no summary frame") {
+	if err := (agentchat{}).read(path, &r); err == nil || !strings.Contains(err.Error(), "no summary frame") {
 		t.Errorf("err = %v, want no summary frame", err)
 	}
 }

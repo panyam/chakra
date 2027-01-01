@@ -1,7 +1,8 @@
 // Command coding-agent is mission #604's exercise. It replays closed issues
 // headless: for each task it checks out the PR's parent commit, gives the
-// agent the issue through `agentchat exec`, and grades the change against a
-// spec written from the issue. With no -live it runs one task on a scripted model.
+// agent the issue, and grades the change against a spec written from the issue.
+// The agent is chakra's, through `agentchat exec`, or with -agent it is Codex or
+// Claude Code. With neither -live nor -agent it runs one task on a scripted model.
 package main
 
 import (
@@ -29,9 +30,11 @@ func mainErr(argv []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("coding-agent", flag.ContinueOnError)
 	tasksPath := fs.String("tasks", "tasks/chakra.json", "the task file")
 	live := fs.String("live", "", "the connection in the task file's config to run on; empty runs the stub task on a scripted model")
+	agentName := fs.String("agent", "agentchat", "who works on the tasks: agentchat, codex (bills OPENAI_API_KEY) or claude (uses your Claude Code login)")
+	model := fs.String("model", "", "the model for -agent codex or claude (default: gpt-5.5 for codex, Claude Code's own for claude)")
 	only := fs.String("only", "", "comma-separated issue numbers to run, instead of every task")
 	out := fs.String("out", "", "where transcripts, diffs and test logs go (default: a new temp directory)")
-	agentchat := fs.String("agentchat", "", "the agentchat binary (default: build surfaces/chat)")
+	binary := fs.String("agentchat", "", "the agentchat binary (default: build surfaces/chat)")
 	timeout := fs.Duration("timeout", 30*time.Minute, "the limit on one agent run, and on each test run")
 	keep := fs.Bool("keep", false, "keep each task's worktree")
 	editToolsFlag := fs.String("edit-tools", "", "comma-separated edit tools to offer, such as edit_ranges, set as the connection's editTools in a copy of the config")
@@ -62,10 +65,27 @@ func mainErr(argv []string, stdout io.Writer) error {
 	if strings.Contains(*out, ",") {
 		return fmt.Errorf("-out %q has a comma, which splits a path in two", *out)
 	}
-	o := options{agentchat: *agentchat, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given, saveRequests: *saveRequests}
+	ag, err := newAgent(*agentName, *model)
+	if err != nil {
+		return err
+	}
+	if *agentName != "agentchat" && *live != "" {
+		return fmt.Errorf("-live picks agentchat's connection, so it doesn't go with -agent %s", *agentName)
+	}
+	if *agentName != "agentchat" && *editToolsFlag != "" {
+		return fmt.Errorf("-edit-tools sets agentchat's edit tools, so it doesn't go with -agent %s", *agentName)
+	}
+	if *agentName != "agentchat" && *saveRequests {
+		return fmt.Errorf("-save-requests keeps agentchat's model calls, so it doesn't go with -agent %s", *agentName)
+	}
+	buildCache, modCache, err := goCaches(*out)
+	if err != nil {
+		return err
+	}
+	o := options{agent: ag, buildCache: buildCache, modCache: modCache, agentchat: *binary, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given, saveRequests: *saveRequests}
 
 	var tf *TaskFile
-	stub := *live == "" && !*check && !*spec && *pickN == 0
+	stub := *agentName == "agentchat" && *live == "" && !*check && !*spec && *pickN == 0
 	if stub {
 		srv := stubModel()
 		defer srv.Close()
@@ -114,12 +134,12 @@ func mainErr(argv []string, stdout io.Writer) error {
 		return nil
 	}
 
-	if o.agentchat == "" {
+	if *agentName == "agentchat" && o.agentchat == "" {
 		if o.agentchat, err = buildAgentchat(*out); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(stdout, "coding-agent: %d task(s), output in %s\n", len(tasks), *out)
+	fmt.Fprintf(stdout, "coding-agent: %d task(s) for %s, output in %s\n", len(tasks), *agentName, *out)
 	if *editToolsFlag != "" {
 		if err := os.MkdirAll(*out, 0o755); err != nil {
 			return err
@@ -128,8 +148,10 @@ func mainErr(argv []string, stdout io.Writer) error {
 			return err
 		}
 	}
+	// run.json is for the coding page, which compares chakra's tools by model.
+	recorded := *agentName == "agentchat" && !stub
 	arm := ""
-	if !stub {
+	if recorded {
 		if arm, err = armOf(tf.path(tf.Config), tf.path(tf.Workspace), *live, *given); err != nil {
 			return err
 		}
@@ -146,7 +168,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 		}
 		fmt.Fprintln(stdout, r.line())
 		results = append(results, r)
-		if !stub {
+		if recorded {
 			if err := writeRun(*record, *live, arm, *commit, started, results); err != nil {
 				return err
 			}

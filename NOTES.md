@@ -1180,6 +1180,24 @@ agent's edit back, and the model reads what changed. These things about it weren
 copilot has its own, simpler guard (`examples/agents/copilot/board.go`). It is a middleware that
 refuses any edit to a card the user touched, and it predates this one.
 
+### A judge that looks at a screenshot (#613)
+
+`practice.Screenshot` asks a vision model whether a screen is broken. The judge's false alarms were
+harder than its misses. All the numbers are from gpt-5.4-mini.
+
+- **After a false alarm the user loses an edit.** The user moved a button, and the judge called it an
+  overlap. It wasn't. The agent moved the button back. So the question names two faults, and says
+  that close parts are fine. "Is something broken?" flagged 17 of 30 looks at three good but tight
+  screens. Two named faults flagged 0 of 30. Both caught 20 of 20 broken ones.
+- **The judge doesn't read the request.** When it did, it failed a screen where the user had
+  overruled the request by hand, 8 times in 8.
+- **The agent needs to hear that nothing may go.** In 1 of 6 runs without that line it deleted a
+  button to make room, and the next screenshot looked fine.
+- **The picture has to be as tall as the page.** A part below the picture's edge looks cut off, in
+  every look.
+- **A provider that can't send pictures sends a text note instead.** The judge would then pass a
+  screen it never saw, so `Screenshot` refuses a judge that doesn't report images.
+
 ### Tool search keeps no state (#638)
 
 An agent with 306 tools sends 306 definitions on every model call. `ToolSearch` sends the pinned

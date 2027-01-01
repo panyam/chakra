@@ -31,21 +31,22 @@ func main() {
 func run(live, profile, htmlOut, addr string) error {
 	requests := session()
 	name, model := "scripted", agent.Provider(scripted{requests: requests})
+	look := scriptedLook()
 	if live != "" {
 		m, err := surfaces.LiveModel(profile, live)
 		if err != nil {
 			return err
 		}
-		name, model = m.Name, m.Provider
+		name, model, look = m.Name, m.Provider, liveLook(m.Provider)
 	}
 	if addr != "" {
 		if s, ok := model.(scripted); ok {
 			s.pause = 1500 * time.Millisecond
 			model = s
 		}
-		return serve(addr, name, model, requests)
+		return serve(addr, name, model, look, requests)
 	}
-	res, err := play(context.Background(), model, requests, os.Stdout)
+	res, err := play(context.Background(), model, look, requests, os.Stdout)
 	if err != nil {
 		return err
 	}

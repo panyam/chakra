@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -19,11 +17,18 @@ import (
 
 // options are the settings every task in a run shares.
 type options struct {
+	// agent is who works on the task.
+	agent     agent
 	agentchat string
-	active    string
-	out       string
-	timeout   time.Duration
-	keep      bool
+	// buildCache is a Go build cache for Codex and Claude Code. An agent can
+	// empty it without breaking the builds that use the user's own cache.
+	buildCache string
+	// modCache is the user's Go module cache, which they only read.
+	modCache string
+	active   string
+	out      string
+	timeout  time.Duration
+	keep     bool
 	// specGiven adds the spec's assumed names to the prompt.
 	specGiven bool
 	// saveRequests keeps each model call's exact request (#769).
@@ -81,8 +86,40 @@ type result struct {
 	Edits       int `json:"edits"`
 	FailedEdits int `json:"failedEdits"`
 	EditChars   int `json:"editChars"`
+	// EditCall is which of the agent's tool calls first changed a file, or 0
+	// for none. Agents count steps differently, and some don't count them, so
+	// this is what compares two agents.
+	EditCall int `json:"editCall"`
+	// Outside counts calls that looked where the fix may be: another checkout
+	// of the repo, a released copy of it, or GitHub. A person reads them in
+	// outside.log before trusting the score.
+	Outside      int      `json:"outside"`
+	OutsideCalls []string `json:"-"`
+	// Unreported lists the line's fields that the agent's transcript doesn't
+	// have. They print as "-".
+	Unreported []string `json:"unreported,omitempty"`
+
 	// Tools counts every tool's calls, with why the refused ones failed.
 	Tools toolCounts `json:"tools,omitempty"`
+
+	lookout lookout
+}
+
+// call counts one tool call of the main agent. edits says it changes a file,
+// and text is what the agent passed.
+func (r *result) call(n int, edits bool, text string) {
+	if edits && r.EditCall == 0 {
+		r.EditCall = n
+	}
+	r.look(text)
+}
+
+// look records text when it looks where the fix may be.
+func (r *result) look(text string) {
+	if r.lookout.sees(text) {
+		r.Outside++
+		r.OutsideCalls = append(r.OutsideCalls, text)
+	}
 }
 
 // editTools change a file.
@@ -100,8 +137,8 @@ func prompt(t Task, given []string) string {
 		t.Title, t.Body, names)
 }
 
-// runTask replays one task: a worktree at Base, the agent in it through
-// agentchat exec, then the grade. It keeps the transcript, the diff and both
+// runTask replays one task: a worktree at Base, the agent in it, then
+// the grade. It keeps the transcript, the diff and both
 // test logs under out/<issue>.
 func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, error) {
 	res := result{Issue: t.Issue, SpecGiven: o.specGiven}
@@ -121,34 +158,30 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 		defer os.RemoveAll(wt)
 	}
 
-	args := []string{"exec",
-		"--config", tf.path(tf.Config),
-		"--workspace", wt,
-		"--workspace-config", tf.path(tf.Workspace),
-		"--checkpoint-store", filepath.Join(dir, "checkpoints"),
-		"--approve", "reversible-auto",
-		"--json",
-		"--prompt", prompt(t, given),
-	}
-	if o.active != "" {
-		args = append(args, "--active", o.active)
-	}
-	if o.saveRequests {
-		args = append(args, "--save-requests", filepath.Join(dir, "requests"))
+	if res.lookout, err = newLookout(tf.path(tf.Repo), wt); err != nil {
+		return res, err
 	}
 	transcript := filepath.Join(dir, "transcript.jsonl")
+	argv, env, err := o.agent.command(agentRun{tasks: tf, tree: wt, dir: dir, prompt: prompt(t, given), options: o})
+	if err != nil {
+		return res, err
+	}
 	start := time.Now()
-	if err := runLogged(ctx, o.timeout, wt, transcript, filepath.Join(dir, "exec.stderr"), o.agentchat, args...); err != nil {
+	if err := runLogged(ctx, o.timeout, wt, env, transcript, filepath.Join(dir, "exec.stderr"), argv[0], argv[1:]...); err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
 			return res, err
 		}
+		res.ExitCode = ee.ExitCode()
 	}
 	res.Duration = time.Since(start)
-	if err := readTranscript(transcript, &res); err != nil {
+	if err := o.agent.read(transcript, &res); err != nil {
 		return res, err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "asks.log"), []byte(strings.Join(res.AskMessages, "\n---\n")), 0o644); err != nil {
+		return res, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "outside.log"), []byte(strings.Join(res.OutsideCalls, "\n---\n")), 0o644); err != nil {
 		return res, err
 	}
 
@@ -270,12 +303,12 @@ func overlay(wt string, t Task) error {
 }
 
 func runTest(ctx context.Context, timeout time.Duration, wt, log string, argv []string) error {
-	return runLogged(ctx, timeout, wt, log, log, argv[0], argv[1:]...)
+	return runLogged(ctx, timeout, wt, nil, log, log, argv[0], argv[1:]...)
 }
 
 // runLogged runs a command in dir with its output in files, and kills it
-// after timeout.
-func runLogged(ctx context.Context, timeout time.Duration, dir, stdout, stderr, name string, args ...string) error {
+// after timeout. A nil env is this process's own.
+func runLogged(ctx context.Context, timeout time.Duration, dir string, env []string, stdout, stderr, name string, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	outf, err := os.Create(stdout)
@@ -291,161 +324,11 @@ func runLogged(ctx context.Context, timeout time.Duration, dir, stdout, stderr, 
 		defer errf.Close()
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Env = dir, env
 	cmd.Stdout, cmd.Stderr = outf, errf
 	cmd.WaitDelay = 10 * time.Second
 	ownGroup(cmd)
 	return cmd.Run()
-}
-
-// readTranscript fills res from exec's JSON lines: the summary frame's
-// totals, and one ask for each ask-denied frame.
-func readTranscript(path string, res *result) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 64<<20)
-	sawSummary := false
-	read := map[string]*lineSet{}
-	res.Tools = toolCounts{}
-	for sc.Scan() {
-		var fr struct {
-			Kind    string          `json:"kind"`
-			Payload json.RawMessage `json:"payload"`
-		}
-		if json.Unmarshal(sc.Bytes(), &fr) != nil {
-			continue
-		}
-		switch fr.Kind {
-		case "runner-event":
-			var p struct {
-				RunnerEvent struct {
-					Kind     string `json:"kind"`
-					Step     int    `json:"step"`
-					ToolCall *struct {
-						Name string `json:"name"`
-						Args struct {
-							Path      string `json:"path"`
-							StartLine int    `json:"start_line"`
-							EndLine   int    `json:"end_line"`
-							Edits     any    `json:"edits"`
-							Input     string `json:"input"`
-						} `json:"args"`
-					} `json:"toolCall"`
-					ToolResult struct {
-						IsError bool `json:"isError"`
-						Content []struct {
-							Text string `json:"text"`
-						} `json:"content"`
-					} `json:"toolResult"`
-					Error  string `json:"error"`
-					Reason string `json:"reason"`
-				}
-			}
-			json.Unmarshal(fr.Payload, &p)
-			ev := p.RunnerEvent
-			// A run that hits the step limit has no TurnResult, so its
-			// summary says 0 steps. The events still say how far it got.
-			res.Steps = max(res.Steps, ev.Step)
-			if ev.ToolCall != nil {
-				text := ev.Error + ev.Reason
-				for _, c := range ev.ToolResult.Content {
-					text += c.Text
-				}
-				res.Tools.add(ev.Kind, ev.ToolCall.Name, text, ev.ToolResult.IsError)
-			}
-			if ev.Kind == "tool-end" && ev.ToolCall != nil && (ev.ToolCall.Name == "edit_file" || ev.ToolCall.Name == "apply_patch") {
-				res.Edits++
-				if ev.ToolResult.IsError {
-					res.FailedEdits++
-				}
-				res.EditChars += textLen(ev.ToolCall.Args.Edits) + len(ev.ToolCall.Args.Input)
-			}
-			if ev.Kind != "tool-begin" || ev.ToolCall == nil {
-				continue
-			}
-			switch name := ev.ToolCall.Name; {
-			case editTools[name] && res.FirstEdit == 0:
-				res.FirstEdit = ev.Step
-			case name == "read_file":
-				a := ev.ToolCall.Args
-				seen := read[a.Path]
-				if seen == nil {
-					seen = &lineSet{}
-					read[a.Path] = seen
-				}
-				if seen.add(a.StartLine, a.EndLine) {
-					res.Rereads++
-				}
-			}
-		case "ask-denied":
-			var a struct {
-				Message string `json:"message"`
-			}
-			json.Unmarshal(fr.Payload, &a)
-			res.AskMessages = append(res.AskMessages, a.Message)
-			if riskyAsk(a.Message) {
-				res.RiskyAsks++
-			} else {
-				res.OtherAsks++
-			}
-		case "summary":
-			var s struct {
-				ToolCalls int      `json:"toolCalls"`
-				Steps     int      `json:"steps"`
-				USD       *float64 `json:"usd"`
-				ExitCode  int      `json:"exitCode"`
-				Usage     struct {
-					InputTokens  int `json:"inputTokens"`
-					OutputTokens int `json:"outputTokens"`
-				} `json:"usage"`
-			}
-			if err := json.Unmarshal(fr.Payload, &s); err != nil {
-				return err
-			}
-			res.ToolCalls, res.USD, res.ExitCode = s.ToolCalls, s.USD, s.ExitCode
-			res.Steps = max(res.Steps, s.Steps)
-			res.InTokens, res.OutTokens = s.Usage.InputTokens, s.Usage.OutputTokens
-			sawSummary = true
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return err
-	}
-	if !sawSummary {
-		return fmt.Errorf("%s has no summary frame; see exec.stderr beside it", path)
-	}
-	return nil
-}
-
-// textLen adds up the strings in a decoded JSON value, without its keys.
-func textLen(v any) int {
-	n := 0
-	switch v := v.(type) {
-	case string:
-		n = len(v)
-	case []any:
-		for _, e := range v {
-			n += textLen(e)
-		}
-	case map[string]any:
-		for _, e := range v {
-			n += textLen(e)
-		}
-	}
-	return n
-}
-
-// riskyAsk reports whether an approval prompt is about a shell command.
-// The shell tool's prompts start "Run in the" or "Run OUTSIDE the". When
-// the shell can't read the call's arguments, such as a command sent as a
-// string instead of an array, the gate's generic prompt asks instead.
-func riskyAsk(message string) bool {
-	return strings.HasPrefix(message, "Run in the ") || strings.HasPrefix(message, "Run OUTSIDE the ") ||
-		strings.HasPrefix(message, `Allow tool call "shell" `)
 }
 
 var shortstatRE = regexp.MustCompile(`(\d+) (insertion|deletion)`)
@@ -467,13 +350,25 @@ func (r result) line() string {
 	if r.USD != nil {
 		usd = fmt.Sprintf("$%.2f", *r.USD)
 	}
-	firstEdit := "-"
-	if r.FirstEdit > 0 {
-		firstEdit = fmt.Sprint(r.FirstEdit)
+	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d %s %s",
+		r.Issue, specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.field("risky_asks", r.RiskyAsks), r.field("other_asks", r.OtherAsks), r.Added, r.Removed,
+		r.ToolCalls, r.field("steps", r.Steps), orDash(r.FirstEdit), r.field("rereads", r.Rereads), r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits,
+		r.field("edit_chars", r.EditChars), orDash(r.EditCall), r.Outside, usd, r.Duration.Round(time.Second))
+}
+
+// field prints a count, or "-" when the agent doesn't report it.
+func (r result) field(name string, n int) string {
+	if slices.Contains(r.Unreported, name) {
+		return "-"
 	}
-	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d steps=%d first_edit=%s rereads=%d exit=%d tokens=%d/%d edits=%d/%d edit_chars=%d %s %s",
-		r.Issue, specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.RiskyAsks, r.OtherAsks, r.Added, r.Removed,
-		r.ToolCalls, r.Steps, firstEdit, r.Rereads, r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits, r.EditChars, usd, r.Duration.Round(time.Second))
+	return fmt.Sprint(n)
+}
+
+func orDash(n int) string {
+	if n == 0 {
+		return "-"
+	}
+	return fmt.Sprint(n)
 }
 
 // specField is the score's name in the report.
@@ -514,13 +409,19 @@ func total(rs []result) string {
 			usd += *r.USD
 		}
 		dur += r.Duration
-		asks = append(asks, r.OtherAsks)
-		if r.FirstEdit > 0 {
+		if !slices.Contains(r.Unreported, "other_asks") {
+			asks = append(asks, r.OtherAsks)
+		}
+		if r.EditCall > 0 {
 			edited++
 		}
 	}
-	return fmt.Sprintf("total tasks=%d %s=%s tests=%d/%d pr_tests=%d/%d edited=%d/%d median_other_asks=%d $%.2f %s",
-		len(rs), specField(len(rs) > 0 && rs[0].SpecGiven), &spec, tests, len(rs), prTests, len(rs), edited, len(rs), median(asks), usd, dur.Round(time.Second))
+	medianAsks := "-"
+	if len(asks) > 0 {
+		medianAsks = fmt.Sprint(median(asks))
+	}
+	return fmt.Sprintf("total tasks=%d %s=%s tests=%d/%d pr_tests=%d/%d edited=%d/%d median_other_asks=%s $%.2f %s",
+		len(rs), specField(len(rs) > 0 && rs[0].SpecGiven), &spec, tests, len(rs), prTests, len(rs), edited, len(rs), medianAsks, usd, dur.Round(time.Second))
 }
 
 func median(xs []int) int {

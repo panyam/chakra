@@ -30,7 +30,7 @@ func TestReadTranscriptCountsEachToolAndWhyItRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	var res result
-	if err := readTranscript(path, &res); err != nil {
+	if err := (agentchat{}).read(path, &res); err != nil {
 		t.Fatal(err)
 	}
 	want := toolCounts{
