@@ -169,7 +169,8 @@ func (a *stepAsk) settle() {
 // The model reads the declined call's arguments too. Say a step has three
 // refunds and the user declines the second. Told only that refund_order was
 // declined, gemini-3.5-flash-lite dropped the third refund in 4 of 9 runs, and
-// asked for the second one again in 5.
+// asked for the second one again in 5. Told which one, it dropped the third in
+// 3 of 18, and asked again in 1.
 func (s *stepAsks) held(info ToolCallInfo) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -182,7 +183,8 @@ func (s *stepAsks) held(info ToolCallInfo) error {
 		Reason: reason,
 		ModelReason: "held, since the user declined another call of this step: " + call +
 			". They said no to that call only, so don't send it again. This " + info.Call.Name +
-			" call did not run, and the user wasn't asked about it. Send it again if it is still right. Leave it out if it says or assumes that the declined call ran.",
+			" call did not run, and the user wasn't asked about it. The user's own request still stands, so finish the rest of it. " +
+			"Send this call again now, unless it says or assumes that the declined call ran.",
 	}
 }
 

@@ -194,7 +194,7 @@ func TestADeclineHoldsTheStepsOtherWrites(t *testing.T) {
 				t.Errorf("ran %q, want %q", got, tc.ran)
 			}
 			for _, h := range tc.held {
-				if !strings.HasPrefix(read[h], toolDeniedPrefix+"held, since the user declined another call of this step: refund {}.") || !strings.Contains(read[h], "Send it again") {
+				if !strings.HasPrefix(read[h], toolDeniedPrefix+"held, since the user declined another call of this step: refund {}.") || !strings.Contains(read[h], "Send this call again") {
 					t.Errorf("the model read %q for %s, want why it was held", read[h], h)
 				}
 			}
