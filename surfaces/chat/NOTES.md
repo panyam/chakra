@@ -100,6 +100,13 @@ by construction.
    tick (`liveScheduled` gate, ~25fps). The wrap fix made `renderCells` heavier, so the two fixes
    go together.
 
+   Joining a session has the same problem with finished cells (#798). The replay sends every turn
+   at once, and a redraw for each one took 3.9s for 240 turns. `refreshSoon` draws the first event
+   right away, and the events in the next 40ms wait for the tick. A handler that reads the
+   transcript or the running turn calls `catchUp` or `settle` first, as the key and mouse handlers
+   do. `View` runs after every message, so it returns `drawn`, and `Update` styles the viewport
+   again only when its text, offset or size changed.
+
 3. **Literal `[2m` control codes in thinking output.** The shared terminal renderer dims reasoning
    with ANSI, and the notebook folded that reasoning into the *glamoured* assistant prose. The fix
    gives reasoning its own verbatim `thinking` cell, like tool cells. `nbObserver.render` cuts the
