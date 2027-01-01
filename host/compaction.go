@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 )
 
 // compactOff is the limit that means no compaction.
@@ -21,6 +22,28 @@ const defaultKeepRecent = 6
 // minChunkTokens keeps a very low limit from splitting one summary into many.
 const minChunkTokens = 8000
 
+// windowShare is how much of a model's window the conversation may fill, in
+// percent. The estimate leaves out the tools' schemas, and it ran about 30%
+// below the provider's own count on coding tasks (#699).
+const windowShare = 70
+
+// windowCap returns the highest limit that fits conn's window together with a
+// reply, and 0 when the window is unknown.
+func windowCap(name string, conn ConnectionConfig) (int, error) {
+	if conn.ContextWindow == 0 {
+		return 0, nil
+	}
+	reply := conn.MaxTokens
+	if reply == 0 {
+		reply = provider.DefaultLocalMaxTokens
+	}
+	n := conn.ContextWindow/100*windowShare - max(reply, 0)
+	if n <= 0 {
+		return 0, fmt.Errorf("host: connection %q: a contextWindow of %d leaves no room for a conversation beside a reply of %d tokens", name, conn.ContextWindow, reply)
+	}
+	return n, nil
+}
+
 // compactLimits holds how large a conversation may grow before compaction, for
 // each connection. A session can change it while a turn runs.
 type compactLimits struct {
@@ -30,10 +53,13 @@ type compactLimits struct {
 	// byConn has the connections with their own limit. An App with one fixed
 	// model uses the name "".
 	byConn map[string]int
+	// caps has the highest limit each connection's window allows. It doesn't
+	// change after startup.
+	caps map[string]int
 }
 
 func newCompactLimits(cfg *Config) (*compactLimits, error) {
-	l := &compactLimits{base: compactOff, byConn: map[string]int{}}
+	l := &compactLimits{base: compactOff, byConn: map[string]int{}, caps: map[string]int{}}
 	if cfg.Compaction != nil {
 		if cfg.Compaction.MaxTokens == 0 {
 			return nil, fmt.Errorf("host: compaction.maxTokens is required (a negative one turns compaction off)")
@@ -45,20 +71,31 @@ func newCompactLimits(cfg *Config) (*compactLimits, error) {
 			if conn.CompactAt != 0 {
 				l.byConn[name] = conn.CompactAt
 			}
+			most, err := windowCap(name, conn)
+			if err != nil {
+				return nil, err
+			}
+			if most > 0 {
+				l.caps[name] = most
+			}
 		}
 	}
 	return l, nil
 }
 
-// of returns conn's limit, and compactOff for none.
-func (l *compactLimits) of(conn string) int {
+// of returns conn's limit, and compactOff for none. capped says that the
+// model's window made it lower than the one that was set.
+func (l *compactLimits) of(conn string) (limit int, capped bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	n, ok := l.byConn[conn]
 	if !ok {
 		n = l.base
 	}
-	return max(n, compactOff)
+	if most, ok := l.caps[conn]; ok && n > most {
+		return most, true
+	}
+	return max(n, compactOff), false
 }
 
 func (l *compactLimits) set(conn string, tokens int) {
@@ -111,14 +148,22 @@ func (c *liveCompactor) Fits(msgs []agent.Message) bool {
 
 // CompactAt returns how many tokens the conversation may reach before older
 // messages are summarized, on the active connection. It is -1 when compaction
-// is off. The count is an estimate from the text's length.
+// is off. A connection with a ContextWindow never gets more than fits it. The
+// count is an estimate from the text's length.
 func (a *App) CompactAt() int {
+	n, _ := a.compactAt()
+	return n
+}
+
+func (a *App) compactAt() (limit int, capped bool) {
 	_, active := a.Providers()
 	return a.compactLimits.of(active)
 }
 
 // SetCompactAt changes that limit for the active connection, for this session.
-// A negative number turns compaction off, and zero is an error. The change
+// A negative number turns compaction off, and zero is an error. A number above
+// what the connection's ContextWindow allows is kept, and CompactAt returns
+// the lower one. The change
 // takes effect on the next model call, also in a turn that is already running.
 // Every observer gets a HostSessionUpdated. It fails on an App with a team,
 // whose turns have no compaction.
@@ -143,14 +188,15 @@ func (a *App) switchCompactAt(tokens int, save bool) (changed bool, err error) {
 	a.switchMu.Lock()
 	defer a.switchMu.Unlock()
 	_, active := a.Providers()
-	was := a.compactLimits.of(active)
+	was, _ := a.compactLimits.of(active)
 	a.compactLimits.set(active, tokens)
 	if save {
 		a.persistOverlay("compaction limit", func(o *configOverlay) error {
 			return o.setCompactAt(active, tokens)
 		})
 	}
-	return was != tokens, nil
+	now, _ := a.compactLimits.of(active)
+	return was != now, nil
 }
 
 // compactAtText says what the limit is now.
@@ -159,11 +205,15 @@ func (a *App) compactAtText() string {
 		return "compaction: off, since a team's turns have none"
 	}
 	text := "compaction: off"
-	if n := a.CompactAt(); n > 0 {
+	n, capped := a.compactAt()
+	if n > 0 {
 		text = "compaction: at " + formatTokens(n) + " tokens"
 	}
 	if _, active := a.Providers(); active != "" {
 		text += " for " + active
+	}
+	if capped {
+		text += ", the most its contextWindow allows"
 	}
 	return text
 }

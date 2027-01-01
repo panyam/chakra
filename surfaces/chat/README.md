@@ -382,7 +382,8 @@ flowchart LR
 | `audio` | `true` sends wav or mp3 as `input_audio` |
 | `dim` | embedding width, for the `embedder` |
 | `price` | USD per million tokens, for `exec --json` cost frames |
-| `compactAt` | tokens the conversation may reach on this model before older messages are summarized, in place of `compaction.maxTokens`. Negative is off. Leave room below the model's window, since the count is an estimate |
+| `compactAt` | tokens the conversation may reach on this model before older messages are summarized, in place of `compaction.maxTokens`. Negative is off. The count is an estimate, so set `contextWindow` too, or leave room below the model's window |
+| `contextWindow` | the most tokens one call to this model can hold. Compaction then starts early enough to fit, however high the limit is |
 | `editTools` | edit tools for this model, in place of the workspace file's `editTools` (same values) |
 | `api`, `entra` | `databricks-unity-ai-gateway` only (below) |
 

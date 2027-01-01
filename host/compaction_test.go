@@ -270,3 +270,60 @@ func TestCompactAtWarnsWhenTheKeptMessagesDoNotFit(t *testing.T) {
 		t.Errorf("%q has a warning for a limit that fits", res.Message)
 	}
 }
+
+func TestContextWindowCapsTheLimit(t *testing.T) {
+	limits := func(t *testing.T, maxTokens int, conn ConnectionConfig) *compactLimits {
+		t.Helper()
+		cfg := &Config{Connections: &ConnectionsConfig{Connections: map[string]ConnectionConfig{"c": conn}}}
+		if maxTokens != 0 {
+			cfg.Compaction = &CompactionConfig{MaxTokens: maxTokens}
+		}
+		l, err := newCompactLimits(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	for _, tc := range []struct {
+		name      string
+		maxTokens int
+		conn      ConnectionConfig
+		want      int
+		capped    bool
+	}{
+		{"small window, the shared limit", 150000, ConnectionConfig{ContextWindow: 32000}, 18304, true},
+		{"small window, its own limit", 60000, ConnectionConfig{ContextWindow: 32000, CompactAt: 150000}, 18304, true},
+		{"a long reply takes its room", 150000, ConnectionConfig{ContextWindow: 128000, MaxTokens: 64000}, 25600, true},
+		{"large window", 150000, ConnectionConfig{ContextWindow: 1000000}, 150000, false},
+		{"already low enough", 10000, ConnectionConfig{ContextWindow: 32000}, 10000, false},
+		{"unknown window", 150000, ConnectionConfig{}, 150000, false},
+		{"off stays off", -1, ConnectionConfig{ContextWindow: 32000}, -1, false},
+		{"no compaction block", 0, ConnectionConfig{ContextWindow: 32000}, -1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, capped := limits(t, tc.maxTokens, tc.conn).of("c"); got != tc.want || capped != tc.capped {
+				t.Errorf("limit %d, capped %v, want %d, %v", got, capped, tc.want, tc.capped)
+			}
+		})
+	}
+	l := limits(t, 60000, ConnectionConfig{ContextWindow: 32000})
+	l.set("c", 200000)
+	if got, _ := l.of("c"); got != 18304 {
+		t.Errorf("raised during a session to %d, want it capped", got)
+	}
+	for _, window := range []int{5000, -1} {
+		cfg := &Config{Connections: &ConnectionsConfig{Connections: map[string]ConnectionConfig{"c": {ContextWindow: window}}}}
+		if _, err := newCompactLimits(cfg); err == nil {
+			t.Errorf("a window of %d has no room for a conversation, want an error", window)
+		}
+	}
+}
+
+func TestCompactAtSaysWhenTheWindowCapsIt(t *testing.T) {
+	app, _ := limitsApp(t)
+	app.compactLimits.caps["wide"] = 90000
+	res, err := app.Dispatch(context.Background(), "/compact-at 200k")
+	if want := "compaction: at 90k tokens for wide, the most its contextWindow allows"; err != nil || res.Message != want {
+		t.Errorf("%q, %v, want %q", res.Message, err, want)
+	}
+}

@@ -160,13 +160,16 @@ files again. Set a high limit for a model with a large window.
 | `compaction.maxTokens` | the limit for every connection. Negative is off |
 | `compaction.keepRecent` | how many of the last messages are kept whole; 6 by default |
 | `compactAt` on a connection | that connection's own limit, so `/provider` changes the limit with the model |
+| `contextWindow` on a connection | the model's window. The limit stays at 70% of it or below, less the reply's `maxTokens` |
 
 `/compact-at 150k` and `App.SetCompactAt` change the active connection's limit in a running
 session, and the next model call uses it, even in the middle of a turn. With `WithConfigOverlay`,
 the command also saves it.
 
-- The count is an estimate from the text's length, without the tools' schemas. Leave room below the
-  model's real window.
+- The count is an estimate from the text's length, without the tools' schemas. On coding tasks it ran
+  about 30% below the provider's own count. Set `contextWindow`, or leave that much room yourself.
+- With `contextWindow`, one high `compaction.maxTokens` works for every connection. 150000 on a model
+  with a window of 32000 becomes 18304. Turning compaction off still turns it off.
 - A turn ends with `ErrContextBudget` when the kept messages alone are over the limit. The command
   warns about such a limit.
 - `connections.stepRoutes` can send a step to another connection. The active one's limit still applies.
