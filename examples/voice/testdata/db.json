@@ -1,0 +1,569 @@
+{
+ "users": {
+  "fatima_johnson_7581": {
+   "user_id": "fatima_johnson_7581",
+   "name": {
+    "first_name": "Fatima",
+    "last_name": "Johnson"
+   },
+   "address": {
+    "address1": "123 Elm Street",
+    "address2": "Suite 640",
+    "city": "Austin",
+    "country": "USA",
+    "state": "TX",
+    "zip": "78712"
+   },
+   "email": "fatima.johnson2300@example.com",
+   "payment_methods": {
+    "paypal_5364164": {
+     "source": "paypal",
+     "id": "paypal_5364164"
+    },
+    "gift_card_1675628": {
+     "source": "gift_card",
+     "id": "gift_card_1675628",
+     "balance": 99.0
+    }
+   },
+   "orders": [
+    "#W5199551",
+    "#W8665881",
+    "#W9389413"
+   ]
+  },
+  "sofia_li_9219": {
+   "user_id": "sofia_li_9219",
+   "name": {
+    "first_name": "Sofia",
+    "last_name": "Li"
+   },
+   "address": {
+    "address1": "786 Elm Street",
+    "address2": "Suite 546",
+    "city": "San Antonio",
+    "country": "USA",
+    "state": "TX",
+    "zip": "78260"
+   },
+   "email": "sofia.li7352@example.com",
+   "payment_methods": {
+    "paypal_8194385": {
+     "source": "paypal",
+     "id": "paypal_8194385"
+    },
+    "credit_card_3951670": {
+     "source": "credit_card",
+     "id": "credit_card_3951670",
+     "brand": "visa",
+     "last_four": "6791"
+    },
+    "credit_card_8105988": {
+     "source": "credit_card",
+     "id": "credit_card_8105988",
+     "brand": "mastercard",
+     "last_four": "8484"
+    }
+   },
+   "orders": [
+    "#W4689314",
+    "#W8855135",
+    "#W3916020",
+    "#W5416052"
+   ]
+  }
+ },
+ "orders": {
+  "#W5199551": {
+   "order_id": "#W5199551",
+   "user_id": "fatima_johnson_7581",
+   "address": {
+    "address1": "123 Elm Street",
+    "address2": "Suite 640",
+    "city": "Austin",
+    "country": "USA",
+    "state": "TX",
+    "zip": "78712"
+   },
+   "items": [
+    {
+     "name": "Hiking Boots",
+     "product_id": "7363354090",
+     "item_id": "1615379700",
+     "price": 253.89,
+     "options": {
+      "size": "10",
+      "material": "synthetic",
+      "waterproof": "yes"
+     }
+    },
+    {
+     "name": "Action Camera",
+     "product_id": "3377618313",
+     "item_id": "5925362855",
+     "price": 503.51,
+     "options": {
+      "resolution": "1080p",
+      "waterproof": "yes",
+      "color": "black"
+     }
+    },
+    {
+     "name": "Electric Kettle",
+     "product_id": "1075968781",
+     "item_id": "9472539378",
+     "price": 143.72,
+     "options": {
+      "capacity": "1.5L",
+      "material": "glass",
+      "color": "white"
+     }
+    },
+    {
+     "name": "Cycling Helmet",
+     "product_id": "7765186836",
+     "item_id": "5537798301",
+     "price": 204.47,
+     "options": {
+      "size": "S",
+      "color": "black",
+      "ventilation": "medium"
+     }
+    },
+    {
+     "name": "Wristwatch",
+     "product_id": "6066914160",
+     "item_id": "1994478369",
+     "price": 2025.51,
+     "options": {
+      "strap material": "silicone",
+      "dial color": "black"
+     }
+    }
+   ],
+   "status": "pending",
+   "fulfillments": [],
+   "payment_history": [
+    {
+     "transaction_type": "payment",
+     "amount": 3131.1,
+     "payment_method_id": "paypal_5364164"
+    }
+   ]
+  },
+  "#W8665881": {
+   "order_id": "#W8665881",
+   "user_id": "fatima_johnson_7581",
+   "address": {
+    "address1": "123 Elm Street",
+    "address2": "Suite 640",
+    "city": "Austin",
+    "country": "USA",
+    "state": "TX",
+    "zip": "78712"
+   },
+   "items": [
+    {
+     "name": "Bluetooth Speaker",
+     "product_id": "4768869376",
+     "item_id": "5855700373",
+     "price": 293.46,
+     "options": {
+      "color": "black",
+      "battery life": "10 hours",
+      "water resistance": "yes"
+     }
+    },
+    {
+     "name": "Smart Watch",
+     "product_id": "6945232052",
+     "item_id": "9408160950",
+     "price": 381.26,
+     "options": {
+      "color": "gold",
+      "band material": "leather",
+      "display": "LCD"
+     }
+    },
+    {
+     "name": "Dumbbell Set",
+     "product_id": "7233192239",
+     "item_id": "4422467033",
+     "price": 483.47,
+     "options": {
+      "weight range": "30-50 lbs",
+      "material": "urethane",
+      "set type": "adjustable"
+     }
+    },
+    {
+     "name": "Espresso Machine",
+     "product_id": "4354588079",
+     "item_id": "1157853815",
+     "price": 3096.7,
+     "options": {
+      "pressure": "19 bar",
+      "capacity": "2L",
+      "type": "capsule"
+     }
+    },
+    {
+     "name": "Action Camera",
+     "product_id": "3377618313",
+     "item_id": "8725040869",
+     "price": 522.86,
+     "options": {
+      "resolution": "4K",
+      "waterproof": "no",
+      "color": "black"
+     }
+    }
+   ],
+   "status": "pending",
+   "fulfillments": [],
+   "payment_history": [
+    {
+     "transaction_type": "payment",
+     "amount": 4777.75,
+     "payment_method_id": "paypal_5364164"
+    }
+   ]
+  },
+  "#W9389413": {
+   "order_id": "#W9389413",
+   "user_id": "fatima_johnson_7581",
+   "address": {
+    "address1": "123 Elm Street",
+    "address2": "Suite 640",
+    "city": "Austin",
+    "country": "USA",
+    "state": "TX",
+    "zip": "78712"
+   },
+   "items": [
+    {
+     "name": "Hiking Boots",
+     "product_id": "7363354090",
+     "item_id": "4127323219",
+     "price": 251.82,
+     "options": {
+      "size": "10",
+      "material": "synthetic",
+      "waterproof": "no"
+     }
+    },
+    {
+     "name": "Smart Watch",
+     "product_id": "6945232052",
+     "item_id": "2554056026",
+     "price": 367.38,
+     "options": {
+      "color": "gold",
+      "band material": "metal",
+      "display": "AMOLED"
+     }
+    },
+    {
+     "name": "Mechanical Keyboard",
+     "product_id": "1656367028",
+     "item_id": "6342039236",
+     "price": 244.91,
+     "options": {
+      "switch type": "clicky",
+      "backlight": "white",
+      "size": "full size"
+     }
+    },
+    {
+     "name": "T-Shirt",
+     "product_id": "9523456873",
+     "item_id": "5047954489",
+     "price": 54.84,
+     "options": {
+      "color": "blue",
+      "size": "S",
+      "material": "polyester",
+      "style": "v-neck"
+     }
+    }
+   ],
+   "status": "delivered",
+   "fulfillments": [
+    {
+     "tracking_id": [
+      "967556659983"
+     ],
+     "item_ids": [
+      "4127323219",
+      "2554056026",
+      "6342039236",
+      "5047954489"
+     ]
+    }
+   ],
+   "payment_history": [
+    {
+     "transaction_type": "payment",
+     "amount": 918.95,
+     "payment_method_id": "paypal_5364164"
+    }
+   ]
+  },
+  "#W4689314": {
+   "order_id": "#W4689314",
+   "user_id": "sofia_li_9219",
+   "address": {
+    "address1": "786 Elm Street",
+    "address2": "Suite 546",
+    "city": "San Antonio",
+    "country": "USA",
+    "state": "TX",
+    "zip": "78260"
+   },
+   "items": [
+    {
+     "name": "Digital Camera",
+     "product_id": "8940227892",
+     "item_id": "5996159312",
+     "price": 2895.55,
+     "options": {
+      "resolution": "24MP",
+      "zoom": "3x",
+      "storage": "SD card"
+     }
+    }
+   ],
+   "status": "delivered",
+   "fulfillments": [
+    {
+     "tracking_id": [
+      "689944590938"
+     ],
+     "item_ids": [
+      "5996159312"
+     ]
+    }
+   ],
+   "payment_history": [
+    {
+     "transaction_type": "payment",
+     "amount": 2895.55,
+     "payment_method_id": "credit_card_8105988"
+    }
+   ]
+  },
+  "#W8855135": {
+   "order_id": "#W8855135",
+   "user_id": "sofia_li_9219",
+   "address": {
+    "address1": "786 Elm Street",
+    "address2": "Suite 546",
+    "city": "San Antonio",
+    "country": "USA",
+    "state": "TX",
+    "zip": "78260"
+   },
+   "items": [
+    {
+     "name": "Air Purifier",
+     "product_id": "3821016478",
+     "item_id": "4035304400",
+     "price": 504.19,
+     "options": {
+      "room size": "medium",
+      "filter type": "HEPA",
+      "features": "smart sensors"
+     }
+    },
+    {
+     "name": "Hiking Boots",
+     "product_id": "7363354090",
+     "item_id": "1437889264",
+     "price": 258.09,
+     "options": {
+      "size": "7",
+      "material": "synthetic",
+      "waterproof": "no"
+     }
+    },
+    {
+     "name": "Skateboard",
+     "product_id": "1968349452",
+     "item_id": "3098764622",
+     "price": 202.13,
+     "options": {
+      "deck material": "plastic",
+      "length": "34 inch",
+      "design": "plain"
+     }
+    },
+    {
+     "name": "Yoga Mat",
+     "product_id": "4635925001",
+     "item_id": "2733768059",
+     "price": 94.38,
+     "options": {
+      "thickness": "6mm",
+      "material": "natural rubber",
+      "color": "pink"
+     }
+    }
+   ],
+   "status": "pending",
+   "fulfillments": [],
+   "payment_history": [
+    {
+     "transaction_type": "payment",
+     "amount": 1058.79,
+     "payment_method_id": "credit_card_3951670"
+    }
+   ]
+  },
+  "#W3916020": {
+   "order_id": "#W3916020",
+   "user_id": "sofia_li_9219",
+   "address": {
+    "address1": "285 Elm Street",
+    "address2": "Suite 121",
+    "city": "Fort Worth",
+    "country": "USA",
+    "state": "TX",
+    "zip": "76155"
+   },
+   "items": [
+    {
+     "name": "Jigsaw Puzzle",
+     "product_id": "1808611083",
+     "item_id": "4068787148",
+     "price": 52.01,
+     "options": {
+      "pieces": "500",
+      "theme": "art",
+      "difficulty level": "intermediate"
+     }
+    },
+    {
+     "name": "Bicycle",
+     "product_id": "9783735446",
+     "item_id": "7758198585",
+     "price": 1917.21,
+     "options": {
+      "frame size": "medium",
+      "color": "green",
+      "type": "road"
+     }
+    }
+   ],
+   "status": "delivered",
+   "fulfillments": [
+    {
+     "tracking_id": [
+      "580826001577"
+     ],
+     "item_ids": [
+      "4068787148",
+      "7758198585"
+     ]
+    }
+   ],
+   "payment_history": [
+    {
+     "transaction_type": "payment",
+     "amount": 1969.22,
+     "payment_method_id": "credit_card_8105988"
+    }
+   ]
+  },
+  "#W5416052": {
+   "order_id": "#W5416052",
+   "user_id": "sofia_li_9219",
+   "address": {
+    "address1": "245 Laurel Lane",
+    "address2": "Suite 772",
+    "city": "Houston",
+    "country": "USA",
+    "state": "TX",
+    "zip": "77052"
+   },
+   "items": [
+    {
+     "name": "Pet Bed",
+     "product_id": "2747247837",
+     "item_id": "6942241102",
+     "price": 180.93,
+     "options": {
+      "size": "large",
+      "material": "memory foam",
+      "color": "beige"
+     }
+    },
+    {
+     "name": "Cycling Helmet",
+     "product_id": "7765186836",
+     "item_id": "6401214406",
+     "price": 187.02,
+     "options": {
+      "size": "M",
+      "color": "red",
+      "ventilation": "low"
+     }
+    },
+    {
+     "name": "Wireless Earbuds",
+     "product_id": "9924732112",
+     "item_id": "2499294441",
+     "price": 258.36,
+     "options": {
+      "color": "black",
+      "battery life": "8 hours",
+      "water resistance": "IPX7"
+     }
+    },
+    {
+     "name": "Jigsaw Puzzle",
+     "product_id": "1808611083",
+     "item_id": "4068787148",
+     "price": 52.01,
+     "options": {
+      "pieces": "500",
+      "theme": "art",
+      "difficulty level": "intermediate"
+     }
+    },
+    {
+     "name": "Smart Watch",
+     "product_id": "6945232052",
+     "item_id": "1631806422",
+     "price": 339.85,
+     "options": {
+      "color": "black",
+      "band material": "metal",
+      "display": "AMOLED"
+     }
+    }
+   ],
+   "status": "delivered",
+   "fulfillments": [
+    {
+     "tracking_id": [
+      "772163555469"
+     ],
+     "item_ids": [
+      "6942241102",
+      "6401214406",
+      "2499294441",
+      "4068787148",
+      "1631806422"
+     ]
+    }
+   ],
+   "payment_history": [
+    {
+     "transaction_type": "payment",
+     "amount": 1018.17,
+     "payment_method_id": "credit_card_8105988"
+    }
+   ]
+  }
+ }
+}

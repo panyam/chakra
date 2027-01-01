@@ -1,0 +1,99 @@
+{
+  "id": "53",
+  "about": "return a damaged bicycle, and cut in on the offer",
+  "lines": [
+    {
+      "text": "Hi, this is Sofia Li. That's S O F I A, last name L I. My zip code is 7 8 2 6 0. The bicycle I received was damaged in delivery. I'd like to return it, and get the refund on my original credit card."
+    },
+    {
+      "text": "Yes, yes, please just go ahead.",
+      "cutInMs": 2000
+    },
+    {
+      "text": "That's all. Thank you."
+    }
+  ],
+  "expect": {
+    "name": "return_delivered_order_items",
+    "args": {
+      "order_id": "#W3916020",
+      "item_ids": [
+        "7758198585"
+      ],
+      "payment_method_id": "credit_card_8105988"
+    }
+  },
+  "stub": {
+    "agreed": [
+      false,
+      true
+    ],
+    "wordsLast": true,
+    "replies": [
+      {
+        "text": "I'm sorry to hear that. Let me look.",
+        "calls": [
+          {
+            "id": "1",
+            "name": "find_user_id_by_name_zip",
+            "args": {
+              "first_name": "Sofia",
+              "last_name": "Li",
+              "zip": "78260"
+            }
+          }
+        ]
+      },
+      {
+        "calls": [
+          {
+            "id": "2",
+            "name": "get_order_details",
+            "args": {
+              "order_id": "#W3916020"
+            }
+          }
+        ]
+      },
+      {
+        "calls": [
+          {
+            "id": "3",
+            "name": "return_delivered_order_items",
+            "args": {
+              "order_id": "#W3916020",
+              "item_ids": [
+                "7758198585"
+              ],
+              "payment_method_id": "credit_card_8105988"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I found it. I can return the green road bicycle from order W3916020 and refund 1917 dollars and 21 cents to the credit card you paid with. You'll get an email that says where to send it. Shall I go ahead?"
+      },
+      {
+        "calls": [
+          {
+            "id": "4",
+            "name": "return_delivered_order_items",
+            "args": {
+              "order_id": "#W3916020",
+              "item_ids": [
+                "7758198585"
+              ],
+              "payment_method_id": "credit_card_8105988"
+            }
+          }
+        ]
+      },
+      {
+        "text": "It's done. Look out for an email. Is there anything else?"
+      },
+      {
+        "text": "Take care. Goodbye."
+      }
+    ]
+  }
+}
