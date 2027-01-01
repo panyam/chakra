@@ -299,6 +299,9 @@ A config file can add a detector with the default key:
 | other `policy` values | `LoadConfig` and `NewApp` refuse them |
 | runs for | the main agent only, after the step budget note |
 
+`stuck` works with `spotlight` and `critique` on. They put a random marker around each result, and the
+detector ignores it.
+
 Set `stuck` or `WithStepStages`, not both. Two detectors would each send the model a note.
 
 ## Approval prompts

@@ -52,6 +52,12 @@ type StuckKey struct {
 // for those strips the timings or sorts the rows. A host whose model acts
 // through text instead of tool calls reads the action from
 // StepRecord.Assistant.Text.
+//
+// Spotlight and the critique gate fence a tool result with a new random
+// marker each time. NewStuckDetector and CollapseStuckSteps drop that marker
+// before they call the key, so it never makes two results different. They
+// don't know the format of a custom SpotlightConfig.Mark. A key for that one
+// drops the marker itself.
 type StuckKeyFunc func(StepRecord) (StuckKey, bool)
 
 // DefaultStuckKey keys a step that called tools. The call is each tool's name
