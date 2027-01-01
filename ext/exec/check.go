@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -35,7 +36,8 @@ type CheckSpec struct {
 	// changed. {file} becomes the file's path and {dir} its directory, both
 	// relative to Dir and starting with "./", such as "./money/money.go" and
 	// "./money". With either one the check runs once for each different
-	// expansion. go vet {dir} checks only the edited package, so it misses a
+	// expansion. It skips a file the write deleted or moved away, and a
+	// directory the write left with no matching file. go vet {dir} checks only the edited package, so it misses a
 	// caller another package has. go vet ./... sees that caller, and checks
 	// the whole module.
 	Argv []string
@@ -126,12 +128,40 @@ func (c check) argvs(paths []string) [][]string {
 }
 
 func slicesHasPlaceholder(argv []string) bool {
-	for _, a := range argv {
-		if strings.Contains(a, fileArg) || strings.Contains(a, dirArg) {
-			return true
-		}
+	return hasArg(argv, fileArg) || hasArg(argv, dirArg)
+}
+
+func hasArg(argv []string, placeholder string) bool {
+	return slices.ContainsFunc(argv, func(a string) bool { return strings.Contains(a, placeholder) })
+}
+
+// argvsAfter is argvs once the write is done. A delete or a move leaves paths
+// that no longer exist, and gofmt -l {file} would report the missing file as a
+// problem the edit caused. So {file} skips a missing file, and {dir} skips a
+// directory with no file left that the check matches. A command line with no
+// placeholder always runs, since a delete can break the rest of the module.
+func (c check) argvsAfter(paths []string) [][]string {
+	if !slicesHasPlaceholder(c.cmd.spec.Argv) {
+		return c.argvs(paths)
 	}
-	return false
+	var left []string
+	for _, p := range paths {
+		if hasArg(c.cmd.spec.Argv, fileArg) {
+			if _, err := os.Stat(p); err != nil {
+				continue
+			}
+		} else if !c.matchesIn(filepath.Dir(p)) {
+			continue
+		}
+		left = append(left, p)
+	}
+	return c.argvs(left)
+}
+
+// matchesIn reports whether dir directly holds a file that matches.
+func (c check) matchesIn(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return err == nil && slices.ContainsFunc(entries, func(e os.DirEntry) bool { return !e.IsDir() && c.matches(e.Name()) })
 }
 
 // checkRun is one finished run of a check, kept as the baseline the next
@@ -298,12 +328,16 @@ type planned struct {
 
 // plan is each command line the switched-on checks run for paths.
 func (s *Source) plan(paths []string) []planned {
+	return s.planWith(paths, check.argvs)
+}
+
+func (s *Source) planWith(paths []string, argvs func(check, []string) [][]string) []planned {
 	var out []planned
 	for _, c := range s.checks {
 		if !s.checkOn(c) {
 			continue
 		}
-		for _, argv := range c.argvs(paths) {
+		for _, argv := range argvs(c, paths) {
 			out = append(out, planned{c, argv})
 		}
 	}
@@ -327,15 +361,28 @@ func (s *Source) baseline(ctx context.Context, plan []planned) {
 }
 
 // runChecks runs the checks paths trigger and renders what each reported
-// against its last run. It is "" when paths trigger none.
+// against its last run. It is "" when paths trigger none. When a delete left
+// every check nothing to run on, it says so, since the step's other writes may
+// point here for the report.
 func (s *Source) runChecks(ctx context.Context, paths []string) string {
-	plan := s.plan(paths)
-	if len(plan) == 0 {
+	before := s.plan(paths)
+	if len(before) == 0 {
 		return ""
 	}
+	plan := s.planWith(paths, check.argvsAfter)
 	st := s.checkState
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	// A command line with nothing left to run on starts over if its file
+	// comes back.
+	for _, p := range before {
+		if !slices.ContainsFunc(plan, func(q planned) bool { return slices.Equal(p.argv, q.argv) }) {
+			delete(st.last, strings.Join(p.argv, "\x00"))
+		}
+	}
+	if len(plan) == 0 {
+		return "No check ran, since this edit left no file for one to check."
+	}
 	var blocks []string
 	for _, p := range plan {
 		key := strings.Join(p.argv, "\x00")
@@ -630,7 +677,7 @@ func (s *Source) format(ctx context.Context, paths []string, res *core.ToolResul
 	}
 	var notes []string
 	for _, f := range s.formatters {
-		for _, argv := range f.argvs(paths) {
+		for _, argv := range f.argvsAfter(paths) {
 			before := fileSums(paths)
 			run, ok := s.runCheck(ctx, f, argv)
 			name, line := strings.TrimPrefix(f.cmd.tool, "format "), strings.Join(argv, " ")

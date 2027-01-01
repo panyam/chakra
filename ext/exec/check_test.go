@@ -142,6 +142,9 @@ func TestACheckNamesTheWrittenFile(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "money"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(root, "money/b.go"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	src := mustSource(t, Config{
 		Roots:   []string{root},
 		Sandbox: Unconfined(),
@@ -360,5 +363,95 @@ func TestAFormatterSkipsAFailedWrite(t *testing.T) {
 	refused := &core.ToolResult{IsError: true, Content: []core.Content{{Type: "text", Text: "refused"}}}
 	if got := write(t, src, root, "write_file", "a.go", "x", refused); strings.Contains(got, "Formatter") {
 		t.Errorf("a refused write ran the formatter:\n%s", got)
+	}
+}
+
+// goneSource has one formatter and two checks that fail on a missing target,
+// as gofmt and go vet do. The write tool "move" writes both of its paths, as
+// apply_patch does when a patch moves a file.
+func goneSource(t *testing.T) (*Source, string) {
+	t.Helper()
+	root := workspace(t)
+	goFiles := []string{".go"}
+	return mustSource(t, Config{
+		Roots:      []string{root},
+		Sandbox:    Unconfined(),
+		Formatters: []CheckSpec{{Name: "fmt", Argv: []string{"ls", "{file}"}, Extensions: goFiles}},
+		Checks: []CheckSpec{
+			{Name: "file", Argv: []string{"ls", "{file}"}, Extensions: goFiles},
+			{Name: "dir", Argv: []string{"sh", "-c", `ls "$0"/*.go`, "{dir}"}, Extensions: goFiles},
+		},
+		Writes: []WriteSpec{{Tool: "move", Paths: func(args map[string]any) []string {
+			var out []string
+			for _, k := range []string{"from", "to"} {
+				if p, _ := args[k].(string); p != "" {
+					out = append(out, filepath.Join(root, p))
+				}
+			}
+			return out
+		}}},
+	}), root
+}
+
+// move moves from to to through the middleware, or deletes it when to is "".
+func move(t *testing.T, src *Source, root, from, to string) string {
+	t.Helper()
+	raw, _ := json.Marshal(map[string]any{"from": from, "to": to})
+	info := agent.ToolCallInfo{Call: agent.ToolCall{ID: "c1", Name: "move", Args: core.NewRawJSON(raw)}}
+	res, err := src.CheckAfterWrite()(context.Background(), info, func(context.Context, agent.ToolCallInfo) (*core.ToolResult, error) {
+		if to == "" {
+			return wrote(), os.Remove(filepath.Join(root, from))
+		}
+		return wrote(), os.Rename(filepath.Join(root, from), filepath.Join(root, to))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parts []string
+	for _, c := range res.Content {
+		parts = append(parts, c.Text)
+	}
+	return strings.Join(parts, "\n")
+}
+
+func TestADeletedOrMovedFileIsNotAFailure(t *testing.T) {
+	src, root := goneSource(t)
+	for _, p := range []string{"a.go", "b.go"} {
+		if err := os.WriteFile(filepath.Join(root, p), []byte("package a"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got := move(t, src, root, "a.go", "c.go")
+	for _, want := range []string{"Check file (ls ./c.go) passes", "Check dir ("} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a move: no %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "fail") || strings.Contains(got, "./a.go") {
+		t.Errorf("a move reported the old name:\n%s", got)
+	}
+
+	got = move(t, src, root, "b.go", "")
+	if strings.Contains(got, "fail") || !strings.Contains(got, "Check dir (") {
+		t.Errorf("a delete that leaves c.go should only check the directory:\n%s", got)
+	}
+
+	got = move(t, src, root, "c.go", "")
+	if want := "wrote it\nNo check ran, since this edit left no file for one to check."; got != want {
+		t.Errorf("deleting the last file:\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A check with no placeholder still runs after a delete, since removing a
+// file can break the files that use it.
+func TestADeleteRunsAWholeProjectCheck(t *testing.T) {
+	src, root := goneSource(t)
+	src.checks[0].cmd.spec.Argv = []string{"sh", "-c", "echo undefined: Gone; exit 1"}
+	if err := os.WriteFile(filepath.Join(root, "a.go"), []byte("package a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := move(t, src, root, "a.go", ""); !strings.Contains(got, "Check file (sh -c echo undefined: Gone; exit 1)") {
+		t.Errorf("the whole-project check didn't run:\n%s", got)
 	}
 }
