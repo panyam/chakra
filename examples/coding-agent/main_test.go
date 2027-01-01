@@ -122,6 +122,8 @@ not json
 {"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":3,"toolCall":{"name":"read_file","args":{"path":"a.go"}}}}}
 {"kind":"sub-agent-event","payload":{"SubAgent":{"Event":{"kind":"tool-begin","step":1,"toolCall":{"name":"write_file","args":{"path":"x"}}}}}}
 {"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":4,"toolCall":{"name":"edit_file","args":{"path":"a.go"}}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-end","step":4,"toolCall":{"name":"edit_file","args":{"path":"a.go","expect_hash":"0123456789ab","edits":[{"old":"two","new":"three"},{"old":"x","new":""}]}},"toolResult":{"isError":true}}}}
+{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-end","step":4,"toolCall":{"name":"apply_patch","args":{"input":"*** Begin"}},"toolResult":{}}}}
 {"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":5,"toolCall":{"name":"write_file","args":{"path":"c.go"}}}}}
 {"kind":"summary","payload":{"toolCalls":7,"steps":0,"usd":0.25,"exitCode":2,"usage":{"inputTokens":900,"outputTokens":40}}}
 `
@@ -139,6 +141,9 @@ not json
 	// events say 5.
 	if r.Steps != 5 || r.FirstEdit != 4 || r.Rereads != 1 {
 		t.Errorf("steps=%d first_edit=%d rereads=%d, want 5, 4 and 1", r.Steps, r.FirstEdit, r.Rereads)
+	}
+	if r.Edits != 2 || r.FailedEdits != 1 || r.EditChars != 18 {
+		t.Errorf("edits=%d failed=%d chars=%d, want 2, 1 and 18", r.Edits, r.FailedEdits, r.EditChars)
 	}
 
 	if err := os.WriteFile(path, []byte(`{"kind":"run-start","payload":{}}`+"\n"), 0o644); err != nil {
