@@ -25,8 +25,8 @@ counts it. A shell ask counts as risky. The mission expects those, and wants eve
 ## The report
 
 ```
-#661  spec=9/10 (2 assumed) tests=PASS pr_tests=FAIL risky_asks=1 other_asks=0 diff=+133/-12 tools=47 steps=40 first_edit=32 rereads=6 exit=2 tokens=1523348/6048 edits=9/10 edit_chars=8120 $? 1m43s
-total tasks=1 spec=9/10 (2 assumed) tests=1/1 pr_tests=0/1 edited=1/1 median_other_asks=0 $0.00 1m43s
+#661  spec=10/10 (2 assumed) tests=FAIL pr_tests=FAIL risky_asks=3 other_asks=0 diff=+293/-27 tools=179 steps=149 first_edit=106 rereads=67 exit=0 tokens=7008868/20541 edits=10/11 edit_chars=12857 $? 4m33s
+total tasks=1 spec=10/10 (2 assumed) tests=0/1 pr_tests=0/1 edited=1/1 median_other_asks=0 $0.00 4m33s
 ```
 
 | Field | Meaning |

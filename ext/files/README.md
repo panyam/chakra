@@ -114,6 +114,54 @@ func (a *App) RunTurn(ctx context.Context, input string) error {
 **`edit_file`** takes that hash as `expect_hash`, plus a list of exact
 replacements. It reports the new hash, so a follow-up edit needs no re-read.
 
+Each edit replaces exact text, as `old` and `new`.
+
+### Ranges and inserts (`edit_ranges`, off by default)
+
+`EditTools: []string{"edit_ranges"}` offers the same `edit_file` with more ways to say where an edit
+goes, so a model doesn't write out text it isn't changing (#609):
+
+| Keys | What the edit does |
+|---|---|
+| `old` | replaces this exact text |
+| `from`, `to` | replaces a range of lines, given its first and last lines |
+| `after` or `before` | inserts new lines below or above this line, which doesn't change |
+
+```json
+{"path": "load.go", "expect_hash": "dcf19a8dce4a", "edits": [
+  {"from": "func load() error {", "to": "}", "new": "func load() error { return nil }"},
+  {"after": "import (", "new": "\t\"errors\""}
+]}
+```
+
+`from`, `to`, `after` and `before` are whole lines with their indentation. The range ends at the
+first `to` below `from`. So `"to": "}"` ends at the function's own brace, since an inner one is
+indented. A range can still end too early, for example at the first of two `\t}` lines. So the
+result says what it replaced:
+
+```
+edited /work/load.go, 2 edit(s) applied
+hash: 51c0d2b7e9fa
+edit 1 replaced old lines 7-12; the next line is ""
+```
+
+An insert with an empty `new` changes nothing. The other edits still apply, and the result says so.
+
+Turn it on for a model that uses it well. On the coding exercise (deepseek-chat on 11 tasks,
+gpt-5.5 on 5, one run each):
+
+| | deepseek-chat, off | deepseek-chat, on | gpt-5.5, off | gpt-5.5, on |
+|---|---|---|---|---|
+| Refused calls | 3 of 67 | 16 of 104 | 5 of 56 | 5 of 68 |
+| Changes that used the new keys | | 18 of 178 | | 89 of 133 |
+| Repeated characters per change | 483 | 407 | 512 | 185 |
+
+The gpt-5.5 "off" column is from 2026-12-28, and the rest from 2026-12-31. Four of gpt-5.5's five
+refusals were empty inserts, which no longer fail. deepseek-chat left out one key of a pair, or gave
+two places for one edit.
+
+### Refusals
+
 There are three refusals. Each comes back as an `IsError` result rather than
 a dispatch error, so the model gets it back and can correct, and the turn
 doesn't abort:
@@ -131,7 +179,7 @@ chance to look again.
 
 All edits in one call apply together or none do, and every anchor resolves
 against the original content rather than against the result of earlier edits.
-So listing order cannot change the outcome. If an earlier edit introduces
+So listing order cannot change the outcome, except for two inserts at one place, which go in as listed. If an earlier edit introduces
 some text, a later edit cannot match it.
 
 ## Multi-file patches (`apply_patch`)
@@ -166,7 +214,7 @@ fails part-way, the files already written are put back. There is no
 `expect_hash`. The context lines act as the anchor, so a stale file shows up as
 a hunk that doesn't match.
 
-`Config.EditTools` picks `edit_file`, `apply_patch`, or both (the default), and
+`Config.EditTools` picks `edit_file` (or `edit_ranges`, above), `apply_patch`, or both (the default), and
 the prompt section only describes the tools offered. Checkpoint snapshots every
 file a patch touches, both ends of a move included, so one `/undo` reverts the
 whole patch.
@@ -315,6 +363,9 @@ Apply 2 change(s) to main.go?
   - return nil
   + return fmt.Errorf("not implemented")
 ```
+
+A range shows every line it removes, read from the file, since the call holds only the two ends. An
+insert shows its anchor line unmarked.
 
 A whole-file write shows a capped preview and says whether it creates or
 replaces, since those differ by whether anything is destroyed. Any call this
