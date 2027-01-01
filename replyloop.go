@@ -27,6 +27,9 @@ type LoopConfig struct {
 // penalty prevents that on the servers that take one (GenerationParams), and
 // this covers the rest.
 //
+// A small model may get stuck again on each retry. A negative
+// RunnerConfig.MaxReplyRetries ends the turn at the first loop instead.
+//
 // It looks only at the end of the text, and only for an exact repeat. A list
 // whose numbers go up is not a loop to it. A reply that was asked to repeat
 // itself is, such as fifty rows of the same test data, so nothing turns the
