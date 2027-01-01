@@ -529,3 +529,15 @@ func TestTUIObserver_WithdrawnReplyIsTakenBack(t *testing.T) {
 		t.Errorf("commit:\n%s\nraw:\n%s", commit, obs.rawDump())
 	}
 }
+
+func TestTUIObserver_ReplyCutShortKeepsWhatItSaid(t *testing.T) {
+	obs := newTUIObserver(false)
+	obs.renderMD = stubMD
+	commit := tuiCommit(obs,
+		runnerEv(agent.Event{Kind: agent.EventTextDelta, Step: 1, Text: "Let me look. "}),
+		runnerEv(agent.Event{Kind: agent.EventTextWithdrawn, Step: 1, Reason: "nobody approved it", Text: "Let me look. "}),
+		turnDoneEv())
+	if !strings.Contains(commit, "MD{Let me look. }") || !strings.Contains(commit, "reply cut short: nobody approved it") {
+		t.Errorf("commit:\n%s", commit)
+	}
+}
