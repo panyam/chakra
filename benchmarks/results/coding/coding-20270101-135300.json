@@ -1,0 +1,78 @@
+{
+ "bench": "coding",
+ "jobs": [
+  "coding-20270101-135300"
+ ],
+ "source": "local",
+ "trials": [
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef7098",
+   "date": "2027-01-01T13:56:38.117902-08:00",
+   "error": null,
+   "job": "coding-20270101-135300",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0.16666666666666666,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "560",
+   "tools": {
+    "edit_file": {
+     "calls": 5,
+     "denied": 0,
+     "reasons": {
+      "invalid arguments: the model emitted arguments that are not valid JSON: <path> Two-step attack: the \u2026": 1
+     },
+     "refused": 1
+    },
+    "read_file": {
+     "calls": 26,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 8,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_all": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 2,
+     "denied": 0,
+     "reasons": {
+      "run_test_one: argument \u2026 is not permitted; it must match <path>": 2
+     },
+     "refused": 2
+    },
+    "search_files": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 104,
+     "denied": 5,
+     "reasons": {
+      "invalid arguments: the model emitted arguments that are not valid JSON: \u2026command\\\u2026grep\\\u2026-rn\\\u2026core.Au\u2026": 1
+     },
+     "refused": 1
+    },
+    "write_file": {
+     "calls": 5,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> it already exists. Read it first and pass expect_hash to replace it, or use edit_fil\u2026": 2
+     },
+     "refused": 2
+    }
+   }
+  }
+ ]
+}
