@@ -83,6 +83,13 @@ same checkout, and the same grade.
   in `diff`, and not in `edits` or `edit_call`.
 - **Cost.** One run of all 11 tasks on 2026-12-31 cost $38 on Codex. Claude Code's used $33 of plan quota at
   list price. A single task ranged from about $2 to $5.
+- **One broken file can hide the rest.** On #544 deepseek left a generated protobuf file that panics at
+  startup. The server never came up, so all 8 cases failed, whatever the other code did. Read
+  `spec.log` before reading a low score as a weak attempt.
+- **Base passes some cases.** #531 gets 4/8 and #506 gets 3/7 with no change at all. `-spec` prints
+  base's score beside the agent's.
+- **Don't kill the agent to skip a task.** The exercise stops when a run has no summary line, and the
+  tasks after it never run. Rerun those with `CA_ONLY`.
 - **A run that never starts**, such as one with a bad key, stops the exercise. One that the timeout kills
   gets a grade for what it did.
 
