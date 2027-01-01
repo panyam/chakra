@@ -207,6 +207,11 @@ func TestDogfoodFilesLoad(t *testing.T) {
 	if cfg.Offload == nil {
 		t.Error("dogfood must offload: check 3 needs the whole test transcript in the store, where read_tool_result can grep it (#59)")
 	}
+	for _, name := range []string{"deepseek", "gpt-5.5"} {
+		if got := cfg.Connections.Connections[name].CompactAt; got < 150000 {
+			t.Errorf("dogfood %s compacts at %d; at 60000 it lost the files it had read and read them again (#699)", name, got)
+		}
+	}
 	var ws WorkspaceConfig
 	if err := ws.LoadFile("../examples/dogfood/workspace.json"); err != nil {
 		t.Fatalf("dogfood workspace file: %v", err)

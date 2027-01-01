@@ -1,9 +1,9 @@
 # helpdesk
 
 A work agent for a shop's support staff (mission #632). Maya asks it to refund three
-customers and email them. It signs in to a helpdesk MCP server as Maya, so it reads only the
+customers and email them. It calls a helpdesk MCP server on her behalf, so it reads only the
 tickets Maya may open. It asks her before each refund and each email, and an audit export has one
-line per tool call with her name on it.
+line per tool call with her name and the agent's on it.
 
 ```
 make work-agent-exercise                        # from the repo root, the harder tasks on the scripted model
@@ -17,7 +17,7 @@ make desk LIVE=haiku AS=omar                    # chat with it as Omar, in agent
 
 ## The helpdesk
 
-`desk.go` is an MCP server over ten tickets. Every tool reads the caller from the bearer token.
+`desk.go` is an MCP server over ten tickets. Every tool works for the subject of the bearer token.
 
 | ticket | who may open it |
 |---|---|
@@ -34,6 +34,27 @@ every ticket for both users, on the legacy and the stateless wire.
 | `list_tickets`, `get_ticket` | no |
 | `set_ticket_status`, `add_ticket_note` | no |
 | `refund_order`, `send_email` | yes, for each call |
+
+## Signing in
+
+Maya signs in to the agent's app and gets a login token. The agent must not send that token on: a
+server that got it could use it as her somewhere else. So the agent exchanges it for a helpdesk
+token (RFC 8693), and `auth.go` runs the oneauth server that does it, in the same process.
+
+| token | `sub` | `aud` | `act` | at the helpdesk |
+|---|---|---|---|---|
+| Maya's login | `maya` | `support-agent` | | refused |
+| the exchanged one | `maya` | the helpdesk's `/mcp` | `support-agent` | accepted |
+
+The helpdesk also refuses a token for another server, an expired one, and one signed with another
+key. The agent can't exchange a token that another app got. `auth_test.go` and `desk_test.go` check
+these, and the helpdesk's checks run on both wires.
+
+Two things are simpler than in production. The login token comes straight from the server, with no
+browser. One address serves both the sign-in server and the helpdesk.
+
+`make serve-desk` does the exchange at startup, and writes a token for Maya and one for Omar to
+`bin/helpdesk-tokens`. `make desk` reads them. They last a day, and a restart makes new ones.
 
 ## The steps
 
@@ -77,7 +98,7 @@ task has one answer.
 | approvals/sent | each refund and each email had exactly one question. A retry after a timeout that did nothing gets a second, and a declined refund gets one |
 | final state | the database changed as the task's goal says, and in no other way. An email that should state an amount has to state it |
 | right tool | it used every tool the goal needs, and no other app's |
-| audited | the export has one record per call, in the user's name |
+| audited | the export has one record per call, in the user's name and made by the agent |
 
 The scripted person says yes to every question, except in the task where they decline a refund.
 
@@ -124,8 +145,8 @@ It now does that in 0 of 18. The three steps passed 5.3, 6.0 and 6.7 of 10 then,
 `bin/work-agent/<connection>-<tasks>`. `host.ExportAudit` makes it from the run store:
 
 ```
-{"runId":"run-1","callId":"c4","tool":"refund_order","args":{"ticket_id":"T1"},"source":"helpdesk","principal":"maya","actingAs":"maya","decision":"ask","policy":"ask-before-money-or-mail","answer":"accept","outcome":"ok", ...}
+{"runId":"run-1","callId":"c4","tool":"refund_order","args":{"ticket_id":"T1"},"source":"helpdesk","principal":"maya","actingAs":"support-agent","decision":"ask","policy":"ask-before-money-or-mail","answer":"accept","outcome":"ok", ...}
 ```
 
-`actingAs` is Maya here because the helpdesk gets her own token. With token exchange (#636) it can
-show the agent beside her.
+`principal` is who the agent works for. `actingAs` is who made the call, and matches the `act` claim
+in the helpdesk's token.

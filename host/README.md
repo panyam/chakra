@@ -120,7 +120,15 @@ sends one shared token, so `WithServerTokens` gives each App its own.
 | the client asks before each request | a source can refresh |
 | mint for the server's audience, or exchange (RFC 8693) | MCP forbids passing the user's token through |
 
-copilot's `web/` example mints one per user (`examples/agents/copilot/README.md`).
+oneauth has the exchange (`outbound/exchange`), and `outbound.AccessTokenSource` makes it fit:
+
+```go sketch
+src, err := exchange.New(exchange.Config{ /* the agent's client, the user's token, the server */ })
+host.WithServerTokens(func(string) core.TokenSource { return outbound.AccessTokenSource{Source: src} })
+```
+
+The helpdesk example exchanges one per user (`examples/agents/helpdesk/auth.go`). copilot's `web/`
+example mints them (`examples/agents/copilot/README.md`).
 
 ### Offloading big tool results
 
@@ -148,6 +156,32 @@ app, err := host.NewApp(cfg, out, in, host.WithRunStore(store.WithBlobs(runs, bl
 
 A big screenshot becomes a line such as `part 1: image/png, 3.0 MB`.
 `read_tool_result(ref, part=1)` returns the image itself.
+
+### Compacting a long conversation
+
+Say a coding turn has read 30 files. Past the limit, the host replaces the older messages with a
+summary and keeps the last few. The file text is gone from the model's view, so it may read the
+files again. Set a high limit for a model with a large window.
+
+| Setting | Sets |
+|---|---|
+| `compaction.maxTokens` | the limit for every connection. Negative is off |
+| `compaction.keepRecent` | how many of the last messages are kept whole; 6 by default |
+| `compactAt` on a connection | that connection's own limit, so `/provider` changes the limit with the model |
+| `contextWindow` on a connection | the model's window. The limit stays at 70% of it or below, less the reply's `maxTokens` |
+
+`/compact-at 150k` and `App.SetCompactAt` change the active connection's limit in a running
+session, and the next model call uses it, even in the middle of a turn. With `WithConfigOverlay`,
+the command also saves it.
+
+- The count is an estimate from the text's length, without the tools' schemas. On coding tasks it ran
+  about 30% below the provider's own count. Set `contextWindow`, or leave that much room yourself.
+- With `contextWindow`, one high `compaction.maxTokens` works for every connection. 150000 on a model
+  with a window of 32000 becomes 18304. Turning compaction off still turns it off.
+- A turn ends with `ErrContextBudget` when the kept messages alone are over the limit. The command
+  warns about such a limit.
+- `connections.stepRoutes` can send a step to another connection. The active one's limit still applies.
+- A team's turns have no compaction.
 
 ### Searching for tools
 
@@ -615,7 +649,7 @@ err := host.ExportAudit(ctx, runs, app.RunID(), file)
 | Field | Says |
 |---|---|
 | `principal` | who the session acts for, from `PolicyConfig.Principal` |
-| `actingAs` | whose credential the call used, from `PolicyConfig.ActingAs` |
+| `actingAs` | who made the call, from `PolicyConfig.ActingAs`. It is the agent when it acts for the principal with an exchanged token, or else whoever's credential it used |
 | `decision`, `policy`, `reason` | what the policy said |
 | `answer`, `answeredBy` | what the user said, and the label of the client they answered from. The label isn't a checked identity |
 | `outcome`, `detail` | what happened: `ok`, `tool_error`, `failed`, `denied`, `cancelled`, `unavailable` or `unfinished` |

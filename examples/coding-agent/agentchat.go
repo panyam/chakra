@@ -100,6 +100,9 @@ func (agentchat) read(path string, res *result) error {
 				}
 				res.EditChars += textLen(args.Edits) + len(args.Input)
 			}
+			if ev.Kind == "compaction" {
+				res.Compactions++
+			}
 			if ev.Kind != "tool-begin" || ev.ToolCall == nil {
 				continue
 			}
@@ -116,6 +119,9 @@ func (agentchat) read(path string, res *result) error {
 				}
 				if seen.add(args.StartLine, args.EndLine) {
 					res.Rereads++
+					if res.Compactions > 0 {
+						res.LostRereads++
+					}
 				}
 			}
 		case "ask-denied":

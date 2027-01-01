@@ -1257,6 +1257,8 @@ pkg github.com/panyam/chakra/connection, type Config struct, APIKey string
 pkg github.com/panyam/chakra/connection, type Config struct, APIKeyEnv string
 pkg github.com/panyam/chakra/connection, type Config struct, Audio bool
 pkg github.com/panyam/chakra/connection, type Config struct, BaseURL string
+pkg github.com/panyam/chakra/connection, type Config struct, CompactAt int
+pkg github.com/panyam/chakra/connection, type Config struct, ContextWindow int
 pkg github.com/panyam/chakra/connection, type Config struct, Dim int
 pkg github.com/panyam/chakra/connection, type Config struct, EditTools []string
 pkg github.com/panyam/chakra/connection, type Config struct, Entra *EntraConfig

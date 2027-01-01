@@ -5,6 +5,7 @@ go 1.26.11
 toolchain go1.27.5
 
 require (
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/mattn/go-sqlite3 v1.14.22
 	github.com/panyam/chakra v0.10.1
 	github.com/panyam/chakra/host v0.10.1
@@ -12,6 +13,8 @@ require (
 	github.com/panyam/chakra/surfaces v0.10.1
 	github.com/panyam/demokit v0.0.36
 	github.com/panyam/mcpkit v0.8.39
+	github.com/panyam/mcpkit/ext/auth v0.8.39
+	github.com/panyam/oneauth v0.5.0
 )
 
 require (
@@ -23,7 +26,6 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
-	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/pgx/v5 v5.10.0 // indirect
@@ -41,9 +43,7 @@ require (
 	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.39 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events v0.8.39 // indirect
 	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.39 // indirect
-	github.com/panyam/mcpkit/ext/auth v0.8.39 // indirect
 	github.com/panyam/mcpkit/ext/skills v0.8.39 // indirect
-	github.com/panyam/oneauth v0.4.9 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/redis/go-redis/v9 v9.21.0 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect

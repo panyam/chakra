@@ -291,6 +291,27 @@ func (a *App) registerBuiltinCommands() {
 			return CmdResult{Kind: CmdApproval, Approval: &ApprovalStatus{Mode: mode}, Message: "approval mode: " + mode, Changed: changed}, nil
 		}})
 
+	r.Register(&Command{Name: "compact-at", Help: "show or set how many tokens the conversation may reach before older messages are summarized, for this connection: /compact-at [150k | off]",
+		Run: func(_ context.Context, args string) (CmdResult, error) {
+			if args == "" {
+				return msg(a.compactAtText())
+			}
+			n, err := parseTokens(args)
+			if err != nil {
+				return CmdResult{}, err
+			}
+			changed, err := a.switchCompactAt(n, true)
+			if err != nil {
+				return CmdResult{}, err
+			}
+			text := a.compactAtText()
+			res := CmdResult{Kind: CmdMessage, Message: text + a.compactWarning()}
+			if changed {
+				res.Changed = text
+			}
+			return res, nil
+		}})
+
 	r.Register(&Command{Name: "servers", Aliases: []string{"mcp"}, Help: "list MCP servers and their state; /servers reconnect <name> retries one; /servers tools <name> lists one server's tools",
 		Run: func(ctx context.Context, args string) (CmdResult, error) {
 			if id, ok := strings.CutPrefix(args, "reconnect "); ok {

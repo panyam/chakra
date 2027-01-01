@@ -27,7 +27,7 @@ counts it. A shell ask counts as risky. The mission expects those, and wants eve
 ## The report
 
 ```
-#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 exit=0 tokens=5000/500 edits=0/0 edit_chars=0 edit_call=2 outside=0 $0.01 2s
+#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 compactions=0 lost_rereads=0 exit=0 tokens=5000/500 edits=0/0 edit_chars=0 edit_call=2 outside=0 $0.01 2s
 total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1 edited=1/1 median_other_asks=0 $0.01 2s
 ```
 
@@ -43,6 +43,8 @@ total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1 edited=1/1 median_other_asks=0 $0.
 | `steps` | steps the main agent used |
 | `first_edit` | the step of its first call to `write_file`, `edit_file`, `apply_patch` or `delete_file`, or `-` for none. `edited` in the total counts tasks with one |
 | `rereads` | `read_file` calls whose lines earlier reads of that file already covered. Reading the next range of a file doesn't count |
+| `compactions` | how many times a summary replaced the older messages |
+| `lost_rereads` | the `rereads` after the first compaction. The agent may no longer have had the text |
 | `exit` | the agent's exit code. For agentchat, 2 means it hit the step limit, and for the others, -1 means the timeout killed it |
 | `edits` | `edit_file` and `apply_patch` calls that applied, out of all of them |
 | `edit_chars` | the text in those calls, both the anchors that find a place and the new text. `write_file` is left out |
@@ -68,7 +70,7 @@ same checkout, and the same grade.
 | your own settings | left out: it gets a new `CODEX_HOME` | left out: only the repo's own settings load |
 | repo instructions | `AGENTS.md` | `CLAUDE.md` |
 | shell | its own sandbox, with a Go build cache of its own | the same |
-| prints `-` for | asks, `steps`, `first_edit`, `rereads`, `edit_chars` | nothing |
+| prints `-` for | asks, `steps`, `first_edit`, `rereads`, `compactions`, `lost_rereads`, `edit_chars` | nothing |
 | `risky_asks`, `other_asks` | not reported | the calls it refused because nobody could approve them |
 
 - **The fix is public.** Neither agent gets a web tool, and nothing in the environment that looks like a
@@ -81,6 +83,13 @@ same checkout, and the same grade.
   in `diff`, and not in `edits` or `edit_call`.
 - **Cost.** One run of all 11 tasks on 2026-12-31 cost $38 on Codex. Claude Code's used $33 of plan quota at
   list price. A single task ranged from about $2 to $5.
+- **One broken file can hide the rest.** On #544 deepseek left a generated protobuf file that panics at
+  startup. The server never came up, so all 8 cases failed, whatever the other code did. Read
+  `spec.log` before reading a low score as a weak attempt.
+- **Base passes some cases.** #531 gets 4/8 and #506 gets 3/7 with no change at all. `-spec` prints
+  base's score beside the agent's.
+- **Don't kill the agent to skip a task.** The exercise stops when a run has no summary line, and the
+  tasks after it never run. Rerun those with `CA_ONLY`.
 - **A run that never starts**, such as one with a bad key, stops the exercise. One that the timeout kills
   gets a grade for what it did.
 
@@ -110,7 +119,33 @@ otherwise write the same `run.json`.
 When an arm does better, set `editTools` on that connection in the config. A person does that step.
 The numbers never go into the model's prompt, and chakra has no built-in table of models.
 
-The table says that a model misuses a tool, and not why. `CA_SAVE_REQUESTS=1` keeps every model
+Two more settings change one run's config. `CA_COMPACT_AT=150000` sets how many tokens the
+conversation may reach before older messages are summarized. `CA_PROMPT_ADD='...'` adds a line to
+the instructions. The recorded setup gets `+compact-150000` or `+prompt-added` in its name.
+
+### When to compact
+
+At 60,000 tokens, a summary replaced the files the model had read, often before its first edit. So it
+read them again. Both models here have a window of about 1M tokens. We tried 150,000, together with a
+line in the instructions that says when to stop reading (#699, 2027-01-01):
+
+| | deepseek, 60K | deepseek, 150K | gpt-5.5, 60K | gpt-5.5, 150K |
+|---|---|---|---|---|
+| Tasks | 11 | 11 | 4 | 4 |
+| Spec cases passed | 40/81 | 50/81 | 35/37 | 35/37 |
+| Tasks with an edit | 10 | 11 | 4 | 4 |
+| Median step of the first edit | 101 | 70 | 39 | 36 |
+| Tool calls | 1,624 | 1,606 | 505 | 346 |
+| Reads that repeat a read from before a compaction | not counted | 0 | 84 | 0 |
+| Cost | not counted | $0.83 | $17.55 | $16.64 |
+
+- There is one run per task, and one task's first edit can move by 80 steps between two runs.
+- The gpt-5.5 columns ran on the same build. The deepseek 60K column is an older build. A newer one at
+  60K passed 43/81 (#692), so the gain in spec cases is probably nearer 7 than 10.
+- The limit alone raised deepseek's spec score, and the line moved its first edit. That comes from six
+  runs of each setup on one build, over four tasks (PR #794).
+
+The table of tools says that a model misuses a tool, and not why. `CA_SAVE_REQUESTS=1` keeps every model
 call's exact request in `<CA_OUT>/<issue>/requests`. Then `make replay` sends one of them again with
 another description, key name or tool set ([benchmarks/replay](../../benchmarks/replay/README.md)).
 

@@ -67,7 +67,7 @@ host-exercise)
 	exec "$BIN/host-exercise" --serve localhost:8790
 	;;
 helpdesk)
-	exec "$BIN/helpdesk" --addr localhost:8789
+	exec "$BIN/helpdesk" --addr localhost:8789 --tokens "$ROOT/bin/helpdesk-tokens"
 	;;
 ui-builder)
 	if [ -z "$LIVE" ]; then
