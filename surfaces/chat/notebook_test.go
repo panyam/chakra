@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -419,6 +420,40 @@ func TestNotebook_LiveRendersCoalesced(t *testing.T) {
 	}
 	if !strings.Contains(m.vp.View(), "streaming two") {
 		t.Fatalf("flush should render the latest live text:\n%s", m.vp.View())
+	}
+}
+
+// The screen shows the last drawing until something changes the viewport.
+func TestNotebook_DrawsTheViewportOnlyWhenItChanges(t *testing.T) {
+	m := newNotebookModel(nil, nil, 20, 0)
+	m = send(m, tea.WindowSizeMsg{Width: 60, Height: 8})
+	for i := range 6 {
+		m = send(m, nbCellMsg{label: "assistant", body: fmt.Sprintf("one\ntwo\nanswer-%d", i)})
+	}
+	const mark = "the last drawing"
+	for _, c := range []struct {
+		name  string
+		msg   tea.Msg
+		draws bool
+	}{
+		{"a turn starts", turnBeganMsg{id: "t"}, false},
+		{"a turn ends", turnDoneMsg{id: "t"}, false},
+		{"the status changes", statusMsg{model: "m"}, false},
+		{"the usage changes", usageMsg{in: 1}, false},
+		{"a cell arrives", nbCellMsg{label: "info", body: "new"}, true},
+		{"the mouse scrolls", tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress}, true},
+		{"the window narrows", tea.WindowSizeMsg{Width: 40, Height: 8}, true},
+		{"the window gets taller", tea.WindowSizeMsg{Width: 60, Height: 12}, true},
+	} {
+		before := m
+		before.drawn = mark
+		after := send(before, c.msg)
+		if drew := !strings.Contains(after.View(), mark); drew != c.draws {
+			t.Errorf("%s: drew the viewport again = %v, want %v", c.name, drew, c.draws)
+		}
+		if c.draws && !strings.Contains(after.View(), after.vp.View()) {
+			t.Errorf("%s: the screen doesn't show the viewport", c.name)
+		}
 	}
 }
 

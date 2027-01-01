@@ -313,6 +313,12 @@ type notebookModel struct {
 	atBottom      bool // whether the viewport is scrolled to the end (for auto-follow)
 	liveScheduled bool // a liveFlushMsg tick is pending (coalesces per-token renders)
 
+	// drawn is the viewport as View shows it, and drawnAt is what it was
+	// drawn from. revision counts the changes to the viewport's text.
+	drawn    string
+	drawnAt  drawnFrom
+	revision int
+
 	history []string
 	histIdx int
 
@@ -374,7 +380,24 @@ func (m *notebookModel) relayout() {
 	}
 }
 
+// drawnFrom is everything that the viewport's drawing depends on.
+type drawnFrom struct{ revision, offset, width, height int }
+
+// Update handles msg, then draws the viewport again if msg changed it. Bubble
+// Tea calls View after every message, and most messages change nothing in the
+// viewport. Styling its lines each time made a long session slow to open
+// (#798).
 func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	n := next.(notebookModel)
+	from := drawnFrom{n.revision, n.vp.YOffset, n.vp.Width, n.vp.Height}
+	if n.ready && from != n.drawnAt {
+		n.drawn, n.drawnAt = n.vp.View(), from
+	}
+	return n, cmd
+}
+
+func (m notebookModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -710,13 +733,13 @@ func (m notebookModel) View() string {
 		return "starting…"
 	}
 	if m.asks.asking() {
-		return m.vp.View() + "\n" + m.asks.view()
+		return m.drawn + "\n" + m.asks.view()
 	}
 	// An open dialog renders between the transcript and the input.
 	if m.active() {
-		return m.vp.View() + "\n" + m.view(m.ta.View())
+		return m.drawn + "\n" + m.view(m.ta.View())
 	}
-	return m.vp.View() + "\n" + m.statusBar() + "\n" + m.ta.View()
+	return m.drawn + "\n" + m.statusBar() + "\n" + m.ta.View()
 }
 
 func (m notebookModel) statusBar() string {
@@ -748,6 +771,7 @@ func (m *notebookModel) refresh() {
 	}
 	follow := m.atBottom
 	m.vp.SetContent(m.renderCells())
+	m.revision++
 	if follow {
 		m.vp.GotoBottom()
 		m.atBottom = true
