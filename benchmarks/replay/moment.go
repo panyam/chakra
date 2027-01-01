@@ -19,71 +19,99 @@ import (
 // of the repo, and runs no other tool.
 var writeTools = []string{"edit_file", files.PatchTool, "write_file", "delete_file"}
 
-// moment is a saved request whose answer changed a file, with the answer and
-// what the tools said.
+// write is one call to a write tool, and what the tool said.
+type write struct {
+	Call   agent.ToolCall
+	Result string
+}
+
+// moment is a saved request whose answer changed a file.
 type moment struct {
 	surfaces.SavedRequest
-	// Calls is the first answer's calls to writeTools, and Results what each
-	// one returned.
-	Calls   []agent.ToolCall
-	Results []string
+	// Before is every write the run made before this request, in order. The
+	// request's own history may lack some, since the host compacts it.
+	Before []write
+	// Answer is the writes in the run's own answer.
+	Answer []write
 }
 
 // moments finds the requests whose answer called a write tool. The answer is
-// in the next request that continues the same conversation.
+// in the next request of the same conversation, after the message this one
+// ends with.
 func moments(reqs []surfaces.SavedRequest) []moment {
 	var out []moment
+	var before []write
+	seen := map[string]bool{}
 	for i, r := range reqs {
-		for _, next := range reqs[i+1:] {
-			if !continues(r.Request.Messages, next.Request.Messages) {
-				continue
-			}
-			m := moment{SavedRequest: r}
-			m.Calls, m.Results = writesIn(next.Request.Messages[len(r.Request.Messages):], 1)
-			if len(m.Calls) > 0 {
-				out = append(out, m)
-			}
-			break
+		for _, w := range writesIn(r.Request.Messages, reqs[i:], seen) {
+			before = append(before, w)
+		}
+		if answer := answerTo(r, reqs[i+1:]); len(answer) > 0 {
+			out = append(out, moment{SavedRequest: r, Before: slices.Clone(before), Answer: answer})
 		}
 	}
 	return out
 }
 
-// continues reports whether next is the conversation msgs with more after it.
-func continues(msgs, next []agent.Message) bool {
-	if len(next) <= len(msgs) {
-		return false
+// answerTo is the writes in the answer to r, or nil when it made none.
+func answerTo(r surfaces.SavedRequest, later []surfaces.SavedRequest) []write {
+	// The host ends a late request with a note on the steps left, which is
+	// never the same twice.
+	msgs := r.Request.Messages
+	for len(msgs) > 1 && msgs[len(msgs)-1].Role == agent.RoleSystem {
+		msgs = msgs[:len(msgs)-1]
 	}
-	return slices.EqualFunc(msgs, next[:len(msgs)], func(a, b agent.Message) bool {
-		return a.Role == b.Role && a.Text == b.Text && a.ToolCallID == b.ToolCallID && len(a.ToolCalls) == len(b.ToolCalls)
-	})
-}
-
-// writesIn returns the write calls of the first answers assistant messages
-// in msgs, or of all of them when answers is 0, and each call's result.
-func writesIn(msgs []agent.Message, answers int) (calls []agent.ToolCall, results []string) {
-	byID := map[string]string{}
-	for _, m := range msgs {
-		if m.Role == agent.RoleTool {
-			byID[m.ToolCallID] = m.Text
-		}
-	}
-	seen := 0
-	for _, m := range msgs {
-		if m.Role != agent.RoleAssistant {
+	last := msgs[len(msgs)-1]
+	for i, next := range later {
+		msgs := next.Request.Messages
+		at := slices.IndexFunc(msgs, func(m agent.Message) bool { return sameMessage(m, last) })
+		if at < 0 {
 			continue
 		}
-		if seen++; answers > 0 && seen > answers {
-			break
+		at += 1 + slices.IndexFunc(msgs[at+1:], func(m agent.Message) bool { return m.Role == agent.RoleAssistant })
+		if msgs[at].Role != agent.RoleAssistant {
+			continue
 		}
+		return writesIn(msgs[at:at+1], later[i:], map[string]bool{})
+	}
+	return nil
+}
+
+// sameMessage compares ids, since compaction can shorten a message's text. A
+// message without an id is compared by its text.
+func sameMessage(a, b agent.Message) bool {
+	if a.ID != "" || b.ID != "" {
+		return a.ID == b.ID
+	}
+	return a.Role == b.Role && a.ToolCallID == b.ToolCallID && a.Text == b.Text
+}
+
+// writesIn returns the writes in msgs that seen lacks, and adds them to seen.
+// A call's result is the first one in reqs, from before any compaction.
+func writesIn(msgs []agent.Message, reqs []surfaces.SavedRequest, seen map[string]bool) []write {
+	var out []write
+	for _, m := range msgs {
 		for _, c := range m.ToolCalls {
-			if slices.Contains(writeTools, c.Name) {
-				calls = append(calls, c)
-				results = append(results, byID[c.ID])
+			key := m.ID + "/" + c.ID
+			if seen[key] || !slices.Contains(writeTools, c.Name) {
+				continue
+			}
+			seen[key] = true
+			out = append(out, write{Call: c, Result: resultOf(c.ID, reqs)})
+		}
+	}
+	return out
+}
+
+func resultOf(callID string, reqs []surfaces.SavedRequest) string {
+	for _, r := range reqs {
+		for _, m := range r.Request.Messages {
+			if m.Role == agent.RoleTool && m.ToolCallID == callID {
+				return m.Text
 			}
 		}
 	}
-	return calls, results
+	return ""
 }
 
 // scratch is a copy of the repo as it was at one moment.
@@ -94,8 +122,8 @@ type scratch struct {
 	oldRoot string
 }
 
-// newScratch clones repo at base into dir, then makes the edits in m's
-// history again. It fails when a call no longer returns what it did in the
+// newScratch clones repo at base into dir, then makes the run's
+// earlier edits again. It fails when a call no longer returns what it did in the
 // run. That happens when a shell command changed the files in between, and
 // then no answer can be graded.
 func newScratch(ctx context.Context, repo, base, oldRoot, dir string, m moment) (*scratch, error) {
@@ -106,15 +134,14 @@ func newScratch(ctx context.Context, repo, base, oldRoot, dir string, m moment) 
 	if err := git(ctx, dir, "checkout", "-q", "--detach", base); err != nil {
 		return nil, err
 	}
-	calls, results := writesIn(m.Request.Messages, 0)
 	src, err := s.source(m.Request.Tools)
 	if err != nil {
 		return nil, err
 	}
 	defer src.Close()
-	for i, c := range calls {
-		if err := s.same(ctx, src, c, results[i]); err != nil {
-			return nil, fmt.Errorf("the history's edit %d of %d: %w", i+1, len(calls), err)
+	for i, w := range m.Before {
+		if err := s.same(ctx, src, w); err != nil {
+			return nil, fmt.Errorf("the run's edit %d of %d: %w", i+1, len(m.Before), err)
 		}
 	}
 	if err := git(ctx, dir, "add", "-A", "-f"); err != nil {
@@ -127,22 +154,22 @@ func newScratch(ctx context.Context, repo, base, oldRoot, dir string, m moment) 
 	// The moment's own calls check the copy too. They catch a file that a
 	// shell command changed and no edit touched until now.
 	defer s.reset(ctx)
-	for i, c := range m.Calls {
-		if err := s.same(ctx, src, c, m.Results[i]); err != nil {
+	for _, w := range m.Answer {
+		if err := s.same(ctx, src, w); err != nil {
 			return nil, fmt.Errorf("the run's own answer: %w", err)
 		}
 	}
 	return s, nil
 }
 
-// same runs c and compares what it returns with what the run got. The first
+// same runs w again and compares what it returns with what the run got. The first
 // two lines have the file's hash, so equal text means equal files.
-func (s *scratch) same(ctx context.Context, src *files.Source, c agent.ToolCall, was string) error {
-	now, _ := s.call(ctx, src, c)
-	was = s.move(was)
+func (s *scratch) same(ctx context.Context, src *files.Source, w write) error {
+	now, _ := s.call(ctx, src, w.Call)
+	was := s.move(w.Result)
 	lines := strings.SplitN(now, "\n", 3)
 	if head := strings.Join(lines[:min(2, len(lines))], "\n"); !strings.Contains(was, head) {
-		return fmt.Errorf("%s returned %q, and %q in the run", c.Name, clip(now), clip(was))
+		return fmt.Errorf("%s returned %q, and %q in the run", w.Call.Name, clip(now), clip(was))
 	}
 	return nil
 }

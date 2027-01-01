@@ -43,8 +43,12 @@ func run(ctx context.Context, argv []string, stdout io.Writer) error {
 	times := fs.Int("times", 10, "how often to send each variant of each moment")
 	par := fs.Int("par", 4, "how many calls run at once")
 	out := fs.String("out", "", "also write every answer to this file, as JSON lines")
+	again := fs.String("report", "", "comma-separated -out files: print one report over all of them, and send nothing")
 	if err := fs.Parse(argv); err != nil {
 		return err
+	}
+	if *again != "" {
+		return reportFiles(stdout, strings.Split(*again, ","))
 	}
 	if *requests == "" || *repo == "" || *base == "" {
 		return errors.New("-requests, -repo and -base are required")
@@ -84,8 +88,8 @@ func run(ctx context.Context, argv []string, stdout io.Writer) error {
 				state = "can't be graded: " + err.Error()
 			}
 			fmt.Fprintf(stdout, "%4d  ~%dk tokens  %s\n", m.N, m.tokens()/1000, state)
-			for i, c := range m.Calls {
-				fmt.Fprintf(stdout, "      %s: %s\n", c.Name, clip(strings.ReplaceAll(m.Results[i], oldRoot+"/", "")))
+			for _, w := range m.Answer {
+				fmt.Fprintf(stdout, "      %s: %s\n", w.Call.Name, clip(strings.ReplaceAll(w.Result, oldRoot+"/", "")))
 			}
 		}
 		return nil
@@ -154,6 +158,34 @@ func run(ctx context.Context, argv []string, stdout io.Writer) error {
 	})
 	report(stdout, variants, answers)
 	return errors.Join(writeErr, ctx.Err())
+}
+
+// reportFiles prints one report over the answers in every file, so moments
+// from several runs count together.
+func reportFiles(w io.Writer, paths []string) error {
+	var answers []answer
+	variants := []variant{{Name: unchanged}}
+	for _, p := range paths {
+		f, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		dec := json.NewDecoder(f)
+		for dec.More() {
+			var a answer
+			if err := dec.Decode(&a); err != nil {
+				return fmt.Errorf("%s: %w", p, err)
+			}
+			answers = append(answers, a)
+			if !slices.ContainsFunc(variants, func(v variant) bool { return v.Name == a.Variant }) {
+				variants = append(variants, variant{Name: a.Variant})
+			}
+		}
+	}
+	slices.SortFunc(variants[1:], func(a, b variant) int { return strings.Compare(a.Name, b.Name) })
+	report(w, variants, answers)
+	return nil
 }
 
 // tokens is a rough size, at four bytes a token.

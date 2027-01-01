@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -205,6 +206,13 @@ func TestEachVariantIsGradedOnTheFilesOfItsMoment(t *testing.T) {
 	if calls.Load() != 25 {
 		t.Errorf("sent %d calls, want 25", calls.Load())
 	}
+	var both bytes.Buffer
+	if err := run(context.Background(), []string{"-report", answersPath + "," + answersPath}, &both); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(both.String(), "10/10 100%") {
+		t.Errorf("a report over two files doesn't add them up:\n%s", both.String())
+	}
 	b, err := os.ReadFile(answersPath)
 	if err != nil {
 		t.Fatal(err)
@@ -340,7 +348,7 @@ func TestACallWhoseArgumentsWerentJSONIsARefusal(t *testing.T) {
 		t.Errorf("the call ran and returned %q", text)
 	}
 	inRun := `invalid arguments: the model emitted arguments that are not valid JSON: "{\"path\": \"a"`
-	if err := s.same(context.Background(), src, c, inRun); err != nil {
+	if err := s.same(context.Background(), src, write{Call: c, Result: inRun}); err != nil {
 		t.Error(err)
 	}
 }
@@ -349,5 +357,39 @@ func TestRefusalsThatDifferOnlyInDetailsCountAsOne(t *testing.T) {
 	got := alike("edit_file: host/a.go: hunk 3: anchor not found: \"func \\\"x\\\"\"; give `to` with `from`, expected 08c9612f9cd1")
 	if want := "edit_file: host/a.go: hunk N: anchor not found: \"...\"; give `to` with `from`, expected <hash>"; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// Late in a run the host shortens old messages and drops others. The edits in
+// them still shaped the files.
+func TestCompactionHidesNoMomentAndNoEdit(t *testing.T) {
+	user := agent.Message{ID: "u", Role: agent.RoleUser, Text: "go"}
+	turn := func(n, text string) []agent.Message {
+		return []agent.Message{
+			{ID: "a" + n, Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{call(t, "c"+n, "edit_file", map[string]any{"path": n})}},
+			{ID: "t" + n, Role: agent.RoleTool, ToolCallID: "c" + n, Text: text},
+		}
+	}
+	req := func(n int, parts ...[]agent.Message) surfaces.SavedRequest {
+		return surfaces.SavedRequest{N: n, Request: agent.ProviderRequest{Messages: slices.Concat(parts...)}}
+	}
+	note := func(text string) []agent.Message { return []agent.Message{{Role: agent.RoleSystem, Text: text}} }
+	got := moments([]surfaces.SavedRequest{
+		req(1, []agent.Message{user}, note("3 steps left")),
+		req(2, []agent.Message{user}, turn("1", "edited one"), note("2 steps left")),
+		req(3, []agent.Message{user}, turn("1", "(cleared)"), turn("2", "edited two")),
+		req(4, []agent.Message{user}, turn("2", "(cleared)"), turn("3", "edited three")),
+	})
+	var desc []string
+	for _, m := range got {
+		s := fmt.Sprint(m.N, ":")
+		for _, w := range m.Before {
+			s += " " + w.Result
+		}
+		desc = append(desc, s+" -> "+m.Answer[0].Result)
+	}
+	want := []string{"1: -> edited one", "2: edited one -> edited two", "3: edited one edited two -> edited three"}
+	if !slices.Equal(desc, want) {
+		t.Errorf("moments = %q\nwant %q", desc, want)
 	}
 }
