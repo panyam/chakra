@@ -47,8 +47,13 @@ var ErrNotAvailableNow = errors.New("agent: tool source not available now")
 
 // RunnerConfig assembles a Runner.
 type RunnerConfig struct {
-	// Provider is the LLM. Required.
+	// Provider is the LLM. Required, unless Realtime is set and only
+	// RunRealtime is called.
 	Provider Provider
+
+	// Realtime opens voice sessions for RunRealtime (#625). RunTurn doesn't
+	// use it.
+	Realtime Realtime
 
 	// Tools is the tool surface offered to the model. Optional: nil means
 	// the model is offered no tools and any hallucinated call fails back
@@ -314,7 +319,7 @@ type Runner struct {
 
 // NewRunner validates cfg and returns a Runner.
 func NewRunner(cfg RunnerConfig) (*Runner, error) {
-	if cfg.Provider == nil {
+	if cfg.Provider == nil && cfg.Realtime == nil {
 		return nil, fmt.Errorf("agent: RunnerConfig requires a Provider")
 	}
 	if cfg.MaxSteps <= 0 {
@@ -543,6 +548,9 @@ func (r *Runner) Config() RunnerConfig { return r.cfg }
 // contract plus mid-turn Controls (per-call cancellation). See
 // TurnRequest for the semantics of each field.
 func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, error) {
+	if r.cfg.Provider == nil {
+		return nil, errors.New("agent: RunTurn needs RunnerConfig.Provider")
+	}
 	history, emit := req.History, req.Emit
 	if emit == nil {
 		emit = func(Event) {}
