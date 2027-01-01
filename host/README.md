@@ -499,6 +499,20 @@ Say a session works in one project folder, and the user asks what aliases they h
 | `ask` | asks first | asks first | asks: "can't tell what this reaches" |
 | `refuse` | refused | refused | refused |
 
+`approval.readable` lists folders outside the session that a call may read without a question. Say the
+agent runs `grep -rn Claims ~/go/pkg/mod/github.com/panyam/` to see how a dependency works.
+
+```json
+"approval": {"mode": "read-only-auto", "outside": "ask", "readable": ["~/go/pkg/mod"]}
+```
+
+| Call, with `~/go/pkg/mod` readable | `outside: "ask"` |
+|---|---|
+| `read_file`, `cat`, `ls`, `grep`, `find`, `sed -n 1,40p` there | no question from `outside`; the shell rules still apply |
+| `rm` or `find -delete` there | asks |
+| `cat ~/go/pkg/mod/x ~/.zshrc` | asks, about `~/.zshrc` too |
+| `ls $(go env GOMODCACHE)` | asks: "can't tell what this reaches" |
+
 agentweb uses `allow` for a workspace with a shell. An approval covers this call, or the same action
 on the same file for the rest of the session. Tools that write still refuse a path outside the
 folders, whatever the answer.
