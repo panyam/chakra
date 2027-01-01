@@ -67,7 +67,7 @@ same checkout, and the same grade.
 | model | `gpt-5.5`, or `-model` | Claude Code's default, or `-model` |
 | your own settings | left out: it gets a new `CODEX_HOME` | left out: only the repo's own settings load |
 | repo instructions | `AGENTS.md` | `CLAUDE.md` |
-| shell | its own sandbox, and it may write to Go's caches | the same |
+| shell | its own sandbox, with a Go build cache of its own | the same |
 | prints `-` for | asks, `steps`, `first_edit`, `rereads`, `edit_chars` | nothing |
 | `risky_asks`, `other_asks` | not reported | the calls it refused because nobody could approve them |
 

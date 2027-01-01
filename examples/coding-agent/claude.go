@@ -19,16 +19,12 @@ const claudeTools = "Agent,Bash,Edit,Glob,Grep,NotebookEdit,Read,Skill,TaskStop,
 // Edits and sandboxed commands run without a question. Nobody is there to
 // answer one, so Claude Code refuses anything else and lists it at the end.
 func (c claudeCode) command(r agentRun) (argv, env []string, err error) {
-	var reads []string
-	for _, dir := range r.caches {
-		// A rule's path starts with // when it is absolute.
-		reads = append(reads, "Read(/"+dir+"/**)")
-	}
 	settings, err := json.Marshal(map[string]any{
-		"permissions": map[string]any{"allow": reads},
+		// A rule's path starts with // when it is absolute.
+		"permissions": map[string]any{"allow": []string{"Read(/" + r.modCache + "/**)"}},
 		"sandbox": map[string]any{
 			"enabled": true, "failIfUnavailable": true, "autoAllowBashIfSandboxed": true, "allowUnsandboxedCommands": false,
-			"filesystem": map[string]any{"allowWrite": r.caches},
+			"filesystem": map[string]any{"allowWrite": []string{r.buildCache}},
 			"network":    map[string]any{"allowLocalBinding": true, "allowedDomains": []string{}},
 		},
 	})
@@ -48,7 +44,7 @@ func (c claudeCode) command(r agentRun) (argv, env []string, err error) {
 	}
 	// An API key would replace the login. The CLAUDE variables tell a claude
 	// that runs inside another one about its parent.
-	env = append(environ("ANTHROPIC_", "CLAUDE"), "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1")
+	env = append(environ("ANTHROPIC_", "CLAUDE"), "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", "GOCACHE="+r.buildCache)
 	for _, login := range []string{"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"} {
 		if v := os.Getenv(login); v != "" {
 			env = append(env, login+"="+v)

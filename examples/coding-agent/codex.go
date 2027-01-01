@@ -37,22 +37,18 @@ func (c codex) command(r agentRun) (argv, env []string, err error) {
 		name, v, _ := strings.Cut(kv, "=")
 		set[i] = name + "=" + quote(v)
 	}
-	roots := make([]string, len(r.caches))
-	for i, dir := range r.caches {
-		roots[i] = quote(dir)
-	}
 	argv = []string{"codex", "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
 		"--model", c.model,
 		"--sandbox", "workspace-write",
 		"-c", "sandbox_workspace_write.network_access=true",
-		"-c", "sandbox_workspace_write.writable_roots=[" + strings.Join(roots, ",") + "]",
+		"-c", "sandbox_workspace_write.writable_roots=[" + quote(r.buildCache) + "]",
 		"-c", "shell_environment_policy.set={" + strings.Join(set, ",") + "}",
 		// Keep CODEX_API_KEY from the commands.
 		"-c", "shell_environment_policy.ignore_default_excludes=false",
 		"-c", `web_search="disabled"`,
 		r.prompt,
 	}
-	env = append(environ("OPENAI_", "CODEX_"), "CODEX_API_KEY="+os.Getenv("OPENAI_API_KEY"), "CODEX_HOME="+home)
+	env = append(environ("OPENAI_", "CODEX_"), "CODEX_API_KEY="+os.Getenv("OPENAI_API_KEY"), "CODEX_HOME="+home, "GOCACHE="+r.buildCache)
 	return argv, env, nil
 }
 

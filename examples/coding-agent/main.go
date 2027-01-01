@@ -68,11 +68,11 @@ func mainErr(argv []string, stdout io.Writer) error {
 	if *agentName != "agentchat" && *live != "" {
 		return fmt.Errorf("-live picks agentchat's connection, so it doesn't go with -agent %s", *agentName)
 	}
-	caches, err := goCaches()
+	buildCache, modCache, err := goCaches(*out)
 	if err != nil {
 		return err
 	}
-	o := options{agent: ag, caches: caches, agentchat: *binary, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
+	o := options{agent: ag, buildCache: buildCache, modCache: modCache, agentchat: *binary, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
 
 	var tf *TaskFile
 	stub := *agentName == "agentchat" && *live == "" && !*check && !*spec && *pickN == 0

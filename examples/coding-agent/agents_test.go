@@ -87,6 +87,23 @@ func lacksPrefix(t *testing.T, env []string, prefixes ...string) {
 	}
 }
 
+// An agent once ran go clean -cache, and every other build on the machine
+// failed. So it writes only to a cache of its own.
+func wantOwnCache(t *testing.T, args, env []string) {
+	t.Helper()
+	i := slices.IndexFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "GOCACHE=") })
+	if i < 0 || !strings.HasSuffix(env[i], "/go-build") || !isDir(strings.TrimPrefix(env[i], "GOCACHE=")) {
+		t.Fatal("the agent would use the user's Go build cache")
+	}
+	cache := strings.TrimPrefix(env[i], "GOCACHE=")
+	for _, a := range args {
+		if strings.Contains(a, `"allowWrite":["`+cache+`"]`) || a == `sandbox_workspace_write.writable_roots=["`+cache+`"]` {
+			return
+		}
+	}
+	t.Errorf("want %s as the only other folder it may write to: %q", cache, args)
+}
+
 func TestCodexRun(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "k1")
 	t.Setenv("GH_TOKEN", "k2")
@@ -101,6 +118,7 @@ func TestCodexRun(t *testing.T) {
 	wantAll(t, "arguments", args, "exec", "--json", "--ignore-user-config", "workspace-write", "gpt-5.5", `web_search="disabled"`, "# stats: add Max")
 	wantAll(t, "environment", env, "CODEX_API_KEY=k1")
 	lacksPrefix(t, env, "OPENAI_API_KEY=", "GH_TOKEN=")
+	wantOwnCache(t, args, env)
 	if !slices.ContainsFunc(env, func(kv string) bool {
 		return strings.HasPrefix(kv, "CODEX_HOME=") && strings.HasSuffix(kv, "/1/codex-home") && isDir(strings.TrimPrefix(kv, "CODEX_HOME="))
 	}) {
@@ -128,6 +146,7 @@ func TestClaudeRun(t *testing.T) {
 	}
 	wantAll(t, "environment", env, "CLAUDE_CODE_OAUTH_TOKEN=login")
 	lacksPrefix(t, env, "ANTHROPIC_", "CLAUDECODE=")
+	wantOwnCache(t, args, env)
 	i := slices.Index(args, "--settings")
 	var settings struct {
 		Sandbox struct {

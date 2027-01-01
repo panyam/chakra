@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -57,14 +58,16 @@ func onPath(name string) error {
 	return err
 }
 
-// goCaches are Go's build and module caches. agentchat's sandbox lets its
-// agent write to both, so the other agents' sandboxes do too.
-func goCaches() ([]string, error) {
-	out, err := exec.Command("go", "env", "GOCACHE", "GOMODCACHE").Output()
-	if err != nil {
-		return nil, err
+// goCaches makes a build cache under out, and finds the user's module cache.
+func goCaches(out string) (build, mod string, err error) {
+	if build, err = filepath.Abs(filepath.Join(out, "go-build")); err != nil {
+		return "", "", err
 	}
-	return strings.Fields(string(out)), nil
+	if err = os.MkdirAll(build, 0o755); err != nil {
+		return "", "", err
+	}
+	b, err := exec.Command("go", "env", "GOMODCACHE").Output()
+	return build, strings.TrimSpace(string(b)), err
 }
 
 // offline sends every request that leaves the machine to a proxy that isn't

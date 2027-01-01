@@ -20,12 +20,15 @@ type options struct {
 	// agent is who works on the task.
 	agent     agent
 	agentchat string
-	// caches are the folders outside the tree an agent may write to.
-	caches  []string
-	active  string
-	out     string
-	timeout time.Duration
-	keep    bool
+	// buildCache is a Go build cache for Codex and Claude Code. An agent can
+	// empty it without breaking the builds that use the user's own cache.
+	buildCache string
+	// modCache is the user's Go module cache, which they only read.
+	modCache string
+	active   string
+	out      string
+	timeout  time.Duration
+	keep     bool
 	// specGiven adds the spec's assumed names to the prompt.
 	specGiven bool
 }
