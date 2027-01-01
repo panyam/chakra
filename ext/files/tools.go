@@ -199,8 +199,11 @@ func toolDefs() []core.ToolDef {
 		{
 			Name:  "edit_file",
 			Title: "Edit a file",
-			Description: "Replace exact snippets of text in a file. Each edit's `old` must appear exactly once; " +
-				"include surrounding lines to make it unique. All edits apply together or none do. " +
+			Description: "Change parts of a file. Each edit takes `new` and one way to say where it goes: " +
+				"`old`, exact text to replace; `from` and `to`, the first and last lines of a range to replace; " +
+				"or `after` or `before`, a line to insert next to. Don't repeat text you aren't changing: " +
+				"use from and to for a block of more than three lines, and after or before to add lines. " +
+				"`old`, `from`, `after` and `before` must each match exactly one place. All edits apply together or none do. " +
 				"Pass expect_hash from the read_file that produced your view of the file.",
 			InputSchema: map[string]any{
 				"type": "object",
@@ -216,20 +219,36 @@ func toolDefs() []core.ToolDef {
 					"edits": map[string]any{
 						"type":        "array",
 						"minItems":    1,
-						"description": "Replacements to apply together.",
+						"description": "Changes to apply together.",
 						"items": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
 								"old": map[string]any{
 									"type":        "string",
-									"description": "Exact text to replace. Must appear exactly once. Matched byte-for-byte: whitespace and indentation must be reproduced exactly.",
+									"description": "Exact text to replace, such as a word or a line or two. Must appear exactly once. Matched byte-for-byte: whitespace and indentation must be reproduced exactly.",
+								},
+								"from": map[string]any{
+									"type":        "string",
+									"description": "The first line of the range to replace, whole and with its indentation. If that line appears more than once, give the lines after it too.",
+								},
+								"to": map[string]any{
+									"type":        "string",
+									"description": "The last line of the range, whole and with its indentation. The range ends at the first such line below `from`, and includes it.",
+								},
+								"after": map[string]any{
+									"type":        "string",
+									"description": "Insert `new` on the lines below this line. Whole line, with its indentation.",
+								},
+								"before": map[string]any{
+									"type":        "string",
+									"description": "Insert `new` on the lines above this line. Whole line, with its indentation.",
 								},
 								"new": map[string]any{
 									"type":        "string",
-									"description": "Replacement text. Empty deletes the matched text.",
+									"description": "The new text. Empty deletes what `old`, or `from` and `to`, matched.",
 								},
 							},
-							"required": []string{"old", "new"},
+							"required": []string{"new"},
 						},
 					},
 				},
@@ -477,7 +496,7 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 		return toolError(escapeMessage(path, err))
 	}
 
-	out, err := (edit{ExpectHash: expect, Hunks: hunks}).Apply(string(b))
+	out, placed, err := (edit{ExpectHash: expect, Hunks: hunks}).apply(string(b))
 	if err != nil {
 		return toolError(fmt.Sprintf("%s: %v", path, err))
 	}
@@ -489,10 +508,30 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 	return &core.ToolResult{
 		Content: []core.Content{{
 			Type: "text",
-			Text: fmt.Sprintf("edited %s, %d edit(s) applied\nhash: %s", wr.abs(rel), len(hunks), hash),
+			Text: fmt.Sprintf("edited %s, %d edit(s) applied\nhash: %s%s", wr.abs(rel), len(hunks), hash, rangeReport(string(b), hunks, placed)),
 		}},
 		StructuredContent: map[string]any{"path": wr.abs(rel), "hash": hash, "edits": len(hunks)},
 	}
+}
+
+// rangeReport says which lines each from/to edit replaced. The model gave only
+// the two ends, so a range that ended early shows up here.
+func rangeReport(src string, hunks []hunk, placed []span) string {
+	var b strings.Builder
+	for i, h := range hunks {
+		if h.From == "" {
+			continue
+		}
+		old := trimNewline(src[placed[i].start:placed[i].end])
+		first := strings.Count(src[:placed[i].start], "\n") + 1
+		last := first + strings.Count(old, "\n")
+		fmt.Fprintf(&b, "\nedit %d replaced old lines %d-%d", i+1, first, last)
+		if rest := strings.TrimPrefix(src[placed[i].start+len(old):], "\n"); rest != "" {
+			next, _, _ := strings.Cut(rest, "\n")
+			fmt.Fprintf(&b, "; the next line is %s", quote(next))
+		}
+	}
+	return b.String()
 }
 
 // write replaces a file's entire contents, or creates it.
@@ -661,9 +700,9 @@ func parseHunks(raw any) ([]hunk, error) {
 		if !ok {
 			return nil, fmt.Errorf("edit %d is not an object", i)
 		}
-		old, ok := m["old"].(string)
-		if !ok {
-			return nil, fmt.Errorf("edit %d has no `old` string", i)
+		h, err := parseAnchor(m)
+		if err != nil {
+			return nil, fmt.Errorf("edit %d %w", i, err)
 		}
 		// A missing `new` is a deletion, which is a legitimate edit, so it is
 		// not required to be present. A non-string `new` is still malformed.
@@ -673,9 +712,46 @@ func parseHunks(raw any) ([]hunk, error) {
 				return nil, fmt.Errorf("edit %d has a non-string `new`", i)
 			}
 		}
-		hunks = append(hunks, hunk{Old: old, New: nw})
+		h.New = nw
+		if nw == "" && (h.After != "" || h.Before != "") {
+			return nil, fmt.Errorf("edit %d inserts nothing: `new` is empty", i)
+		}
+		hunks = append(hunks, h)
 	}
 	return hunks, nil
+}
+
+// parseAnchor reads where an edit goes. An empty or null key counts as absent,
+// since some models fill in every key of a schema.
+func parseAnchor(m map[string]any) (hunk, error) {
+	var h hunk
+	var set []string
+	for _, k := range []struct {
+		name string
+		into *string
+	}{{"old", &h.Old}, {"from", &h.From}, {"to", &h.To}, {"after", &h.After}, {"before", &h.Before}} {
+		v, _ := m[k.name].(string)
+		if _, isString := m[k.name].(string); !isString && m[k.name] != nil {
+			return hunk{}, fmt.Errorf("has a non-string `%s`", k.name)
+		}
+		if v != "" {
+			*k.into = v
+			set = append(set, "`"+k.name+"`")
+		}
+	}
+	switch {
+	case h.From != "" && h.To == "":
+		return hunk{}, errors.New("has `from` and no `to`; give the last line of the range, or the same line for one line")
+	case h.To != "" && h.From == "":
+		return hunk{}, errors.New("has `to` and no `from`; give the first line of the range")
+	case len(set) > 1 && !(len(set) == 2 && h.From != ""):
+		return hunk{}, fmt.Errorf("has %s; give one of `old`, `from` with `to`, `after` or `before`", strings.Join(set, " and "))
+	case len(set) == 0:
+		if _, ok := m["old"].(string); !ok {
+			return hunk{}, errors.New("says no place: give `old`, `from` with `to`, `after` or `before`")
+		}
+	}
+	return h, nil
 }
 
 // resolve maps a caller-supplied path to the root that contains it and the
