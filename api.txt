@@ -51,6 +51,9 @@ pkg github.com/panyam/chakra, const FinishToolEnd
 pkg github.com/panyam/chakra, const GuidedGrammar
 pkg github.com/panyam/chakra, const GuidedJSONSchema
 pkg github.com/panyam/chakra, const GuidedRegex
+pkg github.com/panyam/chakra, const HoldAll ReplyHold
+pkg github.com/panyam/chakra, const HoldNone ReplyHold
+pkg github.com/panyam/chakra, const HoldSentence ReplyHold
 pkg github.com/panyam/chakra, const ListAgentsToolName
 pkg github.com/panyam/chakra, const MetaKeyContextHint
 pkg github.com/panyam/chakra, const ModeAlwaysAllow ApprovalMode
@@ -685,6 +688,7 @@ pkg github.com/panyam/chakra, type Part struct, Data string
 pkg github.com/panyam/chakra, type Part struct, MimeType string
 pkg github.com/panyam/chakra, type Part struct, Type string
 pkg github.com/panyam/chakra, type PartialReply struct
+pkg github.com/panyam/chakra, type PartialReply struct, Ready string
 pkg github.com/panyam/chakra, type PartialReply struct, Step int
 pkg github.com/panyam/chakra, type PartialReply struct, Text string
 pkg github.com/panyam/chakra, type Plan struct
@@ -777,9 +781,11 @@ pkg github.com/panyam/chakra, type RepeatCacheConfig struct, Key func(ToolCallIn
 pkg github.com/panyam/chakra, type RepeatCacheConfig struct, Max int
 pkg github.com/panyam/chakra, type RepeatCacheConfig struct, Note string
 pkg github.com/panyam/chakra, type ReplyCheck func(context.Context, PartialReply) (ReplyVerdict, error)
+pkg github.com/panyam/chakra, type ReplyHold string
 pkg github.com/panyam/chakra, type ReplyVerdict struct
 pkg github.com/panyam/chakra, type ReplyVerdict struct, AsUser bool
 pkg github.com/panyam/chakra, type ReplyVerdict struct, Retry string
+pkg github.com/panyam/chakra, type ReplyVerdict struct, Rewrite *string
 pkg github.com/panyam/chakra, type ReplyVerdict struct, Stop string
 pkg github.com/panyam/chakra, type Resolver func(string, []ToolOwner, map[string]any) (string, error)
 pkg github.com/panyam/chakra, type RetrievalFailure struct
@@ -839,6 +845,7 @@ pkg github.com/panyam/chakra, type Runner struct
 pkg github.com/panyam/chakra, type RunnerConfig struct
 pkg github.com/panyam/chakra, type RunnerConfig struct, Compactor Compactor
 pkg github.com/panyam/chakra, type RunnerConfig struct, Generation GenerationParams
+pkg github.com/panyam/chakra, type RunnerConfig struct, HoldReply ReplyHold
 pkg github.com/panyam/chakra, type RunnerConfig struct, Instructions string
 pkg github.com/panyam/chakra, type RunnerConfig struct, InstructionsFunc func(context.Context) string
 pkg github.com/panyam/chakra, type RunnerConfig struct, Interruptible bool

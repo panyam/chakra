@@ -997,6 +997,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextDelta) Pr
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextDelta) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextDelta) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) GetKept() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) GetReason() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) ProtoMessage()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) ProtoReflect() protoreflect.Message
@@ -1779,6 +1780,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TaskStatusChanged
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TextDelta struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TextDelta struct, Text string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TextWithdrawn struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TextWithdrawn struct, Kept string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TextWithdrawn struct, Reason string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ThinkingBegin struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ThinkingDelta struct
