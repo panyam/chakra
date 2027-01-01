@@ -262,6 +262,14 @@ type TurnEnder interface {
 	TurnEnd(ctx context.Context, result *agent.TurnResult, err error)
 }
 
+// ReplyChecker is an optional interface an Extension implements to check the
+// main agent's reply while the model writes it, and stop it partway (#24). The
+// checks run in registration order, and sub-agents don't run them. See
+// agent.ReplyCheck. agent.NewLoopCheck is a ready-made one.
+type ReplyChecker interface {
+	ReplyChecks() []agent.ReplyCheck
+}
+
 // RootAdder is an optional interface an Extension implements when it confines
 // its tools to the workspace roots, as ext/files and ext/exec do. Say the user
 // types /add-dir ../sibling mid-session, or approves add_folder. The host calls AddRoot on every
@@ -599,6 +607,9 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
 		a.context.transient = append(a.context.transient, ext.ContextStages()...)
 		a.stepStages = append(a.stepStages, ext.StepStages()...)
 		a.turnEndHooks = append(a.turnEndHooks, ext.TurnEndHooks()...)
+		if rc, ok := ext.(ReplyChecker); ok {
+			a.replyChecks = append(a.replyChecks, rc.ReplyChecks()...)
+		}
 		if ak, ok := ext.(Asker); ok && a.confirm != nil {
 			ak.SetAsk(a.confirm)
 		}

@@ -102,3 +102,48 @@ func TestStoppedTurnStaysInHistory(t *testing.T) {
 		t.Fatalf("next turn sent %+v, want the stopped turn then the new input", next)
 	}
 }
+
+// gateExt checks replies while they stream.
+type gateExt struct {
+	BaseExtension
+	check agent.ReplyCheck
+}
+
+func (*gateExt) Name() string                      { return "gate" }
+func (e *gateExt) ReplyChecks() []agent.ReplyCheck { return []agent.ReplyCheck{e.check} }
+
+// The next turn sends the note and the second reply. The stopped one is gone,
+// and the terminal says so.
+func TestExtensionReplyCheckStopsAReply(t *testing.T) {
+	ext := &gateExt{check: func(_ context.Context, r agent.PartialReply) (agent.ReplyVerdict, error) {
+		if strings.Contains(r.Text, "approved") {
+			return agent.ReplyVerdict{Retry: "nobody approved it"}, nil
+		}
+		return agent.ReplyVerdict{}, nil
+	}}
+	stub := chakratest.NewStubProvider(
+		chakratest.StubTurn{Deltas: []agent.Delta{{Kind: agent.DeltaText, Text: "Your refund "}, {Kind: agent.DeltaText, Text: "is approved."}}},
+		chakratest.StubTurn{Text: "I asked for approval."}, chakratest.StubTurn{Text: "bye"})
+	var out strings.Builder
+	ts := startTestServer(t)
+	app, err := NewApp(testConfig(ts.URL), &out, strings.NewReader(""), WithProvider(stub), WithExtension(ext))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	for _, in := range []string{"refund me", "thanks"} {
+		if err := app.RunTurn(context.Background(), in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	for _, m := range stub.Requests()[2].Messages {
+		got = append(got, m.Text)
+	}
+	if want := "refund me|nobody approved it|I asked for approval.|thanks"; strings.Join(got, "|") != want {
+		t.Errorf("the next turn sent %q, want %q", got, want)
+	}
+	if !strings.Contains(out.String(), "Your refund \n") || !strings.Contains(out.String(), "reply withdrawn: nobody approved it") {
+		t.Errorf("the terminal showed %q", out.String())
+	}
+}
