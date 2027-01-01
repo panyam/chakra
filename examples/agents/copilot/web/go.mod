@@ -30,7 +30,7 @@ require (
 	github.com/panyam/mcpkit/experimental/ext/rooms/massrelay v0.8.39
 	github.com/panyam/mcpkit/experimental/integrations/roomsevents v0.8.39
 	github.com/panyam/mcpkit/ext/auth v0.8.39
-	github.com/panyam/oneauth v0.4.8
+	github.com/panyam/oneauth v0.4.9
 	github.com/panyam/servicekit v0.2.20
 )
 
