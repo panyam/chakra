@@ -32,6 +32,11 @@ type Reach struct {
 	// Where says whether the session was given this thing.
 	Where ReachWhere
 
+	// ReadOnly says the call only reads the thing, as cat does. The tool sets
+	// it when it is sure. False covers a write, and a call the tool can't
+	// judge.
+	ReadOnly bool
+
 	// Note says why a tool can't tell, for a ReachUnknown entry. The user
 	// may read it in a question.
 	Note string

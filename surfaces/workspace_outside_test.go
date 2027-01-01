@@ -112,6 +112,31 @@ func TestEachPolicyAnswersTheFileToolsAndTheShellAlike(t *testing.T) {
 	}
 }
 
+// A readable folder answers only the calls that are sure to read.
+func TestAReadableFolderNeedsNoQuestion(t *testing.T) {
+	remove := func(file string) any { return map[string]any{"command": []string{"rm", file}} }
+	for _, outside := range []string{host.OutsideAsk, host.OutsideRefuse} {
+		readable := func(dir string) func(*AppSpec) {
+			return func(s *AppSpec) { s.Config.Approval.Outside, s.Config.Approval.Readable = outside, []string{dir} }
+		}
+		for _, c := range zshrcCalls[:3] {
+			if got := runOutside(t, c.tool, c.args, readable("~/"), false); !got.read || len(got.asked) != 0 {
+				t.Errorf("%s, %s: read %v after questions %q", outside, c.name, got.read, got.asked)
+			}
+			if got := runOutside(t, c.tool, c.args, readable("~/go"), false); got.read {
+				t.Errorf("%s, %s: read a file beside the readable folder", outside, c.name)
+			}
+		}
+		unsure := zshrcCalls[3]
+		if got := runOutside(t, unsure.tool, unsure.args, readable("~/"), false); got.read {
+			t.Errorf("%s, %s: read it", outside, unsure.name)
+		}
+		if got := runOutside(t, exec.ShellTool, remove, readable("~/"), false); (len(got.asked) == 1) != (outside == host.OutsideAsk) {
+			t.Errorf("%s, rm: questions %q", outside, got.asked)
+		}
+	}
+}
+
 // AppSpec.Outside is agentweb's default. It yields to the config, and does
 // nothing without a shell.
 func TestTheSurfacesDefaultForOutside(t *testing.T) {
@@ -141,7 +166,7 @@ func TestTheSurfacesDefaultForOutside(t *testing.T) {
 // The config file's key reaches the host.
 func TestOutsideLoadsFromJSON(t *testing.T) {
 	var cfg host.Config
-	if err := json.Unmarshal([]byte(`{"approval": {"mode": "allow", "outside": "ask"}}`), &cfg); err != nil || cfg.Approval.Outside != host.OutsideAsk {
+	if err := json.Unmarshal([]byte(`{"approval": {"mode": "allow", "outside": "ask", "readable": ["~/m"]}}`), &cfg); err != nil || cfg.Approval.Outside != host.OutsideAsk || len(cfg.Approval.Readable) != 1 {
 		t.Errorf("Outside = %q, %v", cfg.Approval.Outside, err)
 	}
 }

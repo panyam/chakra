@@ -114,6 +114,43 @@ func TestTheLastUpdateHasTheSettingsThatHold(t *testing.T) {
 	}
 }
 
+// The connection on the status line has to be the one that answers.
+func TestTheActiveConnectionIsTheOneThatAnswers(t *testing.T) {
+	app, _ := newSettingsApp(t)
+	for range 200 {
+		var wg sync.WaitGroup
+		for _, name := range []string{"cloud", "local"} {
+			wg.Go(func() { _, _ = app.Dispatch(context.Background(), "/provider "+name) })
+		}
+		wg.Wait()
+		active := app.Settings().ActiveProvider
+		want, err := app.connections.Provider(active)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if app.providerSwitch.current() != want {
+			t.Fatalf("the session shows %q, and the other connection answers", active)
+		}
+	}
+}
+
+func TestTheLastUpdateHasTheApprovalModeThatHolds(t *testing.T) {
+	app, rec := newSettingsApp(t)
+	var wg sync.WaitGroup
+	for _, mode := range []string{"allow", "ask"} {
+		wg.Go(func() {
+			for range 50 {
+				_, _ = app.Dispatch(context.Background(), "/approve "+mode)
+			}
+		})
+	}
+	wg.Wait()
+	got := rec.updates()
+	if len(got) == 0 || *got[len(got)-1].Settings != app.Settings() {
+		t.Fatalf("the last of %d updates differs from %+v", len(got), app.Settings())
+	}
+}
+
 func TestTheTerminalShowsSomebodyElsesChange(t *testing.T) {
 	out := &strings.Builder{}
 	r := NewTerminalRendererColor(out, false)

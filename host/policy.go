@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -80,7 +81,17 @@ const (
 // OutsideDecider answers every call that reaches outside the session, or that
 // may do so, with one of OutsideAllow, OutsideAsk and OutsideRefuse. It allows
 // every other call. ApprovalConfig.Outside uses it.
-func OutsideDecider(answer string) (agent.PolicyDecider, error) {
+//
+// A call that only reads files in the readable folders counts as inside. See
+// ApprovalConfig.Readable.
+func OutsideDecider(answer string, readable ...string) (agent.PolicyDecider, error) {
+	dirs := make([]string, len(readable))
+	for i, dir := range readable {
+		dirs[i] = filepath.Clean(agent.ExpandHome(dir))
+		if !filepath.IsAbs(dirs[i]) || dirs[i] == "/" {
+			return nil, fmt.Errorf("host: approval.readable has %q, want a folder that is absolute or starts with ~/", dir)
+		}
+	}
 	dec := agent.PolicyDecision{Policy: "outside-" + answer}
 	switch answer {
 	case OutsideAllow:
@@ -92,7 +103,7 @@ func OutsideDecider(answer string) (agent.PolicyDecider, error) {
 		return nil, fmt.Errorf("host: approval.outside is %q, want %s, %s or %s", answer, OutsideAllow, OutsideAsk, OutsideRefuse)
 	}
 	return agent.PolicyDeciderFunc(func(_ context.Context, req agent.PolicyRequest) (agent.PolicyDecision, error) {
-		out := req.NotGiven()
+		out := slices.DeleteFunc(req.NotGiven(), func(r agent.Reach) bool { return readableReach(dirs, r) })
 		if len(out) == 0 {
 			return agent.PolicyDecision{Allow: true}, nil
 		}
@@ -102,18 +113,27 @@ func OutsideDecider(answer string) (agent.PolicyDecider, error) {
 	}), nil
 }
 
+// readableReach reports whether r only reads something in dirs. r.ID has its
+// links resolved, so a link that leads out of dirs doesn't count.
+func readableReach(dirs []string, r agent.Reach) bool {
+	return len(dirs) > 0 && r.ReadOnly && r.Kind == agent.ReachPath && agent.PathReach(dirs, r.ID, r.Action).Where == agent.ReachInside
+}
+
 // policyConfig is the session's policy: WithPolicy's, or the one
 // approval.outside asks for. It is nil with neither.
 func policyConfig(cfg *Config, given *PolicyConfig) (*PolicyConfig, error) {
 	outside := ""
+	var readable []string
 	if cfg.Approval != nil {
-		outside = cfg.Approval.Outside
+		outside, readable = cfg.Approval.Outside, cfg.Approval.Readable
 	}
 	switch {
+	case outside == "" && len(readable) > 0:
+		return nil, errors.New("host: approval.readable needs approval.outside")
 	case given != nil && outside != "":
 		return nil, errors.New("host: set WithPolicy or approval.outside, not both")
 	case outside != "":
-		dec, err := OutsideDecider(outside)
+		dec, err := OutsideDecider(outside, readable...)
 		if err != nil {
 			return nil, err
 		}

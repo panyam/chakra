@@ -100,8 +100,11 @@ Models often send `command` as a string. A string holding a JSON array of string
 | split on `&&`, `\|\|`, `;`, `\|` | every piece must pass |
 | any piece `forbidden` | the whole call is forbidden |
 | `2>&1`, or `>`, `>>`, `1>`, `2>`, `&>` to `/dev/null` | dropped, since they write nowhere |
-| any other redirection, `$`, backticks, subshells, globs | splitter gives up |
-| `~`, env assignments, comments, backslashes | splitter gives up |
+| `*` and `?` in a word | the words before it decide; `git pus?` asks, since it could become `git push` |
+| `~` and `~/x` | the home directory |
+| `"a\|b"`, a backslash before a plain character in double quotes | kept, as the shell keeps it |
+| any other redirection, `$`, backticks, subshells | splitter gives up |
+| `**`, `.*`, `[ ]`, `~name`, env assignments, comments, other backslashes | splitter gives up |
 | splitter gave up | matches no rule, so the gate asks |
 | why give up | a misread construct would hide its command from rules |
 

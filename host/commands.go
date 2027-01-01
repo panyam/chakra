@@ -278,13 +278,9 @@ func (a *App) registerBuiltinCommands() {
 			var changed string
 			if args != "" && a.approval != nil {
 				mode := parseApprovalMode(args)
-				if mode != a.approval.DefaultMode() {
+				if a.switchApproval(mode) {
 					changed = "approval mode: " + approvalModeName(mode)
 				}
-				a.approval.SetDefaultMode(mode)
-				a.persistOverlay("approval mode", func(o *configOverlay) error {
-					return o.setApprovalMode(approvalModeName(mode))
-				})
 			}
 			// Message says the same as Approval, for a surface that shows
 			// only text (issue 71).
@@ -445,16 +441,13 @@ func (a *App) registerBuiltinCommands() {
 		Run: func(_ context.Context, args string) (CmdResult, error) {
 			var changed string
 			if args != "" {
-				_, was := a.Providers()
-				if err := a.switchProvider(args); err != nil {
+				label, isNew, err := a.switchProvider(args, true)
+				if err != nil {
 					return CmdResult{}, err
 				}
-				if was != args {
-					changed = "model: " + a.ModelLabel()
+				if isNew {
+					changed = "model: " + label
 				}
-				a.persistOverlay("provider", func(o *configOverlay) error {
-					return o.setActiveConnection(args)
-				})
 			}
 			names, active := a.Providers()
 			return CmdResult{Kind: CmdProviders, Providers: names, ActiveProvider: active, Changed: changed}, nil
