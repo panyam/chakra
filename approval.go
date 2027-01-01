@@ -399,7 +399,13 @@ func (t *TieredApproval) DefaultMode() ApprovalMode {
 // skips it.
 //
 // The calls of one step reach the gate in any order, and it asks about them in
-// the order the model sent them. A call that needs no question doesn't wait.
+// the order the model sent them. A write that needs no question waits for the
+// step's answers, and a read doesn't. Once the user declines a call, the
+// step's other writes are refused too, except those the user already approved.
+// The model is told why and may send them again. Imagine a refund and an
+// email that says it was made, both in one step. Without this, the email goes
+// out after the user says no to the refund. A refusal the user didn't make,
+// such as a RuleDeny, holds nothing.
 //
 // It rewrites arguments only when a ChooseFunc narrows a call to the approved
 // part. Every other rewrite is left to earlier middleware, so this one can run
@@ -438,7 +444,7 @@ func (t *TieredApproval) WrapToolCall(ctx context.Context, info ToolCallInfo, ne
 	remembered := t.remember && keyed && t.remembered[key]
 	t.mu.Unlock()
 	if remembered {
-		return next(ctx, info)
+		return t.pass(ctx, info, next)
 	}
 
 	rule, hasRule := t.rules[info.Call.Name]
@@ -446,13 +452,13 @@ func (t *TieredApproval) WrapToolCall(ctx context.Context, info ToolCallInfo, ne
 		return nil, DenyTool("denied by approval policy")
 	}
 	if t.grant != nil && t.grant(ctx, info) {
-		return next(ctx, info)
+		return t.pass(ctx, info, next)
 	}
 
 	if hasRule {
 		switch rule {
 		case RuleAllow:
-			return next(ctx, info)
+			return t.pass(ctx, info, next)
 		case RuleDeny:
 			return nil, DenyTool("denied by approval policy")
 		case RuleAsk:
@@ -462,20 +468,28 @@ func (t *TieredApproval) WrapToolCall(ctx context.Context, info ToolCallInfo, ne
 
 	switch mode {
 	case ModeAlwaysAllow:
-		return next(ctx, info)
+		return t.pass(ctx, info, next)
 	case ModeReadOnlyAuto:
 		if info.ReadOnly {
-			return next(ctx, info)
+			return t.pass(ctx, info, next)
 		}
 		return t.doAsk(ctx, info, next)
 	case ModeReversibleAuto:
 		if info.ReadOnly || !info.Destructive {
-			return next(ctx, info)
+			return t.pass(ctx, info, next)
 		}
 		return t.doAsk(ctx, info, next)
 	default: // ModeAlwaysAsk
 		return t.doAsk(ctx, info, next)
 	}
+}
+
+// pass runs a call the gate doesn't ask about.
+func (t *TieredApproval) pass(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
+	if err := stepAskFrom(ctx).pass(ctx, info); err != nil {
+		return nil, err
+	}
+	return next(ctx, info)
 }
 
 // askPolicy puts a policy's question to the user. The chooser and the
@@ -485,7 +499,7 @@ func (t *TieredApproval) askPolicy(ctx context.Context, info ToolCallInfo, next 
 		return nil, DenyTool("no approval UI available")
 	}
 	turn := stepAskFrom(ctx)
-	if err := turn.begin(ctx); err != nil {
+	if err := turn.begin(ctx, info); err != nil {
 		return nil, err
 	}
 	answer := AskDeclined
@@ -498,7 +512,7 @@ func (t *TieredApproval) askPolicy(ctx context.Context, info ToolCallInfo, next 
 			answer = AskOnce
 		}
 	}
-	turn.settle()
+	turn.answered(ctx, info, answer == AskOnce || answer == AskSession, err)
 	if err != nil {
 		return nil, err
 	}
@@ -516,16 +530,17 @@ func (t *TieredApproval) askPolicy(ctx context.Context, info ToolCallInfo, next 
 
 func (t *TieredApproval) doAsk(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
 	turn := stepAskFrom(ctx)
-	if err := turn.begin(ctx); err != nil {
+	if err := turn.begin(ctx, info); err != nil {
 		return nil, err
 	}
 	if t.choose != nil {
 		c, err := t.choose(ctx, info)
 		if err != nil {
+			turn.answered(ctx, info, false, err)
 			return nil, err
 		}
 		if c.Claimed {
-			turn.settle()
+			turn.answered(ctx, info, c.Approved, nil)
 			return t.doChoice(ctx, info, c, next)
 		}
 	}
@@ -533,7 +548,7 @@ func (t *TieredApproval) doAsk(ctx context.Context, info ToolCallInfo, next Tool
 		return nil, DenyTool("no approval UI available")
 	}
 	ok, err := t.ask(ctx, info)
-	turn.settle()
+	turn.answered(ctx, info, ok, err)
 	if err != nil {
 		return nil, err
 	}

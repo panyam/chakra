@@ -157,3 +157,183 @@ func TestAMiddlewareThatLetsOneCallThroughDoesNotHangTheStep(t *testing.T) {
 		t.Errorf("ran %v, want all three", d.ran)
 	}
 }
+
+func noTo(tool string) func(string) bool { return func(name string) bool { return name != tool } }
+
+func TestADeclineHoldsTheStepsOtherWrites(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		send       []string
+		opts       []TieredOption
+		asked, ran string
+		held       []string
+	}{
+		{name: "a question that comes later isn't asked", send: []string{"refund", "email"},
+			asked: "refund", held: []string{"email"}},
+		{name: "a write that needs no question doesn't run", send: []string{"close", "refund"},
+			opts: []TieredOption{WithToolRule("close", RuleAllow)}, asked: "refund", held: []string{"close"}},
+		{name: "a call the user approved runs", send: []string{"note", "refund", "email"},
+			asked: "note refund", ran: "note", held: []string{"email"}},
+		{name: "a read runs", send: []string{"refund", "get"},
+			opts: []TieredOption{WithToolRule("get", RuleAllow)}, asked: "refund", ran: "get"},
+		{name: "a read that needs a question still gets it", send: []string{"refund", "get"},
+			asked: "refund get", ran: "get"},
+		{name: "a rule's refusal holds nothing", send: []string{"refund", "email"},
+			opts: []TieredOption{WithToolRule("refund", RuleDeny)}, asked: "email", ran: "email"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &deskStep{}
+			d.gate = NewTieredApproval(append(tc.opts, WithAsk(d.ask(noTo("refund"))))...).WrapToolCall
+			read := d.send(t, tc.send...)
+			if got := strings.Join(d.asked, " "); got != tc.asked {
+				t.Errorf("asked about %q, want %q", got, tc.asked)
+			}
+			if got := strings.Join(d.ran, " "); got != tc.ran {
+				t.Errorf("ran %q, want %q", got, tc.ran)
+			}
+			for _, h := range tc.held {
+				if !strings.HasPrefix(read[h], toolDeniedPrefix+"held, since the user declined refund") || !strings.Contains(read[h], "send it again") {
+					t.Errorf("the model read %q for %s, want why it was held", read[h], h)
+				}
+			}
+		})
+	}
+}
+
+// A no reaches the gate by three ways, and each one holds the step.
+func TestEveryKindOfDeclineHoldsTheStep(t *testing.T) {
+	d := &deskStep{}
+	chooser := WithChooser(func(_ context.Context, info ToolCallInfo) (Choice, error) {
+		return Choice{Claimed: info.Call.Name == "refund"}, nil
+	})
+	policy := func(opts ...TieredOption) ToolMiddleware {
+		return newGate(t, PolicyGateConfig{
+			Decider: PolicyDeciderFunc(func(_ context.Context, req PolicyRequest) (PolicyDecision, error) {
+				ask := req.Call.Call.Name == "refund"
+				return PolicyDecision{Ask: ask, Allow: !ask}, nil
+			}),
+			Approval: NewTieredApproval(append(opts, WithDefaultMode(ModeAlwaysAllow))...),
+		}).WrapToolCall
+	}
+	for name, gate := range map[string]ToolMiddleware{
+		"part of a call":    NewTieredApproval(chooser, WithAsk(d.ask(yes))).WrapToolCall,
+		"a policy's ask":    policy(WithPolicyAsk(func(context.Context, ToolCallInfo) (AskAnswer, error) { return AskDeclined, nil })),
+		"a policy, plainly": policy(WithAsk(d.ask(noTo("refund")))),
+	} {
+		t.Run(name, func(t *testing.T) {
+			d.gate, d.ran = gate, nil
+			if d.send(t, "refund", "email"); len(d.ran) != 0 {
+				t.Errorf("ran %v after the no", d.ran)
+			}
+		})
+	}
+}
+
+func TestTheNextStepStartsClean(t *testing.T) {
+	d := &deskStep{}
+	gate := NewTieredApproval(WithAsk(d.ask(noTo("refund"))))
+	d.gate = gate.WrapToolCall
+	d.send(t, "refund", "email")
+	d.send(t, "email")
+	if got := strings.Join(d.ran, " "); got != "email" {
+		t.Errorf("ran %q, want the email once it was sent again", got)
+	}
+}
+
+// A read has to run while the user is still thinking about the write.
+func TestAReadDoesNotWaitForAnAnswer(t *testing.T) {
+	read := make(chan struct{})
+	d := &deskStep{run: func(_ context.Context, name string) {
+		if name == "get" {
+			close(read)
+		}
+	}}
+	d.gate = NewTieredApproval(WithToolRule("get", RuleAllow), WithAsk(func(ctx context.Context, _ ToolCallInfo) (bool, error) {
+		select {
+		case <-read:
+			return true, nil
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+	})).WrapToolCall
+	d.send(t, "refund", "get")
+	if len(d.ran) != 2 {
+		t.Errorf("ran %v, want both", d.ran)
+	}
+}
+
+// Say the call is a sub-agent. Its own step has its own questions, and they
+// can't wait for the parent's.
+func TestACallsOwnStepHasItsOwnQuestions(t *testing.T) {
+	child := &deskStep{}
+	child.gate = NewTieredApproval(WithAsk(child.ask(noTo("refund")))).WrapToolCall
+	parent := &deskStep{run: func(ctx context.Context, name string) {
+		if name == "note" {
+			p := NewStubProvider(StubTurn{ToolCalls: []ToolCall{{ID: "a", Name: "refund"}, {ID: "b", Name: "email"}}}, StubTurn{Text: "ok"})
+			r, err := NewRunner(RunnerConfig{Provider: p, Tools: child, ToolMiddleware: []ToolMiddleware{child.gate}})
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if _, err := r.Run(ctx, []Message{{Role: RoleUser, Text: "go"}}, nil); err != nil {
+				t.Error(err)
+			}
+		}
+	}}
+	parent.gate = NewTieredApproval(WithAsk(parent.ask(yes))).WrapToolCall
+	parent.send(t, "note", "email")
+	slices.Sort(parent.ran)
+	if len(child.ran) != 0 || strings.Join(parent.ran, " ") != "email note" {
+		t.Errorf("the child ran %v and the parent %v, want nothing and both", child.ran, parent.ran)
+	}
+}
+
+// The user stops the turn while a question is open. The calls that wait on
+// its answer have to end too.
+func TestStoppingTheTurnEndsTheWait(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	d := &deskStep{}
+	d.gate = NewTieredApproval(WithToolRule("close", RuleAllow), WithAsk(func(ctx context.Context, _ ToolCallInfo) (bool, error) {
+		cancel()
+		<-ctx.Done()
+		return false, ctx.Err()
+	})).WrapToolCall
+	p := NewStubProvider(StubTurn{ToolCalls: []ToolCall{{ID: "a", Name: "refund"}, {ID: "b", Name: "email"}, {ID: "c", Name: "close"}}})
+	r, err := NewRunner(RunnerConfig{Provider: p, Tools: d, ToolMiddleware: []ToolMiddleware{d.gate}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = r.Run(ctx, []Message{{Role: RoleUser, Text: "go"}}, nil)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the turn is still waiting")
+	}
+	if len(d.ran) != 0 {
+		t.Errorf("ran %v after the stop", d.ran)
+	}
+}
+
+// The user can cancel one call while its question is open. The rest of the
+// turn goes on, so this has to hold the step as a no does.
+func TestCancellingTheAskedCallHoldsTheStep(t *testing.T) {
+	d := &deskStep{before: []ToolMiddleware{func(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
+		if info.Call.Name == "refund" {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, 10*time.Millisecond)
+			defer cancel()
+		}
+		return next(ctx, info)
+	}}}
+	d.gate = NewTieredApproval(WithToolRule("email", RuleAllow), WithAsk(func(ctx context.Context, _ ToolCallInfo) (bool, error) {
+		<-ctx.Done()
+		return false, ctx.Err()
+	})).WrapToolCall
+	if d.send(t, "refund", "email"); len(d.ran) != 0 {
+		t.Errorf("ran %v after the cancel", d.ran)
+	}
+}

@@ -25,11 +25,14 @@ const (
 	askSettled
 )
 
-// stepAsks puts one step's approval questions in the model's order. The calls
-// of a step run in parallel, and each finds its place here through its ctx.
+// stepAsks puts one step's approval questions in the model's order, and holds
+// the rest of the step once the user declines a call (#777). The calls of a
+// step run in parallel, and each finds its place here through its ctx.
 type stepAsks struct {
 	mu     sync.Mutex
 	states []askState
+	// declined is the tool of the first call the user said no to.
+	declined string
 	// changed is closed and replaced on every change.
 	changed chan struct{}
 }
@@ -65,7 +68,9 @@ func (s *stepAsks) wait(ctx context.Context, n, self int) error {
 		changed := s.changed
 		s.mu.Unlock()
 		if !pending && !waiting {
-			return nil
+			// A stopped turn closes its open question, which settles that
+			// call. Without this check the calls behind it would run.
+			return ctx.Err()
 		}
 		var late <-chan time.Time
 		if !waiting {
@@ -102,14 +107,67 @@ func stepAskFrom(ctx context.Context) *stepAsk {
 }
 
 // begin waits until every earlier call of the step is settled, so the user
-// gets this question after theirs. The caller calls settle once it has the
-// answer.
-func (a *stepAsk) begin(ctx context.Context) error {
+// gets this question after theirs. An error means this call isn't to be asked
+// about. The caller calls answered with what came back.
+func (a *stepAsk) begin(ctx context.Context, info ToolCallInfo) error {
 	if a == nil {
 		return nil
 	}
 	a.step.set(a.i, askWaiting)
-	return a.step.wait(ctx, a.i, a.i)
+	if err := a.step.wait(ctx, a.i, a.i); err != nil {
+		return err
+	}
+	return a.step.held(info)
+}
+
+// pass is for a call that needs no question. A read goes ahead. A write waits
+// for the whole step's answers, since the model may have sent it on the
+// assumption that the others would run. An error means the call is held.
+func (a *stepAsk) pass(ctx context.Context, info ToolCallInfo) error {
+	if a == nil {
+		return nil
+	}
+	a.settle()
+	if info.ReadOnly {
+		return nil
+	}
+	if err := a.step.wait(ctx, len(a.step.states), a.i); err != nil {
+		return err
+	}
+	return a.step.held(info)
+}
+
+// answered records what came of the question, and lets the calls behind it go
+// on. A user who cancels the call while its question is open has said no to it
+// as well. A surface that failed to ask hasn't.
+func (a *stepAsk) answered(ctx context.Context, info ToolCallInfo, yes bool, err error) {
+	if a == nil {
+		return
+	}
+	if !yes && (err == nil || ctx.Err() != nil) {
+		a.step.mu.Lock()
+		if a.step.declined == "" {
+			a.step.declined = info.Call.Name
+		}
+		a.step.mu.Unlock()
+	}
+	a.settle()
+}
+
+// held is the denial for a write in a step where the user declined another
+// call, and nil in any other step. A read changes nothing, so it isn't held.
+func (s *stepAsks) held(info ToolCallInfo) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.declined == "" || info.ReadOnly {
+		return nil
+	}
+	reason := "held, since the user declined " + s.declined + " in the same step"
+	return &ToolDeniedError{
+		Reason: reason,
+		ModelReason: reason + ". This call did not run, and the user wasn't asked about it. " +
+			"If it says or assumes that the declined call ran, change it or leave it out. If it is still right, send it again.",
+	}
 }
 
 func (a *stepAsk) settle() {
