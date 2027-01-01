@@ -52,6 +52,12 @@ type StuckKey struct {
 // for those strips the timings or sorts the rows. A host whose model acts
 // through text instead of tool calls reads the action from
 // StepRecord.Assistant.Text.
+//
+// Spotlight and the critique gate fence a tool result with a new random
+// marker each time. NewStuckDetector and CollapseStuckSteps drop that marker
+// before they call the key, so it never makes two results different. They
+// don't know the format of a custom SpotlightConfig.Mark. A key for that one
+// drops the marker itself.
 type StuckKeyFunc func(StepRecord) (StuckKey, bool)
 
 // DefaultStuckKey keys a step that called tools. The call is each tool's name
@@ -243,6 +249,19 @@ func stepRecords(turn []Message) []StepRecord {
 	return out
 }
 
+// keyRecord is rec as a key gets it. Spotlight and the critic put a new
+// random marker around each result, and two equal results would differ by it
+// (#784). rec's own messages don't change, since the model still gets them.
+func keyRecord(rec StepRecord) StepRecord {
+	rec.Results = slices.Clone(rec.Results)
+	for i, m := range rec.Results {
+		if m.Role == RoleTool {
+			rec.Results[i].Text = withoutMarker(m.Text)
+		}
+	}
+	return rec
+}
+
 type keyedStep struct {
 	step int
 	key  StuckKey
@@ -260,7 +279,7 @@ func detectStuck(recs []StepRecord, keyOf StuckKeyFunc, repeats, alternations, e
 	// Only the steps after the last one left out can form a pattern.
 	var seg []keyedStep
 	for _, r := range recs {
-		k, ok := keyOf(r)
+		k, ok := keyOf(keyRecord(r))
 		if !ok {
 			seg = seg[:0]
 			continue
@@ -430,7 +449,7 @@ func CollapseStuckSteps(key StuckKeyFunc) StuckPolicy {
 			if s < 1 || s > len(recs) {
 				continue
 			}
-			k, ok := key(recs[s-1])
+			k, ok := key(keyRecord(recs[s-1]))
 			if !ok {
 				continue
 			}

@@ -1107,6 +1107,11 @@ firing once the model does something new. While the pattern holds, it fires befo
 `Message` has no error flag, so `DefaultStuckKey` reads the prefixes the Runner puts on a failed
 call's text (`toolErrorPrefix` and the two beside it in `runner.go`).
 
+Spotlight and the critic put a new random marker around each result, so two equal results never
+matched, and the detector never fired (#784). It now drops the marker from its own copy before it
+calls the key. A marker made from the content would also match. But with `ignoreTimings`, two results
+that differ only in a duration would still get different markers.
+
 ### Retrieval is a Runner stage, not a host ContextStage (#280)
 
 Imagine jaala's translator about to draft a query. It wants a look at the data first, the probe
