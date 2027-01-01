@@ -160,6 +160,11 @@ type WorkspaceConfig struct {
 	// with a team, whose agents run no turn-end hooks.
 	Practices []practice.Spec
 
+	// Headless says nobody is there to type a command, as in agentchat exec.
+	// The LockedFiles practice then marks every answer unverified when nothing
+	// is locked.
+	Headless bool
+
 	// PracticeKinds adds a program's own checks, by kind. A CommandPasses
 	// entry replaces the built-in one.
 	PracticeKinds practice.Kinds
@@ -220,7 +225,13 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 	// model discovers that contract only by failing an edit. fx is built
 	// first because checkpoint and lsp resolve paths through it. The
 	// registration order below does not change.
-	fx, err := files.New(files.Config{Roots: cfg.Roots, Exclude: cfg.Exclude, EditTools: cfg.EditTools})
+	fc := files.Config{Roots: cfg.Roots, Exclude: cfg.Exclude, EditTools: cfg.EditTools}
+	var locks *fileLocks
+	if slices.ContainsFunc(cfg.Practices, func(s practice.Spec) bool { return s.Kind == LockedFiles }) {
+		locks = newFileLocks(cfg.Roots, cfg.Headless)
+		fc.Guard = locks.guard
+	}
+	fx, err := files.New(fc)
 	if err != nil {
 		return nil, fmt.Errorf("workspace files: %w", err)
 	}
@@ -252,6 +263,15 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 				ec.WritePaths = exec.DefaultWritePaths
 			}
 			ec.WritePaths = append(slices.Clone(ec.WritePaths), dirs...)
+		}
+		if locks != nil {
+			also := ec.ReadOnly
+			ec.ReadOnly = func() []string {
+				if also == nil {
+					return locks.paths()
+				}
+				return append(also(), locks.paths()...)
+			}
 		}
 		if cfg.Offloading && ec.InlineOutput == 0 {
 			ec.InlineOutput = -1
@@ -320,9 +340,12 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 	}
 
 	if len(cfg.Practices) > 0 {
-		px, err := newPracticesExtension(cfg, commands, gx)
+		px, err := newPracticesExtension(cfg, commands, gx, locks)
 		if err != nil {
 			return nil, fmt.Errorf("workspace: %w", err)
+		}
+		if locks != nil {
+			exts = append(exts, locks)
 		}
 		exts = append(exts, px)
 	}

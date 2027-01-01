@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	agent "github.com/panyam/chakra"
@@ -88,9 +89,10 @@ type practicesExtension struct {
 	watch *git.Extension
 }
 
-// newPracticesExtension builds cfg.Practices. src runs their commands and gx is
-// the workspace's git extension, and either can be nil.
-func newPracticesExtension(cfg WorkspaceConfig, src *exec.Source, gx *git.Extension) (*practicesExtension, error) {
+// newPracticesExtension builds cfg.Practices. src runs their commands, gx is
+// the workspace's git extension, and locks serves LockedFiles. Each can be nil,
+// locks only when no practice has that kind.
+func newPracticesExtension(cfg WorkspaceConfig, src *exec.Source, gx *git.Extension, locks *fileLocks) (*practicesExtension, error) {
 	x := &practicesExtension{}
 	if gx == nil {
 		// An error here means there is no git to ask. changed then says so, and
@@ -106,8 +108,21 @@ func newPracticesExtension(cfg WorkspaceConfig, src *exec.Source, gx *git.Extens
 		return gx.ChangedThisTurn(ctx)
 	}
 	kinds := practice.Kinds{CommandPasses: commandPasses(src, changed)}
+	kinds[LockedFiles] = locks.factory
 	maps.Copy(kinds, cfg.PracticeKinds)
-	ps, err := kinds.Build(cfg.Practices)
+	// Locked files go first. Otherwise the tests could pass because the turn
+	// changed them, and the model would hear about that only afterwards.
+	specs := slices.Clone(cfg.Practices)
+	slices.SortStableFunc(specs, func(a, b practice.Spec) int {
+		first := func(s practice.Spec) int {
+			if s.Kind == LockedFiles {
+				return 0
+			}
+			return 1
+		}
+		return first(a) - first(b)
+	})
+	ps, err := kinds.Build(specs)
 	if err != nil {
 		return nil, err
 	}
