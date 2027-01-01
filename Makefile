@@ -286,13 +286,15 @@ AGENT_MODEL ?=
 
 # CA_EDIT_TOOLS sets the connection's edit tools for one run, e.g. edit_ranges.
 CA_EDIT_TOOLS ?=
+# CA_CHECKS=checks.json runs gofmt and go vet after each edit, for one run.
+CA_CHECKS ?=
 # CA_SAVE_REQUESTS=1 keeps each model call's exact request under CA_OUT, for
 # make replay.
 CA_SAVE_REQUESTS ?=
 
 coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek, AGENT=codex or AGENT=claude; none runs one stub task)
 	@out='$(if $(filter-out agentchat,$(AGENT)),,$(call bench_out,coding))'; \
-	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $(if $(CA_SAVE_REQUESTS),-save-requests) $${out:+-record "$$out"}) && \
+	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $(if $(CA_CHECKS),-checks $(CA_CHECKS)) $(if $(CA_SAVE_REQUESTS),-save-requests) $${out:+-record "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench coding "$$out"; }
 
 # Sends one saved model call again with something changed (#769). REPLAY_TASK

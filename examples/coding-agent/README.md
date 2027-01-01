@@ -98,6 +98,9 @@ make coding-agent-exercise LIVE=deepseek CA_ONLY=544,661 CA_EDIT_TOOLS=edit_file
 make coding-agent-exercise LIVE=deepseek CA_ONLY=544,661 CA_EDIT_TOOLS=edit_ranges,apply_patch
 ```
 
+`CA_CHECKS=checks.json` formats and vets each Go file right after the agent edits it, for one run.
+The file holds the `exec` fields to add to the workspace file, and the arm's name gets `+checks`.
+
 When an arm does better, set `editTools` on that connection in the config. A person does that step.
 The numbers never go into the model's prompt, and chakra has no built-in table of models.
 
