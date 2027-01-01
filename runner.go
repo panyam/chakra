@@ -1242,16 +1242,19 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgID
 		emitMu.Unlock()
 	}
 
+	asks := newStepAsks(len(calls))
 	var wg sync.WaitGroup
 	for i, call := range calls {
 		wg.Add(1)
 		go func(i int, call ToolCall) {
 			defer wg.Done()
+			// A call that never reached the gate has no question either.
+			defer asks.set(i, askSettled)
 			locked := withMessageID(shared, msgIDs[i])
-			callCtx := callBase
+			callCtx := withStepAsk(callBase, asks, i)
 			if reg != nil {
 				var cancel context.CancelFunc
-				callCtx, cancel = context.WithCancel(callBase)
+				callCtx, cancel = context.WithCancel(callCtx)
 				reg.add(call.ID, cancel)
 				defer func() {
 					reg.remove(call.ID)
@@ -1313,8 +1316,9 @@ func (t stepTools) offers(name string) bool {
 	return slices.ContainsFunc(t.offered, func(d core.ToolDef) bool { return d.Name == name })
 }
 
-// toolHints reads the named tool's safety annotations from tools. It applies the spec's defaults, so every caller sees one resolved
-// answer and none re-derives them from a raw map.
+// toolHints reads the named tool's safety annotations from tools. It applies
+// the spec's defaults, so every caller sees one resolved answer and none
+// re-derives them from a raw map.
 //
 // The defaults are not symmetric. An absent readOnlyHint means not read-only
 // and an absent idempotentHint means not idempotent, so both match the Go

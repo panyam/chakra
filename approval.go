@@ -398,6 +398,9 @@ func (t *TieredApproval) DefaultMode() ApprovalMode {
 // answers any ask that would follow. No mode, grant or remembered approval
 // skips it.
 //
+// The calls of one step reach the gate in any order, and it asks about them in
+// the order the model sent them. A call that needs no question doesn't wait.
+//
 // It rewrites arguments only when a ChooseFunc narrows a call to the approved
 // part. Every other rewrite is left to earlier middleware, so this one can run
 // last and still see exactly what will execute. The user's own answer is the
@@ -478,19 +481,24 @@ func (t *TieredApproval) WrapToolCall(ctx context.Context, info ToolCallInfo, ne
 // askPolicy puts a policy's question to the user. The chooser and the
 // remember cache take no part. The policy gate keeps its own approvals.
 func (t *TieredApproval) askPolicy(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
+	if t.polAsk == nil && t.ask == nil {
+		return nil, DenyTool("no approval UI available")
+	}
+	turn := stepAskFrom(ctx)
+	if err := turn.begin(ctx); err != nil {
+		return nil, err
+	}
 	answer := AskDeclined
 	var err error
-	switch {
-	case t.polAsk != nil:
+	if t.polAsk != nil {
 		answer, err = t.polAsk(ctx, info)
-	case t.ask != nil:
+	} else {
 		var yes bool
 		if yes, err = t.ask(ctx, info); yes {
 			answer = AskOnce
 		}
-	default:
-		return nil, DenyTool("no approval UI available")
 	}
+	turn.settle()
 	if err != nil {
 		return nil, err
 	}
@@ -507,12 +515,17 @@ func (t *TieredApproval) askPolicy(ctx context.Context, info ToolCallInfo, next 
 }
 
 func (t *TieredApproval) doAsk(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
+	turn := stepAskFrom(ctx)
+	if err := turn.begin(ctx); err != nil {
+		return nil, err
+	}
 	if t.choose != nil {
 		c, err := t.choose(ctx, info)
 		if err != nil {
 			return nil, err
 		}
 		if c.Claimed {
+			turn.settle()
 			return t.doChoice(ctx, info, c, next)
 		}
 	}
@@ -520,6 +533,7 @@ func (t *TieredApproval) doAsk(ctx context.Context, info ToolCallInfo, next Tool
 		return nil, DenyTool("no approval UI available")
 	}
 	ok, err := t.ask(ctx, info)
+	turn.settle()
 	if err != nil {
 		return nil, err
 	}
