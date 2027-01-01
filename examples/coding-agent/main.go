@@ -38,6 +38,8 @@ func mainErr(argv []string, stdout io.Writer) error {
 	timeout := fs.Duration("timeout", 30*time.Minute, "the limit on one agent run, and on each test run")
 	keep := fs.Bool("keep", false, "keep each task's worktree")
 	editToolsFlag := fs.String("edit-tools", "", "comma-separated edit tools to offer, such as edit_ranges, set as the connection's editTools in a copy of the config")
+	compactAt := fs.Int("compact-at", 0, "how many tokens the conversation may reach before older messages are summarized, set in a copy of the config (default: the config's)")
+	promptAdd := fs.String("prompt-add", "", "text to add to the end of the config's instructions, in a copy of the config")
 	commit := fs.String("commit", "", "the chakra commit the agent is built from, kept in run.json")
 	record := fs.String("record", "", "the directory run.json goes to (default: -out), so a run can be kept without its much larger logs")
 	saveRequests := fs.Bool("save-requests", false, "keep each model call's exact request under <out>/<issue>/requests, for benchmarks/replay")
@@ -74,6 +76,12 @@ func mainErr(argv []string, stdout io.Writer) error {
 	}
 	if *agentName != "agentchat" && *editToolsFlag != "" {
 		return fmt.Errorf("-edit-tools sets agentchat's edit tools, so it doesn't go with -agent %s", *agentName)
+	}
+	if *agentName != "agentchat" && (*compactAt != 0 || *promptAdd != "") {
+		return fmt.Errorf("-compact-at and -prompt-add change agentchat's config, so they don't go with -agent %s", *agentName)
+	}
+	if *compactAt < 0 {
+		return fmt.Errorf("-compact-at %d: want a number of tokens", *compactAt)
 	}
 	if *agentName != "agentchat" && *saveRequests {
 		return fmt.Errorf("-save-requests keeps agentchat's model calls, so it doesn't go with -agent %s", *agentName)
@@ -140,11 +148,15 @@ func mainErr(argv []string, stdout io.Writer) error {
 		}
 	}
 	fmt.Fprintf(stdout, "coding-agent: %d task(s) for %s, output in %s\n", len(tasks), *agentName, *out)
+	changes := configChanges{connection: *live, compactAt: *compactAt, promptAdd: *promptAdd}
 	if *editToolsFlag != "" {
+		changes.editTools = strings.Split(*editToolsFlag, ",")
+	}
+	if changes.any() {
 		if err := os.MkdirAll(*out, 0o755); err != nil {
 			return err
 		}
-		if tf.Config, err = withEditTools(tf.path(tf.Config), *out, *live, strings.Split(*editToolsFlag, ",")); err != nil {
+		if tf.Config, err = changes.write(tf.path(tf.Config), *out); err != nil {
 			return err
 		}
 	}
@@ -155,6 +167,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 		if arm, err = armOf(tf.path(tf.Config), tf.path(tf.Workspace), *live, *given); err != nil {
 			return err
 		}
+		arm += changes.armSuffix()
 	}
 	if *record == "" {
 		*record = *out

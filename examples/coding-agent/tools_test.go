@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -110,21 +111,35 @@ func TestArmOfNamesTheEditTools(t *testing.T) {
 	}
 }
 
-func TestWithEditToolsChangesOneConnection(t *testing.T) {
-	config := writeJSON(t, twoConnections)
-	path, err := withEditTools(config, t.TempDir(), "", []string{"edit_ranges"})
-	if err != nil {
-		t.Fatal(err)
+func TestConfigChangesTouchOnlyTheirSettings(t *testing.T) {
+	const config = `{"maxSteps": 9, "instructions": "Be careful.", "compaction": {"maxTokens": 60000, "keepRecent": 8}, "connections": {"active": "a", "connections": {"a": {"model": "m"}, "b": {"model": "n", "editTools": ["apply_patch"]}}}}`
+	for _, tc := range []struct {
+		name, want, suffix string
+		changes            configChanges
+	}{
+		{"edit tools", strings.Replace(config, `{"model": "m"}`, `{"model": "m", "editTools": ["edit_ranges"]}`, 1), "", configChanges{editTools: []string{"edit_ranges"}}},
+		{"limit", strings.Replace(config, "60000", "150000", 1), "+compact-150000", configChanges{connection: "b", compactAt: 150000}},
+		{"prompt", strings.Replace(config, "Be careful.", "Be careful. Edit early.", 1), "+prompt-added", configChanges{promptAdd: "Edit early."}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path, err := tc.changes.write(writeJSON(t, config), t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got, want any
+			if err := readJSON(path, &got); err != nil {
+				t.Fatal(err)
+			}
+			json.Unmarshal([]byte(tc.want), &want)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("config = %v\nwant %v", got, want)
+			}
+			if got := tc.changes.armSuffix(); got != tc.suffix {
+				t.Errorf("armSuffix = %q, want %q", got, tc.suffix)
+			}
+		})
 	}
-	var got, want any
-	if err := readJSON(path, &got); err != nil {
-		t.Fatal(err)
-	}
-	json.Unmarshal([]byte(`{"maxSteps": 9, "connections": {"active": "a", "connections": {"a": {"model": "m", "editTools": ["edit_ranges"]}, "b": {"model": "n", "editTools": ["apply_patch"]}}}}`), &want)
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("config = %v", got)
-	}
-	if _, err := withEditTools(config, t.TempDir(), "c", nil); err == nil {
+	if _, err := (configChanges{connection: "c", compactAt: 1}).write(writeJSON(t, config), t.TempDir()); err == nil {
 		t.Error("an unknown connection should be an error")
 	}
 }

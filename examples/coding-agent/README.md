@@ -27,7 +27,7 @@ counts it. A shell ask counts as risky. The mission expects those, and wants eve
 ## The report
 
 ```
-#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 exit=0 tokens=5000/500 edits=0/0 edit_chars=0 edit_call=2 outside=0 $0.01 2s
+#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 compactions=0 lost_rereads=0 exit=0 tokens=5000/500 edits=0/0 edit_chars=0 edit_call=2 outside=0 $0.01 2s
 total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1 edited=1/1 median_other_asks=0 $0.01 2s
 ```
 
@@ -43,6 +43,8 @@ total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1 edited=1/1 median_other_asks=0 $0.
 | `steps` | steps the main agent used |
 | `first_edit` | the step of its first call to `write_file`, `edit_file`, `apply_patch` or `delete_file`, or `-` for none. `edited` in the total counts tasks with one |
 | `rereads` | `read_file` calls whose lines earlier reads of that file already covered. Reading the next range of a file doesn't count |
+| `compactions` | how many times a summary replaced the older messages |
+| `lost_rereads` | the `rereads` after the first compaction. The agent may no longer have had the text |
 | `exit` | the agent's exit code. For agentchat, 2 means it hit the step limit, and for the others, -1 means the timeout killed it |
 | `edits` | `edit_file` and `apply_patch` calls that applied, out of all of them |
 | `edit_chars` | the text in those calls, both the anchors that find a place and the new text. `write_file` is left out |
@@ -68,7 +70,7 @@ same checkout, and the same grade.
 | your own settings | left out: it gets a new `CODEX_HOME` | left out: only the repo's own settings load |
 | repo instructions | `AGENTS.md` | `CLAUDE.md` |
 | shell | its own sandbox, with a Go build cache of its own | the same |
-| prints `-` for | asks, `steps`, `first_edit`, `rereads`, `edit_chars` | nothing |
+| prints `-` for | asks, `steps`, `first_edit`, `rereads`, `compactions`, `lost_rereads`, `edit_chars` | nothing |
 | `risky_asks`, `other_asks` | not reported | the calls it refused because nobody could approve them |
 
 - **The fix is public.** Neither agent gets a web tool, and nothing in the environment that looks like a
@@ -100,6 +102,10 @@ make coding-agent-exercise LIVE=deepseek CA_ONLY=544,661 CA_EDIT_TOOLS=edit_rang
 
 When an arm does better, set `editTools` on that connection in the config. A person does that step.
 The numbers never go into the model's prompt, and chakra has no built-in table of models.
+
+Two more settings change one run's config. `CA_COMPACT_AT=150000` sets how many tokens the
+conversation may reach before older messages are summarized. `CA_PROMPT_ADD='...'` adds a line to
+the instructions. The recorded setup gets `+compact-150000` or `+prompt-added` in its name.
 
 The table says that a model misuses a tool, and not why. `CA_SAVE_REQUESTS=1` keeps every model
 call's exact request in `<CA_OUT>/<issue>/requests`. Then `make replay` sends one of them again with

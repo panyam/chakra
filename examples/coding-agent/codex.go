@@ -62,7 +62,7 @@ func quote(s string) string {
 // edit text. A file changed by a shell command isn't an edit here, and the
 // diff still has it.
 func (c codex) read(path string, res *result) error {
-	res.Unreported = []string{"risky_asks", "other_asks", "steps", "rereads", "edit_chars"}
+	res.Unreported = []string{"risky_asks", "other_asks", "steps", "rereads", "compactions", "lost_rereads", "edit_chars"}
 	finished, problem := false, ""
 	err := eachLine(path, func(line []byte) error {
 		var ev struct {

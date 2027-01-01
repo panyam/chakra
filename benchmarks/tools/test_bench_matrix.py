@@ -515,6 +515,12 @@ class ToolTableTest(unittest.TestCase):
             "make coding-agent-exercise LIVE=b CA_ONLY=544 CA_EDIT_TOOLS=apply_patch,edit_ranges CA_SPEC_GIVEN=1",
         ])
 
+    def test_reruns_a_changed_compaction_limit_and_skips_an_unrecorded_prompt(self):
+        picks = [("544", "edit_file+compact-150000/a", None), ("544", "edit_file+prompt-added/a", None)]
+        self.assertEqual(m.coding_commands(picks), [
+            "make coding-agent-exercise LIVE=a CA_ONLY=544 CA_EDIT_TOOLS=edit_file CA_COMPACT_AT=150000",
+        ])
+
 
 class RegistryTest(unittest.TestCase):
     """Onboarding a benchmark is one entry in BENCHES. These keep the Makefile

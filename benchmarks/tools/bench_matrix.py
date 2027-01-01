@@ -1004,7 +1004,9 @@ def injection_commands(picks):
 
 def coding_commands(picks):
     """One `make coding-agent-exercise` per setup. The arm is the run's edit
-    tools, and +spec-given when the prompt had the spec's names."""
+    tools, then +compact-N for a changed compaction limit and +spec-given when
+    the prompt had the spec's names. A +prompt-added run gets no command,
+    since its text isn't recorded."""
     groups = {}
     for task, setup, _ in picks:
         groups.setdefault(setup, []).append(task)
@@ -1012,8 +1014,12 @@ def coding_commands(picks):
     for setup, tasks in groups.items():
         arm, live = setup.split("/")
         parts = arm.split("+")
+        if "prompt-added" in parts:
+            continue
+        limits = [p for p in parts if p.startswith("compact-")]
         args = [f"LIVE={live}", f"CA_ONLY={','.join(sorted(tasks, key=int))}"]
-        args.append(f"CA_EDIT_TOOLS={','.join(p for p in parts if p != 'spec-given')}")
+        args.append(f"CA_EDIT_TOOLS={','.join(p for p in parts if p != 'spec-given' and p not in limits)}")
+        args += [f"CA_COMPACT_AT={p.removeprefix('compact-')}" for p in limits]
         if "spec-given" in parts:
             args.append("CA_SPEC_GIVEN=1")
         out.append("make coding-agent-exercise " + " ".join(shlex.quote(a) for a in args))

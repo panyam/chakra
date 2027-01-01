@@ -80,6 +80,11 @@ type result struct {
 	Steps     int `json:"steps"`
 	FirstEdit int `json:"firstEdit"`
 	Rereads   int `json:"rereads"`
+	// Compactions counts the times a summary replaced the older messages, and
+	// LostRereads the re-reads after the first one. By then the agent may no
+	// longer have the text it read (#699).
+	Compactions int `json:"compactions"`
+	LostRereads int `json:"lostRereads"`
 	// Edits counts the main agent's edit_file and apply_patch calls, and
 	// FailedEdits the ones the tool refused. EditChars is the text it wrote in
 	// them: each edit's anchors and new text, or the patch (#609).
@@ -350,9 +355,9 @@ func (r result) line() string {
 	if r.USD != nil {
 		usd = fmt.Sprintf("$%.2f", *r.USD)
 	}
-	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d %s %s",
+	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s compactions=%s lost_rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d %s %s",
 		r.Issue, specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.field("risky_asks", r.RiskyAsks), r.field("other_asks", r.OtherAsks), r.Added, r.Removed,
-		r.ToolCalls, r.field("steps", r.Steps), orDash(r.FirstEdit), r.field("rereads", r.Rereads), r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits,
+		r.ToolCalls, r.field("steps", r.Steps), orDash(r.FirstEdit), r.field("rereads", r.Rereads), r.field("compactions", r.Compactions), r.field("lost_rereads", r.LostRereads), r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits,
 		r.field("edit_chars", r.EditChars), orDash(r.EditCall), r.Outside, usd, r.Duration.Round(time.Second))
 }
 
