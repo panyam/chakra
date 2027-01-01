@@ -14,6 +14,9 @@ pkg github.com/panyam/chakra/host, const CmdSession CmdKind
 pkg github.com/panyam/chakra/host, const CmdSessions CmdKind
 pkg github.com/panyam/chakra/host, const CmdTasks CmdKind
 pkg github.com/panyam/chakra/host, const CmdTools CmdKind
+pkg github.com/panyam/chakra/host, const DecisionAllow
+pkg github.com/panyam/chakra/host, const DecisionAsk
+pkg github.com/panyam/chakra/host, const DecisionDeny
 pkg github.com/panyam/chakra/host, const DefaultListEventsLimit
 pkg github.com/panyam/chakra/host, const DefaultMaxWakes
 pkg github.com/panyam/chakra/host, const HostCommandResult HostEventKind
@@ -402,6 +405,7 @@ pkg github.com/panyam/chakra/host, type Pause struct, Text string
 pkg github.com/panyam/chakra/host, type PlanExtension struct
 pkg github.com/panyam/chakra/host, type PlanExtension struct, embedded BaseExtension
 pkg github.com/panyam/chakra/host, type PolicyConfig struct
+pkg github.com/panyam/chakra/host, type PolicyConfig struct, ActingAs func(context.Context, string) string
 pkg github.com/panyam/chakra/host, type PolicyConfig struct, Decider agent.PolicyDecider
 pkg github.com/panyam/chakra/host, type PolicyConfig struct, Principal func(context.Context) *core.Claims
 pkg github.com/panyam/chakra/host, type PolicyConfig struct, Reach agent.ReachFunc
