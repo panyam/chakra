@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -213,6 +214,26 @@ func TestToolSearchAnswersABadQuery(t *testing.T) {
 		if !strings.Contains(res.Content[0].Text, want) {
 			t.Errorf("%q answered %q, want %q in it", query, res.Content[0].Text, want)
 		}
+	}
+}
+
+// A jsonschema tag drops prose without an error (#428), so this checks what
+// the model is sent.
+func TestToolSearchDescribesItsQuery(t *testing.T) {
+	ts, err := NewToolSearch(ToolSearchConfig{Tools: hintSource{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defs, err := ts.Tools(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(defs[0].InputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "refund an order") {
+		t.Errorf("the query has no description in %s", raw)
 	}
 }
 

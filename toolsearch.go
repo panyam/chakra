@@ -71,7 +71,7 @@ func NewToolSearch(cfg ToolSearchConfig) (*ToolSearch, error) {
 }
 
 type searchToolsInput struct {
-	Query string `json:"query" jsonschema:"what you want to do, in a few words, such as 'refund an order'"`
+	Query string `json:"query" jsonschema_description:"what you want to do, in a few words, such as 'refund an order'"`
 }
 
 // Tools lists search_tools.
