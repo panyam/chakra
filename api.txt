@@ -87,6 +87,7 @@ pkg github.com/panyam/chakra, const ScopeTurn StepScope
 pkg github.com/panyam/chakra, const ScreenBlock ScreenAction
 pkg github.com/panyam/chakra, const ScreenFlag ScreenAction
 pkg github.com/panyam/chakra, const ScreenPass ScreenAction
+pkg github.com/panyam/chakra, const SearchToolsName
 pkg github.com/panyam/chakra, const SignalCustom SignalKind
 pkg github.com/panyam/chakra, const SignalEscalate SignalKind
 pkg github.com/panyam/chakra, const SignalParentToolName
@@ -167,6 +168,7 @@ pkg github.com/panyam/chakra, func NewSummarizingCompactor(SummarizingConfig) (*
 pkg github.com/panyam/chakra, func NewTaint(TaintConfig) *Taint
 pkg github.com/panyam/chakra, func NewTeam(TeamConfig) (*Team, error)
 pkg github.com/panyam/chakra, func NewTieredApproval(...TieredOption) *TieredApproval
+pkg github.com/panyam/chakra, func NewToolSearch(ToolSearchConfig) (*ToolSearch, error)
 pkg github.com/panyam/chakra, func NewTriggerPolicy(TriggerPolicyConfig) *TriggerPolicy
 pkg github.com/panyam/chakra, func OffloadedRef(*core.ToolResult) (string, bool)
 pkg github.com/panyam/chakra, func ParseBlobData(string) (string, int64, bool)
@@ -296,6 +298,10 @@ pkg github.com/panyam/chakra, method (*TieredApproval) DefaultMode() ApprovalMod
 pkg github.com/panyam/chakra, method (*TieredApproval) SetDefaultMode(ApprovalMode)
 pkg github.com/panyam/chakra, method (*TieredApproval) WrapToolCall(context.Context, ToolCallInfo, ToolCallFunc) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*ToolDeniedError) Error() string
+pkg github.com/panyam/chakra, method (*ToolSearch) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
+pkg github.com/panyam/chakra, method (*ToolSearch) StepStage() StepStage
+pkg github.com/panyam/chakra, method (*ToolSearch) Tools(context.Context) ([]core.ToolDef, error)
+pkg github.com/panyam/chakra, method (*ToolSearch) WrapToolCall(context.Context, ToolCallInfo, ToolCallFunc) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*TriggerPolicy) Add(TriggerBinding)
 pkg github.com/panyam/chakra, method (*TriggerPolicy) Bindings() []TriggerBinding
 pkg github.com/panyam/chakra, method (*TriggerPolicy) Firings() int
@@ -984,6 +990,7 @@ pkg github.com/panyam/chakra, type ToolCallInfo struct, Call ToolCall
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Class *CallClass
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Destructive bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Idempotent bool
+pkg github.com/panyam/chakra, type ToolCallInfo struct, NotOffered bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, PolicyAsk *PolicyAsk
 pkg github.com/panyam/chakra, type ToolCallInfo struct, ReadOnly bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Scope RunScope
@@ -1001,6 +1008,11 @@ pkg github.com/panyam/chakra, type ToolOwner struct
 pkg github.com/panyam/chakra, type ToolOwner struct, Def core.ToolDef
 pkg github.com/panyam/chakra, type ToolOwner struct, SourceID string
 pkg github.com/panyam/chakra, type ToolRule int
+pkg github.com/panyam/chakra, type ToolSearch struct
+pkg github.com/panyam/chakra, type ToolSearchConfig struct
+pkg github.com/panyam/chakra, type ToolSearchConfig struct, Limit int
+pkg github.com/panyam/chakra, type ToolSearchConfig struct, Pinned func(core.ToolDef) bool
+pkg github.com/panyam/chakra, type ToolSearchConfig struct, Tools ToolSource
 pkg github.com/panyam/chakra, type ToolSelector func(context.Context, []Message, []core.ToolDef) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, type ToolSource interface
 pkg github.com/panyam/chakra, type ToolSource interface, Call(context.Context, string, map[string]any) (*core.ToolResult, error)

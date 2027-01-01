@@ -1303,10 +1303,14 @@ type stepTools struct {
 // tool it wasn't offered, such as one it saw in an earlier turn. The call
 // still runs, so its definition comes from listed.
 func (t stepTools) holding(name string) []core.ToolDef {
-	if slices.ContainsFunc(t.offered, func(d core.ToolDef) bool { return d.Name == name }) {
+	if t.offers(name) {
 		return t.offered
 	}
 	return t.listed
+}
+
+func (t stepTools) offers(name string) bool {
+	return slices.ContainsFunc(t.offered, func(d core.ToolDef) bool { return d.Name == name })
 }
 
 // toolHints reads the named tool's safety annotations from tools. It applies the spec's defaults, so every caller sees one resolved
@@ -1407,6 +1411,7 @@ func (r *Runner) callTool(ctx context.Context, parent context.Context, step int,
 		ReadOnly:    readOnly,
 		Destructive: destructive,
 		Idempotent:  idempotent,
+		NotOffered:  !tools.offers(call.Name),
 	})
 	var et *EndTurnError
 	if err != nil && errors.As(err, &et) && !cancelled() {
