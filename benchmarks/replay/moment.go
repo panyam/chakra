@@ -147,11 +147,19 @@ func (s *scratch) same(ctx context.Context, src *files.Source, c agent.ToolCall,
 	return nil
 }
 
+// invalidArgs is the key agent.ToolCallArgsFromJSON puts a model's text under
+// when it isn't JSON.
+const invalidArgs = "__invalid_arguments"
+
 // call runs one write tool, and returns its text and whether it was refused.
 func (s *scratch) call(ctx context.Context, src *files.Source, c agent.ToolCall) (text string, refused bool) {
 	var args map[string]any
 	if err := json.Unmarshal([]byte(s.move(string(c.Args.Raw()))), &args); err != nil {
 		return "the arguments are not a JSON object", true
+	}
+	// The Runner answers such a call itself, in these words.
+	if _, bad := args[invalidArgs]; bad {
+		return "invalid arguments: the model emitted arguments that are not valid JSON", true
 	}
 	res, err := src.Call(ctx, c.Name, args)
 	if err != nil {

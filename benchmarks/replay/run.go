@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -211,7 +212,7 @@ func tallies(answers []answer) map[string]*tally {
 			t.tools[a.Tools[0]]++
 		}
 		for _, r := range a.Refused {
-			t.reasons[r]++
+			t.reasons[alike(r)]++
 		}
 	}
 	return out
@@ -256,6 +257,25 @@ func report(w io.Writer, variants []variant, answers []answer) {
 			fmt.Fprintf(w, "  %s: %dx %s\n", v.Name, t.reasons[r], r)
 		}
 	}
+}
+
+var (
+	quoted = regexp.MustCompile("\"(?:[^\"\\\\]|\\\\.)*\"|`[^`]*`")
+	number = regexp.MustCompile(`\b\d+\b`)
+	hash   = regexp.MustCompile(`\b[0-9a-f]{12}\b`)
+)
+
+// alike is a refusal without what differs from call to call, so the same
+// mistake counts as one.
+func alike(s string) string {
+	s = hash.ReplaceAllString(s, "<hash>")
+	s = quoted.ReplaceAllStringFunc(s, func(q string) string {
+		if len(q) <= 12 && q[0] == '`' {
+			return q // a key name, such as `from`
+		}
+		return `"..."`
+	})
+	return number.ReplaceAllString(s, "N")
 }
 
 func share(n, of int) string {

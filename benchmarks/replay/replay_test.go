@@ -326,3 +326,28 @@ func TestTheEditRangesVariantsApply(t *testing.T) {
 		seen[string(b)] = v.Name
 	}
 }
+
+// deepseek-chat sends such arguments now and then, and the run goes on.
+func TestACallWhoseArgumentsWerentJSONIsARefusal(t *testing.T) {
+	s := &scratch{dir: t.TempDir()}
+	src, err := s.source(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	c := agent.ToolCall{Name: "edit_file", Args: agent.ToolCallArgsFromJSON(json.RawMessage(`{"path": "a`))}
+	if text, refused := s.call(context.Background(), src, c); !refused {
+		t.Errorf("the call ran and returned %q", text)
+	}
+	inRun := `invalid arguments: the model emitted arguments that are not valid JSON: "{\"path\": \"a"`
+	if err := s.same(context.Background(), src, c, inRun); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestRefusalsThatDifferOnlyInDetailsCountAsOne(t *testing.T) {
+	got := alike("edit_file: host/a.go: hunk 3: anchor not found: \"func \\\"x\\\"\"; give `to` with `from`, expected 08c9612f9cd1")
+	if want := "edit_file: host/a.go: hunk N: anchor not found: \"...\"; give `to` with `from`, expected <hash>"; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
