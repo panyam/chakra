@@ -20,6 +20,7 @@ flowchart LR
 | Allowlisted commands | `Config.Commands` | one `run_<name>` each | the spec's annotations |
 | General shell | `Config.Shell` | `shell` | prefix rules, per call |
 | Long-running processes | `ShellConfig.Processes` | `exec_command`, `write_stdin`, `list_processes`, `kill_process` | prefix rules, per call |
+| A command the host runs itself | `Config.Commands`, `Source.RunCommand` | none | none; operator-written |
 | Checks after writes | `Config.Checks`, `Config.Formatters`, `Config.Writes` | `set_checks`, with `CheckSwitch` | none; operator-written |
 | Network by host | `Config.Network` | none | the proxy, per host |
 

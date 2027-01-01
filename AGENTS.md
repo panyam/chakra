@@ -72,7 +72,7 @@ Full text in `CONSTRAINTS.md`. People violate these five by accident:
   ever genuinely needed, wrap the vendor SDK behind the seam.
 - **A10 — dependency weight decides module boundaries.** The root `go.mod` has exactly two direct
   requires and must keep exactly two. A dependency-free implementation stays in this module, in a
-  package by function (`provider`, `store`, `memory`, `think`, `chakratest`), and one that needs a
+  package by function (`provider`, `store`, `memory`, `think`, `practice`, `chakratest`), and one that needs a
   driver or SDK goes in a satellite module (`store/redis`, `store/gorm`). Seam interfaces live with
   the Runner in the root package, which consumes them. Do not create an interface-only package.
   The root's own tests can't import a sub-package, so they use `stub_test.go`, a copy of the stub.

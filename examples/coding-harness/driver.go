@@ -48,6 +48,8 @@ type runResult struct {
 	wall             time.Duration
 	// review is /review's result after the run, as Dispatch returned it.
 	review string
+	// practice is the second session, with a practice on.
+	practice *practiceRun
 }
 
 // drive runs the task through server/hostclient against an in-process server, the

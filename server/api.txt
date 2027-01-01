@@ -1165,6 +1165,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TurnResult) G
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TurnResult) GetStructuredError() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TurnResult) GetStructuredJson() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TurnResult) GetText() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TurnResult) GetUnverified() []string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TurnResult) GetUsage() *Usage
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TurnResult) GetUsageByModel() map[string]*Usage
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TurnResult) ProtoMessage()
@@ -1846,6 +1847,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TurnResult struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TurnResult struct, StructuredError string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TurnResult struct, StructuredJson string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TurnResult struct, Text string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TurnResult struct, Unverified []string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TurnResult struct, Usage *Usage
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TurnResult struct, UsageByModel map[string]*Usage
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type UpdateSessionRequest struct

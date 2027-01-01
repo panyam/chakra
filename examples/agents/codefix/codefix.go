@@ -24,6 +24,7 @@ import (
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/ext/files"
 	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/practice"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -266,7 +267,11 @@ func ladderOver(name string, ts []task) (eval.Ladder, func(), error) {
 				return c, nil
 			}},
 			{Name: "+ test gate", Configure: func(c agent.RunnerConfig) (agent.RunnerConfig, error) {
-				c.TurnEnd = append(slices.Clip(c.TurnEnd), testGate(ws))
+				gate, err := testGate(ws, c.MaxSteps)
+				if err != nil {
+					return c, err
+				}
+				c.TurnEnd = append(slices.Clip(c.TurnEnd), gate)
 				return c, nil
 			}},
 		},
@@ -302,20 +307,19 @@ type scorer func(eval.Result) eval.Score
 func (s scorer) Score(r eval.Result) eval.Score { return s(r) }
 
 // testGate refuses an answer while the tests fail, with their output, and
-// sends the model back. On the last step it accepts, so a refusal can't
-// fail a turn on its own.
-func testGate(ws *workspace) agent.TurnEndHook {
-	return func(_ context.Context, info agent.TurnEndInfo) (agent.TurnEndVerdict, error) {
-		if info.StepsLeft <= 1 {
-			return agent.TurnEndVerdict{}, nil
-		}
-		dir, _ := ws.get()
-		out, ok := runTests(dir, 1)
-		if ok {
-			return agent.TurnEndVerdict{}, nil
-		}
-		return agent.TurnEndVerdict{Continue: "The tests still fail. Fix the code and try again:\n" + tail(out, 15)}, nil
-	}
+// sends the model back. Only the turn's steps limit how often, so the ladder
+// measures the gate and not its refusal limit. On the last step it accepts the
+// answer and marks it unverified.
+func testGate(ws *workspace, maxSteps int) (agent.TurnEndHook, error) {
+	return practice.Practice{
+		Name:        "tests-pass-before-done",
+		MaxRefusals: maxSteps,
+		Check: func(context.Context, agent.TurnEndInfo) (practice.Result, error) {
+			dir, _ := ws.get()
+			out, ok := runTests(dir, 1)
+			return practice.Result{OK: ok, Report: tail(out, 15)}, nil
+		},
+	}.Hook()
 }
 
 // firstFailure is the first line of go test's output that says why.

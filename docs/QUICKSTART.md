@@ -157,6 +157,7 @@ If you have no MCP server to hand, clone the repo and run `make pg`. It starts a
   to each turn.
 - [`think`](../think/README.md) spends several model calls on one answer: cascade, consensus and
   search.
+- [`practice`](../practice/README.md) runs a check, such as the tests, before an answer counts.
 - [`chakratest`](../chakratest/README.md) scripts a model for tests, as step 1 did.
 - [`host`](../host/README.md) builds a whole application from a config file: servers, approvals,
   sessions and extensions. `agentchat` and `agentweb` are built on it.

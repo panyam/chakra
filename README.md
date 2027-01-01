@@ -72,6 +72,7 @@ The root module holds these packages. None of them adds a dependency.
 | [`store`](store/README.md) | In-process run, tool-result and memory stores. |
 | [`memory`](memory/README.md) | Remember, recall and forget tools, and context retrieval before each turn. |
 | [`think`](think/README.md) | Consensus, cascade and search over several turns. |
+| [`practice`](practice/README.md) | Checks that a turn has to pass before its answer counts, such as the tests. |
 | [`chakratest`](chakratest/README.md) | A scripted provider and embedder for tests and first runs. |
 
 ## Quick start

@@ -78,6 +78,7 @@ ends, and reports the difference three ways. Every surface gets a one-line
 summary ("git: this turn changed 3 files (+2 -2); /diff shows it"). `/diff`
 shows the patch, and `/diff stat` shows the summary. Code can call
 `Extension.LastTurn()`, which has an entry for each repository the turn changed.
+`Extension.ChangedThisTurn()` answers yes or no while the turn still runs.
 
 A snapshot is a git tree written from a copy of the index, so the user's own
 index and files are never touched. If the user staged a change before the

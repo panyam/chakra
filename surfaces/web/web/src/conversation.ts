@@ -250,6 +250,8 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
       case "turnDone":
         commitAssistant();
         setAwaiting(false);
+        // An entry's first line says which check and why. The rest is its output.
+        for (const why of e.value.result?.unverified ?? []) push({ role: "system", text: `unverified: ${why.split("\n", 1)[0]}` });
         break;
       case "turnFailed":
         commitAssistant();

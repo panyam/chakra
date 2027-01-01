@@ -3859,8 +3859,13 @@ type TurnResult struct {
 	// structured_error says why it doesn't match the schema.
 	StructuredJson  string `protobuf:"bytes,9,opt,name=structured_json,json=structuredJson,proto3" json:"structured_json,omitempty"`
 	StructuredError string `protobuf:"bytes,10,opt,name=structured_error,json=structuredError,proto3" json:"structured_error,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// unverified says why the answer was accepted without passing a check, such
+	// as "tests-pass-before-done still failed after 3 refusals". It has one entry
+	// per check, and the rest of an entry is the check's output. It is empty when
+	// nothing is in doubt.
+	Unverified    []string `protobuf:"bytes,11,rep,name=unverified,proto3" json:"unverified,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TurnResult) Reset() {
@@ -3961,6 +3966,13 @@ func (x *TurnResult) GetStructuredError() string {
 		return x.StructuredError
 	}
 	return ""
+}
+
+func (x *TurnResult) GetUnverified() []string {
+	if x != nil {
+		return x.Unverified
+	}
+	return nil
 }
 
 // Usage counts tokens.
@@ -5576,7 +5588,7 @@ const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\aTurnEnd\x121\n" +
 	"\x06result\x18\x01 \x01(\v2\x19.chakra.web.v1.TurnResultR\x06result\"!\n" +
 	"\tTurnError\x12\x14\n" +
-	"\x05error\x18\x01 \x01(\tR\x05error\"\x9b\x04\n" +
+	"\x05error\x18\x01 \x01(\tR\x05error\"\xbb\x04\n" +
 	"\n" +
 	"TurnResult\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x126\n" +
@@ -5589,7 +5601,10 @@ const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\blogprobs\x18\b \x03(\v2\x1b.chakra.web.v1.TokenLogprobR\blogprobs\x12'\n" +
 	"\x0fstructured_json\x18\t \x01(\tR\x0estructuredJson\x12)\n" +
 	"\x10structured_error\x18\n" +
-	" \x01(\tR\x0fstructuredError\x1aU\n" +
+	" \x01(\tR\x0fstructuredError\x12\x1e\n" +
+	"\n" +
+	"unverified\x18\v \x03(\tR\n" +
+	"unverified\x1aU\n" +
 	"\x11UsageByModelEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12*\n" +
 	"\x05value\x18\x02 \x01(\v2\x14.chakra.web.v1.UsageR\x05value:\x028\x01\"\xaa\x01\n" +

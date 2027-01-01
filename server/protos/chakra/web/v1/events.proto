@@ -460,6 +460,11 @@ message TurnResult {
   // structured_error says why it doesn't match the schema.
   string structured_json = 9;
   string structured_error = 10;
+  // unverified says why the answer was accepted without passing a check, such
+  // as "tests-pass-before-done still failed after 3 refusals". It has one entry
+  // per check, and the rest of an entry is the check's output. It is empty when
+  // nothing is in doubt.
+  repeated string unverified = 11;
 }
 
 // Usage counts tokens.

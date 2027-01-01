@@ -68,7 +68,7 @@ func (scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 		}
 		vetFailed = vetFailed || (m.Role == agent.RoleTool && strings.Contains(m.Text, "Check vet (go vet ./...) fails"))
 		repoMap = repoMap || strings.Contains(m.Text, "Files in the module, with what each declares")
-		refused = refused || strings.Contains(m.Text, "The tests still fail")
+		refused = refused || strings.Contains(m.Text, "[tests-pass-before-done] failed")
 		vetOn = vetOn || (m.Role == agent.RoleTool && strings.Contains(m.Text, "Check vet ("))
 	}
 	has := func(name string) bool {
