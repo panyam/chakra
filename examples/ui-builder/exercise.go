@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"reflect"
@@ -16,6 +17,7 @@ import (
 const instructions = `You edit one screen of an app. The user edits it too, by hand, at any time.
 
 Read the screen with read_tree before you change something you haven't read yet. Make only the changes the user asks for, and use the ids they give. Keep the changes the user made by hand.
+Every edit takes base_version, the version you last saw. read_tree and every edit give you a new one. Calls in one reply can share a version.
 Calls in one reply run at the same time. So add a container in one reply, and add what goes in it in the next.
 When you are done, answer in one short sentence.
 
@@ -45,6 +47,7 @@ type outcome struct {
 	n     int
 	sent  int // edit calls
 	valid int // edit calls that applied
+	held  int // edit calls the guard held back
 	fate  string
 	done  bool
 	err   error
@@ -75,7 +78,7 @@ func (p *player) Call(ctx context.Context, name string, args map[string]any) (*c
 	defer p.mu.Unlock()
 	if u := p.during; err == nil && u != nil && u.matches(e) {
 		p.during = nil
-		uerr := p.doc.apply(u.edit)
+		uerr := p.doc.apply(byUser, u.edit)
 		p.made = uerr == nil
 		if !p.made {
 			p.current.fate = fateNotMade
@@ -88,7 +91,11 @@ func (p *player) Call(ctx context.Context, name string, args map[string]any) (*c
 	if err != nil {
 		line = name
 	}
+	var held *agent.FreeResultError
 	switch {
+	case errors.As(callErr, &held):
+		p.current.held++
+		line += "  HELD BACK: " + strings.ReplaceAll(held.Text, "\n", "\n               ")
 	case callErr != nil:
 		line += because(callErr)
 	case res.IsError:
@@ -154,8 +161,12 @@ func kept(root *node, e edit) bool {
 // play runs every request on model p, printing as it goes. It returns an
 // outcome per request and the final screen.
 func play(ctx context.Context, p agent.Provider, requests []request, out io.Writer) ([]outcome, *node, error) {
+	return playWith(ctx, p, requests, out, docTools)
+}
+
+func playWith(ctx context.Context, p agent.Provider, requests []request, out io.Writer, toolsOver func(*doc) (agent.ToolSource, error)) ([]outcome, *node, error) {
 	d := newDoc()
-	tools, err := docTools(d)
+	tools, err := toolsOver(d)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -170,6 +181,7 @@ func play(ctx context.Context, p agent.Provider, requests []request, out io.Writ
 		o := outcome{n: i + 1}
 		fmt.Fprintf(out, "%3d  %s\n", o.n, r.say)
 		pl.during, pl.made, pl.current = r.during, false, &o
+		d.requested()
 		if err := app.RunTurn(ctx, r.say); err != nil && o.err == nil {
 			o.err = err
 		}
@@ -199,11 +211,12 @@ func play(ctx context.Context, p agent.Provider, requests []request, out io.Writ
 
 // summarize prints the totals.
 func summarize(out io.Writer, model string, outcomes []outcome) {
-	var sent, valid, done, changes int
+	var sent, valid, held, done, changes int
 	fates := map[string]int{}
 	for _, o := range outcomes {
 		sent += o.sent
 		valid += o.valid
+		held += o.held
 		if o.done && o.err == nil {
 			done++
 		}
@@ -212,7 +225,7 @@ func summarize(out io.Writer, model string, outcomes []outcome) {
 			fates[o.fate]++
 		}
 	}
-	fmt.Fprintf(out, "\nmodel: %s\nrequests done: %d of %d\nedits that validated: %d of %d\n", model, done, len(outcomes), valid, sent)
+	fmt.Fprintf(out, "\nmodel: %s\nrequests done: %d of %d\nedits that validated: %d of %d\nedits held back for a change the model hadn't seen: %d\n", model, done, len(outcomes), valid, sent-held, held)
 	fmt.Fprintf(out, "the user's mid-plan changes: %d kept, %d lost, of %d", fates[fateKept], fates[fateLost], changes)
 	if n := fates[fateNotReached] + fates[fateNotMade]; n > 0 {
 		fmt.Fprintf(out, " (%d never happened)", n)

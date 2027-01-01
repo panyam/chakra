@@ -18,8 +18,8 @@ type request struct {
 	// done checks the tree after the turn. Where the user changed the same
 	// thing, it leaves that thing out, since the user's change should win.
 	done func(root *node) bool
-	// plan is what the scripted model does, one reply per entry. It never
-	// looks at a result, so it's a model that trusts its first plan.
+	// plan is what the scripted model does, one reply per entry. It ignores
+	// every result but its version, so it's a model that trusts its first plan.
 	plan [][]agent.ToolCall
 }
 

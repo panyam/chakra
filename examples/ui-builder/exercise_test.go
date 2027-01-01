@@ -6,6 +6,9 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/mcpkit/core"
 )
 
 func TestTheScriptedSession(t *testing.T) {
@@ -26,30 +29,46 @@ func TestTheScriptedSession(t *testing.T) {
 	}
 }
 
+// unguarded are the edit tools with no guard and no version check.
+type unguarded struct{ agent.ToolSource }
+
+func (u unguarded) Call(ctx context.Context, name string, args map[string]any) (*core.ToolResult, error) {
+	args = maps.Clone(args)
+	delete(args, "base_version")
+	return u.ToolSource.Call(ctx, name, args)
+}
+
+// The exercise proves nothing about the guard unless a run without it loses
+// changes.
+func TestWithoutTheGuardTheUserLosesChanges(t *testing.T) {
+	requests := session()
+	outcomes, _, err := playWith(t.Context(), scripted{requests: requests}, requests, io.Discard, func(d *doc) (agent.ToolSource, error) {
+		src, err := rawTools(d)
+		return unguarded{src}, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range surprises(outcomes, map[int]string{5: "x", 6: "x", 8: "x"}) {
+		t.Error(s)
+	}
+}
+
 // expected.go only works as a record if a run that loses a change, or stops
 // losing one, can't pass.
 func TestAnUnexpectedResultIsReported(t *testing.T) {
 	requests := session()
-	outcomes, _, err := play(context.Background(), scripted{requests: requests}, requests, io.Discard)
+	requests[0].plan = nil
+	outcomes, _, err := play(t.Context(), scripted{requests: requests}, requests, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixed := maps.Clone(expectedLosses)
-	fixed[4] = "#0"
-	delete(fixed, 5)
-	got := strings.Join(surprises(outcomes, fixed), "\n")
-	for _, want := range []string{"request 4 kept", "request 5 lost"} {
+	outcomes = append(outcomes, outcome{n: 19, done: true, fate: fateKept}, outcome{n: 20, done: true, fate: fateLost}, outcome{n: 21, done: true, fate: fateNotReached})
+	got := strings.Join(surprises(outcomes, map[int]string{19: "#0"}), "\n")
+	for _, want := range []string{"request 1 isn't done", "request 19 kept", "request 20 lost", "request 21: the user's change was not reached"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in %q", want, got)
 		}
-	}
-	requests[0].plan = nil
-	outcomes, _, err = play(context.Background(), scripted{requests: requests}, requests, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := strings.Join(surprises(outcomes, expectedLosses), "\n"); !strings.Contains(got, "request 1 isn't done") {
-		t.Errorf("a request nobody did wasn't reported: %q", got)
 	}
 }
 
@@ -72,11 +91,11 @@ func TestKept(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := settings(t)
-			if err := d.apply(tc.user); err != nil {
+			if err := d.apply(byUser, tc.user); err != nil {
 				t.Fatal(err)
 			}
 			if tc.then != nil {
-				if err := d.apply(*tc.then); err != nil {
+				if err := d.apply(byUser, *tc.then); err != nil {
 					t.Fatal(err)
 				}
 			}

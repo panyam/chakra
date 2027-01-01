@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -8,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	agent "github.com/panyam/chakra"
 )
 
 // node is one component on the screen.
@@ -73,6 +77,9 @@ type edit struct {
 	// Prop and Value are what a set_prop sets.
 	Prop  string `json:"prop,omitempty"`
 	Value any    `json:"value,omitempty"`
+	// Base is the version the agent's edit was written for. The user's own
+	// edits apply to whatever is there.
+	Base string `json:"base_version,omitempty"`
 }
 
 // front is the After value that puts a component before its siblings.
@@ -105,31 +112,114 @@ func (e edit) String() string {
 type doc struct {
 	mu   sync.Mutex
 	root *node
+	// versions holds the version after each change, and the first version
+	// before any. changes[i] leads from versions[i] to versions[i+1].
+	versions []string
+	changes  []agent.DocChange
+	// asked is how many changes there were at the user's latest request.
+	asked int
 	// changed runs after each edit that applied, outside the lock.
 	changed func()
 }
 
 func newDoc() *doc {
-	return &doc{root: &node{ID: "screen", Type: rootType, Props: map[string]any{"title": "Untitled"}}}
+	d := &doc{root: &node{ID: "screen", Type: rootType, Props: map[string]any{"title": "Untitled"}}}
+	d.newVersion()
+	return d
+}
+
+// newVersion adds a version. Its random end keeps a model from guessing it.
+func (d *doc) newVersion() {
+	d.versions = append(d.versions, fmt.Sprintf("%d-%s", len(d.versions), rand.Text()[:4]))
+}
+
+// ChangesSince implements agent.SharedDoc.
+func (d *doc) ChangesSince(_ context.Context, version string) (string, []agent.DocChange, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	i := slices.Index(d.versions, version)
+	if i < 0 {
+		return "", nil, agent.ErrUnknownDocVersion
+	}
+	changes := slices.Clone(d.changes[i:])
+	for j := range changes {
+		changes[j].AfterRequest = i+j >= d.asked
+	}
+	return d.versions[len(d.versions)-1], changes, nil
+}
+
+// requested marks the moment the user asked the agent for something. Changes
+// from here on are newer than the request.
+func (d *doc) requested() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.asked = len(d.changes)
+}
+
+// touches lists the keys e changes. A removal takes everything inside the
+// component with it, so it touches all of that.
+func (d *doc) touches(e edit) []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.root.touches(e)
+}
+
+func (n *node) touches(e edit) []string {
+	switch e.Op {
+	case opSet:
+		return []string{e.ID + "." + e.Prop}
+	case opMove:
+		return []string{e.ID + ".place"}
+	}
+	keys := []string{e.ID}
+	if target, _ := n.find(e.ID); target != nil && e.Op == opRemove {
+		for _, k := range target.Children {
+			keys = append(keys, n.touches(edit{Op: opRemove, ID: k.ID})...)
+		}
+	}
+	return keys
 }
 
 // snapshot is a copy of the tree.
 func (d *doc) snapshot() *node {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.root.clone()
+	root, _ := d.read()
+	return root
 }
 
-// apply checks e against the tree and the catalog, then makes the change. A
-// refused edit changes nothing.
-func (d *doc) apply(e edit) error {
+// read is a copy of the tree, and its version.
+func (d *doc) read() (*node, string) {
 	d.mu.Lock()
-	err := d.root.apply(e)
-	d.mu.Unlock()
+	defer d.mu.Unlock()
+	return d.root.clone(), d.versions[len(d.versions)-1]
+}
+
+// byUser is the author of the edits made by hand.
+const byUser = "the user"
+
+// apply checks e against the tree and the catalog, then makes the change. A
+// refused edit changes nothing. With a Base, e applies only to that version.
+func (d *doc) apply(by string, e edit) error {
+	err := d.change(by, e)
 	if err == nil && d.changed != nil {
 		d.changed()
 	}
 	return err
+}
+
+func (d *doc) change(by string, e edit) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if e.Base != "" && e.Base != d.versions[len(d.versions)-1] {
+		return agent.ErrDocMoved
+	}
+	// What a removal touches is gone once it has applied.
+	keys := d.root.touches(e)
+	if err := d.root.apply(e); err != nil {
+		return err
+	}
+	d.changes = append(d.changes, agent.DocChange{By: by, Touched: keys, Text: e.String()})
+	d.newVersion()
+	return nil
 }
 
 var goodID = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)

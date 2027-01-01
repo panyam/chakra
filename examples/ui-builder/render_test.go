@@ -19,7 +19,7 @@ func TestThePreviewShowsEveryCatalogComponent(t *testing.T) {
 				props[name] = p.oneOf[0]
 			}
 		}
-		if err := d.apply(edit{Op: opAdd, ID: strings.ToLower(typ), Type: typ, Parent: "screen", Props: props}); err != nil {
+		if err := d.apply(byUser, edit{Op: opAdd, ID: strings.ToLower(typ), Type: typ, Parent: "screen", Props: props}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -45,7 +45,7 @@ func TestThePreviewEscapesText(t *testing.T) {
 		{Op: opSet, ID: "save", Prop: "label", Value: evil},
 		{Op: opAdd, ID: "lang", Type: "Select", Parent: "screen", Props: map[string]any{"label": evil, "options": []any{evil}}},
 	} {
-		if err := d.apply(e); err != nil {
+		if err := d.apply(byUser, e); err != nil {
 			t.Fatal(err)
 		}
 	}
