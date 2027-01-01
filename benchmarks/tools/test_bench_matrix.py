@@ -509,10 +509,11 @@ class ToolTableTest(unittest.TestCase):
         self.assertNotIn("Tools by model", m.render_html([row("pay", "session/x", 1.0)], [], bench=TWO))
 
     def test_reruns_each_setup_with_its_own_edit_tools(self):
-        picks = [("661", "edit_file/a", None), ("544", "edit_file/a", None), ("544", "apply_patch+edit_ranges+spec-given/b", None)]
+        picks = [("661", "edit_file/a", None), ("544", "edit_file/a", None), ("544", "apply_patch+edit_ranges+spec-given/b", None), ("544", "edit_file+checks/b", None)]
         self.assertEqual(m.coding_commands(picks), [
             "make coding-agent-exercise LIVE=a CA_ONLY=544,661 CA_EDIT_TOOLS=edit_file",
             "make coding-agent-exercise LIVE=b CA_ONLY=544 CA_EDIT_TOOLS=apply_patch,edit_ranges CA_SPEC_GIVEN=1",
+            "make coding-agent-exercise LIVE=b CA_ONLY=544 CA_EDIT_TOOLS=edit_file CA_CHECKS=checks.json",
         ])
 
 

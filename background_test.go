@@ -119,12 +119,13 @@ func TestGraceHoldsDuringInputPause(t *testing.T) {
 	f := &taskFixture{}
 	// The fixture parks input_required on poll 2. The UI takes far longer
 	// than the grace to answer. The timer must hold instead of detaching
-	// mid-prompt.
+	// mid-prompt. The grace also has to outlast the two polls before the
+	// prompt, and under load those took more than 50ms.
 	slowUI := func(ctx context.Context, req core.ElicitationRequest) (core.ElicitationResult, error) {
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(time.Second)
 		return acceptAda(ctx, req)
 	}
-	src, events := connectGraceSource(t, f, 50*time.Millisecond, slowUI)
+	src, events := connectGraceSource(t, f, 500*time.Millisecond, slowUI)
 
 	res, err := src.Call(context.Background(), "long_job", map[string]any{})
 	if err != nil {

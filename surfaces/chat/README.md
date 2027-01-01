@@ -575,6 +575,8 @@ go run . --config chat.json --workspace ~/code/project \
 | `exec.network` | `{"allow": [hosts], "ask": true}` through a local proxy |
 | `exec.shell.processes` | `exec_command`, `write_stdin`, `list_processes`, `kill_process` |
 | `exec.timeout`, `exec.maxOutput` | defaults `2m` and 1 MiB per stream |
+| `exec.formatters`, `exec.checks` | commands that run after each file edit; their output joins the edit's result (below) |
+| `exec.checkSwitch` | `set_checks`, so the model can switch a check off and back on |
 | `exec.writePaths`, `exec.denyRead`, `exec.denyEnv` | override the defaults; `[]` means none |
 | `languageServers` | diagnostics after each edit, `goto_definition`, `find_references` |
 | `repoMap` | a ranked repository map in the system prompt |
@@ -597,6 +599,26 @@ go run . --config chat.json --workspace ~/code/project \
 | neither | treated as destructive; always asked |
 | `allowNetwork` | network on for this command |
 | `timeout` | Go duration; overrides `exec.timeout` |
+
+This `exec` section runs `gofmt` on each Go file the agent edits, then vets its package:
+
+```json
+"exec": {
+  "formatters": [{ "name": "gofmt", "argv": ["gofmt", "-w", "{file}"], "extensions": [".go"] }],
+  "checks": [{ "name": "vet", "argv": ["go", "-C", "{dir}", "vet", "."], "extensions": [".go"] }]
+}
+```
+
+| Formatter or check field | Rule |
+|---|---|
+| `argv` | `{file}` is the edited file and `{dir}` its directory, relative to `dir` |
+| `dir` | defaults to the first root; a file outside it is skipped |
+| `extensions` | the files that trigger it; absent means every file |
+| `timeout` | Go duration; overrides `exec.timeout` |
+| order | formatters, then checks, then the language server |
+
+`go -C {dir} vet .` works in a repository with several modules, and `go vet {dir}` works only in
+the module at `dir`. `ext/exec/README.md` lists what a check reports.
 
 | Rule | Detail |
 |---|---|

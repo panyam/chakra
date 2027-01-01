@@ -1004,7 +1004,8 @@ def injection_commands(picks):
 
 def coding_commands(picks):
     """One `make coding-agent-exercise` per setup. The arm is the run's edit
-    tools, and +spec-given when the prompt had the spec's names."""
+    tools, +checks when checks ran after each edit, and +spec-given when the
+    prompt had the spec's names."""
     groups = {}
     for task, setup, _ in picks:
         groups.setdefault(setup, []).append(task)
@@ -1013,7 +1014,9 @@ def coding_commands(picks):
         arm, live = setup.split("/")
         parts = arm.split("+")
         args = [f"LIVE={live}", f"CA_ONLY={','.join(sorted(tasks, key=int))}"]
-        args.append(f"CA_EDIT_TOOLS={','.join(p for p in parts if p != 'spec-given')}")
+        args.append(f"CA_EDIT_TOOLS={','.join(p for p in parts if p not in ('checks', 'spec-given'))}")
+        if "checks" in parts:
+            args.append("CA_CHECKS=checks.json")
         if "spec-given" in parts:
             args.append("CA_SPEC_GIVEN=1")
         out.append("make coding-agent-exercise " + " ".join(shlex.quote(a) for a in args))

@@ -1,0 +1,742 @@
+{
+ "bench": "coding",
+ "jobs": [
+  "coding-20270101-123038"
+ ],
+ "source": "local",
+ "trials": [
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0.9,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "661",
+   "tools": {
+    "delete_file": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 7,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 74,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_vet": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 8,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 58,
+     "denied": 4,
+     "reasons": {
+      "invalid arguments: the model emitted arguments that are not valid JSON: <path>": 3
+     },
+     "refused": 3
+    },
+    "write_file": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "641",
+   "tools": {
+    "delete_file": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 18,
+     "denied": 0,
+     "reasons": {
+      "<path> file changed since it was read: expected <hash>, found <hash>; re-read it before editing": 3,
+      "<path> hunk N: hunk has an empty anchor": 1
+     },
+     "refused": 4
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 33,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 9,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 1,
+     "denied": 0,
+     "reasons": {
+      "run_test_one: argument \u2026 is not permitted; it must match <path>": 1
+     },
+     "refused": 1
+    },
+    "run_vet": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 6,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 70,
+     "denied": 6,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 7,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> it already exists. Read it first and pass expect_hash to replace it, or use edit_fil\u2026": 1
+     },
+     "refused": 1
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 1,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "545",
+   "tools": {
+    "edit_file": {
+     "calls": 11,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 38,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 4,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 29,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 11,
+     "denied": 4,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 3,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> it already exists. Read it first and pass expect_hash to replace it, or use edit_fil\u2026": 1
+     },
+     "refused": 1
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "546",
+   "tools": {
+    "edit_file": {
+     "calls": 13,
+     "denied": 0,
+     "reasons": {
+      "<path> hunk N: anchor not found: <path>": 1,
+      "<path> hunk N: anchor not found: \u2026": 1
+     },
+     "refused": 2
+    },
+    "list_files": {
+     "calls": 2,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> stat <path> no such file or directory": 1
+     },
+     "refused": 1
+    },
+    "read_file": {
+     "calls": 38,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 2,
+      "cannot access <path> stat <path> no such file or directory": 1
+     },
+     "refused": 3
+    },
+    "read_tool_result": {
+     "calls": 12,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 90,
+     "denied": 4,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "544",
+   "tools": {
+    "edit_file": {
+     "calls": 14,
+     "denied": 0,
+     "reasons": {
+      "<path> hunk N: anchor not found: \u2026\\\u2026": 1
+     },
+     "refused": 1
+    },
+    "read_file": {
+     "calls": 65,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 8,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 54,
+     "denied": 15,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0.7142857142857143,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "652",
+   "tools": {
+    "edit_file": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 6,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 60,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 1
+     },
+     "refused": 1
+    },
+    "read_tool_result": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_build": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_vet": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 14,
+     "denied": 0,
+     "reasons": {
+      "search_files needs a non-empty query": 2
+     },
+     "refused": 2
+    },
+    "shell": {
+     "calls": 87,
+     "denied": 7,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 6,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0.3333333333333333,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "561",
+   "tools": {
+    "list_files": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 25,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 109,
+     "denied": 7,
+     "reasons": {
+      "invalid arguments: the model emitted arguments that are not valid JSON: <path>": 1
+     },
+     "refused": 1
+    },
+    "write_file": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 1,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "531",
+   "tools": {
+    "delete_file": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 21,
+     "denied": 0,
+     "reasons": {
+      "invalid arguments: the model emitted arguments that are not valid JSON: <path> Reason is a short phr\u2026": 1
+     },
+     "refused": 1
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 50,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 9,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_build": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 7,
+     "denied": 0,
+     "reasons": {
+      "run_test: argument \u2026 is not permitted; it must match <path>": 2,
+      "sh <path> <path> timed out after NmNs and was killed. Output so far:": 3
+     },
+     "refused": 5
+    },
+    "run_test_one": {
+     "calls": 4,
+     "denied": 0,
+     "reasons": {
+      "run_test_one: argument \u2026 is not permitted; it must match <path>": 4
+     },
+     "refused": 4
+    },
+    "search_files": {
+     "calls": 33,
+     "denied": 0,
+     "refused": 0
+    },
+    "sheet": {
+     "calls": 1,
+     "denied": 1,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 16,
+     "denied": 1,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 3,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> it already exists. Read it first and pass expect_hash to replace it, or use edit_fil\u2026": 1
+     },
+     "refused": 1
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0.7142857142857143,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "506",
+   "tools": {
+    "edit_file": {
+     "calls": 18,
+     "denied": 0,
+     "reasons": {
+      "edit_file needs expect_hash; read the file first and pass the hash it returned": 1
+     },
+     "refused": 1
+    },
+    "read_file": {
+     "calls": 79,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 60,
+     "denied": 2,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": null,
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "498",
+   "tools": {
+    "apply_patch": {
+     "calls": 2,
+     "denied": 0,
+     "reasons": {
+      "apply_patch: <path> hunk N doesn't match the file; it expected these lines:": 2
+     },
+     "refused": 2
+    },
+    "edit_file": {
+     "calls": 2,
+     "denied": 0,
+     "reasons": {
+      "<path> file changed since it was read: expected x, found <hash>; re-read it before editing": 1
+     },
+     "refused": 1
+    },
+    "read_file": {
+     "calls": 28,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 1,
+     "denied": 0,
+     "reasons": {
+      "search_files needs a non-empty query": 1
+     },
+     "refused": 1
+    },
+    "shell": {
+     "calls": 116,
+     "denied": 3,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "9fef70984c1f",
+   "date": "2027-01-01T12:30:53.071761-08:00",
+   "error": "the provider returned HTTP 402 insufficient balance at step 71",
+   "job": "coding-20270101-123038",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "560",
+   "tools": {
+    "read_file": {
+     "calls": 43,
+     "denied": 0,
+     "reasons": {
+      "cannot access chakratest: read <path> is a directory": 1
+     },
+     "refused": 1
+    },
+    "read_tool_result": {
+     "calls": 4,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 46,
+     "denied": 1,
+     "refused": 0
+    }
+   }
+  }
+ ]
+}

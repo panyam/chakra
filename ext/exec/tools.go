@@ -271,20 +271,7 @@ func (s *Source) confine(p string) (string, error) {
 		p = filepath.Join(s.rootList()[0], p)
 	}
 
-	rest := ""
-	probe := p
-	for {
-		if real, err := filepath.EvalSymlinks(probe); err == nil {
-			p = filepath.Join(real, rest)
-			break
-		}
-		parent := filepath.Dir(probe)
-		if parent == probe {
-			break
-		}
-		rest = filepath.Join(filepath.Base(probe), rest)
-		probe = parent
-	}
+	p = resolveExisting(p)
 
 	for _, root := range s.rootList() {
 		rel, err := filepath.Rel(root, p)
@@ -296,6 +283,24 @@ func (s *Source) confine(p string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("%s is outside every workspace root", p)
+}
+
+// resolveExisting resolves the symlinks in the longest part of p that exists,
+// and keeps the rest as it is.
+func resolveExisting(p string) string {
+	rest := ""
+	probe := p
+	for {
+		if real, err := filepath.EvalSymlinks(probe); err == nil {
+			return filepath.Join(real, rest)
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(probe), rest)
+		probe = parent
+	}
 }
 
 func toolDef(c *command) core.ToolDef {
