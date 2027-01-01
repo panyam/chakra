@@ -68,18 +68,21 @@ helpdesk       10/10
 + tool search  10/10  +7
 ```
 
-On gemini-3.5-flash-lite, one run on 2026-12-31:
+On gemini-3.5-flash-lite, three runs of each task on 2026-12-31 (`REPEATS=3`):
 
 ```
-step           pass   change  usd/correct  sec/correct  tokens/correct
-helpdesk       10/10          $0.0021      2.52         3546
-+ 300 decoys   9/10   ~-1     $0.0134      4.20         91959
-+ tool search  10/10  ~+1     $0.0027      3.09         5015
+step           pass             change  usd/correct  sec/correct  tokens/correct
+helpdesk       10.0/10 (10-10)          $0.0020      2.30         3485
++ 300 decoys   9.0/10 (8-10)    ~-1.0   $0.0115      4.01         88280
++ tool search  10.0/10 (10-10)  ~+1.0   $0.0027      2.95         4976
 ```
 
-That model picks the right tool among 306 nearly every time. Its one miss looked for a customer in
-the CRM and in billing. With the search, each correct task is a fifth of the price. One run can't tell
-9/10 from 10/10.
+That model picks the right tool among 306 in 28 of 30 sessions. Both misses looked for Gus in the
+CRM. In a third session it refunded T3 twice in one step. The person was asked about each call, and
+the helpdesk refused the second refund. That session fails the approvals column with `5/4 refunds`.
+
+With the search, each correct task is about a quarter of the price. The pass counts overlap, so these
+runs don't show that the search picks tools better.
 
 ## The audit export
 

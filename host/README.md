@@ -169,7 +169,7 @@ The model searches for "refund an order", and the best matches are offered until
 | a config with a team | `NewApp` refuses it |
 
 Search hides tools to save tokens. It doesn't take a tool away from the agent, so use a policy for
-that. In `examples/agents/helpdesk`, 300 extra tools took a task from 3,500 tokens to 92,000, and
+that. In `examples/agents/helpdesk`, 300 extra tools took a task from 3,500 tokens to 88,000, and
 search brought it to 5,000.
 
 ## A turn
