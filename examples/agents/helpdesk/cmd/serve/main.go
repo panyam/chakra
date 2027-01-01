@@ -13,7 +13,7 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", "localhost:8097", "the address to listen on")
+	addr := flag.String("addr", "localhost:8789", "the address to listen on")
 	flag.Parse()
 	desk := helpdesk.NewDesk(map[string]string{"token-maya": helpdesk.Maya, "token-omar": helpdesk.Omar})
 	fmt.Printf("helpdesk on http://%s/mcp, tokens token-maya and token-omar\n", *addr)

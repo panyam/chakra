@@ -7,7 +7,8 @@
 #   coding         the coding agent at /code/, :8096
 #   copilot        the kanban board :8781 and its agent :8782
 #   host-exercise  the host exercise's MCP server, :8790/mcp
-#   helpdesk       the work agent's fake helpdesk, :8097/mcp
+#   helpdesk       the work agent's fake helpdesk, :8789/mcp
+#   ui-builder     the UI builder's screen, :8097
 #   docs           the docs site, :8085/chakra/
 #
 # Each demo watches its stamp in bin/dev, which build.sh touches only when the
@@ -64,6 +65,12 @@ rules:
       - action: include
         patterns: ["bin/dev/helpdesk.built", "scripts/dev/run.sh"]
     commands: ["scripts/dev/run.sh helpdesk"]
+
+  - name: ui-builder
+    watch:
+      - action: include
+        patterns: ["bin/dev/ui-builder.built", "scripts/dev/run.sh"]
+    commands: ["scripts/dev/run.sh ui-builder"]
 
   - name: docs
     # The site rebuilds its own pages as content changes, so this rule

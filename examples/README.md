@@ -5,6 +5,7 @@ Agent-focused examples grouped together, sharing a common demo harness.
 - **`agent-async`** manages async work (events and tasks) through chat.
 - **`multi-agent`** covers Phase 3 composition, with sub-agents as tools and handoff.
 - **`critic`** has a second model watch the primary agent's turns and inject graded steering notes.
+- **`ui-builder`** has an agent and a user edit one screen, and shows whose change survives.
 - **`deep-agent-supervisor`** supervises a server-advertised roster of specialist agents.
 - **`kitchen-sink`** wires every agent feature at once.
 

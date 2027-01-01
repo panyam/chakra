@@ -10,7 +10,7 @@ make work-agent-exercise                        # from the repo root, on the scr
 make work-agent-exercise LIVE=gemini-flash-lite PAR=3
 cd examples/agents/helpdesk
 make tui                                        # walk the ladder
-make serve-desk                                 # the helpdesk alone, on :8097
+make serve-desk                                 # the helpdesk alone, on :8789
 make desk LIVE=haiku AS=omar                    # chat with it as Omar, in agentchat
 ```
 

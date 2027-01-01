@@ -4,7 +4,7 @@ include ../common/agent.mk
 # The person desk signs in as: maya or omar.
 AS ?= maya
 
-serve-desk: ## Run the fake helpdesk MCP server on http://localhost:8097/mcp, as make dev does
+serve-desk: ## Run the fake helpdesk MCP server on http://localhost:8789/mcp, as make dev does
 	@cd $(AGENTS_DIR) && go run ./helpdesk/cmd/serve
 
 desk: ## Chat with the helpdesk in agentchat as AS=maya or AS=omar (LIVE=<connection>; needs make serve-desk or make dev running)

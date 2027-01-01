@@ -4,6 +4,6 @@
   "toolSearch": { "pinned": ["list_tickets", "get_ticket"] },
   "maxSteps": 20,
   "servers": [
-    { "id": "helpdesk", "url": "http://localhost:8097/mcp", "headers": { "Authorization": "Bearer ${HELPDESK_TOKEN}" } }
+    { "id": "helpdesk", "url": "http://localhost:8789/mcp", "headers": { "Authorization": "Bearer ${HELPDESK_TOKEN}" } }
   ]
 }
