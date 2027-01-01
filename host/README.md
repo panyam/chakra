@@ -304,6 +304,24 @@ detector ignores it.
 
 Set `stuck` or `WithStepStages`, not both. Two detectors would each send the model a note.
 
+### Check a reply while it is written
+
+An extension can stop a reply partway and ask again, by implementing `ReplyChecker`. `holdReply` keeps
+the text back until those checks pass it. Use it when a surface can't take text back, such as one
+that speaks it:
+
+```json
+"holdReply": "sentence"
+```
+
+| `holdReply` | The user gets |
+|---|---|
+| unset | each piece as it comes, and a stopped reply is taken off the screen |
+| `"sentence"` | one whole sentence at a time |
+| `"reply"` | nothing until the reply is complete |
+
+It covers the main agent only. See [hook points](../docs/HOOKS.md).
+
 ## Approval prompts
 
 ```mermaid

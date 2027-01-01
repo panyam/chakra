@@ -235,8 +235,9 @@ export function createConversationStore(client: Client<typeof HostService>, me: 
             setStreaming((s) => s + re.value.text);
             break;
           case "textWithdrawn":
-            setStreaming("");
-            push({ role: "system", text: `reply withdrawn: ${re.value.reason}` });
+            if (re.value.kept) commitAssistant();
+            else setStreaming("");
+            push({ role: "system", text: `reply ${re.value.kept ? "cut short" : "withdrawn"}: ${re.value.reason}` });
             break;
           case "toolBegin":
             setActivity(`calling ${re.value.call?.name || "tool"}…`);

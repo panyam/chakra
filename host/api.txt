@@ -283,6 +283,7 @@ pkg github.com/panyam/chakra/host, type Config struct, Compaction *CompactionCon
 pkg github.com/panyam/chakra/host, type Config struct, Connections *ConnectionsConfig
 pkg github.com/panyam/chakra/host, type Config struct, Critique *CritiqueConfig
 pkg github.com/panyam/chakra/host, type Config struct, FanOut []FanOutGroupConfig
+pkg github.com/panyam/chakra/host, type Config struct, HoldReply agent.ReplyHold
 pkg github.com/panyam/chakra/host, type Config struct, Instructions string
 pkg github.com/panyam/chakra/host, type Config struct, Interruptible bool
 pkg github.com/panyam/chakra/host, type Config struct, MaxEventLogRetention int

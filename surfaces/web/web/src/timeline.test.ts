@@ -31,6 +31,7 @@ describe("timeline summarize", () => {
   });
   it("says why a reply was withdrawn", () => {
     expect(summarize(runner({ case: "textWithdrawn", value: { reason: "it got stuck" } })).summary).toBe("withdrawn: it got stuck");
+    expect(summarize(runner({ case: "textWithdrawn", value: { reason: "it got stuck", kept: "Hi. " } })).summary).toBe("cut short: it got stuck");
   });
 
   it("summarizes an unrouted step by its usage alone", () => {

@@ -1014,6 +1014,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	runnerCfg.StepStages = append(runnerCfg.StepStages, o.stepStages...)
 	runnerCfg.TurnEnd = app.turnEndHooks
 	runnerCfg.ReplyChecks = app.replyChecks
+	runnerCfg.HoldReply = cfg.HoldReply
 	if app.connections != nil && len(cfg.Connections.StepRoutes) > 0 {
 		runnerCfg.StepStages = append(runnerCfg.StepStages,
 			StepRouteStage(cfg.Connections.StepRoutes, app.connections.Provider, app.connections.Active))

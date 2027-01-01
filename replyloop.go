@@ -50,7 +50,7 @@ func NewLoopCheck(cfg LoopConfig) ReplyCheck {
 		if times == 0 {
 			return ReplyVerdict{}, nil
 		}
-		return ReplyVerdict{Retry: fmt.Sprintf("Your last reply was stopped and removed, because it got stuck and repeated %q %d times in a row. Answer again, and don't repeat yourself.", clip(phrase, 120), times)}, nil
+		return ReplyVerdict{Retry: fmt.Sprintf("Your last reply was stopped, because it got stuck and repeated %q %d times in a row. Answer again, and don't repeat yourself.", clip(phrase, 120), times)}, nil
 	}
 }
 

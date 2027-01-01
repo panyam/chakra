@@ -147,3 +147,29 @@ func TestExtensionReplyCheckStopsAReply(t *testing.T) {
 		t.Errorf("the terminal showed %q", out.String())
 	}
 }
+
+// With a hold, the terminal never prints the sentence that the check refused.
+func TestHoldReplyReachesTheRunner(t *testing.T) {
+	ext := &gateExt{check: func(_ context.Context, r agent.PartialReply) (agent.ReplyVerdict, error) {
+		if strings.Contains(r.Ready, "approved") {
+			return agent.ReplyVerdict{Retry: "nobody agreed to it"}, nil
+		}
+		return agent.ReplyVerdict{}, nil
+	}}
+	stub := chakratest.NewStubProvider(chakratest.StubTurn{Text: "Let me look. Your refund is approved."}, chakratest.StubTurn{Text: "I asked first."})
+	var out strings.Builder
+	ts := startTestServer(t)
+	cfg := testConfig(ts.URL)
+	cfg.HoldReply = agent.HoldSentence
+	app, err := NewApp(cfg, &out, strings.NewReader(""), WithProvider(stub), WithExtension(ext))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if err := app.RunTurn(context.Background(), "refund me"); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); strings.Contains(got, "approved") || !strings.Contains(got, "Let me look. \n") || !strings.Contains(got, "reply cut short: nobody agreed to it") {
+		t.Errorf("the terminal showed %q", got)
+	}
+}

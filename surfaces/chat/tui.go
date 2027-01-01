@@ -233,7 +233,7 @@ func (s *tuiObserver) On(ev host.HostEvent) {
 func (s *tuiObserver) fold(ev host.HostEvent) []tea.Msg {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if ev.Kind == host.HostRunnerEvent && ev.RunnerEvent.Kind == agent.EventTextWithdrawn {
+	if ev.Kind == host.HostRunnerEvent && ev.RunnerEvent.Kind == agent.EventTextWithdrawn && ev.RunnerEvent.Text == "" {
 		s.withdraw(ev.RunnerEvent.Step)
 	}
 	before := s.buf.Len()
