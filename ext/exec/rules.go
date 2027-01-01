@@ -112,14 +112,19 @@ func (r PrefixRule) matches(argv []string) bool {
 	return true
 }
 
-// match returns the rule that decides argv. The longest matching prefix wins,
+// match returns the rule that decides c. The longest matching prefix wins,
 // and on a tie the most restrictive decision wins. ok is false when no rule
-// matches.
-func (rs *Rules) match(argv []string) (PrefixRule, bool) {
+// matches, and when a wildcard leaves open which rule does.
+func (rs *Rules) match(c scriptCommand) (PrefixRule, bool) {
 	var best PrefixRule
 	found := false
 	for _, r := range rs.rules {
-		if !r.matches(argv) {
+		if c.wild >= 0 && len(r.Prefix) > c.wild && (PrefixRule{Prefix: r.Prefix[:c.wild]}).matches(c.argv) {
+			// The wildcard could become the word this rule needs, as
+			// git pus? becomes git push.
+			return PrefixRule{}, false
+		}
+		if !r.matches(c.argv) {
 			continue
 		}
 		if !found || len(r.Prefix) > len(best.Prefix) ||
@@ -144,48 +149,63 @@ func strictness(d Decision) int {
 // matched piece by piece, rather than matched as "bash -c ...".
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true}
 
+// scriptCommand is one simple command. wild is the index of the first word with a
+// wildcard, or -1 when there is none. The shell replaces that word with the
+// files it matches, so only the words before it are certain.
+type scriptCommand struct {
+	argv []string
+	wild int
+}
+
 // commandsOf returns the simple commands in argv. A plain argv is one command.
 // A shell given a script with -c (or -lc) yields the script's commands, split
 // on &&, ||, ; and |. The splitter doesn't understand redirection,
-// substitution, subshells, globs, variables, environment assignments or most
-// backslashes. If the script uses any of them, ok is false, and the caller
+// substitution, subshells, variables, environment assignments, most
+// wildcards or most backslashes. If the script uses any of them, ok is false, and the caller
 // must treat argv as matching no rule.
-func commandsOf(argv []string) (cmds [][]string, ok bool) {
+func commandsOf(argv []string) (cmds []scriptCommand, ok bool) {
 	if len(argv) == 3 && shells[filepath.Base(argv[0])] && (argv[1] == "-c" || argv[1] == "-lc") {
 		return splitScript(argv[2])
 	}
 	if len(argv) == 0 {
 		return nil, false
 	}
-	return [][]string{argv}, true
+	return []scriptCommand{{argv: argv, wild: -1}}, true
 }
 
 // splitScript tokenizes a shell script conservatively. It accepts plain words,
 // single-quoted strings, and double-quoted strings without $ or ` in them,
-// separated into commands by the four list operators. It expands a leading ~
-// and drops redirects that write nowhere (discardRedirect). Anything else
-// makes it give up, because a construct it misread could hide a command from
+// separated into commands by the four list operators. It expands a leading ~,
+// notes where a * or ? is (wildcardOK says which), and drops redirects that
+// write nowhere (discardRedirect). Anything else makes it give up, because a construct it misread could hide a command from
 // the rules.
-func splitScript(script string) ([][]string, bool) {
-	var cmds [][]string
-	var cur []string
+func splitScript(script string) ([]scriptCommand, bool) {
+	var cmds []scriptCommand
+	cur := scriptCommand{wild: -1}
 	var word strings.Builder
-	inWord := false
+	inWord, wild, badWild := false, false, false
 
 	endWord := func() {
-		if inWord {
-			cur = append(cur, word.String())
-			word.Reset()
-			inWord = false
+		if !inWord {
+			return
 		}
+		if wild {
+			badWild = badWild || !wildcardOK(word.String())
+			if cur.wild < 0 {
+				cur.wild = len(cur.argv)
+			}
+		}
+		cur.argv = append(cur.argv, word.String())
+		word.Reset()
+		inWord, wild = false, false
 	}
 	endCmd := func() bool {
 		endWord()
-		if len(cur) == 0 {
+		if len(cur.argv) == 0 || badWild {
 			return false
 		}
 		cmds = append(cmds, cur)
-		cur = nil
+		cur = scriptCommand{wild: -1}
 		return true
 	}
 
@@ -242,7 +262,10 @@ func splitScript(script string) ([][]string, bool) {
 			}
 			word.WriteString(n)
 			inWord = true
-		case strings.IndexByte("<>()$`\\*?[]{}!#\n\r", c) >= 0:
+		case c == '*' || c == '?':
+			word.WriteByte(c)
+			inWord, wild = true, true
+		case strings.IndexByte("<>()$`\\[]{}!#\n\r", c) >= 0:
 			return nil, false
 		default:
 			word.WriteByte(c)
@@ -253,11 +276,30 @@ func splitScript(script string) ([][]string, bool) {
 		return nil, false
 	}
 	for _, cmd := range cmds {
-		if strings.Contains(cmd[0], "=") {
+		if strings.Contains(cmd.argv[0], "=") {
 			return nil, false
 		}
 	}
 	return cmds, true
+}
+
+// wildcardOK reports whether every shell expands the wildcards in word alike,
+// and only to files below the folder written before them. ** goes any number
+// of folders down in some shells. .* matches .. in some, and a .. after a
+// wildcard starts from wherever a link leads.
+func wildcardOK(word string) bool {
+	if strings.Contains(word, "**") {
+		return false
+	}
+	seen := false
+	for _, seg := range strings.Split(word, "/") {
+		wild := strings.ContainsAny(seg, "*?")
+		if seen && seg == ".." || wild && len(seg) > 1 && seg[0] == '.' && strings.IndexByte(".*?", seg[1]) >= 0 {
+			return false
+		}
+		seen = seen || wild
+	}
+	return true
 }
 
 // escapes reports whether a backslash in a double-quoted string changes what

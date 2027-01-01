@@ -169,6 +169,51 @@ func TestReachOfAScript(t *testing.T) {
 }
 
 // An argv runs with no shell, so its words are taken as they are.
+// rc is a link out of the workspace. A wildcard that picks it reads the file
+// it leads to.
+func TestReachFollowsAWildcardThroughALink(t *testing.T) {
+	e, base := reachFixture(t)
+	for name, to := range map[string]string{"sub/in": "b.go", "dir": "../home", "a[1].go": "../home/bin/tool"} {
+		if err := os.Symlink(to, filepath.Join(base, "work", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for script, want := range map[string]string{
+		"cat *":               "cat home, cat home/.zshrc, cat home/bin/tool",
+		"cat r?":              "cat home/.zshrc",
+		"cat a.*":             "",
+		"cat sub/*":           "",
+		"cat */b.go":          "",
+		"cat d*/bin/tool":     "cat home/bin/tool",
+		"cat 'a[1]'*":         "cat home/bin/tool",
+		"cd sub && cat ../r*": "cat home/.zshrc",
+		"cat --file=r*":       "cat home/.zshrc",
+		"cat x < r*":          "redirect home/.zshrc",
+		"ls ../home/*":        "ls home/*",
+		"grep 'r.*' a.go":     "",
+		"cat missing/*/x*":    "",
+	} {
+		got := describe(base, reachCall(t, e, ShellTool, map[string]any{"command": []string{"bash", "-lc", script}}))
+		if got != want {
+			t.Errorf("%q reaches %q, want %q", script, got, want)
+		}
+	}
+}
+
+func TestAWildcardOverTooManyFilesIsUnknown(t *testing.T) {
+	root := t.TempDir()
+	for i := range maxWildcard/100 + 1 {
+		if err := os.MkdirAll(filepath.Join(root, fmt.Sprint(i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := &reachFinder{roots: []string{root}, dir: root}
+	f.links(root+"/*"+"/../*", "ls")
+	if len(f.found) != 1 || f.found[0].Where != agent.ReachUnknown {
+		t.Errorf("found %v", f.found)
+	}
+}
+
 func TestReachOfAnArgv(t *testing.T) {
 	e, base := reachFixture(t)
 	for _, c := range []struct {

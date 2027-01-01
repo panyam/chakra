@@ -363,6 +363,69 @@ func (f *reachFinder) path(p, action string) {
 	if r := agent.PathReach(f.roots, full, action); r.Where == agent.ReachOutside {
 		f.add(r)
 	}
+	if strings.ContainsAny(full, "*?") {
+		f.links(full, action)
+	}
+}
+
+// maxWildcard bounds how many directory entries links reads.
+const maxWildcard = 20000
+
+// links reports where a pattern's links lead. Say notes in the workspace is a
+// link to ~/notes. Then cat n* reads ~/notes, and the pattern alone doesn't
+// show it. A quoted pattern goes through here too, since the word has lost
+// its quotes, and at worst that reports a link the command doesn't follow.
+func (f *reachFinder) links(pattern, action string) {
+	segs := strings.Split(pattern[1:], "/")
+	first := slices.IndexFunc(segs, func(s string) bool { return strings.ContainsAny(s, "*?") })
+	// What lies below base is reported already, or is inside.
+	base := "/" + filepath.Join(segs[:first]...)
+	type found struct {
+		path   string
+		linked bool
+	}
+	at, left := []found{{path: base}}, maxWildcard
+	for i := first; i < len(segs); i++ {
+		var next []found
+		for _, dir := range at {
+			names := []string{segs[i]}
+			if strings.ContainsAny(segs[i], "*?") {
+				names = nil
+				entries, _ := os.ReadDir(dir.path)
+				if left -= len(entries); left < 0 {
+					f.unknown("a wildcard over too many files")
+					return
+				}
+				for _, e := range entries {
+					if matchName(segs[i], e.Name()) {
+						names = append(names, e.Name())
+					}
+				}
+			}
+			for _, name := range names {
+				p := filepath.Join(dir.path, name)
+				if st, err := os.Lstat(p); err == nil {
+					next = append(next, found{p, dir.linked || st.Mode()&os.ModeSymlink != 0})
+				}
+			}
+		}
+		at = next
+	}
+	for _, m := range at {
+		if !m.linked || agent.PathReach([]string{base}, m.path, action).Where == agent.ReachInside {
+			continue
+		}
+		if r := agent.PathReach(f.roots, m.path, action); r.Where == agent.ReachOutside {
+			f.add(r)
+		}
+	}
+}
+
+// matchName matches one file name against a pattern of * and ?. Every other
+// character is itself.
+func matchName(pattern, name string) bool {
+	ok, _ := filepath.Match(strings.NewReplacer(`\`, `\\`, `[`, `\[`).Replace(pattern), name)
+	return ok
 }
 
 // resolveIn is where p leads for a command that runs in dir.
