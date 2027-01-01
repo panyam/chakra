@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 )
 
@@ -82,4 +83,22 @@ func (r *Runner) checkReply(ctx context.Context, reply PartialReply) (ReplyVerdi
 		}
 	}
 	return ReplyVerdict{}, nil
+}
+
+// estimateUsage estimates a stopped call's tokens from the text that went each
+// way, at CharTokenEstimator's ratio. Providers report usage last, so closing
+// the stream loses it, and a token budget would count the call as free. It
+// leaves out pictures and other media.
+func estimateUsage(req ProviderRequest, resp *ProviderResponse) *Usage {
+	in := append([]Message{{Text: req.Instructions}}, req.Messages...)
+	if len(req.Tools) > 0 {
+		if tools, err := json.Marshal(req.Tools); err == nil {
+			in = append(in, Message{Text: string(tools)})
+		}
+	}
+	est := CharTokenEstimator{}
+	return &Usage{
+		InputTokens:  est.Estimate(in),
+		OutputTokens: est.Estimate([]Message{{Text: resp.Text, ToolCalls: resp.ToolCalls}, {Text: resp.Reasoning}}),
+	}
 }

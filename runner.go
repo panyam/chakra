@@ -352,7 +352,9 @@ type TurnResult struct {
 	// Usage sums every model call this Runner made during the turn: each
 	// step of the loop plus the finalizing Generate of a structured-output
 	// turn. Steps whose provider reported no usage contribute zero, so an
-	// under-reporting provider yields an undercount rather than an error.
+	// under-reporting provider yields an undercount rather than an error. A
+	// reply that a ReplyCheck stopped is the exception. Providers report usage
+	// at the end of a stream, so its tokens are estimated from the text.
 	//
 	// It does not include sub-agents. A child reached through AgentSource,
 	// AsyncAgentSource, FanOutSource, Team, or AgentPool runs its own Runner
@@ -731,6 +733,9 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			stepSpan.RecordError(err)
 			stepSpan.End()
 			return nil, r.failSpan(emit, turnSpan, err)
+		}
+		if stopped.refuses() && resp.Usage == nil {
+			resp.Usage = estimateUsage(stepReq, resp)
 		}
 		if resp.Usage != nil {
 			usage = usage.Add(*resp.Usage)

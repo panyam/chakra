@@ -217,3 +217,32 @@ func TestReplyMessageIDs(t *testing.T) {
 		t.Errorf("note %q, reply %q", a, b)
 	}
 }
+
+func TestAStoppedReplyCountsItsTokens(t *testing.T) {
+	long := strings.Repeat("word ", 80) // 400 characters, so about 100 tokens
+	ask := func(first StubTurn, budget TreeBudget) (*TurnResult, []Event, error) {
+		return runTurnEnd(t, RunnerConfig{
+			Provider: NewStubProvider(first, streamed("fine")), Instructions: long, TreeBudget: budget,
+			ReplyChecks: []ReplyCheck{noBad(ReplyVerdict{Retry: badNote})},
+		})
+	}
+	res, events, err := ask(streamed(long, "BAD"), TreeBudget{})
+	if err != nil || res.Usage.OutputTokens != 100 || res.Usage.InputTokens < 100 || res.Usage.InputTokens > 110 {
+		t.Errorf("usage %+v %v, want about 100 tokens each way", res.Usage, err)
+	}
+	if u := kindsOf(events, EventStep)[0].Usage; u == nil || *u != res.Usage {
+		t.Errorf("the step reported %+v, and the turn %+v", u, res.Usage)
+	}
+
+	// What the provider did report wins over the estimate.
+	reported := streamed(long, "BAD")
+	reported.Deltas = append([]Delta{{Kind: DeltaUsage, Usage: &Usage{InputTokens: 7, OutputTokens: 3}}}, reported.Deltas...)
+	if res, _, err = ask(reported, TreeBudget{}); err != nil || res.Usage.InputTokens != 7 || res.Usage.OutputTokens != 3 {
+		t.Errorf("usage %+v %v, want the provider's", res.Usage, err)
+	}
+
+	// The second call would pass a budget that the stopped one already spent.
+	if _, _, err = ask(streamed(long, "BAD"), TreeBudget{MaxTokens: 150}); !errors.Is(err, ErrTreeBudget) {
+		t.Errorf("a stopped reply cost the budget nothing: %v", err)
+	}
+}

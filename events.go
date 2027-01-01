@@ -92,7 +92,8 @@ const (
 	// EventStep closes one model call. Step is the call. Model is the name a
 	// StepStage gave it through StepView.ProviderName (#185), and it is empty
 	// when no stage named the step. Usage holds what the provider reported for
-	// the call, or nil when it reported none. It fires after the call's deltas
+	// the call, or nil when it reported none. For a reply that a ReplyCheck
+	// stopped, it is an estimate unless the provider had already reported. It fires after the call's deltas
 	// and before its tool calls run. Every step emits one, so a watcher can
 	// sum the usage of a turn that is killed before EventTurnEnd (#262). The
 	// sum leaves out a structured or guided finalize call, which TurnResult
