@@ -271,3 +271,18 @@ func TestRewriteFaultsFailTheTurn(t *testing.T) {
 		}
 	}
 }
+
+func TestTwoRewritesOfOneSentenceAddUp(t *testing.T) {
+	r := RunnerConfig{
+		Provider: NewStubProvider(streamed("An apple. And more")), HoldReply: HoldSentence,
+		ReplyChecks: []ReplyCheck{swapText("apple", "pear"), swapText("pear", "fig"), func(_ context.Context, r PartialReply) (ReplyVerdict, error) {
+			if !strings.HasSuffix(r.Text, r.Ready) || strings.Contains(r.Text, "apple") {
+				t.Errorf("the last check got %+v", r)
+			}
+			return ReplyVerdict{}, nil
+		}},
+	}
+	if res, events, err := runTurnEnd(t, r); err != nil || shown(events) != "An fig. And more" || res.Text != shown(events) {
+		t.Errorf("showed %q, %+v %v", shown(events), res, err)
+	}
+}
