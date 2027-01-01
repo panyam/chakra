@@ -229,6 +229,10 @@ type App struct {
 	// through (Dispatch / Commands). Built in NewApp.
 	commands *CommandRegistry
 
+	// switchMu makes one change of the model or the approval mode whole: the
+	// old value, the new one and the saved one (switchProvider,
+	// switchApproval).
+	switchMu sync.Mutex
 	// updateMu orders HostSessionUpdated events (announceUpdate).
 	updateMu sync.Mutex
 
@@ -1464,23 +1468,49 @@ func (a *App) ModelLabel() string {
 // model call; a turn already streaming finishes on its original provider.
 // Every observer gets a HostSessionUpdated.
 func (a *App) SwitchProvider(name string) error {
-	if err := a.switchProvider(name); err != nil {
-		return err
-	}
-	a.announceUpdate("model: "+a.ModelLabel(), DispatchOptions{})
-	return nil
-}
-
-func (a *App) switchProvider(name string) error {
-	if a.connections == nil {
-		return fmt.Errorf("host: no connections configured")
-	}
-	p, err := a.connections.SetActive(name)
+	label, _, err := a.switchProvider(name, false)
 	if err != nil {
 		return err
 	}
-	a.providerSwitch.set(p)
+	a.announceUpdate("model: "+label, DispatchOptions{})
 	return nil
+}
+
+// switchProvider switches to name and returns its label, and whether another
+// connection was active before. Two clients can switch at once (#760), so the
+// connection shown and the provider that answers change under one lock. save
+// writes the choice to the config overlay too.
+func (a *App) switchProvider(name string, save bool) (label string, changed bool, err error) {
+	if a.connections == nil {
+		return "", false, fmt.Errorf("host: no connections configured")
+	}
+	a.switchMu.Lock()
+	defer a.switchMu.Unlock()
+	was := a.connections.Active()
+	p, err := a.connections.SetActive(name)
+	if err != nil {
+		return "", false, err
+	}
+	a.providerSwitch.set(p)
+	if save {
+		a.persistOverlay("provider", func(o *configOverlay) error {
+			return o.setActiveConnection(name)
+		})
+	}
+	return a.ModelLabel(), was != name, nil
+}
+
+// switchApproval sets the approval mode, saves it to the config overlay, and
+// reports whether it was another one before.
+func (a *App) switchApproval(mode agent.ApprovalMode) (changed bool) {
+	a.switchMu.Lock()
+	defer a.switchMu.Unlock()
+	was := a.approval.DefaultMode()
+	a.approval.SetDefaultMode(mode)
+	a.persistOverlay("approval mode", func(o *configOverlay) error {
+		return o.setApprovalMode(approvalModeName(mode))
+	})
+	return was != mode
 }
 
 // emit records a host event on the retained log and delivers it synchronously
