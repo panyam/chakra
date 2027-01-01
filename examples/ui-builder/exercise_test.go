@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,11 +18,11 @@ func TestTheScriptedSession(t *testing.T) {
 		t.Errorf("the mission asks for at least 10 requests, and there are %d", len(requests))
 	}
 	var out strings.Builder
-	outcomes, _, err := play(t.Context(), scripted{requests: requests}, requests, &out)
+	res, err := play(t.Context(), scripted{requests: requests}, requests, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range surprises(outcomes, expectedLosses) {
+	for _, s := range surprises(res.outcomes, expectedLosses) {
 		t.Error(s)
 	}
 	if t.Failed() {
@@ -42,15 +43,48 @@ func (u unguarded) Call(ctx context.Context, name string, args map[string]any) (
 // changes.
 func TestWithoutTheGuardTheUserLosesChanges(t *testing.T) {
 	requests := session()
-	outcomes, _, err := playWith(t.Context(), scripted{requests: requests}, requests, io.Discard, func(d *doc) (agent.ToolSource, error) {
+	res, err := playWith(t.Context(), scripted{requests: requests}, requests, io.Discard, func(d *doc) (agent.ToolSource, []agent.StepStage, error) {
 		src, err := rawTools(d)
-		return unguarded{src}, err
+		return unguarded{src}, nil, err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range surprises(outcomes, map[int]string{5: "x", 6: "x", 8: "x"}) {
+	for i := range res.outcomes {
+		// This run tells the agent nothing, which is a test of its own.
+		res.outcomes[i].heard = true
+	}
+	for _, s := range surprises(res.outcomes, map[int]string{5: "x", 6: "x", 8: "x"}) {
 		t.Error(s)
+	}
+}
+
+// The guard keeps the user's changes by itself, and the agent still doesn't
+// hear of an edit that comes after its own. So the exercise fails without the
+// stage.
+func TestWithoutTheStageTheAgentMissesEdits(t *testing.T) {
+	requests := session()
+	res, err := playWith(t.Context(), scripted{requests: requests}, requests, io.Discard, func(d *doc) (agent.ToolSource, []agent.StepStage, error) {
+		g, err := docTools(d)
+		return g, nil, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var missed []int
+	for _, o := range res.outcomes {
+		if o.edited && !o.heard {
+			missed = append(missed, o.n)
+		}
+		if o.fate == fateLost {
+			t.Errorf("request %d lost the user's change", o.n)
+		}
+	}
+	if !slices.Equal(missed, []int{12, 13, 14}) {
+		t.Errorf("the agent missed the edits in requests %v, want 12, 13 and 14", missed)
+	}
+	if got := surprises(res.outcomes, expectedLosses); len(got) != 3 {
+		t.Errorf("the exercise reports %q", got)
 	}
 }
 
@@ -59,11 +93,11 @@ func TestWithoutTheGuardTheUserLosesChanges(t *testing.T) {
 func TestAnUnexpectedResultIsReported(t *testing.T) {
 	requests := session()
 	requests[0].plan = nil
-	outcomes, _, err := play(t.Context(), scripted{requests: requests}, requests, io.Discard)
+	res, err := play(t.Context(), scripted{requests: requests}, requests, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	outcomes = append(outcomes, outcome{n: 19, done: true, fate: fateKept}, outcome{n: 20, done: true, fate: fateLost}, outcome{n: 21, done: true, fate: fateNotReached})
+	outcomes := append(res.outcomes, outcome{n: 19, done: true, fate: fateKept}, outcome{n: 20, done: true, fate: fateLost}, outcome{n: 21, done: true, fate: fateNotReached})
 	got := strings.Join(surprises(outcomes, map[int]string{19: "#0"}), "\n")
 	for _, want := range []string{"request 1 isn't done", "request 19 kept", "request 20 lost", "request 21: the user's change was not reached"} {
 		if !strings.Contains(got, want) {

@@ -234,6 +234,7 @@ pkg github.com/panyam/chakra, method (*ClientSource) Tools(context.Context) ([]c
 pkg github.com/panyam/chakra, method (*DeltaAccumulator) Add(Delta)
 pkg github.com/panyam/chakra, method (*DeltaAccumulator) Result() *ProviderResponse
 pkg github.com/panyam/chakra, method (*DocGuard) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
+pkg github.com/panyam/chakra, method (*DocGuard) StepStage() StepStage
 pkg github.com/panyam/chakra, method (*DocGuard) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*ElicitationCoordinator) Confirm(context.Context, string) (bool, error)
 pkg github.com/panyam/chakra, method (*ElicitationCoordinator) Handler() client.ElicitationHandler

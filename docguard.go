@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -57,6 +58,11 @@ type SharedDoc interface {
 	// A version must be hard to guess. Suppose versions count 7, 8, 9. A
 	// model at 7 makes an edit, guesses that the document is now at 8, and
 	// never learns that 8 was the user's change.
+	//
+	// Keeping the changes is up to the document. One that loses them, in a
+	// restart or to save space, returns ErrUnknownDocVersion for the old
+	// versions. The model then has to read the document again, and nothing is
+	// overwritten.
 	ChangesSince(ctx context.Context, version string) (current string, changes []DocChange, err error)
 }
 
@@ -199,6 +205,133 @@ func (g *DocGuard) Call(ctx context.Context, name string, args map[string]any) (
 		return &out, nil
 	}
 	return nil, docHeld("Not done. The document kept changing. Read it again, then retry.")
+}
+
+// StepStage tells the model what others changed, before its next call (#614).
+// Suppose a user adds a button while the agent works on the same section.
+// Without the stage, the agent learns of it only when Call holds back an edit
+// or lists the change in an edit's result. An agent with nothing left to edit
+// never learns of it.
+//
+// The note lists the changes and gives the document's new version, so an edit
+// that follows it isn't held for a change the model read about. It adds
+// nothing when there is nothing new. It is a session message, as a host's
+// events are, so later turns see it too. A change makes no model call by
+// itself, and one made between turns waits for the next turn.
+//
+// The stage takes the version the model last saw from the messages: from this
+// source's tool results, and from its own notes. So it keeps no state, and a
+// turn that is rolled back takes its notes with it. A tool that reads the
+// document must give the version on a line of its own, as "version: 7-K2QD",
+// or in JSON as "version":"7-K2QD". Until the model has read a version, the
+// stage is silent.
+//
+// The note is a system message with DocChange.Text in it. If people outside
+// the session can edit the document, keep their words out of Text.
+//
+// The guard still has to wrap the tools. The user can change the document
+// after the note and before the edit.
+func (g *DocGuard) StepStage() StepStage {
+	return StepStage{
+		Name:  "agent.doc_changes",
+		Scope: ScopeSession,
+		Run: func(ctx context.Context, _ StepInfo, v StepView) (StepView, error) {
+			if note := g.note(ctx, v.Messages); note != "" {
+				v.Messages = append(slices.Clip(v.Messages), Message{Role: RoleSystem, Text: note})
+			}
+			return v, nil
+		},
+	}
+}
+
+const (
+	docNote     = "The document was changed since you last looked:"
+	docLostNote = "The document may have changed since you last looked, and there is no record of how. Read it again before you edit it."
+)
+
+// note is what to tell the model before its next call, or "".
+func (g *DocGuard) note(ctx context.Context, msgs []Message) string {
+	var current string
+	var unseen []DocChange
+	known := false
+	versions := g.lastVersions(ctx, msgs)
+	for _, v := range versions {
+		now, changes, err := g.unseen(ctx, v)
+		switch {
+		case errors.Is(err, ErrUnknownDocVersion):
+		case err != nil:
+			// The document can't be read right now. An edit would get the
+			// same error, and the model would see it there.
+			return ""
+		case !known || len(changes) < len(unseen):
+			current, unseen, known = now, changes, true
+		}
+	}
+	switch {
+	case len(versions) == 0:
+		return ""
+	case !known:
+		return docLostNote
+	case len(unseen) == 0:
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(docNote)
+	for _, c := range unseen {
+		fmt.Fprintf(&b, "\n- %s: %s", c.By, c.Text)
+		if c.AfterRequest {
+			b.WriteString(" (after the user's request, so it wins over the request)")
+		}
+	}
+	return b.String() + "\nversion: " + current
+}
+
+// docVersion finds a version on a line of its own or in JSON. In JSON, a
+// quote inside a text is escaped, so a text can't look like the field.
+var docVersion = regexp.MustCompile(`(?m)(?:^version: |"version": ?")([^\s",}]+)`)
+
+// lastVersions are the versions in the newest message that has any. Results
+// of one reply's calls arrive together and in no useful order, so it takes
+// the versions of all of them.
+func (g *DocGuard) lastVersions(ctx context.Context, msgs []Message) []string {
+	mine := g.callIDs(ctx, msgs)
+	var out []string
+	for _, m := range slices.Backward(msgs) {
+		if len(out) > 0 && m.Role != RoleTool {
+			break
+		}
+		if m.Role == RoleSystem && m.Text == docLostNote {
+			break
+		}
+		result := m.Role == RoleTool && mine[m.ToolCallID]
+		if !result && !(m.Role == RoleSystem && strings.HasPrefix(m.Text, docNote)) {
+			continue
+		}
+		if all := docVersion.FindAllStringSubmatch(m.Text, -1); len(all) > 0 {
+			out = append(out, all[len(all)-1][1])
+		}
+	}
+	return out
+}
+
+// callIDs are the calls in msgs to this source's tools. Another tool's result
+// may well have a version in it, such as a package's.
+func (g *DocGuard) callIDs(ctx context.Context, msgs []Message) map[string]bool {
+	defs, err := g.src.Tools(ctx)
+	if err != nil {
+		return nil
+	}
+	ids := map[string]bool{}
+	for _, m := range msgs {
+		for _, c := range m.ToolCalls {
+			// A MultiSource offers a name that two sources share as id/name.
+			name := c.Name[strings.LastIndex(c.Name, "/")+1:]
+			if slices.ContainsFunc(defs, func(d core.ToolDef) bool { return d.Name == name || d.Name == c.Name }) {
+				ids[c.ID] = true
+			}
+		}
+	}
+	return ids
 }
 
 // unseen is the current version, and what others changed after base.
