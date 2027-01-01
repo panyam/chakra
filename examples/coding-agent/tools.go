@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -98,12 +99,15 @@ type runFile struct {
 	Rows    []runRow  `json:"rows"`
 }
 
-// runRow is one task. Setup is <arm>/<connection>.
+// runRow is one task. Setup is <arm>/<connection>. Error is set when the agent
+// never took a step, such as on a bad key or config. That says nothing about
+// the model, so the history leaves the row out.
 type runRow struct {
 	Task   string             `json:"task"`
 	Setup  string             `json:"setup"`
 	Scores map[string]float64 `json:"scores"`
 	Tools  toolCounts         `json:"tools,omitempty"`
+	Error  string             `json:"error,omitempty"`
 }
 
 // scores are the task's grades, each from 0 to 1. spec is the share of its
@@ -127,7 +131,12 @@ func (r result) scores() map[string]float64 {
 func writeRun(dir, live, arm, commit string, started time.Time, results []result) error {
 	doc := runFile{Bench: "coding", Live: live, Commit: commit, Started: started}
 	for _, r := range results {
+		lost := ""
+		if r.Steps == 0 {
+			lost = fmt.Sprintf("the agent took no step, exit %d", r.ExitCode)
+		}
 		doc.Rows = append(doc.Rows, runRow{
+			Error:  lost,
 			Task:   strconv.Itoa(r.Issue),
 			Setup:  arm + "/" + live,
 			Scores: r.scores(),
@@ -144,26 +153,79 @@ func writeRun(dir, live, arm, commit string, started time.Time, results []result
 	return os.WriteFile(filepath.Join(dir, "run.json"), append(b, '\n'), 0o644)
 }
 
-// armOf names what a run offered: the edit tools its workspace file sets, or
-// "default" when it sets none, and "+spec-given" when the prompt had the
-// spec's names.
-func armOf(workspace string, specGiven bool) (string, error) {
-	b, err := os.ReadFile(workspace)
-	if err != nil {
+// connectionsFile is the part of a host config this command reads. Editing
+// works on the whole file, so the rest of it is kept.
+type connectionsFile struct {
+	Connections struct {
+		Active      string `json:"active"`
+		Connections map[string]struct {
+			EditTools []string `json:"editTools"`
+		} `json:"connections"`
+	} `json:"connections"`
+}
+
+// armOf names what a run offered: the edit tools its connection sets, or its
+// workspace file's when the connection sets none, or "default". It adds
+// "+spec-given" when the prompt had the spec's names.
+func armOf(config, workspace, connection string, specGiven bool) (string, error) {
+	var c connectionsFile
+	if err := readJSON(config, &c); err != nil {
 		return "", err
 	}
 	var ws struct {
 		EditTools []string `json:"editTools"`
 	}
-	if err := json.Unmarshal(b, &ws); err != nil {
+	if err := readJSON(workspace, &ws); err != nil {
 		return "", err
 	}
+	tools := ws.EditTools
+	if own := c.Connections.Connections[connection].EditTools; own != nil {
+		tools = own
+	}
 	arm := "default"
-	if len(ws.EditTools) > 0 {
-		arm = strings.Join(slices.Sorted(slices.Values(ws.EditTools)), "+")
+	if len(tools) > 0 {
+		arm = strings.Join(slices.Sorted(slices.Values(tools)), "+")
 	}
 	if specGiven {
 		arm += "+spec-given"
 	}
 	return arm, nil
+}
+
+// withEditTools copies config into dir with connection's editTools set, and
+// returns the copy's path. An empty connection means the active one.
+func withEditTools(config, dir, connection string, tools []string) (string, error) {
+	var c connectionsFile
+	if err := readJSON(config, &c); err != nil {
+		return "", err
+	}
+	if connection == "" {
+		connection = c.Connections.Active
+	}
+	if _, ok := c.Connections.Connections[connection]; !ok {
+		return "", fmt.Errorf("-edit-tools: %s has no connection %q", config, connection)
+	}
+	var doc map[string]any
+	if err := readJSON(config, &doc); err != nil {
+		return "", err
+	}
+	conn := doc["connections"].(map[string]any)["connections"].(map[string]any)[connection].(map[string]any)
+	conn["editTools"] = tools
+	b, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "config.json")
+	return path, os.WriteFile(path, append(b, '\n'), 0o644)
+}
+
+func readJSON(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
 }

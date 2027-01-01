@@ -59,8 +59,8 @@ func TestReasonTakesOutWhatDiffersBetweenCalls(t *testing.T) {
 func TestWriteRunHasOneRowPerTask(t *testing.T) {
 	dir := t.TempDir()
 	rs := []result{
-		{Issue: 544, Tests: true, Spec: &specScore{Pass: 3, Total: 4}, Tools: toolCounts{"shell": {Calls: 2}}},
-		{Issue: 641},
+		{Issue: 544, Steps: 9, Tests: true, Spec: &specScore{Pass: 3, Total: 4}, Tools: toolCounts{"shell": {Calls: 2}}},
+		{Issue: 641, ExitCode: 5},
 	}
 	if err := writeRun(dir, "deepseek", "edit_ranges", "abc", time.Unix(0, 0).UTC(), rs); err != nil {
 		t.Fatal(err)
@@ -75,27 +75,56 @@ func TestWriteRunHasOneRowPerTask(t *testing.T) {
 	}
 	want := runFile{Bench: "coding", Live: "deepseek", Commit: "abc", Started: time.Unix(0, 0).UTC(), Rows: []runRow{
 		{Task: "544", Setup: "edit_ranges/deepseek", Scores: map[string]float64{"tests": 1, "pr_tests": 0, "spec": 0.75}, Tools: toolCounts{"shell": {Calls: 2}}},
-		{Task: "641", Setup: "edit_ranges/deepseek", Scores: map[string]float64{"tests": 0, "pr_tests": 0}},
+		{Task: "641", Setup: "edit_ranges/deepseek", Scores: map[string]float64{"tests": 0, "pr_tests": 0}, Error: "the agent took no step, exit 5"},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("run.json = %s", b)
 	}
 }
 
+func writeJSON(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "f.json")
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+const twoConnections = `{"maxSteps": 9, "connections": {"active": "a", "connections": {"a": {"model": "m"}, "b": {"model": "n", "editTools": ["apply_patch"]}}}}`
+
 func TestArmOfNamesTheEditTools(t *testing.T) {
-	for ws, want := range map[string]string{
-		`{}`: "default",
-		`{"editTools": ["edit_ranges", "apply_patch"]}`: "apply_patch+edit_ranges",
+	config := writeJSON(t, twoConnections)
+	for _, tc := range []struct{ ws, connection, want string }{
+		{`{}`, "a", "default"},
+		{`{"editTools": ["edit_ranges", "apply_patch"]}`, "a", "apply_patch+edit_ranges"},
+		{`{"editTools": ["edit_ranges"]}`, "b", "apply_patch"},
 	} {
-		p := filepath.Join(t.TempDir(), "ws.json")
-		if err := os.WriteFile(p, []byte(ws), 0o644); err != nil {
-			t.Fatal(err)
+		ws := writeJSON(t, tc.ws)
+		if got, err := armOf(config, ws, tc.connection, false); err != nil || got != tc.want {
+			t.Errorf("armOf(%s, %s) = %q, %v, want %q", tc.ws, tc.connection, got, err, tc.want)
 		}
-		if got, err := armOf(p, false); err != nil || got != want {
-			t.Errorf("armOf(%s) = %q, %v, want %q", ws, got, err, want)
+		if got, _ := armOf(config, ws, tc.connection, true); got != tc.want+"+spec-given" {
+			t.Errorf("armOf(%s, %s, given) = %q", tc.ws, tc.connection, got)
 		}
-		if got, _ := armOf(p, true); got != want+"+spec-given" {
-			t.Errorf("armOf(%s, given) = %q", ws, got)
-		}
+	}
+}
+
+func TestWithEditToolsChangesOneConnection(t *testing.T) {
+	config := writeJSON(t, twoConnections)
+	path, err := withEditTools(config, t.TempDir(), "", []string{"edit_ranges"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want any
+	if err := readJSON(path, &got); err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal([]byte(`{"maxSteps": 9, "connections": {"active": "a", "connections": {"a": {"model": "m", "editTools": ["edit_ranges"]}, "b": {"model": "n", "editTools": ["apply_patch"]}}}}`), &want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("config = %v", got)
+	}
+	if _, err := withEditTools(config, t.TempDir(), "c", nil); err == nil {
+		t.Error("an unknown connection should be an error")
 	}
 }
