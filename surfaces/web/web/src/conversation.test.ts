@@ -57,6 +57,23 @@ describe("ConversationStore.ingest", () => {
     expect(out.turns).toEqual([{ role: "assistant", text: "done" }]);
   });
 
+  it("takes back a withdrawn reply and keeps what came before it", () => {
+    const out = runIngest([
+      runner({ case: "textDelta", value: { text: "Let me look." } }),
+      runner({ case: "stepDone", value: {} }),
+      runner({ case: "textDelta", value: { text: "again again again" } }),
+      runner({ case: "textWithdrawn", value: { reason: "it got stuck" } }),
+      runner({ case: "stepDone", value: {} }),
+      runner({ case: "textDelta", value: { text: "Found it." } }),
+      runner({ case: "turnEnd", value: {} }),
+    ]);
+    expect(out.turns).toEqual([
+      { role: "assistant", text: "Let me look." },
+      { role: "system", text: "reply withdrawn: it got stuck" },
+      { role: "assistant", text: "Found it." },
+    ]);
+  });
+
   it("says when an answer was accepted unverified", () => {
     const out = runIngest([
       runner({ case: "textDelta", value: { text: "done" } }),
