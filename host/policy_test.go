@@ -210,10 +210,13 @@ func TestPolicyConfigErrors(t *testing.T) {
 		opts *PolicyConfig
 		want string
 	}{
-		"a typo":     {Config{Approval: &ApprovalConfig{Outside: "alow"}}, nil, `approval.outside is "alow"`},
-		"both":       {Config{Approval: &ApprovalConfig{Outside: "ask"}}, &PolicyConfig{Decider: allow}, "not both"},
-		"a team":     {Config{Team: team}, &PolicyConfig{Decider: allow}, "team"},
-		"no decider": {Config{}, &PolicyConfig{}, "Decider is required"},
+		"a typo":              {Config{Approval: &ApprovalConfig{Outside: "alow"}}, nil, `approval.outside is "alow"`},
+		"a relative readable": {Config{Approval: &ApprovalConfig{Outside: "ask", Readable: []string{"mod"}}}, nil, `"mod"`},
+		"all readable":        {Config{Approval: &ApprovalConfig{Outside: "ask", Readable: []string{"/"}}}, nil, `"/"`},
+		"readable alone":      {Config{Approval: &ApprovalConfig{Readable: []string{"/m"}}}, nil, "needs approval.outside"},
+		"both":                {Config{Approval: &ApprovalConfig{Outside: "ask"}}, &PolicyConfig{Decider: allow}, "not both"},
+		"a team":              {Config{Team: team}, &PolicyConfig{Decider: allow}, "team"},
+		"no decider":          {Config{}, &PolicyConfig{}, "Decider is required"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			opts := []AppOption{WithProvider(chakratest.NewStubProvider())}

@@ -500,6 +500,13 @@ type ApprovalConfig struct {
 	// its arguments don't show, and only the sandbox's DenyRead stops that.
 	// WithPolicy replaces this with a policy of the caller's own.
 	Outside string `json:"outside,omitempty"`
+
+	// Readable lists folders outside the session that a call may read
+	// whatever Outside says, such as "~/go/pkg/mod", where Go keeps the
+	// sources of a project's dependencies (#699). A call that may write
+	// there, or that also reaches something else, still gets Outside's
+	// answer. Each entry is absolute or starts with ~/. It needs Outside.
+	Readable []string `json:"readable,omitempty"`
 }
 
 // SpotlightConfig is the host's view of prompt-injection spotlighting. It maps

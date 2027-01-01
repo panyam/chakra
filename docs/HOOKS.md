@@ -103,7 +103,9 @@ calls `read_file` on `~/.zshrc`. `ext/files` reports a path outside the
 session, and the policy gate shows that to the policy before the call runs. The
 permission classifiers can't do this job. They say how much a call changes, and
 a read outside the session changes nothing. The caller's own tools report
-through `host.PolicyConfig.Reach`. A reporter only describes a call. It can't
+through `host.PolicyConfig.Reach`. A report can also say that the call only
+reads the thing (`Reach.ReadOnly`), and `approval.readable` lets such a read
+through. A reporter only describes a call. It can't
 allow or refuse one (#737, `reach.go`, `host/policy.go`).
 
 ## A turn, end to end
