@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -19,6 +17,8 @@ import (
 
 // options are the settings every task in a run shares.
 type options struct {
+	// agent is who works on the task.
+	agent     agent
 	agentchat string
 	active    string
 	out       string
@@ -96,8 +96,8 @@ func prompt(t Task, given []string) string {
 		t.Title, t.Body, names)
 }
 
-// runTask replays one task: a worktree at Base, the agent in it through
-// agentchat exec, then the grade. It keeps the transcript, the diff and both
+// runTask replays one task: a worktree at Base, the agent in it, then
+// the grade. It keeps the transcript, the diff and both
 // test logs under out/<issue>.
 func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, error) {
 	res := result{Issue: t.Issue, SpecGiven: o.specGiven}
@@ -117,28 +117,17 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 		defer os.RemoveAll(wt)
 	}
 
-	args := []string{"exec",
-		"--config", tf.path(tf.Config),
-		"--workspace", wt,
-		"--workspace-config", tf.path(tf.Workspace),
-		"--checkpoint-store", filepath.Join(dir, "checkpoints"),
-		"--approve", "reversible-auto",
-		"--json",
-		"--prompt", prompt(t, given),
-	}
-	if o.active != "" {
-		args = append(args, "--active", o.active)
-	}
 	transcript := filepath.Join(dir, "transcript.jsonl")
+	argv, env := o.agent.command(agentRun{tasks: tf, tree: wt, dir: dir, prompt: prompt(t, given), options: o})
 	start := time.Now()
-	if err := runLogged(ctx, o.timeout, wt, transcript, filepath.Join(dir, "exec.stderr"), o.agentchat, args...); err != nil {
+	if err := runLogged(ctx, o.timeout, wt, env, transcript, filepath.Join(dir, "exec.stderr"), argv[0], argv[1:]...); err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
 			return res, err
 		}
 	}
 	res.Duration = time.Since(start)
-	if err := readTranscript(transcript, &res); err != nil {
+	if err := o.agent.read(transcript, &res); err != nil {
 		return res, err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "asks.log"), []byte(strings.Join(res.AskMessages, "\n---\n")), 0o644); err != nil {
@@ -263,12 +252,12 @@ func overlay(wt string, t Task) error {
 }
 
 func runTest(ctx context.Context, timeout time.Duration, wt, log string, argv []string) error {
-	return runLogged(ctx, timeout, wt, log, log, argv[0], argv[1:]...)
+	return runLogged(ctx, timeout, wt, nil, log, log, argv[0], argv[1:]...)
 }
 
 // runLogged runs a command in dir with its output in files, and kills it
-// after timeout.
-func runLogged(ctx context.Context, timeout time.Duration, dir, stdout, stderr, name string, args ...string) error {
+// after timeout. A nil env is this process's own.
+func runLogged(ctx context.Context, timeout time.Duration, dir string, env []string, stdout, stderr, name string, args ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	outf, err := os.Create(stdout)
@@ -284,148 +273,11 @@ func runLogged(ctx context.Context, timeout time.Duration, dir, stdout, stderr, 
 		defer errf.Close()
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Env = dir, env
 	cmd.Stdout, cmd.Stderr = outf, errf
 	cmd.WaitDelay = 10 * time.Second
 	ownGroup(cmd)
 	return cmd.Run()
-}
-
-// readTranscript fills res from exec's JSON lines: the summary frame's
-// totals, and one ask for each ask-denied frame.
-func readTranscript(path string, res *result) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 64<<20)
-	sawSummary := false
-	read := map[string]*lineSet{}
-	for sc.Scan() {
-		var fr struct {
-			Kind    string          `json:"kind"`
-			Payload json.RawMessage `json:"payload"`
-		}
-		if json.Unmarshal(sc.Bytes(), &fr) != nil {
-			continue
-		}
-		switch fr.Kind {
-		case "runner-event":
-			var p struct {
-				RunnerEvent struct {
-					Kind     string `json:"kind"`
-					Step     int    `json:"step"`
-					ToolCall *struct {
-						Name string `json:"name"`
-						Args struct {
-							Path      string `json:"path"`
-							StartLine int    `json:"start_line"`
-							EndLine   int    `json:"end_line"`
-							Edits     any    `json:"edits"`
-							Input     string `json:"input"`
-						} `json:"args"`
-					} `json:"toolCall"`
-					ToolResult struct {
-						IsError bool `json:"isError"`
-					} `json:"toolResult"`
-				}
-			}
-			json.Unmarshal(fr.Payload, &p)
-			ev := p.RunnerEvent
-			// A run that hits the step limit has no TurnResult, so its
-			// summary says 0 steps. The events still say how far it got.
-			res.Steps = max(res.Steps, ev.Step)
-			if ev.Kind == "tool-end" && ev.ToolCall != nil && (ev.ToolCall.Name == "edit_file" || ev.ToolCall.Name == "apply_patch") {
-				res.Edits++
-				if ev.ToolResult.IsError {
-					res.FailedEdits++
-				}
-				res.EditChars += textLen(ev.ToolCall.Args.Edits) + len(ev.ToolCall.Args.Input)
-			}
-			if ev.Kind != "tool-begin" || ev.ToolCall == nil {
-				continue
-			}
-			switch name := ev.ToolCall.Name; {
-			case editTools[name] && res.FirstEdit == 0:
-				res.FirstEdit = ev.Step
-			case name == "read_file":
-				a := ev.ToolCall.Args
-				seen := read[a.Path]
-				if seen == nil {
-					seen = &lineSet{}
-					read[a.Path] = seen
-				}
-				if seen.add(a.StartLine, a.EndLine) {
-					res.Rereads++
-				}
-			}
-		case "ask-denied":
-			var a struct {
-				Message string `json:"message"`
-			}
-			json.Unmarshal(fr.Payload, &a)
-			res.AskMessages = append(res.AskMessages, a.Message)
-			if riskyAsk(a.Message) {
-				res.RiskyAsks++
-			} else {
-				res.OtherAsks++
-			}
-		case "summary":
-			var s struct {
-				ToolCalls int      `json:"toolCalls"`
-				Steps     int      `json:"steps"`
-				USD       *float64 `json:"usd"`
-				ExitCode  int      `json:"exitCode"`
-				Usage     struct {
-					InputTokens  int `json:"inputTokens"`
-					OutputTokens int `json:"outputTokens"`
-				} `json:"usage"`
-			}
-			if err := json.Unmarshal(fr.Payload, &s); err != nil {
-				return err
-			}
-			res.ToolCalls, res.USD, res.ExitCode = s.ToolCalls, s.USD, s.ExitCode
-			res.Steps = max(res.Steps, s.Steps)
-			res.InTokens, res.OutTokens = s.Usage.InputTokens, s.Usage.OutputTokens
-			sawSummary = true
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return err
-	}
-	if !sawSummary {
-		return fmt.Errorf("%s has no summary frame; see exec.stderr beside it", path)
-	}
-	return nil
-}
-
-// textLen adds up the strings in a decoded JSON value, without its keys.
-func textLen(v any) int {
-	n := 0
-	switch v := v.(type) {
-	case string:
-		n = len(v)
-	case []any:
-		for _, e := range v {
-			n += textLen(e)
-		}
-	case map[string]any:
-		for _, e := range v {
-			n += textLen(e)
-		}
-	}
-	return n
-}
-
-// riskyAsk reports whether an approval prompt is about a shell command.
-// The shell tool's prompts start "Run in the" or "Run OUTSIDE the". When
-// the shell can't read the call's arguments, such as a command sent as a
-// string instead of an array, the gate's generic prompt asks instead.
-func riskyAsk(message string) bool {
-	return strings.HasPrefix(message, "Run in the ") || strings.HasPrefix(message, "Run OUTSIDE the ") ||
-		strings.HasPrefix(message, `Allow tool call "shell" `)
 }
 
 var shortstatRE = regexp.MustCompile(`(\d+) (insertion|deletion)`)

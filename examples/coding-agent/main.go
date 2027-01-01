@@ -31,7 +31,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	live := fs.String("live", "", "the connection in the task file's config to run on; empty runs the stub task on a scripted model")
 	only := fs.String("only", "", "comma-separated issue numbers to run, instead of every task")
 	out := fs.String("out", "", "where transcripts, diffs and test logs go (default: a new temp directory)")
-	agentchat := fs.String("agentchat", "", "the agentchat binary (default: build surfaces/chat)")
+	binary := fs.String("agentchat", "", "the agentchat binary (default: build surfaces/chat)")
 	timeout := fs.Duration("timeout", 30*time.Minute, "the limit on one agent run, and on each test run")
 	keep := fs.Bool("keep", false, "keep each task's worktree")
 	check := fs.Bool("check", false, "run no agent; show that each task's PR tests and spec cases fail at base and pass at fix")
@@ -58,7 +58,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	if strings.Contains(*out, ",") {
 		return fmt.Errorf("-out %q has a comma, which splits a path in two", *out)
 	}
-	o := options{agentchat: *agentchat, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
+	o := options{agent: agentchat{}, agentchat: *binary, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
 
 	var tf *TaskFile
 	stub := *live == "" && !*check && !*spec && *pickN == 0

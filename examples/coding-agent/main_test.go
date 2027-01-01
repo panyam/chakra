@@ -131,7 +131,7 @@ not json
 		t.Fatal(err)
 	}
 	var r result
-	if err := readTranscript(path, &r); err != nil {
+	if err := (agentchat{}).read(path, &r); err != nil {
 		t.Fatal(err)
 	}
 	if r.RiskyAsks != 1 || r.OtherAsks != 1 || len(r.AskMessages) != 2 || r.ToolCalls != 7 || r.InTokens != 900 || r.OutTokens != 40 || r.ExitCode != 2 || r.USD == nil || *r.USD != 0.25 {
@@ -149,7 +149,7 @@ not json
 	if err := os.WriteFile(path, []byte(`{"kind":"run-start","payload":{}}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := readTranscript(path, &r); err == nil || !strings.Contains(err.Error(), "no summary frame") {
+	if err := (agentchat{}).read(path, &r); err == nil || !strings.Contains(err.Error(), "no summary frame") {
 		t.Errorf("err = %v, want no summary frame", err)
 	}
 }
