@@ -226,7 +226,7 @@ sequenceDiagram
 | `run-start` | `version`, connection, model, servers, `maxSteps`, approval mode, `env` |
 | `cost` | `step`, `scope` (sub-agent; empty for main), `connection`, `usd` |
 | `summary` | `modelCalls`, `steps`, `toolCalls`, `toolCallsByName`, `toolCallsDenied` |
-| `summary`, continued | `usage`, `usageByConnection`, `usd`, `unpricedCalls`, `exitCode`, `durationMs` |
+| `summary`, continued | `usage`, `usageByConnection`, `usd`, `unpricedCalls`, `exitCode`, `unverified`, `durationMs` |
 
 | Field | Note |
 |---|---|
@@ -235,6 +235,7 @@ sequenceDiagram
 | tokens | on the `step` event before each `cost` |
 | `summary` counts | include sub-agents and the schema finalize call |
 | `toolCallsDenied` | calls the approval mode refused |
+| `unverified` | checks the accepted answer didn't pass; the exit code is still 0 |
 
 ### Drive a benchmark with `exec`
 
@@ -579,6 +580,7 @@ go run . --config chat.json --workspace ~/code/project \
 | `plan` | `update_plan`, a checklist that survives compaction |
 | `slots` | named notes on every call (below) |
 | `git` | `git_status`, `git_diff`, `git_log`, and `/diff` |
+| `practices` | checks the agent's answer has to pass (below) |
 | `skills` | local skill folders (below) |
 
 | Command entry field | Rule |
@@ -613,6 +615,37 @@ go run . --config chat.json --workspace ~/code/project \
 `examples/dogfood/workspace.json` is a working file for this repo.
 
 `ext/exec/README.md` covers the network proxy and processes in full.
+
+### Require a check before "done"
+
+```json
+"practices": [{"name": "tests-pass-before-done", "kind": "command_passes",
+               "with": {"command": "test"}, "onFail": "continue",
+               "prompt": "Run the tests before you finish."}]
+```
+
+The agent answers, and agentchat runs `exec.commands`' `test` entry. If it fails, the agent gets the
+end of the output and keeps working.
+
+| Practice field | Meaning |
+|---|---|
+| `name` | what the agent and the surfaces call it |
+| `kind` | `command_passes`: the command exits 0 |
+| `with.command`, `with.args` | an `exec.commands` name, and arguments its `args` rule permits |
+| `when` | `turn_end`, the default and the only value |
+| `onFail` | `continue` (default) sends the agent back; `report` only marks the answer |
+| `maxRefusals` | times per turn it sends the agent back; default 3 |
+| `prompt` | a line for the system prompt |
+
+| Case | What happens |
+|---|---|
+| the turn changed no files | the command doesn't run; a change made through the shell counts |
+| a workspace folder is outside git | the command runs on every answer |
+| only ignored files changed | counts as no change |
+| it still fails at the limit, or on the last step | the answer is accepted and marked unverified |
+| a timeout, or exit 126 or 127 | couldn't run: marked unverified, never sent back |
+| unverified | a line under the answer; `exec` exits 0 and has `unverified` in its summary |
+| approval | none; the operator wrote the command, and the sandbox applies |
 
 ### Keep state in slots
 

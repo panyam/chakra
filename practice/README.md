@@ -4,11 +4,53 @@ A practice is a rule that a turn has to meet before its answer is accepted. Say 
 file and answers "done" while the tests fail. The practice runs the tests, sends the output back,
 and the agent keeps working.
 
-```go
-p := practice.Practice{Name: "tests-pass-before-done", Check: runTests}
-hook, err := p.Hook()
-// ...
-cfg.TurnEnd = append(cfg.TurnEnd, hook)
+```go run
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
+	"github.com/panyam/chakra/practice"
+)
+
+func main() {
+	// Stands in for a test run that fails once and then passes.
+	runs := 0
+	tests := practice.Practice{
+		Name: "tests-pass-before-done",
+		Check: func(context.Context, agent.TurnEndInfo) (practice.Result, error) {
+			runs++
+			return practice.Result{OK: runs > 1, Report: "TestTotal: got 9, want 10"}, nil
+		},
+	}
+	hook, err := tests.Hook()
+	if err != nil {
+		log.Fatal(err)
+	}
+	r, err := agent.NewRunner(agent.RunnerConfig{
+		Provider: chakratest.NewStubProvider(
+			chakratest.StubTurn{Text: "Done."},
+			chakratest.StubTurn{Text: "Fixed the off-by-one in Total."},
+		),
+		TurnEnd: []agent.TurnEndHook{hook},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	res, err := r.Run(context.Background(), []agent.Message{{Role: agent.RoleUser, Text: "Fix Total."}}, func(agent.Event) {})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(res.Messages[1].Text)
+	fmt.Println(res.Text)
+	// [tests-pass-before-done] failed (1 of 3). Fix it, then answer again.
+	// TestTotal: got 9, want 10
+	// Fixed the off-by-one in Total.
+}
 ```
 
 | The check | What happens |
