@@ -109,7 +109,9 @@ func (c check) argvs(paths []string) [][]string {
 	var out [][]string
 	seen := map[string]bool{}
 	for _, p := range matched {
-		rel, err := filepath.Rel(c.cmd.dir, p)
+		// c.cmd.dir has its symlinks resolved, and a WriteSpec's path may not.
+		// The file's own name is kept, even when it is a link.
+		rel, err := filepath.Rel(c.cmd.dir, filepath.Join(resolveExisting(filepath.Dir(p)), filepath.Base(p)))
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}

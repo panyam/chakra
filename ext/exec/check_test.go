@@ -455,3 +455,23 @@ func TestADeleteRunsAWholeProjectCheck(t *testing.T) {
 		t.Errorf("the whole-project check didn't run:\n%s", got)
 	}
 }
+
+// The roots are resolved through symlinks, and a write tool may name a file
+// the way the user named the workspace.
+func TestACheckFindsAFileUnderALinkedRoot(t *testing.T) {
+	link := filepath.Join(workspace(t), "link")
+	if err := os.Symlink(workspace(t), link); err != nil {
+		t.Fatal(err)
+	}
+	src := mustSource(t, Config{
+		Roots:   []string{link},
+		Sandbox: Unconfined(),
+		Checks:  []CheckSpec{{Name: "where", Argv: []string{"echo", "{dir}", "{file}"}}},
+		Writes: []WriteSpec{{Tool: "write_file", Paths: func(args map[string]any) []string {
+			return []string{filepath.Join(link, args["path"].(string))}
+		}}},
+	})
+	if got := write(t, src, link, "write_file", "a.go", "x", wrote()); !strings.Contains(got, "Check where (echo ./. ./a.go) passes") {
+		t.Errorf("a file under a linked root:\n%s", got)
+	}
+}
