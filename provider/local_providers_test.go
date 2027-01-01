@@ -163,6 +163,7 @@ func TestCapabilitiesOfEachProvider(t *testing.T) {
 	vllm := openaiFor(t, OpenAIConfig{GuidedDialect: GuidedDialectVLLM})
 	vllmPreset, _ := NewVLLM(VLLMConfig{Model: "m"})
 	anth, _ := NewAnthropic(AnthropicConfig{Model: "m", APIKey: "k"})
+	anthTemp, _ := NewAnthropic(AnthropicConfig{Model: "m", APIKey: "k", Temperature: true})
 	plain := plainProvider{chakratest.NewStubProvider()}
 	gpt5 := openaiFor(t, OpenAIConfig{NoTemperature: true})
 	noSeed := openaiFor(t, OpenAIConfig{NoSeed: true})
@@ -191,6 +192,7 @@ func TestCapabilitiesOfEachProvider(t *testing.T) {
 		{"responses", resp, nil, false, false},
 		{"responses with Temperature", respTemp, nil, false, true},
 		{"anthropic", anth, nil, false, false},
+		{"anthropic with Temperature", anthTemp, nil, false, true},
 		{"thinking over llama.cpp", NewThinking(llama, "<think>", "</think>"), []string{agent.GuidedGrammar, agent.GuidedJSONSchema}, true, true},
 		{"thinking over anthropic", NewThinking(anth, "<think>", "</think>"), nil, false, false},
 		{"failover llama.cpp then vllm", fo(llama, vllm), []string{agent.GuidedGrammar, agent.GuidedJSONSchema}, true, true},

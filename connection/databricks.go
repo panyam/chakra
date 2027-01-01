@@ -20,8 +20,9 @@ import (
 // "openai-responses" keeps a GPT reasoning model's reasoning across tool
 // steps (#598). The gateway stores no responses, so the provider resends the
 // history on each call, with the reasoning encrypted
-// (provider.ResponsesConfig.NoStore). As on the "openai-responses" type, the
-// model takes no temperature unless Config.Temperature says it does. On the
+// (provider.ResponsesConfig.NoStore). As on the "openai-responses" and
+// "anthropic" types, the model takes no temperature on those wires unless
+// Config.Temperature says it does. On the
 // "openai" wire it takes one unless Config.Temperature is false.
 //
 // BaseURL is the workspace URL, and Model is the gateway's model name, such
@@ -54,7 +55,7 @@ func databricks(c Config, workspace, key string) (agent.Provider, error) {
 	base := strings.TrimSuffix(workspace, "/") + path
 	switch c.API {
 	case "anthropic":
-		return provider.NewAnthropic(provider.AnthropicConfig{BaseURL: base, Model: c.Model, MaxTokens: c.MaxTokens, HTTPClient: hc})
+		return provider.NewAnthropic(provider.AnthropicConfig{BaseURL: base, Model: c.Model, MaxTokens: c.MaxTokens, Temperature: c.Temperature != nil && *c.Temperature, HTTPClient: hc})
 	case "openai-responses":
 		return provider.NewResponses(provider.ResponsesConfig{
 			BaseURL:         base,
