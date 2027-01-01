@@ -1,7 +1,8 @@
 // Command coding-agent is mission #604's exercise. It replays closed issues
 // headless: for each task it checks out the PR's parent commit, gives the
-// agent the issue through `agentchat exec`, and grades the change against a
-// spec written from the issue. With no -live it runs one task on a scripted model.
+// agent the issue, and grades the change against a spec written from the issue.
+// The agent is chakra's, through `agentchat exec`, or with -agent it is Codex or
+// Claude Code. With neither -live nor -agent it runs one task on a scripted model.
 package main
 
 import (
@@ -29,6 +30,8 @@ func mainErr(argv []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("coding-agent", flag.ContinueOnError)
 	tasksPath := fs.String("tasks", "tasks/chakra.json", "the task file")
 	live := fs.String("live", "", "the connection in the task file's config to run on; empty runs the stub task on a scripted model")
+	agentName := fs.String("agent", "agentchat", "who works on the tasks: agentchat, codex (bills OPENAI_API_KEY) or claude (uses your Claude Code login)")
+	model := fs.String("model", "", "the model for -agent codex or claude (default: gpt-5.5 for codex, Claude Code's own for claude)")
 	only := fs.String("only", "", "comma-separated issue numbers to run, instead of every task")
 	out := fs.String("out", "", "where transcripts, diffs and test logs go (default: a new temp directory)")
 	binary := fs.String("agentchat", "", "the agentchat binary (default: build surfaces/chat)")
@@ -58,10 +61,21 @@ func mainErr(argv []string, stdout io.Writer) error {
 	if strings.Contains(*out, ",") {
 		return fmt.Errorf("-out %q has a comma, which splits a path in two", *out)
 	}
-	o := options{agent: agentchat{}, agentchat: *binary, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
+	ag, err := newAgent(*agentName, *model)
+	if err != nil {
+		return err
+	}
+	if *agentName != "agentchat" && *live != "" {
+		return fmt.Errorf("-live picks agentchat's connection, so it doesn't go with -agent %s", *agentName)
+	}
+	caches, err := goCaches()
+	if err != nil {
+		return err
+	}
+	o := options{agent: ag, caches: caches, agentchat: *binary, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
 
 	var tf *TaskFile
-	stub := *live == "" && !*check && !*spec && *pickN == 0
+	stub := *agentName == "agentchat" && *live == "" && !*check && !*spec && *pickN == 0
 	if stub {
 		srv := stubModel()
 		defer srv.Close()
@@ -110,12 +124,12 @@ func mainErr(argv []string, stdout io.Writer) error {
 		return nil
 	}
 
-	if o.agentchat == "" {
+	if *agentName == "agentchat" && o.agentchat == "" {
 		if o.agentchat, err = buildAgentchat(*out); err != nil {
 			return err
 		}
 	}
-	fmt.Fprintf(stdout, "coding-agent: %d task(s), output in %s\n", len(tasks), *out)
+	fmt.Fprintf(stdout, "coding-agent: %d task(s) for %s, output in %s\n", len(tasks), *agentName, *out)
 	var results []result
 	for _, t := range tasks {
 		r, err := runTask(ctx, tf, t, o)
