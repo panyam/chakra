@@ -1153,6 +1153,26 @@ them into an error result. A tool can then decide for itself, without a middlewa
 two turns at once for different sessions. A cache keyed on the Runner would mix them, and one keyed
 on the step count would miss a turn that ends early.
 
+### An edit to a document the user changes too (#612)
+
+A user types a new label while the agent is about to set the same label. `DocGuard` holds the
+agent's edit back, and the model reads what changed. Three things about it weren't obvious.
+
+- **A version and its changes travel together.** A rebased edit gives the model a new version. If the
+  result didn't also list the user's change, the model's next edit would pass the check and overwrite
+  a change it never saw. So every answer lists everything since the model's own version, and versions
+  have a random end so that a model can't guess the next one.
+- **Holding the edit back wasn't enough.** In three runs, gpt-5.4-mini got the refusal and sent the
+  same edit again each time, because the user had asked for it. It couldn't know that the user's
+  change was newer than the request. `DocChange.AfterRequest` says so, and in four more runs nothing
+  was lost. In three of those four, the model also gave up on a later request after an ordinary
+  refusal. We don't know yet whether the new wording causes that.
+- **The check runs after the permission gate**, so the guard wraps the `ToolSource`. The tool still
+  compares the version as it writes, since the user can change the document between the two.
+
+copilot has its own, simpler guard (`examples/agents/copilot/board.go`). It is a middleware that
+refuses any edit to a card the user touched, and it predates this one.
+
 ### A tool's argument descriptions go in `jsonschema_description` (#428)
 
 `AddFunc` builds a tool's input schema with invopop/jsonschema. invopop reads a `jsonschema:"..."`
