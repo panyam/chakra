@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI builder</title>
+<style>
+/*PREVIEW_CSS*/
+* { box-sizing: border-box; }
+body { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) 24rem; min-height: 100vh; background: #eceff3; color: #1c2430; font: 15px/1.5 system-ui, sans-serif; }
+#canvas { padding: 2rem; display: flex; justify-content: center; align-items: start; }
+#canvas main { width: 100%; }
+#canvas .c { cursor: pointer; }
+#canvas .picked { outline: 2px solid #1f5fbf; outline-offset: 2px; }
+#canvas .c input, #canvas .c select { pointer-events: none; }
+aside { display: flex; flex-direction: column; gap: 1rem; padding: 1.25rem; background: #fff; border-left: 1px solid #d3d8df; max-height: 100vh; position: sticky; top: 0; }
+aside h2 { margin: 0 0 0.4rem; font-size: 0.95rem; }
+aside textarea, aside input, aside select { width: 100%; padding: 0.4rem 0.5rem; border: 1px solid #aab2bf; border-radius: 6px; font: inherit; }
+aside button { padding: 0.35rem 0.75rem; border: 1px solid #7d8796; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+aside button:disabled { opacity: 0.5; cursor: default; }
+#edit label { display: grid; margin-bottom: 0.4rem; font-size: 0.85rem; }
+.buttons { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
+#log { flex: 1; min-height: 6rem; overflow: auto; margin: 0; padding: 0; list-style: none; font-size: 0.85rem; }
+#log li { padding: 0.3rem 0; border-top: 1px solid #e6e9ee; overflow-wrap: anywhere; }
+#log b { margin-right: 0.4rem; }
+#error { color: #b3261e; font-size: 0.85rem; min-height: 1.3em; margin: 0; }
+@media (max-width: 800px) { body { grid-template-columns: 1fr; } aside { position: static; max-height: none; border-left: 0; } }
+</style>
+<div id="canvas"></div>
+<aside>
+  <form id="ask">
+    <h2>Ask the agent</h2>
+    <select id="samples" aria-label="Sample requests"><option value="">Pick a sample request…</option></select>
+    <textarea id="say" rows="4" aria-label="Your request" style="margin-top:.4rem"></textarea>
+    <div class="buttons"><button id="send">Send</button></div>
+  </form>
+  <section id="edit"></section>
+  <p id="error" role="alert"></p>
+  <ul id="log" aria-label="What happened"></ul>
+</aside>
+<script>
+const { catalog, requests } = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+let state, picked = null;
+
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids);
+  return n;
+};
+async function post(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  $("error").textContent = res.ok ? "" : await res.text();
+}
+function find(n, id, parent = null) {
+  if (n.id === id) return { n, parent };
+  for (const k of n.children ?? []) {
+    const f = find(k, id, n);
+    if (f) return f;
+  }
+  return null;
+}
+function containers(n, skip, out = []) {
+  if (n.id === skip) return out;
+  if (catalog[n.type].container) out.push(n.id);
+  (n.children ?? []).forEach((k) => containers(k, skip, out));
+  return out;
+}
+
+// The form is rebuilt only when the picked component changes, so typing isn't
+// lost when the agent edits something else.
+let formKey = "";
+function drawForm() {
+  const f = picked && find(state.tree, picked);
+  const key = f ? JSON.stringify([f.n.id, f.n.props, f.parent?.id, f.parent?.children.map((c) => c.id), containers(state.tree, f.n.id)]) : "";
+  if (key === formKey && $("edit").childElementCount) return;
+  formKey = key;
+  if (!f) {
+    picked = null;
+    $("edit").replaceChildren(el("h2", { textContent: "Edit by hand" }), "Click something on the screen to change it, also while the agent works.");
+    return;
+  }
+  const { n, parent } = f;
+  const kids = [el("h2", { textContent: `Edit ${n.type} ${n.id}` })];
+  for (const [prop, info] of Object.entries(catalog[n.type].props)) {
+    const value = n.props?.[prop];
+    const set = (v) => post("/edit", { op: "set_prop", id: n.id, prop, value: v });
+    let input;
+    if (info.kind === "true or false") {
+      input = el("input", { type: "checkbox", checked: value === true, style: "width:auto" });
+      input.onchange = () => set(input.checked);
+    } else if (info.oneOf) {
+      input = el("select", {}, ...info.oneOf.map((o) => el("option", { value: o, textContent: o })));
+      input.value = value ?? "";
+      input.onchange = () => set(input.value);
+    } else {
+      input = el("input", { value: Array.isArray(value) ? value.join(", ") : value ?? "" });
+      input.onchange = () => set(input.value);
+    }
+    kids.push(el("label", {}, prop, input));
+  }
+  if (parent) {
+    const sib = parent.children.map((c) => c.id), i = sib.indexOf(n.id);
+    const move = (to, after) => post("/edit", { op: "move_component", id: n.id, parent: to, after });
+    const into = el("select", {}, ...containers(state.tree, n.id).map((id) => el("option", { value: id, textContent: id })));
+    into.value = parent.id;
+    into.onchange = () => move(into.value, "");
+    kids.push(el("label", {}, "inside", into));
+    kids.push(el("div", { className: "buttons" },
+      el("button", { textContent: "Up", disabled: i === 0, onclick: () => move(parent.id, i > 1 ? sib[i - 2] : "first") }),
+      el("button", { textContent: "Down", disabled: i === sib.length - 1, onclick: () => move(parent.id, sib[i + 1]) }),
+      el("button", { textContent: "Remove", onclick: () => post("/edit", { op: "remove_component", id: n.id }) })));
+  }
+  $("edit").replaceChildren(...kids);
+}
+function draw() {
+  // The server escapes every text in html.
+  $("canvas").innerHTML = state.html;
+  drawForm();
+  if (picked) $("canvas").querySelector(`[data-id="${CSS.escape(picked)}"]`)?.classList.add("picked");
+  $("send").disabled = state.busy;
+  $("send").textContent = state.busy ? "Working…" : "Send";
+  $("log").replaceChildren(...state.log.map((l) => el("li", {}, el("b", { textContent: l.who }), l.text)).reverse());
+}
+
+requests.forEach((r) => $("samples").append(el("option", { value: r, textContent: r })));
+$("samples").onchange = () => { $("say").value = $("samples").value; };
+$("ask").onsubmit = (e) => { e.preventDefault(); post("/ask", { say: $("say").value }); };
+$("canvas").onclick = (e) => {
+  e.preventDefault();
+  picked = e.target.closest("[data-id]")?.dataset.id ?? null;
+  draw();
+};
+new EventSource("/events").onmessage = (e) => { state = JSON.parse(e.data); draw(); };
+</script>
+</html>

@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/surfaces"
@@ -19,14 +20,15 @@ func main() {
 	live := flag.String("live", "", "the connection in -profile to run on, such as haiku; empty runs the scripted model")
 	profile := flag.String("profile", os.ExpandEnv("$HOME/.agentchat/exercise-agents.json"), "an agentchat config with connections")
 	htmlOut := flag.String("html", "", "write the final screen to this file")
+	addr := flag.String("serve", "", "serve the screen as a page at this address, such as localhost:8097, in place of the exercise")
 	flag.Parse()
-	if err := run(*live, *profile, *htmlOut); err != nil {
+	if err := run(*live, *profile, *htmlOut, *addr); err != nil {
 		fmt.Fprintln(os.Stderr, "ui-builder:", err)
 		os.Exit(1)
 	}
 }
 
-func run(live, profile, htmlOut string) error {
+func run(live, profile, htmlOut, addr string) error {
 	requests := session()
 	name, model := "scripted", agent.Provider(scripted{requests: requests})
 	if live != "" {
@@ -35,6 +37,13 @@ func run(live, profile, htmlOut string) error {
 			return err
 		}
 		name, model = m.Name, m.Provider
+	}
+	if addr != "" {
+		if s, ok := model.(scripted); ok {
+			s.pause = 1500 * time.Millisecond
+			model = s
+		}
+		return serve(addr, name, model, requests)
 	}
 	outcomes, root, err := play(context.Background(), model, requests, os.Stdout)
 	if err != nil {
