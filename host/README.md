@@ -122,7 +122,7 @@ sends one shared token, so `WithServerTokens` gives each App its own.
 
 oneauth has the exchange (`outbound/exchange`), and `outbound.AccessTokenSource` makes it fit:
 
-```go
+```go sketch
 src, err := exchange.New(exchange.Config{ /* the agent's client, the user's token, the server */ })
 host.WithServerTokens(func(string) core.TokenSource { return outbound.AccessTokenSource{Source: src} })
 ```
