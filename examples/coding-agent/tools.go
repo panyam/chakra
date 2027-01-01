@@ -203,25 +203,69 @@ func armOf(config, workspace, connection string, specGiven bool) (string, error)
 	return arm, nil
 }
 
-// withEditTools copies config into dir with connection's editTools set, and
-// returns the copy's path. An empty connection means the active one.
-func withEditTools(config, dir, connection string, tools []string) (string, error) {
-	var c connectionsFile
-	if err := readJSON(config, &c); err != nil {
+// configChanges are the settings one run changes in a copy of the config.
+type configChanges struct {
+	// connection is the one to change. Empty means the active one.
+	connection string
+	editTools  []string
+	// compactAt is the compaction limit in tokens, or 0 to leave it alone.
+	compactAt int
+	promptAdd string
+}
+
+func (c configChanges) any() bool {
+	return c.editTools != nil || c.compactAt != 0 || c.promptAdd != ""
+}
+
+// armSuffix tells an arm with a changed limit or prompt from one without.
+// armOf already covers the edit tools, which it reads from the config.
+func (c configChanges) armSuffix() string {
+	s := ""
+	if c.compactAt != 0 {
+		s += fmt.Sprintf("+compact-%d", c.compactAt)
+	}
+	if c.promptAdd != "" {
+		s += "+prompt-added"
+	}
+	return s
+}
+
+// write copies config into dir with the changes made, and returns the copy's
+// path.
+func (c configChanges) write(config, dir string) (string, error) {
+	var conns connectionsFile
+	if err := readJSON(config, &conns); err != nil {
 		return "", err
 	}
-	if connection == "" {
-		connection = c.Connections.Active
+	name := c.connection
+	if name == "" {
+		name = conns.Connections.Active
 	}
-	if _, ok := c.Connections.Connections[connection]; !ok {
-		return "", fmt.Errorf("-edit-tools: %s has no connection %q", config, connection)
+	if _, ok := conns.Connections.Connections[name]; !ok {
+		return "", fmt.Errorf("%s has no connection %q", config, name)
 	}
 	var doc map[string]any
 	if err := readJSON(config, &doc); err != nil {
 		return "", err
 	}
-	conn := doc["connections"].(map[string]any)["connections"].(map[string]any)[connection].(map[string]any)
-	conn["editTools"] = tools
+	if c.editTools != nil {
+		conn := doc["connections"].(map[string]any)["connections"].(map[string]any)[name].(map[string]any)
+		conn["editTools"] = c.editTools
+	}
+	if c.compactAt != 0 {
+		comp, _ := doc["compaction"].(map[string]any)
+		if comp == nil {
+			comp = map[string]any{}
+			doc["compaction"] = comp
+		}
+		comp["maxTokens"] = c.compactAt
+		// The connection's own limit would win over it.
+		delete(doc["connections"].(map[string]any)["connections"].(map[string]any)[name].(map[string]any), "compactAt")
+	}
+	if c.promptAdd != "" {
+		old, _ := doc["instructions"].(string)
+		doc["instructions"] = strings.TrimSpace(old + " " + c.promptAdd)
+	}
 	b, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return "", err

@@ -227,6 +227,14 @@ aborts the turn, as Selector does. Imagine a turn past step 1 that still doesn't
 compacting. It ends with `ErrContextBudget` and keeps its messages, rather than summarizing a
 summary every step.
 
+**Compaction throws away file text, and a coding agent goes and reads it again.** At 60,000 tokens,
+213 of deepseek's 306 reads after the first compaction repeated lines it had already read, against 8
+of 214 before it. At 150,000 on the same tasks there was no compaction. gpt-5.5 then reached the same
+score with 346 tool calls in place of 505, and paid slightly less (#699). So set the limit from the
+model's window (`compactAt`, `contextWindow`), and not from what a small model needs. A longer
+conversation costs more per call, and fewer calls can make up for it. The estimate also runs about 30%
+below the provider's count, because it leaves out the tools' schemas.
+
 A summarizer is sensitive to how its request shows the conversation. In a closed branch for #408,
 memory's summaries moved from their own request, a dated `Conversation on <date>:` block, onto
 `SummarizingCompactor`'s default `Conversation excerpt to summarize:` text. Over three runs on

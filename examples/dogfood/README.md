@@ -68,7 +68,10 @@ and each target is a build and one command, such as
   edit only when the steps-left note appeared, at step 31. So `maxSteps` is
   150, as a safety net, and `stuck` ends a run that repeats itself. On the
   coding-agent exercise, 150 steps raised gpt-5.5 from 17/34 checks to 28/34
-  and deepseek from 9/34 to 21/34 (#686). Under `read-only-auto`, reads,
+  and deepseek from 9/34 to 21/34 (#686). `deepseek` and `gpt-5.5` have
+  windows of about 1M tokens, so their `compactAt` is 150000. At the shared limit
+  of 60000, a summary replaced files they had just read, and they read them again
+  ([the numbers](../coding-agent/README.md#when-to-compact)). Under `read-only-auto`, reads,
   searches and the test, vet and build commands run without asking. Edits and
   writes ask.
 - `workspace.json` holds what the CLI flags cannot express. `"from": ["claude"]`

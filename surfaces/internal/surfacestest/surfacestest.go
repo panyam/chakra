@@ -182,7 +182,7 @@ func Want() Built {
 	return Built{
 		Tools: []string{"add_folder", "apply_patch", "delete_file", "edit_file", "list_files", "load_skill", "read_file",
 			"read_tool_result", "search_files", "update_plan", "write_file", "write_slot"},
-		Commands: []string{"add-dir", "approve", "checkpoints", "fork", "health", "history", "memory", "provider",
+		Commands: []string{"add-dir", "approve", "checkpoints", "compact-at", "fork", "health", "history", "memory", "provider",
 			"quit", "resume", "servers", "session", "sessions", "tasks", "tools", "undo"},
 		Connections: []string{"one", "two"},
 		Prompt:      []string{"config", "AGENTS.md", "skills"},

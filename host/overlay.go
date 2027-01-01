@@ -77,6 +77,18 @@ func (o *configOverlay) setApprovalMode(mode string) error {
 	return o.mutate(func(m map[string]any) { ensureObj(m, "approval")["mode"] = mode })
 }
 
+// setCompactAt persists the compaction limit of the connection conn, or the
+// limit for every connection when conn is empty.
+func (o *configOverlay) setCompactAt(conn string, tokens int) error {
+	return o.mutate(func(m map[string]any) {
+		if conn == "" {
+			ensureObj(m, "compaction")["maxTokens"] = tokens
+			return
+		}
+		ensureObj(ensureObj(ensureObj(m, "connections"), "connections"), conn)["compactAt"] = tokens
+	})
+}
+
 // persistOverlay applies save to the config overlay when one is configured,
 // degrading a write failure to a warning event rather than failing the command
 // the user just ran (mirrors the RunStore persistence contract). A no-op when

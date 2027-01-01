@@ -166,6 +166,20 @@ type Config struct {
 	// every model call this connection answers.
 	EditTools []string `json:"editTools,omitempty"`
 
+	// CompactAt is how many tokens the conversation may reach on this
+	// connection before the host summarizes its older messages (#696), such as
+	// 150000 for a model with a large window. Zero uses the host's
+	// compaction.maxTokens, and a negative number turns compaction off. The
+	// count is an estimate, so leave room below the model's real window, or
+	// set ContextWindow.
+	CompactAt int `json:"compactAt,omitempty"`
+
+	// ContextWindow is the most tokens one call to this model can hold, as its
+	// server or vendor states it. The host then compacts early enough to fit,
+	// however high the limit is set. Zero means unknown, and the limit applies
+	// as it is.
+	ContextWindow int `json:"contextWindow,omitempty"`
+
 	// Price is what this connection's model costs, so a surface can report a
 	// run's cost (#327). Nil means the cost is unknown, as for a local model.
 	// chakra keeps no price table, because vendor prices change and a

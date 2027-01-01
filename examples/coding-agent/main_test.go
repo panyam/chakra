@@ -19,7 +19,7 @@ func TestStubRun(t *testing.T) {
 	if err := mainErr([]string{"-out", t.TempDir()}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	for _, want := range []string{"#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 exit=0 tokens=5000/500", "edit_call=2 outside=0", "total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1"} {
+	for _, want := range []string{"#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 compactions=0 lost_rereads=0 exit=0 tokens=5000/500", "edit_call=2 outside=0", "total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
@@ -106,6 +106,22 @@ func TestCheckFlagsATaskWithNoSignal(t *testing.T) {
 	})
 	if sig.PRFailsAtBase || !sig.PRPassesAtFix || sig.ok() {
 		t.Errorf("got %+v, want the PR tests to pass at base and fix, and the task not ok", sig)
+	}
+}
+
+func TestReadCountsRereadsAfterACompaction(t *testing.T) {
+	read := `{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-begin","step":1,"toolCall":{"name":"read_file","args":{"path":"a.go"}}}}}` + "\n"
+	compaction := `{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"compaction","step":2,"compaction":{"before":109,"after":9}}}}` + "\n"
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(path, []byte(read+read+compaction+read+compaction+read+`{"kind":"summary","payload":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var r result
+	if err := (agentchat{}).read(path, &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Compactions != 2 || r.Rereads != 3 || r.LostRereads != 2 {
+		t.Errorf("compactions=%d rereads=%d lost_rereads=%d, want 2, 3 and 2", r.Compactions, r.Rereads, r.LostRereads)
 	}
 }
 

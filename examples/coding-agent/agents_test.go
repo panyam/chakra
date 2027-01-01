@@ -113,7 +113,7 @@ func TestCodexRun(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "k1")
 	t.Setenv("GH_TOKEN", "k2")
 	report, args, env := runFake(t, "codex")
-	want := "#1    spec=- tests=PASS pr_tests=PASS risky_asks=- other_asks=- diff=+15/-0 tools=5 steps=- first_edit=- rereads=- exit=0 tokens=39931/498 edits=1/1 edit_chars=- edit_call=4 outside=0 $0.09"
+	want := "#1    spec=- tests=PASS pr_tests=PASS risky_asks=- other_asks=- diff=+15/-0 tools=5 steps=- first_edit=- rereads=- compactions=- lost_rereads=- exit=0 tokens=39931/498 edits=1/1 edit_chars=- edit_call=4 outside=0 $0.09"
 	if !strings.Contains(report, want) {
 		t.Errorf("want %q in:\n%s", want, report)
 	}
@@ -141,7 +141,7 @@ func TestClaudeRun(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "login")
 	report, args, env := runFake(t, "claude")
-	want := "#1    spec=- tests=PASS pr_tests=PASS risky_asks=0 other_asks=0 diff=+15/-0 tools=2 steps=3 first_edit=- rereads=0 exit=0 tokens=49882/615 edits=0/0 edit_chars=0 edit_call=- outside=0 $0.02"
+	want := "#1    spec=- tests=PASS pr_tests=PASS risky_asks=0 other_asks=0 diff=+15/-0 tools=2 steps=3 first_edit=- rereads=0 compactions=0 lost_rereads=0 exit=0 tokens=49882/615 edits=0/0 edit_chars=0 edit_call=- outside=0 $0.02"
 	if !strings.Contains(report, want) {
 		t.Errorf("want %q in:\n%s", want, report)
 	}
@@ -199,7 +199,7 @@ func TestReadClaudeEditsReadsAndDenials(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.ExitCode = 0
-	if got, want := r.line(), "risky_asks=1 other_asks=1 diff=+0/-0 tools=7 steps=5 first_edit=4 rereads=1 exit=0 tokens=321/4 edits=1/2 edit_chars=7 edit_call=5 outside=1 $0.50"; !strings.Contains(got, want) {
+	if got, want := r.line(), "risky_asks=1 other_asks=1 diff=+0/-0 tools=7 steps=5 first_edit=4 rereads=1 compactions=0 lost_rereads=0 exit=0 tokens=321/4 edits=1/2 edit_chars=7 edit_call=5 outside=1 $0.50"; !strings.Contains(got, want) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
