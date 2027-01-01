@@ -295,9 +295,11 @@ func (p *Gemini) buildBody(req agent.ProviderRequest, stream bool) map[string]an
 			// RoleUser, and RoleSystem notes that sit mid-history. Gemini's
 			// system instruction is one top-level field, so a mid-history
 			// note goes as user text.
-			if m.Text != "" {
-				add("user", map[string]any{"text": m.Text})
+			media, dropped := geminiMedia(m.Parts)
+			if text := notedText(m.Text, dropped); text != "" {
+				add("user", map[string]any{"text": text})
 			}
+			add("user", media...)
 		}
 	}
 
@@ -373,23 +375,25 @@ func (p *Gemini) buildBody(req agent.ProviderRequest, stream bool) map[string]an
 // then an inlineData part for each image or audio clip Gemini takes. Other
 // parts go as PartNote lines in the text.
 func (p *Gemini) toolResult(m agent.Message, name string) []map[string]any {
-	var media, dropped []agent.Part
-	for _, part := range m.Parts {
-		if geminiMediaType(part) {
-			media = append(media, part)
-		} else {
-			dropped = append(dropped, part)
-		}
-	}
+	media, dropped := geminiMedia(m.Parts)
 	resp := map[string]any{"name": name, "response": map[string]any{"result": notedText(m.Text, dropped)}}
 	if !strings.HasPrefix(m.ToolCallID, geminiMintedPrefix) && m.ToolCallID != "" {
 		resp["id"] = m.ToolCallID
 	}
-	parts := []map[string]any{{"functionResponse": resp}}
-	for _, part := range media {
-		parts = append(parts, map[string]any{"inlineData": map[string]any{"mimeType": part.MimeType, "data": part.Data}})
+	return append([]map[string]any{{"functionResponse": resp}}, media...)
+}
+
+// geminiMedia returns an inlineData part for each image or audio clip Gemini
+// takes, and the parts it doesn't.
+func geminiMedia(parts []agent.Part) (media []map[string]any, dropped []agent.Part) {
+	for _, part := range parts {
+		if geminiMediaType(part) {
+			media = append(media, map[string]any{"inlineData": map[string]any{"mimeType": part.MimeType, "data": part.Data}})
+		} else {
+			dropped = append(dropped, part)
+		}
 	}
-	return parts
+	return media, dropped
 }
 
 // geminiMediaType reports whether Gemini takes part as inline data: png,

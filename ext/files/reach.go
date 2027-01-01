@@ -55,7 +55,10 @@ func (s *Source) reach(path, action string) agent.Reach {
 	for i, r := range roots {
 		dirs[i] = r.path
 	}
-	return agent.PathReach(dirs, path, action)
+	r := agent.PathReach(dirs, path, action)
+	// Only the reading tools report a path.
+	r.ReadOnly = true
+	return r
 }
 
 // resolveRead is resolve for a tool that only reads. It also opens a path

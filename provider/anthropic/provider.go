@@ -117,7 +117,7 @@ func New(client *sdk.Client, cfg Config) (*Provider, error) {
 }
 
 // ProviderCapabilities reports the effort levels, Efforts, and images in
-// tool results. The Messages API takes no seed, no grammar and no sampling penalty,
+// user messages and tool results. The Messages API takes no seed, no grammar and no sampling penalty,
 // and since API version 2026-10-21 it answers 400 to a temperature on every
 // model.
 func (p *Provider) ProviderCapabilities() agent.Capabilities {
@@ -125,23 +125,9 @@ func (p *Provider) ProviderCapabilities() agent.Capabilities {
 }
 
 // toolResult is a tool message as a tool_result block: its text, then an
-// image block per image (#489). The Messages API takes png, jpeg, gif and
-// webp, so other images and all audio go as agent.PartNote lines.
+// image block per image (#489).
 func toolResult(m agent.Message) sdk.ContentBlockParamUnion {
-	text := m.Text
-	var images []sdk.ToolResultBlockParamContentUnion
-	for _, p := range m.Parts {
-		switch {
-		case p.Type == agent.PartImage && imageType(p.MimeType):
-			images = append(images, sdk.ToolResultBlockParamContentUnion{OfImage: &sdk.ImageBlockParam{
-				Source: sdk.ImageBlockParamSourceUnion{OfBase64: &sdk.Base64ImageSourceParam{
-					Data: p.Data, MediaType: sdk.Base64ImageSourceMediaType(p.MimeType)}}}})
-		case p.Type == agent.PartImage:
-			text = agent.WithPartNotes(text, []agent.Part{p}, "the Messages API takes png, jpeg, gif and webp images")
-		default:
-			text = agent.WithPartNotes(text, []agent.Part{p}, "this connection takes no "+p.Type)
-		}
-	}
+	text, images := textAndImages(m)
 	if len(images) == 0 {
 		return sdk.NewToolResultBlock(m.ToolCallID, text, false)
 	}
@@ -149,7 +135,43 @@ func toolResult(m agent.Message) sdk.ContentBlockParamUnion {
 	if text != "" {
 		content = append(content, sdk.ToolResultBlockParamContentUnion{OfText: &sdk.TextBlockParam{Text: text}})
 	}
-	return sdk.ContentBlockParamUnion{OfToolResult: &sdk.ToolResultBlockParam{ToolUseID: m.ToolCallID, Content: append(content, images...)}}
+	for i := range images {
+		content = append(content, sdk.ToolResultBlockParamContentUnion{OfImage: &images[i]})
+	}
+	return sdk.ContentBlockParamUnion{OfToolResult: &sdk.ToolResultBlockParam{ToolUseID: m.ToolCallID, Content: content}}
+}
+
+// userMessage is a user message's text, then an image block per image.
+func userMessage(m agent.Message) sdk.MessageParam {
+	text, images := textAndImages(m)
+	var blocks []sdk.ContentBlockParamUnion
+	if text != "" || len(images) == 0 {
+		blocks = append(blocks, sdk.NewTextBlock(text))
+	}
+	for i := range images {
+		blocks = append(blocks, sdk.ContentBlockParamUnion{OfImage: &images[i]})
+	}
+	return sdk.NewUserMessage(blocks...)
+}
+
+// textAndImages splits a message into its text and its images. The Messages
+// API takes png, jpeg, gif and webp, so other images and all audio go as
+// agent.PartNote lines in the text.
+func textAndImages(m agent.Message) (text string, images []sdk.ImageBlockParam) {
+	text = m.Text
+	for _, p := range m.Parts {
+		switch {
+		case p.Type == agent.PartImage && imageType(p.MimeType):
+			images = append(images, sdk.ImageBlockParam{
+				Source: sdk.ImageBlockParamSourceUnion{OfBase64: &sdk.Base64ImageSourceParam{
+					Data: p.Data, MediaType: sdk.Base64ImageSourceMediaType(p.MimeType)}}})
+		case p.Type == agent.PartImage:
+			text = agent.WithPartNotes(text, []agent.Part{p}, "the Messages API takes png, jpeg, gif and webp images")
+		default:
+			text = agent.WithPartNotes(text, []agent.Part{p}, "this connection takes no "+p.Type)
+		}
+	}
+	return text, images
 }
 
 // imageType reports whether the Messages API takes images of this MIME type.
@@ -340,6 +362,8 @@ func message(m agent.Message, names provider.ToolNames) sdk.MessageParam {
 		return sdk.NewAssistantMessage(blocks...)
 	case agent.RoleTool:
 		return sdk.NewUserMessage(toolResult(m))
+	case agent.RoleUser:
+		return userMessage(m)
 	}
 	return sdk.NewUserMessage(sdk.NewTextBlock(m.Text))
 }

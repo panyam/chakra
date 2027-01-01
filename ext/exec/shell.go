@@ -276,7 +276,12 @@ func (sh *shell) classify(argv []string) agent.CallClass {
 		r, found := sh.rules.match(cmd)
 		if !found {
 			unmatched = true
-			keys = append(keys, firstWords(cmd, 2))
+			key := firstWords(cmd.argv, 2)
+			if cmd.wild >= 0 && cmd.wild < 2 {
+				// The same words can run something else next time.
+				key = ""
+			}
+			keys = append(keys, key)
 			continue
 		}
 		switch r.Decision {
@@ -292,7 +297,7 @@ func (sh *shell) classify(argv []string) agent.CallClass {
 				reasons = append(reasons, r.Justification)
 			}
 		}
-		keys = append(keys, firstWords(cmd, len(r.Prefix)))
+		keys = append(keys, firstWords(cmd.argv, len(r.Prefix)))
 	}
 	key := ""
 	if len(cmds) == 1 {
