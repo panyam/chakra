@@ -19,7 +19,7 @@ import (
 // runRepeatTurn runs a turn in which the model calls today twice, gets the
 // same date twice, then answers. It returns the turn's error, the stuck
 // events and the model requests.
-func runRepeatTurn(t *testing.T, stuck *StuckDetectorConfig) (error, []agent.Event, []agent.ProviderRequest) {
+func runRepeatTurn(t *testing.T, stuck *StuckDetectorConfig, edits ...func(*Config)) (error, []agent.Event, []agent.ProviderRequest) {
 	t.Helper()
 	ts := startTestServer(t)
 	call := func(id string) chakratest.StubTurn {
@@ -28,6 +28,9 @@ func runRepeatTurn(t *testing.T, stuck *StuckDetectorConfig) (error, []agent.Eve
 	stub := chakratest.NewStubProvider(call("c1"), call("c2"), chakratest.StubTurn{Text: "done"})
 	cfg := testConfig(ts.URL)
 	cfg.Stuck = stuck
+	for _, edit := range edits {
+		edit(cfg)
+	}
 	log := &runnerEventLog{}
 	app, err := NewApp(cfg, io.Discard, strings.NewReader(""),
 		WithProvider(stub), WithToolSource("clock", nowSource(t, "today")), WithObserver(log))
@@ -85,6 +88,37 @@ func TestStuckConfigPolicies(t *testing.T) {
 				t.Fatalf("%d model calls, want 3", len(reqs))
 			}
 			tc.check(t, reqs[2])
+		})
+	}
+}
+
+// Spotlight puts a new random marker around each result. The turn still
+// repeats itself, so every stuck setting finds it.
+func TestStuckConfigWithSpotlight(t *testing.T) {
+	for name, tc := range map[string]struct {
+		stuck       StuckDetectorConfig
+		toolResults int
+	}{
+		"note":          {StuckDetectorConfig{Repeats: 2}, 2},
+		"collapse":      {StuckDetectorConfig{Repeats: 2, Policy: "collapse"}, 1},
+		"ignoreTimings": {StuckDetectorConfig{Repeats: 2, IgnoreTimings: true}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err, stuck, reqs := runRepeatTurn(t, &tc.stuck, func(cfg *Config) { cfg.Spotlight = &SpotlightConfig{} })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(stuck) != 1 || stuck[0].Stuck.Pattern != agent.StuckRepeat {
+				t.Fatalf("stuck events %+v, want one repeat", stuck)
+			}
+			if n := toolResultCount(reqs[2]); n != tc.toolResults {
+				t.Errorf("third call has %d tool results, want %d", n, tc.toolResults)
+			}
+			for _, m := range reqs[2].Messages {
+				if m.Role == agent.RoleTool && !hostMarkerRe.MatchString(m.Text) {
+					t.Errorf("the model got a result with no marker: %q", m.Text)
+				}
+			}
 		})
 	}
 }
