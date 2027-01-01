@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -94,6 +95,7 @@ type tuiObserver struct {
 	results  *results
 	blocks   []segBlock      // the current turn's committed blocks
 	prose    strings.Builder // the open assistant-prose run (raw markdown)
+	step     int             // the model call that is writing it
 	lastRaw  string          // raw markdown of the last committed assistant turn (ctrl+o, 1083)
 }
 
@@ -103,6 +105,7 @@ type tuiObserver struct {
 type segBlock struct {
 	prose bool
 	text  string
+	step  int // the model call that wrote the prose
 }
 
 func newTUIObserver(colorEnabled bool) *tuiObserver {
@@ -125,8 +128,20 @@ func (s *tuiObserver) shown() *results { return s.results }
 // flushProse closes any open assistant-prose run into a block.
 func (s *tuiObserver) flushProse() {
 	if s.prose.Len() > 0 {
-		s.blocks = append(s.blocks, segBlock{prose: true, text: s.prose.String()})
+		s.blocks = append(s.blocks, segBlock{prose: true, text: s.prose.String(), step: s.step})
 		s.prose.Reset()
+	}
+}
+
+// withdraw takes back the prose that step wrote, from the blocks and from the
+// live region, which shows the same text. Prose that already went to the
+// scrollback stays there.
+func (s *tuiObserver) withdraw(step int) {
+	s.flushProse()
+	s.blocks = slices.DeleteFunc(s.blocks, func(b segBlock) bool { return b.prose && b.step == step })
+	s.buf.Reset()
+	for _, b := range s.blocks {
+		s.buf.WriteString(b.text)
 	}
 }
 
@@ -218,6 +233,9 @@ func (s *tuiObserver) On(ev host.HostEvent) {
 func (s *tuiObserver) fold(ev host.HostEvent) []tea.Msg {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if ev.Kind == host.HostRunnerEvent && ev.RunnerEvent.Kind == agent.EventTextWithdrawn {
+		s.withdraw(ev.RunnerEvent.Step)
+	}
 	before := s.buf.Len()
 	s.term.On(ev)
 	live := s.buf.String()
@@ -248,6 +266,7 @@ func (s *tuiObserver) fold(ev host.HostEvent) []tea.Msg {
 		msgs = append(msgs, commitMsg(commit))
 	case ev.Kind == host.HostRunnerEvent && ev.RunnerEvent.Kind == agent.EventTextDelta:
 		// Assistant prose accumulates raw; glamour is applied once at commit.
+		s.step = ev.RunnerEvent.Step
 		s.prose.WriteString(ev.RunnerEvent.Text)
 		msgs = append(msgs, liveMsg(live))
 	default:

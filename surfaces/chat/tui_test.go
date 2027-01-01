@@ -487,3 +487,45 @@ func TestEnterDuringATurnSteersIt(t *testing.T) {
 		t.Error("a slash command was sent into the running turn")
 	}
 }
+
+// A stopped reply leaves the live region and the committed turn. What an
+// earlier step wrote stays, and so does a tool line between two pieces.
+func TestTUIObserver_WithdrawnReplyIsTakenBack(t *testing.T) {
+	obs := newTUIObserver(false)
+	obs.renderMD = stubMD
+	text := func(step int, s string) host.HostEvent {
+		return runnerEv(agent.Event{Kind: agent.EventTextDelta, Step: step, Text: s})
+	}
+	thinking := func(k agent.EventKind, s string) host.HostEvent {
+		return runnerEv(agent.Event{Kind: k, Step: 2, Text: s})
+	}
+	var live string
+	for _, ev := range []host.HostEvent{
+		text(1, "let me look"),
+		runnerEv(agent.Event{Kind: agent.EventToolBegin, Step: 1, ToolCall: &agent.ToolCall{Name: "greet"}}),
+		text(2, "stuck one"),
+		thinking(agent.EventThinkingBegin, ""), thinking(agent.EventThinkingDelta, "hmm"), thinking(agent.EventThinkingEnd, ""),
+		text(2, "stuck two"),
+		runnerEv(agent.Event{Kind: agent.EventTextWithdrawn, Step: 2, Reason: "it got caught"}),
+	} {
+		for _, m := range obs.fold(ev) {
+			if l, ok := m.(liveMsg); ok {
+				live = string(l)
+			}
+		}
+	}
+	commit := tuiCommit(obs, text(3, "found it"), turnDoneEv())
+	for name, got := range map[string]string{"live": live, "commit": commit} {
+		if strings.Contains(got, "stuck") {
+			t.Errorf("%s still shows the stopped reply:\n%s", name, got)
+		}
+		for _, want := range []string{"let me look", "greet", "hmm", "reply withdrawn: it got caught"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s lost %q:\n%s", name, want, got)
+			}
+		}
+	}
+	if !strings.Contains(commit, "MD{found it}") || strings.Contains(obs.rawDump(), "stuck") {
+		t.Errorf("commit:\n%s\nraw:\n%s", commit, obs.rawDump())
+	}
+}
