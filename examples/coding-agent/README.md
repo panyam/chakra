@@ -100,6 +100,12 @@ make coding-agent-exercise LIVE=deepseek CA_ONLY=544,661 CA_EDIT_TOOLS=edit_rang
 
 `CA_CHECKS=checks.json` formats and vets each Go file right after the agent edits it, for one run.
 The file holds the `exec` fields to add to the workspace file, and the arm's name gets `+checks`.
+On deepseek-chat, one run of ten tasks passed the repo's tests on 8 with checks and 4 without, and
+50 of 75 spec cases against 42 (#692). That is one run per task, so it suggests a gain and doesn't
+prove one.
+
+To run two arms side by side, give each its own `OUT=<dir>`. Two that start in the same second
+otherwise write the same `run.json`.
 
 When an arm does better, set `editTools` on that connection in the config. A person does that step.
 The numbers never go into the model's prompt, and chakra has no built-in table of models.
