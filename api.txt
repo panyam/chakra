@@ -1622,6 +1622,7 @@ pkg github.com/panyam/chakra/practice, const Report OnFail
 pkg github.com/panyam/chakra/practice, const TurnEnd
 pkg github.com/panyam/chakra/practice, func DecodeWith(core.RawJSON, any) error
 pkg github.com/panyam/chakra/practice, func IfChanged(func(context.Context) (bool, error), Check) Check
+pkg github.com/panyam/chakra/practice, func Screenshot(ScreenshotConfig) (Check, error)
 pkg github.com/panyam/chakra/practice, method (Kinds) Build([]Spec) ([]Practice, error)
 pkg github.com/panyam/chakra/practice, method (Practice) Hook() (agent.TurnEndHook, error)
 pkg github.com/panyam/chakra/practice, method (Practice) Validate() error
@@ -1638,6 +1639,9 @@ pkg github.com/panyam/chakra/practice, type Practice struct, Prompt string
 pkg github.com/panyam/chakra/practice, type Result struct
 pkg github.com/panyam/chakra/practice, type Result struct, OK bool
 pkg github.com/panyam/chakra/practice, type Result struct, Report string
+pkg github.com/panyam/chakra/practice, type ScreenshotConfig struct
+pkg github.com/panyam/chakra/practice, type ScreenshotConfig struct, Judge agent.Provider
+pkg github.com/panyam/chakra/practice, type ScreenshotConfig struct, Take func(context.Context) (agent.Part, error)
 pkg github.com/panyam/chakra/practice, type Spec struct
 pkg github.com/panyam/chakra/practice, type Spec struct, Kind string
 pkg github.com/panyam/chakra/practice, type Spec struct, MaxRefusals int
