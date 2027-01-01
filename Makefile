@@ -273,7 +273,9 @@ CA_SPEC_GIVEN ?=
 CA_EDIT_TOOLS ?=
 
 coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek; no LIVE runs one stub task)
-	@cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -tasks $(CA_TASKS) -commit '$(BENCH_COMMIT)') $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS))
+	@out='$(call bench_out,coding)'; \
+	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -tasks $(CA_TASKS) -commit '$(BENCH_COMMIT)') $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $${out:+-record "$$out"}) && \
+	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench coding "$$out"; }
 
 # Mission #162's exercise: chakra's coding agent (agentweb over the profile in
 # examples/coding-harness) fixes a failing test in a fixture repo, driven over
@@ -382,7 +384,7 @@ tbench-stale: ## The N oldest or never-run cells of TB_SETUPS, up to BUDGET doll
 # read BENCH_RUNS.
 BENCH ?= tbench
 comma := ,
-bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo,agentdyn,tau2)
+bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo,agentdyn,tau2,coding)
 	@for b in $(subst $(comma), ,$(BENCH)); do \
 		if [ $$b = tbench ]; then python3 benchmarks/tools/bench_matrix.py ingest $(TB_JOBS) || exit 1; \
 		else python3 benchmarks/tools/bench_matrix.py ingest --bench $$b || exit 1; fi; done

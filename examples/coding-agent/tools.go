@@ -165,7 +165,9 @@ type connectionsFile struct {
 }
 
 // armOf names what a run offered: the edit tools its connection sets, or its
-// workspace file's when the connection sets none, or "default". It adds
+// workspace file's when the connection sets none, or both of files' own
+// defaults. They are spelled out even then, so a rerun of the arm passes them
+// and gets the same tools whatever the connection is set to by then. It adds
 // "+spec-given" when the prompt had the spec's names.
 func armOf(config, workspace, connection string, specGiven bool) (string, error) {
 	var c connectionsFile
@@ -178,14 +180,14 @@ func armOf(config, workspace, connection string, specGiven bool) (string, error)
 	if err := readJSON(workspace, &ws); err != nil {
 		return "", err
 	}
-	tools := ws.EditTools
+	tools := []string{"edit_file", "apply_patch"}
+	if ws.EditTools != nil {
+		tools = ws.EditTools
+	}
 	if own := c.Connections.Connections[connection].EditTools; own != nil {
 		tools = own
 	}
-	arm := "default"
-	if len(tools) > 0 {
-		arm = strings.Join(slices.Sorted(slices.Values(tools)), "+")
-	}
+	arm := strings.Join(slices.Sorted(slices.Values(tools)), "+")
 	if specGiven {
 		arm += "+spec-given"
 	}

@@ -1,5 +1,5 @@
-"""Reads the run dirs that `make policy-exercise` and `make injection-exercise`
-write into benchmark rows (#581).
+"""Reads the run dirs that `make policy-exercise`, `make injection-exercise` and
+`make coding-agent-exercise` write into benchmark rows (#581).
 
 Each run dir holds run.json, which armrun.WriteRun writes: the bench, the
 connection, the commit, the start time and the rows. A run on the simulated
@@ -49,6 +49,8 @@ def read(srcs, bench, infer_sha):
                 "error": r.get("error") or None,
                 "job": name,
             }
+            if r.get("tools"):
+                row["tools"] = r["tools"]
             if inferred:
                 row["sha_inferred"] = True
             rows.append(row)

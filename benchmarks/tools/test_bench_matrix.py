@@ -479,6 +479,43 @@ class CodePathsTest(unittest.TestCase):
             self.assertEqual(m.commits_since(base, cwd=cwd, paths=m.BENCHES["agentdojo"].code_paths), 1)
 
 
+class ToolTableTest(unittest.TestCase):
+    def rows(self):
+        def r(task, setup, date, job, **tools):
+            return {"bench": "coding", "task": task, "setup": setup, "date": date, "scores": {"tests": 1}, "error": None,
+                    "job": job, "source": "local", "tools": tools}
+        edit = {"calls": 20, "refused": 3, "denied": 0, "reasons": {"no <match>": 2, "once": 1}}
+        return [
+            r("1", "edit_file/a", "2026-12-01T00:00:00Z", "j1", edit_file={"calls": 99, "refused": 99, "denied": 0}),
+            r("1", "edit_file/a", "2026-12-02T00:00:00Z", "j2", edit_file=edit),
+            r("2", "edit_file/a", "2026-12-02T00:00:00Z", "j2", edit_file={"calls": 20, "refused": 0, "denied": 0},
+              shell={"calls": 300, "refused": 1, "denied": 60}),
+            r("1", "edit_ranges/b", "2026-12-02T00:00:00Z", "j3", edit_file={"calls": 5, "refused": 0, "denied": 0}),
+        ]
+
+    def test_sums_each_cells_last_run_by_tool_and_setup(self):
+        md = m.render_md(self.rows(), [], bench="coding")
+        self.assertIn("| tool | edit_file/a (2 tasks) | edit_ranges/b (1 task) |", md)
+        self.assertIn("| shell | 300 · <1% refused · 20% denied |  |", md)
+        self.assertIn("| edit_file | 40 · 8% refused | 5 |", md)
+        self.assertIn("- edit_file, edit_file/a: 2× no <match>", md)
+        self.assertNotIn("once", md)
+
+    def test_the_page_escapes_reasons(self):
+        page = m.render_html(self.rows(), [], bench="coding")
+        self.assertIn("<tr><td>edit_file</td><td>edit_file/a</td><td>2</td><td>no &lt;match&gt;</td></tr>", page)
+
+    def test_a_benchmark_without_tool_counts_has_no_section(self):
+        self.assertNotIn("Tools by model", m.render_html([row("pay", "session/x", 1.0)], [], bench=TWO))
+
+    def test_reruns_each_setup_with_its_own_edit_tools(self):
+        picks = [("661", "edit_file/a", None), ("544", "edit_file/a", None), ("544", "apply_patch+edit_ranges+spec-given/b", None)]
+        self.assertEqual(m.coding_commands(picks), [
+            "make coding-agent-exercise LIVE=a CA_ONLY=544,661 CA_EDIT_TOOLS=edit_file",
+            "make coding-agent-exercise LIVE=b CA_ONLY=544 CA_EDIT_TOOLS=apply_patch,edit_ranges CA_SPEC_GIVEN=1",
+        ])
+
+
 class RegistryTest(unittest.TestCase):
     """Onboarding a benchmark is one entry in BENCHES. These keep the Makefile
     and the registry in step, so a new benchmark can't run without a place on

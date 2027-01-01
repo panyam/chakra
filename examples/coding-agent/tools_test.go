@@ -96,7 +96,7 @@ const twoConnections = `{"maxSteps": 9, "connections": {"active": "a", "connecti
 func TestArmOfNamesTheEditTools(t *testing.T) {
 	config := writeJSON(t, twoConnections)
 	for _, tc := range []struct{ ws, connection, want string }{
-		{`{}`, "a", "default"},
+		{`{}`, "a", "apply_patch+edit_file"},
 		{`{"editTools": ["edit_ranges", "apply_patch"]}`, "a", "apply_patch+edit_ranges"},
 		{`{"editTools": ["edit_ranges"]}`, "b", "apply_patch"},
 	} {
