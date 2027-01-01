@@ -547,8 +547,8 @@ type Capabilities struct {
 	// wire and returns what the server sends. Whether a given server or
 	// model sends any is up to it, so a true here is still best-effort.
 	Logprobs bool
-	// Media lists the Part types the provider sends in a tool result, out
-	// of PartImage and PartAudio (#489). It sends PartNote in place of any
+	// Media lists the Part types the provider sends, in a user message or a
+	// tool result, out of PartImage and PartAudio (#489). It sends PartNote in place of any
 	// other part, so the model hears what it didn't get.
 	Media []string
 }
