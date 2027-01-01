@@ -59,6 +59,7 @@ var (
 		agent.EventThinkingDelta:   {"Text"},
 		agent.EventThinkingEnd:     {},
 		agent.EventTextDelta:       {"Text"},
+		agent.EventTextWithdrawn:   {"Reason"},
 		agent.EventToolBegin:       {"ToolCall"},
 		agent.EventToolEnd:         {"ToolCall", "ToolResult"},
 		agent.EventToolError:       {"ToolCall", "Error"},
