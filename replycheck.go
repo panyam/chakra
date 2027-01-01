@@ -28,6 +28,12 @@ type PartialReply struct {
 	// Text is everything the reply has said so far, the newest piece last.
 	// It leaves out the model's thinking and its tool calls.
 	Text string
+	// Ready is the end of Text that is shown if every check passes. Without
+	// a hold that is the newest piece. Under RunnerConfig.HoldReply it is a
+	// whole sentence or the whole reply, and it is empty while more text has
+	// to come first. So a check that is slow, or that needs whole sentences,
+	// can pass until Ready is set.
+	Ready string
 }
 
 // ReplyVerdict is a ReplyCheck's decision. The zero value lets the reply go
@@ -35,8 +41,8 @@ type PartialReply struct {
 type ReplyVerdict struct {
 	// Retry stops the reply when not empty, and asks the model again in the
 	// same turn. The text joins the turn as a note. The stopped reply does
-	// not, so the note has to make sense to a model that can't see what it
-	// said. The new call counts as a step. RunnerConfig.MaxReplyRetries
+	// not, apart from sentences that HoldSentence already let out. So the note
+	// has to make sense to a model that can't see what it said. The new call counts as a step. RunnerConfig.MaxReplyRetries
 	// limits how many a turn gets.
 	Retry string
 	// AsUser sends the Retry note as a RoleUser message instead of a
@@ -45,7 +51,7 @@ type ReplyVerdict struct {
 	AsUser bool
 	// Stop stops the reply when not empty, and ends the turn. Run returns an
 	// error wrapping ErrTurnStopped with Stop as the reason, and a partial
-	// TurnResult without the stopped reply.
+	// TurnResult. The stopped reply is left out of it in the same way.
 	Stop string
 }
 

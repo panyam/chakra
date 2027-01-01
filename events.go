@@ -20,8 +20,10 @@ const (
 	EventThinkingEnd   EventKind = "thinking-end"
 	EventTextDelta     EventKind = "text-delta"
 	// EventTextWithdrawn marks that a ReplyCheck stopped the step's reply
-	// (#24). The text that the step's text-delta events sent is no longer part
-	// of the conversation, so a surface removes it or marks it withdrawn.
+	// (#24). When Text is empty, what the step's text-delta events sent is no
+	// longer part of the conversation, so a surface removes it or marks it
+	// withdrawn. Under HoldSentence the sentences already sent stay. Text then
+	// holds them, and a surface leaves them alone (#629).
 	// MessageID is the id those events had. Reason is the verdict's Retry or
 	// Stop text. It comes before the step's EventStep, and it is sent even
 	// when the check refused the first piece and no text went out.
@@ -123,7 +125,8 @@ type Event struct {
 	// events). Zero on turn-begin, turn-end, and error.
 	Step int `json:"step,omitempty"`
 
-	// Text holds the fragment for text-delta and thinking-delta.
+	// Text holds the fragment for text-delta and thinking-delta, and what is
+	// left of a stopped reply for text-withdrawn.
 	Text string `json:"text,omitempty"`
 
 	// ToolCall identifies the call for tool-begin, tool-end, and
