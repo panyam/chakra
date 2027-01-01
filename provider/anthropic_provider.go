@@ -43,20 +43,23 @@ type AnthropicConfig struct {
 	// Model is the model identifier sent on every request (required). The
 	// caller supplies it; the provider hardcodes none.
 	//
-	// The model decides which ProviderRequest fields are usable. Current
-	// models (Opus 4.7/4.8, Sonnet 5, Fable 5) reject sampling parameters.
-	// So a non-nil ProviderRequest.Temperature makes the request fail with a
-	// 400 rather than being ignored. mcpkit keeps no per-model capability
-	// table, so buildBody forwards Temperature as given and does not screen
-	// it by model. For the same reason, agentchat takes --context-window
-	// rather than inferring one. Capabilities.Temperature reports false, so
-	// a caller that checks CapabilitiesOf first won't send one.
+	// The model decides whether a temperature is usable. chakra keeps no
+	// per-model table, so Temperature below says it. For the same reason,
+	// agentchat takes --context-window rather than inferring one.
 	Model string
 
 	// MaxTokens caps the completion length sent on every request. It
 	// defaults to 4096 when not positive. A per-request
 	// ProviderRequest.MaxTokens overrides it.
 	MaxTokens int
+
+	// Temperature says the model takes a temperature, and sets
+	// Capabilities.Temperature. It is false by default, because Claude 4.7 and
+	// later answer 400 to any value but the default. Set it for an older
+	// model, such as Sonnet 4.6, on the default Version. API version
+	// 2026-10-21 refuses a temperature on every model. When false, the
+	// provider leaves a request's Temperature out of the body.
+	Temperature bool
 
 	// Version is the anthropic-version header. Defaults to
 	// "2023-06-01" when empty.
@@ -253,7 +256,7 @@ func (p *Anthropic) buildBody(req agent.ProviderRequest, stream bool) map[string
 	if req.Instructions != "" {
 		body["system"] = req.Instructions
 	}
-	if req.Temperature != nil {
+	if req.Temperature != nil && p.cfg.Temperature {
 		body["temperature"] = *req.Temperature
 	}
 
@@ -512,13 +515,12 @@ func (s *anthropicStream) eventDeltas(msg anthropicSSE) ([]agent.Delta, bool, er
 	return nil, false, nil
 }
 
-// ProviderCapabilities reports images in tool results and nothing else. The
-// Messages API takes no seed, no grammar and no sampling penalty, and a
-// request with any of them is refused. Temperature is reported false too,
-// because current models answer 400 to one. A Temperature that is set is
-// still forwarded.
+// ProviderCapabilities reports images in tool results, and a temperature
+// when AnthropicConfig.Temperature says the model takes one. The Messages API
+// takes no seed, no grammar and no sampling penalty, and a request with any of
+// them is refused.
 func (p *Anthropic) ProviderCapabilities() agent.Capabilities {
-	return agent.Capabilities{Media: []string{agent.PartImage}}
+	return agent.Capabilities{Temperature: p.cfg.Temperature, Media: []string{agent.PartImage}}
 }
 
 // anthropicContent is a tool result's or a user message's content. Without images it is the

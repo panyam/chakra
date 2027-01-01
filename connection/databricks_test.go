@@ -179,3 +179,38 @@ func TestDatabricksOpenAIHonorsTemperatureFalse(t *testing.T) {
 		t.Errorf("sent temperature %v, capability %v", f.bodies[0]["temperature"], agent.CapabilitiesOf(p).Temperature)
 	}
 }
+
+// Both connection types that reach Claude read the connection's temperature.
+// Claude 4.7 and later refuse one, so it stays out until the connection asks.
+func TestAnthropicSendsATemperatureOnlyWhenTheConnectionSaysSo(t *testing.T) {
+	on, off, temp := true, false, 0.2
+	for _, typ := range []string{"anthropic", TypeDatabricks} {
+		for _, c := range []struct {
+			name string
+			set  *bool
+			want bool
+		}{{"absent", nil, false}, {"true", &on, true}, {"false", &off, false}} {
+			t.Run(typ+"/"+c.name, func(t *testing.T) {
+				var body map[string]any
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					_ = json.NewDecoder(r.Body).Decode(&body)
+					_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"hi"}],"stop_reason":"end_turn"}`))
+				}))
+				defer srv.Close()
+				p, err := Build(Config{Type: typ, API: "anthropic", BaseURL: srv.URL, Model: "m", APIKey: "k", Temperature: c.set})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := agent.CapabilitiesOf(p).Temperature; got != c.want {
+					t.Errorf("Capabilities.Temperature = %v, want %v", got, c.want)
+				}
+				if _, err := p.Generate(context.Background(), agent.ProviderRequest{Messages: []agent.Message{{Role: agent.RoleUser, Text: "hello"}}, Temperature: &temp}); err != nil {
+					t.Fatal(err)
+				}
+				if _, sent := body["temperature"]; sent != c.want {
+					t.Errorf("temperature sent = %v, want %v", sent, c.want)
+				}
+			})
+		}
+	}
+}

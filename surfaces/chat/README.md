@@ -373,7 +373,7 @@ flowchart LR
 | `model` | model id on every request; optional for `llamacpp` |
 | `apiKeyEnv` | variable holding the key; omit for local servers |
 | `maxTokens` | reply cap; without it most providers stop at 4096 |
-| `temperature` | `false` if the model refuses one; `true` to send on `openai-responses` |
+| `temperature` | `false` if the model refuses one; `true` to send on `openai-responses`, or on the gateway's `anthropic` api |
 | `responseSchema` | `false` if the endpoint refuses the `json_schema` format |
 | `reasoningEffort` | `low`, `medium`, `high`; `gemini-native` adds `minimal`, `none` |
 | `thinkingHint` | `{"openTag", "closeTag"}` for inline reasoning |
@@ -484,7 +484,7 @@ The gateway serves several model families from one Databricks workspace.
 | credentials | a bearer token on every wire |
 | Entra refresh | before expiry, and once after a 401 |
 | GPT reasoning on `openai-responses` | kept across steps; history resent with encrypted reasoning |
-| temperature on `openai-responses` | sent only with `temperature: true` |
+| temperature on `openai-responses` and `anthropic` | sent only with `temperature: true`; Claude 4.7 and later refuse one |
 | several Apps | share one `host.DefaultProviderBuilder` provider via `host.WithProvider` |
 
 The tests run against fakes, and Azure's docs show personal access tokens for the gateway. Check one call before relying on Entra.

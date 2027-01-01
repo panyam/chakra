@@ -130,10 +130,12 @@ type Config struct {
 	// Nil keeps the type's default: true for the OpenAI-wire types,
 	// false for "openai-responses" and "anthropic". Set false for OpenAI's
 	// reasoning models on an OpenAI-wire connection (gpt-5 and later, the o
-	// series), and true for a non-reasoning model on "openai-responses".
+	// series), and true for a non-reasoning model on "openai-responses" or a
+	// Claude model older than 4.7 on "anthropic".
 	// "databricks-unity-ai-gateway" follows the same defaults by its api. The
-	// "llamacpp", "vllm", "ollama" and "anthropic" types ignore it, since their
-	// answer doesn't vary by model. False also leaves a request's temperature
+	// "llamacpp", "vllm" and "ollama" types ignore it, since their answer
+	// doesn't vary by model. agentchat's "anthropic" type ignores it too, and
+	// its provider refuses a temperature (provider/anthropic). False also leaves a request's temperature
 	// out of the body, on the types that read this field.
 	Temperature *bool `json:"temperature,omitempty"`
 
@@ -366,6 +368,8 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			Model:     c.Model,
 			APIKey:    key,
 			MaxTokens: c.MaxTokens,
+			// Claude 4.7 and later refuse one.
+			Temperature: c.Temperature != nil && *c.Temperature,
 		})
 	case "openai-responses":
 		return provider.NewResponses(provider.ResponsesConfig{

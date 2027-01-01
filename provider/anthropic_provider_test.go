@@ -58,6 +58,7 @@ func collectDeltas(t *testing.T, s agent.Stream) []agent.Delta {
 func TestAnthropicBuildBodyRolesAndTools(t *testing.T) {
 	temp := 0.2
 	p := newTestAnthropic(t, "http://unused")
+	p.cfg.Temperature = true
 	body := p.buildBody(agent.ProviderRequest{
 		Instructions: "be brief",
 		Messages: []agent.Message{
