@@ -2,11 +2,15 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	agent "github.com/panyam/chakra"
 )
 
 func startDemo(t *testing.T) string {
@@ -79,6 +83,46 @@ func TestThePageShowsBothSidesEdits(t *testing.T) {
 		t.Fatalf("the request got %d", code)
 	}
 	waitFor(t, url, func(s state) bool { return !s.Busy && strings.Contains(s.HTML, `data-id="email"`) })
+}
+
+// counted counts model calls.
+type counted struct {
+	agent.Provider
+	calls *atomic.Int32
+}
+
+func (c counted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
+	c.calls.Add(1)
+	return c.Provider.Stream(ctx, req)
+}
+
+// A direct edit is on the screen with no model call, and no turn starts
+// because of it.
+func TestADirectEditMakesNoModelCall(t *testing.T) {
+	requests := session()
+	var calls atomic.Int32
+	s, err := newDemo(t.Context(), counted{scripted{requests: requests}, &calls}, requests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s.handler())
+	defer s.app.Close()
+	defer srv.Close()
+	for _, title := range []string{"One", "Two", "Three"} {
+		body := `{"op":"set_prop","id":"screen","prop":"title","value":"` + title + `"}`
+		if code := post(t, srv.URL+"/edit", body, ""); code != http.StatusNoContent {
+			t.Fatalf("the edit got %d", code)
+		}
+		if got := s.doc.snapshot().Props["title"]; got != title {
+			t.Errorf("the title is %v right after the edit, want %s", got, title)
+		}
+	}
+	if err := s.app.Settle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := calls.Load(); n != 0 {
+		t.Errorf("3 direct edits made %d model calls", n)
+	}
 }
 
 func TestTheServerRefusesBadPosts(t *testing.T) {

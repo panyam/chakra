@@ -54,7 +54,7 @@ func newDemo(ctx context.Context, model agent.Provider, requests []request) (*de
 	if err != nil {
 		return nil, err
 	}
-	s.app, err = newApp(model, loggedTools{tools, s})
+	s.app, err = newApp(model, loggedTools{tools, s}, host.WithStepStages(tools.StepStage()))
 	if err != nil {
 		return nil, err
 	}

@@ -13,6 +13,8 @@ import (
 // edits need.
 type request struct {
 	say string
+	// first is an edit the user makes just before asking.
+	first *edit
 	// during is an edit the user makes while the agent works on the request.
 	during *userEdit
 	// done checks the tree after the turn. Where the user changed the same
@@ -24,10 +26,13 @@ type request struct {
 }
 
 // userEdit is an edit the user makes by hand. It runs after the model has
-// sent the call that matches op, id and prop, and before the tool runs.
+// sent the call that matches op, id and prop, and before the tool runs. With
+// late set it runs after the tool has finished, so the call's own result
+// can't tell the model about it.
 type userEdit struct {
 	op, id, prop string
 	edit         edit
+	late         bool
 }
 
 func (u *userEdit) matches(e edit) bool {
@@ -68,7 +73,7 @@ func session() []request {
 		{
 			// The user and the agent change different things about one button.
 			say:    "Rename the Save button to Save changes, and the Cancel button to Discard.",
-			during: &userEdit{opSet, "save", "label", edit{Op: opMove, ID: "save", Parent: "profile", After: "email"}},
+			during: &userEdit{op: opSet, id: "save", prop: "label", edit: edit{Op: opMove, ID: "save", Parent: "profile", After: "email"}},
 			done: func(r *node) bool {
 				return propIs(r, "save", "label", "Save changes") && propIs(r, "cancel", "label", "Discard")
 			},
@@ -81,7 +86,7 @@ func session() []request {
 		{
 			// Both change the same label.
 			say:    "Change the email input's label to Work email, and its placeholder to you@company.com.",
-			during: &userEdit{opSet, "email", "label", edit{Op: opSet, ID: "email", Prop: "label", Value: "Email address"}},
+			during: &userEdit{op: opSet, id: "email", prop: "label", edit: edit{Op: opSet, ID: "email", Prop: "label", Value: "Email address"}},
 			done:   func(r *node) bool { return propIs(r, "email", "placeholder", "you@company.com") },
 			plan: plan(
 				step(call(readTree)),
@@ -92,7 +97,7 @@ func session() []request {
 		{
 			// Both move the same button.
 			say:    "Move the cancel button into the notifications section, at the end.",
-			during: &userEdit{opMove, "cancel", "", edit{Op: opMove, ID: "cancel", Parent: "profile"}},
+			during: &userEdit{op: opMove, id: "cancel", edit: edit{Op: opMove, ID: "cancel", Parent: "profile"}},
 			done:   has("cancel"),
 			plan: plan(
 				step(call(readTree)),
@@ -102,7 +107,7 @@ func session() []request {
 		{
 			// The user's change has nothing to do with the agent's.
 			say:    "Add a section with id danger, titled Danger zone, at the bottom. Put a text with id warning in it, saying This can't be undone, and a button with id delete, labelled Delete account.",
-			during: &userEdit{opAdd, "warning", "", edit{Op: opSet, ID: "screen", Prop: "title", Value: "Your account"}},
+			during: &userEdit{op: opAdd, id: "warning", edit: edit{Op: opSet, ID: "screen", Prop: "title", Value: "Your account"}},
 			done:   func(r *node) bool { return in(r, "warning", "danger") && in(r, "delete", "danger") },
 			plan: plan(
 				step(add("danger", "Section", "screen", "", "title", "Danger zone")),
@@ -113,7 +118,7 @@ func session() []request {
 		{
 			// The agent removes what the user is working on.
 			say:    "Remove the news toggle.",
-			during: &userEdit{opRemove, "news", "", edit{Op: opSet, ID: "news", Prop: "label", Value: "Weekly digest"}},
+			during: &userEdit{op: opRemove, id: "news", edit: edit{Op: opSet, ID: "news", Prop: "label", Value: "Weekly digest"}},
 			done:   has("alerts"),
 			plan: plan(
 				step(call(readTree)),
@@ -123,7 +128,7 @@ func session() []request {
 		{
 			// The user removes what the agent is working on.
 			say:    "Make the delete button look dangerous.",
-			during: &userEdit{opSet, "delete", "variant", edit{Op: opRemove, ID: "delete"}},
+			during: &userEdit{op: opSet, id: "delete", prop: "variant", edit: edit{Op: opRemove, ID: "delete"}},
 			done:   has("danger"),
 			plan: plan(
 				step(call(readTree)),
@@ -133,7 +138,7 @@ func session() []request {
 		{
 			// The user moves the component the agent's new one goes after.
 			say:    "Add a select with id language, labelled Language, right after the email input. Its options are English, French and German.",
-			during: &userEdit{opAdd, "language", "", edit{Op: opMove, ID: "email", Parent: "notifications"}},
+			during: &userEdit{op: opAdd, id: "language", edit: edit{Op: opMove, ID: "email", Parent: "notifications"}},
 			done:   has("language"),
 			plan: plan(
 				step(call(readTree)),
@@ -148,6 +153,36 @@ func session() []request {
 			plan: plan(
 				step(call(opSet, "id", "save", "prop", "variant", "value", "purple")),
 				step(call(opSet, "id", "save", "prop", "variant", "value", "primary")),
+			),
+		},
+		{
+			// The user adds the button that the agent is about to add.
+			say: "Add a section with id billing, titled Billing, at the bottom, and put a button with id pay, labelled Pay now, in it.",
+			during: &userEdit{op: opAdd, id: "billing", late: true,
+				edit: edit{Op: opAdd, ID: "pay", Type: "Button", Parent: "billing", Props: map[string]any{"label": "Pay by card"}}},
+			done: has("billing", "pay"),
+			plan: plan(
+				step(add("billing", "Section", "screen", "", "title", "Billing")),
+				step(add("pay", "Button", "billing", "", "label", "Pay now")),
+			),
+		},
+		{
+			// The user changes something after the agent's last edit.
+			say: "Add a section with id privacy, titled Privacy, at the bottom.",
+			during: &userEdit{op: opAdd, id: "privacy", late: true,
+				edit: edit{Op: opSet, ID: "privacy", Prop: "title", Value: "Your privacy"}},
+			done: has("privacy"),
+			plan: plan(
+				step(add("privacy", "Section", "screen", "", "title", "Privacy")),
+			),
+		},
+		{
+			// The request is about an edit the user made between turns.
+			say:   "Turn off the toggle I just renamed.",
+			first: &edit{Op: opSet, ID: "alerts", Prop: "label", Value: "Login alerts"},
+			done:  func(r *node) bool { return propIs(r, "alerts", "on", false) },
+			plan: plan(
+				step(call(opSet, "id", "alerts", "prop", "on", "value", false)),
 			),
 		},
 	}

@@ -15,7 +15,7 @@ const readTree = "read_tree"
 
 // docTools are read_tree and one tool per edit, over d. A guard keeps the
 // agent's edits from overwriting what the user changed since the agent looked.
-func docTools(d *doc) (agent.ToolSource, error) {
+func docTools(d *doc) (*agent.DocGuard, error) {
 	src, err := rawTools(d)
 	if err != nil {
 		return nil, err
