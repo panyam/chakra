@@ -14,7 +14,14 @@ import (
 
 const threeLines = "alpha\nbeta\ngamma\n"
 
-var choose = hunkChooser(func(map[string]any) string { return threeLines })
+func choose(ctx context.Context, info agent.ToolCallInfo, present agent.ElicitationUI) (agent.Choice, error) {
+	e, err := New(Config{Roots: []string{os.TempDir()}})
+	if err != nil {
+		return agent.Choice{}, err
+	}
+	defer e.src.Close()
+	return e.chooseHunks(ctx, info, present)
+}
 
 func threeHunkCall(t *testing.T) agent.ToolCallInfo {
 	t.Helper()

@@ -92,6 +92,12 @@ type hunk struct {
 	After, Before string
 }
 
+// insertsNothing is true for an insert with no text. gpt-5.5 puts one beside
+// real edits now and then. It changes nothing, and the other edits still apply.
+func (h hunk) insertsNothing() bool {
+	return h.New == "" && (h.After != "" || h.Before != "")
+}
+
 // span is where a hunk applies: src[start:end] becomes replace.
 type span struct {
 	start, end int
@@ -122,6 +128,9 @@ func (h hunk) locate(src string) (span, error) {
 			return span{start: from.start, end: end}, nil
 		}
 		return span{start: from.start, end: end, replace: trimNewline(h.New)}, nil
+
+	case h.insertsNothing():
+		return span{}, nil
 
 	case h.After != "":
 		at, err := findLines(src, h.After)

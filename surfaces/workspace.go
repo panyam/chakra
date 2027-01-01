@@ -48,7 +48,8 @@ type WorkspaceConfig struct {
 	Exclude []string
 
 	// EditTools picks the editing tools offered: "edit_file", "apply_patch",
-	// or both (nil). See files.Config.EditTools.
+	// or both (nil). "edit_ranges" in place of "edit_file" adds ranges and
+	// inserts to it. See files.Config.EditTools.
 	EditTools []string
 
 	// CheckpointStore is where snapshots live. Empty puts them under the

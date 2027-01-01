@@ -88,7 +88,9 @@ An edit whose expect_hash no longer matches is refused, because the file changed
 after you read it and your edit was written against content that is gone. Read it
 again and redo the edit against what is there now.
 
-Write only the text that changes. To replace a block of more than three lines, give
+`)
+			if e.src.ranges {
+				b.WriteString(`Write only the text that changes. To replace a block of more than three lines, give
 its first and last lines as ` + "`from` and `to`" + `, not the whole block as ` + "`old`" + `. To add
 lines, give the line next to them as ` + "`after` or `before`" + `. Use ` + "`old`" + ` for a small exact
 replacement. An anchor is matched byte for byte, including indentation, and must
@@ -96,6 +98,13 @@ appear exactly once in the file. If it appears more than once the edit is refuse
 rather than applied to a guess: add the next line until it is unique. All edits
 in one call apply together or none do.
 `)
+			} else {
+				b.WriteString(`Each edit replaces an exact snippet. The text in ` + "`old`" + ` must appear exactly once in
+the file and is matched byte for byte, including indentation. If it appears more
+than once the edit is refused rather than applied to a guess: add surrounding
+lines until it is unique. All edits in one call apply together or none do.
+`)
+			}
 		}
 		if offered[PatchTool] {
 			b.WriteString(`
@@ -130,10 +139,10 @@ func (e *Extension) ApprovalRenderers() []host.ApprovalRenderer {
 
 // ApprovalChoosers lets the user approve an edit one hunk at a time.
 func (e *Extension) ApprovalChoosers() []host.ApprovalChooser {
-	return []host.ApprovalChooser{hunkChooser(e.content)}
+	return []host.ApprovalChooser{e.chooseHunks}
 }
 
-// hunkChooser returns an ApprovalChooser. It claims an edit_file call with two or more hunks and asks about
+// chooseHunks claims an edit_file call with two or more hunks and asks about
 // each one in a single form, with every hunk ticked at first. The call that
 // runs then holds only the hunks still ticked. Partial application needs
 // nothing more than leaving hunks out. edit.Apply resolves every anchor
@@ -141,18 +150,10 @@ func (e *Extension) ApprovalChoosers() []host.ApprovalChooser {
 // have gone with the others present, and expect_hash still describes the
 // file.
 //
-// The chooser leaves a one-hunk edit to the plain ask, because yes or no is
+// chooseHunks leaves a one-hunk edit to the plain ask, because yes or no is
 // the whole question there. It also leaves calls whose arguments do not
 // parse, for the same reason that renderEditApproval declines them.
-//
-// content reads the file, so a range shows the lines it replaces.
-func hunkChooser(content func(args map[string]any) string) host.ApprovalChooser {
-	return func(ctx context.Context, info agent.ToolCallInfo, present agent.ElicitationUI) (agent.Choice, error) {
-		return chooseHunks(ctx, info, present, content)
-	}
-}
-
-func chooseHunks(ctx context.Context, info agent.ToolCallInfo, present agent.ElicitationUI, content func(args map[string]any) string) (agent.Choice, error) {
+func (e *Extension) chooseHunks(ctx context.Context, info agent.ToolCallInfo, present agent.ElicitationUI) (agent.Choice, error) {
 	if info.Call.Name != "edit_file" {
 		return agent.Choice{}, nil
 	}
@@ -162,14 +163,14 @@ func chooseHunks(ctx context.Context, info agent.ToolCallInfo, present agent.Eli
 	}
 	path, _ := args["path"].(string)
 	items, _ := args["edits"].([]any)
-	hunks, err := parseHunks(args["edits"])
+	hunks, err := e.src.parseHunks(args["edits"])
 	if path == "" || err != nil || len(hunks) < 2 {
 		return agent.Choice{}, nil
 	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Apply %d changes to %s? Untick any you don't want.\n", len(hunks), path)
-	src := content(args)
+	src := e.content(args)
 	props := map[string]any{}
 	keys := make([]string, len(hunks))
 	width := len(strconv.Itoa(len(hunks)))
@@ -247,7 +248,7 @@ func (e *Extension) renderEditApproval(_ context.Context, info agent.ToolCallInf
 
 	switch info.Call.Name {
 	case "edit_file":
-		hunks, err := parseHunks(args["edits"])
+		hunks, err := e.src.parseHunks(args["edits"])
 		if err != nil || len(hunks) == 0 {
 			return "", false
 		}
@@ -362,6 +363,8 @@ func writeHunk(b *strings.Builder, src string, h hunk) {
 			old = src[sp.start:sp.end]
 		}
 		writeDiff(b, old, h.New)
+	case h.insertsNothing():
+		b.WriteString("  (inserts nothing)\n")
 	case h.After != "":
 		b.WriteString(host.FenceDiff(diffLines("    ", h.After) + diffLines("  + ", h.New)))
 	case h.Before != "":

@@ -11,8 +11,65 @@ import (
 	"github.com/panyam/mcpkit/core"
 )
 
-func TestEditFileTakesARangeAndAnInsert(t *testing.T) {
+func newRangeSource(t *testing.T) (*Source, string) {
+	t.Helper()
+	root := t.TempDir()
+	s, err := NewSource(Config{Roots: []string{root}, EditTools: []string{EditRanges}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s, root
+}
+
+func TestEmptyInsertLeavesTheOtherEdits(t *testing.T) {
+	s, root := newRangeSource(t)
+	p := write(t, root, "a.txt", "a\nb\n")
+	text, isErr := call(t, s, "edit_file", map[string]any{"path": "a.txt", "expect_hash": Hash("a\nb\n"), "edits": []any{
+		map[string]any{"after": "a", "new": ""},
+		map[string]any{"old": "b", "new": "B"},
+	}})
+	got, _ := os.ReadFile(p)
+	if isErr || string(got) != "a\nB\n" || !strings.Contains(text, "edit 1 inserted nothing") {
+		t.Errorf("isErr=%v file=%q result:\n%s", isErr, got, text)
+	}
+}
+
+// TestRangesAreOffByDefault keeps the default tool as it was: deepseek-chat
+// misuses the extra keys when it is offered them (#609).
+func TestRangesAreOffByDefault(t *testing.T) {
+	keys := func(tools []string) (string, string) {
+		e, err := New(Config{Roots: []string{t.TempDir()}, EditTools: tools})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range e.src.defs {
+			if d.Name == "edit_file" {
+				b, _ := json.Marshal(d)
+				return string(b), e.PromptSections()[0].Section(context.Background())
+			}
+		}
+		t.Fatal("no edit_file")
+		return "", ""
+	}
+	for _, tools := range [][]string{nil, {"edit_file"}} {
+		if def, prompt := keys(tools); strings.Contains(def, `"from"`) || strings.Contains(prompt, "`from`") {
+			t.Errorf("EditTools %v offers ranges", tools)
+		}
+	}
+	if def, prompt := keys([]string{EditRanges, PatchTool}); !strings.Contains(def, `"from"`) || !strings.Contains(prompt, "`from`") {
+		t.Error("edit_ranges doesn't offer ranges")
+	}
+
 	s, root := newTestSource(t)
+	write(t, root, "a.txt", "a\n")
+	if text, isErr := call(t, s, "edit_file", map[string]any{"path": "a.txt", "expect_hash": Hash("a\n"), "edits": []any{map[string]any{"after": "a", "new": "b"}}}); !isErr {
+		t.Errorf("the default tool took an insert: %s", text)
+	}
+}
+
+func TestEditFileTakesARangeAndAnInsert(t *testing.T) {
+	s, root := newRangeSource(t)
 	p := write(t, root, "a.go", linesSrc)
 	text, isErr := call(t, s, "edit_file", map[string]any{
 		"path": "a.go", "expect_hash": Hash(linesSrc),
@@ -38,7 +95,7 @@ func TestEditFileTakesARangeAndAnInsert(t *testing.T) {
 }
 
 func TestEditFileRefusesAnUnclearPlace(t *testing.T) {
-	s, root := newTestSource(t)
+	s, root := newRangeSource(t)
 	p := write(t, root, "a.go", linesSrc)
 	for name, tc := range map[string]struct {
 		edit map[string]any
@@ -50,7 +107,6 @@ func TestEditFileRefusesAnUnclearPlace(t *testing.T) {
 		"a range and more": {map[string]any{"from": "import (", "to": ")", "before": ")", "new": "x"}, "`before`"},
 		"no place":         {map[string]any{"new": "x"}, "no place"},
 		"not a string":     {map[string]any{"after": 7, "new": "x"}, "non-string `after`"},
-		"inserts nothing":  {map[string]any{"after": "import ("}, "inserts nothing"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			text, isErr := call(t, s, "edit_file", map[string]any{"path": "a.go", "expect_hash": Hash(linesSrc), "edits": []any{tc.edit}})
@@ -67,7 +123,7 @@ func TestEditFileRefusesAnUnclearPlace(t *testing.T) {
 func TestApprovalShowsEveryLineOfARange(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "a.go", linesSrc)
-	e, err := New(Config{Roots: []string{dir}})
+	e, err := New(Config{Roots: []string{dir}, EditTools: []string{EditRanges}})
 	if err != nil {
 		t.Fatal(err)
 	}
