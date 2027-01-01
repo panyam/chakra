@@ -143,11 +143,11 @@ func (p *Responses) ProviderCapabilities() agent.Capabilities {
 	return agent.Capabilities{Temperature: p.cfg.Temperature, Effort: slices.Clone(ResponsesEfforts), Media: []string{agent.PartImage}}
 }
 
-// responsesToolOutput is a function_call_output's output. Without images it
-// is the text, as before. With them it is a list: input_text, then an
+// responsesContent is a function_call_output's output, or a user message's
+// content. Without images it is the text, as before. With them it is a list: input_text, then an
 // input_image per image (#489). Audio goes as PartNote lines, since the
-// output list takes no audio.
-func responsesToolOutput(m agent.Message) any {
+// list takes no audio.
+func responsesContent(m agent.Message) any {
 	sent, dropped := agent.SplitParts(m.Parts, []string{agent.PartImage})
 	text := notedText(m.Text, dropped)
 	if len(sent) == 0 {
@@ -333,7 +333,7 @@ func (p *Responses) buildBody(req agent.ProviderRequest, input []agent.Message, 
 	for _, m := range input {
 		switch m.Role {
 		case agent.RoleTool:
-			items = append(items, map[string]any{"type": "function_call_output", "call_id": m.ToolCallID, "output": responsesToolOutput(m)})
+			items = append(items, map[string]any{"type": "function_call_output", "call_id": m.ToolCallID, "output": responsesContent(m)})
 		case agent.RoleAssistant:
 			if len(m.ToolCalls) > 0 && p.encryptedReasoning() {
 				for _, raw := range p.reasoning.get(m.ToolCalls[0].ID) {
@@ -354,6 +354,8 @@ func (p *Responses) buildBody(req agent.ProviderRequest, input []agent.Message, 
 					"arguments": string(tc.Args.Raw()),
 				})
 			}
+		case agent.RoleUser:
+			items = append(items, map[string]any{"role": "user", "content": responsesContent(m)})
 		default:
 			items = append(items, map[string]any{"role": string(m.Role), "content": m.Text})
 		}

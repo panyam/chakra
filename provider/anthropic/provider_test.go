@@ -118,6 +118,19 @@ func TestSameToolMediaAsTheNoSDKProvider(t *testing.T) {
 	}
 }
 
+// A user message's picture goes out too, and a type the API can't take is noted.
+func TestSameUserMediaAsTheNoSDKProvider(t *testing.T) {
+	got := sameAsNoSDK(t, agent.ProviderRequest{Instructions: "be brief", Messages: []agent.Message{{Role: agent.RoleUser, Text: "look", Parts: []agent.Part{
+		{Type: agent.PartImage, MimeType: "image/png", Data: "iVBO"},
+		{Type: agent.PartImage, MimeType: "image/bmp", Data: "Qk0A"},
+		{Type: agent.PartAudio, MimeType: "audio/wav", Data: "UklG"},
+	}}}})
+	raw, _ := json.Marshal(got)
+	if !strings.Contains(string(raw), `"data":"iVBO"`) || strings.Count(string(raw), "not sent") != 2 {
+		t.Errorf("sent %s", raw)
+	}
+}
+
 // sameAsNoSDK sends req through both providers, checks they wrote the same
 // messages, tools and model, and returns the SDK provider's body.
 func sameAsNoSDK(t *testing.T, req agent.ProviderRequest) map[string]any {

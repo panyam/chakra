@@ -64,9 +64,11 @@ type Message struct {
 
 	// Parts holds the message's images and audio, in order, beside Text
 	// (#489). A RoleTool message gets them from a tool result's image and
-	// audio content. Text still holds all the text, so a reader that wants
-	// only text reads Text. A provider sends the parts its wire carries, as
-	// Capabilities.Media lists, and sends PartNote for the rest.
+	// audio content. A RoleUser message has the ones its caller put there,
+	// and no other role's parts are sent. Text still holds all the text, so a
+	// reader that wants only text reads Text. A provider sends the parts its
+	// wire carries, as Capabilities.Media lists, and sends PartNote for the
+	// rest.
 	Parts []Part `json:"parts,omitempty"`
 }
 
