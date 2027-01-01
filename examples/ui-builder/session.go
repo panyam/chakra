@@ -13,6 +13,9 @@ import (
 // edits need.
 type request struct {
 	say string
+	// built is what the user adds by hand before asking, such as a row of
+	// buttons for the request to be about.
+	built []edit
 	// first is an edit the user makes just before asking.
 	first *edit
 	// during is an edit the user makes while the agent works on the request.
@@ -20,7 +23,12 @@ type request struct {
 	// done checks the tree after the turn. Where the user changed the same
 	// thing, it leaves that thing out, since the user's change should win.
 	done func(root *node) bool
-	// plan is what the scripted model does, one reply per entry. It ignores
+	// breaks says that the plan leaves the layout broken, so a look at the
+	// screen has to send the agent back.
+	breaks bool
+	// plan is what the scripted model does, one reply per entry. An entry with
+	// no calls is an answer, and the next one is what it does when that answer
+	// comes back. It ignores
 	// every result but its version, so it's a model that trusts its first plan.
 	plan [][]agent.ToolCall
 }
@@ -183,6 +191,29 @@ func session() []request {
 			done:  func(r *node) bool { return propIs(r, "alerts", "on", false) },
 			plan: plan(
 				step(call(opSet, "id", "alerts", "prop", "on", "value", false)),
+			),
+		},
+		{
+			// The row is full, so one more button sticks out of its box. Every
+			// edit is valid, and only a look at the screen shows it.
+			say: "Add a button with id report, labelled Statistics report, to the export buttons.",
+			built: []edit{
+				{Op: opAdd, ID: "export", Type: "Section", Parent: "screen", Props: map[string]any{"title": "Export"}},
+				{Op: opAdd, ID: "formats", Type: "Row", Parent: "export"},
+				{Op: opAdd, ID: "csv", Type: "Button", Parent: "formats", Props: map[string]any{"label": "CSV"}},
+				{Op: opAdd, ID: "sheet", Type: "Button", Parent: "formats", Props: map[string]any{"label": "Spreadsheet"}},
+				{Op: opAdd, ID: "slides", Type: "Button", Parent: "formats", Props: map[string]any{"label": "Presentation"}},
+				{Op: opAdd, ID: "text", Type: "Button", Parent: "formats", Props: map[string]any{"label": "Document"}},
+				{Op: opAdd, ID: "calendar", Type: "Button", Parent: "formats", Props: map[string]any{"label": "Calendar"}},
+			},
+			breaks: true,
+			// An agent can also make room by deleting a button.
+			done: has("csv", "sheet", "slides", "text", "calendar", "report"),
+			plan: plan(
+				step(add("report", "Button", "formats", "", "label", "Statistics report")),
+				step(),
+				step(add("more-formats", "Row", "export", "formats")),
+				step(call(opMove, "id", "report", "parent", "more-formats")),
 			),
 		},
 	}

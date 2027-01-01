@@ -16,7 +16,7 @@ import (
 func startDemo(t *testing.T) string {
 	t.Helper()
 	requests := session()
-	s, err := newDemo(t.Context(), scripted{requests: requests}, requests)
+	s, err := newDemo(t.Context(), scripted{requests: requests}, scriptedLook(), requests)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func (c counted) Stream(ctx context.Context, req agent.ProviderRequest) (agent.S
 func TestADirectEditMakesNoModelCall(t *testing.T) {
 	requests := session()
 	var calls atomic.Int32
-	s, err := newDemo(t.Context(), counted{scripted{requests: requests}, &calls}, requests)
+	s, err := newDemo(t.Context(), counted{scripted{requests: requests}, &calls}, scriptedLook(), requests)
 	if err != nil {
 		t.Fatal(err)
 	}

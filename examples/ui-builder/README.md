@@ -26,7 +26,7 @@ component shows up.
 
 ## The session
 
-The script makes 14 requests on one growing screen (`session.go`). In requests 4 to 10 the user also
+The script makes 15 requests on one growing screen (`session.go`). In requests 4 to 10 the user also
 edits by hand. That edit happens after the model has sent a call and before the tool runs, so the
 model can't have seen it.
 
@@ -44,7 +44,7 @@ model can't have seen it.
 If the user changed the same thing since, the edit doesn't run, and the model reads what changed. If
 the user changed something else, the edit runs, and its result lists the user's changes.
 
-The user edits at another moment in the last three requests, so the agent's edit doesn't run into it.
+The user edits at another moment in requests 12 to 14, so the agent's edit doesn't run into it.
 
 | Request | The agent | The user |
 |---|---|---|
@@ -55,6 +55,21 @@ The user edits at another moment in the last three requests, so the agent's edit
 `DocGuard.StepStage` covers these (#614). Before each model call it adds a note with the user's
 changes and the screen's new version. The user's edit makes no model call itself. The exercise checks
 that every edit by hand is in what the model reads at its next call.
+
+## A look at the screen
+
+The row of export buttons is full in request 15, and the user asks for one more. The agent adds it,
+every rule of the catalog holds, and the button sticks out of its box.
+
+`practice.Screenshot` catches that (#613). When the agent says it's done, Chrome takes a picture and
+the model on the connection looks at it. It gives the label of a part that sticks out or is covered,
+and the agent has two tries to fix it. The request counts as done only when all six buttons are still there.
+
+A live run needs Chrome. Set `CHROME` if it isn't in a usual place. Without it, each answer prints as
+unverified. The scripted run needs neither. Its judge counts the buttons in a row, so it checks the
+wiring and not what a model sees.
+
+## What counts as the same thing
 
 "The same thing" is one prop, or the component's place. Removing a component counts as changing
 everything in it (`touches` in `doc.go`).

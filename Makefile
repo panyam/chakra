@@ -218,6 +218,7 @@ attach-exercise: ## Mission #711 exercise: two clients share a live session, PAS
 # the user edits it mid-plan. With no LIVE the model is scripted, which CI
 # covers, and it exits 1 only when a result differs from
 # examples/ui-builder/expected.go. UI_HTML writes the final screen to a file.
+# A live run looks at the screen with Chrome (CHROME=<path> for another one).
 UI_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
 UI_HTML ?=
 ui-builder-exercise: ## Mission #605 exercise: does the agent keep what the user changes mid-plan (LIVE=<connection> UI_HTML=<file> UI_PROFILE=...)
