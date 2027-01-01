@@ -79,6 +79,8 @@ same checkout, and the same grade.
   schedule cloud tasks. `claudeTools` in `claude.go` lists the tools it has here.
 - **Edits through the shell.** Codex reports an edit only for its patch tool. A file changed by `sed -i` is
   in `diff`, and not in `edits` or `edit_call`.
+- **Cost.** One run of all 11 tasks on 2026-12-31 cost $38 on Codex. Claude Code's used $33 of plan quota at
+  list price. A single task ranged from about $2 to $5.
 - **A run that never starts**, such as one with a bad key, stops the exercise. One that the timeout kills
   gets a grade for what it did.
 
