@@ -49,6 +49,24 @@ type Config struct {
 	// both. Models trained on one format do measurably worse when made to use
 	// the other, so a profile offers the format that its model writes.
 	EditTools []string
+
+	// Guard is asked before a tool writes or removes a file, and an error
+	// refuses it. The model reads the error, so it should say what to do
+	// instead. Nil allows every change. The tools ask at the point of the
+	// write, so this covers every tool, and a sub-agent that shares them.
+	// A patch that is refused part-way puts back the files it changed.
+	Guard func(Change) error
+}
+
+// Change is one file a tool is about to change, as Config.Guard sees it. A move
+// is two of them, a write of the new path and a removal of the old one.
+type Change struct {
+	// Path is absolute. Its symlinks are not resolved.
+	Path string
+	// Content is the whole file after the write. It is empty for a removal.
+	Content string
+	// Remove says the file goes away.
+	Remove bool
 }
 
 // Source serves the workspace tools over agent.ToolSource. They are
@@ -70,6 +88,7 @@ type Source struct {
 	base    int
 	exclude []string
 	defs    []core.ToolDef
+	guard   func(Change) error
 }
 
 // workspaceRoot is one confined directory: the handle that enforces it and the
@@ -120,7 +139,7 @@ func NewSource(cfg Config) (*Source, error) {
 		}
 		return nil, err
 	}
-	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs}, nil
+	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs, guard: cfg.Guard}, nil
 }
 
 // Close releases every root directory handle. A long-lived host need not call
@@ -633,7 +652,7 @@ func (s *Source) delete(args map[string]any) *core.ToolResult {
 	// Remove through the root handle, so the unlink cannot be redirected at a
 	// component outside it. There is no temp-file-and-rename for an unlink:
 	// the removal is the single syscall that either happened or did not.
-	if err := wr.h.Remove(rel); err != nil {
+	if err := s.removeThroughRoot(wr, rel); err != nil {
 		return toolError(fmt.Sprintf("cannot delete %s: %v", path, err))
 	}
 
@@ -788,6 +807,11 @@ func escapeMessage(path string, err error) string {
 // redirected at anything else. It also restores bits the umask cleared at
 // create time.
 func (s *Source) writeThroughRoot(wr *workspaceRoot, rel, content string, mode os.FileMode) error {
+	if s.guard != nil {
+		if err := s.guard(Change{Path: wr.abs(rel), Content: content}); err != nil {
+			return err
+		}
+	}
 	dir := filepath.Dir(rel)
 	var f *os.File
 	var tmp string
@@ -816,6 +840,16 @@ func (s *Source) writeThroughRoot(wr *workspaceRoot, rel, content string, mode o
 		return err
 	}
 	return wr.h.Rename(tmp, rel)
+}
+
+// removeThroughRoot removes a file, unless Config.Guard refuses.
+func (s *Source) removeThroughRoot(wr *workspaceRoot, rel string) error {
+	if s.guard != nil {
+		if err := s.guard(Change{Path: wr.abs(rel), Remove: true}); err != nil {
+			return err
+		}
+	}
+	return wr.h.Remove(rel)
 }
 
 func toolError(msg string) *core.ToolResult {

@@ -196,7 +196,7 @@ func (s *Source) commitPatch(ops []patchOp) error {
 	for _, op := range ops {
 		switch {
 		case op.fp.Kind == kindDelete:
-			if err := op.wr.h.Remove(op.rel); err != nil {
+			if err := s.removeThroughRoot(op.wr, op.rel); err != nil {
 				return fail(fmt.Errorf("can't delete %s: %v", op.fp.Path, err))
 			}
 			undo = append(undo, restore(op.wr, op.rel, op.old, op.mode))
@@ -209,7 +209,7 @@ func (s *Source) commitPatch(ops []patchOp) error {
 				return fail(fmt.Errorf("can't write %s: %v", op.fp.MoveTo, err))
 			}
 			undo = append(undo, remove(op.to, op.toRel))
-			if err := op.wr.h.Remove(op.rel); err != nil {
+			if err := s.removeThroughRoot(op.wr, op.rel); err != nil {
 				return fail(fmt.Errorf("can't remove %s after moving it: %v", op.fp.Path, err))
 			}
 			undo = append(undo, restore(op.wr, op.rel, op.old, op.mode))
