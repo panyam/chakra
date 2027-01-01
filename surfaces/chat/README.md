@@ -487,7 +487,7 @@ The gateway serves several model families from one Databricks workspace.
 | temperature on `openai-responses` and `anthropic` | sent only with `temperature: true`; Claude 4.7 and later refuse one |
 | several Apps | share one `host.DefaultProviderBuilder` provider via `host.WithProvider` |
 
-The tests run against fakes, and Azure's docs show personal access tokens for the gateway. Check one call before relying on Entra. `make responses-live` runs a tool turn on a real workspace (`connection/responses_live_test.go`).
+The tests run against fakes. A tool turn on the `openai` api also passed on a real workspace with a personal access token. Databricks Free Edition serves only open models, such as `system.ai.gpt-oss-120b`, and only on that api. Check one call before relying on Entra. `make responses-live` runs a tool turn on a real workspace (`connection/responses_live_test.go`).
 
 ### Authenticate to servers
 
