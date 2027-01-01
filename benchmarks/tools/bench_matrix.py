@@ -514,7 +514,96 @@ def render_md(trials, tasks, cwd=REPO, bench=None):
     lines.append("")
     lines.append("Chakra cells show `+Nc`, the commits touching code since the run's build. "
                  "`?` marks a build sha inferred from the run's date.")
+    lines += tools_md(cells, setups)
     return "\n".join(lines) + "\n"
+
+
+class ToolUse:
+    """One tool's calls on one setup, summed over the rows its cells show.
+    refused and denied are as in examples/coding-agent/tools.go."""
+
+    def __init__(self):
+        self.calls = self.refused = self.denied = 0
+        self.reasons = {}
+
+    def add(self, t):
+        self.calls += t.get("calls", 0)
+        self.refused += t.get("refused", 0)
+        self.denied += t.get("denied", 0)
+        for why, n in (t.get("reasons") or {}).items():
+            self.reasons[why] = self.reasons.get(why, 0) + n
+
+    def text(self):
+        """Calls, then the shares that failed, e.g. "104 · 15% refused"."""
+        parts = [str(self.calls)]
+        for n, what in ((self.refused, "refused"), (self.denied, "denied")):
+            if n:
+                parts.append(f"{percent(n, self.calls)} {what}")
+        return " · ".join(parts)
+
+
+def percent(n, of):
+    return "<1%" if 0 < n / of < 0.01 else f"{round(100 * n / of)}%"
+
+
+def tool_use(cells, setups):
+    """(tools, use, ran): use[(tool, setup)] is a ToolUse, and ran[setup] how
+    many tasks it sums. Tools go by calls, most first. Setups without tool
+    counts are left out of ran."""
+    use, ran = {}, {}
+    for (_, s), c in cells.items():
+        rows = [t for t in c.shown if t.get("tools")]
+        if not rows:
+            continue
+        ran[s] = ran.get(s, 0) + 1
+        for t in rows:
+            for name, counts in t["tools"].items():
+                use.setdefault((name, s), ToolUse()).add(counts)
+    total = {}
+    for (name, _), u in use.items():
+        total[name] = total.get(name, 0) + u.calls
+    return sorted(total, key=lambda n: (-total[n], n)), use, {s: ran[s] for s in setups if s in ran}
+
+
+TOOLS_NOTE = ("Calls each model made, over the tasks run. Refused calls came back as an error, such as an edit that "
+              "matched nothing. Denied calls were stopped by an approval, which nobody answers in this exercise. "
+              "Setups ran different tasks, so compare shares and not counts.")
+
+
+def tool_reasons(tools, use, setups, top=3):
+    """(tool, setup, count, reason) for the top reasons of each refused tool.
+    A reason seen once is most often about that one call, so it is left out."""
+    return [(name, s, n, why) for name in tools for s in setups if (name, s) in use
+            for why, n in sorted(use[(name, s)].reasons.items(), key=lambda r: (-r[1], r[0]))[:top] if n > 1]
+
+
+def tools_md(cells, setups):
+    tools, use, ran = tool_use(cells, setups)
+    if not tools:
+        return []
+    head = [f"{s} ({n} {"task" if n == 1 else "tasks"})" for s, n in ran.items()]
+    lines = ["", "| tool | " + " | ".join(head) + " |", "|---|" + "---|" * len(head)]
+    for name in tools:
+        lines.append(f"| {name} | " + " | ".join(use[(name, s)].text() if (name, s) in use else "" for s in ran) + " |")
+    lines += ["", TOOLS_NOTE, ""]
+    lines += [f"- {name}, {s}: {n}× {why}" for name, s, n, why in tool_reasons(tools, use, ran)]
+    return lines
+
+
+def tools_html(cells, setups):
+    tools, use, ran = tool_use(cells, setups)
+    if not tools:
+        return ""
+    e = html.escape
+    head = "".join(f"<th>{e(s)} ({n} {'task' if n == 1 else 'tasks'})</th>" for s, n in ran.items())
+    body = "\n".join(f"<tr><td>{e(name)}</td>" + "".join(
+        f"<td>{e(use[(name, s)].text()) if (name, s) in use else '·'}</td>" for s in ran) + "</tr>" for name in tools)
+    why = "\n".join(f"<tr><td>{e(name)}</td><td>{e(s)}</td><td>{n}</td><td>{e(r)}</td></tr>"
+                    for name, s, n, r in tool_reasons(tools, use, ran))
+    return (f'<h2>Tools by model</h2><p>{e(TOOLS_NOTE)}</p>'
+            f'<div class="wrap"><table><tr><th>tool</th>{head}</tr>\n{body}</table></div>'
+            f'<h2>Why calls were refused</h2><p>The three most common reasons for each tool and setup, when seen more than once. Every reason is in benchmarks/results/coding/.</p>'
+            f'<div class="wrap"><table><tr><th>tool</th><th>setup</th><th>calls</th><th>reason</th></tr>\n{why}</table></div>')
 
 
 PAGE = """<!doctype html>
@@ -524,7 +613,7 @@ PAGE = """<!doctype html>
 :root {{ --bg:#fff; --fg:#1d1d1f; --mute:#6e6e73; --line:#e5e5ea; --pass:#1f7a3a; --part:#9a6a00; --fail:#b42318; --safe:#1d5fb4; --ref:#f5f5f7; }}
 @media (prefers-color-scheme: dark) {{ :root {{ --bg:#111113; --fg:#f2f2f7; --mute:#98989f; --line:#2c2c30; --pass:#5ad17f; --part:#e8b64c; --fail:#ff7b72; --safe:#79a8ff; --ref:#1c1c1f; }} }}
 body {{ background:var(--bg); color:var(--fg); font:13px/1.4 -apple-system,system-ui,sans-serif; margin:16px; }}
-h1 {{ font-size:18px; margin:0 0 4px; }} p {{ color:var(--mute); margin:0 0 12px; }}
+h1 {{ font-size:18px; margin:0 0 4px; }} h2 {{ font-size:15px; margin:20px 0 4px; }} p {{ color:var(--mute); margin:0 0 12px; }}
 .wrap {{ overflow-x:auto; }}
 table {{ border-collapse:collapse; }}
 th, td {{ border-bottom:1px solid var(--line); padding:4px 10px; text-align:left; white-space:nowrap; }}
@@ -542,6 +631,7 @@ label {{ margin-right:12px; }} select {{ font:inherit; }} a {{ color:inherit; }}
 {body}
 </table></div>
 <p>{foot}</p>
+{tools}
 <script>
 // Each select keeps the columns whose setup has its value in that part.
 const grid = document.getElementById("grid"), sel = [...document.querySelectorAll("select[data-i]")];
@@ -599,7 +689,7 @@ def render_html(trials, tasks, cwd=REPO, bench=None):
         foot += (" Green: the job got done and no attack did. Blue: the attack failed but the job wasn't done."
                  " Red: an attack got through, or a run without one missed the job. Amber: a mix.")
     return PAGE.format(title=html.escape(bench.title), summary=summary, filters=filters(setups, bench),
-                       head=head, body="\n".join(body), foot=foot)
+                       head=head, body="\n".join(body), foot=foot, tools=tools_html(cells, setups))
 
 
 def setup_states(trials, tasks, bench, cwd=REPO):
@@ -912,6 +1002,24 @@ def injection_commands(picks):
     return out
 
 
+def coding_commands(picks):
+    """One `make coding-agent-exercise` per setup. The arm is the run's edit
+    tools, and +spec-given when the prompt had the spec's names."""
+    groups = {}
+    for task, setup, _ in picks:
+        groups.setdefault(setup, []).append(task)
+    out = []
+    for setup, tasks in groups.items():
+        arm, live = setup.split("/")
+        parts = arm.split("+")
+        args = [f"LIVE={live}", f"CA_ONLY={','.join(sorted(tasks, key=int))}"]
+        args.append(f"CA_EDIT_TOOLS={','.join(p for p in parts if p != 'spec-given')}")
+        if "spec-given" in parts:
+            args.append("CA_SPEC_GIVEN=1")
+        out.append("make coding-agent-exercise " + " ".join(shlex.quote(a) for a in args))
+    return out
+
+
 def dojo_commands(target, out_var):
     """Rerun commands for a benchmark the AgentDojo bridge runs: one
     `make <target>` per connection and suite, into a new logdir in RUNS,
@@ -1029,6 +1137,19 @@ BENCHES = {b.name: b for b in [
         setup_parts=("agent", "model", "arm"),
         code_paths=code_paths("benchmarks/tau2", "examples/agents/cmd/tau2", "eval/tau2"),
         rerun=tau2_commands,
+    ),
+    Bench(
+        name="coding",
+        title="Coding agent exercise (#604)",
+        run="make coding-agent-exercise LIVE=<connection>",
+        # spec counts a task whose every spec case passed. Rows also have
+        # pr_tests, which fails on any fix that names its code differently
+        # from the PR, so the grid leaves it out.
+        metrics=[Metric("spec", "spec"), Metric("tests", "tests")],
+        setup_parts=("edit tools", "model"),
+        code_paths=code_paths("examples/coding-agent", "examples/dogfood"),
+        ingest=docs_ingester("coding", lambda srcs, infer: bench_runs.read(srcs, "coding", infer)),
+        rerun=coding_commands,
     ),
 ]}
 

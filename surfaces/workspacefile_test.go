@@ -12,6 +12,7 @@ import (
 
 	"github.com/panyam/chakra/ext/agentsmd"
 	"github.com/panyam/chakra/ext/exec"
+	"github.com/panyam/chakra/ext/files"
 	"github.com/panyam/chakra/host"
 )
 
@@ -209,6 +210,13 @@ func TestDogfoodFilesLoad(t *testing.T) {
 	var ws WorkspaceConfig
 	if err := ws.LoadFile("../examples/dogfood/workspace.json"); err != nil {
 		t.Fatalf("dogfood workspace file: %v", err)
+	}
+	fx, err := files.New(files.Config{Roots: []string{t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.SetConnections(cfg.Connections.Connections, func() string { return cfg.Connections.Active }); err != nil {
+		t.Errorf("dogfood connections: %v", err)
 	}
 }
 

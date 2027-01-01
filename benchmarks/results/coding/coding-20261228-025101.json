@@ -1,0 +1,817 @@
+{
+ "bench": "coding",
+ "jobs": [
+  "coding-20261228-025101"
+ ],
+ "source": "local",
+ "trials": [
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "498",
+   "tools": {
+    "edit_file": {
+     "calls": 9,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 5,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> outside every workspace root": 1
+     },
+     "refused": 1
+    },
+    "read_file": {
+     "calls": 63,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 1,
+      "refusing <path> outside every workspace root": 2
+     },
+     "refused": 3
+    },
+    "read_tool_result": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 29,
+     "denied": 0,
+     "reasons": {
+      "invalid regex \u2026: error parsing regexp: missing closing ): \u2026; pass literal:true to search for it as p\u2026": 1,
+      "refusing <path> outside every workspace root": 1
+     },
+     "refused": 2
+    },
+    "shell": {
+     "calls": 39,
+     "denied": 2,
+     "reasons": {
+      "grep -R function joinToolRoomFrom\\|joinToolRoomFrom <path> -n timed out after Ns and was killed. Out\u2026": 1
+     },
+     "refused": 1
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "506",
+   "tools": {
+    "apply_patch": {
+     "calls": 4,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 8,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 6,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 76,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 7,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 4,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 25,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 7,
+     "denied": 1,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "531",
+   "tools": {
+    "edit_file": {
+     "calls": 7,
+     "denied": 0,
+     "reasons": {
+      "<path> hunk N: anchor not found: \u2026": 1
+     },
+     "refused": 1
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 49,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 1
+     },
+     "refused": 1
+    },
+    "read_tool_result": {
+     "calls": 4,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "reasons": {
+      "sh <path> <path> timed out after NmNs and was killed. Output so far:": 1
+     },
+     "refused": 1
+    },
+    "run_test_one": {
+     "calls": 2,
+     "denied": 0,
+     "reasons": {
+      "run_test_one: argument \u2026 is not permitted; it must match <path>": 1
+     },
+     "refused": 1
+    },
+    "search_files": {
+     "calls": 21,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 9,
+     "denied": 2,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "544",
+   "tools": {
+    "apply_patch": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 17,
+     "denied": 0,
+     "reasons": {
+      "<path> hunk N: anchor is not unique: \u2026 matches N places; extend it until it matches one": 2
+     },
+     "refused": 2
+    },
+    "list_files": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 97,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 1
+     },
+     "refused": 1
+    },
+    "read_tool_result": {
+     "calls": 17,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_build": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 20,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 14,
+     "denied": 6,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "545",
+   "tools": {
+    "edit_file": {
+     "calls": 9,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 25,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 6,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 11,
+     "denied": 2,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "546",
+   "tools": {
+    "apply_patch": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "goto_definition": {
+     "calls": 1,
+     "denied": 0,
+     "reasons": {
+      "lsp: <path> no symbol named \u2026 in this file. It declares: (*OpenAI).Generate, (*OpenAI).ProviderCapab\u2026": 1
+     },
+     "refused": 1
+    },
+    "list_files": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 30,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 4,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 17,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> outside every workspace root": 3
+     },
+     "refused": 3
+    },
+    "shell": {
+     "calls": 32,
+     "denied": 1,
+     "reasons": {
+      "grep -R type .*Entra\\|Entra <path> -n timed out after Ns and was killed. Output so far:": 1
+     },
+     "refused": 1
+    },
+    "write_file": {
+     "calls": 4,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "560",
+   "tools": {
+    "edit_file": {
+     "calls": 18,
+     "denied": 0,
+     "reasons": {
+      "<path> file changed since it was read: expected <hash>, found <hash>; re-read it before editing": 1,
+      "<path> hunk N: anchor not found: \u2026": 1
+     },
+     "refused": 2
+    },
+    "list_files": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 60,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 1
+     },
+     "refused": 1
+    },
+    "read_tool_result": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 12,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 2,
+     "denied": 0,
+     "reasons": {
+      "run_test_one: argument \u2026 is not permitted; it must match <path>": 2
+     },
+     "refused": 2
+    },
+    "search_files": {
+     "calls": 29,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> outside every workspace root": 1
+     },
+     "refused": 1
+    },
+    "shell": {
+     "calls": 22,
+     "denied": 5,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 3,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> it already exists. Read it first and pass expect_hash to replace it, or use edit_fil\u2026": 1
+     },
+     "refused": 1
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "561",
+   "tools": {
+    "apply_patch": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 8,
+     "denied": 0,
+     "refused": 0
+    },
+    "goto_definition": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 5,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> outside every workspace root": 1
+     },
+     "refused": 1
+    },
+    "read_file": {
+     "calls": 39,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 2,
+      "refusing <path> outside every workspace root": 2
+     },
+     "refused": 4
+    },
+    "read_tool_result": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 4,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 18,
+     "denied": 0,
+     "reasons": {
+      "invalid regex \u2026: error parsing regexp: missing closing ): \u2026; pass literal:true to search for it as p\u2026": 1,
+      "refusing <path> outside every workspace root": 1
+     },
+     "refused": 2
+    },
+    "shell": {
+     "calls": 69,
+     "denied": 4,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 0
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "641",
+   "tools": {
+    "edit_file": {
+     "calls": 17,
+     "denied": 0,
+     "refused": 0
+    },
+    "goto_definition": {
+     "calls": 1,
+     "denied": 0,
+     "reasons": {
+      "lsp: <path> no symbol named \u2026 in this file. It declares: AppendEventsRequest, AppendEventsRequest.Ev\u2026": 1
+     },
+     "refused": 1
+    },
+    "list_files": {
+     "calls": 7,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 78,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 2
+     },
+     "refused": 2
+    },
+    "read_tool_result": {
+     "calls": 13,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 4,
+     "denied": 0,
+     "reasons": {
+      "sh <path> <path> <path> timed out after NmNs and was killed. Output so far:": 1
+     },
+     "refused": 1
+    },
+    "search_files": {
+     "calls": 26,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 7,
+     "denied": 3,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "652",
+   "tools": {
+    "delete_file": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 9,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 13,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> outside every workspace root": 1
+     },
+     "refused": 1
+    },
+    "read_file": {
+     "calls": 54,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 26,
+     "denied": 0,
+     "reasons": {
+      "invalid regex \u2026: error parsing regexp: unexpected ): \u2026; pass literal:true to search for it as plain \u2026": 1,
+      "refusing <path> outside every workspace root": 2
+     },
+     "refused": 3
+    },
+    "shell": {
+     "calls": 18,
+     "denied": 4,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 7,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "ff6af63aa5a4",
+   "date": "2026-12-28T10:51:01.013Z",
+   "error": null,
+   "job": "coding-20261228-025101",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/gpt-5.5",
+   "task": "661",
+   "tools": {
+    "apply_patch": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 39,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 2,
+     "denied": 0,
+     "reasons": {
+      "run_test_one: argument \u2026 is not permitted; it must match <path>": 1
+     },
+     "refused": 1
+    },
+    "search_files": {
+     "calls": 18,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 3,
+     "denied": 1,
+     "refused": 0
+    }
+   }
+  }
+ ]
+}

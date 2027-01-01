@@ -396,6 +396,24 @@ func (r restorable) RemoveRoot(dir string) error {
 	return nil
 }
 
+// SetConnections passes the connections through, as AddRoot does. Without it
+// a connection's editTools would do nothing.
+func (r restorable) SetConnections(conns map[string]host.ConnectionConfig, active func() string) error {
+	if ct, ok := r.Extension.(host.ConnectionTools); ok {
+		return ct.SetConnections(conns, active)
+	}
+	return nil
+}
+
+// ToolsFor passes the narrowing through. Its tools come from restorable's own
+// list, so they have the destructiveHint already.
+func (r restorable) ToolsFor(connection string, tools []core.ToolDef) []core.ToolDef {
+	if ct, ok := r.Extension.(host.ConnectionTools); ok {
+		return ct.ToolsFor(connection, tools)
+	}
+	return tools
+}
+
 // Reach passes the files extension's report through, as AddRoot does. Without
 // it a policy never learns that read_file leaves the workspace.
 func (r restorable) Reach(ctx context.Context, info agent.ToolCallInfo) []agent.Reach {

@@ -153,6 +153,9 @@ type App struct {
 	// the provider under it. Both are nil when Connections is not configured.
 	connections    *connectionRegistry
 	providerSwitch *providerSwitch
+	// connectionTools are the extensions whose tools depend on the
+	// connection. Written only while NewApp applies extensions.
+	connectionTools []connectionTools
 
 	// listWatch routes each server's list_changed notifications (agents,
 	// events) to the state discovery built for it. See listWatchers.
@@ -1006,6 +1009,9 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		runnerCfg.StepStages = append(runnerCfg.StepStages,
 			StepRouteStage(cfg.Connections.StepRoutes, app.connections.Provider, app.connections.Active))
 	}
+	if len(app.connectionTools) > 0 {
+		runnerCfg.StepStages = append(runnerCfg.StepStages, app.connectionToolsStage())
+	}
 
 	// Screening's tool-output strip can go anywhere in the chain, since a
 	// fence marker holds no hidden characters. The message chain runs in
@@ -1418,6 +1424,9 @@ func (a *App) runOneTurn(ctx context.Context, turnID string, in turnInput) (late
 func (a *App) Tools(ctx context.Context) error {
 	defs, err := a.sources.Tools(ctx)
 	if err != nil {
+		return err
+	}
+	if defs, err = a.toolsFor(ctx, "", defs); err != nil {
 		return err
 	}
 	a.emit(HostEvent{Kind: HostCommandResult, Command: CmdResult{Kind: CmdTools, Tools: defs}})

@@ -233,6 +233,9 @@ func (a *App) registerBuiltinCommands() {
 			if err != nil {
 				return CmdResult{}, err
 			}
+			if defs, err = a.toolsFor(ctx, "", defs); err != nil {
+				return CmdResult{}, err
+			}
 			return CmdResult{Kind: CmdTools, Tools: defs}, nil
 		}})
 

@@ -79,6 +79,8 @@ type result struct {
 	Edits       int `json:"edits"`
 	FailedEdits int `json:"failedEdits"`
 	EditChars   int `json:"editChars"`
+	// Tools counts every tool's calls, with why the refused ones failed.
+	Tools toolCounts `json:"tools,omitempty"`
 }
 
 // editTools change a file.
@@ -303,6 +305,7 @@ func readTranscript(path string, res *result) error {
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	sawSummary := false
 	read := map[string]*lineSet{}
+	res.Tools = toolCounts{}
 	for sc.Scan() {
 		var fr struct {
 			Kind    string          `json:"kind"`
@@ -329,7 +332,12 @@ func readTranscript(path string, res *result) error {
 					} `json:"toolCall"`
 					ToolResult struct {
 						IsError bool `json:"isError"`
+						Content []struct {
+							Text string `json:"text"`
+						} `json:"content"`
 					} `json:"toolResult"`
+					Error  string `json:"error"`
+					Reason string `json:"reason"`
 				}
 			}
 			json.Unmarshal(fr.Payload, &p)
@@ -337,6 +345,13 @@ func readTranscript(path string, res *result) error {
 			// A run that hits the step limit has no TurnResult, so its
 			// summary says 0 steps. The events still say how far it got.
 			res.Steps = max(res.Steps, ev.Step)
+			if ev.ToolCall != nil {
+				text := ev.Error + ev.Reason
+				for _, c := range ev.ToolResult.Content {
+					text += c.Text
+				}
+				res.Tools.add(ev.Kind, ev.ToolCall.Name, text, ev.ToolResult.IsError)
+			}
 			if ev.Kind == "tool-end" && ev.ToolCall != nil && (ev.ToolCall.Name == "edit_file" || ev.ToolCall.Name == "apply_patch") {
 				res.Edits++
 				if ev.ToolResult.IsError {
