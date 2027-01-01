@@ -26,9 +26,9 @@ component shows up.
 
 ## The session
 
-The script makes 11 requests on one growing screen (`session.go`). In 7 of them the user also edits
-by hand. That edit happens after the model has sent a call and before the tool runs, so the model
-can't have seen it.
+The script makes 14 requests on one growing screen (`session.go`). In requests 4 to 10 the user also
+edits by hand. That edit happens after the model has sent a call and before the tool runs, so the
+model can't have seen it.
 
 | Request | The agent | The user, just before | The agent's edit |
 |---|---|---|---|
@@ -44,10 +44,22 @@ can't have seen it.
 If the user changed the same thing since, the edit doesn't run, and the model reads what changed. If
 the user changed something else, the edit runs, and its result lists the user's changes.
 
+The user edits at another moment in the last three requests, so the agent's edit doesn't run into it.
+
+| Request | The agent | The user |
+|---|---|---|
+| 12 | adds a section, then a `pay` button | adds `pay` between the two |
+| 13 | adds a section, and is finished | renames that section |
+| 14 | turns off "the toggle I just renamed" | renamed it before asking |
+
+`DocGuard.StepStage` covers these (#614). Before each model call it adds a note with the user's
+changes and the screen's new version. The user's edit makes no model call itself. The exercise checks
+that every edit by hand is in what the model reads at its next call.
+
 "The same thing" is one prop, or the component's place. Removing a component counts as changing
 everything in it (`touches` in `doc.go`).
 
-All 7 of the user's changes survive on the scripted model. `expected.go` would list a loss we know
+The user makes 9 changes during a request, and all 9 survive on the scripted model. `expected.go` would list a loss we know
 about, and a scripted run fails when it differs from that list in either direction.
 
 A live run never fails on its results. A model may also skip the call that the user's edit waits
