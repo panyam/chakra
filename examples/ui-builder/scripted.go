@@ -46,6 +46,9 @@ func (s scripted) turn(ctx context.Context, req agent.ProviderRequest) (*chakrat
 		if replies >= len(r.plan) {
 			return chakratest.NewStubProvider(chakratest.StubTurn{Text: "Done."}), nil
 		}
+		if len(r.plan[replies]) == 0 {
+			return chakratest.NewStubProvider(chakratest.StubTurn{Text: "Done."}), nil
+		}
 		calls := append([]agent.ToolCall(nil), r.plan[replies]...)
 		for i := range calls {
 			calls[i].ID = fmt.Sprintf("call-%d-%d", len(req.Messages), i)

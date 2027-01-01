@@ -19,7 +19,7 @@ func TestRunLoggedKillsWhatTheCommandStarted(t *testing.T) {
 	dir := t.TempDir()
 	log, pidFile := filepath.Join(dir, "log"), filepath.Join(dir, "pid")
 	start := time.Now()
-	err := runLogged(context.Background(), 500*time.Millisecond, dir, log, log, "sh", "-c", "sleep 60 & echo $! >"+pidFile+"; wait")
+	err := runLogged(context.Background(), 500*time.Millisecond, dir, nil, log, log, "sh", "-c", "sleep 60 & echo $! >"+pidFile+"; wait")
 	if err == nil {
 		t.Fatal("a command past its timeout returned no error")
 	}

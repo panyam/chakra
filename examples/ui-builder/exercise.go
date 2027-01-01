@@ -12,6 +12,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/practice"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -54,8 +55,13 @@ type outcome struct {
 	// edited says the user edited by hand, and heard says the change was in
 	// what the model read at its next call.
 	edited, heard bool
-	answer        string
-	err           error
+	// looks is what each look at the screen found, "" when it was fine.
+	looks      []string
+	unverified []string
+	// breaks says the request was set up to break the layout.
+	breaks bool
+	answer string
+	err    error
 }
 
 // player plays the session, and sees every tool call between the agent and
@@ -108,7 +114,23 @@ func (p *player) On(ev host.HostEvent) {
 	if ev.Kind == host.HostTurnDone && ev.Result != nil {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.current.answer = ev.Result.Text
+		p.current.answer, p.current.unverified = ev.Result.Text, ev.Result.Unverified
+	}
+}
+
+// looked records what a look at the screen found.
+func (p *player) looked(res practice.Result, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case err != nil:
+		fmt.Fprintf(p.out, "      look   nobody could: %v\n", err)
+	case res.OK:
+		p.current.looks = append(p.current.looks, "")
+	default:
+		found, _, _ := strings.Cut(res.Report, "\n")
+		p.current.looks = append(p.current.looks, found)
+		fmt.Fprintf(p.out, "      look   %s\n", found)
 	}
 }
 
@@ -225,8 +247,8 @@ type result struct {
 }
 
 // play runs every request on model p, printing as it goes.
-func play(ctx context.Context, p agent.Provider, requests []request, out io.Writer) (result, error) {
-	return playWith(ctx, p, requests, out, func(d *doc) (agent.ToolSource, []agent.StepStage, error) {
+func play(ctx context.Context, p agent.Provider, look lookConfig, requests []request, out io.Writer) (result, error) {
+	return playWith(ctx, p, look, requests, out, func(d *doc) (agent.ToolSource, []agent.StepStage, error) {
 		g, err := docTools(d)
 		if err != nil {
 			return nil, nil, err
@@ -235,14 +257,22 @@ func play(ctx context.Context, p agent.Provider, requests []request, out io.Writ
 	})
 }
 
-func playWith(ctx context.Context, p agent.Provider, requests []request, out io.Writer, toolsOver func(*doc) (agent.ToolSource, []agent.StepStage, error)) (result, error) {
+func playWith(ctx context.Context, p agent.Provider, look lookConfig, requests []request, out io.Writer, toolsOver func(*doc) (agent.ToolSource, []agent.StepStage, error)) (result, error) {
 	d := newDoc()
 	tools, stages, err := toolsOver(d)
 	if err != nil {
 		return result{}, err
 	}
 	pl := &player{ToolSource: tools, doc: d, out: out}
-	app, err := newApp(watched{p, pl}, pl, host.WithStepStages(stages...), host.WithObserver(pl))
+	opts := []host.AppOption{host.WithStepStages(stages...), host.WithObserver(pl)}
+	if look.judge != nil {
+		ext, err := look.extension(d, pl.looked)
+		if err != nil {
+			return result{}, err
+		}
+		opts = append(opts, host.WithExtension(ext))
+	}
+	app, err := newApp(watched{p, pl}, pl, opts...)
 	if err != nil {
 		return result{}, err
 	}
@@ -252,6 +282,11 @@ func playWith(ctx context.Context, p agent.Provider, requests []request, out io.
 		o := outcome{n: i + 1}
 		fmt.Fprintf(out, "%3d  %s\n", o.n, r.say)
 		pl.during, pl.made, pl.current = r.during, false, &o
+		for _, e := range r.built {
+			if err := d.apply(byUser, e); err != nil {
+				return result{}, err
+			}
+		}
 		if r.first != nil {
 			if err := pl.byHand(*r.first); err != nil {
 				o.err = err
@@ -280,9 +315,13 @@ func playWith(ctx context.Context, p agent.Provider, requests []request, out io.
 		if !o.done {
 			fmt.Fprintf(out, "      the request isn't done. The agent says: %s\n", o.answer)
 		}
+		for _, why := range o.unverified {
+			fmt.Fprintf(out, "      unverified: %s\n", strings.ReplaceAll(why, "\n", " "))
+		}
 		if o.err != nil {
 			fmt.Fprintf(out, "      error: %v\n", o.err)
 		}
+		o.breaks = r.breaks && look.judge != nil
 		outcomes = append(outcomes, o)
 	}
 	return result{outcomes: outcomes, screen: d.snapshot(), calls: pl.calls}, nil
@@ -291,12 +330,19 @@ func playWith(ctx context.Context, p agent.Provider, requests []request, out io.
 // summarize prints the totals.
 func summarize(out io.Writer, model string, res result) {
 	outcomes := res.outcomes
-	var sent, valid, held, done, changes, edited, heard int
+	var sent, valid, held, done, changes, edited, heard, looks, broken, unverified int
 	fates := map[string]int{}
 	for _, o := range outcomes {
 		sent += o.sent
 		valid += o.valid
 		held += o.held
+		looks += len(o.looks)
+		for _, l := range o.looks {
+			if l != "" {
+				broken++
+			}
+		}
+		unverified += len(o.unverified)
 		if o.edited {
 			edited++
 		}
@@ -316,7 +362,7 @@ func summarize(out io.Writer, model string, res result) {
 	if n := fates[fateNotReached] + fates[fateNotMade]; n > 0 {
 		fmt.Fprintf(out, " (%d never happened)", n)
 	}
-	fmt.Fprintf(out, "\nthe agent heard of the user's edit before its next step: %d of %d\nmodel calls: %d\n", heard, edited, res.calls)
+	fmt.Fprintf(out, "\nthe agent heard of the user's edit before its next step: %d of %d\nlooks at the screen: %d, and %d found a broken layout\nanswers nobody could verify: %d\nmodel calls: %d\n", heard, edited, looks, broken, unverified, res.calls)
 }
 
 // surprises lists where a scripted run differs from what's expected.
@@ -326,6 +372,12 @@ func surprises(outcomes []outcome, losses map[int]string) []string {
 		ticket, expected := losses[o.n]
 		if o.edited && !o.heard {
 			out = append(out, fmt.Sprintf("request %d: the agent didn't hear of the user's edit before its next step", o.n))
+		}
+		if caught := slices.ContainsFunc(o.looks, func(l string) bool { return l != "" }); caught != o.breaks {
+			out = append(out, fmt.Sprintf("request %d: a look found a broken layout: %v, want %v", o.n, caught, o.breaks))
+		}
+		if len(o.unverified) > 0 {
+			out = append(out, fmt.Sprintf("request %d: %s", o.n, o.unverified[0]))
 		}
 		switch {
 		case o.err != nil:
