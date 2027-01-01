@@ -1112,6 +1112,33 @@ matched, and the detector never fired (#784). It now drops the marker from its o
 calls the key. A marker made from the content would also match. But with `ignoreTimings`, two results
 that differ only in a duration would still get different markers.
 
+### A check that stops a reply partway (#24)
+
+Imagine the same 14B model under a grammar. It writes `+ http.pattern(?cs) + loc.home(...)` over and
+over until its token limit, and only then can a turn-end hook refuse it. A `ReplyCheck` reads the
+text as it arrives and closes the stream.
+
+The stopped text leaves the record, unlike an answer that a turn-end hook refused. Otherwise the
+next call would read the loop and could go on with it. Surfaces get `EventTextWithdrawn` and take the
+text back. A plain terminal can't, so it prints a line.
+
+Providers report usage at the end of a stream, and closing one early loses it. The Runner estimates
+those tokens from the text, or a tree budget would count the call as free.
+
+`NewLoopCheck` looks for an exact repeat at the end of the text. We ran it on 1,724 replies saved
+from jaala's translator. It stopped 108, and each of those had hit its 512-token limit. Another 67
+hit the limit and passed. In the ones we read, the repeat changed a little each time, such as `?t9`
+and then `?t10`.
+
+A retry doesn't always help. Qwen3-1.7B at temperature 0 got stuck on four list requests, such as
+"name 80 birds". The check caught each loop within about 850 characters, and both retries got stuck
+on a new one. A longer note didn't change that, and neither did temperature 0.9 on the retries. We
+haven't tried a bigger model that loops by itself. Set `MaxReplyRetries` to -1 to end the turn at the
+first loop.
+
+It is off by default because a user can ask for repeats. Asked to write one sentence 120 times,
+gpt-5.4-mini did it in 573 tokens. With the check on, the turn ended after three stopped replies.
+
 ### Retrieval is a Runner stage, not a host ContextStage (#280)
 
 Imagine jaala's translator about to draft a query. It wants a look at the data first, the probe
