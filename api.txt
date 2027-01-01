@@ -1738,6 +1738,7 @@ pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, BaseURL stri
 pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, HTTPClient *http.Client
 pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, Temperature bool
 pkg github.com/panyam/chakra/provider, type AnthropicConfig struct, Version string
 pkg github.com/panyam/chakra/provider, type Failover struct
 pkg github.com/panyam/chakra/provider, type FailoverConfig struct
