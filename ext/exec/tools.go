@@ -31,14 +31,16 @@ type Source struct {
 	roots []string
 	// base counts the roots the source was built with. RemoveRoot never
 	// removes those, so roots[0] never changes.
-	base        int
-	cmds        map[string]*command
-	defs        []core.ToolDef
-	sandbox     Sandbox
-	maxOutput   int
-	inline      int
-	write       []string
-	denyRead    []string
+	base      int
+	cmds      map[string]*command
+	defs      []core.ToolDef
+	sandbox   Sandbox
+	maxOutput int
+	inline    int
+	write     []string
+	denyRead  []string
+	// readOnly is Config.ReadOnly.
+	readOnly    func() []string
 	denyEnv     []string
 	shell       *shell
 	procs       *procManager
@@ -141,6 +143,7 @@ func NewSource(cfg Config) (*Source, error) {
 		inline:    inlineOutput,
 		write:     append(append([]string{}, roots...), expandPaths(writePaths)...),
 		denyRead:  expandPaths(denyRead),
+		readOnly:  cfg.ReadOnly,
 		denyEnv:   denyEnv,
 	}
 
@@ -209,7 +212,11 @@ func NewSource(cfg Config) (*Source, error) {
 
 // policy is what the sandbox enforces for a command run in dir.
 func (s *Source) policy(dir string, allowNetwork bool) Policy {
-	p := Policy{Write: s.writeList(), DenyWrite: gitGuards(s.rootList()), DenyRead: s.denyRead, Dir: dir, AllowNetwork: allowNetwork}
+	guards := gitGuards(s.rootList())
+	if s.readOnly != nil {
+		guards = append(guards, s.readOnly()...)
+	}
+	p := Policy{Write: s.writeList(), DenyWrite: guards, DenyRead: s.denyRead, Dir: dir, AllowNetwork: allowNetwork}
 	if s.egress != nil {
 		p.ProxyAddr = s.egress.addr()
 		if s.egress.unix != nil {

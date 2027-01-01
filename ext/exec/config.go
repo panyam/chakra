@@ -125,6 +125,13 @@ type Config struct {
 	// prefer that failure to the other one.
 	WritePaths []string
 
+	// ReadOnly returns absolute paths that no sandboxed command may change,
+	// inside Roots or not. It is called for each command, so the list can change
+	// while the session runs. The command also can't move or delete a directory
+	// that holds one. Nil adds none. A process that is already running keeps the
+	// list it started with, and a command outside the sandbox ignores it.
+	ReadOnly func() []string
+
 	// DenyRead blocks commands from reading these paths. Reads are otherwise
 	// unrestricted. Nil means DefaultDenyRead, and an explicitly empty non-nil
 	// slice means no read is denied.

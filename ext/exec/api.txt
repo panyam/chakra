@@ -74,6 +74,7 @@ pkg github.com/panyam/chakra/ext/exec, type Config struct, Formatters []CheckSpe
 pkg github.com/panyam/chakra/ext/exec, type Config struct, InlineOutput int
 pkg github.com/panyam/chakra/ext/exec, type Config struct, MaxOutput int
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Network *NetworkConfig
+pkg github.com/panyam/chakra/ext/exec, type Config struct, ReadOnly func() []string
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Roots []string
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Sandbox Sandbox
 pkg github.com/panyam/chakra/ext/exec, type Config struct, Shell *ShellConfig
