@@ -244,6 +244,9 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		exts = append(exts, restorable{Extension: fx})
 	}
 
+	// Built before the language servers start, so a bad command fails without
+	// leaving one running. Registered after them; see below.
+	var ex *exec.Extension
 	var commands *exec.Source
 	if cfg.Exec != nil {
 		ec := *cfg.Exec
@@ -257,12 +260,11 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		if cfg.Offloading && ec.InlineOutput == 0 {
 			ec.InlineOutput = -1
 		}
-		ex, err := exec.New(ec)
+		ex, err = exec.New(ec)
 		if err != nil {
 			return nil, fmt.Errorf("workspace exec: %w", err)
 		}
 		commands = ex.Source()
-		exts = append(exts, ex)
 	}
 
 	if len(cfg.LanguageServers) > 0 {
@@ -271,7 +273,9 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		// it after. So its middleware has to sit inside checkpoint's, and
 		// registration order puts it there. agentsmd registers later and adds
 		// middleware inside this one, but it only reads files, so the write
-		// has happened by the time this middleware's next call returns.
+		// has happened by the time this middleware's next call returns. exec
+		// also registers later, and its formatters rewrite the file inside this
+		// middleware, so the server checks the formatted file.
 		var mapCfg *lsp.RepoMapConfig
 		if cfg.RepoMap {
 			mapCfg = &lsp.RepoMapConfig{}
@@ -293,6 +297,9 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 			return nil, fmt.Errorf("workspace lsp: %w", lspErr)
 		}
 		exts = append(exts, lx)
+	}
+	if ex != nil {
+		exts = append(exts, ex)
 	}
 
 	switch {
