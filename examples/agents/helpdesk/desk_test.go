@@ -101,8 +101,8 @@ func TestAWrongTokenListsNoTickets(t *testing.T) {
 		return err
 	}
 	for _, wire := range wires {
-		if err := list(wire, deskToken(t, s, Maya)); err != nil {
-			t.Fatalf("%s: the right token failed: %v", wire, err)
+		if err := list(wire, sign(t, s, s.key, nil)); err != nil {
+			t.Fatalf("%s: the unchanged token is refused, so this test shows nothing: %v", wire, err)
 		}
 		for name, tok := range refusedTokens(t, s) {
 			if list(wire, tok) == nil {

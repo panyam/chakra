@@ -105,18 +105,6 @@ func refusedTokens(t *testing.T, s *SignIn) map[string]string {
 	}
 }
 
-func TestTheHelpdeskRefusesOtherTokens(t *testing.T) {
-	s, _ := signIn(t)
-	if _, err := check(s, sign(t, s, s.key, nil)); err != nil {
-		t.Fatalf("the unchanged token is refused, so this test shows nothing: %v", err)
-	}
-	for name, tok := range refusedTokens(t, s) {
-		if _, err := check(s, tok); err == nil {
-			t.Errorf("%s was accepted", name)
-		}
-	}
-}
-
 func TestTheAgentCannotExchangeAnotherAppsToken(t *testing.T) {
 	s, _ := signIn(t)
 	for _, app := range []string{AgentID, "another-app"} {
