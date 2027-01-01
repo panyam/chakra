@@ -5,7 +5,7 @@ package main
 type agent interface {
 	// command is the program to run in the tree, and its environment. A nil
 	// environment is this process's own. Its stdout is the transcript.
-	command(agentRun) (argv, env []string)
+	command(agentRun) (argv, env []string, err error)
 	// read fills a result's counts from the transcript. It fails when the
 	// transcript shows no finished run to grade.
 	read(transcript string, res *result) error

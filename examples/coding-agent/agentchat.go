@@ -12,7 +12,7 @@ import (
 // agentchat is chakra's own agent, through agentchat exec.
 type agentchat struct{}
 
-func (agentchat) command(r agentRun) (argv, env []string) {
+func (agentchat) command(r agentRun) (argv, env []string, err error) {
 	argv = []string{r.agentchat, "exec",
 		"--config", r.tasks.path(r.tasks.Config),
 		"--workspace", r.tree,
@@ -25,7 +25,7 @@ func (agentchat) command(r agentRun) (argv, env []string) {
 	if r.active != "" {
 		argv = append(argv, "--active", r.active)
 	}
-	return argv, nil
+	return argv, nil, nil
 }
 
 // read fills res from exec's JSON lines: the summary frame's
@@ -39,6 +39,7 @@ func (agentchat) read(path string, res *result) error {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	sawSummary := false
+	calls := 0
 	read := map[string]*lineSet{}
 	for sc.Scan() {
 		var fr struct {
@@ -55,14 +56,8 @@ func (agentchat) read(path string, res *result) error {
 					Kind     string `json:"kind"`
 					Step     int    `json:"step"`
 					ToolCall *struct {
-						Name string `json:"name"`
-						Args struct {
-							Path      string `json:"path"`
-							StartLine int    `json:"start_line"`
-							EndLine   int    `json:"end_line"`
-							Edits     any    `json:"edits"`
-							Input     string `json:"input"`
-						} `json:"args"`
+						Name string          `json:"name"`
+						Args json.RawMessage `json:"args"`
 					} `json:"toolCall"`
 					ToolResult struct {
 						IsError bool `json:"isError"`
@@ -71,6 +66,16 @@ func (agentchat) read(path string, res *result) error {
 			}
 			json.Unmarshal(fr.Payload, &p)
 			ev := p.RunnerEvent
+			var args struct {
+				Path      string `json:"path"`
+				StartLine int    `json:"start_line"`
+				EndLine   int    `json:"end_line"`
+				Edits     any    `json:"edits"`
+				Input     string `json:"input"`
+			}
+			if ev.ToolCall != nil {
+				json.Unmarshal(ev.ToolCall.Args, &args)
+			}
 			// A run that hits the step limit has no TurnResult, so its
 			// summary says 0 steps. The events still say how far it got.
 			res.Steps = max(res.Steps, ev.Step)
@@ -79,22 +84,23 @@ func (agentchat) read(path string, res *result) error {
 				if ev.ToolResult.IsError {
 					res.FailedEdits++
 				}
-				res.EditChars += textLen(ev.ToolCall.Args.Edits) + len(ev.ToolCall.Args.Input)
+				res.EditChars += textLen(args.Edits) + len(args.Input)
 			}
 			if ev.Kind != "tool-begin" || ev.ToolCall == nil {
 				continue
 			}
+			calls++
+			res.call(calls, editTools[ev.ToolCall.Name], ev.ToolCall.Name+" "+string(ev.ToolCall.Args))
 			switch name := ev.ToolCall.Name; {
 			case editTools[name] && res.FirstEdit == 0:
 				res.FirstEdit = ev.Step
 			case name == "read_file":
-				a := ev.ToolCall.Args
-				seen := read[a.Path]
+				seen := read[args.Path]
 				if seen == nil {
 					seen = &lineSet{}
-					read[a.Path] = seen
+					read[args.Path] = seen
 				}
-				if seen.add(a.StartLine, a.EndLine) {
+				if seen.add(args.StartLine, args.EndLine) {
 					res.Rereads++
 				}
 			}

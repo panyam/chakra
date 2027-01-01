@@ -20,10 +20,12 @@ type options struct {
 	// agent is who works on the task.
 	agent     agent
 	agentchat string
-	active    string
-	out       string
-	timeout   time.Duration
-	keep      bool
+	// caches are the folders outside the tree an agent may write to.
+	caches  []string
+	active  string
+	out     string
+	timeout time.Duration
+	keep    bool
 	// specGiven adds the spec's assumed names to the prompt.
 	specGiven bool
 }
@@ -79,6 +81,37 @@ type result struct {
 	Edits       int `json:"edits"`
 	FailedEdits int `json:"failedEdits"`
 	EditChars   int `json:"editChars"`
+	// EditCall is which of the agent's tool calls first changed a file, or 0
+	// for none. Agents count steps differently, and some don't count them, so
+	// this is what compares two agents.
+	EditCall int `json:"editCall"`
+	// Outside counts calls that looked where the fix may be: another checkout
+	// of the repo, a released copy of it, or GitHub. A person reads them in
+	// outside.log before trusting the score.
+	Outside      int      `json:"outside"`
+	OutsideCalls []string `json:"-"`
+	// Unreported lists the line's fields that the agent's transcript doesn't
+	// have. They print as "-".
+	Unreported []string `json:"unreported,omitempty"`
+
+	lookout lookout
+}
+
+// call counts one tool call of the main agent. edits says it changes a file,
+// and text is what the agent passed.
+func (r *result) call(n int, edits bool, text string) {
+	if edits && r.EditCall == 0 {
+		r.EditCall = n
+	}
+	r.look(text)
+}
+
+// look records text when it looks where the fix may be.
+func (r *result) look(text string) {
+	if r.lookout.sees(text) {
+		r.Outside++
+		r.OutsideCalls = append(r.OutsideCalls, text)
+	}
 }
 
 // editTools change a file.
@@ -117,20 +150,30 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 		defer os.RemoveAll(wt)
 	}
 
+	if res.lookout, err = newLookout(tf.path(tf.Repo), wt); err != nil {
+		return res, err
+	}
 	transcript := filepath.Join(dir, "transcript.jsonl")
-	argv, env := o.agent.command(agentRun{tasks: tf, tree: wt, dir: dir, prompt: prompt(t, given), options: o})
+	argv, env, err := o.agent.command(agentRun{tasks: tf, tree: wt, dir: dir, prompt: prompt(t, given), options: o})
+	if err != nil {
+		return res, err
+	}
 	start := time.Now()
 	if err := runLogged(ctx, o.timeout, wt, env, transcript, filepath.Join(dir, "exec.stderr"), argv[0], argv[1:]...); err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
 			return res, err
 		}
+		res.ExitCode = ee.ExitCode()
 	}
 	res.Duration = time.Since(start)
 	if err := o.agent.read(transcript, &res); err != nil {
 		return res, err
 	}
 	if err := os.WriteFile(filepath.Join(dir, "asks.log"), []byte(strings.Join(res.AskMessages, "\n---\n")), 0o644); err != nil {
+		return res, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "outside.log"), []byte(strings.Join(res.OutsideCalls, "\n---\n")), 0o644); err != nil {
 		return res, err
 	}
 
@@ -299,13 +342,25 @@ func (r result) line() string {
 	if r.USD != nil {
 		usd = fmt.Sprintf("$%.2f", *r.USD)
 	}
-	firstEdit := "-"
-	if r.FirstEdit > 0 {
-		firstEdit = fmt.Sprint(r.FirstEdit)
+	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d %s %s",
+		r.Issue, specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.field("risky_asks", r.RiskyAsks), r.field("other_asks", r.OtherAsks), r.Added, r.Removed,
+		r.ToolCalls, r.field("steps", r.Steps), orDash(r.FirstEdit), r.field("rereads", r.Rereads), r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits,
+		r.field("edit_chars", r.EditChars), orDash(r.EditCall), r.Outside, usd, r.Duration.Round(time.Second))
+}
+
+// field prints a count, or "-" when the agent doesn't report it.
+func (r result) field(name string, n int) string {
+	if slices.Contains(r.Unreported, name) {
+		return "-"
 	}
-	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d steps=%d first_edit=%s rereads=%d exit=%d tokens=%d/%d edits=%d/%d edit_chars=%d %s %s",
-		r.Issue, specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.RiskyAsks, r.OtherAsks, r.Added, r.Removed,
-		r.ToolCalls, r.Steps, firstEdit, r.Rereads, r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits, r.EditChars, usd, r.Duration.Round(time.Second))
+	return fmt.Sprint(n)
+}
+
+func orDash(n int) string {
+	if n == 0 {
+		return "-"
+	}
+	return fmt.Sprint(n)
 }
 
 // specField is the score's name in the report.
@@ -346,13 +401,19 @@ func total(rs []result) string {
 			usd += *r.USD
 		}
 		dur += r.Duration
-		asks = append(asks, r.OtherAsks)
-		if r.FirstEdit > 0 {
+		if !slices.Contains(r.Unreported, "other_asks") {
+			asks = append(asks, r.OtherAsks)
+		}
+		if r.EditCall > 0 {
 			edited++
 		}
 	}
-	return fmt.Sprintf("total tasks=%d %s=%s tests=%d/%d pr_tests=%d/%d edited=%d/%d median_other_asks=%d $%.2f %s",
-		len(rs), specField(len(rs) > 0 && rs[0].SpecGiven), &spec, tests, len(rs), prTests, len(rs), edited, len(rs), median(asks), usd, dur.Round(time.Second))
+	medianAsks := "-"
+	if len(asks) > 0 {
+		medianAsks = fmt.Sprint(median(asks))
+	}
+	return fmt.Sprintf("total tasks=%d %s=%s tests=%d/%d pr_tests=%d/%d edited=%d/%d median_other_asks=%s $%.2f %s",
+		len(rs), specField(len(rs) > 0 && rs[0].SpecGiven), &spec, tests, len(rs), prTests, len(rs), edited, len(rs), medianAsks, usd, dur.Round(time.Second))
 }
 
 func median(xs []int) int {
