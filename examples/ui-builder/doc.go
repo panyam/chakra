@@ -47,12 +47,13 @@ func (n *node) index(id string) int {
 	return slices.IndexFunc(n.Children, func(k *node) bool { return k.ID == id })
 }
 
-// The four edits. An edit's fields beyond Op and ID depend on its op.
+// The four edits, by the name of the tool that makes each one. An edit's
+// fields beyond Op and ID depend on its op.
 const (
-	opAdd    = "add"
-	opMove   = "move"
+	opAdd    = "add_component"
+	opMove   = "move_component"
 	opSet    = "set_prop"
-	opRemove = "remove"
+	opRemove = "remove_component"
 )
 
 // edit is one change to the tree, by the agent or by the user.
@@ -96,7 +97,7 @@ func (e edit) String() string {
 		v, _ := json.Marshal(e.Value)
 		return fmt.Sprintf("set %s.%s to %s", e.ID, e.Prop, v)
 	}
-	return e.Op + " " + e.ID
+	return "remove " + e.ID
 }
 
 // doc is the screen the user and the agent share. It is safe for concurrent
