@@ -781,6 +781,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunnerEvent) 
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunnerEvent) GetStepDone() *StepDone
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunnerEvent) GetStuck() *Stuck
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunnerEvent) GetTextDelta() *TextDelta
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunnerEvent) GetTextWithdrawn() *TextWithdrawn
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunnerEvent) GetThinkingBegin() *ThinkingBegin
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunnerEvent) GetThinkingDelta() *ThinkingDelta
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*RunnerEvent) GetThinkingEnd() *ThinkingEnd
@@ -995,6 +996,12 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextDelta) Pr
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextDelta) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextDelta) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextDelta) String() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) GetReason() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) ProtoMessage()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) Reset()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*TextWithdrawn) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ThinkingBegin) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ThinkingBegin) ProtoMessage()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ThinkingBegin) ProtoReflect() protoreflect.Message
@@ -1646,6 +1653,8 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunnerEvent_Stuck
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunnerEvent_Stuck struct, Stuck *Stuck
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunnerEvent_TextDelta struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunnerEvent_TextDelta struct, TextDelta *TextDelta
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunnerEvent_TextWithdrawn struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunnerEvent_TextWithdrawn struct, TextWithdrawn *TextWithdrawn
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunnerEvent_ThinkingBegin struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunnerEvent_ThinkingBegin struct, ThinkingBegin *ThinkingBegin
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type RunnerEvent_ThinkingDelta struct
@@ -1769,6 +1778,8 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TaskStatusChanged
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TaskStatusChanged struct, Task *McpTask
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TextDelta struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TextDelta struct, Text string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TextWithdrawn struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type TextWithdrawn struct, Reason string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ThinkingBegin struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ThinkingDelta struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ThinkingDelta struct, Text string
