@@ -52,8 +52,8 @@ type Config struct {
 	//
 	// "edit_ranges" (EditRanges) in place of "edit_file" offers edit_file with
 	// from/to, after and before too. On the coding exercise, gpt-5.5 repeated
-	// 64% less text per change with it. deepseek-chat misused the keys, and
-	// its refused edits went from 4% to 15% (#609).
+	// 64% less text per change with it. deepseek-chat hardly uses the keys,
+	// and gains nothing from them (#609, #769).
 	//
 	// A connection's own editTools wins over this one, for the calls that
 	// connection answers (#769). See Extension.SetConnections.

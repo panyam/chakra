@@ -252,3 +252,23 @@ func TestEditToolsIsForAgentchatOnly(t *testing.T) {
 		t.Errorf("err = %v, want one about -edit-tools", err)
 	}
 }
+
+func TestSaveRequestsIsForAgentchatOnly(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "k1")
+	fakeAgent(t, "codex", "testdata/codex.jsonl")
+	err := mainErr([]string{"-agent", "codex", "-save-requests"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "-save-requests") {
+		t.Errorf("err = %v, want one about -save-requests", err)
+	}
+}
+
+func TestSaveRequestsGoToTheTasksFolder(t *testing.T) {
+	r := agentRun{tasks: &TaskFile{}, dir: "out/5", options: options{saveRequests: true}}
+	argv, _, err := agentchat{}.command(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(argv, " "); !strings.Contains(got, "--save-requests "+filepath.Join("out/5", "requests")) {
+		t.Errorf("argv = %s", got)
+	}
+}

@@ -2096,7 +2096,7 @@ it.
   and failed in a Linux container. CI is Linux. Run `ext/exec` on Linux before believing a
   pty change (the command is in `ext/exec/AGENTS.md`).
 - **Try a change to a tool's schema on two models before turning it on.** `edit_ranges` cut gpt-5.5's
-  repeated edit text by 64%, and raised deepseek-chat's refused edits from 4% to 15% (#609). The unit
+  repeated edit text by 64%, and deepseek-chat hardly used it (#609). The unit
   tests passed for both. A full 11-task run costs about $52 on gpt-5.5, so reuse a saved run as the
   "before" side, and pick the tasks that call the tool most.
 - **chakra has no built-in table of which tools suit which model (#769).** Such a table goes stale with
@@ -2104,6 +2104,9 @@ it.
   `editTools` on a connection. The numbers stay out of the prompt, since a model told that it is bad at
   a tool may avoid it where it is the right one. One run per task is also a small sample: compare
   shares only when they differ a lot.
+- **Replay a model call before you explain a model's mistake (#769).** One run each way had deepseek-chat's
+  refused edits at 4% without `edit_ranges` and 15% with it, and we blamed the new keys. A replay of ten
+  of its calls gave 15% and 17%. 600 calls cost about $1 and took a few minutes (`benchmarks/replay`).
 - **Local CI runs of several branches share this machine.** With three at once, the dogfood tests in
   `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. Rerun
   them alone before looking for a bug.

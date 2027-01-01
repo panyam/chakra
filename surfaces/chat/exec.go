@@ -14,6 +14,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/surfaces"
 	"github.com/panyam/mcpkit/core"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -74,7 +75,8 @@ func newExecCmd(v *viper.Viper) *cobra.Command {
 	fl.String("output-schema", "", "a JSON Schema file: the final answer becomes a JSON document valid against it")
 	fl.String("output-last-message", "", "also write the final message to this file")
 	fl.String("approve", "", "approval mode for the run: ask (every gated call denied), read-only-auto, reversible-auto or allow (required)")
-	for _, name := range []string{"prompt", "prompt-file", "json", "output-schema", "output-last-message", "approve"} {
+	fl.String("save-requests", "", "write each model call's exact request to this empty directory, one JSON file per call, for a replay (the files have everything the agent read)")
+	for _, name := range []string{"prompt", "prompt-file", "json", "output-schema", "output-last-message", "approve", "save-requests"} {
 		if err := v.BindPFlag("exec-"+name, fl.Lookup(name)); err != nil {
 			panic(err)
 		}
@@ -123,11 +125,27 @@ func runExecTurn(ctx context.Context, v *viper.Viper, mode, prompt string, schem
 		host.WithObserver(out),
 		host.WithElicitationUI(out.deny),
 	}
+	var saver *surfaces.RequestSaver
+	if dir := v.GetString("exec-save-requests"); dir != "" {
+		var err error
+		if saver, err = surfaces.NewRequestSaver(dir); err != nil {
+			return &exitError{code: exitUsage, err: fmt.Errorf("--save-requests: %w", err)}
+		}
+		surface = append(surface, saver.Option())
+		defer func() {
+			if err := saver.Err(); err != nil {
+				fmt.Fprintf(stderr, "agentchat exec: --save-requests: %v\n", err)
+			}
+		}()
+	}
 	setup, err := buildApp(ctx, v, surface, func(cfg *host.Config) error {
 		if cfg.Approval == nil {
 			cfg.Approval = &host.ApprovalConfig{}
 		}
 		cfg.Approval.Mode = mode
+		if saver != nil && cfg.Connections == nil {
+			return errors.New("--save-requests needs a config with connections")
+		}
 		return nil
 	}, io.Discard, strings.NewReader(""))
 	if err != nil {

@@ -40,6 +40,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	editToolsFlag := fs.String("edit-tools", "", "comma-separated edit tools to offer, such as edit_ranges, set as the connection's editTools in a copy of the config")
 	commit := fs.String("commit", "", "the chakra commit the agent is built from, kept in run.json")
 	record := fs.String("record", "", "the directory run.json goes to (default: -out), so a run can be kept without its much larger logs")
+	saveRequests := fs.Bool("save-requests", false, "keep each model call's exact request under <out>/<issue>/requests, for benchmarks/replay")
 	check := fs.Bool("check", false, "run no agent; show that each task's PR tests and spec cases fail at base and pass at fix")
 	spec := fs.Bool("spec", false, "run no agent; grade base, fix and each -diffs tree against each task's spec")
 	given := fs.Bool("spec-given", false, "add the names each spec assumes to its prompt, and print the score as spec_given")
@@ -74,11 +75,14 @@ func mainErr(argv []string, stdout io.Writer) error {
 	if *agentName != "agentchat" && *editToolsFlag != "" {
 		return fmt.Errorf("-edit-tools sets agentchat's edit tools, so it doesn't go with -agent %s", *agentName)
 	}
+	if *agentName != "agentchat" && *saveRequests {
+		return fmt.Errorf("-save-requests keeps agentchat's model calls, so it doesn't go with -agent %s", *agentName)
+	}
 	buildCache, modCache, err := goCaches(*out)
 	if err != nil {
 		return err
 	}
-	o := options{agent: ag, buildCache: buildCache, modCache: modCache, agentchat: *binary, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given}
+	o := options{agent: ag, buildCache: buildCache, modCache: modCache, agentchat: *binary, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given, saveRequests: *saveRequests}
 
 	var tf *TaskFile
 	stub := *agentName == "agentchat" && *live == "" && !*check && !*spec && *pickN == 0

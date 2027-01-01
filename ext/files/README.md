@@ -160,6 +160,11 @@ The gpt-5.5 "off" column is from 2026-12-28, and the rest from 2026-12-31. Four 
 refusals were empty inserts, which no longer fail. deepseek-chat left out one key of a pair, or gave
 two places for one edit.
 
+deepseek-chat's rise in refused calls may be chance. A later run on three of the tasks had 3 of 41.
+We also replayed ten of its calls, ten times each with the keys and ten times each with the plain tool.
+Of the answers that changed a file, 17% and 15% had a refused edit (#769, `benchmarks/replay`). It
+used the keys for one change in ten. So they don't help it, and nothing shows that they hurt it.
+
 ### Refusals
 
 There are three refusals. Each comes back as an `IsError` result rather than

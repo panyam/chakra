@@ -107,8 +107,8 @@ func TestPlainRunsAScriptInOrder(t *testing.T) {
 	for _, want := range []string{"first answer", "unknown command", "second answer"} {
 		at = out.waitFor(t, at, want)
 	}
-	if n := strings.Count(out.buf.String(), "answer"); n != 2 {
-		t.Errorf("%d answers on the screen, want 2:\n%s", n, out.buf.String())
+	if n := strings.Count(out.text(), "answer"); n != 2 {
+		t.Errorf("%d answers on the screen, want 2:\n%s", n, out.text())
 	}
 }
 
@@ -132,8 +132,8 @@ func TestPlainSharesASession(t *testing.T) {
 	a.shows(t, "> ")
 	io.WriteString(a.keys, "/quit\n")
 	a.ends(t)
-	if strings.Contains(a.buf.String(), "> ship it") {
-		t.Errorf("A repeats its own message:\n%s", a.buf.String())
+	if strings.Contains(a.text(), "> ship it") {
+		t.Errorf("A repeats its own message:\n%s", a.text())
 	}
 }
 
@@ -149,7 +149,7 @@ func TestPlainShowsThePast(t *testing.T) {
 	p.shows(t, "> ")
 	p.keys.Close()
 	p.ends(t)
-	if n := strings.Count(p.buf.String(), "the answer"); n != 1 {
+	if n := strings.Count(p.text(), "the answer"); n != 1 {
 		t.Errorf("the answer shows %d times", n)
 	}
 }

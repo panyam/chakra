@@ -101,6 +101,10 @@ make coding-agent-exercise LIVE=deepseek CA_ONLY=544,661 CA_EDIT_TOOLS=edit_rang
 When an arm does better, set `editTools` on that connection in the config. A person does that step.
 The numbers never go into the model's prompt, and chakra has no built-in table of models.
 
+The table says that a model misuses a tool, and not why. `CA_SAVE_REQUESTS=1` keeps every model
+call's exact request in `<CA_OUT>/<issue>/requests`. Then `make replay` sends one of them again with
+another description, key name or tool set ([benchmarks/replay](../../benchmarks/replay/README.md)).
+
 ## Tasks
 
 A task file names the repo, the config, the workspace and the test command, then the tasks. Paths

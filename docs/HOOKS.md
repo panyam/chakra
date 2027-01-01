@@ -46,6 +46,12 @@ them (#18). It also gets the request, so it can ask a judge model whether
 the answer fits the question, and the judge's tokens count in the result
 (#467). wordprob's cascade ladder puts it in a driver.
 
+To read or save the exact request of a model call, wrap the provider. A
+`StepStage` runs before the request is complete, so it can't see all of it.
+`agentchat exec --save-requests` wraps every connection this way, through
+`host.WithProviderBuilder`, and `benchmarks/replay` sends a saved request again
+with one thing changed (#769, `surfaces/savedrequest.go`).
+
 A surface can also drive an extension's process directly, outside any turn.
 An extension that implements `ProcessController` lets the user resize a
 terminal process to fit a view and type into it (`App.ResizeProcess`,
@@ -74,6 +80,13 @@ same by setting `Changed`, as `/undo` does. A read-only command leaves it empty,
 and only its caller gets the result. The label (`By`) is also on a user's
 message and on an answered ask. It is for people, so no hook, policy or model
 reads it (`host/settings.go`, #707, #708).
+
+A command doesn't go through the inbox. The model reads the inbox, at the start
+of a turn or between steps. A command is for the host, and `/provider` has to
+work in the middle of a turn and answer its caller right away. So two clients'
+commands can overlap. The model and the approval mode each change under one lock
+(`App.switchMu`, #760), and a command that changes another setting needs the
+same care. A queue per session would cover them all (#786).
 
 A user command can also widen what an extension's tools may touch. Say the
 user types `/add-dir ../sibling` mid-session. `App.AddRoot` calls `AddRoot`

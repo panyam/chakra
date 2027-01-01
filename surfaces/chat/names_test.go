@@ -41,7 +41,7 @@ func TestAChangeOnAnotherClientShowsHere(t *testing.T) {
 		p.shows(t, "approval mode: allow (from phone)")
 		io.WriteString(p.keys, "/approve ask\n/quit\n")
 		p.ends(t)
-		if text := p.buf.String(); strings.Contains(text, "from terminal") || strings.Contains(text, "approval mode: ask") || strings.Count(text, "approval: ask") != 1 {
+		if text := p.text(); strings.Contains(text, "from terminal") || strings.Contains(text, "approval mode: ask") || strings.Count(text, "approval: ask") != 1 {
 			t.Errorf("its own change doesn't show once:\n%s", text)
 		}
 	})
@@ -59,7 +59,7 @@ func TestAMessageFromAnotherClientSaysWhere(t *testing.T) {
 		f.shows(t, "first")
 		io.WriteString(f.keys, "mine\r")
 		f.shows(t, "second")
-		if text := f.buf.String(); strings.Contains(text, "from terminal") {
+		if text := f.text(); strings.Contains(text, "from terminal") {
 			t.Errorf("its own message says where it came from:\n%s", text)
 		}
 	})
