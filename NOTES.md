@@ -1148,6 +1148,11 @@ its harmless edits with it. If the email comes before the refund in the step, it
 question comes first, and a yes sends it. A held call isn't marked free, because its step always has the declined
 call in it and counts anyway.
 
+The held call's message has the declined call's arguments in it. A step can have three refunds, and
+"the user declined `refund_order`" doesn't say which. With only that, gemini-3.5-flash-lite asked for
+the declined refund again in 5 of 9 sessions. With the arguments it was 1 of 18. In 3 of those 18 it
+still left out a held refund that was due.
+
 A free refusal reads as "not permitted", and that misleads a model when the call was fine. jaala
 answers a repeated draft with its earlier result, and a 14B model took the denial to mean the tool
 was off limits. So `FreeResult` answers a call for free with text the model reads as a result
