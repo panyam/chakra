@@ -116,7 +116,29 @@ Two more settings change one run's config. `CA_COMPACT_AT=150000` sets how many 
 conversation may reach before older messages are summarized. `CA_PROMPT_ADD='...'` adds a line to
 the instructions. The recorded setup gets `+compact-150000` or `+prompt-added` in its name.
 
-The table says that a model misuses a tool, and not why. `CA_SAVE_REQUESTS=1` keeps every model
+### When to compact
+
+At 60,000 tokens, a summary replaced the files the model had read, often before its first edit. So it
+read them again. Both models here have a window of about 1M tokens. We tried 150,000, together with a
+line in the instructions that says when to stop reading (#699, 2027-01-01):
+
+| | deepseek, 60K | deepseek, 150K | gpt-5.5, 60K | gpt-5.5, 150K |
+|---|---|---|---|---|
+| Tasks | 11 | 11 | 4 | 4 |
+| Spec cases passed | 40/81 | 50/81 | 35/37 | 35/37 |
+| Tasks with an edit | 10 | 11 | 4 | 4 |
+| Median step of the first edit | 101 | 70 | 39 | 36 |
+| Tool calls | 1,624 | 1,606 | 505 | 346 |
+| Reads that repeat a read from before a compaction | not counted | 0 | 84 | 0 |
+| Cost | not counted | $0.83 | $17.55 | $16.64 |
+
+- There is one run per task, and one task's first edit can move by 80 steps between two runs.
+- The gpt-5.5 columns ran on the same build. The deepseek 60K column is an older build. A newer one at
+  60K passed 43/81 (#692), so the gain in spec cases is probably nearer 7 than 10.
+- The limit alone raised deepseek's spec score, and the line moved its first edit. That comes from six
+  runs of each setup on one build, over four tasks (PR #794).
+
+The table of tools says that a model misuses a tool, and not why. `CA_SAVE_REQUESTS=1` keeps every model
 call's exact request in `<CA_OUT>/<issue>/requests`. Then `make replay` sends one of them again with
 another description, key name or tool set ([benchmarks/replay](../../benchmarks/replay/README.md)).
 
