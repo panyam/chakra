@@ -72,7 +72,8 @@ A mission adds its demo in the PR that builds it. That takes three edits:
 
 1. Build its binary in `scripts/dev/build.sh`, with one line in `DEMOS`: a name, its module
    directory and its package.
-2. Start it in `scripts/dev/run.sh`, with one case. Pick a fixed port no other demo uses. Run a stub
+2. Start it in `scripts/dev/run.sh`, with one case. Pick a fixed port no other demo uses,
+   outside 8091 to 8099. The llama-servers and the web e2e tests (`ports.ts`) use those. Run a stub
    model when `DEV_LIVE` is empty, and `live_dir` gives a copy of the demo's config on the live
    connection.
 3. Add a rule to `.devloop.yaml` that watches `bin/dev/<name>.built` and `scripts/dev/run.sh`, and a
