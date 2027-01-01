@@ -75,10 +75,10 @@ func goExec() *exec.Config {
 	}
 }
 
-// TestWorkspaceExtensionsExecOrder pins exec between files and lsp. Exec comes
+// TestWorkspaceExtensionsExecOrder pins exec after the file tools. Exec comes
 // after checkpoint and the file tools, and the test above guards their order.
-// It comes before lsp, which has to be innermost to see writes after they
-// happen.
+// With a language server it comes after lsp too, and
+// TestTheLanguageServerChecksTheFormattedFile guards that.
 func TestWorkspaceExtensionsExecOrder(t *testing.T) {
 	exts, err := WorkspaceExtensions(WorkspaceConfig{Roots: []string{t.TempDir()}, Exec: goExec()})
 	if err != nil {

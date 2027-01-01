@@ -105,11 +105,17 @@ func (a *App) sample(ctx context.Context, serverID string, req core.CreateMessag
 	if err != nil {
 		return core.CreateMessageResult{}, err
 	}
+	temperature := req.Temperature
+	if r, ok := provider.(agent.CapabilityReporter); ok && !r.ProviderCapabilities().Temperature {
+		// The server can't know which model answers, so a temperature this one
+		// refuses is left out. provider/anthropic fails a request with one.
+		temperature = nil
+	}
 	resp, err := provider.Generate(ctx, agent.ProviderRequest{
 		Instructions: req.SystemPrompt,
 		Messages:     msgs,
 		MaxTokens:    maxTokens,
-		Temperature:  req.Temperature,
+		Temperature:  temperature,
 	})
 	if err != nil {
 		return core.CreateMessageResult{}, fmt.Errorf("host: sampling: %w", err)

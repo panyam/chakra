@@ -2,13 +2,14 @@
 flowchart LR
   U([user message]) --> TS
   TS["① Turn start<br/>once"] --> MC["② Before each model call<br/>every step"]
-  MC --> M{{model}}
-  M -->|tool calls| TC["③ Around each tool call<br/>parallel"]
+  MC --> M{{"model<br/>③ While it replies"}}
+  M -->|a check stops the reply| MC
+  M -->|tool calls| TC["④ Around each tool call<br/>parallel"]
   TC --> MC
-  M -->|answer| TE["④ Turn end<br/>accept or refuse"]
+  M -->|answer| TE["⑤ Turn end<br/>accept or refuse"]
   TE -->|refuse| MC
   TE -->|accept| D([turn done])
-  EV([server events]) -.-> SE["⑤ Signals and events"]
+  EV([server events]) -.-> SE["⑥ Signals and events"]
   SE -.->|next turn| TS
   SE -.->|critical| MC
 ```
@@ -17,9 +18,10 @@ flowchart LR
 |---|---|---|
 | ① Turn start | `TurnStartHook`, host `ContextStage` | recall, summary, input screening |
 | ② Before each model call | `StepStage` | compaction, tool selection, routing |
-| ③ Around each tool call | `ToolMiddleware` | rewrite args, policy, approval |
-| ④ Turn end | `TurnEndHook` | "tests still red", missing artifact |
-| ⑤ Signals and events | `SignalPolicy`, injection policy | server events, child agents |
+| ③ While the model replies | `ReplyCheck` | a reply stuck on one phrase |
+| ④ Around each tool call | `ToolMiddleware` | rewrite args, policy, approval |
+| ⑤ Turn end | `TurnEndHook` | "tests still red", missing artifact |
+| ⑥ Signals and events | `SignalPolicy`, injection policy | server events, child agents |
 
 ## Choosing a point
 
@@ -30,9 +32,10 @@ Ask in order. The first yes wins.
 | Does the model decide when? | a tool, not a hook |
 | Is it context for the whole turn? | ① `TurnStartHook` |
 | Does it change what one call sends? | ② `StepStage` |
-| Does it act on one tool call? | ③ `ToolMiddleware` |
-| Does it judge whether the turn is done? | ④ `TurnEndHook` |
-| Does it react to something outside the turn? | ⑤ signal or event policy |
+| Can the first part of a reply show the rest is no use? | ③ `ReplyCheck` |
+| Does it act on one tool call? | ④ `ToolMiddleware` |
+| Does it judge whether the turn is done? | ⑤ `TurnEndHook` |
+| Does it react to something outside the turn? | ⑥ signal or event policy |
 
 ## Item 1: Make it a tool when the model decides when
 
@@ -182,7 +185,48 @@ func RequireReport(ctx context.Context, info agent.TurnEndInfo) (agent.TurnEndVe
 
 Each refusal costs a step, so a hook that never accepts ends in `ErrMaxSteps`.
 
-## Item 7: Wrap the turn when one run is not enough
+## Item 7: Hold text back when you can't take it back
+
+A screen can remove text. A voice can't unsay it, so hold the reply until the checks pass it.
+
+| `HoldReply` | Shown | A stopped reply leaves |
+|---|---|---|
+| `HoldNone` | each piece as it comes | nothing, the screen removes it |
+| `HoldSentence` | one sentence at a time | the sentences already out |
+| `HoldAll` | the whole reply at once | nothing |
+
+```go
+package hooks
+
+import (
+	"context"
+	"strings"
+
+	agent "github.com/panyam/chakra"
+)
+
+// NoFalseApproval stops "your refund is approved" before anyone hears it.
+func NoFalseApproval(approved func() bool) agent.ReplyCheck {
+	return func(ctx context.Context, r agent.PartialReply) (agent.ReplyVerdict, error) {
+		if strings.Contains(r.Ready, "approved") && !approved() {
+			return agent.ReplyVerdict{Retry: "Nobody approved this refund yet. Ask for approval first."}, nil
+		}
+		return agent.ReplyVerdict{}, nil
+	}
+}
+
+func SpokenAgent(p agent.Provider, approved func() bool) agent.RunnerConfig {
+	return agent.RunnerConfig{
+		Provider:    p,
+		ReplyChecks: []agent.ReplyCheck{NoFalseApproval(approved)},
+		HoldReply:   agent.HoldSentence,
+	}
+}
+```
+
+`Ready` is the text about to be shown. It is empty while a sentence is unfinished, so a slow check can skip that call.
+
+## Item 8: Wrap the turn when one run is not enough
 
 No hook sees other runs of a turn. Loop around `Runner.RunTurn`.
 

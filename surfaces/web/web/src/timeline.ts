@@ -46,6 +46,8 @@ function summarizeRunner(re: RunnerEvent): string {
   switch (e.case) {
     case "textDelta":
       return e.value.text.trim() || "(text)";
+    case "textWithdrawn":
+      return `${e.value.kept ? "cut short" : "withdrawn"}: ${e.value.reason}`;
     case "toolBegin":
       return `→ ${e.value.call?.name ?? "tool"}`;
     case "toolEnd":

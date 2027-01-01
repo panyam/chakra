@@ -304,6 +304,7 @@ flowchart LR
 | baseline | the first write runs each check once before writing |
 | `{file}`, `{dir}` | e.g. `./money/money.go`, `./money`, relative to the check's `Dir` |
 | expansions | one run per distinct expansion |
+| deleted or moved file | `{file}` skips it; `{dir}` skips a directory with no matching file left |
 | parallel writes in one step | checks run once, after the last write |
 | step wait | a write waits at most 10s for the rest of its step |
 | other writes' results | say where the report is |

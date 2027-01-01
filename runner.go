@@ -27,6 +27,11 @@ const defaultMaxSteps = 8
 // one or the other.
 const defaultMaxFreeRefusals = 3
 
+// defaultMaxReplyRetries caps stopped replies per turn when
+// RunnerConfig.MaxReplyRetries is zero. A model that fails the same check
+// three times running rarely passes on the fourth.
+const defaultMaxReplyRetries = 2
+
 // ErrMaxSteps is returned (wrapped) by Run when the model keeps requesting
 // tool calls past the step cap. Check with errors.Is.
 var ErrMaxSteps = errors.New("agent: max steps exceeded")
@@ -268,6 +273,26 @@ type RunnerConfig struct {
 	// Stop, the turn ends at once with ErrTurnStopped and a partial result
 	// that holds the refused answer.
 	TurnEnd []TurnEndHook
+
+	// ReplyChecks run, in order, each time a step's reply gets more text
+	// (#24). The first one that doesn't pass stops the reply. The Runner then
+	// emits EventTextWithdrawn, and the reply's text stays out of the turn's
+	// record, except for the sentences that HoldSentence already let out. On a Retry the verdict's note joins the turn and the loop takes
+	// another step, which counts like any other. On a Stop the turn ends with
+	// ErrTurnStopped. They don't see the finalizing call that ResponseSchema,
+	// or ResponseGuided beside tools, makes, because it doesn't stream.
+	ReplyChecks []ReplyCheck
+
+	// MaxReplyRetries caps the Retry verdicts a turn honors. The next one
+	// ends the turn with ErrTurnStopped. Zero means 2, and a negative value
+	// means none.
+	MaxReplyRetries int
+
+	// HoldReply keeps a reply's text back until the ReplyChecks pass it
+	// (#629). Empty shows each piece as it comes, and a stopped reply is then
+	// taken off the screen. Hold text back when it can't be taken back, such
+	// as text that is spoken or posted to a channel.
+	HoldReply ReplyHold
 }
 
 // ToolSelector narrows the model-facing tool set for one step. It runs as the
@@ -301,6 +326,17 @@ func NewRunner(cfg RunnerConfig) (*Runner, error) {
 	case cfg.MaxFreeRefusals < 0:
 		cfg.MaxFreeRefusals = 0
 	}
+	switch {
+	case cfg.MaxReplyRetries == 0:
+		cfg.MaxReplyRetries = defaultMaxReplyRetries
+	case cfg.MaxReplyRetries < 0:
+		cfg.MaxReplyRetries = 0
+	}
+	switch cfg.HoldReply {
+	case HoldNone, HoldSentence, HoldAll:
+	default:
+		return nil, fmt.Errorf("agent: unknown HoldReply %q, want %q or %q", cfg.HoldReply, HoldSentence, HoldAll)
+	}
 	if cfg.TracerProvider == nil {
 		cfg.TracerProvider = core.NoopTracerProvider{}
 	}
@@ -327,7 +363,9 @@ type TurnResult struct {
 	// Usage sums every model call this Runner made during the turn: each
 	// step of the loop plus the finalizing Generate of a structured-output
 	// turn. Steps whose provider reported no usage contribute zero, so an
-	// under-reporting provider yields an undercount rather than an error.
+	// under-reporting provider yields an undercount rather than an error. A
+	// reply that a ReplyCheck stopped is the exception. Providers report usage
+	// at the end of a stream, so its tokens are estimated from the text.
 	//
 	// It does not include sub-agents. A child reached through AgentSource,
 	// AsyncAgentSource, FanOutSource, Team, or AgentPool runs its own Runner
@@ -363,7 +401,8 @@ type TurnResult struct {
 	// a tool ended with EndTurn has FinishToolEnd instead.
 	FinishReason string `json:"finishReason,omitempty"`
 
-	// Logprobs holds the last model call's token log probabilities. They
+	// Logprobs holds the last model call's token log probabilities, or none
+	// when a ReplyCheck rewrote that call's text. They
 	// cover Text, and also any reasoning the model wrote inline in think
 	// tags, since those tokens came back as text. It is empty unless the turn's Generation asked for them
 	// and the provider returned them (#18). LogprobStats scores a span of
@@ -607,6 +646,9 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 	// step numbers model calls. counted is the steps the turn has paid for,
 	// and free the calls a free refusal made cost nothing (#281).
 	counted, free := 0, 0
+	// replyRetries counts the replies that a ReplyCheck stopped and that the
+	// turn asked again for.
+	replyRetries := 0
 	// spend settles a finished step. A free one gives its tree-budget step
 	// back and emits EventRefusalFree, while the cap holds. Anything else
 	// counts.
@@ -697,12 +739,15 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			return nil, r.failSpan(emit, turnSpan, err)
 		}
 		assistantID := ids.next()
-		resp, err := consumeStream(stream, step, withMessageID(emit, assistantID))
+		resp, stopped, err := r.consumeStream(stepCtx, stream, step, withMessageID(emit, assistantID))
 		stream.Close()
 		if err != nil {
 			stepSpan.RecordError(err)
 			stepSpan.End()
 			return nil, r.failSpan(emit, turnSpan, err)
+		}
+		if stopped.verdict.refuses() && resp.Usage == nil {
+			resp.Usage = estimateUsage(stepReq, resp)
 		}
 		if resp.Usage != nil {
 			usage = usage.Add(*resp.Usage)
@@ -710,6 +755,28 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 		}
 		byModel.add(view.ProviderName, resp.Usage)
 		emit(Event{Kind: EventStep, Step: step, Model: view.ProviderName, Usage: resp.Usage, MessageID: assistantID})
+
+		if verdict := stopped.verdict; verdict.refuses() {
+			if stopped.kept != "" {
+				kept := Message{ID: assistantID, Role: RoleAssistant, Text: stopped.kept}
+				msgs = append(msgs, kept)
+				added = append(added, kept)
+			}
+			stepSpan.SetAttribute("agent.reply_check", "stopped")
+			stepSpan.End()
+			if verdict.Stop != "" {
+				return partial(counted+1, fmt.Errorf("%w: %s", ErrTurnStopped, verdict.Stop), "stopped")
+			}
+			if replyRetries == r.cfg.MaxReplyRetries {
+				return partial(counted+1, fmt.Errorf("%w: a check stopped %d replies, the last with: %s", ErrTurnStopped, replyRetries+1, verdict.Retry), "stopped")
+			}
+			replyRetries++
+			note := verdict.note(ids.next())
+			msgs = append(msgs, note)
+			added = append(added, note)
+			spend(step, false, "")
+			continue
+		}
 
 		assistant := Message{ID: assistantID, Role: RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls}
 		msgs = append(msgs, assistant)
@@ -971,12 +1038,16 @@ func withMessageID(emit func(Event), id string) func(Event) {
 	}
 }
 
-// consumeStream folds one model call, emitting deltas as they arrive.
+// consumeStream folds one model call, emitting deltas as they arrive. Text goes
+// through a replyGate, which may hold it back. When a ReplyCheck stops the
+// reply, consumeStream returns what arrived along with the verdict, and it
+// never emits the text that the check refused.
 // Thinking markers wrap contiguous reasoning. Begin comes before the first
 // reasoning delta, and end comes when the step moves on to text, tool calls, or
 // completes.
-func consumeStream(stream Stream, step int, emit func(Event)) (*ProviderResponse, error) {
+func (r *Runner) consumeStream(ctx context.Context, stream Stream, step int, emit func(Event)) (*ProviderResponse, stoppedReply, error) {
 	var acc DeltaAccumulator
+	gate := replyGate{r: r, step: step, emit: emit}
 	thinking := false
 	endThinking := func() {
 		if thinking {
@@ -984,31 +1055,52 @@ func consumeStream(stream Stream, step int, emit func(Event)) (*ProviderResponse
 			thinking = false
 		}
 	}
-	for {
+	for more := true; more; {
 		d, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
-			break
+			more = false
+		} else if err != nil {
+			return nil, stoppedReply{}, err
 		}
-		if err != nil {
-			return nil, err
+		if more {
+			acc.Add(d)
 		}
-		acc.Add(d)
-		switch d.Kind {
-		case DeltaReasoning:
+		var v ReplyVerdict
+		switch {
+		case !more:
+			endThinking()
+			v, err = gate.release(ctx)
+		case d.Kind == DeltaReasoning:
+			if v, err = gate.pause(ctx); err != nil || v.refuses() {
+				break
+			}
 			if !thinking {
 				emit(Event{Kind: EventThinkingBegin, Step: step})
 				thinking = true
 			}
 			emit(Event{Kind: EventThinkingDelta, Step: step, Text: d.Text})
-		case DeltaText:
+		case d.Kind == DeltaText:
 			endThinking()
-			emit(Event{Kind: EventTextDelta, Step: step, Text: d.Text})
-		case DeltaToolCallStart:
+			v, err = gate.add(ctx, d.Text)
+		case d.Kind == DeltaToolCallStart:
 			endThinking()
+			v, err = gate.pause(ctx)
+		}
+		if err != nil {
+			return nil, stoppedReply{}, fmt.Errorf("agent: reply check: %w", err)
+		}
+		if v.refuses() {
+			stopped := stoppedReply{verdict: v, kept: gate.kept()}
+			emit(Event{Kind: EventTextWithdrawn, Step: step, Reason: v.reason(), Text: stopped.kept})
+			return acc.Result(), stopped, nil
 		}
 	}
-	endThinking()
-	return acc.Result(), nil
+	resp := acc.Result()
+	resp.Text = gate.shown()
+	if gate.rewritten {
+		resp.Logprobs = nil // they are for the tokens the model wrote
+	}
+	return resp, stoppedReply{}, nil
 }
 
 // structuredMaxAttempts bounds the finalizing Generate. It counts one initial

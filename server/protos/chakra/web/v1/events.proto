@@ -310,6 +310,7 @@ message RunnerEvent {
     TurnEnd turn_end = 30;
     TurnError error = 31;
     AppRecord record = 32;
+    TextWithdrawn text_withdrawn = 33;
   }
 }
 
@@ -321,6 +322,15 @@ message ThinkingDelta {
 message ThinkingEnd {}
 message TextDelta {
   string text = 1;
+}
+// TextWithdrawn is a reply that a check stopped. When kept is empty, the text
+// this step sent is no longer part of the conversation, so a client takes it
+// off the screen.
+message TextWithdrawn {
+  string reason = 1;
+  // kept is everything the step sent, when that stays in the conversation and
+  // only the rest of the reply was dropped.
+  string kept = 2;
 }
 
 message ToolBegin {

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -168,7 +169,8 @@ type connectionsFile struct {
 // workspace file's when the connection sets none, or both of files' own
 // defaults. They are spelled out even then, so a rerun of the arm passes them
 // and gets the same tools whatever the connection is set to by then. It adds
-// "+spec-given" when the prompt had the spec's names.
+// "+checks" when the workspace file runs a check or formatter after each edit,
+// and "+spec-given" when the prompt had the spec's names.
 func armOf(config, workspace, connection string, specGiven bool) (string, error) {
 	var c connectionsFile
 	if err := readJSON(config, &c); err != nil {
@@ -176,6 +178,10 @@ func armOf(config, workspace, connection string, specGiven bool) (string, error)
 	}
 	var ws struct {
 		EditTools []string `json:"editTools"`
+		Exec      struct {
+			Checks     []any `json:"checks"`
+			Formatters []any `json:"formatters"`
+		} `json:"exec"`
 	}
 	if err := readJSON(workspace, &ws); err != nil {
 		return "", err
@@ -188,6 +194,9 @@ func armOf(config, workspace, connection string, specGiven bool) (string, error)
 		tools = own
 	}
 	arm := strings.Join(slices.Sorted(slices.Values(tools)), "+")
+	if len(ws.Exec.Checks)+len(ws.Exec.Formatters) > 0 {
+		arm += "+checks"
+	}
 	if specGiven {
 		arm += "+spec-given"
 	}
@@ -262,6 +271,36 @@ func (c configChanges) write(config, dir string) (string, error) {
 		return "", err
 	}
 	path := filepath.Join(dir, "config.json")
+	return path, os.WriteFile(path, append(b, '\n'), 0o644)
+}
+
+// withChecks copies workspace into dir with the fields of the checks file added
+// to its exec section, and returns the copy's path.
+func withChecks(workspace, checks, dir string) (string, error) {
+	var doc, add map[string]any
+	if err := readJSON(workspace, &doc); err != nil {
+		return "", err
+	}
+	if err := readJSON(checks, &add); err != nil {
+		return "", err
+	}
+	if doc == nil {
+		doc = map[string]any{}
+	}
+	ec, _ := doc["exec"].(map[string]any)
+	if ec == nil {
+		ec = map[string]any{}
+		doc["exec"] = ec
+	}
+	maps.Copy(ec, add)
+	b, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	path, err := filepath.Abs(filepath.Join(dir, "workspace.json"))
+	if err != nil {
+		return "", err
+	}
 	return path, os.WriteFile(path, append(b, '\n'), 0o644)
 }
 

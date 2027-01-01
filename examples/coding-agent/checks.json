@@ -1,0 +1,8 @@
+{
+  "formatters": [
+    { "name": "gofmt", "argv": ["gofmt", "-w", "{file}"], "extensions": [".go"] }
+  ],
+  "checks": [
+    { "name": "vet", "argv": ["go", "-C", "{dir}", "vet", "."], "extensions": [".go"] }
+  ]
+}

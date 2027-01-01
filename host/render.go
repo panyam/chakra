@@ -78,6 +78,15 @@ func (r *renderer) handle(e agent.Event) {
 		r.thinking = false
 		r.midText = true
 		fmt.Fprint(r.out, e.Text)
+	case agent.EventTextWithdrawn:
+		// What a plain terminal printed can't be taken back, so a line says
+		// that the text above it no longer counts. With Text set, it does.
+		r.breakLine()
+		what := "withdrawn"
+		if e.Text != "" {
+			what = "cut short"
+		}
+		fmt.Fprintf(r.out, "%s\n", r.dim("  ⌫ reply "+what+": "+snippet(e.Reason, 160)))
 	case agent.EventToolBegin:
 		r.breakLine()
 		fmt.Fprintf(r.out, "%s\n", r.dim("⚙ "+e.ToolCall.Name+"("+compactJSON(e.ToolCall.Args)+")"))

@@ -100,6 +100,8 @@ func TestArmOfNamesTheEditTools(t *testing.T) {
 		{`{}`, "a", "apply_patch+edit_file"},
 		{`{"editTools": ["edit_ranges", "apply_patch"]}`, "a", "apply_patch+edit_ranges"},
 		{`{"editTools": ["edit_ranges"]}`, "b", "apply_patch"},
+		{`{"exec": {"checks": [{"name": "vet"}]}}`, "b", "apply_patch+checks"},
+		{`{"exec": {"formatters": [{"name": "gofmt"}]}}`, "b", "apply_patch+checks"},
 	} {
 		ws := writeJSON(t, tc.ws)
 		if got, err := armOf(config, ws, tc.connection, false); err != nil || got != tc.want {
@@ -147,5 +149,21 @@ func TestConfigChangesTouchOnlyTheirSettings(t *testing.T) {
 	}
 	if _, err := (configChanges{connection: "c", compactAt: 1}).write(writeJSON(t, config), t.TempDir()); err == nil {
 		t.Error("an unknown connection should be an error")
+	}
+}
+
+func TestWithChecksKeepsTheRestOfTheWorkspace(t *testing.T) {
+	ws := writeJSON(t, `{"repoMap": true, "exec": {"sandbox": "platform", "commands": [{"name": "test"}]}}`)
+	path, err := withChecks(ws, writeJSON(t, `{"checks": [{"name": "vet"}]}`), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want any
+	if err := readJSON(path, &got); err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal([]byte(`{"repoMap": true, "exec": {"sandbox": "platform", "commands": [{"name": "test"}], "checks": [{"name": "vet"}]}}`), &want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("workspace = %v", got)
 	}
 }

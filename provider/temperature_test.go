@@ -23,6 +23,14 @@ func TestProvidersSendNoTemperatureTheModelRefuses(t *testing.T) {
 	newResponses := func(cfg ResponsesConfig) map[string]any {
 		return newTestResponsesProvider(t, "http://unused", cfg).buildBody(req, req.Messages, "", true)
 	}
+	newAnthropic := func(cfg AnthropicConfig) map[string]any {
+		cfg.Model = "m"
+		p, err := NewAnthropic(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.buildBody(req, true)
+	}
 	cases := []struct {
 		name string
 		body map[string]any
@@ -32,6 +40,8 @@ func TestProvidersSendNoTemperatureTheModelRefuses(t *testing.T) {
 		{"openai with NoTemperature", newOpenAI(OpenAIConfig{NoTemperature: true}), false},
 		{"responses", newResponses(ResponsesConfig{}), false},
 		{"responses with Temperature", newResponses(ResponsesConfig{Temperature: true}), true},
+		{"anthropic", newAnthropic(AnthropicConfig{}), false},
+		{"anthropic with Temperature", newAnthropic(AnthropicConfig{Temperature: true}), true},
 	}
 	for _, c := range cases {
 		if _, sent := c.body["temperature"]; sent != c.want {

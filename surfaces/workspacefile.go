@@ -171,6 +171,28 @@ type ExecFile struct {
 	// {"allow": ["proxy.golang.org", "*.npmjs.org"], "ask": true}. See
 	// exec.NetworkConfig.
 	Network *exec.NetworkConfig `json:"network,omitempty"`
+
+	// Formatters rewrite a file right after a file tool writes it, and Checks
+	// run after them. Their output joins the write's result. See
+	// exec.CheckSpec.
+	//
+	//	"formatters": [{"name": "gofmt", "argv": ["gofmt", "-w", "{file}"], "extensions": [".go"]}],
+	//	"checks": [{"name": "vet", "argv": ["go", "vet", "{dir}"], "extensions": [".go"]}]
+	Formatters []CheckFile `json:"formatters,omitempty"`
+	Checks     []CheckFile `json:"checks,omitempty"`
+
+	// CheckSwitch offers set_checks, which lets the model switch a check off
+	// and back on. It needs Checks.
+	CheckSwitch bool `json:"checkSwitch,omitempty"`
+}
+
+// CheckFile is the JSON form of exec.CheckSpec.
+type CheckFile struct {
+	Name       string   `json:"name"`
+	Argv       []string `json:"argv"`
+	Dir        string   `json:"dir,omitempty"`
+	Extensions []string `json:"extensions,omitempty"`
+	Timeout    string   `json:"timeout,omitempty"`
 }
 
 // ShellFile is exec.ShellConfig as JSON.
@@ -397,6 +419,13 @@ func (e *ExecFile) config() (*exec.Config, error) {
 		}
 		cfg.Commands = append(cfg.Commands, spec)
 	}
+	if cfg.Formatters, err = checkSpecs("exec.formatters", e.Formatters); err != nil {
+		return nil, err
+	}
+	if cfg.Checks, err = checkSpecs("exec.checks", e.Checks); err != nil {
+		return nil, err
+	}
+	cfg.CheckSwitch = e.CheckSwitch
 	cfg.Network = e.Network
 	if e.Shell != nil {
 		sh := &exec.ShellConfig{AllowNetwork: e.Shell.AllowNetwork}
@@ -423,6 +452,18 @@ func (e *ExecFile) config() (*exec.Config, error) {
 		cfg.Shell = sh
 	}
 	return cfg, nil
+}
+
+func checkSpecs(field string, files []CheckFile) ([]exec.CheckSpec, error) {
+	var out []exec.CheckSpec
+	for _, c := range files {
+		timeout, err := parseDuration(field+"["+c.Name+"].timeout", c.Timeout)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, exec.CheckSpec{Name: c.Name, Argv: c.Argv, Dir: c.Dir, Extensions: c.Extensions, Timeout: timeout})
+	}
+	return out, nil
 }
 
 func parseDuration(field, s string) (time.Duration, error) {

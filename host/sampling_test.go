@@ -19,6 +19,7 @@ import (
 // returns the reply, or the error.
 func samplingServer(t *testing.T, maxTokens int) *httptest.Server {
 	t.Helper()
+	temperature := 0.2
 	srv := server.NewServer(core.ServerInfo{Name: "sampling-srv", Version: "0.0.1"})
 	srv.RegisterTool(
 		core.ToolDef{Name: "summarize", Description: "summarizes", InputSchema: map[string]any{"type": "object"}},
@@ -27,6 +28,7 @@ func samplingServer(t *testing.T, maxTokens int) *httptest.Server {
 				SystemPrompt: "You summarize release notes.",
 				Messages:     []core.SamplingMessage{{Role: "user", Content: core.Content{Type: "text", Text: "Summarize: fixed three bugs."}}},
 				MaxTokens:    maxTokens,
+				Temperature:  &temperature,
 			})
 			if err != nil {
 				return core.TextResult("sampling failed: " + err.Error()), nil
@@ -62,12 +64,18 @@ func (l *askLog) ui(_ context.Context, req core.ElicitationRequest) (core.Elicit
 // stub, so a test can read what the model was sent.
 func runSampling(t *testing.T, cfg *Config, asks *askLog, reply string) (string, *chakratest.StubProvider) {
 	t.Helper()
+	return runSamplingOn(t, cfg, asks, reply, func(s *chakratest.StubProvider) agent.Provider { return s })
+}
+
+// runSamplingOn is runSampling with the stub wrapped.
+func runSamplingOn(t *testing.T, cfg *Config, asks *askLog, reply string, wrap func(*chakratest.StubProvider) agent.Provider) (string, *chakratest.StubProvider) {
+	t.Helper()
 	stub := chakratest.NewStubProvider(
 		chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "summarize", Args: core.NewRawJSON(json.RawMessage(`{}`))}}},
 		chakratest.StubTurn{Text: reply, FinishReason: "stop"},
 		chakratest.StubTurn{Text: "done"},
 	)
-	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(stub), WithElicitationUI(asks.ui))
+	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProvider(wrap(stub)), WithElicitationUI(asks.ui))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +114,39 @@ func TestSamplingAsksThenAnswersWithTheModel(t *testing.T) {
 	req := stub.Requests()[1]
 	if req.Instructions != "You summarize release notes." || len(req.Tools) != 0 || req.MaxTokens != 500 {
 		t.Errorf("sampling request = instructions %q, %d tools, max %d", req.Instructions, len(req.Tools), req.MaxTokens)
+	}
+}
+
+// capable is a provider that reports whether its model takes a temperature.
+type capable struct {
+	*chakratest.StubProvider
+	temperature bool
+}
+
+func (c capable) ProviderCapabilities() agent.Capabilities {
+	return agent.Capabilities{Temperature: c.temperature}
+}
+
+// The server asked for 0.2. A model that refuses a temperature still answers,
+// and a provider that can't say gets the value, as before.
+func TestSamplingLeavesOutATemperatureTheModelRefuses(t *testing.T) {
+	skipOnStateless(t, "sampling/createMessage is a server-to-client request mid-call")
+	hts := samplingServer(t, 500)
+	for _, c := range []struct {
+		name string
+		wrap func(*chakratest.StubProvider) agent.Provider
+		want bool
+	}{
+		{"takes one", func(s *chakratest.StubProvider) agent.Provider { return capable{s, true} }, true},
+		{"refuses one", func(s *chakratest.StubProvider) agent.Provider { return capable{s, false} }, false},
+		{"can't say", func(s *chakratest.StubProvider) agent.Provider { return s }, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, stub := runSamplingOn(t, samplingConfig(hts.URL, &SamplingConfig{Enabled: true}), &askLog{answers: []bool{true}}, "ok", c.wrap)
+			if got := stub.Requests()[1].Temperature; (got != nil) != c.want {
+				t.Errorf("temperature = %v, want sent = %v", got, c.want)
+			}
+		})
 	}
 }
 

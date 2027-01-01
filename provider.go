@@ -102,15 +102,15 @@ type ProviderRequest struct {
 	//
 	// Not every model supports it, and an unsupported one fails hard.
 	// Current Anthropic models reject sampling parameters outright, and so
-	// do OpenAI's reasoning models on both OpenAI wires. A non-nil
-	// Temperature makes their requests fail with a 400 instead of being
-	// ignored, so leave it nil for those models.
+	// do OpenAI's reasoning models on both OpenAI wires. They answer a
+	// temperature with a 400, so leave it nil for those models.
 	// CapabilitiesOf(p).Temperature says whether the provider expects its
-	// model to take one. The OpenAI and Responses providers leave out a
-	// Temperature when it reports false, and that answer comes from their
-	// config, not a per-model table. Other providers forward the field as
-	// given, the vendor's own error is the diagnostic, and ProviderError.Body
-	// holds it verbatim.
+	// model to take one. The OpenAI, Responses and Anthropic providers in
+	// package provider leave out a Temperature when it reports false. That
+	// answer comes from their config, not a per-model table. The SDK provider
+	// in provider/anthropic refuses the request with ErrUnsupportedParam.
+	// Other providers forward the field as given, the vendor's own error is
+	// the diagnostic, and ProviderError.Body holds it verbatim.
 	Temperature *float64 `json:"temperature,omitempty"`
 
 	// MaxTokens caps the completion length when positive. Set it on a turn
@@ -264,8 +264,8 @@ type GenerationParams struct {
 	// Temperature overrides the provider default when non-nil.
 	//
 	// Setting it is not universally safe. Current Anthropic models and
-	// OpenAI's reasoning models reject it, so a non-nil Temperature makes the
-	// request fail with a 400 rather than being ignored. Check
+	// OpenAI's reasoning models reject it, so a non-nil Temperature can make
+	// the request fail, and some providers leave it out. Check
 	// CapabilitiesOf(provider).Temperature first. Full contract on
 	// ProviderRequest.Temperature.
 	Temperature *float64 `json:"temperature,omitempty"`
@@ -531,10 +531,10 @@ type Capabilities struct {
 	// the wire. OpenAI's reasoning models and current Anthropic models answer
 	// 400 to a temperature, on the same wire where other models take one. So
 	// this field is the provider's configured expectation, set through
-	// OpenAIConfig.NoTemperature or ResponsesConfig.Temperature. It is not a
-	// per-model lookup. Those two providers leave a Temperature out when they
-	// report false. Others forward it, and the vendor's error is the
-	// diagnostic.
+	// OpenAIConfig.NoTemperature, ResponsesConfig.Temperature or
+	// AnthropicConfig.Temperature. It is not a per-model lookup. Those three
+	// providers leave a Temperature out when they report false.
+	// ProviderRequest.Temperature says what the others do.
 	Temperature bool
 	// Penalties lists which SamplingPenalties kinds the provider sends, out
 	// of PenaltyRepeat, PenaltyFrequency, PenaltyPresence and PenaltyDRY.

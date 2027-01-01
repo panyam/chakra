@@ -285,6 +285,7 @@ pkg github.com/panyam/chakra/host, type Config struct, Compaction *CompactionCon
 pkg github.com/panyam/chakra/host, type Config struct, Connections *ConnectionsConfig
 pkg github.com/panyam/chakra/host, type Config struct, Critique *CritiqueConfig
 pkg github.com/panyam/chakra/host, type Config struct, FanOut []FanOutGroupConfig
+pkg github.com/panyam/chakra/host, type Config struct, HoldReply agent.ReplyHold
 pkg github.com/panyam/chakra/host, type Config struct, Instructions string
 pkg github.com/panyam/chakra/host, type Config struct, Interruptible bool
 pkg github.com/panyam/chakra/host, type Config struct, MaxEventLogRetention int
@@ -468,6 +469,8 @@ pkg github.com/panyam/chakra/host, type PromptSectionFunc func(context.Context) 
 pkg github.com/panyam/chakra/host, type ProviderBuilder = connection.Builder
 pkg github.com/panyam/chakra/host, type ReachReporter interface
 pkg github.com/panyam/chakra/host, type ReachReporter interface, Reach(context.Context, agent.ToolCallInfo) []agent.Reach
+pkg github.com/panyam/chakra/host, type ReplyChecker interface
+pkg github.com/panyam/chakra/host, type ReplyChecker interface, ReplyChecks() []agent.ReplyCheck
 pkg github.com/panyam/chakra/host, type RootAdder interface
 pkg github.com/panyam/chakra/host, type RootAdder interface, AddRoot(string) error
 pkg github.com/panyam/chakra/host, type RootAdder interface, RemoveRoot(string) error

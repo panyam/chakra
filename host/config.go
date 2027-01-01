@@ -52,6 +52,13 @@ type Config struct {
 	// other, since two detectors both act on each finding.
 	Stuck *StuckDetectorConfig `json:"stuck,omitempty"`
 
+	// HoldReply keeps the main agent's reply back until the extensions' reply
+	// checks pass it (ReplyChecker, agent.ReplyHold, #629). "sentence" shows
+	// one whole sentence at a time, and "reply" waits for the whole reply.
+	// Empty shows text as it comes. Set it when a surface can't take text
+	// back, such as one that speaks it or posts it to a channel.
+	HoldReply agent.ReplyHold `json:"holdReply,omitempty"`
+
 	// ToolSearch offers the main agent a search_tools tool in place of the
 	// servers' full tool lists. Nil offers every tool on every call.
 	ToolSearch *ToolSearchConfig `json:"toolSearch,omitempty"`

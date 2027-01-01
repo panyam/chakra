@@ -1,7 +1,7 @@
 # Where behavior hooks in
 
 We use this map to decide where a new behavior goes, such as compaction, an
-injection, a tool rewrite or a new approval rule. A turn passes through five
+injection, a tool rewrite or a new approval rule. A turn passes through six
 hook points, in order, and each one has its own shape. To answer most "where
 should this go" questions, find the point the behavior needs. Then decide
 whether its output joins the record or only the model's view.
@@ -10,12 +10,13 @@ Every PR says at the top which hook it uses and why (see `AGENTS.md`).
 Sometimes no hook point on this page fits a change. Then the PR calls that out
 as its main decision, and updates this page in the same PR.
 
-## The five hook points
+## The six hook points
 
 | Point | Runs | What hooks in today | Shape | Code |
 |---|---|---|---|---|
 | **Turn start** (host, Runner) | once per turn, before the first model call | `Extension.TurnStart`, the host's `MessageScreen` chain, run on the message as written to flag or block it before it joins history (#83), `InputTransform`s (agentsmd's `@rule` mentions), durable `ContextStage`s (event injection), the user message, transient `ContextStage`s (memory summary, recall), `PromptSection`s; in the Runner, `RunnerConfig.TurnStart` hooks, whose messages go at the front of every call of the turn and never join the record, for a caller with no host such as an eval (memory's recall, #420). `PolicyGate.TurnStart` is one that shows nothing. It hands the gate the user's new message, so a policy rule can ask for the user's yes before a write (#568). Before any of these, the host sets the turn's id and its cancel func, so `App.CancelTurn` can end the turn from another goroutine. With `turnWaitServersSec`, it then waits for servers still on their first connect, so their tools are on the first call (#678). The id is `TurnOptions.ClientMessageID`, or a generated one (#553) | in the host, one ordered pipeline with two phases; in the Runner, an ordered list | `host/app.go` `RunTurn`, `host/contextpipeline.go`, `turnstart.go` |
 | **Before each model call** (Runner) | every step | the step chain: `Compactor` (turn scope), `Selector` (request scope), then `StepStages`, first `ToolSearch.StepStage` offering the pinned tools and the ones this turn's `search_tools` calls found (#638), then the host's step-budget note and its step routes (`connections.stepRoutes`), then extensions' `StepStages` (agentsmd's instruction files found mid-session), `NewStuckDetector` where a caller adds it (#278), on the host through `WithStepStages` (#658) or the config's `stuck` block (#661), whose policy can send that call a view with the repeated steps removed (`CollapseStuckSteps`, the graph-query preset's `FirstStuck`, #330), `Slots.StepStage` showing the named state slots after the history (#279), `memory.NewRetrievalStage` for context gathered before the first call (#280), and `DocGuard.StepStage`, which tells the model what others changed in a shared document since it last looked (#614); a request stage may also set one call's `Generation`, such as its thinking `Effort` (codeq's effort ladder, #375); the host's last stage offers each connection its own tools (`ConnectionTools`, #769); also the tree budget | one ordered chain, run by scope: session, turn, request | `stepstage.go`, `runner.go` `Run` |
+| **While the model replies** (Runner) | each time a step's reply gets more text, before that text is shown | `RunnerConfig.ReplyChecks` (#24): pass, stop the reply and ask again with a note, or stop the turn with `ErrTurnStopped`. A stopped reply's text stays out of the record, its tool calls never run, and `EventTextWithdrawn` tells the surfaces to take it back. `RunnerConfig.HoldReply` (the config's `holdReply`) keeps text back until the checks pass it, one sentence or one whole reply at a time, and a check can then rewrite it (#629). In the host, an extension that implements `ReplyChecker` contributes them, for the main agent only. `NewLoopCheck` stops a model stuck on one phrase, and nothing turns it on by default | a `ReplyCheck` func | `replycheck.go`, `replyhold.go`, `replyloop.go` |
 | **Around each tool call** (Runner) | every tool call, in parallel | `ToolMiddleware`: the host's auditor, which stores each policy decision in the run for `host.ExportAudit` (#639), `ToolSearch.WrapToolCall` refusing a tool that isn't loaded (#638), spotlight, extension middleware, critique, the permission gate (with `ApprovalClassifier`s, `ApprovalRenderer`s, `ApprovalChooser`s, and the skill grants the host passes as a `GrantFunc`, #187); offloading wraps the tool source at the end of the chain, and moves out text over its threshold and any image, audio clip or blob over 1 MB, which `read_tool_result(part=N)` fetches back as the item itself (#2). `DocGuard` also wraps a tool source, for edits to a document that the user changes too. It checks each edit against what others changed since the version the model last saw. It runs the edit on the current version, or answers with what changed (#612). A middleware's `DenyToolFree` refusal costs no step when every call of the step is refused free, up to `MaxFreeRefusals` (#281). A `FreeResult` answers a call with text the model reads as the result, and costs no step under the same rule (#316). An `EndTurn` answers a call and ends the turn once the step's calls finish, with no further model call, and a `Team`'s `transfer_to_<name>` tools return it (#481). An `AddFunc` tool can return any of the three itself. `NewRepeatCache` uses `FreeResult` to answer a repeated idempotent call from the turn's first answer (#317). `ext/exec`'s `CheckAfterWrite` runs the operator's checks, such as `go vet ./...`, after a write and adds their report to its result (#371). A middleware sees its step's other calls in `ToolCallInfo.StepCalls`, so the checks run once after the step's last write (#411). Its `Formatters` rewrite a written file before the checks run, and `ext/lsp`'s write report also names new problems in files the write didn't touch (#430). `Taint`'s `Track` notes each tool whose output is untrusted, and its `Classify` makes `TieredApproval` ask before any destructive call once some is in context, under every mode (#30). `CombineClassifiers` merges it with the extension classifiers, and the host's `approval.taintGate` turns it on (#531). `StripHiddenOutput` removes hidden characters from tool output (#83). `PolicyGate` asks a `PolicyDecider` about each call, with the principal and the session's facts, and denies before the call runs. It decides one call at a time, and counts an allowed call while it runs, so a rule over counts holds within a parallel step (#562). `SpanRecorder` puts each decision on its call's `agent.tool` span, and `Recorders` sends a record to several recorders (#563). The facts include the user's latest message and the calls since it, once the gate's `TurnStart` hook runs (#568). The decider is a Go function, or Cedar policies through `ext/policy/cedar` (#561). It goes last and runs the permission gate itself (`PolicyGateConfig.Approval`), so a call the policy forbids never reaches a human (#541). A decision can also be "ask", and the permission gate then puts one question to the user. `PolicyRequest.Reaches` says what the call touches outside the session, as each tool's `ReachFunc` reports it (#737) | one ordered chain, gate last | `toolmiddleware.go`, `approval.go`, `host/app.go` |
 | **Turn end** (Runner) | each time the model answers without calling a tool, before the answer is accepted | `RunnerConfig.TurnEnd` hooks (#150): accept, refuse with a message (a system note, or a user message with `AsUser`) so the loop takes another step, or stop the turn on the refused answer with `ErrTurnStopped` (#222). In the host, an extension contributes them through `Extension.TurnEndHooks`, for the main agent only, and the host keeps a stopped turn in history (#223). A verdict can also accept an answer and mark it `Unverified`, and `TurnResult.Unverified` holds each reason. The workspace file's `practices` are hooks here. Each one runs a check, such as the tests, and sends the model back a few times at most (#691). `practice.Screenshot` is one that asks a vision model whether the layout in a picture is broken (#613). A Continue with `Free` costs no step, up to `MaxFreeRefusals` (#281) | an ordered list, first refusal wins; runs before `ResponseSchema`'s finalize | `turnend.go`, `runner.go` `Run`, `host/extension.go` |
 | **Signals and events** | between steps (signals and critical events), and between turns (events) | `SignalPolicy`, `Interruptible`, `PreemptGrant`; the host's injection and trigger policies, fed by server event streams and by in-process code through `App.Deliver`, with `App.Settle` waiting until delivered events are handled and any proactive turn they started has finished (#359). Events reach the model at turn start. An event whose hint says `priority: critical` also reaches it before the next model call of a running turn, through the host's `host.inbox` step stage, so a user's change made mid-turn doesn't wait (#383). A message from another session arrives through `App.DeliverMessage` and waits in the same inbox. It reaches a running turn like a critical event, and an idle session starts a turn for it. `TurnRequest.Starter` is `event` or `session` for a turn that the user didn't start (#736). That holds in a trigger's turn too, since a worker runs the trigger turns and the event reader keeps reading (#400); an `Announcer` extension posts `HostMessage` lines to every surface, a `RunRestorer` extension rebuilds the state it keeps for a session when the session resumes or attaches a run (#279), a `ProcessReporter` extension streams a running process's output to the surfaces as `HostProcessOutput` and never to the model, and a `TurnEnder` extension hears that a turn ended before the surfaces do, whether it finished, ended partial or failed | separate fields | `signal.go`, `injection.go`, `triggers.go`, `host/inbox.go`, `host/events.go`, `host/messages.go` |
@@ -31,7 +32,7 @@ it, then the session's provider answers (`host/sampling.go`).
 
 Some behavior wraps a whole turn rather than hooking into one. Say a caller
 runs the same question three times and keeps the answer most runs agree on.
-None of the five points sees the other runs, so the caller loops around
+None of the six points sees the other runs, so the caller loops around
 `Runner.RunTurn` itself. `Consensus` is that loop (`think/consensus.go`). It runs
 the turn several times, votes on the answers, and reports a split vote. The
 caller decides what a split means, such as asking a bigger model. In an eval,
@@ -140,8 +141,9 @@ flowchart TD
       S2 --> S3["session stages: append to the record"]
       S3 --> S4["turn stages: Compactor, rest of turn"]
       S4 --> S5["request stages: Selector, step-budget note"]
-      S5 --> S6["Provider.Stream: events out"]
+      S5 --> S6["Provider.Stream: events out, and ReplyChecks read the text so far"]
     end
+    S6 -->|"a check stopped the reply: note, next step"| S1
     S6 -->|"no tool calls"| E1["turn-end hooks: accept or refuse"]
     E1 -->|"accepted"| F1["structured finalize, if ResponseSchema"]
     E1 -->|"refused: system note, next step"| S1
@@ -231,6 +233,13 @@ order next to it.
   before the gate would have checked too early (#612).
 - For **signals**, tool results are appended before any signal note. Providers
   pair a tool result with the assistant call right before it.
+- **While the model replies**, the checks see new text before the surfaces do,
+  so the piece that fails a check is never shown. The stopped text leaves the
+  record and only the note is left. So the next call can't copy the fault from
+  its own context, and the note has to make sense without the reply. A retry
+  counts as a step, and `MaxReplyRetries` ends the turn when the model keeps
+  failing. Under a sentence hold, the sentences already shown stay in the
+  record, since a listener heard them.
 - At **turn end**, hooks run before `ResponseSchema`'s finalizing call, so the
   finalize only builds a structured answer from an accepted one. A refusal's
   message goes into the record as a `RoleSystem` note in `TurnResult.Messages`,
@@ -289,11 +298,15 @@ Ask these in order.
    source in a `DocGuard`.
    Add its `StepStage` too, so the model hears of a change before it plans
    the next edit (point 3).
-5. **Does it judge whether the turn is finished** (tests still red, a
+5. **Can it tell from the first part of a reply that the rest is no use?** A
+   `ReplyCheck` stops the reply there and asks again. It sees text only.
+   Judge a call's arguments in tool middleware, and a whole answer at turn
+   end. A speech-to-speech session doesn't pass through it (#625).
+6. **Does it judge whether the turn is finished** (tests still red, a
    required artifact missing)? A `TurnEndHook`, which can send the model back
    with a message, or stop the turn when asking again won't help. If one check
    decides it, write a practice instead (below).
-6. **Does it react to something outside the turn** (a server event, a child
+7. **Does it react to something outside the turn** (a server event, a child
    agent)? Signals and events.
 
 A host that wants several of these at once for a common kind of agent can

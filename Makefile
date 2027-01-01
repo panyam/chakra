@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise ui-builder-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live responses-live attach-exercise ui-builder-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -290,13 +290,15 @@ CA_EDIT_TOOLS ?=
 # messages are summarized, and CA_PROMPT_ADD adds a line to the instructions.
 CA_COMPACT_AT ?=
 CA_PROMPT_ADD ?=
+# CA_CHECKS=checks.json runs gofmt and go vet after each edit, for one run.
+CA_CHECKS ?=
 # CA_SAVE_REQUESTS=1 keeps each model call's exact request under CA_OUT, for
 # make replay.
 CA_SAVE_REQUESTS ?=
 
 coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek, AGENT=codex or AGENT=claude; none runs one stub task)
 	@out='$(if $(filter-out agentchat,$(AGENT)),,$(call bench_out,coding))'; \
-	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $(if $(CA_COMPACT_AT),-compact-at $(CA_COMPACT_AT)) $(if $(CA_PROMPT_ADD),-prompt-add '$(CA_PROMPT_ADD)') $(if $(CA_SAVE_REQUESTS),-save-requests) $${out:+-record "$$out"}) && \
+	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $(if $(CA_COMPACT_AT),-compact-at $(CA_COMPACT_AT)) $(if $(CA_PROMPT_ADD),-prompt-add '$(CA_PROMPT_ADD)') $(if $(CA_CHECKS),-checks $(CA_CHECKS)) $(if $(CA_SAVE_REQUESTS),-save-requests) $${out:+-record "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench coding "$$out"; }
 
 # Sends one saved model call again with something changed (#769). REPLAY_TASK
@@ -478,6 +480,12 @@ work-agent-exercise: ## Run the helpdesk tasks alone, with 300 decoy tools, and 
 MATRIX_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
 mcp-matrix: ## Print which MCP features each model can use (LIVE="<connection> ..." REPEATS=3 WIRE="stateless legacy" MATRIX_PROFILE=...)
 	@cd benchmarks && go run ./mcp-matrix/cmd/mcp-matrix $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(MATRIX_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(WIRE),-wire '$(WIRE)')
+
+# A two-step tool turn on the Responses API with nothing stored (#602), on each
+# endpoint whose variables are set: CHAKRA_RESPONSES_MODEL for OpenAI, and
+# CHAKRA_DATABRICKS_URL, _TOKEN and _MODEL for a Databricks workspace.
+responses-live: ## Run a live two-step tool turn on OpenAI (CHAKRA_RESPONSES_MODEL=gpt-5.5) or Databricks (CHAKRA_DATABRICKS_URL, _TOKEN, _MODEL)
+	@go test -count=1 -v -run 'LiveTwoStep' ./connection
 
 # ext/exec's live sandbox tests on Linux, under bwrap (#32). Docker needs
 # SYS_ADMIN, NET_ADMIN and seccomp unconfined for bwrap to make namespaces,

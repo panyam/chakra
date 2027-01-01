@@ -19,6 +19,15 @@ const (
 	EventThinkingDelta EventKind = "thinking-delta"
 	EventThinkingEnd   EventKind = "thinking-end"
 	EventTextDelta     EventKind = "text-delta"
+	// EventTextWithdrawn marks that a ReplyCheck stopped the step's reply
+	// (#24). When Text is empty, what the step's text-delta events sent is no
+	// longer part of the conversation, so a surface removes it or marks it
+	// withdrawn. Under HoldSentence the sentences already sent stay. Text then
+	// holds them, and a surface leaves them alone (#629).
+	// MessageID is the id those events had. Reason is the verdict's Retry or
+	// Stop text. It comes before the step's EventStep, and it is sent even
+	// when the check refused the first piece and no text went out.
+	EventTextWithdrawn EventKind = "text-withdrawn"
 	EventToolBegin     EventKind = "tool-begin"
 	EventToolEnd       EventKind = "tool-end"
 	EventToolError     EventKind = "tool-error"
@@ -85,7 +94,8 @@ const (
 	// EventStep closes one model call. Step is the call. Model is the name a
 	// StepStage gave it through StepView.ProviderName (#185), and it is empty
 	// when no stage named the step. Usage holds what the provider reported for
-	// the call, or nil when it reported none. It fires after the call's deltas
+	// the call, or nil when it reported none. For a reply that a ReplyCheck
+	// stopped, it is an estimate unless the provider had already reported. It fires after the call's deltas
 	// and before its tool calls run. Every step emits one, so a watcher can
 	// sum the usage of a turn that is killed before EventTurnEnd (#262). The
 	// sum leaves out a structured or guided finalize call, which TurnResult
@@ -115,7 +125,8 @@ type Event struct {
 	// events). Zero on turn-begin, turn-end, and error.
 	Step int `json:"step,omitempty"`
 
-	// Text holds the fragment for text-delta and thinking-delta.
+	// Text holds the fragment for text-delta and thinking-delta, and what is
+	// left of a stopped reply for text-withdrawn.
 	Text string `json:"text,omitempty"`
 
 	// ToolCall identifies the call for tool-begin, tool-end, and
@@ -130,10 +141,11 @@ type Event struct {
 	// not an error value, so the event crosses wires unchanged.
 	Error string `json:"error,omitempty"`
 
-	// Reason is the human-readable justification on three kinds. On
+	// Reason is the human-readable justification on four kinds. On
 	// tool-denied it says why the approval policy refused the call. On
 	// tool-cancelled it says the user stopped the call. On turn-continued it
-	// is the message that a TurnEndHook refused the answer with. All three
+	// is the message that a TurnEndHook refused the answer with. On
+	// text-withdrawn it says why a ReplyCheck stopped the reply. All four
 	// are outcomes of someone's decision, not failures, so Reason is
 	// separate from Error. None of them has a ToolResult.
 	Reason string `json:"reason,omitempty"`

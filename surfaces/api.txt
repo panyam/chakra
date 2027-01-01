@@ -38,6 +38,12 @@ pkg github.com/panyam/chakra/surfaces, type ArgsFile struct
 pkg github.com/panyam/chakra/surfaces, type ArgsFile struct, Match string
 pkg github.com/panyam/chakra/surfaces, type ArgsFile struct, Max int
 pkg github.com/panyam/chakra/surfaces, type ArgsFile struct, Paths bool
+pkg github.com/panyam/chakra/surfaces, type CheckFile struct
+pkg github.com/panyam/chakra/surfaces, type CheckFile struct, Argv []string
+pkg github.com/panyam/chakra/surfaces, type CheckFile struct, Dir string
+pkg github.com/panyam/chakra/surfaces, type CheckFile struct, Extensions []string
+pkg github.com/panyam/chakra/surfaces, type CheckFile struct, Name string
+pkg github.com/panyam/chakra/surfaces, type CheckFile struct, Timeout string
 pkg github.com/panyam/chakra/surfaces, type CommandFile struct
 pkg github.com/panyam/chakra/surfaces, type CommandFile struct, AllowNetwork bool
 pkg github.com/panyam/chakra/surfaces, type CommandFile struct, Args *ArgsFile
@@ -57,9 +63,12 @@ pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct, BaseURL string
 pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct, Dim int
 pkg github.com/panyam/chakra/surfaces, type EmbedSpec struct, Model string
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct
+pkg github.com/panyam/chakra/surfaces, type ExecFile struct, CheckSwitch bool
+pkg github.com/panyam/chakra/surfaces, type ExecFile struct, Checks []CheckFile
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, Commands []CommandFile
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, DenyEnv []string
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, DenyRead []string
+pkg github.com/panyam/chakra/surfaces, type ExecFile struct, Formatters []CheckFile
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, InlineOutput int
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, MaxOutput int
 pkg github.com/panyam/chakra/surfaces, type ExecFile struct, Network *exec.NetworkConfig

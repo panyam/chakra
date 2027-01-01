@@ -40,6 +40,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	editToolsFlag := fs.String("edit-tools", "", "comma-separated edit tools to offer, such as edit_ranges, set as the connection's editTools in a copy of the config")
 	compactAt := fs.Int("compact-at", 0, "how many tokens the conversation may reach before older messages are summarized, set in a copy of the config (default: the config's)")
 	promptAdd := fs.String("prompt-add", "", "text to add to the end of the config's instructions, in a copy of the config")
+	checksFile := fs.String("checks", "", "a JSON file of exec fields, such as checks.json, added to a copy of the workspace file, so checks and formatters run after each edit")
 	commit := fs.String("commit", "", "the chakra commit the agent is built from, kept in run.json")
 	record := fs.String("record", "", "the directory run.json goes to (default: -out), so a run can be kept without its much larger logs")
 	saveRequests := fs.Bool("save-requests", false, "keep each model call's exact request under <out>/<issue>/requests, for benchmarks/replay")
@@ -82,6 +83,9 @@ func mainErr(argv []string, stdout io.Writer) error {
 	}
 	if *compactAt < 0 {
 		return fmt.Errorf("-compact-at %d: want a number of tokens", *compactAt)
+	}
+	if *agentName != "agentchat" && *checksFile != "" {
+		return fmt.Errorf("-checks sets what agentchat runs after an edit, so it doesn't go with -agent %s", *agentName)
 	}
 	if *agentName != "agentchat" && *saveRequests {
 		return fmt.Errorf("-save-requests keeps agentchat's model calls, so it doesn't go with -agent %s", *agentName)
@@ -157,6 +161,14 @@ func mainErr(argv []string, stdout io.Writer) error {
 			return err
 		}
 		if tf.Config, err = changes.write(tf.path(tf.Config), *out); err != nil {
+			return err
+		}
+	}
+	if *checksFile != "" {
+		if err := os.MkdirAll(*out, 0o755); err != nil {
+			return err
+		}
+		if tf.Workspace, err = withChecks(tf.path(tf.Workspace), *checksFile, *out); err != nil {
 			return err
 		}
 	}
