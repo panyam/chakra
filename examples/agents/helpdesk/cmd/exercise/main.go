@@ -22,19 +22,30 @@ import (
 func main() {
 	live := flag.String("live", "", "run on this connection from -profile, rather than the scripted model")
 	profile := flag.String("profile", "", "the agentchat config holding -live's connection")
+	set := flag.String("tasks", "hard", "which ten tasks to run: hard or easy")
 	repeats := flag.Int("repeats", 1, "run every task this many times")
 	par := flag.Int("par", 1, "run up to this many tasks at once")
 	audit := flag.String("audit", "", "write each session's audit export into this directory")
 	quiet := flag.Bool("quiet", false, "leave out the progress lines")
 	flag.Parse()
-	if err := run(*live, *profile, *audit, *repeats, *par, *quiet); err != nil {
+	if err := run(*set, *live, *profile, *audit, *repeats, *par, *quiet); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(live, profile, audit string, repeats, par int, quiet bool) error {
+func run(set, live, profile, audit string, repeats, par int, quiet bool) error {
 	a := (&helpdesk.Exercise{AuditDir: audit}).Agent()
+	switch set {
+	case "easy":
+	case "hard":
+		var err error
+		if a, err = a.WithLadder("hard"); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("-tasks is %q, want hard or easy", set)
+	}
 	m, err := common.ModelFor(a.Scripted(), profile, "", live, "")
 	if err != nil {
 		return err
@@ -48,7 +59,7 @@ func run(live, profile, audit string, repeats, par int, quiet bool) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("work agent exercise on %s\n", m.Label())
+	fmt.Printf("work agent exercise, %s tasks, on %s\n", set, m.Label())
 	report(os.Stdout, r)
 	fmt.Println()
 	fmt.Print(r.Table())
@@ -94,11 +105,11 @@ func report(w io.Writer, r eval.LadderReport) {
 					if sc.Name != col.score {
 						continue
 					}
-					cell = sc.Detail
+					cell = short(sc.Detail, 60)
 					if sc.Pass {
 						passed[col.score]++
 					} else {
-						cell = "✗ " + cell
+						cell = "✗ " + short(sc.Detail, 160)
 					}
 				}
 				fmt.Fprintf(tw, "\t%s", cell)

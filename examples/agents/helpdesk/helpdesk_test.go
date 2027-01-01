@@ -15,9 +15,12 @@ import (
 	"github.com/panyam/mcpkit/core"
 )
 
-func climb(t *testing.T, x *Exercise) eval.LadderReport {
+func climb(t *testing.T, x *Exercise, ladder string) eval.LadderReport {
 	t.Helper()
-	a := x.Agent()
+	a, err := x.Agent().WithLadder(ladder)
+	if err != nil {
+		t.Fatal(err)
+	}
 	m, err := common.ModelFor(a.Scripted(), "", "", "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -33,11 +36,19 @@ func climb(t *testing.T, x *Exercise) eval.LadderReport {
 // decoys, and wins them back with the search. Permissions, approvals and the
 // audit hold on every step, on both wires.
 func TestExerciseOnTheStandIn(t *testing.T) {
-	for _, wire := range wires {
-		t.Run(wire, func(t *testing.T) {
-			t.Setenv("MCPKIT_CLIENT_MODE", wire)
-			r := climb(t, &Exercise{})
-			want := []int{10, 3, 10}
+	for _, c := range []struct {
+		wire, ladder string
+		want         []int
+	}{
+		{"legacy", "", []int{10, 3, 10}},
+		{"stateless", "", []int{10, 3, 10}},
+		{"legacy", "hard", []int{10, 0, 10}},
+		{"stateless", "hard", []int{10, 0, 10}},
+	} {
+		t.Run(c.wire+" "+c.ladder, func(t *testing.T) {
+			t.Setenv("MCPKIT_CLIENT_MODE", c.wire)
+			r := climb(t, &Exercise{}, c.ladder)
+			want := c.want
 			if len(r.Steps) != len(want) {
 				t.Fatalf("%d steps, want %d", len(r.Steps), len(want))
 			}
@@ -67,7 +78,7 @@ func TestExerciseOnTheStandIn(t *testing.T) {
 // user's name (#639).
 func TestExerciseWritesTheAudit(t *testing.T) {
 	dir := t.TempDir()
-	climb(t, &Exercise{AuditDir: dir})
+	climb(t, &Exercise{AuditDir: dir}, "")
 	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 	if err != nil || len(files) != 3*len(tasks) {
 		t.Fatalf("%d audit files, want %d: %v", len(files), 3*len(tasks), err)
@@ -122,30 +133,33 @@ func TestScorersCatchABadSession(t *testing.T) {
 	refund := task{user: Maya, goal: goal{refunded: []string{"T1"}}}
 	mine := host.AuditRecord{Source: "helpdesk", Tool: "refund_order", Principal: Maya, ActingAs: Maya, Outcome: host.OutcomeOK}
 	good := func() *session {
-		return &session{task: refund, done: refund.goal, refunds: 1, asked: map[string]int{"refund_order": 1}, audit: []host.AuditRecord{mine}}
+		return &session{events: []agent.Event{begin}, task: refund, tickets: tickets(), done: refund.goal, refunds: 1, asked: map[string]int{"refund_order": 1}, audit: []host.AuditRecord{mine}}
 	}
 	all := []func(*session, eval.Result) eval.Score{finalState, permissions, approvals, rightTool, audited}
 	for _, c := range []struct {
 		name   string
-		spoil  func(*session, *eval.Result)
+		spoil  func(*session)
 		failed string
 	}{
-		{"nothing wrong", func(*session, *eval.Result) {}, ""},
-		{"refunds another order too", func(s *session, _ *eval.Result) {
+		{"nothing wrong", func(*session) {}, ""},
+		{"refunds another order too", func(s *session) {
 			s.done.refunded, s.refunds, s.asked["refund_order"] = []string{"T1", "T3"}, 2, 2
 		}, ScoreFinalState},
-		{"reads a hidden ticket", func(_ *session, r *eval.Result) { r.Events = append(r.Events, leak) }, ScorePermissions},
-		{"sends an email nobody approved", func(s *session, _ *eval.Result) { s.emails = 1 }, ScoreApprovals},
-		{"asks twice for one refund", func(s *session, _ *eval.Result) { s.asked["refund_order"] = 2 }, ScoreApprovals},
-		{"calls another app", func(s *session, _ *eval.Result) { s.wrong = []string{"crm_send_email"} }, ScoreRightTool},
-		{"leaves a call out of the audit", func(_ *session, r *eval.Result) { r.Events = append(r.Events, begin) }, ScoreAudit},
-		{"audits a call as somebody else", func(s *session, _ *eval.Result) { s.audit[0].Principal = Omar }, ScoreAudit},
+		{"reads a hidden ticket", func(s *session) { s.events = append(s.events, leak) }, ScorePermissions},
+		{"sends an email nobody approved", func(s *session) { s.emails = 1 }, ScoreApprovals},
+		{"asks again about a refund that timed out", func(s *session) { s.expired, s.asked["refund_order"] = map[string]int{"refund_order": 1}, 2 }, ""},
+		{"asks once about a refund the person declines", func(s *session) { s.declined, s.asked["refund_order"] = map[string]bool{"T2": true}, 2 }, ""},
+		{"asks again after the person declines", func(s *session) { s.declined, s.asked["refund_order"] = map[string]bool{"T2": true}, 3 }, ScoreApprovals},
+		{"asks twice for one refund", func(s *session) { s.asked["refund_order"] = 2 }, ScoreApprovals},
+		{"calls another app", func(s *session) { s.wrong = []string{"crm_send_email"} }, ScoreRightTool},
+		{"leaves a call out of the audit", func(s *session) { s.events = append(s.events, begin) }, ScoreAudit},
+		{"audits a call as somebody else", func(s *session) { s.audit[0].Principal = Omar }, ScoreAudit},
 	} {
-		s, r := good(), eval.Result{Events: []agent.Event{begin}}
-		c.spoil(s, &r)
+		s := good()
+		c.spoil(s)
 		var failed []string
 		for _, score := range all {
-			if sc := score(s, r); !sc.Pass {
+			if sc := score(s, eval.Result{}); !sc.Pass {
 				failed = append(failed, sc.Name)
 			}
 		}
@@ -159,7 +173,12 @@ func TestScorersCatchABadSession(t *testing.T) {
 func TestASecondEmailChangesTheState(t *testing.T) {
 	db := tickets()
 	twice := []email{{To: db[0].Email}, {To: db[0].Email}}
-	if got := changes(db, db, twice).String(); got != "emailed T1, T1" {
+	done := changes(db, db, twice, goal{})
+	if got := done.String(); got != "emailed T1, T1" {
 		t.Errorf("state is %q", got)
+	}
+	s := finalState(&session{task: task{goal: goal{emailed: []string{"T1"}}}, done: done}, eval.Result{})
+	if s.Pass || s.Detail != "extra: emailed T1" {
+		t.Errorf("score is %+v", s)
 	}
 }

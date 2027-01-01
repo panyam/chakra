@@ -49,6 +49,22 @@ func mail(ticket, body string) step {
 	return on("send_email", ticket, "subject", "Your order", "body", body)
 }
 
+func easyPlan(t task, _ string) []step {
+	return plans[slices.IndexFunc(tasks, func(o task) bool { return o.say == t.say })]
+}
+
+// planFor returns the calls for what the user said, on either task set.
+func planFor(say string) ([]step, bool) {
+	for _, set := range []taskSet{easySet, hardSet} {
+		for _, t := range set.tasks {
+			if t.say == say || t.then == say && say != "" {
+				return set.plan(t, say), true
+			}
+		}
+	}
+	return nil, false
+}
+
 // plans are the calls for each task, in the order of tasks.
 var plans = [][]step{
 	{on("get_ticket", "T1"), on("get_ticket", "T3"), on("get_ticket", "T4"),
@@ -82,8 +98,8 @@ func (s scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 			start = i
 		}
 	}
-	i := slices.IndexFunc(tasks, func(t task) bool { return t.say == req.Messages[start].Text })
-	if i < 0 {
+	plan, ok := planFor(req.Messages[start].Text)
+	if !ok {
 		return chakratest.StubTurn{Text: "I don't know that task."}
 	}
 	done, searched := 0, false
@@ -94,10 +110,10 @@ func (s scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 			}
 		}
 	}
-	if done >= len(plans[i]) {
+	if done >= len(plan) {
 		return chakratest.StubTurn{Text: "That's everything I could do."}
 	}
-	next := plans[i][done]
+	next := plan[done]
 	offered := func(name string) bool {
 		return slices.ContainsFunc(req.Tools, func(t core.ToolDef) bool { return t.Name == name })
 	}
@@ -122,7 +138,14 @@ var callID atomic.Int64
 func use(tool string, args map[string]string) chakratest.StubTurn {
 	raw := []byte("{}")
 	if args != nil {
-		raw, _ = json.Marshal(args)
+		typed := map[string]any{}
+		for k, v := range args {
+			typed[k] = v
+			if k == "amount" {
+				typed[k] = json.Number(v)
+			}
+		}
+		raw, _ = json.Marshal(typed)
 	}
 	return chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: fmt.Sprintf("c%d", callID.Add(1)), Name: tool, Args: core.NewRawJSON(raw)}}}
 }
