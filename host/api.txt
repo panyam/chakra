@@ -63,7 +63,7 @@ pkg github.com/panyam/chakra/host, func NewSessionMessageID() string
 pkg github.com/panyam/chakra/host, func NewSlotsExtension(*agent.Slots, ...string) *SlotsExtension
 pkg github.com/panyam/chakra/host, func NewTerminalRenderer(io.Writer) Observer
 pkg github.com/panyam/chakra/host, func NewTerminalRendererColor(io.Writer, bool, ...TerminalOption) Observer
-pkg github.com/panyam/chakra/host, func OutsideDecider(string) (agent.PolicyDecider, error)
+pkg github.com/panyam/chakra/host, func OutsideDecider(string, ...string) (agent.PolicyDecider, error)
 pkg github.com/panyam/chakra/host, func PlainQuestion(string) string
 pkg github.com/panyam/chakra/host, func RootNames([]string) []string
 pkg github.com/panyam/chakra/host, func ServersFromMCPJSON([]byte) ([]ServerConfig, error)
@@ -195,6 +195,7 @@ pkg github.com/panyam/chakra/host, type ApprovalClassifier func(context.Context,
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Mode string
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Outside string
+pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Readable []string
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Remember bool
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, Rules map[string]string
 pkg github.com/panyam/chakra/host, type ApprovalConfig struct, TaintGate bool
