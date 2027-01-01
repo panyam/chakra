@@ -41,6 +41,10 @@ import (
 // A middleware that does not call next has decided the call, and nothing
 // further down the chain runs. Implementations must be safe for concurrent
 // use, because a turn dispatches parallel tool calls through the same chain.
+//
+// Don't hold a lock or a slot across next ahead of a TieredApproval. The gate
+// asks a step's questions in order, so a call there waits for its siblings to
+// arrive. It gives up after 10 seconds without one.
 type ToolMiddleware func(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error)
 
 // ToolCallFunc dispatches a tool call. Middleware receives one as next. It

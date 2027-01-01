@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,10 +23,11 @@ func TestAuditHasOneRecordPerCall(t *testing.T) {
 		calls(
 			toolCall("c1", "read", `{}`),
 			toolCall("c2", "send", `{"to":"ok@x"}`),
-			toolCall("c3", "send", `{"to":"no@x"}`),
 			toolCall("c4", "wipe", `{}`),
 			toolCall("c5", "crash", `{}`),
 		),
+		// In a step of its own, since a no holds the step's other writes.
+		calls(toolCall("c3", "send", `{"to":"no@x"}`)),
 		calls(toolCall("c6", "nosuch", `{}`)),
 		chakratest.StubTurn{Text: "done"},
 		// The next turn reuses an id, as some providers do.
@@ -72,6 +74,24 @@ func TestAuditHasOneRecordPerCall(t *testing.T) {
 	}
 	if len(turns) != 2 || turns[""] {
 		t.Errorf("turn ids = %v, want two", turns)
+	}
+}
+
+// The policy allowed this call and nobody was asked about it, so the record
+// must not say the user declined it.
+func TestAuditOfACallHeldAfterADecline(t *testing.T) {
+	st := store.NewInMemoryRunStore()
+	app := auditSession(t, st, offlineConfig(),
+		calls(toolCall("c1", "send", `{"to":"no@x"}`), toolCall("c2", "read", `{}`)), chakratest.StubTurn{Text: "done"})
+	if err := app.RunTurn(context.Background(), "go"); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := AuditRecords(context.Background(), st, app.RunID())
+	if err != nil || len(recs) != 2 {
+		t.Fatalf("records = %+v, %v, want two", recs, err)
+	}
+	if r := recs[slices.IndexFunc(recs, func(r AuditRecord) bool { return r.CallID == "c2" })]; r.Decision != "allow" || r.Answer != "" || r.Outcome != OutcomeDenied {
+		t.Errorf("record = %+v, want allowed, no answer, denied", r)
 	}
 }
 
