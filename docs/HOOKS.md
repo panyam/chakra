@@ -301,7 +301,7 @@ Ask these in order.
 5. **Can it tell from the first part of a reply that the rest is no use?** A
    `ReplyCheck` stops the reply there and asks again. It sees text only.
    Judge a call's arguments in tool middleware, and a whole answer at turn
-   end. A speech-to-speech session doesn't pass through it (#625).
+   end. A voice session doesn't pass through it (see "In a voice session").
 6. **Does it judge whether the turn is finished** (tests still red, a
    required artifact missing)? A `TurnEndHook`, which can send the model back
    with a message, or stop the turn when asking again won't help. If one check
@@ -315,6 +315,22 @@ stage, a ledger in slots, a stuck detector, the repeat cache, a cap on tool
 steps and a turn-end check from the host's parts, and returns a plain
 `RunnerConfig`. Its stages have exported names, so `presets.Replace` and
 `presets.Remove` change one of them, and the host appends its own.
+
+## In a voice session
+
+A speech-to-speech model keeps one connection open for a whole call and runs its own loop.
+`Runner.RunRealtime` drives it (#625), and only some hook points exist there.
+
+| Point | In a session |
+|---|---|
+| Turn start | `TurnStart` hooks run for each message from the caller, once its words are known. They can't add messages |
+| Before each model call | none. The model calls itself |
+| While the model replies | none yet. `ReplyChecks` and `HoldReply` are refused |
+| Around each tool call | the same as in a turn: `ToolMiddleware`, a policy gate, approval |
+| Turn end | none |
+| Signals and events | a child's signal goes to the model with the tool's result |
+
+Some settings can't work in a session. `RunRealtime` returns an error that lists the ones you set.
 
 ## Practice, policy or plain hook
 
