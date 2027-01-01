@@ -47,13 +47,22 @@ pkg github.com/panyam/chakra/host, const HostUserInput HostEventKind
 pkg github.com/panyam/chakra/host, const LabelClientMessages
 pkg github.com/panyam/chakra/host, const LabelFolders
 pkg github.com/panyam/chakra/host, const MaxSessionMessageBytes
+pkg github.com/panyam/chakra/host, const OutcomeCancelled
+pkg github.com/panyam/chakra/host, const OutcomeDenied
+pkg github.com/panyam/chakra/host, const OutcomeFailed
+pkg github.com/panyam/chakra/host, const OutcomeOK
+pkg github.com/panyam/chakra/host, const OutcomeToolError
+pkg github.com/panyam/chakra/host, const OutcomeUnavailable
+pkg github.com/panyam/chakra/host, const OutcomeUnfinished
 pkg github.com/panyam/chakra/host, const OutsideAllow
 pkg github.com/panyam/chakra/host, const OutsideAsk
 pkg github.com/panyam/chakra/host, const OutsideRefuse
 pkg github.com/panyam/chakra/host, const SessionMessageSource
 pkg github.com/panyam/chakra/host, const ToolResultIndent
+pkg github.com/panyam/chakra/host, func AuditRecords(context.Context, agent.RunStore, string) ([]AuditRecord, error)
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)
+pkg github.com/panyam/chakra/host, func ExportAudit(context.Context, agent.RunStore, string, io.Writer) error
 pkg github.com/panyam/chakra/host, func FenceDiff(string) string
 pkg github.com/panyam/chakra/host, func LoadConfig(string) (*Config, error)
 pkg github.com/panyam/chakra/host, func LoadConfigWithOverlay(string) (*Config, error)
@@ -207,6 +216,25 @@ pkg github.com/panyam/chakra/host, type ApprovalStatus struct, Mode string
 pkg github.com/panyam/chakra/host, type AskForm struct
 pkg github.com/panyam/chakra/host, type Asker interface
 pkg github.com/panyam/chakra/host, type Asker interface, SetAsk(func(context.Context, string) (bool, error))
+pkg github.com/panyam/chakra/host, type AuditRecord struct
+pkg github.com/panyam/chakra/host, type AuditRecord struct, ActingAs string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Answer string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, AnsweredBy string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Args core.RawJSON
+pkg github.com/panyam/chakra/host, type AuditRecord struct, At time.Time
+pkg github.com/panyam/chakra/host, type AuditRecord struct, CallID string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Decision string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Detail string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Outcome string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Policy string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, PolicyError string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Principal string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Reason string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Remembered bool
+pkg github.com/panyam/chakra/host, type AuditRecord struct, RunID string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Source string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Tool string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, TurnID string
 pkg github.com/panyam/chakra/host, type AuthConfig struct
 pkg github.com/panyam/chakra/host, type AuthConfig struct, AllowInsecure bool
 pkg github.com/panyam/chakra/host, type AuthConfig struct, ClientIDEnv string
