@@ -1976,6 +1976,11 @@ it.
   make targets print. PR 752 added a case that read `CLAUDE.md`, and PR 754 emptied that file. If
   `main` has moved under such a PR, merge it in and run that test before merging. When later work
   changes a case's behavior on purpose, set the case's `Changed`.
+- **A new field on `agent.Event`, `TurnResult` or `HostEvent` goes in the protos in the same commit.**
+  `server/internal/wire` fills every field and checks that it survives the trip, so the Go field
+  alone fails `TestEveryRunnerEventFieldSurvives`. The steps are in `server/README.md` ("The API").
+  Map the field in `server/internal/wire`, then run `make api-update`, since `server/api.txt` lists
+  the generated types too.
 - **Nothing checks a dependabot PR.** The pre-push hook runs local CI, and dependabot pushes from
   GitHub, where every job is skipped. PR 733 raised a dependency in one module only, and
   `dep-consistency` then failed on `main` and on the next PR. Run `make ci` on the branch before
