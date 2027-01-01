@@ -81,6 +81,13 @@ and only its caller gets the result. The label (`By`) is also on a user's
 message and on an answered ask. It is for people, so no hook, policy or model
 reads it (`host/settings.go`, #707, #708).
 
+A command doesn't go through the inbox. The model reads the inbox, at the start
+of a turn or between steps. A command is for the host, and `/provider` has to
+work in the middle of a turn and answer its caller right away. So two clients'
+commands can overlap. The model and the approval mode each change under one lock
+(`App.switchMu`, #760), and a command that changes another setting needs the
+same care. A queue per session would cover them all (#786).
+
 A user command can also widen what an extension's tools may touch. Say the
 user types `/add-dir ../sibling` mid-session. `App.AddRoot` calls `AddRoot`
 on every extension that implements `RootAdder`, in registration order. Then
