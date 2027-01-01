@@ -196,10 +196,11 @@ func (p *Anthropic) buildBody(req agent.ProviderRequest, stream bool) map[string
 	for _, m := range req.Messages {
 		switch m.Role {
 		case agent.RoleUser:
-			msgs = append(msgs, map[string]any{
-				"role":    "user",
-				"content": []map[string]any{{"type": "text", "text": m.Text}},
-			})
+			content := anthropicContent(m)
+			if text, ok := content.(string); ok {
+				content = []map[string]any{{"type": "text", "text": text}}
+			}
+			msgs = append(msgs, map[string]any{"role": "user", "content": content})
 		case agent.RoleAssistant:
 			content := make([]map[string]any, 0, len(m.ToolCalls)+1)
 			if m.Text != "" {
@@ -225,7 +226,7 @@ func (p *Anthropic) buildBody(req agent.ProviderRequest, stream bool) map[string
 				"content": []map[string]any{{
 					"type":        "tool_result",
 					"tool_use_id": m.ToolCallID,
-					"content":     anthropicToolContent(m),
+					"content":     anthropicContent(m),
 				}},
 			})
 		default:
@@ -520,11 +521,11 @@ func (p *Anthropic) ProviderCapabilities() agent.Capabilities {
 	return agent.Capabilities{Media: []string{agent.PartImage}}
 }
 
-// anthropicToolContent is a tool result's content. Without images it is the
+// anthropicContent is a tool result's or a user message's content. Without images it is the
 // text, as before. With them it is a block list: the text, then an image
 // block per image (#489). The Messages API takes png, jpeg, gif and webp, so
 // other images and all audio go as PartNote lines.
-func anthropicToolContent(m agent.Message) any {
+func anthropicContent(m agent.Message) any {
 	var images []agent.Part
 	var dropped []agent.Part
 	text := m.Text

@@ -416,10 +416,10 @@ func (p *OpenAI) media() []string {
 	return m
 }
 
-// toolMedia splits a tool message's parts into chat-completions content
+// mediaContent splits a message's parts into chat-completions content
 // parts and the parts it notes instead. Audio in a format input_audio can't
 // take is noted too.
-func (p *OpenAI) toolMedia(parts []agent.Part) (content []map[string]any, dropped []agent.Part) {
+func (p *OpenAI) mediaContent(parts []agent.Part) (content []map[string]any, dropped []agent.Part) {
 	sent, dropped := agent.SplitParts(parts, p.media())
 	for _, part := range sent {
 		switch part.Type {
@@ -477,7 +477,7 @@ func (p *OpenAI) buildBody(req agent.ProviderRequest, stream bool) map[string]an
 		switch m.Role {
 		case agent.RoleTool:
 			entry["tool_call_id"] = m.ToolCallID
-			content, dropped := p.toolMedia(m.Parts)
+			content, dropped := p.mediaContent(m.Parts)
 			text := notedText(m.Text, dropped)
 			if len(content) > 0 {
 				if text != "" {
@@ -516,6 +516,17 @@ func (p *OpenAI) buildBody(req agent.ProviderRequest, stream bool) map[string]an
 				}
 				entry["tool_calls"] = calls
 			}
+		case agent.RoleUser:
+			content, dropped := p.mediaContent(m.Parts)
+			text := notedText(m.Text, dropped)
+			if len(content) == 0 {
+				entry["content"] = text
+				break
+			}
+			if text != "" {
+				content = append([]map[string]any{{"type": "text", "text": text}}, content...)
+			}
+			entry["content"] = content
 		default:
 			entry["content"] = m.Text
 		}
