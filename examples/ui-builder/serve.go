@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -75,7 +76,11 @@ type loggedTools struct {
 
 func (l loggedTools) Call(ctx context.Context, name string, args map[string]any) (*core.ToolResult, error) {
 	res, err := l.ToolSource.Call(ctx, name, args)
-	if name != readTree && err == nil {
+	var held *agent.FreeResultError
+	switch {
+	case errors.As(err, &held):
+		l.s.note("agent", "held back: "+held.Text)
+	case name != readTree && err == nil:
 		l.s.note("agent", res.Content[0].Text)
 	}
 	return res, err
@@ -180,6 +185,7 @@ func (s *demo) ask(w http.ResponseWriter, r *http.Request) {
 		if !s.busy {
 			s.busy, started = true, true
 			s.log = append(s.log, logLine{"you", in.Say})
+			s.doc.requested()
 		}
 	})
 	if !started {
@@ -205,7 +211,8 @@ func (s *demo) edit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.doc.apply(e); err != nil {
+	e.Base = ""
+	if err := s.doc.apply(byUser, e); err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}

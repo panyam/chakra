@@ -17,7 +17,7 @@ func settings(t *testing.T) *doc {
 		{Op: opAdd, ID: "actions", Type: "Row", Parent: "screen"},
 		{Op: opAdd, ID: "save", Type: "Button", Parent: "actions", Props: map[string]any{"label": "Save"}},
 	} {
-		if err := d.apply(e); err != nil {
+		if err := d.apply(byUser, e); err != nil {
 			t.Fatal(e, err)
 		}
 	}
@@ -49,7 +49,7 @@ func TestEditsChangeTheTree(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := settings(t)
-			if err := d.apply(tc.e); err != nil {
+			if err := d.apply(byUser, tc.e); err != nil {
 				t.Fatal(err)
 			}
 			if got := outline(d.snapshot()); got != tc.want {
@@ -84,7 +84,7 @@ func TestARefusedEditSaysWhyAndChangesNothing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			d := settings(t)
 			before := d.snapshot()
-			err := d.apply(tc.e)
+			err := d.apply(byUser, tc.e)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("got %v, want an error with %q", err, tc.want)
 			}
@@ -114,5 +114,25 @@ func TestValuesConvertFromWhatModelsSend(t *testing.T) {
 		if _, err := checkValue("Toggle", "on", bad); err == nil {
 			t.Errorf("a toggle took %v", bad)
 		}
+	}
+}
+
+func TestAChangeIsNewerThanTheRequestOnlyAfterIt(t *testing.T) {
+	d := settings(t)
+	_, seen := d.read()
+	set := func(text string) {
+		if err := d.apply(byUser, edit{Op: opSet, ID: "save", Prop: "label", Value: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("before")
+	d.requested()
+	set("after")
+	_, changes, err := d.ChangesSince(t.Context(), seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 2 || changes[0].AfterRequest || !changes[1].AfterRequest {
+		t.Errorf("got %+v", changes)
 	}
 }

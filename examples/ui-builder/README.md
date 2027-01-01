@@ -30,18 +30,25 @@ The script makes 11 requests on one growing screen (`session.go`). In 7 of them 
 by hand. That edit happens after the model has sent a call and before the tool runs, so the model
 can't have seen it.
 
-| Request | The agent | The user, just before | Scripted result |
+| Request | The agent | The user, just before | The agent's edit |
 |---|---|---|---|
-| 4 | relabels `save` | moves `save` | kept |
-| 5 | relabels `email` | relabels `email` | lost |
-| 6 | moves `cancel` | moves `cancel` | lost |
-| 7 | adds a section | renames the screen | kept |
-| 8 | removes `news` | relabels `news` | lost |
-| 9 | styles `delete` | removes `delete` | kept |
-| 10 | adds a component after `email` | moves `email` | kept |
+| 4 | relabels `save` | moves `save` | runs |
+| 5 | relabels `email` | relabels `email` | held back |
+| 6 | moves `cancel` | moves `cancel` | held back |
+| 7 | adds a section | renames the screen | runs |
+| 8 | removes `news` | relabels `news` | held back |
+| 9 | styles `delete` | removes `delete` | held back |
+| 10 | adds a component after `email` | moves `email` | refused, since `email` isn't there |
 
-`expected.go` lists the three losses with the ticket that fixes them, #612. A scripted run fails when
-it differs from that list in either direction.
+`agent.DocGuard` decides (#612). Each edit gives the version of the screen that the model last saw.
+If the user changed the same thing since, the edit doesn't run, and the model reads what changed. If
+the user changed something else, the edit runs, and its result lists the user's changes.
+
+"The same thing" is one prop, or the component's place. Removing a component counts as changing
+everything in it (`touches` in `doc.go`).
+
+All 7 of the user's changes survive on the scripted model. `expected.go` would list a loss we know
+about, and a scripted run fails when it differs from that list in either direction.
 
 A live run never fails on its results. A model may also skip the call that the user's edit waits
 for, and that change then prints as "not reached".
