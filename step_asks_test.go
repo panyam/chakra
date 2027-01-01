@@ -2,12 +2,14 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/panyam/mcpkit/core"
 )
@@ -192,7 +194,7 @@ func TestADeclineHoldsTheStepsOtherWrites(t *testing.T) {
 				t.Errorf("ran %q, want %q", got, tc.ran)
 			}
 			for _, h := range tc.held {
-				if !strings.HasPrefix(read[h], toolDeniedPrefix+"held, since the user declined refund") || !strings.Contains(read[h], "send it again") {
+				if !strings.HasPrefix(read[h], toolDeniedPrefix+"held, since the user declined another call of this step: refund {}.") || !strings.Contains(read[h], "Send it again") {
 					t.Errorf("the model read %q for %s, want why it was held", read[h], h)
 				}
 			}
@@ -335,5 +337,24 @@ func TestCancellingTheAskedCallHoldsTheStep(t *testing.T) {
 	})).WrapToolCall
 	if d.send(t, "refund", "email"); len(d.ran) != 0 {
 		t.Errorf("ran %v after the cancel", d.ran)
+	}
+}
+
+// Two calls of a step can use one tool, so the model has to read which of
+// them the user declined.
+func TestAHeldCallNamesTheDeclinedOne(t *testing.T) {
+	s := newStepAsks(2)
+	ctx := withStepAsk(context.Background(), s, 0)
+	refund := func(args string) ToolCallInfo {
+		return ToolCallInfo{Call: ToolCall{Name: "refund", Args: core.NewRawJSON([]byte(args))}}
+	}
+	stepAskFrom(ctx).answered(ctx, refund(`{"ticket":"T122"}`), false, nil)
+	var d *ToolDeniedError
+	if err := s.held(refund(`{"ticket":"T121"}`)); !errors.As(err, &d) || !strings.Contains(d.ModelReason, "T122") || strings.Contains(d.Reason, "T122") {
+		t.Errorf("held with %+v, want the model told of T122", d)
+	}
+	long := core.NewRawJSON([]byte(`{"text":"` + strings.Repeat("é", 500) + `"}`))
+	if got := briefArgs(long); len(got) > 210 || !utf8.ValidString(got) {
+		t.Errorf("long arguments came out as %d bytes: %q", len(got), got)
 	}
 }

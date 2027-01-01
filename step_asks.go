@@ -2,8 +2,11 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/panyam/mcpkit/core"
 )
 
 // arrivalGrace is how long a call at the gate waits for a sibling that hasn't
@@ -31,8 +34,8 @@ const (
 type stepAsks struct {
 	mu     sync.Mutex
 	states []askState
-	// declined is the tool of the first call the user said no to.
-	declined string
+	// declined is the first call the user said no to, and nil before one.
+	declined *ToolCall
 	// changed is closed and replaced on every change.
 	changed chan struct{}
 }
@@ -146,32 +149,50 @@ func (a *stepAsk) answered(ctx context.Context, info ToolCallInfo, yes bool, err
 	}
 	if !yes && (err == nil || ctx.Err() != nil) {
 		a.step.mu.Lock()
-		if a.step.declined == "" {
-			a.step.declined = info.Call.Name
+		if a.step.declined == nil {
+			a.step.declined = &info.Call
 		}
 		a.step.mu.Unlock()
 	}
 	a.settle()
 }
 
-// held is the denial for a write in a step where the user declined another
-// call, and nil in any other step. A read changes nothing, so it isn't held.
-func (s *stepAsks) held(info ToolCallInfo) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.declined == "" || info.ReadOnly {
-		return nil
-	}
-	reason := "held, since the user declined " + s.declined + " in the same step"
-	return &ToolDeniedError{
-		Reason: reason,
-		ModelReason: reason + ". This call did not run, and the user wasn't asked about it. " +
-			"If it says or assumes that the declined call ran, change it or leave it out. If it is still right, send it again.",
-	}
-}
-
 func (a *stepAsk) settle() {
 	if a != nil {
 		a.step.set(a.i, askSettled)
 	}
+}
+
+// held is the denial for a write in a step where the user declined another
+// call, and nil in any other step. A read changes nothing, so it isn't held.
+//
+// The model reads the declined call's arguments too. Say a step has three
+// refunds and the user declines the second. Told only that refund_order was
+// declined, gemini-3.5-flash-lite dropped the third refund in 4 of 9 runs, and
+// asked for the second one again in 5.
+func (s *stepAsks) held(info ToolCallInfo) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.declined == nil || info.ReadOnly {
+		return nil
+	}
+	reason := "held, since the user declined " + s.declined.Name + " in the same step"
+	call := s.declined.Name + " " + briefArgs(s.declined.Args)
+	return &ToolDeniedError{
+		Reason: reason,
+		ModelReason: "held, since the user declined another call of this step: " + call +
+			". They said no to that call only, so don't send it again. This " + info.Call.Name +
+			" call did not run, and the user wasn't asked about it. Send it again if it is still right. Leave it out if it says or assumes that the declined call ran.",
+	}
+}
+
+// briefArgs is a call's arguments, cut to a length that still tells one call
+// from another. A file write has its whole text in them.
+func briefArgs(args core.RawJSON) string {
+	const most = 200
+	s := string(args.Raw())
+	if len(s) <= most {
+		return s
+	}
+	return strings.ToValidUTF8(s[:most], "") + "..."
 }
