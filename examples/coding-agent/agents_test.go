@@ -245,6 +245,8 @@ func TestAgentFlagErrors(t *testing.T) {
 }
 
 func TestEditToolsIsForAgentchatOnly(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "k1")
+	fakeAgent(t, "codex", "testdata/codex.jsonl")
 	err := mainErr([]string{"-agent", "codex", "-edit-tools", "edit_ranges"}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "-edit-tools") {
 		t.Errorf("err = %v, want one about -edit-tools", err)
