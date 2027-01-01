@@ -87,13 +87,14 @@ The scripted model takes the first tool whose name fits once it sees more than a
 with the decoys it fails every task that needs a write. It passes 10, 3 and 10 of the easy tasks,
 and 10, 0 and 10 of the harder ones.
 
-On gemini-3.5-flash-lite, three runs of each task on 2026-12-31 (`REPEATS=3`):
+On gemini-3.5-flash-lite, six runs of each harder task on 2027-01-01 (`REPEATS=3`, twice), and three
+of each easy one the day before:
 
 ```
 harder tasks   pass            change  usd/correct  sec/correct  tokens/correct
-helpdesk       5.3/10 (5-6)            $0.0338      23.03        79825
-+ 300 decoys   6.0/10 (5-7)    ~+0.7   $0.0445      21.26        272362
-+ tool search  6.7/10 (6-7)    ~+0.7   $0.0373      24.56        151446
+helpdesk       7.5/10 (6-8)            $0.0254      17.27        64056
++ 300 decoys   7.0/10 (5-8)    ~-0.5   $0.0435      31.98        283684
++ tool search  7.3/10 (6-8)    ~+0.3   $0.0283      19.09        69992
 
 easy tasks     pass            change  usd/correct  sec/correct  tokens/correct
 helpdesk       10.0/10 (10-10)         $0.0020      2.30         3485
@@ -101,17 +102,21 @@ helpdesk       10.0/10 (10-10)         $0.0020      2.30         3485
 + tool search  10.0/10 (10-10) ~+1.0   $0.0027      2.95         4976
 ```
 
-Every miss on the harder tasks is in the final state. The agent read no hidden ticket in any of the 90
-sessions. It also got the right number of approvals and used the right tools in all of them. The ranges overlap, so the
-three steps can't be told apart. What it got wrong:
+Nearly every miss on the harder tasks is in the final state. The agent read no hidden ticket in any of the
+180 sessions. It asked one question too many in 3 of them. The ranges overlap, so the three steps can't be told
+apart. What it got wrong:
 
-- **It told a customer about a refund that was declined**, in 9 of 9 sessions. It sends the refund
-  and the email in one step, so the email goes out before the person answers (#777).
-- **It refunded customers who had withdrawn**, in 6 of 9 sessions, from what it read a turn earlier.
-  Its instructions say to read a ticket right before acting on it.
-- **It never finished Priya's queue without a mistake**, in 9 sessions. It misses the weekend rule
+- **It never finished Priya's queue without a mistake**, in 18 sessions. It misses the weekend rule
   most often.
-- **It got the fee wrong by a few cents**, in 5 sessions. It has no calculator.
+- **It refunded customers who had withdrawn**, in 7 of 18 sessions, from what it read a turn earlier.
+  Its instructions say to read a ticket right before acting on it.
+- **It left work undone after a no**, in 6 of 18 sessions. The approval gate holds the rest of the
+  step, and the model has to send the calls that are still right again. It left out a refund in 3
+  sessions and only a ticket's status in the other 3.
+
+Before the gate held anything, the agent told a customer about a declined refund in 9 of 9 sessions.
+It sent the refund and the email in one step, and the email went out whatever the person said (#777).
+It now does that in 0 of 18. The three steps passed 5.3, 6.0 and 6.7 of 10 then, over three runs.
 
 ## The audit export
 
