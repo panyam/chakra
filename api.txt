@@ -728,6 +728,7 @@ pkg github.com/panyam/chakra, type Reach struct, Action string
 pkg github.com/panyam/chakra, type Reach struct, ID string
 pkg github.com/panyam/chakra, type Reach struct, Kind string
 pkg github.com/panyam/chakra, type Reach struct, Note string
+pkg github.com/panyam/chakra, type Reach struct, ReadOnly bool
 pkg github.com/panyam/chakra, type Reach struct, Where ReachWhere
 pkg github.com/panyam/chakra, type ReachFunc func(context.Context, ToolCallInfo) []Reach
 pkg github.com/panyam/chakra, type ReachWhere string

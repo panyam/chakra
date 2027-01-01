@@ -200,6 +200,43 @@ func TestReachFollowsAWildcardThroughALink(t *testing.T) {
 	}
 }
 
+func TestReachSaysWhenACommandOnlyReads(t *testing.T) {
+	e, _ := reachFixture(t)
+	for script, want := range map[string]bool{
+		"cat ~/.zshrc":                        true,
+		"ls ~/bin | head":                     true,
+		"cat r*":                              true,
+		"grep -rn 'a\\|b' ~/bin":              true,
+		"sed -n 1,40p ~/.zshrc":               true,
+		"find ~/bin -name tool":               true,
+		"find ~/bin -delete":                  false,
+		"find ~/bin -execdir rm {} +":         false,
+		"find ~/bin -fprintf x y":             false,
+		"sed -i s/a/b/ ~/.zshrc":              false,
+		"sed -n -i 1p ~/.zshrc":               false,
+		"sed -n 1p -i ~/.zshrc":               false,
+		"sed -n 1w/tmp/x ~/.zshrc":            false,
+		"rg --pre ./x foo ~/bin":              false,
+		"./cat ~/.zshrc":                      false,
+		"rm ~/.zshrc":                         false,
+		"cp a.go ~/bin":                       false,
+		"cat a.go > ~/bin/x":                  false,
+		"cd ~/bin":                            false,
+		"~/bin/tool":                          false,
+		"env cat ~/.zshrc":                    true,
+		"sh -c 'cat ~/.zshrc'; rm ~/bin/tool": false,
+	} {
+		got := reachCall(t, e, ShellTool, map[string]any{"command": []string{"bash", "-lc", script}})
+		all := len(got) > 0
+		for _, r := range got {
+			all = all && r.ReadOnly
+		}
+		if len(got) == 0 || all != want {
+			t.Errorf("%q: %+v, want every read-only: %v", script, got, want)
+		}
+	}
+}
+
 func TestAWildcardOverTooManyFilesIsUnknown(t *testing.T) {
 	root := t.TempDir()
 	for i := range maxWildcard/100 + 1 {

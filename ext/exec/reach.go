@@ -72,7 +72,9 @@ var _ host.ReachReporter = (*Extension)(nil)
 type reachFinder struct {
 	roots []string
 	dir   string
-	found []agent.Reach
+	// readOnly is whether the current command only reads the paths it names.
+	readOnly bool
+	found    []agent.Reach
 }
 
 func (f *reachFinder) add(r agent.Reach) {
@@ -126,6 +128,8 @@ func (f *reachFinder) command(argv []string, depth int) {
 	name := filepath.Base(argv[0])
 	f.program(argv[0])
 	args := argv[1:]
+	f.readOnly = onlyReads(argv[0], args)
+	defer func() { f.readOnly = false }()
 
 	if shells[name] {
 		if script, ok := shellScript(args); ok {
@@ -161,6 +165,43 @@ func (f *reachFinder) command(argv []string, depth int) {
 	if name == "cd" || name == "pushd" {
 		f.chdir(args)
 	}
+}
+
+// readers only read the paths they are given. find and sed do too, without
+// the flags onlyReads looks for.
+var readers = map[string]bool{
+	"cat": true, "cmp": true, "diff": true, "du": true, "egrep": true, "fgrep": true, "find": true, "grep": true,
+	"head": true, "ls": true, "rg": true, "sed": true, "stat": true, "tail": true, "wc": true,
+}
+
+// onlyReads reports whether a command only reads the paths in its arguments.
+// A program named by its path, as in ./cat, could be anything.
+func onlyReads(name string, args []string) bool {
+	if !readers[name] {
+		return false
+	}
+	for i, a := range args {
+		switch name {
+		case "find":
+			for _, flag := range []string{"-delete", "-exec", "-ok", "-fprint", "-fls"} {
+				if strings.HasPrefix(a, flag) {
+					return false
+				}
+			}
+		case "sed":
+			// Only sed -n with a range to print, such as 1,40p. A script
+			// can also write a file.
+			if i == 0 && a != "-n" || i == 1 && strings.Trim(a, "0123456789,$p") != "" || i > 1 && strings.HasPrefix(a, "-") {
+				return false
+			}
+		case "rg":
+			// --pre runs a program on each file.
+			if strings.HasPrefix(a, "--pre") {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // embedded looks for a shell or an interpreter with code among another
@@ -361,6 +402,7 @@ func (f *reachFinder) path(p, action string) {
 		}
 	}
 	if r := agent.PathReach(f.roots, full, action); r.Where == agent.ReachOutside {
+		r.ReadOnly = f.readOnly
 		f.add(r)
 	}
 	if strings.ContainsAny(full, "*?") {
@@ -416,6 +458,7 @@ func (f *reachFinder) links(pattern, action string) {
 			continue
 		}
 		if r := agent.PathReach(f.roots, m.path, action); r.Where == agent.ReachOutside {
+			r.ReadOnly = f.readOnly
 			f.add(r)
 		}
 	}
