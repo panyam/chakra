@@ -115,7 +115,7 @@ func reservedLabel(name string) bool {
 	case LabelOwner, LabelTitle, LabelSession, LabelSources, host.LabelClientMessages, host.LabelFolders:
 		return true
 	}
-	return false
+	return strings.HasPrefix(name, host.LabelExtensionPrefix)
 }
 
 // callerLabels returns labels without the reserved ones, or nil if none

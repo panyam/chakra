@@ -111,7 +111,7 @@ func TestCreateWithWithoutAStoreStillPassesTheLabels(t *testing.T) {
 }
 
 func TestCreateWithRefusesAReservedLabel(t *testing.T) {
-	for _, name := range []string{LabelOwner, LabelTitle, LabelSession, host.LabelClientMessages} {
+	for _, name := range []string{LabelOwner, LabelTitle, LabelSession, host.LabelClientMessages, host.LabelExtensionPrefix + "locks"} {
 		rec := &specRecorder{}
 		mgr := NewSessionManagerFor(rec.build, store.NewInMemoryRunStore())
 		_, _, err := mgr.CreateWith(context.Background(), CreateRequest{Labels: map[string]string{name: "x"}})

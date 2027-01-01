@@ -42,6 +42,7 @@ pkg github.com/panyam/chakra/host, const HostTurnDone HostEventKind
 pkg github.com/panyam/chakra/host, const HostTurnFailed HostEventKind
 pkg github.com/panyam/chakra/host, const HostUserInput HostEventKind
 pkg github.com/panyam/chakra/host, const LabelClientMessages
+pkg github.com/panyam/chakra/host, const LabelExtensionPrefix
 pkg github.com/panyam/chakra/host, const LabelFolders
 pkg github.com/panyam/chakra/host, const MaxSessionMessageBytes
 pkg github.com/panyam/chakra/host, const OutsideAllow
@@ -156,6 +157,9 @@ pkg github.com/panyam/chakra/host, method (*PlanExtension) Latest() *agent.Plan
 pkg github.com/panyam/chakra/host, method (*PlanExtension) Name() string
 pkg github.com/panyam/chakra/host, method (*PlanExtension) StepStages() []agent.StepStage
 pkg github.com/panyam/chakra/host, method (*PlanExtension) Tools() (agent.ToolSource, error)
+pkg github.com/panyam/chakra/host, method (*RunState) Blobs(context.Context) agent.RunBlobs
+pkg github.com/panyam/chakra/host, method (*RunState) Update(context.Context, func(agent.RunBlobs) (string, error)) error
+pkg github.com/panyam/chakra/host, method (*RunState) Value(agent.Run) string
 pkg github.com/panyam/chakra/host, method (*ServerStatus) UnmarshalJSON([]byte) error
 pkg github.com/panyam/chakra/host, method (*SlotsExtension) Name() string
 pkg github.com/panyam/chakra/host, method (*SlotsExtension) RestoreRun(agent.Run)
@@ -434,6 +438,9 @@ pkg github.com/panyam/chakra/host, type RootAdder interface, AddRoot(string) err
 pkg github.com/panyam/chakra/host, type RootAdder interface, RemoveRoot(string) error
 pkg github.com/panyam/chakra/host, type RunRestorer interface
 pkg github.com/panyam/chakra/host, type RunRestorer interface, RestoreRun(agent.Run)
+pkg github.com/panyam/chakra/host, type RunState struct
+pkg github.com/panyam/chakra/host, type RunStateUser interface
+pkg github.com/panyam/chakra/host, type RunStateUser interface, UseRunState(*RunState)
 pkg github.com/panyam/chakra/host, type SamplingConfig struct
 pkg github.com/panyam/chakra/host, type SamplingConfig struct, Connection string
 pkg github.com/panyam/chakra/host, type SamplingConfig struct, Enabled bool
@@ -569,4 +576,5 @@ pkg github.com/panyam/chakra/host, var ErrMessagesTeamMode
 pkg github.com/panyam/chakra/host, var ErrNoProcessControl
 pkg github.com/panyam/chakra/host, var ErrReservedRecordKind
 pkg github.com/panyam/chakra/host, var ErrTurnCancelled
+pkg github.com/panyam/chakra/host, var ErrTurnRunning
 pkg github.com/panyam/chakra/host, var ErrUnknownCommand

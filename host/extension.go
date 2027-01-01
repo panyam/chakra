@@ -566,6 +566,9 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
 		if fx, ok := ext.(*FoldersExtension); ok {
 			fx.app = a
 		}
+		if u, ok := ext.(RunStateUser); ok {
+			u.UseRunState(&RunState{app: a, name: name})
+		}
 		if su, ok := ext.(SubAgentUser); ok {
 			su.UseSubAgents(SubAgentHost{
 				Provider: provider,
