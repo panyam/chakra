@@ -97,7 +97,7 @@ func TestAuditCoversACallRefusedBeforeThePolicy(t *testing.T) {
 func TestExportAuditWritesJSONLines(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 	app := auditSession(t, st, offlineConfig(),
-		calls(toolCall("c1", "read", `{"to":"T1"}`), toolCall("c2", "wipe", `{}`)), chakratest.StubTurn{Text: "done"})
+		calls(toolCall("c1", "read", `{"to":"T1"}`)), calls(toolCall("c2", "wipe", `{}`)), chakratest.StubTurn{Text: "done"})
 	if err := app.RunTurn(context.Background(), "go"); err != nil {
 		t.Fatal(err)
 	}
