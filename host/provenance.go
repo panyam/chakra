@@ -16,6 +16,10 @@ import (
 // derivation never vouches for it, and config has to say so explicitly.
 // Getting this backwards silently disables the mitigation. Other mistakes
 // here only make it noisy.
+//
+// search_tools is on the list although its answer quotes servers' tool
+// descriptions. The model reads the same descriptions in its tool list, and
+// nothing marks them there.
 const (
 	sourceHost          = "host"
 	sourceRunnerControl = "runner-control"
@@ -60,7 +64,7 @@ func (a *App) derivedProvenance(id string) agent.Provenance {
 		return p
 	}
 	switch id {
-	case sourceHost, sourceRunnerControl:
+	case sourceHost, sourceRunnerControl, sourceToolSearch:
 		return agent.ProvenanceOperator
 	}
 	for _, prefix := range agentSourcePrefixes {

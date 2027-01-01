@@ -275,6 +275,7 @@ pkg github.com/panyam/chakra/host, type Config struct, Stuck *StuckDetectorConfi
 pkg github.com/panyam/chakra/host, type Config struct, SubAgents []SubAgentConfig
 pkg github.com/panyam/chakra/host, type Config struct, TaskGraceSec int
 pkg github.com/panyam/chakra/host, type Config struct, Team *HostTeamConfig
+pkg github.com/panyam/chakra/host, type Config struct, ToolSearch *ToolSearchConfig
 pkg github.com/panyam/chakra/host, type Config struct, Triggers []TriggerConfig
 pkg github.com/panyam/chakra/host, type Config struct, TurnWaitServersSec int
 pkg github.com/panyam/chakra/host, type ConnectionConfig = connection.Config
@@ -545,6 +546,9 @@ pkg github.com/panyam/chakra/host, type ThinkingHint = connection.ThinkingHint
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct, Arguments map[string]any
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct, Name string
+pkg github.com/panyam/chakra/host, type ToolSearchConfig struct
+pkg github.com/panyam/chakra/host, type ToolSearchConfig struct, Limit int
+pkg github.com/panyam/chakra/host, type ToolSearchConfig struct, Pinned []string
 pkg github.com/panyam/chakra/host, type ToolsChanger interface
 pkg github.com/panyam/chakra/host, type ToolsChanger interface, SetToolsChanged(func())
 pkg github.com/panyam/chakra/host, type TriggerConfig struct

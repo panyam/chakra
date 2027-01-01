@@ -51,6 +51,10 @@ type Config struct {
 	// other, since two detectors both act on each finding.
 	Stuck *StuckDetectorConfig `json:"stuck,omitempty"`
 
+	// ToolSearch offers the main agent a search_tools tool in place of the
+	// servers' full tool lists. Nil offers every tool on every call.
+	ToolSearch *ToolSearchConfig `json:"toolSearch,omitempty"`
+
 	// MaxEventLogRetention bounds the in-memory session event log. The log
 	// is a gocurrent.Queue, emit appends to it, and Subscribe replays it.
 	// Zero is the default and keeps the log unbounded, as it was before this
@@ -1068,6 +1072,11 @@ func (c *Config) Validate() error {
 	}
 	if c.Stuck != nil {
 		if _, err := c.Stuck.policy(); err != nil {
+			return err
+		}
+	}
+	if c.ToolSearch != nil {
+		if err := c.ToolSearch.validate(c); err != nil {
 			return err
 		}
 	}

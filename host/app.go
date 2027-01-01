@@ -50,7 +50,11 @@ type App struct {
 	// ended) for the RunStore.
 	framing atomic.Bool
 
-	sources  *agent.MultiSource
+	sources *agent.MultiSource
+	// searchableSources holds the source ids Config.ToolSearch covers. It is
+	// set once, before any server connects.
+	searchableSources map[string]bool
+
 	owners   toolOwners
 	history  []agent.Message
 	replOut  io.Writer // terminal REPL draws its own prompt here
@@ -607,6 +611,23 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		return nil, err
 	}
 
+	var toolSearch *agent.ToolSearch
+	if cfg.ToolSearch != nil {
+		if err := cfg.ToolSearch.validate(cfg); err != nil {
+			return nil, fmt.Errorf("host: %w", err)
+		}
+		app.searchableSources = map[string]bool{}
+		for _, sc := range cfg.Servers {
+			app.searchableSources[sc.ID] = true
+		}
+		for _, ns := range o.toolSources {
+			app.searchableSources[ns.id] = true
+		}
+		if toolSearch, err = app.buildToolSearch(cfg.ToolSearch); err != nil {
+			return nil, err
+		}
+	}
+
 	// Build one client per server and hand it to the connection Group, which
 	// connects them asynchronously and calls the observer as each transitions.
 	// A server's tools register the moment it becomes ready (registerServerTools).
@@ -934,6 +955,13 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		// when the operator opts in (issue 1176); nil (default) keeps preempt
 		// advisory-only. GrantAllPreempts trusts every configured persona equally.
 		PreemptGrant: preemptGrantFor(cfg.AllowPreempt),
+	}
+	if toolSearch != nil {
+		// First in both chains: a later stage, such as the stuck detector's
+		// drop-tools, narrows what the search offered, and a call to a tool
+		// that isn't loaded is refused before anything judges it.
+		runnerCfg.StepStages = append([]agent.StepStage{toolSearch.StepStage()}, runnerCfg.StepStages...)
+		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, toolSearch.WrapToolCall)
 	}
 	// Spotlighting goes before the gate: the gate decides on unmarked
 	// arguments, and a call it denies never produces a result to mark.
