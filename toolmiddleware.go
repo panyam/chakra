@@ -105,6 +105,12 @@ type ToolCallInfo struct {
 	// tools report true.
 	Idempotent bool
 
+	// NotOffered says the step's model call didn't offer this tool, because a
+	// Selector or a request stage left it out. The call still runs unless a
+	// middleware refuses it. ToolSearch refuses it, so the model loads the
+	// tool first. It is also true for a name no tool has.
+	NotOffered bool
+
 	// Class is the gate's classifier verdict on this call. It is nil when no
 	// classifier claimed the call. The gate sets it before deciding, so the
 	// ask and its renderer see why the gate is asking about a call. By then

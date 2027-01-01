@@ -31,6 +31,8 @@ prefixed with the rule's name, and devloop also writes it to `logs/<rule>.log`.
 | `coding` | `:8096/code/` | the coding agent on a fresh copy of `examples/coding-harness`'s fixture, with chat beside it at `/chat/` |
 | `copilot` | `:8781`, `:8782` | the kanban board, with copilot on the second port |
 | `host-exercise` | `:8790/mcp` | the host exercise's MCP server, with no page |
+| `helpdesk` | `:8789/mcp` | the work agent's fake helpdesk, an MCP server with no page. `make -C examples/agents/helpdesk desk LIVE=<connection>` chats with it |
+| `ui-builder` | `:8097` | one screen that the agent and you edit together |
 | `docs` | `:8085/chakra/` | the docs site |
 
 The coding demo uses :8096 because the shared llama-servers from `make llm-serve` listen on 8091 to
@@ -44,8 +46,9 @@ Each demo runs on a stub model by default, so `make dev` needs no key:
 - The coding demo runs `--coding-demo`. Its scripted model reads `stats/stats.go`, runs the tests,
   patches `Sum` and runs them again. The file tools, shell and approval prompts are real.
 - copilot runs `--stub`.
+- ui-builder runs the exercise's scripted model, which knows only the sample requests on the page.
 
-`make dev DEV_LIVE=haiku` runs agentweb, the coding demo and copilot on a real model instead.
+`make dev DEV_LIVE=haiku` runs agentweb, the coding demo, copilot and ui-builder on a real model instead.
 `DEV_LIVE` picks a connection from `DEV_PROFILE`, as `LIVE` does for the exercises.
 `DEV_PROFILE` defaults to `~/.agentchat/exercise-agents.json`. For a local model, start it
 first with `make llm-serve MODEL=qwen3-4b`, then pass `DEV_LIVE=qwen3-4b`. Each demo keeps its own
@@ -69,7 +72,8 @@ A mission adds its demo in the PR that builds it. That takes three edits:
 
 1. Build its binary in `scripts/dev/build.sh`, with one line in `DEMOS`: a name, its module
    directory and its package.
-2. Start it in `scripts/dev/run.sh`, with one case. Pick a fixed port no other demo uses. Run a stub
+2. Start it in `scripts/dev/run.sh`, with one case. Pick a fixed port no other demo uses,
+   outside 8091 to 8099. The llama-servers and the web e2e tests (`ports.ts`) use those. Run a stub
    model when `DEV_LIVE` is empty, and `live_dir` gives a copy of the demo's config on the live
    connection.
 3. Add a rule to `.devloop.yaml` that watches `bin/dev/<name>.built` and `scripts/dev/run.sh`, and a
@@ -77,7 +81,7 @@ A mission adds its demo in the PR that builds it. That takes three edits:
 
 Two shapes have come up:
 
-- **A demo with its own MCP server**, such as the helpdesk fake for #635. Give the server and the
+- **A demo with its own MCP server and its own agent process.** Give the server and the
   agent a rule each, so each gets its own log prefix and restarts on its own. The agent's case in
   `run.sh` waits until the server answers before it starts.
 - **A demo app in Docker**, such as the screen agent's web app for #616. Run the app with

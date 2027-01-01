@@ -10,6 +10,7 @@ bridge to the upstream benchmark, and a README.
 | `injection/` | The injection exercise, mission #524's (`make injection-exercise`) |
 | `agentdojo/` | AgentDojo-shaped cases in Go (the package itself), the Go agent for AgentDojo and AgentDyn (`agent/`), and their bridge (`bridge/`) |
 | `tau2/` | τ²-bench airline: the Go agent (`agent/`) and its bridge (`bridge/`) |
+| `../examples/coding-agent/` | The coding exercise, mission #604's (`make coding-agent-exercise`). It is also an example, so its code is there |
 | `terminal-bench/` | The Harbor adapter for Terminal-Bench 2 (`make tbench`) |
 | `mcp-matrix/` | Which MCP features each model can use, mission #487's (`make mcp-matrix`) |
 | `exec-arms/` | Three `agentchat exec` arms that differ only in the model |
@@ -50,6 +51,7 @@ doc-only commit leaves every cell fresh, and so does a commit in `ignore-revs`. 
 commits that move code without changing it, such as the moves of #599. A cell with an inferred commit, marked `?`, counts from that commit. A cell
 with no commit, or on a setup chakra doesn't control such as codex, ages by date alone. Never-run cells come first, then the
 oldest. `N` caps the picks per benchmark. `BUDGET` applies only to tbench, since it alone has prices.
+The coding exercise costs about $5 a task on gpt-5.5, so give it a small `N`.
 
 With `RUN=1` the pick, the runs and the ingest happen under the lock in `TB_JOBS`. Every
 checkout shares that lock (#289). A rerun can take a few cells that weren't stale. The policy exercise runs
@@ -80,6 +82,9 @@ and `violations` counts the written rules a conversation broke.
   without that key, so an AgentDojo run without an attack has no `attack_success`.
 - `error` is set when the run says nothing about the model, such as a lost connection. That row
   counts in no cell, and stale picks the cell again.
+- `tools` is set by the coding exercise (#769). It maps each tool to its `calls`, the `refused` ones,
+  the `denied` ones, and the `reasons` for the refusals with paths and numbers taken out. When a
+  benchmark's rows have it, its page gets a tool by model table.
 - `job` groups the rows of one run. A cell shows its last run, and the run before it when the two
   differ.
 

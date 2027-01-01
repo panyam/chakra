@@ -7,11 +7,13 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - Five feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent. Each is worked in its own session and worktree. Mission #337 is paused, and #607's benchmarks are parked.
 - #711 (terminal, browser and phone on one live session) closed on 2026-12-31, after the user tried it on their phone. `make attach-exercise` passed all 7 steps at c891f4fa.
-- #604 has 12 of 27 tickets closed. In flight: #769 (which tools suit each model), being planned. Next by the queue: #610. #692, #693 and #694 are ready too, now that #691 is closed. `make coding-harness-exercise` and the stub `make coding-agent-exercise` pass at 588c167a. `make attach-exercise` last passed at 10279a35. `make coding-agent-exercise LIVE=deepseek` ran on 2026-12-31 at 9b4449f4: spec 40/81 over ten tasks, tests 6/11, pr_tests 0/11. That is the baseline for the spec score, with one run per task.
+- #604 has 13 of 28 tickets closed. In flight: #769 (PR 772 merged, and its second PR isn't started), #698 (PR 775) and #699 (PR 774). Next by the queue: #610. #692 and #694 are ready too. #693 closed without merging (PR 768 says why). `make coding-harness-exercise` and the stub `make coding-agent-exercise` pass at 0d8a02b6. `make attach-exercise` last passed at 10279a35. `make coding-agent-exercise LIVE=deepseek` ran on 2026-12-31 at 9b4449f4: spec 40/81 over ten tasks, tests 6/11, pr_tests 0/11. That is the baseline for the spec score, with one run per task.
+- #605 has 4 of 7 tickets closed. `make ui-builder-exercise` passes at 334dcb22, and every change the user makes mid-plan survives. Next: #613.
+- #632 has 6 of 9 tickets closed. `make work-agent-exercise` passes at b5b9d9c5, on the stub and on gemini-3.5-flash-lite, and that run met every target in the mission. Next: #636 (token exchange).
+- #606 and #623 have no exercise yet. #616 and #624 build them.
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - Docsite follow-up: #674. mcpkit follow-up: panyam/mcpkit#1816.
-- #632 has 3 of 9 tickets closed. Next: #635, which builds `make work-agent-exercise`.
-- This run: PR 767 merged and closed #609. #769 is new.
+- This run: PR 772 merged. Dropped the question on harder tasks for #632, since PR 778 added them.
 
 ## Across threads
 
@@ -58,8 +60,11 @@ Where each line of work left off. Work items live in GitHub issues; this file po
   - agentchat shows about 10 lines of each tool result, drawn by its type, with a link for an image or a file. `/show <n>` prints a whole result, and space opens it in the notebook. New: `host.WithToolResults` and `host.TerminalOption` (PR 764).
   - agentchat shows images in place in Ghostty, Kitty and iTerm2 3.7, also in tmux with `allow-passthrough` on. A Mermaid block or an SVG becomes a picture with a link to it and one to its source, drawn by a Chrome on the machine. `--pictures` turns images on or off, and `--draw` sets a command for a kind of diagram (PR 765).
   - `"editTools": ["edit_ranges"]` lets `edit_file` take a range by its first and last lines, or an insert beside a line. It is off by default, since gpt-5.5 uses it well and deepseek-chat doesn't. New: `files.EditRanges` (PR 767).
-- **Next action**: #611, #616, #624 or #635, one per worktree, and #610 or #693 for #604. Before #694, run `make coding-agent-exercise LIVE=deepseek CA_SPEC_GIVEN=1`. No live model has run that yet, or run with a practice on. Not tried for real yet: the dogfood agent opening a PR with `gh pr create`. panyam/diffpp#176 waits for the next release.
-- **Watch**: `TestTheConversationSoFar/notebook` in `surfaces/chat` ran out of time once in CI on PR 764, and passed on the rerun. If it fails again, look for a lost last redraw before blaming load.
+  - `toolSearch` in the config offers the model a few pinned tools and `search_tools`, and a match loads for the rest of the turn. It is off by default, and a config with a team refuses it. New: `agent.NewToolSearch`, `agent.SearchToolsName`, `ToolCallInfo.NotOffered`, `host.ToolSearchConfig` (PR 771).
+  - `host.ExportAudit` writes one JSON line per tool call, with the user, the decision, the answer and the outcome. It needs a policy and a run store. New: `host.AuditRecords`, `host.AuditRecord`, `PolicyConfig.ActingAs` (PR 771).
+  - `editTools` on a connection picks the edit tools for its model, and wins over the workspace file's. They change with `/provider` and on routed steps. A wrong value fails at startup. The coding exercise has a benchmark page with each tool's calls and refusals by model. New: `host.ConnectionTools`, `connection.Config.EditTools` (PR 772).
+- **Next action**: the second PR of #769 saves a model call's exact request and replays it with one thing changed. Its first use is why deepseek misuses `edit_ranges`. No live model has run with `editTools` on a connection yet. Other tickets: #613, #616, #624 or #636, one per worktree, and #610 or #692 for #604. Before #694, run `make coding-agent-exercise LIVE=deepseek CA_SPEC_GIVEN=1`. No live model has run that yet, or run with a practice on. Not tried for real yet: the dogfood agent opening a PR with `gh pr create`. panyam/diffpp#176 waits for the next release.
+- **Watch**: #760 makes `TestTheLastUpdateHasTheSettingsThatHold` fail about 2% of its runs, and it turned CI on main red at 9cd089a0 and a9a898f6. "the log follows new text only from its end" in `chat-view.e2e.ts` failed there too, at a9a898f6, and nobody has looked into it. `TestTheConversationSoFar/notebook` in `surfaces/chat` ran out of time once in CI on PR 764, and passed on the rerun. If it fails again, look for a lost last redraw before blaming load.
 - **Open questions**:
   - #646 plans an "inbox API" for approvals that wait for a person. `host.WithInbox` is what the model hasn't read (PR 740). Which one gets another name?
   - Should `ext/policy/cedar` validate policies against a Cedar schema at load time? cedar-go has an experimental validator in `x/exp/schema/validate`. Not filed yet.

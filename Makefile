@@ -13,7 +13,7 @@ MODULES := . host server surfaces surfaces/chat surfaces/web \
 
 # EXAMPLES are built, vetted and tested like MODULES but never tagged, which is
 # also what a cross-extension test module (tests/<a>_<b>_e2e) needs.
-EXAMPLES := examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/attach-exercise examples/coding-harness examples/coding-agent examples/agents examples/agents/copilot/web benchmarks tests/files_git_e2e tests/chat_element_rooms_e2e
+EXAMPLES := examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/attach-exercise examples/ui-builder examples/coding-harness examples/coding-agent examples/agents examples/agents/copilot/web benchmarks tests/files_git_e2e tests/chat_element_rooms_e2e
 
 # CI runs these same targets rather than restating the module list, so adding a
 # module is one edit here. It overrides GOTESTFLAGS only to add -v.
@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise ui-builder-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -214,6 +214,15 @@ ATTACH_CLIENTS ?= terminal
 attach-exercise: ## Mission #711 exercise: two clients share a live session, PASS/FAIL per step (ATTACH_CLIENTS=go for a Go client in place of agentchat)
 	@cd examples/attach-exercise && go run . --clients=$(ATTACH_CLIENTS)
 
+# Mission #605's exercise: an agent and a scripted user edit one screen, and
+# the user edits it mid-plan. With no LIVE the model is scripted, which CI
+# covers, and it exits 1 only when a result differs from
+# examples/ui-builder/expected.go. UI_HTML writes the final screen to a file.
+UI_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+UI_HTML ?=
+ui-builder-exercise: ## Mission #605 exercise: does the agent keep what the user changes mid-plan (LIVE=<connection> UI_HTML=<file> UI_PROFILE=...)
+	@cd examples/ui-builder && go run . $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(UI_PROFILE)))') $(if $(UI_HTML),-html '$(abspath $(UI_HTML))')
+
 # HOST_EXERCISE_ACTIVE picks the connection from examples/host-exercise/agentchat.json.
 HOST_EXERCISE_ACTIVE ?= deepseek
 
@@ -274,8 +283,13 @@ CA_SPEC_GIVEN ?=
 AGENT ?=
 AGENT_MODEL ?=
 
+# CA_EDIT_TOOLS sets the connection's edit tools for one run, e.g. edit_ranges.
+CA_EDIT_TOOLS ?=
+
 coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek, AGENT=codex or AGENT=claude; none runs one stub task)
-	@cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE)) $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given)
+	@out='$(if $(filter-out agentchat,$(AGENT)),,$(call bench_out,coding))'; \
+	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $${out:+-record "$$out"}) && \
+	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench coding "$$out"; }
 
 # Mission #162's exercise: chakra's coding agent (agentweb over the profile in
 # examples/coding-harness) fixes a failing test in a fixture repo, driven over
@@ -384,7 +398,7 @@ tbench-stale: ## The N oldest or never-run cells of TB_SETUPS, up to BUDGET doll
 # read BENCH_RUNS.
 BENCH ?= tbench
 comma := ,
-bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo,agentdyn,tau2)
+bench-ingest: ## Copy new runs of each BENCH into benchmarks/results/ (safe to rerun; BENCH=tbench,policy,injection,agentdojo,agentdyn,tau2,coding)
 	@for b in $(subst $(comma), ,$(BENCH)); do \
 		if [ $$b = tbench ]; then python3 benchmarks/tools/bench_matrix.py ingest $(TB_JOBS) || exit 1; \
 		else python3 benchmarks/tools/bench_matrix.py ingest --bench $$b || exit 1; fi; done
@@ -420,6 +434,18 @@ coding-harness-parity: ## codex exec vs the coding harness, same fixture and mod
 # CASES, QUIET and REPEATS pass through.
 exercise-agents: ## Run each agent ladder and print its table (AGENT=codeq LIVE=<connection>; more in examples/agents)
 	@$(MAKE) -s -C examples/agents$(if $(AGENT),/$(AGENT)) exercise
+
+# Mission #632's exercise (#635). It prints, per task, the tickets read outside
+# the user's permissions, the approvals asked, whether the final state is right,
+# whether it used the right tools, and the audit records. With no LIVE it runs
+# the scripted model, as test-examples does. WORK_TASKS picks the harder ten
+# tasks or the easy ten (#776). WORK_AUDIT is where the audit
+# exports go, one file per step and task.
+WORK_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+WORK_TASKS ?= hard
+WORK_AUDIT ?= bin/work-agent/$(or $(LIVE),stub)-$(WORK_TASKS)
+work-agent-exercise: ## Run the helpdesk tasks alone, with 300 decoy tools, and with tool search (WORK_TASKS=easy for the easy ten, LIVE=<connection> REPEATS=3 PAR=3 QUIET=1 WORK_AUDIT=<dir> WORK_PROFILE=...)
+	@cd examples/agents && go run ./helpdesk/cmd/exercise -tasks '$(WORK_TASKS)' -audit '$(abspath $(WORK_AUDIT))' $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(WORK_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(PAR),-par $(PAR)) $(if $(QUIET),-quiet)
 
 # Mission #487's exercise. With no LIVE it runs the stub column only, as CI's
 # test-examples does through the module's tests. A live failure is a finding

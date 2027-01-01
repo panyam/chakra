@@ -97,6 +97,9 @@ type result struct {
 	// have. They print as "-".
 	Unreported []string `json:"unreported,omitempty"`
 
+	// Tools counts every tool's calls, with why the refused ones failed.
+	Tools toolCounts `json:"tools,omitempty"`
+
 	lookout lookout
 }
 

@@ -41,6 +41,7 @@ func (agentchat) read(path string, res *result) error {
 	sawSummary := false
 	calls := 0
 	read := map[string]*lineSet{}
+	res.Tools = toolCounts{}
 	for sc.Scan() {
 		var fr struct {
 			Kind    string          `json:"kind"`
@@ -61,7 +62,12 @@ func (agentchat) read(path string, res *result) error {
 					} `json:"toolCall"`
 					ToolResult struct {
 						IsError bool `json:"isError"`
+						Content []struct {
+							Text string `json:"text"`
+						} `json:"content"`
 					} `json:"toolResult"`
+					Error  string `json:"error"`
+					Reason string `json:"reason"`
 				}
 			}
 			json.Unmarshal(fr.Payload, &p)
@@ -75,6 +81,11 @@ func (agentchat) read(path string, res *result) error {
 			}
 			if ev.ToolCall != nil {
 				json.Unmarshal(ev.ToolCall.Args, &args)
+				text := ev.Error + ev.Reason
+				for _, c := range ev.ToolResult.Content {
+					text += c.Text
+				}
+				res.Tools.add(ev.Kind, ev.ToolCall.Name, text, ev.ToolResult.IsError)
 			}
 			// A run that hits the step limit has no TurnResult, so its
 			// summary says 0 steps. The events still say how far it got.

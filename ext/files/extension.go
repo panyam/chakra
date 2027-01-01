@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,6 +24,8 @@ import (
 type Extension struct {
 	host.BaseExtension
 	src *Source
+	// active names the current connection. Nil without connections.
+	active func() string
 }
 
 // New builds the extension. Config.Roots confines every path the tools will
@@ -43,6 +46,25 @@ func (e *Extension) Name() string { return "files" }
 // delete_file, list_files and search_files, plus edit_file, apply_patch or
 // both, as Config.EditTools chooses.
 func (e *Extension) Tools() (agent.ToolSource, error) { return e.src, nil }
+
+// SetConnections implements host.ConnectionTools. A connection with its own
+// EditTools is offered those in place of Config.EditTools. It returns an error
+// for a value Config.EditTools would refuse.
+func (e *Extension) SetConnections(conns map[string]host.ConnectionConfig, active func() string) error {
+	own := map[string][]string{}
+	for name, c := range conns {
+		if c.EditTools != nil {
+			own[name] = c.EditTools
+		}
+	}
+	e.active = active
+	return e.src.setConnections(own)
+}
+
+// ToolsFor implements host.ConnectionTools.
+func (e *Extension) ToolsFor(connection string, tools []core.ToolDef) []core.ToolDef {
+	return e.src.toolsFor(connection, tools)
+}
 
 // WritePaths reports which files a writing call is about to touch. It returns
 // the absolute paths that the tool itself will write. A checkpoint or
@@ -72,11 +94,18 @@ func (e *Extension) WritePaths(args map[string]any) []string {
 	return []string{r.abs(rel)}
 }
 
-// PromptSections states the edit discipline the tools enforce.
+// PromptSections states the edit discipline the tools enforce, for the edit
+// tools the active connection is offered. The prompt is built once per turn,
+// so a step routed to another connection keeps it, and that model learns its
+// edit tools from their descriptions.
 func (e *Extension) PromptSections() []host.PromptSection {
 	return []host.PromptSection{host.PromptSectionFunc(func(context.Context) string {
+		connection := ""
+		if e.active != nil {
+			connection = e.active()
+		}
 		offered := map[string]bool{}
-		for _, d := range e.src.defs {
+		for _, d := range e.src.toolsFor(connection, e.src.defs) {
 			offered[d.Name] = true
 		}
 		var b strings.Builder
@@ -89,7 +118,7 @@ after you read it and your edit was written against content that is gone. Read i
 again and redo the edit against what is there now.
 
 `)
-			if e.src.ranges {
+			if slices.Contains(e.src.editFor(connection), EditRanges) {
 				b.WriteString(`Write only the text that changes. To replace a block of more than three lines, give
 its first and last lines as ` + "`from` and `to`" + `, not the whole block as ` + "`old`" + `. To add
 lines, give the line next to them as ` + "`after` or `before`" + `. Use ` + "`old`" + ` for a small exact
@@ -409,4 +438,7 @@ func indent(s string) string {
 	return "  " + strings.ReplaceAll(s, "\n", "\n  ")
 }
 
-var _ host.Extension = (*Extension)(nil)
+var (
+	_ host.Extension       = (*Extension)(nil)
+	_ host.ConnectionTools = (*Extension)(nil)
+)

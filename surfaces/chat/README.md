@@ -381,6 +381,7 @@ flowchart LR
 | `audio` | `true` sends wav or mp3 as `input_audio` |
 | `dim` | embedding width, for the `embedder` |
 | `price` | USD per million tokens, for `exec --json` cost frames |
+| `editTools` | edit tools for this model, in place of the workspace file's `editTools` (same values) |
 | `api`, `entra` | `databricks-unity-ai-gateway` only (below) |
 
 | `type` | Wire |
@@ -576,7 +577,7 @@ go run . --config chat.json --workspace ~/code/project \
 | `exec.writePaths`, `exec.denyRead`, `exec.denyEnv` | override the defaults; `[]` means none |
 | `languageServers` | diagnostics after each edit, `goto_definition`, `find_references` |
 | `repoMap` | a ranked repository map in the system prompt |
-| `editTools` | `["edit_file"]`, `["apply_patch"]`, or both (default). `"edit_ranges"` in place of `"edit_file"` also takes line ranges and inserts, which gpt-5.5 uses well and deepseek-chat doesn't (`ext/files/README.md`) |
+| `editTools` | `["edit_file"]`, `["apply_patch"]`, or both (default). `"edit_ranges"` in place of `"edit_file"` also takes line ranges and inserts, which gpt-5.5 uses well and deepseek-chat doesn't (`ext/files/README.md`). A connection's own `editTools` wins |
 | `plan` | `update_plan`, a checklist that survives compaction |
 | `slots` | named notes on every call (below) |
 | `git` | `git_status`, `git_diff`, `git_log`, and `/diff` |

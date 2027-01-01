@@ -60,6 +60,19 @@ func TestCompareFrames(t *testing.T) {
 	}
 }
 
+// Two runs of one command rarely take the same number of milliseconds.
+func TestObserveLeavesOutHowLongACallTook(t *testing.T) {
+	o := observeLines(t, nil, map[string]string{"frames.jsonl": `{"kind":"runner-event","payload":{"RunnerEvent":{"kind":"tool-end","toolResult":{"structuredContent":{"duration_ms":3,"exit_code":1}},"durationMs":4}}}` + "\n"})
+	for path := range o {
+		if strings.Contains(strings.ToLower(path), "duration") {
+			t.Errorf("observed %s", path)
+		}
+	}
+	if len(o["runner-event.tool-end payload.RunnerEvent.toolResult.structuredContent.exit_code"]) != 1 {
+		t.Errorf("exit_code missing from %v", o)
+	}
+}
+
 func TestObserveLeavesOutWhatTheIssueChanges(t *testing.T) {
 	files := map[string]string{
 		"frames.jsonl": toolEnd("test", "hi") + "> plain output\n",

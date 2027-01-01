@@ -23,6 +23,9 @@ const (
 	recordSessionMessage = "chakra.session-message"
 	// recordAnswer holds an answerRecord.
 	recordAnswer = "chakra.answer"
+	// recordDecision holds a decisionRecord. Only AuditRecords reads it, so a
+	// replay skips it.
+	recordDecision = "chakra.decision"
 )
 
 // ErrReservedRecordKind is App.Record's answer to a record whose kind is
@@ -78,10 +81,12 @@ type answerRecord struct {
 	Action   string `json:"action"`
 	By       string `json:"by,omitempty"`
 	Approval bool   `json:"approval,omitempty"`
+	// CallID is the tool call an approval was for.
+	CallID string `json:"callId,omitempty"`
 }
 
 func answerEvent(ev HostEvent) (agent.Event, bool) {
-	data, err := json.Marshal(answerRecord{Question: ev.Message, Action: ev.Action, By: ev.By, Approval: ev.Approval})
+	data, err := json.Marshal(answerRecord{Question: ev.Message, Action: ev.Action, By: ev.By, Approval: ev.Approval, CallID: ev.callID})
 	if err != nil {
 		return agent.Event{}, false
 	}

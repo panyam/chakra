@@ -37,6 +37,9 @@ func mainErr(argv []string, stdout io.Writer) error {
 	binary := fs.String("agentchat", "", "the agentchat binary (default: build surfaces/chat)")
 	timeout := fs.Duration("timeout", 30*time.Minute, "the limit on one agent run, and on each test run")
 	keep := fs.Bool("keep", false, "keep each task's worktree")
+	editToolsFlag := fs.String("edit-tools", "", "comma-separated edit tools to offer, such as edit_ranges, set as the connection's editTools in a copy of the config")
+	commit := fs.String("commit", "", "the chakra commit the agent is built from, kept in run.json")
+	record := fs.String("record", "", "the directory run.json goes to (default: -out), so a run can be kept without its much larger logs")
 	check := fs.Bool("check", false, "run no agent; show that each task's PR tests and spec cases fail at base and pass at fix")
 	spec := fs.Bool("spec", false, "run no agent; grade base, fix and each -diffs tree against each task's spec")
 	given := fs.Bool("spec-given", false, "add the names each spec assumes to its prompt, and print the score as spec_given")
@@ -67,6 +70,9 @@ func mainErr(argv []string, stdout io.Writer) error {
 	}
 	if *agentName != "agentchat" && *live != "" {
 		return fmt.Errorf("-live picks agentchat's connection, so it doesn't go with -agent %s", *agentName)
+	}
+	if *agentName != "agentchat" && *editToolsFlag != "" {
+		return fmt.Errorf("-edit-tools sets agentchat's edit tools, so it doesn't go with -agent %s", *agentName)
 	}
 	buildCache, modCache, err := goCaches(*out)
 	if err != nil {
@@ -130,6 +136,26 @@ func mainErr(argv []string, stdout io.Writer) error {
 		}
 	}
 	fmt.Fprintf(stdout, "coding-agent: %d task(s) for %s, output in %s\n", len(tasks), *agentName, *out)
+	if *editToolsFlag != "" {
+		if err := os.MkdirAll(*out, 0o755); err != nil {
+			return err
+		}
+		if tf.Config, err = withEditTools(tf.path(tf.Config), *out, *live, strings.Split(*editToolsFlag, ",")); err != nil {
+			return err
+		}
+	}
+	// run.json is for the coding page, which compares chakra's tools by model.
+	recorded := *agentName == "agentchat" && !stub
+	arm := ""
+	if recorded {
+		if arm, err = armOf(tf.path(tf.Config), tf.path(tf.Workspace), *live, *given); err != nil {
+			return err
+		}
+	}
+	if *record == "" {
+		*record = *out
+	}
+	started := time.Now()
 	var results []result
 	for _, t := range tasks {
 		r, err := runTask(ctx, tf, t, o)
@@ -138,6 +164,11 @@ func mainErr(argv []string, stdout io.Writer) error {
 		}
 		fmt.Fprintln(stdout, r.line())
 		results = append(results, r)
+		if recorded {
+			if err := writeRun(*record, *live, arm, *commit, started, results); err != nil {
+				return err
+			}
+		}
 	}
 	fmt.Fprintln(stdout, total(results))
 	if stub {

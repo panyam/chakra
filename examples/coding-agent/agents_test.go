@@ -49,8 +49,13 @@ func runFake(t *testing.T, name string) (report string, args, env []string) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := mainErr([]string{"-agent", name, "-tasks", path, "-out", t.TempDir()}, &out); err != nil {
+	outDir := t.TempDir()
+	if err := mainErr([]string{"-agent", name, "-tasks", path, "-out", outDir}, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
+	}
+	// The coding page compares chakra's tools, so it has no row for this run.
+	if _, err := os.Stat(filepath.Join(outDir, "run.json")); !os.IsNotExist(err) {
+		t.Errorf("run.json: %v, want none", err)
 	}
 	lines := func(file string) []string {
 		b, err := os.ReadFile(filepath.Join(dir, file))
@@ -236,5 +241,12 @@ func TestAgentFlagErrors(t *testing.T) {
 		if err := mainErr(append(args, "-out", t.TempDir()), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: err = %v, want %q", args, err, want)
 		}
+	}
+}
+
+func TestEditToolsIsForAgentchatOnly(t *testing.T) {
+	err := mainErr([]string{"-agent", "codex", "-edit-tools", "edit_ranges"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "-edit-tools") {
+		t.Errorf("err = %v, want one about -edit-tools", err)
 	}
 }

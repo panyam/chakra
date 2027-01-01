@@ -66,6 +66,15 @@ copilot)
 host-exercise)
 	exec "$BIN/host-exercise" --serve localhost:8790
 	;;
+helpdesk)
+	exec "$BIN/helpdesk" --addr localhost:8789
+	;;
+ui-builder)
+	if [ -z "$LIVE" ]; then
+		exec "$BIN/ui-builder" --serve localhost:8097
+	fi
+	exec "$BIN/ui-builder" --serve localhost:8097 --live "$LIVE" --profile "$PROFILE"
+	;;
 docs)
 	cd "$ROOT/docs/site"
 	CHAKRA_DOCS_ENV=dev exec "$BIN/docsite" --addr localhost:8085

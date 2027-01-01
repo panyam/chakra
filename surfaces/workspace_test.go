@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/ext/exec"
+	"github.com/panyam/chakra/ext/files"
 	"github.com/panyam/chakra/ext/lsp"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/mcpkit/core"
@@ -533,6 +535,66 @@ func TestWorkspaceFileEditTools(t *testing.T) {
 	}
 	if got["edit_file"] || !got["apply_patch"] {
 		t.Errorf("tools = %v, want apply_patch without edit_file", got)
+	}
+}
+
+// TestAConnectionsEditToolsReachASession switches models in a session with
+// undo on. The edit runs without an ask only if it is still marked reversible
+// after the host narrows the tools, which takes the checkpoint wrapper passing
+// both methods through.
+func TestAConnectionsEditToolsReachASession(t *testing.T) {
+	ws := t.TempDir()
+	note := filepath.Join(ws, "note.txt")
+	if err := os.WriteFile(note, []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	insert, _ := json.Marshal(map[string]any{"path": "note.txt", "expect_hash": files.Hash("a\n"), "edits": []any{map[string]any{"after": "a", "new": "b"}}})
+	stubs := map[string]*chakratest.StubProvider{
+		"deepseek-chat": chakratest.NewStubProvider(chakratest.StubTurn{Text: "hi"}),
+		"gpt-5.5": chakratest.NewStubProvider(
+			chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "edit_file", Args: core.NewRawJSON(insert)}}},
+			chakratest.StubTurn{Text: "done"}),
+	}
+	app, err := BuildApp(AppSpec{
+		Config: &host.Config{
+			Approval: &host.ApprovalConfig{Mode: "reversible-auto"},
+			Connections: &host.ConnectionsConfig{Active: "deepseek", Connections: map[string]host.ConnectionConfig{
+				"deepseek": {BaseURL: "http://127.0.0.1:1", Model: "deepseek-chat"},
+				"gpt":      {BaseURL: "http://127.0.0.1:1", Model: "gpt-5.5", EditTools: []string{files.EditRanges}},
+			}},
+		},
+		Workspace: WorkspaceConfig{Roots: []string{ws}, CheckpointStore: t.TempDir(), EditTools: []string{"edit_file"}},
+		Options:   []host.AppOption{host.WithProviderBuilder(func(c host.ConnectionConfig) (agent.Provider, error) { return stubs[c.Model], nil })},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	ctx := context.Background()
+	if err := app.RunTurn(ctx, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.SwitchProvider("gpt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RunTurn(ctx, "add b"); err != nil {
+		t.Fatal(err)
+	}
+	for model, want := range map[string]bool{"deepseek-chat": false, "gpt-5.5": true} {
+		req := stubs[model].Requests()[0]
+		i := slices.IndexFunc(req.Tools, func(d core.ToolDef) bool { return d.Name == "edit_file" })
+		if i < 0 {
+			t.Fatalf("%s has no edit_file", model)
+		}
+		if b, _ := json.Marshal(req.Tools[i].InputSchema); strings.Contains(string(b), `"from"`) != want {
+			t.Errorf("%s: edit_file takes ranges = %v, want %v", model, !want, want)
+		}
+		if strings.Contains(req.Instructions, "`from` and `to`") != want {
+			t.Errorf("%s: the prompt explains ranges = %v, want %v", model, !want, want)
+		}
+	}
+	if got, _ := os.ReadFile(note); string(got) != "a\nb\n" {
+		t.Errorf("note = %q, want the insert to run without an ask", got)
 	}
 }
 

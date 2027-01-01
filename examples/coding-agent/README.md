@@ -82,6 +82,23 @@ same checkout, and the same grade.
 - **A run that never starts**, such as one with a bad key, stops the exercise. One that the timeout kills
   gets a grade for what it did.
 
+## Which tools suit which model
+
+A live run of chakra's agent also writes `run.json`, with each tool's calls, its refused and denied ones, and why the
+refused ones failed. `make coding-agent-exercise` keeps it in `BENCH_RUNS` and copies it into
+`benchmarks/results/coding/`. The [coding page](https://panyam.github.io/chakra/benchmarks/coding.html)
+shows a tool by model table from those files (#769). Commit the new file to publish it.
+
+`CA_EDIT_TOOLS` picks the edit tools for one run, so two arms can be compared on one model:
+
+```
+make coding-agent-exercise LIVE=deepseek CA_ONLY=544,661 CA_EDIT_TOOLS=edit_file,apply_patch
+make coding-agent-exercise LIVE=deepseek CA_ONLY=544,661 CA_EDIT_TOOLS=edit_ranges,apply_patch
+```
+
+When an arm does better, set `editTools` on that connection in the config. A person does that step.
+The numbers never go into the model's prompt, and chakra has no built-in table of models.
+
 ## Tasks
 
 A task file names the repo, the config, the workspace and the test command, then the tasks. Paths

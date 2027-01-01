@@ -18,6 +18,7 @@ pkg github.com/panyam/chakra, const DispositionForbidden CallDisposition
 pkg github.com/panyam/chakra, const DispositionReadOnly CallDisposition
 pkg github.com/panyam/chakra, const DispositionReversible CallDisposition
 pkg github.com/panyam/chakra, const DispositionUnknown CallDisposition
+pkg github.com/panyam/chakra, const DocAuthorAgent
 pkg github.com/panyam/chakra, const EffortHigh
 pkg github.com/panyam/chakra, const EffortLow
 pkg github.com/panyam/chakra, const EffortMedium
@@ -87,6 +88,7 @@ pkg github.com/panyam/chakra, const ScopeTurn StepScope
 pkg github.com/panyam/chakra, const ScreenBlock ScreenAction
 pkg github.com/panyam/chakra, const ScreenFlag ScreenAction
 pkg github.com/panyam/chakra, const ScreenPass ScreenAction
+pkg github.com/panyam/chakra, const SearchToolsName
 pkg github.com/panyam/chakra, const SignalCustom SignalKind
 pkg github.com/panyam/chakra, const SignalEscalate SignalKind
 pkg github.com/panyam/chakra, const SignalParentToolName
@@ -145,6 +147,7 @@ pkg github.com/panyam/chakra, func NewAgentSource(AgentSourceConfig) (*AgentSour
 pkg github.com/panyam/chakra, func NewAsyncAgentSource(AsyncAgentSourceConfig) (*AsyncAgentSource, error)
 pkg github.com/panyam/chakra, func NewClientSource(*client.Client, ...ClientSourceOption) *ClientSource
 pkg github.com/panyam/chakra, func NewCritiqueGate(CritiqueConfig) (ToolMiddleware, error)
+pkg github.com/panyam/chakra, func NewDocGuard(ToolSource, DocGuardConfig) *DocGuard
 pkg github.com/panyam/chakra, func NewElicitationCoordinator(ElicitationUI) *ElicitationCoordinator
 pkg github.com/panyam/chakra, func NewEventInjectionPolicy(EventInjectionConfig) *EventInjectionPolicy
 pkg github.com/panyam/chakra, func NewFanOutSource(FanOutConfig) (*FanOutSource, error)
@@ -167,6 +170,7 @@ pkg github.com/panyam/chakra, func NewSummarizingCompactor(SummarizingConfig) (*
 pkg github.com/panyam/chakra, func NewTaint(TaintConfig) *Taint
 pkg github.com/panyam/chakra, func NewTeam(TeamConfig) (*Team, error)
 pkg github.com/panyam/chakra, func NewTieredApproval(...TieredOption) *TieredApproval
+pkg github.com/panyam/chakra, func NewToolSearch(ToolSearchConfig) (*ToolSearch, error)
 pkg github.com/panyam/chakra, func NewTriggerPolicy(TriggerPolicyConfig) *TriggerPolicy
 pkg github.com/panyam/chakra, func OffloadedRef(*core.ToolResult) (string, bool)
 pkg github.com/panyam/chakra, func ParseBlobData(string) (string, int64, bool)
@@ -229,6 +233,9 @@ pkg github.com/panyam/chakra, method (*ClientSource) Call(context.Context, strin
 pkg github.com/panyam/chakra, method (*ClientSource) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*DeltaAccumulator) Add(Delta)
 pkg github.com/panyam/chakra, method (*DeltaAccumulator) Result() *ProviderResponse
+pkg github.com/panyam/chakra, method (*DocGuard) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
+pkg github.com/panyam/chakra, method (*DocGuard) StepStage() StepStage
+pkg github.com/panyam/chakra, method (*DocGuard) Tools(context.Context) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, method (*ElicitationCoordinator) Confirm(context.Context, string) (bool, error)
 pkg github.com/panyam/chakra, method (*ElicitationCoordinator) Handler() client.ElicitationHandler
 pkg github.com/panyam/chakra, method (*EndTurnError) Error() string
@@ -296,6 +303,10 @@ pkg github.com/panyam/chakra, method (*TieredApproval) DefaultMode() ApprovalMod
 pkg github.com/panyam/chakra, method (*TieredApproval) SetDefaultMode(ApprovalMode)
 pkg github.com/panyam/chakra, method (*TieredApproval) WrapToolCall(context.Context, ToolCallInfo, ToolCallFunc) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*ToolDeniedError) Error() string
+pkg github.com/panyam/chakra, method (*ToolSearch) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
+pkg github.com/panyam/chakra, method (*ToolSearch) StepStage() StepStage
+pkg github.com/panyam/chakra, method (*ToolSearch) Tools(context.Context) ([]core.ToolDef, error)
+pkg github.com/panyam/chakra, method (*ToolSearch) WrapToolCall(context.Context, ToolCallInfo, ToolCallFunc) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, method (*TriggerPolicy) Add(TriggerBinding)
 pkg github.com/panyam/chakra, method (*TriggerPolicy) Bindings() []TriggerBinding
 pkg github.com/panyam/chakra, method (*TriggerPolicy) Firings() int
@@ -471,6 +482,17 @@ pkg github.com/panyam/chakra, type Delta struct, ToolName string
 pkg github.com/panyam/chakra, type Delta struct, Usage *Usage
 pkg github.com/panyam/chakra, type DeltaAccumulator struct
 pkg github.com/panyam/chakra, type DeltaKind string
+pkg github.com/panyam/chakra, type DocChange struct
+pkg github.com/panyam/chakra, type DocChange struct, AfterRequest bool
+pkg github.com/panyam/chakra, type DocChange struct, By string
+pkg github.com/panyam/chakra, type DocChange struct, Text string
+pkg github.com/panyam/chakra, type DocChange struct, Touched []string
+pkg github.com/panyam/chakra, type DocGuard struct
+pkg github.com/panyam/chakra, type DocGuardConfig struct
+pkg github.com/panyam/chakra, type DocGuardConfig struct, Author string
+pkg github.com/panyam/chakra, type DocGuardConfig struct, Doc SharedDoc
+pkg github.com/panyam/chakra, type DocGuardConfig struct, Touches func(string, map[string]any) ([]string, bool)
+pkg github.com/panyam/chakra, type DocGuardConfig struct, VersionArg string
 pkg github.com/panyam/chakra, type ElicitationCoordinator struct
 pkg github.com/panyam/chakra, type ElicitationUI func(context.Context, core.ElicitationRequest) (core.ElicitationResult, error)
 pkg github.com/panyam/chakra, type Embedder interface
@@ -861,6 +883,8 @@ pkg github.com/panyam/chakra, type SetRunLabelsRequest struct, Labels map[string
 pkg github.com/panyam/chakra, type SetRunLabelsRequest struct, RunID string
 pkg github.com/panyam/chakra, type SetRunLabelsResponse struct
 pkg github.com/panyam/chakra, type SetRunLabelsResponse struct, Found bool
+pkg github.com/panyam/chakra, type SharedDoc interface
+pkg github.com/panyam/chakra, type SharedDoc interface, ChangesSince(context.Context, string) (string, []DocChange, error)
 pkg github.com/panyam/chakra, type Signal struct
 pkg github.com/panyam/chakra, type Signal struct, Data core.RawJSON
 pkg github.com/panyam/chakra, type Signal struct, Kind SignalKind
@@ -984,6 +1008,7 @@ pkg github.com/panyam/chakra, type ToolCallInfo struct, Call ToolCall
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Class *CallClass
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Destructive bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Idempotent bool
+pkg github.com/panyam/chakra, type ToolCallInfo struct, NotOffered bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, PolicyAsk *PolicyAsk
 pkg github.com/panyam/chakra, type ToolCallInfo struct, ReadOnly bool
 pkg github.com/panyam/chakra, type ToolCallInfo struct, Scope RunScope
@@ -1001,6 +1026,11 @@ pkg github.com/panyam/chakra, type ToolOwner struct
 pkg github.com/panyam/chakra, type ToolOwner struct, Def core.ToolDef
 pkg github.com/panyam/chakra, type ToolOwner struct, SourceID string
 pkg github.com/panyam/chakra, type ToolRule int
+pkg github.com/panyam/chakra, type ToolSearch struct
+pkg github.com/panyam/chakra, type ToolSearchConfig struct
+pkg github.com/panyam/chakra, type ToolSearchConfig struct, Limit int
+pkg github.com/panyam/chakra, type ToolSearchConfig struct, Pinned func(core.ToolDef) bool
+pkg github.com/panyam/chakra, type ToolSearchConfig struct, Tools ToolSource
 pkg github.com/panyam/chakra, type ToolSelector func(context.Context, []Message, []core.ToolDef) ([]core.ToolDef, error)
 pkg github.com/panyam/chakra, type ToolSource interface
 pkg github.com/panyam/chakra, type ToolSource interface, Call(context.Context, string, map[string]any) (*core.ToolResult, error)
@@ -1085,6 +1115,7 @@ pkg github.com/panyam/chakra, type Usage struct, ReasoningTokens int
 pkg github.com/panyam/chakra, type WindowStrategy string
 pkg github.com/panyam/chakra, var ErrAmbiguousBlob
 pkg github.com/panyam/chakra, var ErrContextBudget
+pkg github.com/panyam/chakra, var ErrDocMoved
 pkg github.com/panyam/chakra, var ErrInputRequired
 pkg github.com/panyam/chakra, var ErrInvalidBlobHash
 pkg github.com/panyam/chakra, var ErrInvalidBlobRun
@@ -1095,6 +1126,7 @@ pkg github.com/panyam/chakra, var ErrRunDeleteUnsupported
 pkg github.com/panyam/chakra, var ErrSignalAbort
 pkg github.com/panyam/chakra, var ErrTreeBudget
 pkg github.com/panyam/chakra, var ErrTurnStopped
+pkg github.com/panyam/chakra, var ErrUnknownDocVersion
 pkg github.com/panyam/chakra, var ErrUnknownSlot
 pkg github.com/panyam/chakra, var ErrUnknownTool
 pkg github.com/panyam/chakra, var ErrUnsupportedParam
@@ -1142,6 +1174,7 @@ pkg github.com/panyam/chakra/connection, type Config struct, APIKeyEnv string
 pkg github.com/panyam/chakra/connection, type Config struct, Audio bool
 pkg github.com/panyam/chakra/connection, type Config struct, BaseURL string
 pkg github.com/panyam/chakra/connection, type Config struct, Dim int
+pkg github.com/panyam/chakra/connection, type Config struct, EditTools []string
 pkg github.com/panyam/chakra/connection, type Config struct, Entra *EntraConfig
 pkg github.com/panyam/chakra/connection, type Config struct, Images *bool
 pkg github.com/panyam/chakra/connection, type Config struct, MaxTokens int

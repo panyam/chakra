@@ -54,6 +54,9 @@ type Config struct {
 	// from/to, after and before too. On the coding exercise, gpt-5.5 repeated
 	// 64% less text per change with it. deepseek-chat misused the keys, and
 	// its refused edits went from 4% to 15% (#609).
+	//
+	// A connection's own editTools wins over this one, for the calls that
+	// connection answers (#769). See Extension.SetConnections.
 	EditTools []string
 }
 
@@ -76,8 +79,10 @@ type Source struct {
 	base    int
 	exclude []string
 	defs    []core.ToolDef
-	// ranges is true when edit_file takes more than old and new (EditRanges).
-	ranges bool
+	// editTools is Config.EditTools, and byConnection holds the connections that
+	// set their own (#769). Both are fixed before the first tool listing.
+	editTools    []string
+	byConnection map[string][]string
 }
 
 // workspaceRoot is one confined directory: the handle that enforces it and the
@@ -128,7 +133,64 @@ func NewSource(cfg Config) (*Source, error) {
 		}
 		return nil, err
 	}
-	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs, ranges: slices.Contains(cfg.EditTools, EditRanges)}, nil
+	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs, editTools: cfg.EditTools}, nil
+}
+
+// editFor is the edit tools the named connection is offered: its own setting,
+// or Config.EditTools when it has none.
+func (s *Source) editFor(connection string) []string {
+	if own, ok := s.byConnection[connection]; ok {
+		return own
+	}
+	return s.editTools
+}
+
+// setConnections records each connection's own edit tools, and widens the
+// list to every edit tool some connection is offered.
+func (s *Source) setConnections(own map[string][]string) error {
+	if len(own) == 0 {
+		return nil
+	}
+	union := slices.Clone(s.editTools)
+	for name, want := range own {
+		if _, err := editToolDefs(want); err != nil {
+			return fmt.Errorf("connection %q: %w", name, err)
+		}
+		union = append(union, want...)
+	}
+	if s.editTools == nil {
+		union = nil // already every edit tool
+	}
+	defs, err := editToolDefs(union)
+	if err != nil {
+		return err
+	}
+	s.defs, s.byConnection = defs, own
+	return nil
+}
+
+// toolsFor narrows tools, which come from defs, to what the connection is
+// offered. Only the description and schema of edit_file change, so marks a
+// wrapper added to the definitions are kept.
+func (s *Source) toolsFor(connection string, tools []core.ToolDef) []core.ToolDef {
+	want, err := editToolDefs(s.editFor(connection))
+	if err != nil {
+		return tools
+	}
+	byName := make(map[string]core.ToolDef, len(want))
+	for _, d := range want {
+		byName[d.Name] = d
+	}
+	out := make([]core.ToolDef, 0, len(tools))
+	for _, d := range tools {
+		w, ok := byName[d.Name]
+		if !ok {
+			continue
+		}
+		d.Description, d.InputSchema = w.Description, w.InputSchema
+		out = append(out, d)
+	}
+	return out
 }
 
 // Close releases every root directory handle. A long-lived host need not call
@@ -757,6 +819,7 @@ func (s *Source) parseHunks(raw any) ([]hunk, error) {
 	if !ok || len(list) == 0 {
 		return nil, fmt.Errorf("edit_file needs a non-empty edits array")
 	}
+	some, every := s.takesRanges()
 	hunks := make([]hunk, 0, len(list))
 	for i, item := range list {
 		m, ok := item.(map[string]any)
@@ -765,7 +828,7 @@ func (s *Source) parseHunks(raw any) ([]hunk, error) {
 		}
 		old, ok := m["old"].(string)
 		h := hunk{Old: old}
-		if s.ranges {
+		if every || some && hasAnchor(m) {
 			var err error
 			if h, err = parseAnchor(m); err != nil {
 				return nil, fmt.Errorf("edit %d %w", i, err)
@@ -785,6 +848,31 @@ func (s *Source) parseHunks(raw any) ([]hunk, error) {
 		hunks = append(hunks, h)
 	}
 	return hunks, nil
+}
+
+// takesRanges reports whether edit_file takes ranges and inserts for some
+// connection, and whether it does for every one. A call doesn't say which
+// connection made it. So when only some do, an edit counts as a range or an
+// insert if it uses one of those keys, and otherwise a mistake is reported in
+// terms of old and new.
+func (s *Source) takesRanges() (some, every bool) {
+	some = slices.Contains(s.editTools, EditRanges)
+	every = some
+	for _, want := range s.byConnection {
+		r := slices.Contains(want, EditRanges)
+		some, every = some || r, every && r
+	}
+	return some, every
+}
+
+// hasAnchor reports whether an edit uses a key only EditRanges offers.
+func hasAnchor(m map[string]any) bool {
+	for _, k := range []string{"from", "to", "after", "before"} {
+		if v := m[k]; v != nil && v != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // parseAnchor reads where an edit goes. An empty or null key counts as absent,

@@ -149,6 +149,29 @@ app, err := host.NewApp(cfg, out, in, host.WithRunStore(store.WithBlobs(runs, bl
 A big screenshot becomes a line such as `part 1: image/png, 3.0 MB`.
 `read_tool_result(ref, part=1)` returns the image itself.
 
+### Searching for tools
+
+Say the agent is connected to a helpdesk, a CRM and a calendar, with 300 tools between them. Every
+model call sends all 300 definitions. `toolSearch` sends the pinned ones and a `search_tools` tool:
+
+```json
+"toolSearch": { "pinned": ["list_tickets", "get_ticket", "calendar_*"], "limit": 5 }
+```
+
+The model searches for "refund an order", and the best matches are offered until the turn ends.
+
+| Case | What happens |
+|---|---|
+| a server's tool, or one from `WithToolSource` | hidden until a search finds it, unless pinned |
+| the host's own tools and an extension's | always offered |
+| a call to a hidden tool | refused, with a note to call `search_tools`. The refusal doesn't use up a step |
+| the next turn | starts again from the pinned tools |
+| a config with a team | `NewApp` refuses it |
+
+Search hides tools to save tokens. It doesn't take a tool away from the agent, so use a policy for
+that. In `examples/agents/helpdesk`, 300 extra tools took a task from 3,500 tokens to 88,000, and
+search brought it to 5,000.
+
 ## A turn
 
 ```mermaid
@@ -540,9 +563,30 @@ func main() { _ = policyFor(&core.Claims{Subject: "sam", Scopes: []string{"membe
 | rules in a file | `ext/policy/cedar`, with `context.reach` and `@answer("ask")` |
 | what your own tool reaches, such as an order | `PolicyConfig.Reach` |
 | what an extension's tool reaches | `ReachReporter` on the extension |
-| a log of each decision | `PolicyConfig.Recorder` |
+| a log of each decision | `PolicyConfig.Recorder`, or an audit export (below) |
 
 `examples/agents/support/desk.go` does this for a shop's orders.
+
+### An audit export
+
+The host stores each policy decision beside its call, when it has a run store. `ExportAudit` writes
+one JSON line per tool call:
+
+```go sketch
+err := host.ExportAudit(ctx, runs, app.RunID(), file)
+```
+
+| Field | Says |
+|---|---|
+| `principal` | who the session acts for, from `PolicyConfig.Principal` |
+| `actingAs` | whose credential the call used, from `PolicyConfig.ActingAs` |
+| `decision`, `policy`, `reason` | what the policy said |
+| `answer`, `answeredBy` | what the user said, and the label of the client they answered from. The label isn't a checked identity |
+| `outcome`, `detail` | what happened: `ok`, `tool_error`, `failed`, `denied`, `cancelled`, `unavailable` or `unfinished` |
+
+`args` has the call's arguments, so an export can hold an email's text. `AuditRecords` returns the
+same records as Go values. A run without a policy has no `principal` or `decision`. A sub-agent's
+own calls aren't in it.
 
 ### What the check promises
 

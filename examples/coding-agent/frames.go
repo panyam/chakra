@@ -153,7 +153,7 @@ func (o observed) add(name, path string, v any, skip []string) {
 	case map[string]any:
 		for k, sub := range v {
 			next := strings.TrimPrefix(path+"."+k, ".")
-			if k == "durationMs" || skips(skip, name+" "+next) {
+			if k == "durationMs" || k == "duration_ms" || skips(skip, name+" "+next) {
 				continue
 			}
 			o.add(name, next, sub, skip)
