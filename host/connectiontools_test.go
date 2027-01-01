@@ -141,6 +141,31 @@ func TestARoutedStepGetsItsOwnConnectionsTools(t *testing.T) {
 	}
 }
 
+// Tool search hides servers' tools until the model looks for them, and never
+// an extension's. Both stages narrow the same list, so they are tested
+// together.
+func TestConnectionToolsWorkWithToolSearch(t *testing.T) {
+	cfg := testConfig(startTestServer(t).URL)
+	cfg.Connections = twoConn()
+	cfg.ToolSearch = &ToolSearchConfig{}
+	build, built := routingBuilder(map[string][]chakratest.StubTurn{"local": {{Text: "hi"}}})
+	app, err := NewApp(cfg, io.Discard, strings.NewReader(""), WithProviderBuilder(build), WithExtension(&penTools{tools: []string{"pen", "brush"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if err := app.RunTurn(context.Background(), "go"); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, d := range built["local"].Requests()[0].Tools {
+		names = append(names, d.Name)
+	}
+	if !slices.Contains(names, "pen") || slices.Contains(names, "brush") || slices.Contains(names, "echo") || !slices.Contains(names, agent.SearchToolsName) {
+		t.Errorf("tools = %v, want pen and search_tools, without brush or the server's echo", names)
+	}
+}
+
 func TestNarrowKeepsOtherSourcesAndQualifiedNames(t *testing.T) {
 	def := func(n string) core.ToolDef { return core.ToolDef{Name: n} }
 	ct := connectionTools{source: "art", ext: &penTools{}}

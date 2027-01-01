@@ -1153,6 +1153,47 @@ them into an error result. A tool can then decide for itself, without a middlewa
 two turns at once for different sessions. A cache keyed on the Runner would mix them, and one keyed
 on the step count would miss a turn that ends early.
 
+### An edit to a document the user changes too (#612)
+
+A user types a new label while the agent is about to set the same label. `DocGuard` holds the
+agent's edit back, and the model reads what changed. Three things about it weren't obvious.
+
+- **A version and its changes travel together.** A rebased edit gives the model a new version. If the
+  result didn't also list the user's change, the model's next edit would pass the check and overwrite
+  a change it never saw. So every answer lists everything since the model's own version, and versions
+  have a random end so that a model can't guess the next one.
+- **Holding the edit back wasn't enough.** In three runs, gpt-5.4-mini got the refusal and sent the
+  same edit again each time, because the user had asked for it. It couldn't know that the user's
+  change was newer than the request. `DocChange.AfterRequest` says so, and in four more runs nothing
+  was lost. In three of those four, the model also gave up on a later request after an ordinary
+  refusal. We don't know yet whether the new wording causes that.
+- **The check runs after the permission gate**, so the guard wraps the `ToolSource`. The tool still
+  compares the version as it writes, since the user can change the document between the two.
+
+copilot has its own, simpler guard (`examples/agents/copilot/board.go`). It is a middleware that
+refuses any edit to a card the user touched, and it predates this one.
+
+### Tool search keeps no state (#638)
+
+An agent with 306 tools sends 306 definitions on every model call. `ToolSearch` sends the pinned
+ones and `search_tools`, and a match is offered until the turn ends.
+
+- **The stage works out what is loaded from the turn's own `search_tools` calls.** A list kept on the
+  side would be lost on a resume, and two sessions on one Runner would share it.
+- **Hints come from the full tool list.** `toolHints` used to read the offered set, so a hidden tool
+  had no annotations and got the strictest reading. `stepTools` in `runner.go` keeps both lists.
+- **On gemini-3.5-flash-lite it saved tokens and not mistakes.** It picked the right tool among 306
+  in 28 of 30 sessions without the search. Tokens per correct task went from 88,280 to 4,976. A
+  smaller model may differ, and nobody has run one yet.
+
+### The audit reads the run, and a decision is stored only there (#639)
+
+The host stores each policy decision in the RunStore and sends it to no surface, so a live stream
+and a replay keep the same cursors. The auditor is the outermost middleware. Tool search can refuse a call before
+the policy sees it, and that call still gets a record with the user's name. Calls in one step
+run in parallel, so their records can come in either order. To test the
+model's order, put each call in its own step.
+
 ### A tool's argument descriptions go in `jsonschema_description` (#428)
 
 `AddFunc` builds a tool's input schema with invopop/jsonschema. invopop reads a `jsonschema:"..."`
@@ -1163,6 +1204,8 @@ in the agents' READMEs before PR 431 was measured without them. Research's `sour
 them, and Flash-Lite asked it for a source called `google`. Free text goes in a
 `jsonschema_description:"..."` tag, and a fixed set of values in `jsonschema:"enum=a,enum=b"`.
 `TestSchemaTagsAreKeyValues` in `examples/agents` fails on a prose `jsonschema` tag there.
+Nothing checks the other modules. `search_tools`, in the root package, had the same mistake until a
+test read its schema (PR 771).
 
 ### Presets (#282, #300)
 

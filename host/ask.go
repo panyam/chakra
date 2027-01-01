@@ -72,7 +72,7 @@ func (a *App) barrierElicit(local agent.ElicitationUI) agent.ElicitationUI {
 			}
 			action, approval := decided(req, r.res)
 			a.emit(HostEvent{
-				Kind: HostElicitResolved, AskID: int64(off), By: r.by, Action: action, Approval: approval, Message: req.Message,
+				Kind: HostElicitResolved, AskID: int64(off), By: r.by, Action: action, Approval: approval, Message: req.Message, callID: askedCall(ctx),
 				persist: a.session.store != nil && r.err == nil,
 			})
 			return r.res, r.err

@@ -18,6 +18,8 @@ DEMOS="
 agentweb       surfaces/web                 ./cmd/agentweb
 copilot-web    examples/agents/copilot/web  .
 host-exercise  examples/host-exercise       .
+helpdesk       examples/agents              ./helpdesk/cmd/serve
+ui-builder     examples/ui-builder          .
 docsite        docs/site                    .
 "
 

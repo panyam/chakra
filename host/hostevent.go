@@ -270,6 +270,10 @@ type HostEvent struct {
 	// persist asks emit to keep the event in the RunStore too. The spine
 	// clears it before the event reaches the log or an observer.
 	persist bool
+
+	// callID is the tool call that a HostElicitResolved approval was for. Only
+	// the stored answer has it.
+	callID string
 }
 
 // Observer receives the host's HostEvent stream and does whatever it

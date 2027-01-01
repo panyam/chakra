@@ -13,6 +13,7 @@ step changed.
 | [codefix](codefix/README.md) | Fix a bug in a Go module until its tests pass. |
 | [support](support/README.md) | Answer a shop's customers from policy pages, and refund, readdress or hand off through tools. A model plays each customer. |
 | [copilot](copilot/README.md) | Work beside a user on a kanban board inside a `host.App`: see their actions as events, react through a trigger, and don't overwrite what they change mid-turn. |
+| [helpdesk](helpdesk/README.md) | Refund and email a shop's customers through a helpdesk MCP server, signed in as the support worker who asks. They approve each refund and email, and every call goes in an audit export. |
 | [research](research/README.md) | Research a question across snapshots of real Wikipedia and Wikivoyage pages, and answer with citations. |
 | [memory](memory/README.md) | Answer a user's question from earlier conversations that don't fit the model's window, with LongMemEval's questions. |
 | [analyst](analyst/README.md) | Answer questions about a bike share's dirty SQLite database by writing and running SQL, and report the answer. |

@@ -50,7 +50,14 @@ type App struct {
 	// ended) for the RunStore.
 	framing atomic.Bool
 
-	sources  *agent.MultiSource
+	sources *agent.MultiSource
+	// searchableSources holds the source ids Config.ToolSearch covers. It is
+	// set once, before any server connects.
+	searchableSources map[string]bool
+
+	// audit stores each call's policy decision. It is nil without a policy.
+	audit *auditor
+
 	owners   toolOwners
 	history  []agent.Message
 	replOut  io.Writer // terminal REPL draws its own prompt here
@@ -566,7 +573,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// The approval "ask" prompt uses the same FIFO seam as elicitation, so a
 	// gated tool call never stacks a dialog against a concurrent elicitation.
 	ask := func(ctx context.Context, info agent.ToolCallInfo) (bool, error) {
-		ok, err := coord.Confirm(ctx, app.renderApproval(ctx, info))
+		ok, err := coord.Confirm(withAskedCall(ctx, info), app.renderApproval(ctx, info))
 		if ok && err == nil {
 			app.noteApprovedSkillLoad(info)
 		}
@@ -574,7 +581,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	}
 	app.confirm = coord.Confirm
 	choose := func(ctx context.Context, info agent.ToolCallInfo) (agent.Choice, error) {
-		return app.chooseApproval(ctx, info, agent.ElicitationUI(coord.Handler()))
+		return app.chooseApproval(withAskedCall(ctx, info), info, agent.ElicitationUI(coord.Handler()))
 	}
 	classify := app.classifyApproval
 	if cfg.Approval != nil && cfg.Approval.TaintGate {
@@ -594,6 +601,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		if approval == nil {
 			approval = (&ApprovalConfig{Mode: "allow"}).buildApproval(ask, choose, app.rememberKey, classify, app.grantCovers, policyAsk)
 		}
+		app.audit = &auditor{app: app, principal: policy.Principal, actingAs: policy.ActingAs}
 		if app.policy, err = app.buildPolicyGate(policy, approval, cfg.Spotlight.labels()); err != nil {
 			return nil, err
 		}
@@ -608,6 +616,23 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	}
 	if err := app.addToolSources(o.toolSources); err != nil {
 		return nil, err
+	}
+
+	var toolSearch *agent.ToolSearch
+	if cfg.ToolSearch != nil {
+		if err := cfg.ToolSearch.validate(cfg); err != nil {
+			return nil, fmt.Errorf("host: %w", err)
+		}
+		app.searchableSources = map[string]bool{}
+		for _, sc := range cfg.Servers {
+			app.searchableSources[sc.ID] = true
+		}
+		for _, ns := range o.toolSources {
+			app.searchableSources[ns.id] = true
+		}
+		if toolSearch, err = app.buildToolSearch(cfg.ToolSearch); err != nil {
+			return nil, err
+		}
 	}
 
 	// Build one client per server and hand it to the connection Group, which
@@ -937,6 +962,17 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 		// when the operator opts in (issue 1176); nil (default) keeps preempt
 		// advisory-only. GrantAllPreempts trusts every configured persona equally.
 		PreemptGrant: preemptGrantFor(cfg.AllowPreempt),
+	}
+	if app.audit != nil {
+		// Outermost, so a call refused by anything below it still gets a record.
+		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, app.audit.wrapToolCall)
+	}
+	if toolSearch != nil {
+		// Ahead of the other stages and gates: a later stage, such as the stuck detector's
+		// drop-tools, narrows what the search offered, and a call to a tool
+		// that isn't loaded is refused before anything judges it.
+		runnerCfg.StepStages = append([]agent.StepStage{toolSearch.StepStage()}, runnerCfg.StepStages...)
+		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, toolSearch.WrapToolCall)
 	}
 	// Spotlighting goes before the gate: the gate decides on unmarked
 	// arguments, and a call it denies never produces a result to mark.

@@ -113,6 +113,20 @@ func (s *eventSpine) emit(ev HostEvent) (offset int) {
 	return offset
 }
 
+// store queues an event for the RunStore without putting it on the log, so no
+// surface or observer sees it. It takes the next seq like any stored event,
+// and a replay skips its position.
+func (s *eventSpine) store(e agent.Event) {
+	s.appendMu.Lock()
+	defer s.appendMu.Unlock()
+	if s.last.epoch == "" {
+		s.last.epoch = newEpoch()
+	}
+	s.pending = append(s.pending, e)
+	s.last.seq++
+	s.last.k = 0
+}
+
 // beginTurn says the next event opens a turn. That event and every event
 // until endTurn get its TurnStart.
 func (s *eventSpine) beginTurn() {
