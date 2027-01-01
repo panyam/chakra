@@ -31,6 +31,7 @@ prefixed with the rule's name, and devloop also writes it to `logs/<rule>.log`.
 | `coding` | `:8096/code/` | the coding agent on a fresh copy of `examples/coding-harness`'s fixture, with chat beside it at `/chat/` |
 | `copilot` | `:8781`, `:8782` | the kanban board, with copilot on the second port |
 | `host-exercise` | `:8790/mcp` | the host exercise's MCP server, with no page |
+| `ui-builder` | `:8097` | one screen that the agent and you edit together |
 | `docs` | `:8085/chakra/` | the docs site |
 
 The coding demo uses :8096 because the shared llama-servers from `make llm-serve` listen on 8091 to
@@ -44,8 +45,9 @@ Each demo runs on a stub model by default, so `make dev` needs no key:
 - The coding demo runs `--coding-demo`. Its scripted model reads `stats/stats.go`, runs the tests,
   patches `Sum` and runs them again. The file tools, shell and approval prompts are real.
 - copilot runs `--stub`.
+- ui-builder runs the exercise's scripted model, which knows only the sample requests on the page.
 
-`make dev DEV_LIVE=haiku` runs agentweb, the coding demo and copilot on a real model instead.
+`make dev DEV_LIVE=haiku` runs agentweb, the coding demo, copilot and ui-builder on a real model instead.
 `DEV_LIVE` picks a connection from `DEV_PROFILE`, as `LIVE` does for the exercises.
 `DEV_PROFILE` defaults to `~/.agentchat/exercise-agents.json`. For a local model, start it
 first with `make llm-serve MODEL=qwen3-4b`, then pass `DEV_LIVE=qwen3-4b`. Each demo keeps its own

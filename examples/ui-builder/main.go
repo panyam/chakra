@@ -1,0 +1,69 @@
+// Command ui-builder is mission #605's exercise. An agent and a scripted user
+// build one settings screen together, and the user edits it while the agent is
+// in the middle of a plan. It prints each edit, whether it validated, and what
+// happened to the user's changes. With no -live the model is scripted too, and
+// a run that differs from expected.go exits 1.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"time"
+
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/surfaces"
+)
+
+func main() {
+	live := flag.String("live", "", "the connection in -profile to run on, such as haiku; empty runs the scripted model")
+	profile := flag.String("profile", os.ExpandEnv("$HOME/.agentchat/exercise-agents.json"), "an agentchat config with connections")
+	htmlOut := flag.String("html", "", "write the final screen to this file")
+	addr := flag.String("serve", "", "serve the screen as a page at this address, such as localhost:8097, in place of the exercise")
+	flag.Parse()
+	if err := run(*live, *profile, *htmlOut, *addr); err != nil {
+		fmt.Fprintln(os.Stderr, "ui-builder:", err)
+		os.Exit(1)
+	}
+}
+
+func run(live, profile, htmlOut, addr string) error {
+	requests := session()
+	name, model := "scripted", agent.Provider(scripted{requests: requests})
+	if live != "" {
+		m, err := surfaces.LiveModel(profile, live)
+		if err != nil {
+			return err
+		}
+		name, model = m.Name, m.Provider
+	}
+	if addr != "" {
+		if s, ok := model.(scripted); ok {
+			s.pause = 1500 * time.Millisecond
+			model = s
+		}
+		return serve(addr, name, model, requests)
+	}
+	outcomes, root, err := play(context.Background(), model, requests, os.Stdout)
+	if err != nil {
+		return err
+	}
+	summarize(os.Stdout, name, outcomes)
+	if htmlOut != "" {
+		if err := os.WriteFile(htmlOut, []byte(previewPage(root)), 0o644); err != nil {
+			return err
+		}
+	}
+	// A live miss is a finding about the model, so only a scripted run fails.
+	if live != "" {
+		return nil
+	}
+	if s := surprises(outcomes, expectedLosses); len(s) > 0 {
+		for _, line := range s {
+			fmt.Fprintln(os.Stderr, line)
+		}
+		return fmt.Errorf("%d results differ from expected.go", len(s))
+	}
+	return nil
+}
