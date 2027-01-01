@@ -29,6 +29,10 @@ func New(cfg Config) (*Extension, error) {
 	return &Extension{src: src}, nil
 }
 
+// Source is the extension's tool source, for a caller that runs a configured
+// command itself with Source.RunCommand.
+func (e *Extension) Source() *Source { return e.src }
+
 // Middleware runs Config.Checks after each write. See
 // Source.CheckAfterWrite.
 func (e *Extension) Middleware() []agent.ToolMiddleware {
