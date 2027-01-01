@@ -45,13 +45,13 @@ func run(live, profile, htmlOut, addr string) error {
 		}
 		return serve(addr, name, model, requests)
 	}
-	outcomes, root, err := play(context.Background(), model, requests, os.Stdout)
+	res, err := play(context.Background(), model, requests, os.Stdout)
 	if err != nil {
 		return err
 	}
-	summarize(os.Stdout, name, outcomes)
+	summarize(os.Stdout, name, res)
 	if htmlOut != "" {
-		if err := os.WriteFile(htmlOut, []byte(previewPage(root)), 0o644); err != nil {
+		if err := os.WriteFile(htmlOut, []byte(previewPage(res.screen)), 0o644); err != nil {
 			return err
 		}
 	}
@@ -59,7 +59,7 @@ func run(live, profile, htmlOut, addr string) error {
 	if live != "" {
 		return nil
 	}
-	if s := surprises(outcomes, expectedLosses); len(s) > 0 {
+	if s := surprises(res.outcomes, expectedLosses); len(s) > 0 {
 		for _, line := range s {
 			fmt.Fprintln(os.Stderr, line)
 		}

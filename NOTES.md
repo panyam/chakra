@@ -1156,7 +1156,7 @@ on the step count would miss a turn that ends early.
 ### An edit to a document the user changes too (#612)
 
 A user types a new label while the agent is about to set the same label. `DocGuard` holds the
-agent's edit back, and the model reads what changed. Three things about it weren't obvious.
+agent's edit back, and the model reads what changed. These things about it weren't obvious.
 
 - **A version and its changes travel together.** A rebased edit gives the model a new version. If the
   result didn't also list the user's change, the model's next edit would pass the check and overwrite
@@ -1165,8 +1165,15 @@ agent's edit back, and the model reads what changed. Three things about it weren
 - **Holding the edit back wasn't enough.** In three runs, gpt-5.4-mini got the refusal and sent the
   same edit again each time, because the user had asked for it. It couldn't know that the user's
   change was newer than the request. `DocChange.AfterRequest` says so, and in four more runs nothing
-  was lost. In three of those four, the model also gave up on a later request after an ordinary
-  refusal. We don't know yet whether the new wording causes that.
+  was lost.
+- **A model stops when the place it was given is gone, and the wording isn't why.** The user asks for
+  a select after the email input, then moves that input to another section. gpt-5.4-mini says so and
+  stops, in 4 of 5 runs. Different wording gave the same 4 of 5, and a note before each step didn't
+  change it either (#614).
+- **The guard tells the model only when it edits.** An agent with nothing left to edit never heard of
+  the change. `StepStage` adds a note before each model call, and takes the last version the model saw
+  from the messages. State on the side would be wrong after a rolled-back turn. The note has to give
+  the new version, or the guard holds the next edit for a change the model just read about (#614).
 - **The check runs after the permission gate**, so the guard wraps the `ToolSource`. The tool still
   compares the version as it writes, since the user can change the document between the two.
 
