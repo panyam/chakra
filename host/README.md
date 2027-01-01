@@ -597,7 +597,7 @@ err := host.ExportAudit(ctx, runs, app.RunID(), file)
 | Field | Says |
 |---|---|
 | `principal` | who the session acts for, from `PolicyConfig.Principal` |
-| `actingAs` | whose credential the call used, from `PolicyConfig.ActingAs` |
+| `actingAs` | who made the call, from `PolicyConfig.ActingAs`. It is the agent when it acts for the principal with an exchanged token, or else whoever's credential it used |
 | `decision`, `policy`, `reason` | what the policy said |
 | `answer`, `answeredBy` | what the user said, and the label of the client they answered from. The label isn't a checked identity |
 | `outcome`, `detail` | what happened: `ok`, `tool_error`, `failed`, `denied`, `cancelled`, `unavailable` or `unfinished` |

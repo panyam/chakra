@@ -355,7 +355,7 @@ func (x *Exercise) driver(w wiring, set taskSet) eval.Driver {
 				// put the agent here beside them (#636).
 				ActingAs: func(_ context.Context, source string) string {
 					if source == "helpdesk" {
-						return user
+						return AgentID
 					}
 					return ""
 				},
