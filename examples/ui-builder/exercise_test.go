@@ -18,7 +18,7 @@ func TestTheScriptedSession(t *testing.T) {
 		t.Errorf("the mission asks for at least 10 requests, and there are %d", len(requests))
 	}
 	var out strings.Builder
-	res, err := play(t.Context(), scripted{requests: requests}, requests, &out)
+	res, err := play(t.Context(), scripted{requests: requests}, scriptedLook(), requests, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func (u unguarded) Call(ctx context.Context, name string, args map[string]any) (
 // changes.
 func TestWithoutTheGuardTheUserLosesChanges(t *testing.T) {
 	requests := session()
-	res, err := playWith(t.Context(), scripted{requests: requests}, requests, io.Discard, func(d *doc) (agent.ToolSource, []agent.StepStage, error) {
+	res, err := playWith(t.Context(), scripted{requests: requests}, scriptedLook(), requests, io.Discard, func(d *doc) (agent.ToolSource, []agent.StepStage, error) {
 		src, err := rawTools(d)
 		return unguarded{src}, nil, err
 	})
@@ -64,7 +64,7 @@ func TestWithoutTheGuardTheUserLosesChanges(t *testing.T) {
 // stage.
 func TestWithoutTheStageTheAgentMissesEdits(t *testing.T) {
 	requests := session()
-	res, err := playWith(t.Context(), scripted{requests: requests}, requests, io.Discard, func(d *doc) (agent.ToolSource, []agent.StepStage, error) {
+	res, err := playWith(t.Context(), scripted{requests: requests}, scriptedLook(), requests, io.Discard, func(d *doc) (agent.ToolSource, []agent.StepStage, error) {
 		g, err := docTools(d)
 		return g, nil, err
 	})
@@ -93,7 +93,7 @@ func TestWithoutTheStageTheAgentMissesEdits(t *testing.T) {
 func TestAnUnexpectedResultIsReported(t *testing.T) {
 	requests := session()
 	requests[0].plan = nil
-	res, err := play(t.Context(), scripted{requests: requests}, requests, io.Discard)
+	res, err := play(t.Context(), scripted{requests: requests}, scriptedLook(), requests, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}

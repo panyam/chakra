@@ -13,6 +13,7 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/practice"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -35,7 +36,7 @@ type demo struct {
 }
 
 type logLine struct {
-	Who  string `json:"who"` // "you", "agent", or "user edit"
+	Who  string `json:"who"` // "you", "agent", "user edit" or "look"
 	Text string `json:"text"`
 }
 
@@ -47,14 +48,22 @@ type state struct {
 	Log  []logLine `json:"log"`
 }
 
-func newDemo(ctx context.Context, model agent.Provider, requests []request) (*demo, error) {
+func newDemo(ctx context.Context, model agent.Provider, look lookConfig, requests []request) (*demo, error) {
 	s := &demo{doc: newDoc(), requests: requests, ctx: ctx, moved: make(chan struct{})}
 	s.doc.changed = func() { s.update(func() {}) }
 	tools, err := docTools(s.doc)
 	if err != nil {
 		return nil, err
 	}
-	s.app, err = newApp(model, loggedTools{tools, s}, host.WithStepStages(tools.StepStage()))
+	ext, err := look.extension(s.doc, func(res practice.Result, _ error) {
+		if found, _, _ := strings.Cut(res.Report, "\n"); found != "" {
+			s.note("look", found)
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.app, err = newApp(model, loggedTools{tools, s}, host.WithStepStages(tools.StepStage()), host.WithExtension(ext))
 	if err != nil {
 		return nil, err
 	}
@@ -62,6 +71,9 @@ func newDemo(ctx context.Context, model agent.Provider, requests []request) (*de
 		for ev := range s.app.Subscribe(ctx) {
 			if ev.Kind == host.HostTurnDone && ev.Result != nil {
 				s.note("agent", ev.Result.Text)
+				for _, why := range ev.Result.Unverified {
+					s.note("look", "unverified: "+why)
+				}
 			}
 		}
 	}()
@@ -220,8 +232,8 @@ func (s *demo) edit(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func serve(addr, name string, model agent.Provider, requests []request) error {
-	s, err := newDemo(context.Background(), model, requests)
+func serve(addr, name string, model agent.Provider, look lookConfig, requests []request) error {
+	s, err := newDemo(context.Background(), model, look, requests)
 	if err != nil {
 		return err
 	}
