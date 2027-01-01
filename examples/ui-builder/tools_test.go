@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func call(t *testing.T, d *doc, name string, args map[string]any) (text string, isErr bool) {
+func use(t *testing.T, d *doc, name string, args map[string]any) (text string, isErr bool) {
 	t.Helper()
 	src, err := docTools(d)
 	if err != nil {
@@ -31,11 +31,11 @@ func TestToolsEditTheTree(t *testing.T) {
 		{opSet, map[string]any{"id": "email", "prop": "label", "value": "Work email"}},
 		{opRemove, map[string]any{"id": "name"}},
 	} {
-		if text, isErr := call(t, d, tc.name, tc.args); isErr {
+		if text, isErr := use(t, d, tc.name, tc.args); isErr {
 			t.Fatalf("%s: %s", tc.name, text)
 		}
 	}
-	text, _ := call(t, d, readTree, nil)
+	text, _ := use(t, d, readTree, nil)
 	var got node
 	if err := json.Unmarshal([]byte(text), &got); err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestTheModelReadsWhyAnEditWasRefused(t *testing.T) {
 		{map[string]any{"id": "save", "prop": "variant", "value": "purple"}, "one of primary"},
 		{map[string]any{"id": 7, "prop": "label", "value": "x"}, "don't fit set_prop"},
 	} {
-		text, isErr := call(t, settings(t), opSet, tc.args)
+		text, isErr := use(t, settings(t), opSet, tc.args)
 		if !isErr || !strings.Contains(text, tc.want) {
 			t.Errorf("got %q (error %v), want an error with %q", text, isErr, tc.want)
 		}

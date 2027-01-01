@@ -10,10 +10,70 @@ require (
 )
 
 require (
+	github.com/alexedwards/scs/v2 v2.9.0 // indirect
+	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0 // indirect
+	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/creack/pty v1.1.24 // indirect
+	github.com/fernet/fernet-go v0.0.0-20240119011108-303da6aec611 // indirect
+	github.com/fsnotify/fsnotify v1.10.1 // indirect
+	github.com/go-logr/logr v1.4.4 // indirect
+	github.com/go-logr/stdr v1.2.2 // indirect
+	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/pgx/v5 v5.10.0 // indirect
+	github.com/jackc/puddle/v2 v2.2.2 // indirect
+	github.com/jinzhu/inflection v1.0.0 // indirect
+	github.com/jinzhu/now v1.1.5 // indirect
+	github.com/mattn/go-sqlite3 v1.14.22 // indirect
+	github.com/panyam/chakra/ext/agentsmd v0.10.1 // indirect
+	github.com/panyam/chakra/ext/checkpoint v0.10.1 // indirect
+	github.com/panyam/chakra/ext/exec v0.10.1 // indirect
+	github.com/panyam/chakra/ext/files v0.10.1 // indirect
+	github.com/panyam/chakra/ext/git v0.10.1 // indirect
+	github.com/panyam/chakra/ext/lsp v0.10.1 // indirect
+	github.com/panyam/chakra/provider/anthropic v0.10.1 // indirect
+	github.com/panyam/chakra/store/gorm v0.10.1 // indirect
+	github.com/panyam/chakra/store/redis v0.10.1 // indirect
+	github.com/panyam/eventkit v0.0.2 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/agents/clients/go v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events v0.8.39 // indirect
+	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.39 // indirect
+	github.com/panyam/mcpkit/ext/auth v0.8.39 // indirect
+	github.com/panyam/mcpkit/ext/skills v0.8.39 // indirect
+	github.com/panyam/oneauth v0.4.8 // indirect
+	github.com/pgvector/pgvector-go v0.4.1 // indirect
+	github.com/redis/go-redis/v9 v9.21.0 // indirect
+	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
+	github.com/stretchr/testify v1.12.1 // indirect
+	github.com/tidwall/gjson v1.18.0 // indirect
+	github.com/tidwall/match v1.1.1 // indirect
+	github.com/tidwall/pretty v1.2.1 // indirect
+	github.com/tidwall/sjson v1.2.5 // indirect
+	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
+	go.opentelemetry.io/otel v1.48.0 // indirect
+	go.opentelemetry.io/otel/log v1.48.0 // indirect
+	go.opentelemetry.io/otel/metric v1.48.0 // indirect
+	go.opentelemetry.io/otel/trace v1.48.0 // indirect
+	go.uber.org/atomic v1.11.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/oauth2 v0.37.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
+	gorm.io/driver/postgres v1.6.2 // indirect
+	gorm.io/driver/sqlite v1.6.0 // indirect
+	gorm.io/gorm v1.31.2 // indirect
+)
+
+require (
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/buger/jsonparser v1.6.1 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
+	github.com/panyam/chakra/host v0.10.1
+	github.com/panyam/chakra/surfaces v0.10.1
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
 	github.com/panyam/servicekit v0.2.20 // indirect

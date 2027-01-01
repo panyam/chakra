@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise ui-builder-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -213,6 +213,15 @@ ATTACH_CLIENTS ?= terminal
 
 attach-exercise: ## Mission #711 exercise: two clients share a live session, PASS/FAIL per step (ATTACH_CLIENTS=go for a Go client in place of agentchat)
 	@cd examples/attach-exercise && go run . --clients=$(ATTACH_CLIENTS)
+
+# Mission #605's exercise: an agent and a scripted user edit one screen, and
+# the user edits it mid-plan. With no LIVE the model is scripted, which CI
+# covers, and it exits 1 only when a result differs from
+# examples/ui-builder/expected.go. UI_HTML writes the final screen to a file.
+UI_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+UI_HTML ?=
+ui-builder-exercise: ## Mission #605 exercise: does the agent keep what the user changes mid-plan (LIVE=<connection> UI_HTML=<file> UI_PROFILE=...)
+	@cd examples/ui-builder && go run . $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(UI_PROFILE)))') $(if $(UI_HTML),-html '$(abspath $(UI_HTML))')
 
 # HOST_EXERCISE_ACTIVE picks the connection from examples/host-exercise/agentchat.json.
 HOST_EXERCISE_ACTIVE ?= deepseek
