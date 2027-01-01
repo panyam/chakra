@@ -184,6 +184,7 @@ agentchat exec --config agentchat.json --workspace . --approve reversible-auto \
 | `--json` | every event as a JSON line; without it, only the final message |
 | `--output-schema` | the final answer must be JSON valid against this schema |
 | `--output-last-message` | also writes the final message to this file |
+| `--save-requests` | writes each model call's exact request to this empty directory, one JSON file per call. `benchmarks/replay` sends one again with something changed. The files have everything the agent read, and no API key. The config needs `connections` |
 | `--session <id>` | continues a run; needs `--session-store` |
 | `--max-steps` | overrides the config's `maxSteps` |
 

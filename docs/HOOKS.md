@@ -46,6 +46,12 @@ them (#18). It also gets the request, so it can ask a judge model whether
 the answer fits the question, and the judge's tokens count in the result
 (#467). wordprob's cascade ladder puts it in a driver.
 
+To read or save the exact request of a model call, wrap the provider. A
+`StepStage` runs before the request is complete, so it can't see all of it.
+`agentchat exec --save-requests` wraps every connection this way, through
+`host.WithProviderBuilder`, and `benchmarks/replay` sends a saved request again
+with one thing changed (#769, `surfaces/savedrequest.go`).
+
 A surface can also drive an extension's process directly, outside any turn.
 An extension that implements `ProcessController` lets the user resize a
 terminal process to fit a view and type into it (`App.ResizeProcess`,
