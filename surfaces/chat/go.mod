@@ -123,7 +123,7 @@ require (
 	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.39 // indirect
 	github.com/panyam/mcpkit/ext/auth v0.8.39 // indirect
 	github.com/panyam/mcpkit/ext/skills v0.8.39 // indirect
-	github.com/panyam/oneauth v0.4.8 // indirect
+	github.com/panyam/oneauth v0.4.9 // indirect
 	github.com/panyam/servicekit v0.2.20 // indirect
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
 	github.com/sagikazarmark/locafero v0.11.0 // indirect
