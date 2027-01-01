@@ -1,8 +1,11 @@
 package exec
 
 import (
+	osexec "os/exec"
 	"strings"
 	"testing"
+
+	agent "github.com/panyam/chakra"
 )
 
 func words(s string) []string { return strings.Fields(s) }
@@ -131,7 +134,17 @@ rm -rf ~`,
 		"git status && && ls",
 		"echo hi # rm -rf ~",
 		`echo "a\"b"`,
-		"rm -rf ~",
+		// A ~ the shell may expand some other way.
+		"rm -rf ~root",
+		"ls ~+",
+		`ls ~"/x"`,
+		"git log --since=~/x",
+		"ls a:~/x",
+		// A backslash that changes what the shell reads.
+		"grep \"a\\$b\" x",
+		`grep "a\\" x`,
+		"grep \"a\\\nb\" x",
+		`grep a\|b x`,
 		// Only /dev/null and 2>&1 count as writing nowhere.
 		"go test 2>out.log",
 		"go test > /dev/nullx",
@@ -158,4 +171,57 @@ func TestCommandsOfLeavesOtherArgvAlone(t *testing.T) {
 			t.Errorf("%q: got %q, %v; want it matched as one argv", argv, cmds, ok)
 		}
 	}
+}
+
+// TestSplitWordsMatchTheShell gives each script's arguments to a real sh and
+// compares the words it gets with the words the rules judge.
+func TestSplitWordsMatchTheShell(t *testing.T) {
+	t.Setenv("HOME", "/home/u")
+	for _, args := range []string{
+		`-n "auto-ports\|AutoPorts" cmd/main.go`,
+		`-nE "^func \(r \*Rules\)" rules.go`,
+		`"a\|b"'c\|d'e`,
+		`~/go/pkg/mod/x ~ "~/x" '~'`,
+		`HEAD~3 a~ x"y"~z`,
+	} {
+		cmds, ok := commandsOf([]string{"sh", "-c", "show " + args})
+		if !ok {
+			t.Errorf("%s: refused", args)
+			continue
+		}
+		out, err := osexec.Command("sh", "-c", `printf '%s\n' `+args).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(cmds[0][1:], "\n") + "\n"; got != string(out) {
+			t.Errorf("%s: read as %q, and sh reads %q", args, got, out)
+		}
+	}
+}
+
+// Home is a place like any other to a rule, so rm -rf ~ still asks.
+func TestARuleStillAsksAboutHome(t *testing.T) {
+	sh := &shell{rules: mustRules(t, []PrefixRule{
+		{Prefix: [][]string{{"ls", "grep"}}, Decision: Allow},
+		{Prefix: [][]string{{"rm"}, {"-rf"}}, Decision: Prompt},
+	})}
+	for script, want := range map[string]agent.CallDisposition{
+		"ls ~/go/pkg/mod":             agent.DispositionReadOnly,
+		`grep -n "a\|b" x | grep "c"`: agent.DispositionReadOnly,
+		"rm -rf ~":                    agent.DispositionDestructive,
+		"rm ~":                        agent.DispositionUnknown,
+	} {
+		if got := sh.classify([]string{"bash", "-lc", script}); got.Disposition != want {
+			t.Errorf("%q: %v, want %v", script, got.Disposition, want)
+		}
+	}
+}
+
+func mustRules(t *testing.T, rules []PrefixRule) *Rules {
+	t.Helper()
+	rs, err := NewRules(rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rs
 }

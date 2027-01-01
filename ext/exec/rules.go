@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	agent "github.com/panyam/chakra"
 )
 
 // Decision is what a prefix rule says about the commands it matches.
@@ -145,7 +147,7 @@ var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true
 // commandsOf returns the simple commands in argv. A plain argv is one command.
 // A shell given a script with -c (or -lc) yields the script's commands, split
 // on &&, ||, ; and |. The splitter doesn't understand redirection,
-// substitution, subshells, globs, variables, environment assignments or
+// substitution, subshells, globs, variables, environment assignments or most
 // backslashes. If the script uses any of them, ok is false, and the caller
 // must treat argv as matching no rule.
 func commandsOf(argv []string) (cmds [][]string, ok bool) {
@@ -159,10 +161,11 @@ func commandsOf(argv []string) (cmds [][]string, ok bool) {
 }
 
 // splitScript tokenizes a shell script conservatively. It accepts plain words,
-// single-quoted strings, and double-quoted strings without $, ` or \ in them,
-// separated into commands by the four list operators. It drops redirects
-// that write nowhere (discardRedirect). Anything else makes it give up,
-// because a construct it misread could hide a command from the rules.
+// single-quoted strings, and double-quoted strings without $ or ` in them,
+// separated into commands by the four list operators. It expands a leading ~
+// and drops redirects that write nowhere (discardRedirect). Anything else
+// makes it give up, because a construct it misread could hide a command from
+// the rules.
 func splitScript(script string) ([][]string, bool) {
 	var cmds [][]string
 	var cur []string
@@ -210,7 +213,7 @@ func splitScript(script string) ([][]string, bool) {
 				return nil, false
 			}
 			body := script[i+1 : i+1+j]
-			if strings.ContainsAny(body, "$`\\") {
+			if strings.ContainsAny(body, "$`") || escapes(body) {
 				return nil, false
 			}
 			word.WriteString(body)
@@ -232,7 +235,14 @@ func splitScript(script string) ([][]string, bool) {
 			if !endCmd() {
 				return nil, false
 			}
-		case strings.IndexByte("<>()$`\\*?[]{}~!#\n\r", c) >= 0:
+		case c == '~':
+			n, ok := tilde(script, i, inWord)
+			if !ok {
+				return nil, false
+			}
+			word.WriteString(n)
+			inWord = true
+		case strings.IndexByte("<>()$`\\*?[]{}!#\n\r", c) >= 0:
 			return nil, false
 		default:
 			word.WriteByte(c)
@@ -248,6 +258,34 @@ func splitScript(script string) ([][]string, bool) {
 		}
 	}
 	return cmds, true
+}
+
+// escapes reports whether a backslash in a double-quoted string changes what
+// the shell reads. Before $, `, ", \ and a newline it does. Before any other
+// character the shell keeps the backslash, as in grep "a\|b" (#699). A
+// trailing one escapes the quote that seemed to end the string.
+func escapes(body string) bool {
+	for i := 0; i < len(body); i++ {
+		if body[i] == '\\' && (i+1 == len(body) || strings.IndexByte("$`\"\\\n", body[i+1]) >= 0) {
+			return true
+		}
+	}
+	return false
+}
+
+// tilde returns what the ~ at script[i] stands for. ~ and ~/x start with the
+// home directory. Inside a word, as in HEAD~3, it is a plain character. ok is
+// false for what a shell may expand some other way, such as ~name, ~+ and the
+// ~ in a=~/x.
+func tilde(script string, i int, inWord bool) (text string, ok bool) {
+	if inWord {
+		return "~", script[i-1] != '=' && script[i-1] != ':'
+	}
+	if i+1 < len(script) && strings.IndexByte("/ \t;&|", script[i+1]) < 0 {
+		return "", false
+	}
+	home := agent.ExpandHome("~")
+	return home, home != "~"
 }
 
 // discardRedirect returns the length of a redirect at the start of s that
