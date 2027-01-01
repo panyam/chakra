@@ -199,3 +199,75 @@ func TestSentenceEnd(t *testing.T) {
 		}
 	}
 }
+
+// swapText rewrites ready text, old for new.
+func swapText(old, new string) ReplyCheck {
+	return func(_ context.Context, r PartialReply) (ReplyVerdict, error) {
+		if !strings.Contains(r.Ready, old) {
+			return ReplyVerdict{}, nil
+		}
+		s := strings.ReplaceAll(r.Ready, old, new)
+		return ReplyVerdict{Rewrite: &s}, nil
+	}
+}
+
+func TestRewriteChangesWhatIsShownAndRecorded(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		hold     ReplyHold
+		old, new string
+		want     []string
+	}{
+		{"sentence", HoldSentence, "4111-1111", "[card]", []string{"Hi. ", "Card [card]. ", "Bye"}},
+		{"longer than it was", HoldSentence, "4111-1111", "[a card number]", []string{"Hi. ", "Card [a card number]. ", "Bye"}},
+		{"dropped", HoldSentence, "Card 4111-1111. ", "", []string{"Hi. ", "Bye"}},
+		{"whole reply", HoldAll, "4111-1111", "[card]", []string{"Hi. Card [card]. Bye"}},
+	} {
+		first := streamed("Hi. Card 41", "11-1111. B", "ye")
+		first.Deltas = append(first.Deltas, Delta{Kind: DeltaLogprobs, Logprobs: []TokenLogprob{{}}})
+		res, _, texts, err := runHeld(t, c.hold, swapText(c.old, c.new), first)
+		if err != nil || !slices.Equal(texts, c.want) {
+			t.Errorf("%s: showed %q %v, want %q", c.name, texts, err, c.want)
+			continue
+		}
+		if want := strings.Join(c.want, ""); res.Text != want || res.Messages[0].Text != want || res.Logprobs != nil {
+			t.Errorf("%s: recorded %q and %q, logprobs %v", c.name, res.Text, res.Messages[0].Text, res.Logprobs)
+		}
+	}
+}
+
+// Each check sees what the one before it made of the text, so a later one can
+// still stop it. What was let out stays rewritten.
+func TestChecksAfterARewriteSeeTheNewText(t *testing.T) {
+	r := RunnerConfig{
+		Provider: NewStubProvider(streamed("An apple. A pear. "), streamed("fine")), HoldReply: HoldSentence,
+		ReplyChecks: []ReplyCheck{swapText("apple", "plum"), swapText("pear", "BAD"), noBad(ReplyVerdict{Retry: badNote})},
+	}
+	res, events, err := runTurnEnd(t, r)
+	if err != nil || len(res.Messages) != 3 || res.Messages[0].Text != "An plum. " {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got := shown(events); got != "An plum. fine" {
+		t.Errorf("showed %q", got)
+	}
+}
+
+func TestRewriteFaultsFailTheTurn(t *testing.T) {
+	s := "x"
+	always := func(v ReplyVerdict) ReplyCheck {
+		return func(context.Context, PartialReply) (ReplyVerdict, error) { return v, nil }
+	}
+	for name, c := range map[string]struct {
+		hold ReplyHold
+		v    ReplyVerdict
+		want string
+	}{
+		"no hold":       {HoldNone, ReplyVerdict{Rewrite: &s}, "needs RunnerConfig.HoldReply"},
+		"nothing ready": {HoldAll, ReplyVerdict{Rewrite: &s}, "no text is ready"},
+		"with a retry":  {HoldAll, ReplyVerdict{Rewrite: &s, Retry: "again"}, "rewrites a reply it stops"},
+	} {
+		if _, _, _, err := runHeld(t, c.hold, always(c.v), streamed("hello")); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

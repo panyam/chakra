@@ -43,6 +43,8 @@ type replyGate struct {
 	// Both are kept in one buffer, so a piece costs no copy of the rest.
 	text   strings.Builder
 	passed int
+	// rewritten says that a check changed the text.
+	rewritten bool
 }
 
 func (g *replyGate) shown() string { return g.text.String()[:g.passed] }
@@ -102,8 +104,18 @@ func (g *replyGate) show(ctx context.Context, n int) (ReplyVerdict, error) {
 	if err != nil || v.refuses() {
 		return v, err
 	}
-	g.passed += n
-	g.emit(Event{Kind: EventTextDelta, Step: g.step, Text: ready})
+	if v.Rewrite != nil {
+		ready = *v.Rewrite
+		text := g.text.String()
+		before, after := text[:g.passed], text[g.passed+n:]
+		g.text = strings.Builder{}
+		g.text.WriteString(before + ready + after)
+		g.rewritten = true
+	}
+	g.passed += len(ready)
+	if ready != "" {
+		g.emit(Event{Kind: EventTextDelta, Step: g.step, Text: ready})
+	}
 	return ReplyVerdict{}, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 // ReplyCheck runs while the model replies, each time more text arrives
@@ -37,7 +38,7 @@ type PartialReply struct {
 }
 
 // ReplyVerdict is a ReplyCheck's decision. The zero value lets the reply go
-// on. A check that sets both Retry and Stop fails the turn.
+// on. A check that sets two of Retry, Stop and Rewrite fails the turn.
 type ReplyVerdict struct {
 	// Retry stops the reply when not empty, and asks the model again in the
 	// same turn. The text joins the turn as a note. The stopped reply does
@@ -53,6 +54,12 @@ type ReplyVerdict struct {
 	// error wrapping ErrTurnStopped with Stop as the reason, and a partial
 	// TurnResult. The stopped reply is left out of it in the same way.
 	Stop string
+	// Rewrite, when not nil, replaces PartialReply.Ready and lets the reply go
+	// on. An empty string drops that text. The checks after this one see the
+	// new text, and so do the surfaces, the record and the model. It needs a
+	// hold, because without one Ready can be half a word. So setting it while
+	// Ready is empty, or with no RunnerConfig.HoldReply, fails the turn.
+	Rewrite *string
 }
 
 func (v ReplyVerdict) refuses() bool { return v.Retry != "" || v.Stop != "" }
@@ -74,8 +81,10 @@ func (v ReplyVerdict) note(id string) Message {
 }
 
 // checkReply runs the checks in order and returns the first verdict that
-// stops the reply.
+// stops the reply. When none does, its Rewrite is what the checks turned Ready
+// into, or nil.
 func (r *Runner) checkReply(ctx context.Context, reply PartialReply) (ReplyVerdict, error) {
+	var rewrite *string
 	for _, check := range r.cfg.ReplyChecks {
 		v, err := check(ctx, reply)
 		if err != nil {
@@ -84,11 +93,29 @@ func (r *Runner) checkReply(ctx context.Context, reply PartialReply) (ReplyVerdi
 		if v.Retry != "" && v.Stop != "" {
 			return ReplyVerdict{}, errors.New("verdict sets both Retry and Stop")
 		}
+		if v.refuses() && v.Rewrite != nil {
+			return ReplyVerdict{}, errors.New("verdict rewrites a reply it stops")
+		}
 		if v.refuses() {
 			return v, nil
 		}
+		if v.Rewrite == nil {
+			continue
+		}
+		if r.cfg.HoldReply == HoldNone {
+			return ReplyVerdict{}, errors.New("verdict sets Rewrite, which needs RunnerConfig.HoldReply")
+		}
+		if reply.Ready == "" {
+			return ReplyVerdict{}, errors.New("verdict sets Rewrite while no text is ready")
+		}
+		rewrite = v.Rewrite
+		reply.Text = strings.TrimSuffix(reply.Text, reply.Ready) + *rewrite
+		reply.Ready = *rewrite
+		if reply.Ready == "" {
+			break // nothing is left to show
+		}
 	}
-	return ReplyVerdict{}, nil
+	return ReplyVerdict{Rewrite: rewrite}, nil
 }
 
 // estimateUsage estimates a stopped call's tokens from the text that went each

@@ -401,7 +401,8 @@ type TurnResult struct {
 	// a tool ended with EndTurn has FinishToolEnd instead.
 	FinishReason string `json:"finishReason,omitempty"`
 
-	// Logprobs holds the last model call's token log probabilities. They
+	// Logprobs holds the last model call's token log probabilities, or none
+	// when a ReplyCheck rewrote that call's text. They
 	// cover Text, and also any reasoning the model wrote inline in think
 	// tags, since those tokens came back as text. It is empty unless the turn's Generation asked for them
 	// and the provider returned them (#18). LogprobStats scores a span of
@@ -1096,6 +1097,9 @@ func (r *Runner) consumeStream(ctx context.Context, stream Stream, step int, emi
 	}
 	resp := acc.Result()
 	resp.Text = gate.shown()
+	if gate.rewritten {
+		resp.Logprobs = nil // they are for the tokens the model wrote
+	}
 	return resp, stoppedReply{}, nil
 }
 
