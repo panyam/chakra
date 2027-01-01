@@ -123,6 +123,9 @@ func TestClaudeRun(t *testing.T) {
 		t.Errorf("want %q in:\n%s", want, report)
 	}
 	wantAll(t, "arguments", args, "-p", "stream-json", "project", "--strict-mcp-config", "acceptEdits", "WebFetch,WebSearch")
+	if i := slices.Index(args, "--tools"); i < 0 || args[i+1] != claudeTools {
+		t.Errorf("arguments %q don't limit the tools", args)
+	}
 	wantAll(t, "environment", env, "CLAUDE_CODE_OAUTH_TOKEN=login")
 	lacksPrefix(t, env, "ANTHROPIC_", "CLAUDECODE=")
 	i := slices.Index(args, "--settings")

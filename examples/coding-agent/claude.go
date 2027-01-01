@@ -10,6 +10,10 @@ import (
 // and so their plan's limits.
 type claudeCode struct{ model string }
 
+// claudeTools are the tools that work on a checkout. The default set can also
+// search the web, message the user's other sessions and schedule cloud tasks.
+const claudeTools = "Agent,Bash,Edit,Glob,Grep,NotebookEdit,Read,Skill,TaskStop,Write"
+
 // command runs Claude Code in its Bash sandbox with the repo's own settings
 // and CLAUDE.md, and without the user's settings, plugins or MCP servers.
 // Edits and sandboxed commands run without a question. Nobody is there to
@@ -35,6 +39,8 @@ func (c claudeCode) command(r agentRun) (argv, env []string, err error) {
 		"--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence",
 		"--settings", string(settings),
 		"--permission-mode", "acceptEdits",
+		"--tools", claudeTools,
+		// A built-in sub-agent has its own list of tools, with WebFetch in it.
 		"--disallowedTools", "WebFetch,WebSearch",
 	}
 	if c.model != "" {

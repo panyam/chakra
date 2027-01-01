@@ -75,6 +75,8 @@ same checkout, and the same grade.
   secret. Codex's sandbox can't allow local ports alone, and many tests here start a local server. So its
   network is on, and a proxy address with nothing behind it stops requests that leave the machine. A
   command can ignore the proxy, and a sandbox doesn't stop reads. `outside` counts the calls that try.
+- **Claude Code gets only its coding tools.** By default it can also message your other sessions and
+  schedule cloud tasks. `claudeTools` in `claude.go` lists the tools it has here.
 - **Edits through the shell.** Codex reports an edit only for its patch tool. A file changed by `sed -i` is
   in `diff`, and not in `edits` or `edit_call`.
 - **A run that never starts**, such as one with a bad key, stops the exercise. One that the timeout kills
