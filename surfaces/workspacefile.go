@@ -12,6 +12,7 @@ import (
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/ext/git"
 	"github.com/panyam/chakra/ext/lsp"
+	"github.com/panyam/chakra/practice"
 )
 
 // WorkspaceFile holds workspace settings as JSON. It covers the settings too
@@ -69,6 +70,14 @@ type WorkspaceFile struct {
 	//
 	//	"git": {"review": true}
 	Git *GitFile `json:"git,omitempty"`
+
+	// Practices are checks the agent's answer has to pass; see
+	// WorkspaceConfig.Practices.
+	//
+	//	"practices": [{"name": "tests-pass-before-done", "kind": "command_passes",
+	//	               "with": {"command": "test"}, "onFail": "continue",
+	//	               "prompt": "Run the tests before you finish."}]
+	Practices []practice.Spec `json:"practices,omitempty"`
 }
 
 // GitFile is the workspace file's git section. Each field turns on more than
@@ -334,6 +343,7 @@ func (f *WorkspaceFile) Apply(cfg *WorkspaceConfig) error {
 	}
 	cfg.Plan = f.Plan
 	cfg.Slots = f.Slots
+	cfg.Practices = f.Practices
 	if f.Git != nil {
 		cfg.Git = &git.Config{Mutations: f.Git.Mutations, WorktreeDir: f.Git.WorktreeDir}
 		if f.Git.Review {

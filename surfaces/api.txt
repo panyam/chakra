@@ -1,3 +1,4 @@
+pkg github.com/panyam/chakra/surfaces, const CommandPasses
 pkg github.com/panyam/chakra/surfaces, func AnthropicSDKProvider(host.ConnectionConfig) (agent.Provider, error)
 pkg github.com/panyam/chakra/surfaces, func BuildApp(AppSpec) (*host.App, error)
 pkg github.com/panyam/chakra/surfaces, func ConnectionTypes() host.ConnectionTypes
@@ -111,6 +112,8 @@ pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, NoCheckpoint
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, NoInstructions bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Offloading bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Plan bool
+pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, PracticeKinds practice.Kinds
+pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Practices []practice.Spec
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, RepoMap bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Roots []string
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, SkillDirs []string
@@ -124,6 +127,7 @@ pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Git *GitFile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Instructions json.RawMessage
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, LanguageServers []LanguageServerFile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Plan bool
+pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Practices []practice.Spec
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, RepoMap bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Skills *SkillsFile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Slots []agent.SlotSpec

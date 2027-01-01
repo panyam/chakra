@@ -13,6 +13,7 @@ import (
 	"github.com/panyam/chakra/ext/git"
 	"github.com/panyam/chakra/ext/lsp"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/practice"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -151,6 +152,17 @@ type WorkspaceConfig struct {
 	// doesn't read an agent's hooks, permissions or MCP servers, since those
 	// run code or widen access.
 	From []string
+
+	// Practices are checks that the agent's answer has to pass, such as "the
+	// tests pass" (#691). Each one runs when the main agent answers, and a
+	// failing one sends it back. A Spec's Kind is CommandPasses or a key of
+	// PracticeKinds. Empty adds nothing. BuildApp refuses them in a config
+	// with a team, whose agents run no turn-end hooks.
+	Practices []practice.Spec
+
+	// PracticeKinds adds a program's own checks, by kind. A CommandPasses
+	// entry replaces the built-in one.
+	PracticeKinds practice.Kinds
 }
 
 // WorkspaceExtensions builds the file and checkpoint extensions for cfg, plus
@@ -190,6 +202,9 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		if cfg.Exec != nil || len(cfg.LanguageServers) > 0 {
 			return nil, fmt.Errorf("workspace: exec and language servers need at least one workspace root")
 		}
+		if len(cfg.Practices) > 0 {
+			return nil, fmt.Errorf("workspace: practices need at least one workspace root")
+		}
 		return nil, nil
 	}
 
@@ -228,6 +243,7 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		exts = append(exts, restorable{Extension: fx})
 	}
 
+	var commands *exec.Source
 	if cfg.Exec != nil {
 		ec := *cfg.Exec
 		ec.Roots = cfg.Roots
@@ -244,6 +260,7 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		if err != nil {
 			return nil, fmt.Errorf("workspace exec: %w", err)
 		}
+		commands = ex.Source()
 		exts = append(exts, ex)
 	}
 
@@ -288,17 +305,26 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		exts = append(exts, host.NewPlanExtension())
 	}
 
+	var gx *git.Extension
 	if cfg.Git != nil {
 		gc := *cfg.Git
 		gc.Roots = cfg.Roots
 		// One config serves every workspace. A folder of notes is one too, and
 		// a new project has no repository until the agent makes it.
 		gc.AllowNone = true
-		gx, err := git.New(gc)
+		gx, err = git.New(gc)
 		if err != nil {
 			return nil, fmt.Errorf("workspace git: %w", err)
 		}
 		exts = append(exts, gx)
+	}
+
+	if len(cfg.Practices) > 0 {
+		px, err := newPracticesExtension(cfg, commands, gx)
+		if err != nil {
+			return nil, fmt.Errorf("workspace: %w", err)
+		}
+		exts = append(exts, px)
 	}
 
 	from, err := fromAgents(cfg.From)
