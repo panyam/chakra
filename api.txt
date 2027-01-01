@@ -1215,10 +1215,21 @@ pkg github.com/panyam/chakra/chakratest, func NewStubProvider(...StubTurn) *Stub
 pkg github.com/panyam/chakra/chakratest, method (*StubProvider) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
 pkg github.com/panyam/chakra/chakratest, method (*StubProvider) Requests() []agent.ProviderRequest
 pkg github.com/panyam/chakra/chakratest, method (*StubProvider) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
+pkg github.com/panyam/chakra/chakratest, method (*StubRealtime) Open(context.Context, agent.RealtimeConfig) (agent.RealtimeConn, error)
+pkg github.com/panyam/chakra/chakratest, method (*StubRealtime) Sent() []string
 pkg github.com/panyam/chakra/chakratest, method (StubEmbedder) Embed(context.Context, []string) ([]agent.Embedding, error)
 pkg github.com/panyam/chakra/chakratest, type StubEmbedder struct
 pkg github.com/panyam/chakra/chakratest, type StubEmbedder struct, Dim int
 pkg github.com/panyam/chakra/chakratest, type StubProvider struct
+pkg github.com/panyam/chakra/chakratest, type StubRealtime struct
+pkg github.com/panyam/chakra/chakratest, type StubRealtime struct, BytesPerSecond int
+pkg github.com/panyam/chakra/chakratest, type StubRealtime struct, Heard []string
+pkg github.com/panyam/chakra/chakratest, type StubRealtime struct, Replies []StubReply
+pkg github.com/panyam/chakra/chakratest, type StubRealtime struct, SilentChunks int
+pkg github.com/panyam/chakra/chakratest, type StubRealtime struct, WordsLast bool
+pkg github.com/panyam/chakra/chakratest, type StubReply struct
+pkg github.com/panyam/chakra/chakratest, type StubReply struct, Text string
+pkg github.com/panyam/chakra/chakratest, type StubReply struct, ToolCalls []agent.ToolCall
 pkg github.com/panyam/chakra/chakratest, type StubTurn struct
 pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Deltas []agent.Delta
 pkg github.com/panyam/chakra/chakratest, type StubTurn struct, Err error
