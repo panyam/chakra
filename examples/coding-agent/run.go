@@ -26,6 +26,8 @@ type options struct {
 	keep      bool
 	// specGiven adds the spec's assumed names to the prompt.
 	specGiven bool
+	// saveRequests keeps each model call's exact request (#769).
+	saveRequests bool
 }
 
 // result is one task's row in the report.
@@ -130,6 +132,9 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 	}
 	if o.active != "" {
 		args = append(args, "--active", o.active)
+	}
+	if o.saveRequests {
+		args = append(args, "--save-requests", filepath.Join(dir, "requests"))
 	}
 	transcript := filepath.Join(dir, "transcript.jsonl")
 	start := time.Now()
