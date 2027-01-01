@@ -82,6 +82,25 @@ func TestLoadConfigWithOverlay_MergeSemantics(t *testing.T) {
 	}
 }
 
+func TestLoadConfigWithOverlay_ConnectionMergesByField(t *testing.T) {
+	base := writeBase(t)
+	overlay := `{"connections":{"connections":{"cloud":{"model":"m2"},"extra":{"type":"lmstudio","model":"x"}}}}`
+	if err := os.WriteFile(overlayPathFor(base), []byte(overlay), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfigWithOverlay(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conns := cfg.Connections.Connections
+	if c := conns["cloud"]; c.Model != "m2" || c.Type != "openai" || c.APIKeyEnv != "K" {
+		t.Errorf("cloud = %+v, want the overlay's model over the base's type and key", c)
+	}
+	if c := conns["extra"]; len(conns) != 3 || c.Model != "x" {
+		t.Errorf("connections = %+v, want the base's two and extra", conns)
+	}
+}
+
 // TestLoadConfigWithOverlay_SliceReplaceWhenPresent pins the other half of the
 // contract. When the overlay DOES have a slice, that slice replaces the base
 // slice wholesale (json semantics). This is deliberate, documented behavior,

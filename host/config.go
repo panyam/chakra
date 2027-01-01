@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -1038,7 +1039,9 @@ func LoadConfig(path string) (*Config, error) {
 // The merge is deliberately a second json.Unmarshal into the same struct, so
 // the semantics are the standard library's, and tests pin them. A scalar
 // present in the overlay overrides the base. A map merges by key, so a base
-// entry survives when the overlay omits it. A slice present in the overlay
+// entry survives when the overlay omits it. A connection merges by field, where
+// the library would replace it whole, so the overlay can set one field of it.
+// A slice present in the overlay
 // REPLACES the base slice wholesale. A key the overlay omits is left
 // untouched. By that last rule, a one-line overlay (just active) leaves
 // servers and connections intact.
@@ -1053,7 +1056,14 @@ func LoadConfigWithOverlay(path string) (*Config, error) {
 	}
 	overlay := overlayPathFor(path)
 	if oraw, err := os.ReadFile(overlay); err == nil {
+		var base map[string]ConnectionConfig
+		if cfg.Connections != nil {
+			base = maps.Clone(cfg.Connections.Connections)
+		}
 		if err := json.Unmarshal(oraw, &cfg); err != nil {
+			return nil, fmt.Errorf("agentchat: parse %s: %w", overlay, err)
+		}
+		if err := mergeConnections(&cfg, base, oraw); err != nil {
 			return nil, fmt.Errorf("agentchat: parse %s: %w", overlay, err)
 		}
 	} else if !os.IsNotExist(err) {
@@ -1063,6 +1073,27 @@ func LoadConfigWithOverlay(path string) (*Config, error) {
 		return nil, fmt.Errorf("agentchat: %s: %w", path, err)
 	}
 	return &cfg, nil
+}
+
+// mergeConnections sets each connection in the overlay to base's connection of
+// that name with the overlay's fields over it.
+func mergeConnections(cfg *Config, base map[string]ConnectionConfig, overlay []byte) error {
+	var o struct {
+		Connections struct {
+			Connections map[string]json.RawMessage `json:"connections"`
+		} `json:"connections"`
+	}
+	if err := json.Unmarshal(overlay, &o); err != nil {
+		return err
+	}
+	for name, raw := range o.Connections.Connections {
+		conn := base[name]
+		if err := json.Unmarshal(raw, &conn); err != nil {
+			return err
+		}
+		cfg.Connections.Connections[name] = conn
+	}
+	return nil
 }
 
 // Validate enforces the invariants the app relies on.
