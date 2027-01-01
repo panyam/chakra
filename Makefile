@@ -271,7 +271,7 @@ CA_OUT ?=
 CA_SPEC_GIVEN ?=
 
 coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek; no LIVE runs one stub task)
-	@cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given)
+	@cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -tasks $(CA_TASKS) -commit '$(BENCH_COMMIT)') $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given)
 
 # Mission #162's exercise: chakra's coding agent (agentweb over the profile in
 # examples/coding-harness) fixes a failing test in a fixture repo, driven over
