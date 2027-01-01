@@ -2732,11 +2732,15 @@ func (x *TextDelta) GetText() string {
 	return ""
 }
 
-// TextWithdrawn is a reply that a check stopped. The text this step sent is no
-// longer part of the conversation, so a client takes it off the screen.
+// TextWithdrawn is a reply that a check stopped. When kept is empty, the text
+// this step sent is no longer part of the conversation, so a client takes it
+// off the screen.
 type TextWithdrawn struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Reason        string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Reason string                 `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
+	// kept is everything the step sent, when that stays in the conversation and
+	// only the rest of the reply was dropped.
+	Kept          string `protobuf:"bytes,2,opt,name=kept,proto3" json:"kept,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2774,6 +2778,13 @@ func (*TextWithdrawn) Descriptor() ([]byte, []int) {
 func (x *TextWithdrawn) GetReason() string {
 	if x != nil {
 		return x.Reason
+	}
+	return ""
+}
+
+func (x *TextWithdrawn) GetKept() string {
+	if x != nil {
+		return x.Kept
 	}
 	return ""
 }
@@ -5580,9 +5591,10 @@ const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\r\n" +
 	"\vThinkingEnd\"\x1f\n" +
 	"\tTextDelta\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"'\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\";\n" +
 	"\rTextWithdrawn\x12\x16\n" +
-	"\x06reason\x18\x01 \x01(\tR\x06reason\"8\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04kept\x18\x02 \x01(\tR\x04kept\"8\n" +
 	"\tToolBegin\x12+\n" +
 	"\x04call\x18\x01 \x01(\v2\x17.chakra.web.v1.ToolCallR\x04call\"i\n" +
 	"\aToolEnd\x12+\n" +
