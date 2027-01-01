@@ -47,6 +47,7 @@ and each target is a build and one command, such as
 - A model. `config.json` makes Claude the active connection and reads
   `ANTHROPIC_API_KEY`. `DOGFOOD_ACTIVE` starts on another one instead:
   `make dogfood DOGFOOD_ACTIVE=deepseek` (reads `DEEPSEEK_API_KEY`),
+  `gpt-5.5` (reads `OPENAI_API_KEY`, and gets line-range edits through its `editTools`),
   `openrouter` (reads `OPENROUTER_API_KEY`), or `local` (an LM Studio model on
   `http://localhost:1234/v1`). `/provider <name>` switches mid-session. Edit
   `connections` to change the models.

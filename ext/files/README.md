@@ -219,6 +219,12 @@ the prompt section only describes the tools offered. Checkpoint snapshots every
 file a patch touches, both ends of a move included, so one `/undo` reverts the
 whole patch.
 
+A host connection can set its own `editTools`, with the same values, and it wins over
+`Config.EditTools` (#769). The tools follow the connection that answers each model call, so they
+change with `/provider` and on routed steps. The prompt section follows the active connection and is
+built once per turn. So a model on a routed step learns its tools from their descriptions. `Extension`
+implements `host.ConnectionTools` for this.
+
 ## Creating and replacing whole files
 
 `edit_file` needs existing content to anchor against. So `write_file` creates

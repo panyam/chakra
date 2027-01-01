@@ -2031,6 +2031,11 @@ it.
   repeated edit text by 64%, and raised deepseek-chat's refused edits from 4% to 15% (#609). The unit
   tests passed for both. A full 11-task run costs about $52 on gpt-5.5, so reuse a saved run as the
   "before" side, and pick the tasks that call the tool most.
+- **chakra has no built-in table of which tools suit which model (#769).** Such a table goes stale with
+  each model release, as prices do. The benchmark page shows the numbers, and a person sets
+  `editTools` on a connection. The numbers stay out of the prompt, since a model told that it is bad at
+  a tool may avoid it where it is the right one. One run per task is also a small sample: compare
+  shares only when they differ a lot.
 - **Local CI runs of several branches share this machine.** With three at once, the dogfood tests in
   `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. Rerun
   them alone before looking for a bug.
