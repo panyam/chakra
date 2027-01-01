@@ -112,6 +112,7 @@ pkg github.com/panyam/chakra/host, method (*App) Blob(context.Context, string) (
 pkg github.com/panyam/chakra/host, method (*App) CancelTurn(string) bool
 pkg github.com/panyam/chakra/host, method (*App) Close()
 pkg github.com/panyam/chakra/host, method (*App) Commands() *CommandRegistry
+pkg github.com/panyam/chakra/host, method (*App) CompactAt() int
 pkg github.com/panyam/chakra/host, method (*App) Deliver(context.Context, agent.IncomingEvent) error
 pkg github.com/panyam/chakra/host, method (*App) DeliverMessage(context.Context, SessionMessage) (SessionMessage, error)
 pkg github.com/panyam/chakra/host, method (*App) Dispatch(context.Context, string) (CmdResult, error)
@@ -139,6 +140,7 @@ pkg github.com/panyam/chakra/host, method (*App) SearchSessions(context.Context,
 pkg github.com/panyam/chakra/host, method (*App) ServerTools(context.Context, string) ([]core.ToolDef, bool, error)
 pkg github.com/panyam/chakra/host, method (*App) Sessions(context.Context) ([]agent.RunInfo, error)
 pkg github.com/panyam/chakra/host, method (*App) SessionsPage(context.Context, string) (SessionPage, error)
+pkg github.com/panyam/chakra/host, method (*App) SetCompactAt(int) error
 pkg github.com/panyam/chakra/host, method (*App) SetRoots(context.Context, ...string) error
 pkg github.com/panyam/chakra/host, method (*App) Settings() SessionSettings
 pkg github.com/panyam/chakra/host, method (*App) Settle(context.Context) error

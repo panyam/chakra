@@ -229,9 +229,14 @@ type App struct {
 	// through (Dispatch / Commands). Built in NewApp.
 	commands *CommandRegistry
 
-	// switchMu makes one change of the model or the approval mode whole: the
-	// old value, the new one and the saved one (switchProvider,
-	// switchApproval).
+	// compactLimits holds each connection's compaction limit, and compactor
+	// reads the active one's before every model call.
+	compactLimits *compactLimits
+	compactor     *liveCompactor
+
+	// switchMu makes one change of the model, the approval mode or the
+	// compaction limit whole: the old value, the new one and the saved one
+	// (switchProvider, switchApproval, switchCompactAt).
 	switchMu sync.Mutex
 	// updateMu orders HostSessionUpdated events (announceUpdate).
 	updateMu sync.Mutex
@@ -245,7 +250,7 @@ type App struct {
 	context contextPipeline
 
 	// overlay persists mutable config picks (active connection, approval
-	// mode) back to a local-overlay file when WithConfigOverlay is set; nil
+	// mode, compaction limit) back to a local-overlay file when WithConfigOverlay is set; nil
 	// means runtime changes are session-only.
 	overlay *configOverlay
 }
@@ -1053,14 +1058,18 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	} else if app.approval != nil {
 		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, app.approval.WrapToolCall)
 	}
-	if cfg.Compaction != nil {
-		compactor, err := cfg.Compaction.build(prov)
-		if err != nil {
-			app.Close()
-			return nil, err
-		}
-		runnerCfg.Compactor = compactor
+	limits, err := newCompactLimits(cfg)
+	if err != nil {
+		app.Close()
+		return nil, err
 	}
+	app.compactLimits = limits
+	// It is there with compaction off too, so a session can turn it on.
+	app.compactor = &liveCompactor{provider: prov, keepRecent: defaultKeepRecent, limit: app.CompactAt}
+	if cfg.Compaction != nil && cfg.Compaction.KeepRecent > 0 {
+		app.compactor.keepRecent = cfg.Compaction.KeepRecent
+	}
+	runnerCfg.Compactor = app.compactor
 	runner, err := agent.NewRunner(runnerCfg)
 	if err != nil {
 		app.Close()

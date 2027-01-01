@@ -276,7 +276,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--api-key-env` | | variable holding the model API key |
 | `--instructions` | a helpful-assistant prompt | system prompt, when no config |
 | `--active` | the config's `active` | chat connection at startup |
-| `--persist-config` | off | saves `/provider`, `/approve` to `<config>.local.json` |
+| `--persist-config` | off | saves `/provider`, `/approve` and `/compact-at` to `<config>.local.json` |
 | `--max-steps` | 0 (default cap) | model calls per turn; overrides the config |
 | `--max-tree-steps` | 0 (none) | steps across a turn's sub-agent tree; overrides the config |
 | `--max-tree-tokens` | 0 (none) | tokens across the sub-agent tree; overrides the config |
@@ -382,6 +382,7 @@ flowchart LR
 | `audio` | `true` sends wav or mp3 as `input_audio` |
 | `dim` | embedding width, for the `embedder` |
 | `price` | USD per million tokens, for `exec --json` cost frames |
+| `compactAt` | tokens the conversation may reach on this model before older messages are summarized, in place of `compaction.maxTokens`. Negative is off. Leave room below the model's window, since the count is an estimate |
 | `editTools` | edit tools for this model, in place of the workspace file's `editTools` (same values) |
 | `api`, `entra` | `databricks-unity-ai-gateway` only (below) |
 
@@ -723,6 +724,7 @@ A relative folder is read under every workspace root. A skill's folder can be a 
 | `/health` | shows the failover state |
 | `/approve [mode]` | shows or sets `allow`, `reversible-auto`, `read-only-auto`, `ask`; the status line shows the mode on every client |
 | `/provider [name]` | lists or switches connections |
+| `/compact-at [150k \| off]` | shows or sets how many tokens the conversation may reach before older messages are summarized, for the active connection. It works during a turn |
 | `/servers`, `/mcp` | server panel: `enter` reconnects, `t` lists tools, `l` logs in |
 | `/servers reconnect <name>` | retries one server |
 | `/servers tools <name>` | lists one server's tools |

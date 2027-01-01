@@ -149,6 +149,29 @@ app, err := host.NewApp(cfg, out, in, host.WithRunStore(store.WithBlobs(runs, bl
 A big screenshot becomes a line such as `part 1: image/png, 3.0 MB`.
 `read_tool_result(ref, part=1)` returns the image itself.
 
+### Compacting a long conversation
+
+Say a coding turn has read 30 files. Past the limit, the host replaces the older messages with a
+summary and keeps the last few. The file text is gone from the model's view, so it may read the
+files again. Set a high limit for a model with a large window.
+
+| Setting | Sets |
+|---|---|
+| `compaction.maxTokens` | the limit for every connection. Negative is off |
+| `compaction.keepRecent` | how many of the last messages are kept whole; 6 by default |
+| `compactAt` on a connection | that connection's own limit, so `/provider` changes the limit with the model |
+
+`/compact-at 150k` and `App.SetCompactAt` change the active connection's limit in a running
+session, and the next model call uses it, even in the middle of a turn. With `WithConfigOverlay`,
+the command also saves it.
+
+- The count is an estimate from the text's length, without the tools' schemas. Leave room below the
+  model's real window.
+- A turn ends with `ErrContextBudget` when the kept messages alone are over the limit. The command
+  warns about such a limit.
+- `connections.stepRoutes` can send a step to another connection. The active one's limit still applies.
+- A team's turns have no compaction.
+
 ### Searching for tools
 
 Say the agent is connected to a helpdesk, a CRM and a calendar, with 300 tools between them. Every

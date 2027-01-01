@@ -348,23 +348,15 @@ type TeamMemberConfig struct {
 // agent.SummarizingCompactor over the chat provider. Its presence enables
 // compaction.
 type CompactionConfig struct {
-	// MaxTokens is the budget (estimated) above which compaction fires.
-	// Required (must be > 0); NewApp fails if it is not set.
+	// MaxTokens is the budget (estimated) above which compaction fires, for
+	// every connection without a compactAt of its own. Negative turns it off.
+	// Required; NewApp fails if it is zero. App.SetCompactAt and /compact-at
+	// change it in a running session.
 	MaxTokens int `json:"maxTokens"`
 
 	// KeepRecent is how many trailing messages are kept verbatim. Zero uses
 	// the agent default (6).
 	KeepRecent int `json:"keepRecent,omitempty"`
-}
-
-// build maps the host config onto an agent.SummarizingCompactor using
-// provider (the chat model) as the summarizer.
-func (c *CompactionConfig) build(provider agent.Provider) (agent.Compactor, error) {
-	return agent.NewSummarizingCompactor(agent.SummarizingConfig{
-		Provider:   provider,
-		MaxTokens:  c.MaxTokens,
-		KeepRecent: c.KeepRecent,
-	})
 }
 
 // MemoryConfig is the host's view of working memory. Its presence enables

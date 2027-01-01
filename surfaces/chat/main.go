@@ -121,7 +121,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.Int("max-tree-tokens", 0, "cap total tokens across a turn's whole sub-agent tree (0 = unbounded)")
 	fl.Int("max-event-log", 100000, "cap the in-memory session event log to N entries, evicting the oldest (deep replay from --session-store keeps a persisted session lossless; 0 = unbounded)")
 	fl.String("active", "", "override the active chat connection at startup (a name in the config's connections; default = the config's active)")
-	fl.Bool("persist-config", false, "persist runtime picks (/provider, /approve) to a sibling <config>.local.json overlay, merged over the base config on the next start (needs --config)")
+	fl.Bool("persist-config", false, "persist runtime picks (/provider, /approve, /compact-at) to a sibling <config>.local.json overlay, merged over the base config on the next start (needs --config)")
 	fl.String("session-store", "", "session persistence backend: memory | sqlite://path.db | redis://host:port | postgres://user:pass@host:port/db (empty = off)")
 	fl.String("connect", "", "attach to a running server, such as http://localhost:8090, instead of starting one in this process. Leaving doesn't stop the session")
 	fl.String("token", "", "with --connect, the server's access token (AGENTCHAT_TOKEN keeps it out of the shell history)")
