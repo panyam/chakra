@@ -35,7 +35,7 @@ type WorkspaceFile struct {
 	RepoMap bool `json:"repoMap,omitempty"`
 
 	// EditTools picks the editing tools: ["edit_file"], ["apply_patch"], or
-	// both (absent). See WorkspaceConfig.EditTools.
+	// both (absent). "edit_ranges" can take edit_file's place. See WorkspaceConfig.EditTools.
 	EditTools []string `json:"editTools,omitempty"`
 
 	// Instructions picks how AGENTS.md and similar files load: a "preset"

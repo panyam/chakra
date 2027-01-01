@@ -73,6 +73,12 @@ type result struct {
 	Steps     int `json:"steps"`
 	FirstEdit int `json:"firstEdit"`
 	Rereads   int `json:"rereads"`
+	// Edits counts the main agent's edit_file and apply_patch calls, and
+	// FailedEdits the ones the tool refused. EditChars is the text it wrote in
+	// them: each edit's anchors and new text, or the patch (#609).
+	Edits       int `json:"edits"`
+	FailedEdits int `json:"failedEdits"`
+	EditChars   int `json:"editChars"`
 }
 
 // editTools change a file.
@@ -317,8 +323,13 @@ func readTranscript(path string, res *result) error {
 							Path      string `json:"path"`
 							StartLine int    `json:"start_line"`
 							EndLine   int    `json:"end_line"`
+							Edits     any    `json:"edits"`
+							Input     string `json:"input"`
 						} `json:"args"`
 					} `json:"toolCall"`
+					ToolResult struct {
+						IsError bool `json:"isError"`
+					} `json:"toolResult"`
 				}
 			}
 			json.Unmarshal(fr.Payload, &p)
@@ -326,6 +337,13 @@ func readTranscript(path string, res *result) error {
 			// A run that hits the step limit has no TurnResult, so its
 			// summary says 0 steps. The events still say how far it got.
 			res.Steps = max(res.Steps, ev.Step)
+			if ev.Kind == "tool-end" && ev.ToolCall != nil && (ev.ToolCall.Name == "edit_file" || ev.ToolCall.Name == "apply_patch") {
+				res.Edits++
+				if ev.ToolResult.IsError {
+					res.FailedEdits++
+				}
+				res.EditChars += textLen(ev.ToolCall.Args.Edits) + len(ev.ToolCall.Args.Input)
+			}
 			if ev.Kind != "tool-begin" || ev.ToolCall == nil {
 				continue
 			}
@@ -383,6 +401,24 @@ func readTranscript(path string, res *result) error {
 	return nil
 }
 
+// textLen adds up the strings in a decoded JSON value, without its keys.
+func textLen(v any) int {
+	n := 0
+	switch v := v.(type) {
+	case string:
+		n = len(v)
+	case []any:
+		for _, e := range v {
+			n += textLen(e)
+		}
+	case map[string]any:
+		for _, e := range v {
+			n += textLen(e)
+		}
+	}
+	return n
+}
+
 // riskyAsk reports whether an approval prompt is about a shell command.
 // The shell tool's prompts start "Run in the" or "Run OUTSIDE the". When
 // the shell can't read the call's arguments, such as a command sent as a
@@ -415,9 +451,9 @@ func (r result) line() string {
 	if r.FirstEdit > 0 {
 		firstEdit = fmt.Sprint(r.FirstEdit)
 	}
-	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d steps=%d first_edit=%s rereads=%d exit=%d tokens=%d/%d %s %s",
+	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%d other_asks=%d diff=+%d/-%d tools=%d steps=%d first_edit=%s rereads=%d exit=%d tokens=%d/%d edits=%d/%d edit_chars=%d %s %s",
 		r.Issue, specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.RiskyAsks, r.OtherAsks, r.Added, r.Removed,
-		r.ToolCalls, r.Steps, firstEdit, r.Rereads, r.ExitCode, r.InTokens, r.OutTokens, usd, r.Duration.Round(time.Second))
+		r.ToolCalls, r.Steps, firstEdit, r.Rereads, r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits, r.EditChars, usd, r.Duration.Round(time.Second))
 }
 
 // specField is the score's name in the report.

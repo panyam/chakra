@@ -88,11 +88,23 @@ An edit whose expect_hash no longer matches is refused, because the file changed
 after you read it and your edit was written against content that is gone. Read it
 again and redo the edit against what is there now.
 
-Each edit replaces an exact snippet. The text in ` + "`old`" + ` must appear exactly once in
+`)
+			if e.src.ranges {
+				b.WriteString(`Write only the text that changes. To replace a block of more than three lines, give
+its first and last lines as ` + "`from` and `to`" + `, not the whole block as ` + "`old`" + `. To add
+lines, give the line next to them as ` + "`after` or `before`" + `. Use ` + "`old`" + ` for a small exact
+replacement. An anchor is matched byte for byte, including indentation, and must
+appear exactly once in the file. If it appears more than once the edit is refused
+rather than applied to a guess: add the next line until it is unique. All edits
+in one call apply together or none do.
+`)
+			} else {
+				b.WriteString(`Each edit replaces an exact snippet. The text in ` + "`old`" + ` must appear exactly once in
 the file and is matched byte for byte, including indentation. If it appears more
 than once the edit is refused rather than applied to a guess: add surrounding
 lines until it is unique. All edits in one call apply together or none do.
 `)
+			}
 		}
 		if offered[PatchTool] {
 			b.WriteString(`
@@ -127,7 +139,7 @@ func (e *Extension) ApprovalRenderers() []host.ApprovalRenderer {
 
 // ApprovalChoosers lets the user approve an edit one hunk at a time.
 func (e *Extension) ApprovalChoosers() []host.ApprovalChooser {
-	return []host.ApprovalChooser{chooseHunks}
+	return []host.ApprovalChooser{e.chooseHunks}
 }
 
 // chooseHunks claims an edit_file call with two or more hunks and asks about
@@ -141,7 +153,7 @@ func (e *Extension) ApprovalChoosers() []host.ApprovalChooser {
 // chooseHunks leaves a one-hunk edit to the plain ask, because yes or no is
 // the whole question there. It also leaves calls whose arguments do not
 // parse, for the same reason that renderEditApproval declines them.
-func chooseHunks(ctx context.Context, info agent.ToolCallInfo, present agent.ElicitationUI) (agent.Choice, error) {
+func (e *Extension) chooseHunks(ctx context.Context, info agent.ToolCallInfo, present agent.ElicitationUI) (agent.Choice, error) {
 	if info.Call.Name != "edit_file" {
 		return agent.Choice{}, nil
 	}
@@ -151,13 +163,14 @@ func chooseHunks(ctx context.Context, info agent.ToolCallInfo, present agent.Eli
 	}
 	path, _ := args["path"].(string)
 	items, _ := args["edits"].([]any)
-	hunks, err := parseHunks(args["edits"])
+	hunks, err := e.src.parseHunks(args["edits"])
 	if path == "" || err != nil || len(hunks) < 2 {
 		return agent.Choice{}, nil
 	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Apply %d changes to %s? Untick any you don't want.\n", len(hunks), path)
+	src := e.content(args)
 	props := map[string]any{}
 	keys := make([]string, len(hunks))
 	width := len(strconv.Itoa(len(hunks)))
@@ -167,7 +180,7 @@ func chooseHunks(ctx context.Context, info agent.ToolCallInfo, present agent.Eli
 		keys[i] = fmt.Sprintf("change_%0*d", width, i+1)
 		props[keys[i]] = map[string]any{"type": "boolean", "title": fmt.Sprintf("Apply change %d", i+1), "default": true}
 		fmt.Fprintf(&b, "\nChange %d:\n", i+1)
-		writeDiff(&b, h.Old, h.New)
+		writeHunk(&b, src, h)
 	}
 	schema, err := json.Marshal(map[string]any{"type": "object", "properties": props})
 	if err != nil {
@@ -235,15 +248,16 @@ func (e *Extension) renderEditApproval(_ context.Context, info agent.ToolCallInf
 
 	switch info.Call.Name {
 	case "edit_file":
-		hunks, err := parseHunks(args["edits"])
+		hunks, err := e.src.parseHunks(args["edits"])
 		if err != nil || len(hunks) == 0 {
 			return "", false
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "Apply %d change(s) to %s?\n", len(hunks), path)
+		src := e.content(args)
 		for _, h := range hunks {
 			b.WriteString("\n")
-			writeDiff(&b, h.Old, h.New)
+			writeHunk(&b, src, h)
 		}
 		return b.String(), true
 
@@ -322,20 +336,61 @@ func (e *Extension) writeTargetExists(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
+// content returns the text of the file the call edits. It returns "" when the
+// file can't be read or no longer has the call's expect_hash, since the edit
+// then gets refused, and the lines there now aren't the ones it is about.
+func (e *Extension) content(args map[string]any) string {
+	path, _ := args["path"].(string)
+	wr, rel, err := e.src.resolve(path)
+	if err != nil {
+		return ""
+	}
+	b, err := wr.h.ReadFile(rel)
+	if err != nil || Hash(string(b)) != args["expect_hash"] {
+		return ""
+	}
+	return string(b)
+}
+
+// writeHunk renders one change to src. A range shows every line it replaces,
+// since the call holds only the two ends. When the range isn't in src, the
+// edit will be refused, and the prompt shows the ends the call gave.
+func writeHunk(b *strings.Builder, src string, h hunk) {
+	switch {
+	case h.From != "":
+		old := trimNewline(h.From) + "\n…\n" + h.To
+		if sp, err := h.locate(src); err == nil {
+			old = src[sp.start:sp.end]
+		}
+		writeDiff(b, old, h.New)
+	case h.insertsNothing():
+		b.WriteString("  (inserts nothing)\n")
+	case h.After != "":
+		b.WriteString(host.FenceDiff(diffLines("    ", h.After) + diffLines("  + ", h.New)))
+	case h.Before != "":
+		b.WriteString(host.FenceDiff(diffLines("  + ", h.New) + diffLines("    ", h.Before)))
+	default:
+		writeDiff(b, h.Old, h.New)
+	}
+}
+
+// diffLines puts mark in front of each line of text.
+func diffLines(mark, text string) string {
+	var b strings.Builder
+	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		b.WriteString(mark + line + "\n")
+	}
+	return b.String()
+}
+
 // writeDiff renders one hunk as removed and added lines, fenced so a browser
 // colors them.
 func writeDiff(b *strings.Builder, old, nw string) {
-	var d strings.Builder
-	defer func() { b.WriteString(host.FenceDiff(d.String())) }()
-	for _, line := range strings.Split(strings.TrimRight(old, "\n"), "\n") {
-		fmt.Fprintf(&d, "  - %s\n", line)
+	d := diffLines("  - ", old)
+	if nw != "" {
+		d += diffLines("  + ", nw)
 	}
-	if nw == "" {
-		return
-	}
-	for _, line := range strings.Split(strings.TrimRight(nw, "\n"), "\n") {
-		fmt.Fprintf(&d, "  + %s\n", line)
-	}
+	b.WriteString(host.FenceDiff(d))
 }
 
 // preview caps a whole-file write at a readable length. The renderer decides

@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -48,6 +49,11 @@ type Config struct {
 	// (a multi-file patch in the *** Begin Patch envelope), or both. Nil means
 	// both. Models trained on one format do measurably worse when made to use
 	// the other, so a profile offers the format that its model writes.
+	//
+	// "edit_ranges" (EditRanges) in place of "edit_file" offers edit_file with
+	// from/to, after and before too. On the coding exercise, gpt-5.5 repeated
+	// 64% less text per change with it. deepseek-chat misused the keys, and
+	// its refused edits went from 4% to 15% (#609).
 	EditTools []string
 }
 
@@ -70,6 +76,8 @@ type Source struct {
 	base    int
 	exclude []string
 	defs    []core.ToolDef
+	// ranges is true when edit_file takes more than old and new (EditRanges).
+	ranges bool
 }
 
 // workspaceRoot is one confined directory: the handle that enforces it and the
@@ -120,7 +128,7 @@ func NewSource(cfg Config) (*Source, error) {
 		}
 		return nil, err
 	}
-	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs}, nil
+	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs, ranges: slices.Contains(cfg.EditTools, EditRanges)}, nil
 }
 
 // Close releases every root directory handle. A long-lived host need not call
@@ -149,8 +157,8 @@ func editToolDefs(want []string) ([]core.ToolDef, error) {
 	if want != nil {
 		offer = map[string]bool{}
 		for _, t := range want {
-			if t != "edit_file" && t != PatchTool {
-				return nil, fmt.Errorf("files: EditTools %q, want edit_file or %s", t, PatchTool)
+			if t != "edit_file" && t != EditRanges && t != PatchTool {
+				return nil, fmt.Errorf("files: EditTools %q, want edit_file, %s or %s", t, EditRanges, PatchTool)
 			}
 			offer[t] = true
 		}
@@ -160,7 +168,9 @@ func editToolDefs(want []string) ([]core.ToolDef, error) {
 	}
 	var out []core.ToolDef
 	for _, d := range toolDefs() {
-		if d.Name != "edit_file" || offer["edit_file"] {
+		if d.Name == "edit_file" && offer[EditRanges] {
+			out = append(out, rangesDef())
+		} else if d.Name != "edit_file" || offer["edit_file"] {
 			out = append(out, d)
 		}
 		if d.Name == "edit_file" && offer[PatchTool] {
@@ -168,6 +178,73 @@ func editToolDefs(want []string) ([]core.ToolDef, error) {
 		}
 	}
 	return out, nil
+}
+
+// EditRanges in Config.EditTools offers edit_file with more ways to say where
+// an edit goes: a range by its first and last lines, or an insert beside a line.
+const EditRanges = "edit_ranges"
+
+// rangesDef is edit_file when EditRanges is on.
+func rangesDef() core.ToolDef {
+	return core.ToolDef{
+		Name:  "edit_file",
+		Title: "Edit a file",
+		Description: "Change parts of a file. Each edit takes `new` and one way to say where it goes: " +
+			"`old`, exact text to replace; `from` and `to`, the first and last lines of a range to replace; " +
+			"or `after` or `before`, a line to insert next to. Don't repeat text you aren't changing: " +
+			"use from and to for a block of more than three lines, and after or before to add lines. " +
+			"`old`, `from`, `after` and `before` must each match exactly one place. All edits apply together or none do. " +
+			"Pass expect_hash from the read_file that produced your view of the file.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"path": map[string]any{
+					"type":        "string",
+					"description": "Path to the file, relative to the workspace root.",
+				},
+				"expect_hash": map[string]any{
+					"type":        "string",
+					"description": "The hash returned by read_file for the content these edits were written against.",
+				},
+				"edits": map[string]any{
+					"type":        "array",
+					"minItems":    1,
+					"description": "Changes to apply together.",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"old": map[string]any{
+								"type":        "string",
+								"description": "Exact text to replace, such as a word or a line or two. Must appear exactly once. Matched byte-for-byte: whitespace and indentation must be reproduced exactly.",
+							},
+							"from": map[string]any{
+								"type":        "string",
+								"description": "The first line of the range to replace, whole and with its indentation. If that line appears more than once, give the lines after it too.",
+							},
+							"to": map[string]any{
+								"type":        "string",
+								"description": "The last line of the range, whole and with its indentation. The range ends at the first such line below `from`, and includes it.",
+							},
+							"after": map[string]any{
+								"type":        "string",
+								"description": "Insert `new` on the lines below this line. Whole line, with its indentation.",
+							},
+							"before": map[string]any{
+								"type":        "string",
+								"description": "Insert `new` on the lines above this line. Whole line, with its indentation.",
+							},
+							"new": map[string]any{
+								"type":        "string",
+								"description": "The new text. Empty deletes what `old`, or `from` and `to`, matched.",
+							},
+						},
+						"required": []string{"new"},
+					},
+				},
+			},
+			"required": []string{"path", "expect_hash", "edits"},
+		},
+	}
 }
 
 func toolDefs() []core.ToolDef {
@@ -459,7 +536,7 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 	if !ok || expect == "" {
 		return toolError("edit_file needs expect_hash; read the file first and pass the hash it returned")
 	}
-	hunks, err := parseHunks(args["edits"])
+	hunks, err := s.parseHunks(args["edits"])
 	if err != nil {
 		return toolError(err.Error())
 	}
@@ -477,7 +554,7 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 		return toolError(escapeMessage(path, err))
 	}
 
-	out, err := (edit{ExpectHash: expect, Hunks: hunks}).Apply(string(b))
+	out, placed, err := (edit{ExpectHash: expect, Hunks: hunks}).apply(string(b))
 	if err != nil {
 		return toolError(fmt.Sprintf("%s: %v", path, err))
 	}
@@ -489,10 +566,35 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 	return &core.ToolResult{
 		Content: []core.Content{{
 			Type: "text",
-			Text: fmt.Sprintf("edited %s, %d edit(s) applied\nhash: %s", wr.abs(rel), len(hunks), hash),
+			Text: fmt.Sprintf("edited %s, %d edit(s) applied\nhash: %s%s", wr.abs(rel), len(hunks), hash, placeReport(string(b), hunks, placed)),
 		}},
 		StructuredContent: map[string]any{"path": wr.abs(rel), "hash": hash, "edits": len(hunks)},
 	}
+}
+
+// placeReport says which lines each from/to edit replaced. The model gave only
+// the two ends, so a range that ended early shows up here. It also says when
+// an insert had no text, since that edit changed nothing.
+func placeReport(src string, hunks []hunk, placed []span) string {
+	var b strings.Builder
+	for i, h := range hunks {
+		if h.insertsNothing() {
+			fmt.Fprintf(&b, "\nedit %d inserted nothing: its `new` is empty", i+1)
+			continue
+		}
+		if h.From == "" {
+			continue
+		}
+		old := trimNewline(src[placed[i].start:placed[i].end])
+		first := strings.Count(src[:placed[i].start], "\n") + 1
+		last := first + strings.Count(old, "\n")
+		fmt.Fprintf(&b, "\nedit %d replaced old lines %d-%d", i+1, first, last)
+		if rest := strings.TrimPrefix(src[placed[i].start+len(old):], "\n"); rest != "" {
+			next, _, _ := strings.Cut(rest, "\n")
+			fmt.Fprintf(&b, "; the next line is %s", quote(next))
+		}
+	}
+	return b.String()
 }
 
 // write replaces a file's entire contents, or creates it.
@@ -650,7 +752,7 @@ func (s *Source) delete(args map[string]any) *core.ToolResult {
 // hunks. A malformed edits list is reported, not silently skipped. Imagine the
 // model believes it made an edit that never applied. That is the same class of
 // failure as a stale write.
-func parseHunks(raw any) ([]hunk, error) {
+func (s *Source) parseHunks(raw any) ([]hunk, error) {
 	list, ok := raw.([]any)
 	if !ok || len(list) == 0 {
 		return nil, fmt.Errorf("edit_file needs a non-empty edits array")
@@ -662,7 +764,13 @@ func parseHunks(raw any) ([]hunk, error) {
 			return nil, fmt.Errorf("edit %d is not an object", i)
 		}
 		old, ok := m["old"].(string)
-		if !ok {
+		h := hunk{Old: old}
+		if s.ranges {
+			var err error
+			if h, err = parseAnchor(m); err != nil {
+				return nil, fmt.Errorf("edit %d %w", i, err)
+			}
+		} else if !ok {
 			return nil, fmt.Errorf("edit %d has no `old` string", i)
 		}
 		// A missing `new` is a deletion, which is a legitimate edit, so it is
@@ -673,9 +781,43 @@ func parseHunks(raw any) ([]hunk, error) {
 				return nil, fmt.Errorf("edit %d has a non-string `new`", i)
 			}
 		}
-		hunks = append(hunks, hunk{Old: old, New: nw})
+		h.New = nw
+		hunks = append(hunks, h)
 	}
 	return hunks, nil
+}
+
+// parseAnchor reads where an edit goes. An empty or null key counts as absent,
+// since some models fill in every key of a schema.
+func parseAnchor(m map[string]any) (hunk, error) {
+	var h hunk
+	var set []string
+	for _, k := range []struct {
+		name string
+		into *string
+	}{{"old", &h.Old}, {"from", &h.From}, {"to", &h.To}, {"after", &h.After}, {"before", &h.Before}} {
+		v, _ := m[k.name].(string)
+		if _, isString := m[k.name].(string); !isString && m[k.name] != nil {
+			return hunk{}, fmt.Errorf("has a non-string `%s`", k.name)
+		}
+		if v != "" {
+			*k.into = v
+			set = append(set, "`"+k.name+"`")
+		}
+	}
+	switch {
+	case h.From != "" && h.To == "":
+		return hunk{}, errors.New("has `from` and no `to`; give the last line of the range, or the same line for one line")
+	case h.To != "" && h.From == "":
+		return hunk{}, errors.New("has `to` and no `from`; give the first line of the range")
+	case len(set) > 1 && !(len(set) == 2 && h.From != ""):
+		return hunk{}, fmt.Errorf("has %s; give one of `old`, `from` with `to`, `after` or `before`", strings.Join(set, " and "))
+	case len(set) == 0:
+		if _, ok := m["old"].(string); !ok {
+			return hunk{}, errors.New("says no place: give `old`, `from` with `to`, `after` or `before`")
+		}
+	}
+	return h, nil
 }
 
 // resolve maps a caller-supplied path to the root that contains it and the

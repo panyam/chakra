@@ -14,6 +14,15 @@ import (
 
 const threeLines = "alpha\nbeta\ngamma\n"
 
+func choose(ctx context.Context, info agent.ToolCallInfo, present agent.ElicitationUI) (agent.Choice, error) {
+	e, err := New(Config{Roots: []string{os.TempDir()}})
+	if err != nil {
+		return agent.Choice{}, err
+	}
+	defer e.src.Close()
+	return e.chooseHunks(ctx, info, present)
+}
+
 func threeHunkCall(t *testing.T) agent.ToolCallInfo {
 	t.Helper()
 	args, err := json.Marshal(map[string]any{
@@ -55,7 +64,7 @@ func TestApplyingASubsetOfHunksKeepsTheirPlaces(t *testing.T) {
 
 func TestChooseHunksAsksOncePerHunk(t *testing.T) {
 	var seen core.ElicitationRequest
-	if _, err := chooseHunks(context.Background(), threeHunkCall(t), answering("accept", nil, &seen)); err != nil {
+	if _, err := choose(context.Background(), threeHunkCall(t), answering("accept", nil, &seen)); err != nil {
 		t.Fatal(err)
 	}
 	var schema struct {
@@ -82,7 +91,7 @@ func TestChooseHunksAsksOncePerHunk(t *testing.T) {
 
 func TestChooseHunksNarrowsToTheTickedOnes(t *testing.T) {
 	var seen core.ElicitationRequest
-	c, err := chooseHunks(context.Background(), threeHunkCall(t),
+	c, err := choose(context.Background(), threeHunkCall(t),
 		answering("accept", map[string]any{"change_1": true, "change_2": false, "change_3": true}, &seen))
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +134,7 @@ func TestChooseHunksAnswers(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c, err := chooseHunks(context.Background(), threeHunkCall(t), answering(tc.action, tc.content, &seen))
+			c, err := choose(context.Background(), threeHunkCall(t), answering(tc.action, tc.content, &seen))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,7 +155,7 @@ func TestChooseHunksLeavesOtherCallsToThePlainAsk(t *testing.T) {
 		{Call: agent.ToolCall{Name: "edit_file", Args: core.NewRawJSON([]byte(`{"path":"f.txt","edits":[{"old":"a","new":"b"}]}`))}},
 		{Call: agent.ToolCall{Name: "edit_file", Args: core.NewRawJSON([]byte(`not json`))}},
 	} {
-		c, err := chooseHunks(context.Background(), info, ui)
+		c, err := choose(context.Background(), info, ui)
 		if err != nil || c.Claimed {
 			t.Errorf("%s %s: claimed=%v err=%v", info.Call.Name, info.Call.Args.Raw(), c.Claimed, err)
 		}
@@ -173,7 +182,7 @@ func TestPerHunkApprovalEndToEnd(t *testing.T) {
 			return false, nil
 		}),
 		agent.WithChooser(func(ctx context.Context, info agent.ToolCallInfo) (agent.Choice, error) {
-			return chooseHunks(ctx, info, ui)
+			return choose(ctx, info, ui)
 		}))
 	dispatch := func(ctx context.Context, info agent.ToolCallInfo) (*core.ToolResult, error) {
 		var args map[string]any

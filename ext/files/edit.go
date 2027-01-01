@@ -23,6 +23,7 @@ package files
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -64,7 +65,9 @@ var (
 	errNoHunks = errors.New("edit has no hunks")
 )
 
-// hunk is one replacement, located by the text it replaces.
+// hunk is one change. Old finds it by the exact text it replaces. From and To,
+// After, or Before find it by whole lines, so the model doesn't repeat text it
+// isn't changing (#609). A hunk uses one of these ways.
 type hunk struct {
 	// Old is the exact text to replace. It must appear exactly once in the
 	// content. Matching is byte-exact: no whitespace normalization, no fuzzy
@@ -73,9 +76,130 @@ type hunk struct {
 	// not match, the caller gets an error and a chance to look again.
 	Old string
 
-	// New is what replaces Old. Empty deletes the anchored text.
+	// New is what replaces Old. Empty deletes the anchored text. In a hunk
+	// that works on whole lines, New is whole lines too, and a newline at its
+	// end makes no difference.
 	New string
+
+	// From and To replace a range of lines without repeating the lines
+	// between them. From is the range's first line, or its first few, and must
+	// appear once in the content. To is its last line or lines. The range ends
+	// at the first To below From. To equal to From means just those lines.
+	From, To string
+
+	// After and Before insert New below or above the lines they hold, which
+	// must appear once. The anchor lines don't change.
+	After, Before string
 }
+
+// insertsNothing is true for an insert with no text. gpt-5.5 puts one beside
+// real edits now and then. It changes nothing, and the other edits still apply.
+func (h hunk) insertsNothing() bool {
+	return h.New == "" && (h.After != "" || h.Before != "")
+}
+
+// span is where a hunk applies: src[start:end] becomes replace.
+type span struct {
+	start, end int
+	replace    string
+}
+
+// locate finds the hunk's place in src.
+func (h hunk) locate(src string) (span, error) {
+	switch {
+	case h.From != "":
+		from, err := findLines(src, h.From)
+		if err != nil {
+			return span{}, err
+		}
+		end := from.end
+		if trimNewline(h.To) != trimNewline(h.From) {
+			to := nextLines(src, h.To, from.end)
+			if to == nil {
+				return span{}, fmt.Errorf("%w: no whole line below `from` matches `to` %s", errAnchorNotFound, quote(h.To))
+			}
+			end = to.end
+		}
+		if h.New == "" {
+			// The lines go, and so does the newline after them.
+			if end < len(src) {
+				end++
+			}
+			return span{start: from.start, end: end}, nil
+		}
+		return span{start: from.start, end: end, replace: trimNewline(h.New)}, nil
+
+	case h.insertsNothing():
+		return span{}, nil
+
+	case h.After != "":
+		at, err := findLines(src, h.After)
+		if err != nil {
+			return span{}, err
+		}
+		if at.end == len(src) {
+			return span{start: at.end, end: at.end, replace: "\n" + trimNewline(h.New)}, nil
+		}
+		return span{start: at.end + 1, end: at.end + 1, replace: trimNewline(h.New) + "\n"}, nil
+
+	case h.Before != "":
+		at, err := findLines(src, h.Before)
+		if err != nil {
+			return span{}, err
+		}
+		return span{start: at.start, end: at.start, replace: trimNewline(h.New) + "\n"}, nil
+	}
+
+	if h.Old == "" {
+		return span{}, errEmptyAnchor
+	}
+	switch n := strings.Count(src, h.Old); {
+	case n == 0:
+		return span{}, fmt.Errorf("%w: %s", errAnchorNotFound, quote(h.Old))
+	case n > 1:
+		return span{}, fmt.Errorf("%w: %s matches %d places; extend it until it matches one", errAnchorAmbiguous, quote(h.Old), n)
+	}
+	start := strings.Index(src, h.Old)
+	return span{start: start, end: start + len(h.Old), replace: h.New}, nil
+}
+
+// findLines finds the one place where want is whole lines of src. The span
+// leaves out the last line's newline.
+func findLines(src, want string) (span, error) {
+	var found []span
+	for at := nextLines(src, want, 0); at != nil; at = nextLines(src, want, at.start+1) {
+		found = append(found, *at)
+	}
+	switch {
+	case len(found) == 0 && strings.Contains(src, trimNewline(want)):
+		return span{}, fmt.Errorf("%w: %s is only part of a line; give the whole line, with its indentation", errAnchorNotFound, quote(want))
+	case len(found) == 0:
+		return span{}, fmt.Errorf("%w: %s", errAnchorNotFound, quote(want))
+	case len(found) > 1:
+		return span{}, fmt.Errorf("%w: %s matches %d places; add the next line until it matches one", errAnchorAmbiguous, quote(want), len(found))
+	}
+	return found[0], nil
+}
+
+// nextLines finds the first place at or after pos where want is whole lines of
+// src, or returns nil.
+func nextLines(src, want string, pos int) *span {
+	want = trimNewline(want)
+	for pos <= len(src) {
+		i := strings.Index(src[pos:], want)
+		if i < 0 {
+			return nil
+		}
+		start, end := pos+i, pos+i+len(want)
+		if (start == 0 || src[start-1] == '\n') && (end == len(src) || src[end] == '\n') {
+			return &span{start: start, end: end}
+		}
+		pos = start + 1
+	}
+	return nil
+}
+
+func trimNewline(s string) string { return strings.TrimSuffix(s, "\n") }
 
 // edit is a set of hunks applied to one file's content as a single unit.
 type edit struct {
@@ -88,7 +212,8 @@ type edit struct {
 
 	// Hunks are applied together or not at all. Each anchor is matched
 	// against the original content rather than against the result of earlier
-	// hunks, so listing them in another order does not change the outcome.
+	// hunks, so listing them in another order does not change the outcome. Two
+	// inserts at the same place are the exception, and go in as listed.
 	Hunks []hunk
 }
 
@@ -101,38 +226,41 @@ type edit struct {
 // all these hunks while looking at one version of the content, so the hunks
 // should be interpreted against that version.
 func (e edit) Apply(src string) (string, error) {
+	out, _, err := e.apply(src)
+	return out, err
+}
+
+// apply is Apply, and also returns where each hunk went, in the order of Hunks.
+func (e edit) apply(src string) (string, []span, error) {
 	if e.ExpectHash != "" {
 		if got := Hash(src); got != e.ExpectHash {
-			return "", fmt.Errorf("%w: expected %s, found %s; re-read it before editing", errStale, e.ExpectHash, got)
+			return "", nil, fmt.Errorf("%w: expected %s, found %s; re-read it before editing", errStale, e.ExpectHash, got)
 		}
 	}
 	if len(e.Hunks) == 0 {
-		return "", errNoHunks
+		return "", nil, errNoHunks
 	}
 
-	type span struct {
-		start, end int
-		replace    string
-	}
-	spans := make([]span, 0, len(e.Hunks))
+	placed := make([]span, 0, len(e.Hunks))
 	for i, h := range e.Hunks {
-		if h.Old == "" {
-			return "", fmt.Errorf("hunk %d: %w", i, errEmptyAnchor)
+		sp, err := h.locate(src)
+		if err != nil {
+			return "", nil, fmt.Errorf("hunk %d: %w", i, err)
 		}
-		switch n := strings.Count(src, h.Old); {
-		case n == 0:
-			return "", fmt.Errorf("hunk %d: %w: %s", i, errAnchorNotFound, quote(h.Old))
-		case n > 1:
-			return "", fmt.Errorf("hunk %d: %w: %s matches %d places; extend it until it matches one", i, errAnchorAmbiguous, quote(h.Old), n)
-		}
-		start := strings.Index(src, h.Old)
-		spans = append(spans, span{start: start, end: start + len(h.Old), replace: h.New})
+		placed = append(placed, sp)
 	}
 
-	sort.Slice(spans, func(i, j int) bool { return spans[i].start < spans[j].start })
+	// An insert goes before a replacement that starts at the same place.
+	spans := slices.Clone(placed)
+	sort.SliceStable(spans, func(i, j int) bool {
+		if spans[i].start != spans[j].start {
+			return spans[i].start < spans[j].start
+		}
+		return spans[i].end < spans[j].end
+	})
 	for i := 1; i < len(spans); i++ {
 		if spans[i].start < spans[i-1].end {
-			return "", fmt.Errorf("%w: two hunks both cover offset %d", errOverlap, spans[i].start)
+			return "", nil, fmt.Errorf("%w: two hunks both cover offset %d", errOverlap, spans[i].start)
 		}
 	}
 
@@ -144,7 +272,7 @@ func (e edit) Apply(src string) (string, error) {
 		prev = s.end
 	}
 	b.WriteString(src[prev:])
-	return b.String(), nil
+	return b.String(), placed, nil
 }
 
 // quote renders an anchor for an error message, shortened so a hunk spanning
