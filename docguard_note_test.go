@@ -188,17 +188,19 @@ func TestWhichVersionTheModelLastSaw(t *testing.T) {
 }
 
 // Of one reply's results, the newest lists every change behind it. An older
-// one that happens to come last must not bring a change back as news.
+// one must not bring a change back as news, wherever it comes in the reply.
 func TestStepStageReadsTheNewestOfOneReplysResults(t *testing.T) {
 	s := newSheet()
 	s.set("user", "b", "theirs")
 	s.set(DocAuthorAgent, "a", "mine")
-	msgs := []Message{
-		{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "1", Name: "set"}, {ID: "2", Name: "set"}}},
-		{Role: RoleTool, ToolCallID: "1", Text: "version: v2"},
-		{Role: RoleTool, ToolCallID: "2", Text: "version: v0"},
-	}
-	if note := s.guarded(t).note(context.Background(), msgs); note != "" {
-		t.Errorf("got %q", note)
+	for _, versions := range [][2]string{{"v2", "v0"}, {"v0", "v2"}} {
+		msgs := []Message{
+			{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "1", Name: "set"}, {ID: "2", Name: "set"}}},
+			{Role: RoleTool, ToolCallID: "1", Text: "version: " + versions[0]},
+			{Role: RoleTool, ToolCallID: "2", Text: "version: " + versions[1]},
+		}
+		if note := s.guarded(t).note(context.Background(), msgs); note != "" {
+			t.Errorf("results in the order %v: got %q", versions, note)
+		}
 	}
 }
