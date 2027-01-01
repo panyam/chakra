@@ -66,6 +66,9 @@ copilot)
 host-exercise)
 	exec "$BIN/host-exercise" --serve localhost:8790
 	;;
+helpdesk)
+	exec "$BIN/helpdesk" --addr localhost:8097
+	;;
 docs)
 	cd "$ROOT/docs/site"
 	CHAKRA_DOCS_ENV=dev exec "$BIN/docsite" --addr localhost:8085
