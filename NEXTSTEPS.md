@@ -7,11 +7,11 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 
 - Five feature missions are active: #604 coding agent, #605 UI builder, #606 screen agent, #623 voice agent, #632 work agent. Each is worked in its own session and worktree. Mission #337 is paused, and #607's benchmarks are parked.
 - #711 (terminal, browser and phone on one live session) closed on 2026-12-31, after the user tried it on their phone. `make attach-exercise` passed all 7 steps at c891f4fa.
-- #604 has 11 of 26 tickets closed. In flight: #609 on `edit-ranges` (PR 767). Next by the queue: #610. #692, #693 and #694 are ready too, now that #691 is closed. `make coding-harness-exercise` and the stub `make coding-agent-exercise` pass at 659fdcc1. `make attach-exercise` last passed at 10279a35. `make coding-agent-exercise LIVE=deepseek` last ran on 2026-12-28 at 150 steps. It now prints a spec score in place of `checks=`, so the next live run sets the baseline.
+- #604 has 12 of 27 tickets closed. In flight: #769 (which tools suit each model), being planned. Next by the queue: #610. #692, #693 and #694 are ready too, now that #691 is closed. `make coding-harness-exercise` and the stub `make coding-agent-exercise` pass at 588c167a. `make attach-exercise` last passed at 10279a35. `make coding-agent-exercise LIVE=deepseek` ran on 2026-12-31 at 9b4449f4: spec 40/81 over ten tasks, tests 6/11, pr_tests 0/11. That is the baseline for the spec score, with one run per task.
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - Docsite follow-up: #674. mcpkit follow-up: panyam/mcpkit#1816.
 - #632 has 3 of 9 tickets closed. Next: #635, which builds `make work-agent-exercise`.
-- This run: PR 766 merged and closed #691.
+- This run: PR 767 merged and closed #609. #769 is new.
 
 ## Across threads
 
@@ -57,7 +57,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
   - An event has a hash and a size for an image or a file, and no bytes. `Data` in an event is now a reference, and a client opens it with `App.Blob` or `hostclient.Session.Blob`. The server has each file at `/chakra.web.v1.HostService/blobs/{hash}`. New: `Content.stored` in the protos, `Session.BlobURL`, and `sessionFiles` and `ChakraChatView.files` in `@panyam/chakra-web` (PR 763).
   - agentchat shows about 10 lines of each tool result, drawn by its type, with a link for an image or a file. `/show <n>` prints a whole result, and space opens it in the notebook. New: `host.WithToolResults` and `host.TerminalOption` (PR 764).
   - agentchat shows images in place in Ghostty, Kitty and iTerm2 3.7, also in tmux with `allow-passthrough` on. A Mermaid block or an SVG becomes a picture with a link to it and one to its source, drawn by a Chrome on the machine. `--pictures` turns images on or off, and `--draw` sets a command for a kind of diagram (PR 765).
-- **Next action**: #611, #616, #624 or #635, one per worktree, and #610 or #693 for #604. Before #694, run `make coding-agent-exercise LIVE=deepseek`, then again with `CA_SPEC_GIVEN=1`. No live model has run that yet, or run with a practice on. Not tried for real yet: the dogfood agent opening a PR with `gh pr create`. panyam/diffpp#176 waits for the next release.
+  - `"editTools": ["edit_ranges"]` lets `edit_file` take a range by its first and last lines, or an insert beside a line. It is off by default, since gpt-5.5 uses it well and deepseek-chat doesn't. New: `files.EditRanges` (PR 767).
+- **Next action**: #611, #616, #624 or #635, one per worktree, and #610 or #693 for #604. Before #694, run `make coding-agent-exercise LIVE=deepseek CA_SPEC_GIVEN=1`. No live model has run that yet, or run with a practice on. Not tried for real yet: the dogfood agent opening a PR with `gh pr create`. panyam/diffpp#176 waits for the next release.
 - **Watch**: `TestTheConversationSoFar/notebook` in `surfaces/chat` ran out of time once in CI on PR 764, and passed on the rerun. If it fails again, look for a lost last redraw before blaming load.
 - **Open questions**:
   - #646 plans an "inbox API" for approvals that wait for a person. `host.WithInbox` is what the model hasn't read (PR 740). Which one gets another name?

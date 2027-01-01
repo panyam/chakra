@@ -2027,6 +2027,10 @@ it.
   the output in the terminal after exit. #218's drain test passed on macOS with the bug present,
   and failed in a Linux container. CI is Linux. Run `ext/exec` on Linux before believing a
   pty change (the command is in `ext/exec/AGENTS.md`).
+- **Try a change to a tool's schema on two models before turning it on.** `edit_ranges` cut gpt-5.5's
+  repeated edit text by 64%, and raised deepseek-chat's refused edits from 4% to 15% (#609). The unit
+  tests passed for both. A full 11-task run costs about $52 on gpt-5.5, so reuse a saved run as the
+  "before" side, and pick the tasks that call the tool most.
 - **Local CI runs of several branches share this machine.** With three at once, the dogfood tests in
   `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. Rerun
   them alone before looking for a bug.
