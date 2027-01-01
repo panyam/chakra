@@ -79,7 +79,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
 	github.com/panyam/chakra/ext/exec v0.10.1 // indirect
-	github.com/panyam/chakra/ext/files v0.10.1 // indirect
+	github.com/panyam/chakra/ext/files v0.10.1
 	github.com/panyam/eventkit v0.0.2 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect

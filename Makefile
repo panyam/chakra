@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise ui-builder-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise ui-builder-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -280,11 +280,31 @@ CA_OUT ?=
 CA_SPEC_GIVEN ?=
 # CA_EDIT_TOOLS sets the connection's edit tools for one run, e.g. edit_ranges.
 CA_EDIT_TOOLS ?=
+# CA_SAVE_REQUESTS=1 keeps each model call's exact request under CA_OUT, for
+# make replay.
+CA_SAVE_REQUESTS ?=
 
 coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek; no LIVE runs one stub task)
 	@out='$(call bench_out,coding)'; \
-	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -tasks $(CA_TASKS) -commit '$(BENCH_COMMIT)') $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $${out:+-record "$$out"}) && \
+	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -tasks $(CA_TASKS) -commit '$(BENCH_COMMIT)') $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $(if $(CA_SAVE_REQUESTS),-save-requests) $${out:+-record "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench coding "$$out"; }
+
+# Sends one saved model call again with something changed (#769). REPLAY_TASK
+# is a task's folder under CA_OUT. Its base commit comes from CA_TASKS. With no
+# MOMENTS it lists them, and with no LIVE it only prints the size of the run.
+REPLAY_TASK ?=
+REPLAY_VARIANTS ?= benchmarks/replay/edit-ranges.json
+REPLAY_PROFILE ?= examples/dogfood/config.json
+REPLAY_OUT ?=
+MOMENTS ?=
+TIMES ?= 10
+REPLAY_BASE = python3 -c 'import json, sys; print(next(t["base"] for t in json.load(open(sys.argv[1]))["tasks"] if str(t["issue"]) == sys.argv[2]))'
+
+replay: ## Replay saved model calls with one thing changed (REPLAY_TASK=<CA_OUT>/544 MOMENTS=41,57 TIMES=10 LIVE=deepseek REPLAY_VARIANTS=<file> REPLAY_OUT=<file>)
+	@base=$$($(REPLAY_BASE) 'examples/coding-agent/$(CA_TASKS)' '$(notdir $(REPLAY_TASK))') && cd benchmarks && \
+	go run ./replay -requests '$(abspath $(REPLAY_TASK))/requests' -repo '$(CURDIR)' -base "$$base" -times $(TIMES) \
+		$(if $(MOMENTS),-moments '$(MOMENTS)' -variants '$(abspath $(REPLAY_VARIANTS))') \
+		$(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(REPLAY_PROFILE))') $(if $(REPLAY_OUT),-out '$(abspath $(REPLAY_OUT))')
 
 # Mission #162's exercise: chakra's coding agent (agentweb over the profile in
 # examples/coding-harness) fixes a failing test in a fixture repo, driven over
