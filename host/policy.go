@@ -29,7 +29,16 @@ type PolicyConfig struct {
 	// ReachReporter.
 	Reach agent.ReachFunc
 
-	// Recorder receives one record per call. Nil records nothing.
+	// ActingAs returns whose credential a call to a source's tools uses, for
+	// the audit record (AuditRecord.ActingAs). sourceID is the server's or
+	// tool source's id. Say WithServerTokens gives the helpdesk server a token
+	// for maya. ActingAs then returns "maya" for it. Nil leaves the field
+	// empty.
+	ActingAs func(ctx context.Context, sourceID string) string
+
+	// Recorder receives one record per call. Nil records nothing. With a
+	// RunStore the host stores each decision too, and AuditRecords reads them
+	// back.
 	Recorder agent.DecisionRecorder
 }
 
@@ -126,7 +135,7 @@ func (a *App) buildPolicyGate(p *PolicyConfig, approval *agent.TieredApproval, l
 		Classify:  a.classifyTool(labels),
 		Reach:     agent.CombineReach(p.Reach, a.extensionReach),
 		Approval:  approval,
-		Recorder:  p.Recorder,
+		Recorder:  agent.Recorders{p.Recorder, a.audit},
 	})
 }
 
@@ -150,6 +159,7 @@ var policyAskSchema = json.RawMessage(`{"type":"object","properties":{` +
 // askPolicy puts a policy's question to the user through present.
 func (a *App) askPolicy(present agent.ElicitationUI) agent.PolicyAskFunc {
 	return func(ctx context.Context, info agent.ToolCallInfo) (agent.AskAnswer, error) {
+		ctx = withAskedCall(ctx, info)
 		res, err := present(ctx, core.ElicitationRequest{Message: a.renderPolicyAsk(ctx, info), RequestedSchema: policyAskSchema})
 		if err != nil {
 			return agent.AskDeclined, err

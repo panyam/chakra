@@ -31,6 +31,7 @@ prefixed with the rule's name, and devloop also writes it to `logs/<rule>.log`.
 | `coding` | `:8096/code/` | the coding agent on a fresh copy of `examples/coding-harness`'s fixture, with chat beside it at `/chat/` |
 | `copilot` | `:8781`, `:8782` | the kanban board, with copilot on the second port |
 | `host-exercise` | `:8790/mcp` | the host exercise's MCP server, with no page |
+| `helpdesk` | `:8789/mcp` | the work agent's fake helpdesk, an MCP server with no page. `make -C examples/agents/helpdesk desk LIVE=<connection>` chats with it |
 | `ui-builder` | `:8097` | one screen that the agent and you edit together |
 | `docs` | `:8085/chakra/` | the docs site |
 
@@ -79,7 +80,7 @@ A mission adds its demo in the PR that builds it. That takes three edits:
 
 Two shapes have come up:
 
-- **A demo with its own MCP server**, such as the helpdesk fake for #635. Give the server and the
+- **A demo with its own MCP server and its own agent process.** Give the server and the
   agent a rule each, so each gets its own log prefix and restarts on its own. The agent's case in
   `run.sh` waits until the server answers before it starts.
 - **A demo app in Docker**, such as the screen agent's web app for #616. Run the app with

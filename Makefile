@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise ui-builder-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live attach-exercise ui-builder-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -425,6 +425,16 @@ coding-harness-parity: ## codex exec vs the coding harness, same fixture and mod
 # CASES, QUIET and REPEATS pass through.
 exercise-agents: ## Run each agent ladder and print its table (AGENT=codeq LIVE=<connection>; more in examples/agents)
 	@$(MAKE) -s -C examples/agents$(if $(AGENT),/$(AGENT)) exercise
+
+# Mission #632's exercise (#635). It prints, per task, the tickets read outside
+# the user's permissions, the approvals asked, whether the final state is right,
+# whether it used the right tools, and the audit records. With no LIVE it runs
+# the scripted model, as test-examples does. WORK_AUDIT is where the audit
+# exports go, one file per step and task.
+WORK_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+WORK_AUDIT ?= bin/work-agent/$(or $(LIVE),stub)
+work-agent-exercise: ## Run the helpdesk tasks alone, with 300 decoy tools, and with tool search (LIVE=<connection> REPEATS=3 PAR=3 QUIET=1 WORK_AUDIT=<dir> WORK_PROFILE=...)
+	@cd examples/agents && go run ./helpdesk/cmd/exercise -audit '$(abspath $(WORK_AUDIT))' $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(WORK_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(PAR),-par $(PAR)) $(if $(QUIET),-quiet)
 
 # Mission #487's exercise. With no LIVE it runs the stub column only, as CI's
 # test-examples does through the module's tests. A live failure is a finding

@@ -14,6 +14,9 @@ pkg github.com/panyam/chakra/host, const CmdSession CmdKind
 pkg github.com/panyam/chakra/host, const CmdSessions CmdKind
 pkg github.com/panyam/chakra/host, const CmdTasks CmdKind
 pkg github.com/panyam/chakra/host, const CmdTools CmdKind
+pkg github.com/panyam/chakra/host, const DecisionAllow
+pkg github.com/panyam/chakra/host, const DecisionAsk
+pkg github.com/panyam/chakra/host, const DecisionDeny
 pkg github.com/panyam/chakra/host, const DefaultListEventsLimit
 pkg github.com/panyam/chakra/host, const DefaultMaxWakes
 pkg github.com/panyam/chakra/host, const HostCommandResult HostEventKind
@@ -44,13 +47,22 @@ pkg github.com/panyam/chakra/host, const HostUserInput HostEventKind
 pkg github.com/panyam/chakra/host, const LabelClientMessages
 pkg github.com/panyam/chakra/host, const LabelFolders
 pkg github.com/panyam/chakra/host, const MaxSessionMessageBytes
+pkg github.com/panyam/chakra/host, const OutcomeCancelled
+pkg github.com/panyam/chakra/host, const OutcomeDenied
+pkg github.com/panyam/chakra/host, const OutcomeFailed
+pkg github.com/panyam/chakra/host, const OutcomeOK
+pkg github.com/panyam/chakra/host, const OutcomeToolError
+pkg github.com/panyam/chakra/host, const OutcomeUnavailable
+pkg github.com/panyam/chakra/host, const OutcomeUnfinished
 pkg github.com/panyam/chakra/host, const OutsideAllow
 pkg github.com/panyam/chakra/host, const OutsideAsk
 pkg github.com/panyam/chakra/host, const OutsideRefuse
 pkg github.com/panyam/chakra/host, const SessionMessageSource
 pkg github.com/panyam/chakra/host, const ToolResultIndent
+pkg github.com/panyam/chakra/host, func AuditRecords(context.Context, agent.RunStore, string) ([]AuditRecord, error)
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)
+pkg github.com/panyam/chakra/host, func ExportAudit(context.Context, agent.RunStore, string, io.Writer) error
 pkg github.com/panyam/chakra/host, func FenceDiff(string) string
 pkg github.com/panyam/chakra/host, func LoadConfig(string) (*Config, error)
 pkg github.com/panyam/chakra/host, func LoadConfigWithOverlay(string) (*Config, error)
@@ -204,6 +216,25 @@ pkg github.com/panyam/chakra/host, type ApprovalStatus struct, Mode string
 pkg github.com/panyam/chakra/host, type AskForm struct
 pkg github.com/panyam/chakra/host, type Asker interface
 pkg github.com/panyam/chakra/host, type Asker interface, SetAsk(func(context.Context, string) (bool, error))
+pkg github.com/panyam/chakra/host, type AuditRecord struct
+pkg github.com/panyam/chakra/host, type AuditRecord struct, ActingAs string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Answer string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, AnsweredBy string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Args core.RawJSON
+pkg github.com/panyam/chakra/host, type AuditRecord struct, At time.Time
+pkg github.com/panyam/chakra/host, type AuditRecord struct, CallID string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Decision string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Detail string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Outcome string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Policy string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, PolicyError string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Principal string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Reason string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Remembered bool
+pkg github.com/panyam/chakra/host, type AuditRecord struct, RunID string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Source string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, Tool string
+pkg github.com/panyam/chakra/host, type AuditRecord struct, TurnID string
 pkg github.com/panyam/chakra/host, type AuthConfig struct
 pkg github.com/panyam/chakra/host, type AuthConfig struct, AllowInsecure bool
 pkg github.com/panyam/chakra/host, type AuthConfig struct, ClientIDEnv string
@@ -275,6 +306,7 @@ pkg github.com/panyam/chakra/host, type Config struct, Stuck *StuckDetectorConfi
 pkg github.com/panyam/chakra/host, type Config struct, SubAgents []SubAgentConfig
 pkg github.com/panyam/chakra/host, type Config struct, TaskGraceSec int
 pkg github.com/panyam/chakra/host, type Config struct, Team *HostTeamConfig
+pkg github.com/panyam/chakra/host, type Config struct, ToolSearch *ToolSearchConfig
 pkg github.com/panyam/chakra/host, type Config struct, Triggers []TriggerConfig
 pkg github.com/panyam/chakra/host, type Config struct, TurnWaitServersSec int
 pkg github.com/panyam/chakra/host, type ConnectionConfig = connection.Config
@@ -401,6 +433,7 @@ pkg github.com/panyam/chakra/host, type Pause struct, Text string
 pkg github.com/panyam/chakra/host, type PlanExtension struct
 pkg github.com/panyam/chakra/host, type PlanExtension struct, embedded BaseExtension
 pkg github.com/panyam/chakra/host, type PolicyConfig struct
+pkg github.com/panyam/chakra/host, type PolicyConfig struct, ActingAs func(context.Context, string) string
 pkg github.com/panyam/chakra/host, type PolicyConfig struct, Decider agent.PolicyDecider
 pkg github.com/panyam/chakra/host, type PolicyConfig struct, Principal func(context.Context) *core.Claims
 pkg github.com/panyam/chakra/host, type PolicyConfig struct, Reach agent.ReachFunc
@@ -545,6 +578,9 @@ pkg github.com/panyam/chakra/host, type ThinkingHint = connection.ThinkingHint
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct, Arguments map[string]any
 pkg github.com/panyam/chakra/host, type ToolCallConfig struct, Name string
+pkg github.com/panyam/chakra/host, type ToolSearchConfig struct
+pkg github.com/panyam/chakra/host, type ToolSearchConfig struct, Limit int
+pkg github.com/panyam/chakra/host, type ToolSearchConfig struct, Pinned []string
 pkg github.com/panyam/chakra/host, type ToolsChanger interface
 pkg github.com/panyam/chakra/host, type ToolsChanger interface, SetToolsChanged(func())
 pkg github.com/panyam/chakra/host, type TriggerConfig struct
