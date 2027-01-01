@@ -1140,6 +1140,14 @@ in the record as a denied call, with `toolDeniedPrefix`, so `DefaultStuckKey` re
 Three identical free refusals trip the stuck detector at about the moment the cap runs out. The
 approval gate's refusals are never free. A person said no, and asking again isn't cheap.
 
+**A no holds the rest of the step (#777).** A model sends a refund, an email about it and the
+ticket's new status in one step. They run in parallel, so the person's no to the refund didn't stop
+the email. `step_asks.go` keeps the step's place for each call, and the gate reads it from the ctx.
+Only a person's no holds anything. A forbidden command in a coding agent's step would otherwise take
+its harmless edits with it. If the email comes before the refund in the step, its
+question comes first, and a yes sends it. A held call isn't marked free, because its step always has the declined
+call in it and counts anyway.
+
 A free refusal reads as "not permitted", and that misleads a model when the call was fine. jaala
 answers a repeated draft with its earlier result, and a 14B model took the denial to mean the tool
 was off limits. So `FreeResult` answers a call for free with text the model reads as a result

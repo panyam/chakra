@@ -206,6 +206,13 @@ order next to it.
   wraps the tool source at the end of the chain. So when a result is big,
   middleware that reads it (`AfterToolCall`) sees the stub instead of the full
   text.
+- The calls of a step run in parallel, and the permission gate asks about them
+  in the model's order. Some writes need no question, and they wait at the gate
+  until the step's questions are answered. After a no, the step's other writes are
+  held, except those the user already approved, and the model may send them
+  again (#777). So every call has to be able to reach the gate. Don't hold a
+  lock while calling `next`. It keeps the sibling calls from getting there,
+  and the gate waits 10 seconds for them before it goes on.
 - `DocGuard` wraps a tool source, so it runs after the gate. The user can
   change the document while an approval prompt is open, and a middleware
   before the gate would have checked too early (#612).
