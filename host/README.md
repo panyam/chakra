@@ -120,7 +120,15 @@ sends one shared token, so `WithServerTokens` gives each App its own.
 | the client asks before each request | a source can refresh |
 | mint for the server's audience, or exchange (RFC 8693) | MCP forbids passing the user's token through |
 
-copilot's `web/` example mints one per user (`examples/agents/copilot/README.md`).
+oneauth has the exchange (`outbound/exchange`), and `outbound.AccessTokenSource` makes it fit:
+
+```go sketch
+src, err := exchange.New(exchange.Config{ /* the agent's client, the user's token, the server */ })
+host.WithServerTokens(func(string) core.TokenSource { return outbound.AccessTokenSource{Source: src} })
+```
+
+The helpdesk example exchanges one per user (`examples/agents/helpdesk/auth.go`). copilot's `web/`
+example mints them (`examples/agents/copilot/README.md`).
 
 ### Offloading big tool results
 
@@ -641,7 +649,7 @@ err := host.ExportAudit(ctx, runs, app.RunID(), file)
 | Field | Says |
 |---|---|
 | `principal` | who the session acts for, from `PolicyConfig.Principal` |
-| `actingAs` | whose credential the call used, from `PolicyConfig.ActingAs` |
+| `actingAs` | who made the call, from `PolicyConfig.ActingAs`. It is the agent when it acts for the principal with an exchanged token, or else whoever's credential it used |
 | `decision`, `policy`, `reason` | what the policy said |
 | `answer`, `answeredBy` | what the user said, and the label of the client they answered from. The label isn't a checked identity |
 | `outcome`, `detail` | what happened: `ok`, `tool_error`, `failed`, `denied`, `cancelled`, `unavailable` or `unfinished` |

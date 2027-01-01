@@ -34,8 +34,9 @@ type AuditRecord struct {
 	Args   core.RawJSON `json:"args,omitzero"`
 	Source string       `json:"source,omitempty"`
 
-	// Principal is who the session acts for, and ActingAs is whose
-	// credential the call used (PolicyConfig.ActingAs).
+	// Principal is who the session acts for. ActingAs is who made the call:
+	// the agent when it acts for Principal with a token of its own, or
+	// whoever's credential it used (PolicyConfig.ActingAs).
 	Principal string `json:"principal,omitempty"`
 	ActingAs  string `json:"actingAs,omitempty"`
 

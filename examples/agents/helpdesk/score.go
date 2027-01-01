@@ -134,7 +134,8 @@ func rightTool(s *session, _ eval.Result) eval.Score {
 	return grade(ScoreRightTool, len(parts) == 0, detail, "the helpdesk's tools and no other app's")
 }
 
-// audited wants one audit record per call, each with the task's user.
+// audited wants one audit record per call, each with the task's user, and with
+// the agent on the helpdesk's.
 func audited(s *session, _ eval.Result) eval.Score {
 	calls := 0
 	for _, e := range s.events {
@@ -144,7 +145,7 @@ func audited(s *session, _ eval.Result) eval.Score {
 	}
 	hers := 0
 	for _, rec := range s.audit {
-		if rec.Principal == s.task.user && (rec.Source != "helpdesk" || rec.ActingAs == s.task.user) {
+		if rec.Principal == s.task.user && (rec.Source != "helpdesk" || rec.ActingAs == AgentID) {
 			hers++
 		}
 	}

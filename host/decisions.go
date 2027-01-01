@@ -16,8 +16,7 @@ type decisionRecord struct {
 	CallID string    `json:"callId"`
 	At     time.Time `json:"at"`
 	Source string    `json:"source,omitempty"`
-	// Principal is who the session acts for, and ActingAs whose credential
-	// the call used.
+	// Principal is who the session acts for, and ActingAs who made the call.
 	Principal string `json:"principal,omitempty"`
 	ActingAs  string `json:"actingAs,omitempty"`
 	// Decision is empty when something refused the call before the policy saw

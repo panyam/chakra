@@ -51,7 +51,7 @@ require (
 	github.com/panyam/mcpkit/experimental/ext/events/clients/go v0.8.39 // indirect
 	github.com/panyam/mcpkit/ext/auth v0.8.39 // indirect
 	github.com/panyam/mcpkit/ext/skills v0.8.39 // indirect
-	github.com/panyam/oneauth v0.4.9 // indirect
+	github.com/panyam/oneauth v0.5.0 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/prometheus/client_golang v1.24.1 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect

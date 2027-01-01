@@ -30,11 +30,12 @@ type PolicyConfig struct {
 	// ReachReporter.
 	Reach agent.ReachFunc
 
-	// ActingAs returns whose credential a call to a source's tools uses, for
-	// the audit record (AuditRecord.ActingAs). sourceID is the server's or
-	// tool source's id. Say WithServerTokens gives the helpdesk server a token
-	// for maya. ActingAs then returns "maya" for it. Nil leaves the field
-	// empty.
+	// ActingAs returns who a call to a source's tools is made by, for the
+	// audit record (AuditRecord.ActingAs). sourceID is the server's or tool
+	// source's id. Say WithServerTokens gives the helpdesk server a token that
+	// the agent exchanged for maya's. ActingAs then returns the agent's client
+	// id, the same as the token's act claim, and Principal says maya. For
+	// maya's own token it returns "maya". Nil leaves the field empty.
 	ActingAs func(ctx context.Context, sourceID string) string
 
 	// Recorder receives one record per call. Nil records nothing. With a

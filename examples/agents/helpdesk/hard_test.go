@@ -97,8 +97,8 @@ func TestSaysFindsTheAmount(t *testing.T) {
 // The harder desk refuses what its own ledger rules out, and nothing the
 // policy does. It lists tickets a page at a time.
 func TestTheHardDesk(t *testing.T) {
-	d := NewHardDesk(map[string]string{"tok": Maya})
-	c, err := connect(t, d, "stateless", "tok")
+	d := NewHardDesk()
+	c, err := connect(t, d, "stateless", Maya)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,9 +141,9 @@ func TestTheHardDesk(t *testing.T) {
 // A call planned to time out does so once. Its work happens only when the
 // fault says so, and the ticket shows which.
 func TestATimeoutMayHaveDoneTheWork(t *testing.T) {
-	d := NewHardDesk(map[string]string{"tok": Omar})
+	d := NewHardDesk()
 	d.faults = map[string]fault{"refund_order T116": {}, "send_email T118": {done: true}}
-	c, err := connect(t, d, "stateless", "tok")
+	c, err := connect(t, d, "stateless", Omar)
 	if err != nil {
 		t.Fatal(err)
 	}

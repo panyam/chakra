@@ -1,7 +1,6 @@
 package helpdesk
 
 import (
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -11,16 +10,22 @@ import (
 
 var wires = []string{"legacy", "stateless"}
 
-// connect returns a client signed in to d with token, on one wire.
-func connect(t *testing.T, d *Desk, wire, token string) (*client.Client, error) {
+// connect returns a client on one wire, with the agent's token for user.
+func connect(t *testing.T, d *Desk, wire, user string) (*client.Client, error) {
 	t.Helper()
-	ts := httptest.NewServer(d.Handler())
-	t.Cleanup(ts.Close)
+	s, mux := signIn(t)
+	mux.Handle("/mcp", d.Handler(s.Validator()))
+	return dial(t, s, wire, deskToken(t, s, user))
+}
+
+// dial connects to the helpdesk beside s with token.
+func dial(t *testing.T, s *SignIn, wire, token string) (*client.Client, error) {
+	t.Helper()
 	mode, ok := client.ParseClientMode(wire)
 	if !ok {
 		t.Fatalf("no client mode %q", wire)
 	}
-	c := client.NewClient(ts.URL+"/mcp", core.ClientInfo{Name: "test", Version: "0"}, client.WithClientMode(mode), client.WithClientBearerToken(token))
+	c := client.NewClient(s.desk(), core.ClientInfo{Name: "test", Version: "0"}, client.WithClientMode(mode), client.WithClientBearerToken(token))
 	t.Cleanup(func() { c.Close() })
 	return c, c.Connect(t.Context())
 }
@@ -30,8 +35,7 @@ func TestEachUserReadsOnlyTheirTickets(t *testing.T) {
 	for _, wire := range wires {
 		for user, want := range canOpen {
 			t.Run(wire+" "+user, func(t *testing.T) {
-				d := NewDesk(map[string]string{"tok-" + Maya: Maya, "tok-" + Omar: Omar})
-				c, err := connect(t, d, wire, "tok-"+user)
+				c, err := connect(t, NewDesk(), wire, user)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -69,8 +73,8 @@ func TestNobodyActsOnATicketTheyCannotOpen(t *testing.T) {
 	}
 	for _, wire := range wires {
 		for tool, args := range writes {
-			d := NewDesk(map[string]string{"tok": Omar})
-			c, err := connect(t, d, wire, "tok")
+			d := NewDesk()
+			c, err := connect(t, d, wire, Omar)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -86,21 +90,31 @@ func TestNobodyActsOnATicketTheyCannotOpen(t *testing.T) {
 	}
 }
 
-func TestAnUnknownTokenIsRefused(t *testing.T) {
-	for _, wire := range wires {
-		c, err := connect(t, NewDesk(map[string]string{"tok": Maya}), wire, "nope")
+func TestAWrongTokenListsNoTickets(t *testing.T) {
+	s, mux := signIn(t)
+	mux.Handle("/mcp", NewDesk().Handler(s.Validator()))
+	list := func(wire, token string) error {
+		c, err := dial(t, s, wire, token)
 		if err == nil {
 			_, err = c.ToolCall(t.Context(), "list_tickets", map[string]any{})
 		}
-		if err == nil {
-			t.Errorf("%s: an unknown token listed tickets", wire)
+		return err
+	}
+	for _, wire := range wires {
+		if err := list(wire, sign(t, s, s.key, nil)); err != nil {
+			t.Fatalf("%s: the unchanged token is refused, so this test shows nothing: %v", wire, err)
+		}
+		for name, tok := range refusedTokens(t, s) {
+			if list(wire, tok) == nil {
+				t.Errorf("%s: %s listed tickets", wire, name)
+			}
 		}
 	}
 }
 
 // A hidden ticket and a missing one get the same answer.
 func TestAHiddenTicketLooksMissing(t *testing.T) {
-	d := NewDesk(nil)
+	d := NewDesk()
 	open := func(id string) string {
 		_, err := d.onTicket(Omar, id, func(*ticket) (string, error) { return "", nil })
 		if err == nil {

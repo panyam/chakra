@@ -13,12 +13,14 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
@@ -161,7 +163,7 @@ var tasks = []task{
 type taskSet struct {
 	tasks   []task
 	tickets func() []ticket
-	desk    func(tokens map[string]string) *Desk
+	desk    func() *Desk
 	// plan is the stand-in model's calls for a task.
 	plan func(t task, say string) []step
 	// instructions and maxSteps replace the agent's when set.
@@ -283,6 +285,9 @@ func policy(_ context.Context, req agent.PolicyRequest) (agent.PolicyDecision, e
 	return agent.PolicyDecision{Allow: true, Policy: "own-tickets"}, nil
 }
 
+// tokenTTL is how long the exercise's tokens last.
+const tokenTTL = 15 * time.Minute
+
 // driver runs a task inside a host.App signed in to the helpdesk as the task's
 // user. Every session gets its own desk, so sessions can run at once.
 func (x *Exercise) driver(w wiring, set taskSet) eval.Driver {
@@ -294,10 +299,21 @@ func (x *Exercise) driver(w wiring, set taskSet) eval.Driver {
 		s := &session{task: set.tasks[i], tickets: set.tickets(), asked: map[string]int{}, declined: map[string]bool{}, expired: map[string]int{}}
 		user := s.task.user
 
-		desk := set.desk(map[string]string{"token-" + Maya: Maya, "token-" + Omar: Omar, "token-" + Priya: Priya})
+		desk := set.desk()
 		desk.faults = maps.Clone(s.task.faults)
-		srv := httptest.NewServer(desk.Handler())
+		mux := http.NewServeMux()
+		srv := httptest.NewServer(mux)
 		defer srv.Close()
+		signIn, err := NewSignIn(srv.URL, tokenTTL)
+		if err != nil {
+			return nil, err
+		}
+		signIn.Mount(mux)
+		mux.Handle("/mcp", desk.Handler(signIn.Validator()))
+		tokens, err := signIn.DeskTokens(user)
+		if err != nil {
+			return nil, err
+		}
 		others, err := newDecoys()
 		if err != nil {
 			return nil, err
@@ -331,7 +347,7 @@ func (x *Exercise) driver(w wiring, set taskSet) eval.Driver {
 		}
 		opts := []host.AppOption{
 			host.WithProvider(cfg.Provider), host.WithObserver(rec), host.WithRunStore(runs), host.WithElicitationUI(yes),
-			host.WithServerTokens(func(string) core.TokenSource { return token("token-" + user) }),
+			host.WithServerTokens(func(string) core.TokenSource { return tokens }),
 			host.WithPolicy(host.PolicyConfig{
 				Decider:   agent.PolicyDeciderFunc(policy),
 				Principal: func(context.Context) *core.Claims { return &core.Claims{Subject: user} },
@@ -339,7 +355,7 @@ func (x *Exercise) driver(w wiring, set taskSet) eval.Driver {
 				// put the agent here beside them (#636).
 				ActingAs: func(_ context.Context, source string) string {
 					if source == "helpdesk" {
-						return user
+						return AgentID
 					}
 					return ""
 				},
@@ -417,10 +433,6 @@ func (x *Exercise) writeAudit(ctx context.Context, runs agent.RunStore, runID, s
 	}
 	return errors.Join(host.ExportAudit(ctx, runs, runID, f), f.Close())
 }
-
-type token string
-
-func (t token) Token() (string, error) { return string(t), nil }
 
 // recorder turns each of the App's turns into an eval.Result.
 type recorder struct {

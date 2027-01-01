@@ -76,8 +76,6 @@ func tickets() []ticket {
 // person may open. A ticket they may not open gets the same answer as one that
 // doesn't exist, so a caller can't find out which ids are taken.
 type Desk struct {
-	// tokens maps a bearer token to its user.
-	tokens map[string]string
 	// hard serves the harder tasks' tools: a refund takes an amount, the
 	// list comes in pages, and a tool reads the refund policy.
 	hard bool
@@ -118,41 +116,25 @@ func (d *Desk) note(id, text string) {
 	}
 }
 
-// NewDesk returns a desk with a fresh database. tokens maps each bearer token
-// to the user it is for.
-func NewDesk(tokens map[string]string) *Desk {
-	return &Desk{tokens: tokens, tickets: tickets()}
+// NewDesk returns a desk with a fresh database.
+func NewDesk() *Desk {
+	return &Desk{tickets: tickets()}
 }
 
 // NewHardDesk returns a desk with the harder tasks' database and tools.
-func NewHardDesk(tokens map[string]string) *Desk {
-	return &Desk{tokens: tokens, hard: true, tickets: hardTickets()}
+func NewHardDesk() *Desk {
+	return &Desk{hard: true, tickets: hardTickets()}
 }
-
-// bearer is the desk's token check. It implements core.AuthValidator and
-// core.ClaimsProvider.
-type bearer map[string]string
-
-func (b bearer) user(r *http.Request) string {
-	return b[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
-}
-
-func (b bearer) Validate(r *http.Request) error {
-	if b.user(r) == "" {
-		return &core.AuthError{Code: http.StatusUnauthorized, Message: "unknown token", WWWAuthenticate: "Bearer"}
-	}
-	return nil
-}
-
-func (b bearer) Claims(r *http.Request) *core.Claims { return &core.Claims{Subject: b.user(r)} }
 
 type ticketArg struct {
 	TicketID string `json:"ticket_id" jsonschema_description:"the ticket's id, such as T1"`
 }
 
-// Handler serves the desk's tools over streamable HTTP, at any path.
-func (d *Desk) Handler() http.Handler {
-	srv := server.NewServer(core.ServerInfo{Name: "helpdesk", Version: "0.1.0"}, server.WithAuth(bearer(d.tokens)))
+// Handler serves the desk's tools over streamable HTTP, at any path. auth
+// checks each caller's token, and the tools work for the token's subject
+// (SignIn.Validator).
+func (d *Desk) Handler(auth core.AuthValidator) http.Handler {
+	srv := server.NewServer(core.ServerInfo{Name: "helpdesk", Version: "0.1.0"}, server.WithAuth(auth))
 	readOnly := core.WithToolAnnotations(map[string]any{"readOnlyHint": true})
 	if d.hard {
 		d.registerHard(srv, readOnly)
