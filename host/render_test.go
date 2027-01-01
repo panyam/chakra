@@ -178,3 +178,11 @@ func TestRendererShowsARetrieval(t *testing.T) {
 		t.Fatalf("render = %q", got)
 	}
 }
+
+func TestRendererSaysWhenAnAnswerIsUnverified(t *testing.T) {
+	var out strings.Builder
+	newRenderer(&out, false).turnDone(&agent.TurnResult{Steps: 1, Unverified: []string{"tests still failed after 3 refusals\n--- FAIL: TestTotal"}})
+	if got := out.String(); !strings.Contains(got, "unverified: tests still failed after 3 refusals\n") || strings.Contains(got, "TestTotal") {
+		t.Errorf("got %q", got)
+	}
+}

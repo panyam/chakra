@@ -535,3 +535,39 @@ func TestExecSummaryCountsReasoningTokens(t *testing.T) {
 		t.Errorf("summary usage %+v by connection %+v, want 3 reasoning tokens", s.Usage, s.UsageByConnection)
 	}
 }
+
+// The turn is accepted, so exec exits 0 and the mark is the only sign.
+func TestExecReportsAnUnverifiedAnswer(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "workspace.json")
+	const body = `{
+	  "exec": {"sandbox": "unconfined", "commands": [{"name": "test", "argv": ["sh", "-c", "echo FAIL: TestTotal; exit 1"], "description": "tests"}]},
+	  "practices": [{"name": "tests", "kind": "command_passes", "with": {"command": "test"}, "maxRefusals": 1}]
+	}`
+	if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const first = "tests still failed after 1 refusal"
+	for _, jsonl := range []bool{true, false} {
+		srv := fakeModel(t, modelReply{text: "done"}, modelReply{text: "really done"})
+		args := []string{"-p", "go", "--approve", "allow", "--workspace", t.TempDir(), "--workspace-config", file}
+		if jsonl {
+			args = append(args, "--json")
+		}
+		out, errOut, code := runExecConfig(t, connConfig(srv, ""), "", args...)
+		if code != 0 {
+			t.Fatalf("exit %d: %s%s", code, out, errOut)
+		}
+		if !strings.Contains(errOut, "agentchat exec: unverified: "+first) {
+			t.Errorf("stderr = %q", errOut)
+		}
+		if !jsonl {
+			if strings.TrimSpace(out) != "really done" {
+				t.Errorf("stdout = %q", out)
+			}
+			continue
+		}
+		if s := lastSummary(t, out); len(s.Unverified) != 1 || !strings.HasPrefix(s.Unverified[0], first) || !strings.Contains(s.Unverified[0], "TestTotal") {
+			t.Errorf("summary unverified = %q", s.Unverified)
+		}
+	}
+}

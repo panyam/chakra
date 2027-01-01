@@ -190,7 +190,7 @@ func turnResult(r *agent.TurnResult) *webv1.TurnResult {
 	}
 	m := &webv1.TurnResult{
 		Text: r.Text, Messages: each(r.Messages, message), Usage: usage(&r.Usage), Steps: int32(r.Steps), FreeRefusals: int32(r.FreeRefusals), FinishReason: r.FinishReason,
-		StructuredJson: string(r.Structured.Raw()), StructuredError: r.StructuredError,
+		StructuredJson: string(r.Structured.Raw()), StructuredError: r.StructuredError, Unverified: r.Unverified,
 		Logprobs: each(r.Logprobs, func(l agent.TokenLogprob) *webv1.TokenLogprob {
 			return &webv1.TokenLogprob{Token: l.Token, Logprob: l.Logprob, Top: each(l.Top, func(t agent.TopLogprob) *webv1.TopLogprob {
 				return &webv1.TopLogprob{Token: t.Token, Logprob: t.Logprob}
@@ -212,7 +212,7 @@ func toTurnResult(m *webv1.TurnResult) *agent.TurnResult {
 	}
 	r := &agent.TurnResult{
 		Text: m.GetText(), Messages: each(m.GetMessages(), toMessage), Steps: int(m.GetSteps()), FreeRefusals: int(m.GetFreeRefusals()), FinishReason: m.GetFinishReason(),
-		Structured: rawJSON(m.GetStructuredJson()), StructuredError: m.GetStructuredError(),
+		Structured: rawJSON(m.GetStructuredJson()), StructuredError: m.GetStructuredError(), Unverified: m.GetUnverified(),
 		Logprobs: each(m.GetLogprobs(), func(l *webv1.TokenLogprob) agent.TokenLogprob {
 			return agent.TokenLogprob{Token: l.GetToken(), Logprob: l.GetLogprob(), Top: each(l.GetTop(), func(t *webv1.TopLogprob) agent.TopLogprob {
 				return agent.TopLogprob{Token: t.GetToken(), Logprob: t.GetLogprob()}

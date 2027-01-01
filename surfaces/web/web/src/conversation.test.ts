@@ -57,6 +57,17 @@ describe("ConversationStore.ingest", () => {
     expect(out.turns).toEqual([{ role: "assistant", text: "done" }]);
   });
 
+  it("says when an answer was accepted unverified", () => {
+    const out = runIngest([
+      runner({ case: "textDelta", value: { text: "done" } }),
+      frame({ case: "turnDone", value: { result: { unverified: ["tests still failed after 3 refusals\n--- FAIL: TestTotal"] } } }),
+    ]);
+    expect(out.turns).toEqual([
+      { role: "assistant", text: "done" },
+      { role: "system", text: "unverified: tests still failed after 3 refusals" },
+    ]);
+  });
+
   it("raises a pending ask on elicit-request", () => {
     const out = runIngest([frame({ case: "elicitRequest", value: { askId: 5n, request: { message: "approve?" } } })]);
     expect(out.ask).toEqual({ id: 5, message: "approve?", fields: [] });

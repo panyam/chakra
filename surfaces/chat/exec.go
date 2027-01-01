@@ -165,6 +165,11 @@ func runExecTurn(ctx context.Context, v *viper.Viper, mode, prompt string, schem
 	if !out.jsonl && final != "" {
 		fmt.Fprintln(stdout, final)
 	}
+	if result != nil {
+		for _, why := range result.Unverified {
+			fmt.Fprintf(stderr, "agentchat exec: unverified: %s\n", why)
+		}
+	}
 	if path := v.GetString("exec-output-last-message"); path != "" && result != nil {
 		if err := os.WriteFile(path, []byte(final), 0o644); err != nil {
 			return &exitError{code: exitTurnFailed, err: err}
@@ -280,6 +285,9 @@ type execTally struct {
 	USD           *float64 `json:"usd"`
 	UnpricedCalls int      `json:"unpricedCalls"`
 	ExitCode      int      `json:"exitCode"`
+	// Unverified is TurnResult.Unverified. The turn was accepted and the exit
+	// code is 0, so a script that needs passing checks reads this.
+	Unverified []string `json:"unverified,omitempty"`
 	// DurationMs is the run's wall time, from the start of exec to the
 	// summary, so a replayed transcript can recover it (#335).
 	DurationMs int64 `json:"durationMs"`
@@ -394,6 +402,7 @@ func (o *execOutput) connName(model string) string {
 // event and runs on the active connection.
 func (o *execOutput) finishLocked(res *agent.TurnResult) {
 	o.tally.Steps = res.Steps
+	o.tally.Unverified = res.Unverified
 	extra := res.Usage.Sub(o.mainUsage)
 	o.mainUsage = res.Usage
 	if extra.InputTokens > 0 || extra.OutputTokens > 0 {

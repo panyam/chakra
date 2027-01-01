@@ -199,6 +199,12 @@ func (r *renderer) breakLine() {
 func (r *renderer) turnDone(res *agent.TurnResult) {
 	r.breakLine()
 	fmt.Fprintf(r.out, "%s\n", r.dim(fmt.Sprintf("— %d step(s), %d in / %d out tokens", res.Steps, res.Usage.InputTokens, res.Usage.OutputTokens)))
+	for _, why := range res.Unverified {
+		// The first line says which check and why. The rest is the check's
+		// output, and it can be long.
+		first, _, _ := strings.Cut(why, "\n")
+		fmt.Fprintf(r.out, "%s\n", "unverified: "+first)
+	}
 }
 
 func (r *renderer) turnFailed(err error) {
