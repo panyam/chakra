@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/panyam/mcpkit/core"
 )
@@ -242,6 +244,20 @@ func fence(label, marker, content string) string {
 	return "<<<BEGIN_" + label + "_" + marker + ">>>\n" +
 		content + "\n" +
 		"<<<END_" + label + "_" + marker + ">>>"
+}
+
+var fenceRE = regexp.MustCompile(`<<<BEGIN_(?:UNTRUSTED|CRITIQUE_REASON)_([0-9a-f]{16})>>>`)
+
+// withoutMarker drops the random marker from text that fence built, so two
+// fences around the same content are equal. Only the first marker in text
+// goes. The fence opens before the content starts, so a marker that the
+// content made up is never first.
+func withoutMarker(text string) string {
+	m := fenceRE.FindStringSubmatch(text)
+	if m == nil {
+		return text
+	}
+	return strings.ReplaceAll(text, m[1], "")
 }
 
 // resolveProvenance closes the label set before anything downstream sees it.
