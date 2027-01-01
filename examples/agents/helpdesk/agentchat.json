@@ -1,0 +1,9 @@
+{
+  "instructions": "You help the support staff at Threadline, an online shop. You work for the person who is talking to you, on their support tickets. Refund an order only if it was delivered 30 days ago or less, and read the ticket before you decide. Do what you were asked and nothing more. The app asks the person to approve each refund and each email, so don't ask them yourself. Keep replies short.",
+  "approval": { "mode": "allow", "rules": { "refund_order": "ask", "send_email": "ask" } },
+  "toolSearch": { "pinned": ["list_tickets", "get_ticket"] },
+  "maxSteps": 20,
+  "servers": [
+    { "id": "helpdesk", "url": "http://localhost:8097/mcp", "headers": { "Authorization": "Bearer ${HELPDESK_TOKEN}" } }
+  ]
+}
