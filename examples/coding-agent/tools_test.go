@@ -119,10 +119,16 @@ func TestConfigChangesTouchOnlyTheirSettings(t *testing.T) {
 	}{
 		{"edit tools", strings.Replace(config, `{"model": "m"}`, `{"model": "m", "editTools": ["edit_ranges"]}`, 1), "", configChanges{editTools: []string{"edit_ranges"}}},
 		{"limit", strings.Replace(config, "60000", "150000", 1), "+compact-150000", configChanges{connection: "b", compactAt: 150000}},
+		{"limit over the connection's own", strings.Replace(config, "60000", "90000", 1), "+compact-90000", configChanges{connection: "c", compactAt: 90000}},
 		{"prompt", strings.Replace(config, "Be careful.", "Be careful. Edit early.", 1), "+prompt-added", configChanges{promptAdd: "Edit early."}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			path, err := tc.changes.write(writeJSON(t, config), t.TempDir())
+			in := config
+			if tc.changes.connection == "c" {
+				in = strings.Replace(config, `"b": {`, `"c": {"compactAt": 150000}, "b": {`, 1)
+				tc.want = strings.Replace(tc.want, `"b": {`, `"c": {}, "b": {`, 1)
+			}
+			path, err := tc.changes.write(writeJSON(t, in), t.TempDir())
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -250,6 +250,8 @@ func (c configChanges) write(config, dir string) (string, error) {
 			doc["compaction"] = comp
 		}
 		comp["maxTokens"] = c.compactAt
+		// The connection's own limit would win over it.
+		delete(doc["connections"].(map[string]any)["connections"].(map[string]any)[name].(map[string]any), "compactAt")
 	}
 	if c.promptAdd != "" {
 		old, _ := doc["instructions"].(string)
