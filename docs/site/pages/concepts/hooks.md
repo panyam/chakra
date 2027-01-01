@@ -185,7 +185,48 @@ func RequireReport(ctx context.Context, info agent.TurnEndInfo) (agent.TurnEndVe
 
 Each refusal costs a step, so a hook that never accepts ends in `ErrMaxSteps`.
 
-## Item 7: Wrap the turn when one run is not enough
+## Item 7: Hold text back when you can't take it back
+
+A screen can remove text. A voice can't unsay it, so hold the reply until the checks pass it.
+
+| `HoldReply` | Shown | A stopped reply leaves |
+|---|---|---|
+| `HoldNone` | each piece as it comes | nothing, the screen removes it |
+| `HoldSentence` | one sentence at a time | the sentences already out |
+| `HoldAll` | the whole reply at once | nothing |
+
+```go
+package hooks
+
+import (
+	"context"
+	"strings"
+
+	agent "github.com/panyam/chakra"
+)
+
+// NoFalseApproval stops "your refund is approved" before anyone hears it.
+func NoFalseApproval(approved func() bool) agent.ReplyCheck {
+	return func(ctx context.Context, r agent.PartialReply) (agent.ReplyVerdict, error) {
+		if strings.Contains(r.Ready, "approved") && !approved() {
+			return agent.ReplyVerdict{Retry: "Nobody approved this refund yet. Ask for approval first."}, nil
+		}
+		return agent.ReplyVerdict{}, nil
+	}
+}
+
+func SpokenAgent(p agent.Provider, approved func() bool) agent.RunnerConfig {
+	return agent.RunnerConfig{
+		Provider:    p,
+		ReplyChecks: []agent.ReplyCheck{NoFalseApproval(approved)},
+		HoldReply:   agent.HoldSentence,
+	}
+}
+```
+
+`Ready` is the text about to be shown. It is empty while a sentence is unfinished, so a slow check can skip that call.
+
+## Item 8: Wrap the turn when one run is not enough
 
 No hook sees other runs of a turn. Loop around `Runner.RunTurn`.
 
