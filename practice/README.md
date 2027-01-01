@@ -65,4 +65,9 @@ func main() {
 JSON, where a spec gives the check's kind. The checks themselves are Go functions that the program
 registers.
 
+`Screenshot` is a ready-made check for an agent that builds something people look at. The program
+gives it a way to take a picture, and a vision model to look at it. The model names a part that
+sticks out of its box, is cut off, or hides another part's text. The agent reads which part it is,
+and never gets the picture. `examples/ui-builder` uses it on a screen.
+
 `docs/HOOKS.md` says when to write a practice, a policy or a plain hook.
