@@ -144,6 +144,9 @@ func exercise(ctx context.Context, o options) (*exerciseRun, error) {
 		return nil, err
 	}
 	res.finish(root, fixture)
+	if res.practice, err = drivePractice(ctx, profile{dir: p.dir, unconfined: runtime.GOOS != "darwin"}, fixture, tmp); err != nil {
+		return nil, fmt.Errorf("practice session: %w", err)
+	}
 
 	run := &exerciseRun{result: res, outcomes: map[string]outcome{}, root: tmp}
 	for _, c := range checks {

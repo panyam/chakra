@@ -249,6 +249,21 @@ var checks = []check{
 		},
 	},
 	{
+		id:        "done_needs_passing_tests",
+		behaviour: "an agent that said done with failing tests was sent back once, and fixed them",
+		wiring:    "practices, command_passes at turn end (#691)",
+		// A scripted session of its own, in live runs too. See drivePractice.
+		run: func(r *runResult, _ string) (bool, string) {
+			switch {
+			case r.practice.refusals != 1:
+				return false, fmt.Sprintf("the practice refused %d times, want 1", r.practice.refusals)
+			case !r.practice.testsPassed:
+				return false, "the tests still fail"
+			}
+			return true, ""
+		},
+	},
+	{
 		id:        "structured_result",
 		behaviour: "the run returned a result valid against result.schema.json",
 		wiring:    "headless exec with an output schema (#145)",
