@@ -1,0 +1,223 @@
+{
+ "bench": "coding",
+ "jobs": [
+  "coding-20270101-011154"
+ ],
+ "source": "local",
+ "trials": [
+  {
+   "bench": "coding",
+   "chakra_sha": "f57e63ec78cb",
+   "date": "2027-01-01T01:12:02.805036-08:00",
+   "error": null,
+   "job": "coding-20270101-011154",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 1,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_ranges/deepseek",
+   "task": "506",
+   "tools": {
+    "apply_patch": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 13,
+     "denied": 0,
+     "reasons": {
+      "<path> hunk N: anchor not found: \u2026": 1
+     },
+     "refused": 1
+    },
+    "list_files": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 88,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 2
+     },
+     "refused": 2
+    },
+    "read_tool_result": {
+     "calls": 22,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_build": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 17,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 13,
+     "denied": 1,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "f57e63ec78cb",
+   "date": "2027-01-01T01:12:02.805036-08:00",
+   "error": null,
+   "job": "coding-20270101-011154",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0.125,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_ranges/deepseek",
+   "task": "544",
+   "tools": {
+    "edit_file": {
+     "calls": 13,
+     "denied": 0,
+     "reasons": {
+      "edit N has \u2026 and \u2026 and \u2026; give one of \u2026, \u2026 with \u2026, \u2026 or \u2026": 1,
+      "edit N has \u2026 and \u2026; give one of \u2026, \u2026 with \u2026, \u2026 or \u2026": 1
+     },
+     "refused": 2
+    },
+    "grep": {
+     "calls": 1,
+     "denied": 1,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 86,
+     "denied": 0,
+     "reasons": {
+      "cannot access <path> openat <path> no such file or directory": 1
+     },
+     "refused": 1
+    },
+    "read_tool_result": {
+     "calls": 12,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 21,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 18,
+     "denied": 4,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "f57e63ec78cb",
+   "date": "2027-01-01T01:12:02.805036-08:00",
+   "error": null,
+   "job": "coding-20270101-011154",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 1,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_ranges/deepseek",
+   "task": "545",
+   "tools": {
+    "edit_file": {
+     "calls": 15,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 49,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_build": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_fmt_check": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_one": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 37,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 23,
+     "denied": 7,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  }
+ ]
+}

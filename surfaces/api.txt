@@ -4,14 +4,18 @@ pkg github.com/panyam/chakra/surfaces, func BuildApp(AppSpec) (*host.App, error)
 pkg github.com/panyam/chakra/surfaces, func ConnectionTypes() host.ConnectionTypes
 pkg github.com/panyam/chakra/surfaces, func Connections(string) ([]Connection, error)
 pkg github.com/panyam/chakra/surfaces, func LiveModel(string, string) (eval.Model, error)
+pkg github.com/panyam/chakra/surfaces, func LoadSavedRequests(string) ([]SavedRequest, error)
 pkg github.com/panyam/chakra/surfaces, func LoadWorkspaceFile(string) (*WorkspaceFile, error)
 pkg github.com/panyam/chakra/surfaces, func MemoryStore(MemorySpec, *host.Config, core.TracerProvider) (agent.MemoryStore, error)
+pkg github.com/panyam/chakra/surfaces, func NewRequestSaver(string) (*RequestSaver, error)
 pkg github.com/panyam/chakra/surfaces, func RunStoreFromSpec(string) (agent.RunStore, error)
 pkg github.com/panyam/chakra/surfaces, func SessionStoreFromSpec(string, string) (agent.RunStore, error)
 pkg github.com/panyam/chakra/surfaces, func WorkspaceExtensions(WorkspaceConfig) ([]host.Extension, error)
 pkg github.com/panyam/chakra/surfaces, func WorkspaceSkillDirs(WorkspaceConfig) ([]host.SkillDir, error)
 pkg github.com/panyam/chakra/surfaces, method (*PrefixWord) UnmarshalJSON([]byte) error
 pkg github.com/panyam/chakra/surfaces, method (*ProcessesFile) UnmarshalJSON([]byte) error
+pkg github.com/panyam/chakra/surfaces, method (*RequestSaver) Err() error
+pkg github.com/panyam/chakra/surfaces, method (*RequestSaver) Option() host.AppOption
 pkg github.com/panyam/chakra/surfaces, method (*WorkspaceConfig) LoadFile(string) error
 pkg github.com/panyam/chakra/surfaces, method (*WorkspaceFile) Apply(*WorkspaceConfig) error
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct
@@ -85,6 +89,12 @@ pkg github.com/panyam/chakra/surfaces, type ProcessesFile struct, MaxOutput int
 pkg github.com/panyam/chakra/surfaces, type ProcessesFile struct, MaxYield string
 pkg github.com/panyam/chakra/surfaces, type ProcessesFile struct, On bool
 pkg github.com/panyam/chakra/surfaces, type ProcessesFile struct, StreamBudget int
+pkg github.com/panyam/chakra/surfaces, type RequestSaver struct
+pkg github.com/panyam/chakra/surfaces, type SavedRequest struct
+pkg github.com/panyam/chakra/surfaces, type SavedRequest struct, Model string
+pkg github.com/panyam/chakra/surfaces, type SavedRequest struct, N int
+pkg github.com/panyam/chakra/surfaces, type SavedRequest struct, Request agent.ProviderRequest
+pkg github.com/panyam/chakra/surfaces, type SavedRequest struct, Time time.Time
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, AllowNetwork bool
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, Processes *ProcessesFile

@@ -25,6 +25,9 @@ func (agentchat) command(r agentRun) (argv, env []string, err error) {
 	if r.active != "" {
 		argv = append(argv, "--active", r.active)
 	}
+	if r.saveRequests {
+		argv = append(argv, "--save-requests", filepath.Join(r.dir, "requests"))
+	}
 	return argv, nil, nil
 }
 

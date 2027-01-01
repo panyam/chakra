@@ -31,6 +31,8 @@ type options struct {
 	keep     bool
 	// specGiven adds the spec's assumed names to the prompt.
 	specGiven bool
+	// saveRequests keeps each model call's exact request (#769).
+	saveRequests bool
 }
 
 // result is one task's row in the report.

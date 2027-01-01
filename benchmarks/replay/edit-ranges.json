@@ -1,0 +1,42 @@
+[
+  {
+    "name": "plain edit_file",
+    "editTools": ["edit_file", "apply_patch"]
+  },
+  {
+    "name": "shorter description",
+    "tools": {
+      "edit_file": {
+        "description": "Change parts of a file. Each edit takes `new`, and one of: `old`, exact text to replace; `from` and `to`, the first and last lines of a range to replace; `after` or `before`, a line to insert next to. Each must match exactly one place. All edits apply together or none do. Pass expect_hash from the read_file that produced your view of the file."
+      }
+    }
+  },
+  {
+    "name": "old by default",
+    "tools": {
+      "edit_file": {
+        "description": "Replace exact snippets of text in a file. Each edit's `old` must appear exactly once; include surrounding lines to make it unique. All edits apply together or none do. Pass expect_hash from the read_file that produced your view of the file. To replace more than twenty lines, you can give `from` and `to`, the first and last lines of the range, in place of `old`. To add lines without changing any, you can give `after` or `before`, a line to insert next to."
+      }
+    }
+  },
+  {
+    "name": "longer key names",
+    "rename": {
+      "edit_file": { "from": "first_line", "to": "last_line", "after": "insert_after", "before": "insert_before" }
+    },
+    "tools": {
+      "edit_file": {
+        "description": "Change parts of a file. Each edit takes `new` and one way to say where it goes: `old`, exact text to replace; `first_line` and `last_line`, the first and last lines of a range to replace; or `insert_after` or `insert_before`, a line to insert next to. Don't repeat text you aren't changing: use first_line and last_line for a block of more than three lines, and insert_after or insert_before to add lines. `old`, `first_line`, `insert_after` and `insert_before` must each match exactly one place. All edits apply together or none do. Pass expect_hash from the read_file that produced your view of the file."
+      }
+    }
+  },
+  {
+    "name": "no inserts",
+    "tools": {
+      "edit_file": {
+        "description": "Change parts of a file. Each edit takes `new` and one way to say where it goes: `old`, exact text to replace; or `from` and `to`, the first and last lines of a range to replace. Don't repeat text you aren't changing: use from and to for a block of more than three lines. `old` and `from` must each match exactly one place. All edits apply together or none do. Pass expect_hash from the read_file that produced your view of the file.",
+        "inputSchema": { "properties": { "edits": { "items": { "properties": { "after": null, "before": null } } } } }
+      }
+    }
+  }
+]
