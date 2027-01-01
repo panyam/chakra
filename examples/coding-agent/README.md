@@ -9,6 +9,8 @@ second signal.
 ```sh
 make coding-agent-exercise LIVE=deepseek          # every task in tasks/chakra.json
 make coding-agent-exercise LIVE=deepseek CA_ONLY=661,641
+make coding-agent-exercise AGENT=codex CA_ONLY=661  # Codex on the same task
+make coding-agent-exercise AGENT=claude CA_ONLY=661 # Claude Code on the same task
 make coding-agent-exercise                        # one stub task on a scripted model; CI runs this
 ```
 
@@ -25,8 +27,8 @@ counts it. A shell ask counts as risky. The mission expects those, and wants eve
 ## The report
 
 ```
-#661  spec=10/10 (2 assumed) tests=FAIL pr_tests=FAIL risky_asks=3 other_asks=0 diff=+293/-27 tools=179 steps=149 first_edit=106 rereads=67 exit=0 tokens=7008868/20541 edits=10/11 edit_chars=12857 $? 4m33s
-total tasks=1 spec=10/10 (2 assumed) tests=0/1 pr_tests=0/1 edited=1/1 median_other_asks=0 $0.00 4m33s
+#1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 exit=0 tokens=5000/500 edits=0/0 edit_chars=0 edit_call=2 outside=0 $0.01 2s
+total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1 edited=1/1 median_other_asks=0 $0.01 2s
 ```
 
 | Field | Meaning |
@@ -41,18 +43,48 @@ total tasks=1 spec=10/10 (2 assumed) tests=0/1 pr_tests=0/1 edited=1/1 median_ot
 | `steps` | steps the main agent used |
 | `first_edit` | the step of its first call to `write_file`, `edit_file`, `apply_patch` or `delete_file`, or `-` for none. `edited` in the total counts tasks with one |
 | `rereads` | `read_file` calls whose lines earlier reads of that file already covered. Reading the next range of a file doesn't count |
-| `exit` | `agentchat exec`'s exit code: 2 means it hit the step limit |
+| `exit` | the agent's exit code. For agentchat, 2 means it hit the step limit, and for the others, -1 means the timeout killed it |
 | `edits` | `edit_file` and `apply_patch` calls that applied, out of all of them |
 | `edit_chars` | the text in those calls, both the anchors that find a place and the new text. `write_file` is left out |
+| `edit_call` | which tool call first changed a file, or `-` for none. Agents count steps differently, so compare two agents on this |
+| `outside` | calls that looked where the fix may be: another checkout of the repo, a released copy in the Go module cache, or GitHub. Read `outside.log` before you trust that score |
 | `tokens`, `$` | input and output tokens over every call, and their price. `$?` means the connection has no `price` |
 
 Each task's directory under the output keeps `transcript.jsonl`, `agent.diff`, `tests.log`,
-`spec.log`, `pr_tests.log`, `asks.log` and `exec.stderr`. `-keep` also keeps the task's
+`spec.log`, `pr_tests.log`, `asks.log`, `outside.log` and `exec.stderr`. `-keep` also keeps the task's
 repo.
+
+## Other agents
+
+Say chakra's agent scores 9 of 34 checks. That number means more beside what Codex and Claude Code
+score on the same issues. `-agent` runs one of them in chakra's place. It gets the same prompt in the
+same checkout, and the same grade.
+
+| | `-agent codex` | `-agent claude` |
+|---|---|---|
+| runs | `codex exec` | `claude -p` |
+| bills | `OPENAI_API_KEY` | your Claude Code login, and its limits |
+| model | `gpt-5.5`, or `-model` | Claude Code's default, or `-model` |
+| your own settings | left out: it gets a new `CODEX_HOME` | left out: only the repo's own settings load |
+| repo instructions | `AGENTS.md` | `CLAUDE.md` |
+| shell | its own sandbox, with a Go build cache of its own | the same |
+| prints `-` for | asks, `steps`, `first_edit`, `rereads`, `edit_chars` | nothing |
+| `risky_asks`, `other_asks` | not reported | the calls it refused because nobody could approve them |
+
+- **The fix is public.** Neither agent gets a web tool, and nothing in the environment that looks like a
+  secret. Codex's sandbox can't allow local ports alone, and many tests here start a local server. So its
+  network is on, and a proxy address with nothing behind it stops requests that leave the machine. A
+  command can ignore the proxy, and a sandbox doesn't stop reads. `outside` counts the calls that try.
+- **Claude Code gets only its coding tools.** By default it can also message your other sessions and
+  schedule cloud tasks. `claudeTools` in `claude.go` lists the tools it has here.
+- **Edits through the shell.** Codex reports an edit only for its patch tool. A file changed by `sed -i` is
+  in `diff`, and not in `edits` or `edit_call`.
+- **A run that never starts**, such as one with a bad key, stops the exercise. One that the timeout kills
+  gets a grade for what it did.
 
 ## Which tools suit which model
 
-A live run also writes `run.json`, with each tool's calls, its refused and denied ones, and why the
+A live run of chakra's agent also writes `run.json`, with each tool's calls, its refused and denied ones, and why the
 refused ones failed. `make coding-agent-exercise` keeps it in `BENCH_RUNS` and copies it into
 `benchmarks/results/coding/`. The [coding page](https://panyam.github.io/chakra/benchmarks/coding.html)
 shows a tool by model table from those files (#769). Commit the new file to publish it.

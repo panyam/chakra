@@ -278,12 +278,17 @@ CA_TASKS ?= tasks/chakra.json
 CA_ONLY ?=
 CA_OUT ?=
 CA_SPEC_GIVEN ?=
+# AGENT=codex (bills OPENAI_API_KEY) or AGENT=claude (your Claude Code login)
+# runs that agent in chakra's place, on AGENT_MODEL if set.
+AGENT ?=
+AGENT_MODEL ?=
+
 # CA_EDIT_TOOLS sets the connection's edit tools for one run, e.g. edit_ranges.
 CA_EDIT_TOOLS ?=
 
-coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek; no LIVE runs one stub task)
-	@out='$(call bench_out,coding)'; \
-	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -tasks $(CA_TASKS) -commit '$(BENCH_COMMIT)') $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $${out:+-record "$$out"}) && \
+coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek, AGENT=codex or AGENT=claude; none runs one stub task)
+	@out='$(if $(filter-out agentchat,$(AGENT)),,$(call bench_out,coding))'; \
+	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $${out:+-record "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench coding "$$out"; }
 
 # Mission #162's exercise: chakra's coding agent (agentweb over the profile in
