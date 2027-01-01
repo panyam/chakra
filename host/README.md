@@ -457,6 +457,7 @@ advertises that only when the config turns it on.
 | Rule | Detail |
 |---|---|
 | model preferences | hints only; they don't pick the connection |
+| temperature | left out when the model takes none |
 | asking | through the approval queue, unless the mode is `allow` |
 | the ask shows | the server, the system prompt and the messages |
 | `agentchat exec` | answers no |
