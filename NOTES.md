@@ -2172,8 +2172,9 @@ it.
   refused edits at 4% without `edit_ranges` and 15% with it, and we blamed the new keys. A replay of ten
   of its calls gave 15% and 17%. 600 calls cost about $1 and took a few minutes (`benchmarks/replay`).
 - **Local CI runs of several branches share this machine.** With three at once, the dogfood tests in
-  `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. Rerun
-  them alone before looking for a bug.
+  `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. With a
+  load near 50, the `examples/coding-agent` tests hit their 5-minute limit too. They take 30 to 200
+  seconds otherwise. Wait for a quieter machine and rerun before looking for a bug.
 - **Two green PRs can break main together.** #752 added a check that read `CLAUDE.md`, and #754 moved
   its text to `AGENTS.md`. Local CI also cancels a PR's run when it merges, so look at main's own run
   after a merge.

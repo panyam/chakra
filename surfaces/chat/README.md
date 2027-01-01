@@ -469,7 +469,7 @@ The gateway serves several model families from one Databricks workspace.
 
 | Credential | Source |
 |---|---|
-| `apiKeyEnv` | a personal access token |
+| `apiKeyEnv` | a personal access token; a scoped one needs `ai-gateway` with full access, and read access answers 403 |
 | `entra.kind` | `client-secret`, `certificate`, `workload-identity`, `managed-identity` |
 | `tenant`, `clientIdEnv`, `clientSecretEnv`, `tokenFileEnv` | fall back to the `AZURE_*` variables |
 | `certificateFile`, `certificateKeyFile` | for `certificate` |
