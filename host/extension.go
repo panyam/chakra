@@ -577,6 +577,9 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
 			})
 		}
 
+		if err := a.setConnections(name, ext); err != nil {
+			return nil, err
+		}
 		src, err := ext.Tools()
 		if err != nil {
 			return nil, fmt.Errorf("host: extension %q tools: %w", name, err)

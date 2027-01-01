@@ -278,6 +278,9 @@ pkg github.com/panyam/chakra/host, type Config struct, Team *HostTeamConfig
 pkg github.com/panyam/chakra/host, type Config struct, Triggers []TriggerConfig
 pkg github.com/panyam/chakra/host, type Config struct, TurnWaitServersSec int
 pkg github.com/panyam/chakra/host, type ConnectionConfig = connection.Config
+pkg github.com/panyam/chakra/host, type ConnectionTools interface
+pkg github.com/panyam/chakra/host, type ConnectionTools interface, SetConnections(map[string]ConnectionConfig, func() string) error
+pkg github.com/panyam/chakra/host, type ConnectionTools interface, ToolsFor(string, []core.ToolDef) []core.ToolDef
 pkg github.com/panyam/chakra/host, type ConnectionTypes = connection.Types
 pkg github.com/panyam/chakra/host, type ConnectionsConfig struct
 pkg github.com/panyam/chakra/host, type ConnectionsConfig struct, Active string

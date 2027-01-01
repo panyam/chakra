@@ -157,6 +157,13 @@ type Config struct {
 	// default, since few models take audio. Read by the OpenAI-wire types.
 	Audio bool `json:"audio,omitempty"`
 
+	// EditTools picks the editing tools this connection's model is offered,
+	// in place of the workspace's setting (#769). It takes the same values as
+	// files.Config.EditTools, such as ["apply_patch"] for a model that writes
+	// patches well. Nil keeps the workspace's setting. Read by ext/files, on
+	// every model call this connection answers.
+	EditTools []string `json:"editTools,omitempty"`
+
 	// Price is what this connection's model costs, so a surface can report a
 	// run's cost (#327). Nil means the cost is unknown, as for a local model.
 	// chakra keeps no price table, because vendor prices change and a
