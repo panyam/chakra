@@ -34,6 +34,7 @@ pkg github.com/panyam/chakra, const EventSlot EventKind
 pkg github.com/panyam/chakra, const EventStep EventKind
 pkg github.com/panyam/chakra, const EventStuck EventKind
 pkg github.com/panyam/chakra, const EventTextDelta EventKind
+pkg github.com/panyam/chakra, const EventTextWithdrawn EventKind
 pkg github.com/panyam/chakra, const EventThinkingBegin EventKind
 pkg github.com/panyam/chakra, const EventThinkingDelta EventKind
 pkg github.com/panyam/chakra, const EventThinkingEnd EventKind
@@ -153,6 +154,7 @@ pkg github.com/panyam/chakra, func NewEventInjectionPolicy(EventInjectionConfig)
 pkg github.com/panyam/chakra, func NewFanOutSource(FanOutConfig) (*FanOutSource, error)
 pkg github.com/panyam/chakra, func NewFilterSource(ToolSource, func(core.ToolDef) bool) *FilterSource
 pkg github.com/panyam/chakra, func NewFuncSource() *FuncSource
+pkg github.com/panyam/chakra, func NewLoopCheck(LoopConfig) ReplyCheck
 pkg github.com/panyam/chakra, func NewMultiSource(...MultiOption) *MultiSource
 pkg github.com/panyam/chakra, func NewOffloadingSource(ToolSource, func(context.Context) RunBlobs, OffloadConfig) *OffloadingSource
 pkg github.com/panyam/chakra, func NewPlanTool() *PlanTool
@@ -644,6 +646,10 @@ pkg github.com/panyam/chakra, type LogprobStats struct, Min float64
 pkg github.com/panyam/chakra, type LogprobStats struct, Tokens int
 pkg github.com/panyam/chakra, type LogprobsRequest struct
 pkg github.com/panyam/chakra, type LogprobsRequest struct, TopK int
+pkg github.com/panyam/chakra, type LoopConfig struct
+pkg github.com/panyam/chakra, type LoopConfig struct, MaxPhrase int
+pkg github.com/panyam/chakra, type LoopConfig struct, MinChars int
+pkg github.com/panyam/chakra, type LoopConfig struct, Repeats int
 pkg github.com/panyam/chakra, type MarkRequest struct
 pkg github.com/panyam/chakra, type MarkRequest struct, Content string
 pkg github.com/panyam/chakra, type MarkRequest struct, Marker string
@@ -678,6 +684,9 @@ pkg github.com/panyam/chakra, type Part struct
 pkg github.com/panyam/chakra, type Part struct, Data string
 pkg github.com/panyam/chakra, type Part struct, MimeType string
 pkg github.com/panyam/chakra, type Part struct, Type string
+pkg github.com/panyam/chakra, type PartialReply struct
+pkg github.com/panyam/chakra, type PartialReply struct, Step int
+pkg github.com/panyam/chakra, type PartialReply struct, Text string
 pkg github.com/panyam/chakra, type Plan struct
 pkg github.com/panyam/chakra, type Plan struct, Explanation string
 pkg github.com/panyam/chakra, type Plan struct, Steps []PlanStep
@@ -767,6 +776,11 @@ pkg github.com/panyam/chakra, type RepeatCacheConfig struct
 pkg github.com/panyam/chakra, type RepeatCacheConfig struct, Key func(ToolCallInfo) (string, bool)
 pkg github.com/panyam/chakra, type RepeatCacheConfig struct, Max int
 pkg github.com/panyam/chakra, type RepeatCacheConfig struct, Note string
+pkg github.com/panyam/chakra, type ReplyCheck func(context.Context, PartialReply) (ReplyVerdict, error)
+pkg github.com/panyam/chakra, type ReplyVerdict struct
+pkg github.com/panyam/chakra, type ReplyVerdict struct, AsUser bool
+pkg github.com/panyam/chakra, type ReplyVerdict struct, Retry string
+pkg github.com/panyam/chakra, type ReplyVerdict struct, Stop string
 pkg github.com/panyam/chakra, type Resolver func(string, []ToolOwner, map[string]any) (string, error)
 pkg github.com/panyam/chakra, type RetrievalFailure struct
 pkg github.com/panyam/chakra, type RetrievalFailure struct, Error string
@@ -829,10 +843,12 @@ pkg github.com/panyam/chakra, type RunnerConfig struct, Instructions string
 pkg github.com/panyam/chakra, type RunnerConfig struct, InstructionsFunc func(context.Context) string
 pkg github.com/panyam/chakra, type RunnerConfig struct, Interruptible bool
 pkg github.com/panyam/chakra, type RunnerConfig struct, MaxFreeRefusals int
+pkg github.com/panyam/chakra, type RunnerConfig struct, MaxReplyRetries int
 pkg github.com/panyam/chakra, type RunnerConfig struct, MaxSteps int
 pkg github.com/panyam/chakra, type RunnerConfig struct, MeterProvider core.MeterProvider
 pkg github.com/panyam/chakra, type RunnerConfig struct, PreemptGrant func(Signal) bool
 pkg github.com/panyam/chakra, type RunnerConfig struct, Provider Provider
+pkg github.com/panyam/chakra, type RunnerConfig struct, ReplyChecks []ReplyCheck
 pkg github.com/panyam/chakra, type RunnerConfig struct, ResponseGuided *GuidedDecoding
 pkg github.com/panyam/chakra, type RunnerConfig struct, ResponseSchema core.RawJSON
 pkg github.com/panyam/chakra, type RunnerConfig struct, Selector ToolSelector

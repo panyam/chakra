@@ -215,6 +215,10 @@ type App struct {
 	// The main Runner runs them; sub-agents don't.
 	turnEndHooks []agent.TurnEndHook
 
+	// replyChecks are the extensions' reply checks, in registration order.
+	// The main Runner runs them; sub-agents don't.
+	replyChecks []agent.ReplyCheck
+
 	// toolOrigins records what each source id IS, so spotlight provenance comes
 	// from a tool's origin rather than from config. An origin is recorded where
 	// its source is added. Later, a server id and an extension name are both
@@ -1009,6 +1013,7 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	runnerCfg.StepStages = append(runnerCfg.StepStages, app.stepStages...)
 	runnerCfg.StepStages = append(runnerCfg.StepStages, o.stepStages...)
 	runnerCfg.TurnEnd = app.turnEndHooks
+	runnerCfg.ReplyChecks = app.replyChecks
 	if app.connections != nil && len(cfg.Connections.StepRoutes) > 0 {
 		runnerCfg.StepStages = append(runnerCfg.StepStages,
 			StepRouteStage(cfg.Connections.StepRoutes, app.connections.Provider, app.connections.Active))

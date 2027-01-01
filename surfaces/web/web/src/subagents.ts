@@ -57,6 +57,8 @@ function activityFor({ event: e }: RunnerEvent): { status: SubAgentStatus; activ
       return { status: "running", activity: "started" };
     case "textDelta":
       return { status: "running", activity: "responding…" };
+    case "textWithdrawn":
+      return { status: "running", activity: "trying again…" };
     case "toolBegin":
       return { status: "running", activity: `calling ${e.value.call?.name ?? "tool"}…` };
     case "toolEnd":

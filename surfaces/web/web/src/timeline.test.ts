@@ -29,6 +29,10 @@ describe("timeline summarize", () => {
       summarize(runner({ case: "stepDone", value: { model: "mini", usage: { inputTokens: 1200, outputTokens: 40 } } }, 2)),
     ).toEqual({ kind: "step", summary: "step 2 on mini (1200 in / 40 out)" });
   });
+  it("says why a reply was withdrawn", () => {
+    expect(summarize(runner({ case: "textWithdrawn", value: { reason: "it got stuck" } })).summary).toBe("withdrawn: it got stuck");
+  });
+
   it("summarizes an unrouted step by its usage alone", () => {
     expect(
       summarize(runner({ case: "stepDone", value: { usage: { inputTokens: 900, outputTokens: 30 } } }, 1)),

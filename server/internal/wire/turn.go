@@ -21,6 +21,8 @@ func runnerEvent(e agent.Event) *webv1.RunnerEvent {
 		m.Event = &webv1.RunnerEvent_ThinkingEnd{ThinkingEnd: &webv1.ThinkingEnd{}}
 	case agent.EventTextDelta:
 		m.Event = &webv1.RunnerEvent_TextDelta{TextDelta: &webv1.TextDelta{Text: e.Text}}
+	case agent.EventTextWithdrawn:
+		m.Event = &webv1.RunnerEvent_TextWithdrawn{TextWithdrawn: &webv1.TextWithdrawn{Reason: e.Reason}}
 	case agent.EventToolBegin:
 		m.Event = &webv1.RunnerEvent_ToolBegin{ToolBegin: &webv1.ToolBegin{Call: call}}
 	case agent.EventToolEnd:
@@ -114,6 +116,8 @@ func toRunnerEvent(m *webv1.RunnerEvent) agent.Event {
 	case *webv1.RunnerEvent_Signal:
 		s := v.Signal
 		e.Signal = &agent.Signal{Kind: agent.SignalKind(s.GetKind()), Name: s.GetName(), Note: s.GetNote(), Data: rawJSON(s.GetDataJson()), Source: s.GetSource()}
+	case *webv1.RunnerEvent_TextWithdrawn:
+		e.Reason = v.TextWithdrawn.GetReason()
 	case *webv1.RunnerEvent_TurnContinued:
 		e.Reason = v.TurnContinued.GetReason()
 	case *webv1.RunnerEvent_Stuck:
