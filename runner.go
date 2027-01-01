@@ -643,6 +643,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 				return nil, r.failSpan(emit, turnSpan, fmt.Errorf("agent: listing tools: %w", err))
 			}
 		}
+		listed := tools
 		info := StepInfo{Step: step, MaxSteps: r.cfg.MaxSteps, StepsLeft: r.cfg.MaxSteps - counted, Usage: usage, Turn: slices.Clone(added), Emit: emit}
 		working, recorded, view, err := runStepChain(stepCtx, chain, info, msgs, tools, guided, gen)
 		if err != nil {
@@ -800,7 +801,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 		for i := range callIDs {
 			callIDs[i] = ids.next()
 		}
-		toolMsgs, signals, freeReasons, endTurn := r.dispatch(stepCtx, step, resp.ToolCalls, callIDs, tools, emit, reg)
+		toolMsgs, signals, freeReasons, endTurn := r.dispatch(stepCtx, step, resp.ToolCalls, callIDs, stepTools{offered: tools, listed: listed}, emit, reg)
 		stepSpan.End()
 		if err := ctx.Err(); err != nil {
 			return nil, r.failSpan(emit, turnSpan, err)
@@ -1217,7 +1218,7 @@ func (r *Runner) shouldBreakOn(sig Signal) bool {
 // installed, and the calls run under a cancellable child of it. So a fan
 // cancel leaves parent live and reads as a per-call "cancelled by user",
 // never as a turn abort.
-func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgIDs []string, tools []core.ToolDef, emit func(Event), reg *callCancels) ([]Message, []Signal, []string, bool) {
+func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgIDs []string, tools stepTools, emit func(Event), reg *callCancels) ([]Message, []Signal, []string, bool) {
 	sink := &signalSink{}
 	parent := withDispatchSink(ctx, sink)
 	callBase := parent
@@ -1291,8 +1292,24 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgID
 	return results, sink.drain(), freeReasons, slices.Contains(endTurns, true)
 }
 
-// toolHints reads the named tool's safety annotations from the step's offered
-// set. It applies the spec's defaults, so every caller sees one resolved
+// stepTools is one step's tools. offered is what the model saw, and listed is
+// everything the ToolSource has. A Selector or a request stage makes offered
+// the smaller one.
+type stepTools struct {
+	offered, listed []core.ToolDef
+}
+
+// holding returns the set to read name's definition from. A model may call a
+// tool it wasn't offered, such as one it saw in an earlier turn. The call
+// still runs, so its definition comes from listed.
+func (t stepTools) holding(name string) []core.ToolDef {
+	if slices.ContainsFunc(t.offered, func(d core.ToolDef) bool { return d.Name == name }) {
+		return t.offered
+	}
+	return t.listed
+}
+
+// toolHints reads the named tool's safety annotations from tools. It applies the spec's defaults, so every caller sees one resolved
 // answer and none re-derives them from a raw map.
 //
 // The defaults are not symmetric. An absent readOnlyHint means not read-only
@@ -1307,8 +1324,8 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgID
 // non-destructive and idempotent whatever else it declared, and no
 // contradiction passes through to policy.
 //
-// An unknown tool gets the strictest reading. Its name is not in the offered
-// set, so it has made no promises at all.
+// An unknown tool gets the strictest reading. Its name is not in tools, so it
+// has made no promises at all.
 func toolHints(tools []core.ToolDef, name string) (readOnly, destructive, idempotent bool) {
 	for _, t := range tools {
 		if t.Name != name {
@@ -1333,7 +1350,7 @@ func toolHints(tools []core.ToolDef, name string) (readOnly, destructive, idempo
 // step's context. If ctx is cancelled while parent is live, the cancellation
 // was per call. It feeds back as "cancelled by user", so the model knows the
 // user stopped the call and the tool didn't fail.
-func (r *Runner) callTool(ctx context.Context, parent context.Context, step int, call ToolCall, stepCalls []ToolCall, tools []core.ToolDef, emit func(Event), span core.Span, freeReason *string, endTurn *bool, parts *[]Part) string {
+func (r *Runner) callTool(ctx context.Context, parent context.Context, step int, call ToolCall, stepCalls []ToolCall, tools stepTools, emit func(Event), span core.Span, freeReason *string, endTurn *bool, parts *[]Part) string {
 	// status is the terminal outcome recorded on the tool-call metric. The
 	// closures and branches below set it as they resolve. The record is
 	// deferred, so every return path counts exactly once, including the
@@ -1381,7 +1398,7 @@ func (r *Runner) callTool(ctx context.Context, parent context.Context, step int,
 		}
 		return r.cfg.Tools.Call(ctx, info.Call.Name, args)
 	}
-	readOnly, destructive, idempotent := toolHints(tools, call.Name)
+	readOnly, destructive, idempotent := toolHints(tools.holding(call.Name), call.Name)
 	res, err := chainToolMiddleware(r.cfg.ToolMiddleware, dispatch)(ctx, ToolCallInfo{
 		Step:        step,
 		Call:        call,
