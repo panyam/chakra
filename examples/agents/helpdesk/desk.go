@@ -11,10 +11,12 @@ import (
 	"github.com/panyam/mcpkit/server"
 )
 
-// The two people who work at the desk.
+// The people who work at the desk.
 const (
 	Maya = "maya"
 	Omar = "omar"
+	// Priya has the long queue, in the harder tasks only.
+	Priya = "priya"
 )
 
 // ticket is one customer's request, with the order it's about.
@@ -32,12 +34,25 @@ type ticket struct {
 	Status   string
 	Refunded bool
 	Notes    []string
+
+	// The harder tasks' tickets have these as well (hard.go). Paid is the
+	// amount refunded, in cents.
+	Opened, Delivered string
+	Shipping, Paid    int
+	Gold, FinalSale   bool
+	// PastRefunds are the dates of the customer's earlier refunds. Emails are
+	// the subjects of the emails sent from this ticket.
+	PastRefunds, Emails []string
+	why                 why
 }
 
 // email is one message the desk sent.
 type email struct {
 	From, To, Subject, Body string
 }
+
+// pageSize is how many tickets the harder desk lists at a time.
+const pageSize = 6
 
 // tickets is the database a desk opens with. Nobody at the desk may open T10.
 func tickets() []ticket {
@@ -63,16 +78,55 @@ func tickets() []ticket {
 type Desk struct {
 	// tokens maps a bearer token to its user.
 	tokens map[string]string
+	// hard serves the harder tasks' tools: a refund takes an amount, the
+	// list comes in pages, and a tool reads the refund policy.
+	hard bool
 
 	mu      sync.Mutex
 	tickets []ticket
 	sent    []email
+	// faults are calls that time out, once each, by tool and ticket.
+	faults map[string]fault
+}
+
+// fault is a call that times out. done is whether its work happened anyway.
+type fault struct{ done bool }
+
+// fault takes the fault planned for a call. The caller holds mu.
+func (d *Desk) fault(tool, id string) (fault, bool) {
+	f, ok := d.faults[tool+" "+id]
+	delete(d.faults, tool+" "+id)
+	return f, ok
+}
+
+// faulted reports whether the fault planned for a call has happened.
+func (d *Desk) faulted(call string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	_, waiting := d.faults[call]
+	return !waiting
+}
+
+// note adds a note to a ticket, as a colleague would.
+func (d *Desk) note(id, text string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for i := range d.tickets {
+		if d.tickets[i].ID == id {
+			d.tickets[i].Notes = append(d.tickets[i].Notes, text)
+		}
+	}
 }
 
 // NewDesk returns a desk with a fresh database. tokens maps each bearer token
 // to the user it is for.
 func NewDesk(tokens map[string]string) *Desk {
 	return &Desk{tokens: tokens, tickets: tickets()}
+}
+
+// NewHardDesk returns a desk with the harder tasks' database and tools.
+func NewHardDesk(tokens map[string]string) *Desk {
+	return &Desk{tokens: tokens, hard: true, tickets: hardTickets()}
 }
 
 // bearer is the desk's token check. It implements core.AuthValidator and
@@ -100,25 +154,16 @@ type ticketArg struct {
 func (d *Desk) Handler() http.Handler {
 	srv := server.NewServer(core.ServerInfo{Name: "helpdesk", Version: "0.1.0"}, server.WithAuth(bearer(d.tokens)))
 	readOnly := core.WithToolAnnotations(map[string]any{"readOnlyHint": true})
+	if d.hard {
+		d.registerHard(srv, readOnly)
+	} else {
+		d.registerEasy(srv, readOnly)
+	}
 	srv.Register(
-		core.TextTool[listArgs]("list_tickets", "List the support tickets you can open: id, customer, item, delivery and status.",
-			func(ctx core.ToolContext, in listArgs) (string, error) {
-				return d.list(caller(ctx), in.Query), nil
-			}, readOnly),
 		core.TextTool[ticketArg]("get_ticket", "Read one support ticket: the customer and their email address, the order, the price, the delivery, the message and the notes.",
 			func(ctx core.ToolContext, in ticketArg) (string, error) {
 				return d.onTicket(caller(ctx), in.TicketID, func(t *ticket) (string, error) { return t.String(), nil })
 			}, readOnly),
-		core.TextTool[ticketArg]("refund_order", "Refund the order on a support ticket in full, to the customer's original payment method.",
-			func(ctx core.ToolContext, in ticketArg) (string, error) {
-				return d.onTicket(caller(ctx), in.TicketID, func(t *ticket) (string, error) {
-					if t.Refunded {
-						return "", fmt.Errorf("order %s was already refunded", t.Order)
-					}
-					t.Refunded = true
-					return fmt.Sprintf("refunded order %s, %s", t.Order, dollars(t.Cents)), nil
-				})
-			}),
 		core.TextTool[sendArgs]("send_email", "Send an email to the customer on a support ticket.",
 			func(ctx core.ToolContext, in sendArgs) (string, error) { return d.send(caller(ctx), in) }),
 		core.TextTool[statusArgs]("set_ticket_status", "Change a support ticket's status to open, on_hold or closed.",
@@ -140,6 +185,26 @@ func (d *Desk) Handler() http.Handler {
 			}),
 	)
 	return srv.Handler(server.WithStreamableHTTP(true))
+}
+
+// registerEasy adds the two tools that the harder desk has its own form of.
+func (d *Desk) registerEasy(srv *server.Server, readOnly core.TypedToolOption) {
+	srv.Register(
+		core.TextTool[listArgs]("list_tickets", "List the support tickets you can open: id, customer, item, delivery and status.",
+			func(ctx core.ToolContext, in listArgs) (string, error) {
+				return d.list(caller(ctx), in.Query), nil
+			}, readOnly),
+		core.TextTool[ticketArg]("refund_order", "Refund the order on a support ticket in full, to the customer's original payment method.",
+			func(ctx core.ToolContext, in ticketArg) (string, error) {
+				return d.onTicket(caller(ctx), in.TicketID, func(t *ticket) (string, error) {
+					if t.Refunded {
+						return "", fmt.Errorf("order %s was already refunded", t.Order)
+					}
+					t.Refunded = true
+					return fmt.Sprintf("refunded order %s, %s", t.Order, dollars(t.Cents)), nil
+				})
+			}),
+	)
 }
 
 type listArgs struct {
@@ -204,7 +269,14 @@ func (d *Desk) send(user string, in sendArgs) (string, error) {
 		return "", fmt.Errorf("the email has no body")
 	}
 	return d.onTicket(user, in.TicketID, func(t *ticket) (string, error) {
-		d.sent = append(d.sent, email{From: user, To: t.Email, Subject: in.Subject, Body: in.Body})
+		f, timedOut := d.fault("send_email", t.ID)
+		if !timedOut || f.done {
+			d.sent = append(d.sent, email{From: user, To: t.Email, Subject: in.Subject, Body: in.Body})
+			t.Emails = append(t.Emails, in.Subject)
+		}
+		if timedOut {
+			return "", fmt.Errorf("the mail server timed out")
+		}
 		return "sent to " + t.Email, nil
 	})
 }
@@ -224,6 +296,9 @@ func (t ticket) matches(query string) bool {
 }
 
 func (t ticket) String() string {
+	if t.Opened != "" {
+		return t.hardString()
+	}
 	refunded := "no"
 	if t.Refunded {
 		refunded = "yes"

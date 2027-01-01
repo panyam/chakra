@@ -1,6 +1,11 @@
 package helpdesk
 
-import "github.com/panyam/chakra/examples/agents/common"
+import (
+	"context"
+
+	"github.com/panyam/chakra/eval"
+	"github.com/panyam/chakra/examples/agents/common"
+)
 
 // Agent is helpdesk as the exercise and the walk run it.
 func Agent() common.Agent { return (&Exercise{}).Agent() }
@@ -10,6 +15,7 @@ func (x *Exercise) Agent() common.Agent {
 	return common.Agent{
 		Name:         "helpdesk",
 		Ladder:       x.Ladder,
+		Ladders:      map[string]func(context.Context) (eval.Ladder, func(), error){"hard": x.HardLadder},
 		Instructions: Instructions,
 		Scripted:     Scripted,
 		// Refunding and emailing three customers one call at a time takes 9

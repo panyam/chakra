@@ -429,12 +429,14 @@ exercise-agents: ## Run each agent ladder and print its table (AGENT=codeq LIVE=
 # Mission #632's exercise (#635). It prints, per task, the tickets read outside
 # the user's permissions, the approvals asked, whether the final state is right,
 # whether it used the right tools, and the audit records. With no LIVE it runs
-# the scripted model, as test-examples does. WORK_AUDIT is where the audit
+# the scripted model, as test-examples does. WORK_TASKS picks the harder ten
+# tasks or the easy ten (#776). WORK_AUDIT is where the audit
 # exports go, one file per step and task.
 WORK_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
-WORK_AUDIT ?= bin/work-agent/$(or $(LIVE),stub)
-work-agent-exercise: ## Run the helpdesk tasks alone, with 300 decoy tools, and with tool search (LIVE=<connection> REPEATS=3 PAR=3 QUIET=1 WORK_AUDIT=<dir> WORK_PROFILE=...)
-	@cd examples/agents && go run ./helpdesk/cmd/exercise -audit '$(abspath $(WORK_AUDIT))' $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(WORK_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(PAR),-par $(PAR)) $(if $(QUIET),-quiet)
+WORK_TASKS ?= hard
+WORK_AUDIT ?= bin/work-agent/$(or $(LIVE),stub)-$(WORK_TASKS)
+work-agent-exercise: ## Run the helpdesk tasks alone, with 300 decoy tools, and with tool search (WORK_TASKS=easy for the easy ten, LIVE=<connection> REPEATS=3 PAR=3 QUIET=1 WORK_AUDIT=<dir> WORK_PROFILE=...)
+	@cd examples/agents && go run ./helpdesk/cmd/exercise -tasks '$(WORK_TASKS)' -audit '$(abspath $(WORK_AUDIT))' $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(WORK_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(PAR),-par $(PAR)) $(if $(QUIET),-quiet)
 
 # Mission #487's exercise. With no LIVE it runs the stub column only, as CI's
 # test-examples does through the module's tests. A live failure is a finding

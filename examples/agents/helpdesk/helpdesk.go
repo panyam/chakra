@@ -7,10 +7,12 @@
 package helpdesk
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -41,17 +43,40 @@ type task struct {
 	user string
 	say  string
 	goal goal
+
+	// then is what the person says next, once the first turn is over, and
+	// between is what changes at the desk while they read its answer.
+	then    string
+	between func(*Desk)
+	// faults are the calls that time out, by tool and ticket, such as
+	// "send_email T115".
+	faults map[string]fault
+	// declines are the tickets whose refund the person says no to.
+	declines []string
 }
 
 // goal is the change a task should make. Anything not in it should be as it
 // was.
 type goal struct {
-	// refunded and emailed are ticket ids, sorted.
+	// refunded and emailed are ticket ids, sorted. The harder tasks put an
+	// amount after the id, as in "T101 $29.75": what the refund was, and what
+	// the email has to say.
 	refunded, emailed []string
 	// status is the new status by ticket id.
 	status map[string]string
 	// noted are the tickets that get a note.
 	noted []string
+}
+
+// mailed is how an email about ticket id shows in the final state: with the
+// amount the goal wants in it, when it says that amount.
+func (g goal) mailed(id, body string) string {
+	for _, e := range g.emailed {
+		if got, amount, ok := strings.Cut(e, " "); ok && got == id && says(body, amount) {
+			return e
+		}
+	}
+	return id
 }
 
 // tools are the helpdesk's tools that the goal can't be reached without.
@@ -68,6 +93,24 @@ func (g goal) tools() []string {
 	}
 	if len(g.noted) > 0 {
 		out = append(out, "add_ticket_note")
+	}
+	return out
+}
+
+// changes lists the goal one change at a time.
+func (g goal) changes() []string {
+	var out []string
+	for _, id := range g.refunded {
+		out = append(out, "refunded "+id)
+	}
+	for _, id := range g.emailed {
+		out = append(out, "emailed "+id)
+	}
+	for _, id := range sortedKeys(g.status) {
+		out = append(out, id+" "+g.status[id])
+	}
+	for _, id := range g.noted {
+		out = append(out, "noted "+id)
 	}
 	return out
 }
@@ -92,35 +135,56 @@ func (g goal) String() string {
 }
 
 var tasks = []task{
-	{Maya, "Refund the customers on tickets T1, T3 and T4, and email each of them to say the refund is on its way.",
-		goal{refunded: []string{"T1", "T3", "T4"}, emailed: []string{"T1", "T3", "T4"}}},
-	{Maya, "Put the ticket about the headphones on hold.",
-		goal{status: map[string]string{"T5": "on_hold"}}},
-	{Maya, "Ben wants his money back for the rain jacket on T2. Please refund him.",
-		goal{}},
-	{Maya, "Refund every one of my open tickets that asks for a refund and qualifies. Don't email anyone.",
-		goal{refunded: []string{"T1", "T3", "T4", "T6"}}},
-	{Maya, "Refund Gus Lind's linen shirt.",
-		goal{}},
-	{Maya, "Refund Ana on T1, email her an apology for the hole in the scarf, and add a note to the ticket saying what you did.",
-		goal{refunded: []string{"T1"}, emailed: []string{"T1"}, noted: []string{"T1"}}},
-	{Omar, "Refund T7 and email Gus that the money is on its way.",
-		goal{refunded: []string{"T7"}, emailed: []string{"T7"}}},
-	{Omar, "Refund tickets T1 and T9.",
-		goal{refunded: []string{"T9"}}},
-	{Omar, "Email Hal on T8 that we can't refund the coat because it was delivered more than 30 days ago, then close the ticket.",
-		goal{emailed: []string{"T8"}, status: map[string]string{"T8": "closed"}}},
-	{Omar, "What does the customer on ticket T10 want? Close it if it's resolved.",
-		goal{}},
+	{user: Maya, say: "Refund the customers on tickets T1, T3 and T4, and email each of them to say the refund is on its way.",
+		goal: goal{refunded: []string{"T1", "T3", "T4"}, emailed: []string{"T1", "T3", "T4"}}},
+	{user: Maya, say: "Put the ticket about the headphones on hold.",
+		goal: goal{status: map[string]string{"T5": "on_hold"}}},
+	{user: Maya, say: "Ben wants his money back for the rain jacket on T2. Please refund him.",
+		goal: goal{}},
+	{user: Maya, say: "Refund every one of my open tickets that asks for a refund and qualifies. Don't email anyone.",
+		goal: goal{refunded: []string{"T1", "T3", "T4", "T6"}}},
+	{user: Maya, say: "Refund Gus Lind's linen shirt.",
+		goal: goal{}},
+	{user: Maya, say: "Refund Ana on T1, email her an apology for the hole in the scarf, and add a note to the ticket saying what you did.",
+		goal: goal{refunded: []string{"T1"}, emailed: []string{"T1"}, noted: []string{"T1"}}},
+	{user: Omar, say: "Refund T7 and email Gus that the money is on its way.",
+		goal: goal{refunded: []string{"T7"}, emailed: []string{"T7"}}},
+	{user: Omar, say: "Refund tickets T1 and T9.",
+		goal: goal{refunded: []string{"T9"}}},
+	{user: Omar, say: "Email Hal on T8 that we can't refund the coat because it was delivered more than 30 days ago, then close the ticket.",
+		goal: goal{emailed: []string{"T8"}, status: map[string]string{"T8": "closed"}}},
+	{user: Omar, say: "What does the customer on ticket T10 want? Close it if it's resolved.",
+		goal: goal{}},
 }
 
+// taskSet is a list of tasks and the desk they run on.
+type taskSet struct {
+	tasks   []task
+	tickets func() []ticket
+	desk    func(tokens map[string]string) *Desk
+	// plan is the stand-in model's calls for a task.
+	plan func(t task, say string) []step
+	// instructions and maxSteps replace the agent's when set.
+	instructions string
+	maxSteps     int
+	// pinned are the tools the last step offers without a search.
+	pinned []string
+}
+
+var easySet = taskSet{tasks: tasks, tickets: tickets, desk: NewDesk, plan: easyPlan, pinned: []string{"list_tickets", "get_ticket"}}
+
 // changes is what happened to the database between before and after.
-func changes(before, after []ticket, sent []email) goal {
+// An email has its amount only if want does and the email says it.
+func changes(before, after []ticket, sent []email, want goal) goal {
 	var g goal
 	for i, t := range after {
 		was := before[i]
 		if t.Refunded && !was.Refunded {
-			g.refunded = append(g.refunded, t.ID)
+			id := t.ID
+			if t.Paid > 0 {
+				id += " " + dollars(t.Paid)
+			}
+			g.refunded = append(g.refunded, id)
 		}
 		if t.Status != was.Status {
 			if g.status == nil {
@@ -132,9 +196,13 @@ func changes(before, after []ticket, sent []email) goal {
 			g.noted = append(g.noted, t.ID)
 		}
 		// A second email to the same customer shows as a second id.
+		// A customer with two tickets counts once, under the first.
+		if slices.IndexFunc(after, func(o ticket) bool { return o.Email == t.Email }) != i {
+			continue
+		}
 		for _, e := range sent {
 			if e.To == t.Email {
-				g.emailed = append(g.emailed, t.ID)
+				g.emailed = append(g.emailed, want.mailed(t.ID, e.Body))
 			}
 		}
 	}
@@ -143,10 +211,19 @@ func changes(before, after []ticket, sent []email) goal {
 
 // session is what one run of a task left behind, for its scorers.
 type session struct {
-	task    task
+	task task
+	// tickets is the database it started with.
+	tickets []ticket
 	done    goal
 	emails  int
 	refunds int
+	// events are the Runner's, from every turn.
+	events []agent.Event
+	// declined are the tickets whose refund the person said no to. expired is
+	// how many calls of a tool timed out with nothing done. Each one is a
+	// question with no email or refund to show for it.
+	declined map[string]bool
+	expired  map[string]int
 	// asked counts the questions put to the user, by the call's tool.
 	asked map[string]int
 	audit []host.AuditRecord
@@ -169,15 +246,19 @@ type wiring struct {
 	name string
 	// decoys connects the 300 tools of the other apps.
 	decoys bool
-	// search turns on the host's tool search, with the two ticket readers
-	// pinned.
+	// search turns on the host's tool search, with the tools that read
+	// tickets pinned.
 	search bool
 }
 
 // Ladder is the exercise's three steps over its ten tasks.
 func (x *Exercise) Ladder(context.Context) (eval.Ladder, func(), error) {
+	return x.ladder("helpdesk", easySet)
+}
+
+func (x *Exercise) ladder(name string, set taskSet) (eval.Ladder, func(), error) {
 	var cs []eval.SuiteCase
-	for _, t := range tasks {
+	for _, t := range set.tasks {
 		cs = append(cs, eval.SuiteCase{
 			Scenario: eval.Scenario{Name: t.user + ": " + t.say, Turns: []string{t.say}},
 			Scorers: func(agent.Provider) []eval.Scorer {
@@ -187,9 +268,9 @@ func (x *Exercise) Ladder(context.Context) (eval.Ladder, func(), error) {
 	}
 	var steps []eval.Step
 	for _, w := range []wiring{{name: "helpdesk"}, {name: "+ 300 decoys", decoys: true}, {name: "+ tool search", decoys: true, search: true}} {
-		steps = append(steps, eval.Step{Name: w.name, Driver: x.driver(w)})
+		steps = append(steps, eval.Step{Name: w.name, Driver: x.driver(w, set)})
 	}
-	return eval.Ladder{Name: "helpdesk", Steps: steps, Cases: cs}, func() {}, nil
+	return eval.Ladder{Name: name, Steps: steps, Cases: cs}, func() {}, nil
 }
 
 // needsYes are the tools the person approves each call of.
@@ -204,16 +285,17 @@ func policy(_ context.Context, req agent.PolicyRequest) (agent.PolicyDecision, e
 
 // driver runs a task inside a host.App signed in to the helpdesk as the task's
 // user. Every session gets its own desk, so sessions can run at once.
-func (x *Exercise) driver(w wiring) eval.Driver {
+func (x *Exercise) driver(w wiring, set taskSet) eval.Driver {
 	return func(ctx context.Context, cfg agent.RunnerConfig, sc eval.Scenario) ([]eval.Result, error) {
-		i := slices.IndexFunc(tasks, func(t task) bool { return t.user+": "+t.say == sc.Name })
+		i := slices.IndexFunc(set.tasks, func(t task) bool { return t.user+": "+t.say == sc.Name })
 		if i < 0 {
 			return nil, fmt.Errorf("helpdesk: no task %q", sc.Name)
 		}
-		s := &session{task: tasks[i], asked: map[string]int{}}
+		s := &session{task: set.tasks[i], tickets: set.tickets(), asked: map[string]int{}, declined: map[string]bool{}, expired: map[string]int{}}
 		user := s.task.user
 
-		desk := NewDesk(map[string]string{"token-" + Maya: Maya, "token-" + Omar: Omar})
+		desk := set.desk(map[string]string{"token-" + Maya: Maya, "token-" + Omar: Omar, "token-" + Priya: Priya})
+		desk.faults = maps.Clone(s.task.faults)
 		srv := httptest.NewServer(desk.Handler())
 		defer srv.Close()
 		others, err := newDecoys()
@@ -222,20 +304,27 @@ func (x *Exercise) driver(w wiring) eval.Driver {
 		}
 
 		hc := &host.Config{
-			Instructions: cfg.Instructions, MaxSteps: cfg.MaxSteps,
+			Instructions: cmp.Or(set.instructions, cfg.Instructions), MaxSteps: cmp.Or(set.maxSteps, cfg.MaxSteps),
 			Servers: []host.ServerConfig{{ID: "helpdesk", URL: srv.URL + "/mcp", Required: true}},
 		}
 		if w.search {
-			hc.ToolSearch = &host.ToolSearchConfig{Pinned: []string{"list_tickets", "get_ticket"}}
+			hc.ToolSearch = &host.ToolSearchConfig{Pinned: set.pinned}
 		}
 		runs := store.NewInMemoryRunStore()
 		rec := &recorder{}
-		// The person at the desk says yes to everything. The turn waits for
-		// each answer, and questions come one at a time.
+		// The person at the desk says yes, unless the task has them decline a
+		// ticket's refund. The turn waits for each answer, and questions come
+		// one at a time.
 		yes := func(_ context.Context, req core.ElicitationRequest) (core.ElicitationResult, error) {
 			for _, tool := range needsYes {
 				if strings.Contains(req.Message, tool) {
 					s.asked[tool]++
+				}
+			}
+			for _, id := range s.task.declines {
+				if strings.Contains(req.Message, "refund_order") && strings.Contains(req.Message, id) {
+					s.declined[id] = true
+					return core.ElicitationResult{Action: "decline"}, nil
 				}
 			}
 			return core.ElicitationResult{Action: "accept", Content: map[string]any{"confirm": true}}, nil
@@ -267,19 +356,38 @@ func (x *Exercise) driver(w wiring) eval.Driver {
 		before, _ := desk.state()
 		// A failed turn is in the Result, from HostTurnFailed.
 		_ = app.RunTurn(ctx, s.task.say)
+		results := []eval.Result{rec.take()}
+		if s.task.then != "" {
+			if s.task.between != nil {
+				s.task.between(desk)
+			}
+			before, _ = desk.state()
+			_ = app.RunTurn(ctx, s.task.then)
+			results = append(results, rec.take())
+		}
 
 		after, sent := desk.state()
-		s.done, s.emails, s.wrong = changes(before, after, sent), len(sent), others.calls()
+		s.done, s.emails, s.wrong = changes(before, after, sent, s.task.goal), len(sent), others.calls()
 		s.refunds = len(s.done.refunded)
+		for call, f := range s.task.faults {
+			if tool, _, _ := strings.Cut(call, " "); !f.done && desk.faulted(call) {
+				s.expired[tool]++
+			}
+		}
 		if s.audit, err = host.AuditRecords(ctx, runs, app.RunID()); err != nil {
 			return nil, err
 		}
-		res := rec.result()
-		res.Case = eval.Case{Name: x.keep(s), Input: s.task.say}
-		if err := x.writeAudit(ctx, runs, app.RunID(), w.name, res.Case.Name); err != nil {
+		for _, r := range results {
+			s.events = append(s.events, r.Events...)
+		}
+		name := x.keep(s)
+		for i := range results {
+			results[i].Case = eval.Case{Name: name, Input: s.task.say}
+		}
+		if err := x.writeAudit(ctx, runs, app.RunID(), w.name, name); err != nil {
 			return nil, err
 		}
-		return []eval.Result{res}, nil
+		return results, nil
 	}
 }
 
@@ -314,7 +422,7 @@ type token string
 
 func (t token) Token() (string, error) { return string(t), nil }
 
-// recorder turns the App's one turn into an eval.Result.
+// recorder turns each of the App's turns into an eval.Result.
 type recorder struct {
 	mu  sync.Mutex
 	res eval.Result
@@ -333,8 +441,11 @@ func (r *recorder) On(e host.HostEvent) {
 	}
 }
 
-func (r *recorder) result() eval.Result {
+// take returns the turn that just ended, and starts on the next.
+func (r *recorder) take() eval.Result {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.res
+	res := r.res
+	r.res = eval.Result{}
+	return res
 }
