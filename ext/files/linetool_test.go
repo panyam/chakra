@@ -36,7 +36,7 @@ func TestEmptyInsertLeavesTheOtherEdits(t *testing.T) {
 }
 
 // TestRangesAreOffByDefault keeps the default tool as it was: deepseek-chat
-// misuses the extra keys when it is offered them (#609).
+// gains nothing from the extra keys (#609, #769).
 func TestRangesAreOffByDefault(t *testing.T) {
 	keys := func(tools []string) (string, string) {
 		e, err := New(Config{Roots: []string{t.TempDir()}, EditTools: tools})

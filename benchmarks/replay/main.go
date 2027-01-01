@@ -1,5 +1,5 @@
 // Command replay sends one saved model call again, many times, with one thing
-// changed (#769). A transcript shows that a model misused a tool. This shows
+// changed (#769). A transcript shows that a model got a call wrong. This shows
 // whether another description, key name or tool set would have helped, for
 // the price of single calls instead of whole runs. See README.md.
 package main
