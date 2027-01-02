@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # All of CI, in one place, so GitHub's runs and local runs run the same commands
 # (panyam/ci-actions local-ci). Each job in .github/workflows/test.yml sets up tools and runs one
-# `make ci-<group>`, named after the job. `make ci` runs every group, several at once on a
-# machine with enough cores.
+# `make ci-<group>`, named after the job. `make ci` runs every group, one after another.
+# CI_JOBS=2 runs them at once.
 #
 #   scripts/ci.sh gates          the structural gates: binaries, extension isolation, split pins
 #   scripts/ci.sh test           formatting, tagged pins, vet, api.txt, every module, the docs site
@@ -36,13 +36,12 @@ touch "$state/steps" "$state/failed"
 # takes the folder out of the key, so a run reuses what earlier runs compiled.
 export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"
 
-# CI_JOBS is how many modules a step runs at once. CI_SLOTS is how many run at once on the whole
-# machine, across branches. Tests with time limits fail on an overloaded machine, so both come
-# from the core count. Each go command also starts one process per core by default, and -p keeps
-# it to a quarter of them. A small machine, such as GitHub's, runs everything in order.
+# CI_JOBS is how many modules a step runs at once, and above 1 the groups run at once too. It is 1
+# by default: with 2, examples/coding-agent went over its 5-minute limit on 18 cores (#818). CI_SLOTS
+# is how many modules run at once on the whole machine, across branches. Each go command also
+# starts one process per core by default, and -p keeps it to a quarter of them.
 cores=$(getconf _NPROCESSORS_ONLN)
-jobs=${CI_JOBS:-$((cores / 8))}
-[ "$jobs" -ge 1 ] || jobs=1
+jobs=${CI_JOBS:-1}
 if [ "$jobs" -gt 1 ]; then
   export CI_SLOTS=${CI_SLOTS:-$((cores / 3))}
   export GOFLAGS="$GOFLAGS -p=$((cores / 4))"

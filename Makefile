@@ -43,8 +43,8 @@ AGENTS_TIMEOUT := -timeout 600s
 
 include scripts/home.mk
 
-# How many modules test, test-examples and vet run at once. CI sets it from the
-# machine's cores (scripts/ci.sh). The slowest modules start first, so none of
+# How many modules test, test-examples and vet run at once. CI passes its
+# CI_JOBS (scripts/ci.sh). The slowest modules start first, so none of
 # them is left running alone at the end.
 JOBS ?= 1
 SLOWEST := examples/agents examples/coding-agent ext/exec ext/lsp examples/attach-exercise host surfaces
