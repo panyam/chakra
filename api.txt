@@ -1836,6 +1836,7 @@ pkg github.com/panyam/chakra/provider, const DefaultIdleTimeout
 pkg github.com/panyam/chakra/provider, const DefaultLlamaCppBaseURL
 pkg github.com/panyam/chakra/provider, const DefaultLocalMaxTokens
 pkg github.com/panyam/chakra/provider, const DefaultOllamaBaseURL
+pkg github.com/panyam/chakra/provider, const DefaultTEIMaxBatch
 pkg github.com/panyam/chakra/provider, const DefaultVLLMBaseURL
 pkg github.com/panyam/chakra/provider, const FullHistoryNoCursor
 pkg github.com/panyam/chakra/provider, const FullHistoryStaleCursor
@@ -1854,6 +1855,7 @@ pkg github.com/panyam/chakra/provider, func NewOpenAI(OpenAIConfig) (*OpenAI, er
 pkg github.com/panyam/chakra/provider, func NewOpenAIEmbedder(OpenAIEmbedderConfig) (*OpenAIEmbedder, error)
 pkg github.com/panyam/chakra/provider, func NewOpenAIRealtime(OpenAIRealtimeConfig) (*OpenAIRealtime, error)
 pkg github.com/panyam/chakra/provider, func NewResponses(ResponsesConfig) (*Responses, error)
+pkg github.com/panyam/chakra/provider, func NewTEIClassifier(TEIClassifierConfig) (*TEIClassifier, error)
 pkg github.com/panyam/chakra/provider, func NewThinking(agent.Provider, string, string) agent.Provider
 pkg github.com/panyam/chakra/provider, func NewToolNames([]core.ToolDef) ToolNames
 pkg github.com/panyam/chakra/provider, func NewVLLM(VLLMConfig) (*OpenAI, error)
@@ -1878,6 +1880,7 @@ pkg github.com/panyam/chakra/provider, method (*ProviderError) Error() string
 pkg github.com/panyam/chakra/provider, method (*Responses) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
 pkg github.com/panyam/chakra/provider, method (*Responses) ProviderCapabilities() agent.Capabilities
 pkg github.com/panyam/chakra/provider, method (*Responses) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
+pkg github.com/panyam/chakra/provider, method (*TEIClassifier) Classify(context.Context, agent.ClassifySeam, []string) ([]agent.Classification, error)
 pkg github.com/panyam/chakra/provider, method (ToolNames) Real(string) string
 pkg github.com/panyam/chakra/provider, method (ToolNames) Wire(string) string
 pkg github.com/panyam/chakra/provider, type Anthropic struct
@@ -1980,6 +1983,13 @@ pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, OnFullHistor
 pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, ReasoningEffort string
 pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, ReasoningSummary string
 pkg github.com/panyam/chakra/provider, type ResponsesConfig struct, Temperature bool
+pkg github.com/panyam/chakra/provider, type TEIClassifier struct
+pkg github.com/panyam/chakra/provider, type TEIClassifierConfig struct
+pkg github.com/panyam/chakra/provider, type TEIClassifierConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type TEIClassifierConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type TEIClassifierConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type TEIClassifierConfig struct, MaxBatch int
+pkg github.com/panyam/chakra/provider, type TEIClassifierConfig struct, TracerProvider core.TracerProvider
 pkg github.com/panyam/chakra/provider, type ToolNames struct
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, APIKey string
