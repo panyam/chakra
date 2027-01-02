@@ -232,7 +232,7 @@ agentchat exec --config agentchat.json --workspace . --approve reversible-auto \
 | `--output-last-message` | also writes the final message to this file |
 | `--save-requests` | writes each model call's exact request to this empty directory, one JSON file per call. `benchmarks/replay` sends one again with something changed. The files have everything the agent read, and no API key. The config needs `connections` |
 | `--session <id>` | continues a run; needs `--session-store` |
-| `--max-steps` | overrides the config's `maxSteps` |
+| `--max-steps` | overrides the config's `maxSteps`. With neither, exec stops at 250, since nobody is there to cancel it |
 
 | Case | exec does |
 |---|---|
@@ -248,7 +248,7 @@ agentchat exec --config agentchat.json --workspace . --approve reversible-auto \
 |---|---|
 | 0 | done |
 | 1 | the turn failed |
-| 2 | it hit `--max-steps` |
+| 2 | it hit the step limit |
 | 3 | `--output-schema` was set and no answer matched |
 | 4 | a turn-end hook stopped the turn and refused its answer |
 | 5 | the model connection or an MCP server could not start |
@@ -323,7 +323,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--instructions` | a helpful-assistant prompt | system prompt, when no config |
 | `--active` | the config's `active` | chat connection at startup |
 | `--persist-config` | off | saves `/provider`, `/approve` and `/compact-at` to `<config>.local.json` |
-| `--max-steps` | 0 (default cap) | model calls per turn; overrides the config |
+| `--max-steps` | 0 (the config's `maxSteps`, or [no limit](#there-is-no-step-limit)) | model calls per turn; overrides the config |
 | `--max-tree-steps` | 0 (none) | steps across a turn's sub-agent tree; overrides the config |
 | `--max-tree-tokens` | 0 (none) | tokens across the sub-agent tree; overrides the config |
 | `--max-event-log` | 100000 | in-memory session event log cap; 0 is unbounded |
@@ -474,10 +474,26 @@ A refused image reads `[image/png, 12 KB: not sent, this connection takes no ima
 
 A routed turn prints a dim `↳ step 2 on mini` line after each step.
 
+### There is no step limit
+
+Say you ask for a big change, and the agent needs 300 model calls for it. You can see what it does, and
+`Ctrl-C` stops it. So a session in the terminal or on the web has no step limit, and the model hears
+nothing about steps running out. Set `maxSteps` when you want a limit.
+
+| Turn | Limit when `maxSteps` isn't set |
+|---|---|
+| in the terminal or on a web page | none, and the stuck detector is on |
+| `agentchat exec` | 250 model calls |
+| a sub-agent of a session without a limit | 250 model calls |
+
+`"maxSteps": -1` means no limit everywhere but in sub-agents. A run with a limit tells the model how many
+steps it has left in the last quarter.
+
 ### Catch a model that repeats itself
 
-A small model can call the same tool with the same arguments until it runs out of steps. A `stuck`
-block turns on the stuck detector for the main agent:
+A small model can call the same tool with the same arguments again and again. A `stuck` block turns on
+the stuck detector for the main agent. It is already on in a session with [no step
+limit](#there-is-no-step-limit), and the block changes its settings:
 
 ```json
 "stuck": { "repeats": 3, "policy": "collapse" }

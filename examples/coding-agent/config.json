@@ -8,7 +8,6 @@
       "~/.local/share/pnpm/store"
     ]
   },
-  "maxSteps": 150,
   "stuck": {},
   "offload": {
     "thresholdBytes": 16384

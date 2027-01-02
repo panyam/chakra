@@ -118,3 +118,25 @@ func TestBuildAppNamesWhatIsMissing(t *testing.T) {
 		t.Error("an unknown connection was accepted")
 	}
 }
+
+// Somebody watches a session that a surface builds, so it has no step limit
+// unless the config sets one. The stuck detector is its guard.
+func TestASessionHasNoStepLimitUnlessTheConfigSetsOne(t *testing.T) {
+	for _, c := range []struct {
+		set, steps int
+		stuck      bool
+	}{
+		{0, -1, true},
+		{40, 40, false},
+	} {
+		cfg := &host.Config{MaxSteps: c.set, Model: host.ModelConfig{BaseURL: "http://127.0.0.1:1", Model: "m"}}
+		app, err := BuildApp(AppSpec{Config: cfg})
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.Close()
+		if cfg.MaxSteps != c.steps || (cfg.Stuck != nil) != c.stuck {
+			t.Errorf("maxSteps %d gives %d, stuck %v, want %d and %v", c.set, cfg.MaxSteps, cfg.Stuck, c.steps, c.stuck)
+		}
+	}
+}

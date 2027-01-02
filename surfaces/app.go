@@ -102,7 +102,10 @@ type EmbedSpec struct {
 	Dim int
 }
 
-// BuildApp makes the App spec describes.
+// BuildApp makes the App spec describes. Somebody watches these sessions and can
+// cancel a turn, so a config with no maxSteps gets no step limit here, and the
+// stuck detector tells a model that repeats itself. A caller that nobody watches
+// sets MaxSteps first, as agentchat exec does.
 func BuildApp(spec AppSpec) (*host.App, error) {
 	cfg := spec.Config
 	if cfg == nil {
@@ -110,6 +113,12 @@ func BuildApp(spec AppSpec) (*host.App, error) {
 	}
 	if err := selectModel(cfg, spec.Active, spec.Model); err != nil {
 		return nil, err
+	}
+	if cfg.MaxSteps == 0 {
+		cfg.MaxSteps = -1
+		if cfg.Stuck == nil {
+			cfg.Stuck = &host.StuckDetectorConfig{IgnoreTimings: true}
+		}
 	}
 
 	// "anthropic" connections go through Anthropic's SDK, which caches

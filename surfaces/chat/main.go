@@ -116,7 +116,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.String("model", "", "model identifier (when no config)")
 	fl.String("api-key-env", "", "env var holding the model API key")
 	fl.String("instructions", "You are a helpful assistant with access to tools.", "system prompt (when no config)")
-	fl.Int("max-steps", 0, "max model calls per turn (0 = default)")
+	fl.Int("max-steps", 0, "max model calls per turn. 0 takes the config's maxSteps, and without one there is no limit, or 250 under exec")
 	fl.Int("max-tree-steps", 0, "cap total model steps across a turn's whole sub-agent tree (0 = unbounded)")
 	fl.Int("max-tree-tokens", 0, "cap total tokens across a turn's whole sub-agent tree (0 = unbounded)")
 	fl.Int("max-event-log", 100000, "cap the in-memory session event log to N entries, evicting the oldest (deep replay from --session-store keeps a persisted session lossless; 0 = unbounded)")

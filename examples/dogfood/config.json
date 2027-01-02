@@ -1,6 +1,5 @@
 {
   "approval": { "mode": "read-only-auto", "outside": "ask", "readable": ["~/go/pkg/mod"] },
-  "maxSteps": 150,
   "stuck": {},
   "offload": { "thresholdBytes": 16384 },
   "compaction": { "maxTokens": 60000, "keepRecent": 8 },

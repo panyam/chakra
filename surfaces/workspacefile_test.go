@@ -201,8 +201,8 @@ func TestDogfoodFilesLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dogfood config: %v", err)
 	}
-	if cfg.MaxSteps < 30 {
-		t.Errorf("dogfood maxSteps = %d; a read-edit-test-fix turn needs room, want at least 30", cfg.MaxSteps)
+	if cfg.MaxSteps != 0 && cfg.MaxSteps < 30 {
+		t.Errorf("dogfood maxSteps = %d; a read-edit-test-fix turn needs room, want none or at least 30", cfg.MaxSteps)
 	}
 	if cfg.Stuck == nil {
 		t.Error("dogfood must set stuck: maxSteps is a safety net, and the detector ends a looping run long before it (#686)")
