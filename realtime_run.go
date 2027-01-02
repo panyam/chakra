@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -32,7 +33,9 @@ const (
 // front of it.
 //
 // Emit gets the session as turns. A turn starts with a message from the caller
-// and ends with a reply that leaves no tool call open. Its TurnResult has the
+// and ends with a reply that leaves no tool call open. Replies arrive faster
+// than they play, and the caller can still cut in on the last one. So the turn
+// ends when they speak again or the session is over. Its TurnResult has the
 // caller's messages too. TurnStart hooks run for each message from the caller,
 // once its words are known, and they can't add messages for the model.
 // MaxSteps caps the replies in one turn, and passing it ends the session with
@@ -84,8 +87,8 @@ func (r *Runner) RunRealtime(ctx context.Context, req RealtimeRequest) (*Realtim
 		r: r, ctx: ctx, conn: conn, req: req,
 		tools: stepTools{offered: tools, listed: tools},
 		ids:   messageIDs{turn: req.SessionID},
-		items: map[string]*Message{},
-		done:  make(chan callBatch),
+		items: map[string]*Message{}, dropped: map[string]bool{},
+		done: make(chan callBatch),
 	}
 	if s.req.TranscriptWait <= 0 {
 		s.req.TranscriptWait = defaultTranscriptWait
@@ -147,10 +150,12 @@ type realtimeSession struct {
 	unheard []heardItem
 	giveUp  <-chan time.Time
 
-	reply   *strings.Builder
-	replyID string
-	// cut is the reply the caller interrupted. Its late pieces are dropped.
-	cut string
+	// reply is the one the model is giving now. unsettled has it too, and
+	// each earlier one that may still be playing.
+	reply     *spokenReply
+	unsettled []*spokenReply
+	// dropped has the items of cut replies, whose late pieces aren't played.
+	dropped map[string]bool
 
 	waiting []callBatch
 	running int
@@ -190,10 +195,14 @@ type realtimeTurn struct {
 	messages []*Message
 	usage    Usage
 	steps    int
-	text     string
-	finish   string
-	// answered means the last reply left no call open.
-	answered bool
+	// last is the reply that answered the caller, and finish overrides how
+	// the turn ended.
+	last   *Message
+	finish string
+	// answered means the last reply left no call open, and answeredAt when
+	// that was so.
+	answered   bool
+	answeredAt time.Time
 }
 
 func (s *realtimeSession) run(connCtx context.Context) error {
@@ -273,11 +282,7 @@ func (s *realtimeSession) handle(ev RealtimeEvent) error {
 	switch ev.Kind {
 	case RealtimeSpeechStarted:
 		s.speaking, s.replyDue = true, true
-		if id, heard := s.req.Speaker.Stop(); id != "" {
-			s.cut = id
-			s.interruptions = append(s.interruptions, Interruption{ItemID: id, Heard: heard})
-			s.sent(s.conn.Truncate(id, heard))
-		}
+		s.interruptions = append(s.interruptions, s.silence()...)
 	case RealtimeSpeechStopped:
 		s.speaking, s.replyDue = false, true
 		s.hearing(ev.ItemID)
@@ -288,13 +293,23 @@ func (s *realtimeSession) handle(ev RealtimeEvent) error {
 	case RealtimeReplyAudio:
 		// A piece that was on its way when the caller interrupted isn't
 		// played.
-		if !s.speaking && ev.ItemID != s.cut {
-			s.req.Speaker.Play(ev.ItemID, ev.Audio)
+		if s.dropped[ev.ItemID] {
+			break
 		}
-	case RealtimeReplyText:
 		if s.reply != nil {
-			s.reply.WriteString(ev.Text)
-			s.emit(Event{Kind: EventTextDelta, Step: s.turn.steps, Text: ev.Text, MessageID: s.replyID})
+			it := s.reply.item(ev.ItemID)
+			it.audio = true
+			if s.reply.cut {
+				s.drop(s.reply)
+				break
+			}
+			it.played = true
+		}
+		s.req.Speaker.Play(ev.ItemID, ev.Audio)
+	case RealtimeReplyText:
+		if s.reply != nil && !s.reply.cut {
+			s.reply.item(ev.ItemID).text.WriteString(ev.Text)
+			s.emit(Event{Kind: EventTextDelta, Step: s.turn.steps, Text: ev.Text, MessageID: s.reply.id})
 		}
 	case RealtimeReplyDone:
 		return s.finishReply(ev)
@@ -302,12 +317,31 @@ func (s *realtimeSession) handle(ev RealtimeEvent) error {
 	return nil
 }
 
+// silence stops the Speaker and settles what was heard.
+func (s *realtimeSession) silence() []Interruption {
+	stopped := s.req.Speaker.Stop()
+	replies := s.unsettled
+	s.settleSpeech(stopped)
+	for _, p := range replies {
+		if p.cut {
+			s.drop(p)
+		}
+	}
+	return stopped
+}
+
+func (s *realtimeSession) drop(p *spokenReply) {
+	for _, it := range p.items {
+		s.dropped[it.id] = true
+	}
+}
+
 // hearing makes room for a message from the caller. The words come later, and
 // the model may answer before them, so the message takes its place now.
 func (s *realtimeSession) hearing(id string) {
 	s.openTurn()
 	s.turn.answered = false
-	m := s.record(Message{ID: s.ids.next(), Role: RoleUser})
+	m := s.record(&Message{ID: s.ids.next(), Role: RoleUser})
 	s.items[id] = m
 	s.unheard = append(s.unheard, heardItem{id: id, msg: m})
 	if len(s.unheard) == 1 {
@@ -363,7 +397,11 @@ func (s *realtimeSession) startReply() error {
 		return fmt.Errorf("%w (aggregate across the agent tree)", ErrTreeBudget)
 	}
 	s.turn.steps++
-	s.reply, s.replyID = &strings.Builder{}, s.ids.next()
+	// A reply that starts while the caller speaks is never heard.
+	s.reply = &spokenReply{id: s.ids.next(), cut: s.speaking}
+	if !s.speaking {
+		s.unsettled = append(s.unsettled, s.reply)
+	}
 	return nil
 }
 
@@ -375,20 +413,30 @@ func (s *realtimeSession) finishReply(ev RealtimeEvent) error {
 		return nil
 	}
 	s.replying = false
-	text, id, step := s.reply.String(), s.replyID, s.turn.steps
+	reply, step := s.reply, s.turn.steps
 	s.reply = nil
+	if reply.cut {
+		// What came after the cut, nobody heard.
+		for _, it := range reply.items {
+			s.tell(it, 0)
+		}
+	}
 	if ev.Usage != nil {
 		s.usage = s.usage.Add(*ev.Usage)
 		s.turn.usage = s.turn.usage.Add(*ev.Usage)
 		treeBudgetFrom(s.ctx).addTokens(ev.Usage.InputTokens + ev.Usage.OutputTokens)
 	}
-	s.emit(Event{Kind: EventStep, Step: step, Usage: ev.Usage, MessageID: id})
+	s.emit(Event{Kind: EventStep, Step: step, Usage: ev.Usage, MessageID: reply.id})
 	calls := ev.ToolCalls
 	if ev.Cancelled {
 		calls = nil
 	}
-	if text != "" || len(calls) > 0 {
-		m := s.record(Message{ID: id, Role: RoleAssistant, Text: text, ToolCalls: calls})
+	m := &Message{ID: reply.id, Role: RoleAssistant, Text: reply.text(), ToolCalls: calls, Interrupted: reply.cut || ev.Cancelled}
+	if reply.cut {
+		m.Text = strings.TrimSpace(m.Text)
+	}
+	if m.Text != "" || len(calls) > 0 {
+		reply.msg = s.record(m)
 		if len(calls) > 0 {
 			b := callBatch{ctx: s.turn.ctx, step: step, from: m, calls: calls}
 			for range calls {
@@ -398,10 +446,7 @@ func (s *realtimeSession) finishReply(ev RealtimeEvent) error {
 			return nil
 		}
 	}
-	s.turn.text, s.turn.finish, s.turn.answered = text, "stop", true
-	if ev.Cancelled {
-		s.turn.finish = "interrupted"
-	}
+	s.answered(m, "")
 	return nil
 }
 
@@ -428,9 +473,16 @@ func (s *realtimeSession) settle() {
 		}
 		return
 	}
-	if s.turn != nil && s.turn.answered {
+	// The caller can still cut in on what is playing.
+	if s.turn != nil && s.turn.answered && !slices.ContainsFunc(s.unsettled, (*spokenReply).audible) {
 		s.endTurn()
 	}
+}
+
+// answered marks the turn as done with the caller's message. by is the reply
+// that did it, if one did.
+func (s *realtimeSession) answered(by *Message, finish string) {
+	s.turn.last, s.turn.finish, s.turn.answered, s.turn.answeredAt = by, finish, true, time.Now()
 }
 
 // finishCalls records a batch's results and sends them to the model.
@@ -447,7 +499,7 @@ func (s *realtimeSession) finishCalls(b callBatch) {
 	s.answer(b)
 	s.sent(s.conn.SendToolResults(b.results))
 	if b.endTurn {
-		s.turn.text, s.turn.finish, s.turn.answered = "", FinishToolEnd, true
+		s.answered(nil, FinishToolEnd)
 		return
 	}
 	s.unread = true
@@ -478,19 +530,38 @@ func (s *realtimeSession) openTurn() {
 
 func (s *realtimeSession) endTurn() {
 	t := s.turn
-	s.turn = nil
-	s.r.metrics.turnDone(s.ctx, t.steps, t.usage.InputTokens, t.usage.OutputTokens, t.finish, time.Since(t.start))
+	s.turn, s.unsettled = nil, nil
+	text := ""
+	if t.last != nil {
+		text = t.last.Text
+		if t.finish == "" && t.last.Interrupted {
+			t.finish = "interrupted"
+		}
+	}
+	t.finish = cmp.Or(t.finish, "stop")
+	// The time until the caller spoke again isn't the agent's.
+	took := time.Since(t.start)
+	if t.answered {
+		took = t.answeredAt.Sub(t.start)
+	}
+	s.r.metrics.turnDone(s.ctx, t.steps, t.usage.InputTokens, t.usage.OutputTokens, t.finish, took)
 	t.span.SetAttribute("agent.steps", fmt.Sprint(t.steps))
 	t.span.SetAttribute("agent.finish_reason", t.finish)
 	t.span.End()
 	s.emit(Event{Kind: EventTurnEnd, Result: &TurnResult{
-		Text: t.text, Messages: flatten(t.messages), Usage: t.usage, Steps: t.steps, FinishReason: t.finish,
+		Text: text, Messages: flatten(t.messages), Usage: t.usage, Steps: t.steps, FinishReason: t.finish,
 	}})
 }
 
 // finish waits for the calls that are still running and returns the session.
 func (s *realtimeSession) finish(err error) (*RealtimeResult, error) {
-	s.req.Speaker.Stop()
+	if s.reply != nil {
+		// Without a message, its words so far would be lost.
+		if m := (&Message{ID: s.reply.id, Role: RoleAssistant, Text: s.reply.text()}); m.Text != "" {
+			s.reply.msg = s.record(m)
+		}
+	}
+	cut := len(s.silence()) > 0
 	for ; s.running > 0; s.running-- {
 		s.answer(<-s.done)
 	}
@@ -500,9 +571,6 @@ func (s *realtimeSession) finish(err error) (*RealtimeResult, error) {
 		}
 		s.answer(b)
 	}
-	if s.reply != nil && s.reply.Len() > 0 {
-		s.record(Message{ID: s.replyID, Role: RoleAssistant, Text: s.reply.String()})
-	}
 	if err != nil {
 		if s.turn != nil {
 			s.turn.span.RecordError(err)
@@ -510,7 +578,7 @@ func (s *realtimeSession) finish(err error) (*RealtimeResult, error) {
 		}
 		s.emit(Event{Kind: EventError, Error: err.Error()})
 	} else if s.turn != nil {
-		if !s.turn.answered {
+		if !s.turn.answered || cut {
 			s.turn.finish = "hung_up"
 		}
 		s.endTurn()
@@ -518,10 +586,10 @@ func (s *realtimeSession) finish(err error) (*RealtimeResult, error) {
 	return &RealtimeResult{Messages: flatten(s.messages), Usage: s.usage, Interruptions: s.interruptions}, err
 }
 
-func (s *realtimeSession) record(m Message) *Message {
-	s.messages = append(s.messages, &m)
-	s.turn.messages = append(s.turn.messages, &m)
-	return &m
+func (s *realtimeSession) record(m *Message) *Message {
+	s.messages = append(s.messages, m)
+	s.turn.messages = append(s.turn.messages, m)
+	return m
 }
 
 func (s *realtimeSession) emit(ev Event) {

@@ -28,11 +28,12 @@ type fakeCall struct {
 	mic     chan []byte
 	sendErr error
 
-	mu      sync.Mutex
-	sent    []string
-	played  []string
-	playing string
-	heard   time.Duration
+	mu     sync.Mutex
+	sent   []string
+	played []string
+	// stops is what the next Stop returns. Without it, every reply has
+	// played to its end.
+	stops   []Interruption
 	emitted []Event
 
 	res *RealtimeResult
@@ -79,15 +80,14 @@ func (f *fakeCall) Close() error { f.once.Do(func() { close(f.closed) }); return
 func (f *fakeCall) Play(id string, a []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.playing = id
 	f.played = append(f.played, string(a))
 }
-func (f *fakeCall) Stop() (string, time.Duration) {
+func (f *fakeCall) Stop() []Interruption {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	id := f.playing
-	f.playing = ""
-	return id, f.heard
+	cut := f.stops
+	f.stops = nil
+	return cut
 }
 
 // startCall runs a session in the background. Call it inside synctest.
@@ -282,7 +282,7 @@ func TestRealtimeCallWaitsForTheCallersWords(t *testing.T) {
 			if got := tools.calls(); got != "" {
 				t.Errorf("%q ran before the words arrived", got)
 			}
-			f.wantSent("truncate a1 0s")
+			f.wantSent()
 			f.server(heardWords("u2", c.said))
 			if got := tools.calls(); got != c.ran {
 				t.Errorf("after %q: ran %q, want %q", c.said, got, c.ran)
@@ -355,7 +355,7 @@ func TestRealtimeInterruptionStopsTheReply(t *testing.T) {
 		f := startCall(t, RunnerConfig{})
 		f.server(says("u1", "hi")...)
 		f.server(RealtimeEvent{Kind: RealtimeReplyStarted}, RealtimeEvent{Kind: RealtimeReplyText, ItemID: "a1", Text: "I can offer"}, replyAudio("a1", "one"))
-		f.heard = 1200 * time.Millisecond
+		f.stops = []Interruption{{ItemID: "a1", Heard: 1200 * time.Millisecond, Length: 2 * time.Second}}
 		f.server(speechStarted(), replyAudio("a1", "two"))
 		f.server(RealtimeEvent{Kind: RealtimeReplyDone, Cancelled: true}, speechStopped("u2"), replyAudio("a1", "three"), heardWords("u2", "no"))
 		f.server(replies("a2", "Sure.")...)
@@ -364,7 +364,7 @@ func TestRealtimeInterruptionStopsTheReply(t *testing.T) {
 			t.Errorf("played %s", got)
 		}
 		res, err := f.hangUp()
-		if err != nil || !reflect.DeepEqual(res.Interruptions, []Interruption{{ItemID: "a1", Heard: 1200 * time.Millisecond}}) {
+		if err != nil || !reflect.DeepEqual(res.Interruptions, []Interruption{{ItemID: "a1", Heard: 1200 * time.Millisecond, Length: 2 * time.Second}}) {
 			t.Errorf("%+v %v", res.Interruptions, err)
 		}
 		if got := f.kinds(); got != "turn-begin text-delta step turn-end:interrupted turn-begin text-delta step turn-end:stop" {

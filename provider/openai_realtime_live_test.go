@@ -81,6 +81,11 @@ type phoneLine struct {
 	mu         sync.Mutex
 	said       int
 	answered   bool
+	queue      []playing
+	start, end time.Time
+}
+
+type playing struct {
 	item       string
 	start, end time.Time
 }
@@ -118,24 +123,28 @@ func (p *phoneLine) talk(ctx context.Context) {
 func (p *phoneLine) Play(item string, audio []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.item != item {
-		p.item, p.start = item, time.Now()
+	if n := len(p.queue); n == 0 || p.queue[n-1].item != item {
+		p.start = time.Now()
 		if p.end.After(p.start) {
 			p.start = p.end
 		}
 		p.end = p.start
+		p.queue = append(p.queue, playing{item, p.start, p.end})
 	}
 	p.end = p.end.Add(time.Duration(len(audio)) * time.Second / 8000)
+	p.queue[len(p.queue)-1].end = p.end
 }
 
-func (p *phoneLine) Stop() (string, time.Duration) {
+func (p *phoneLine) Stop() []agent.Interruption {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
-	if p.item == "" || now.After(p.end) {
-		return "", 0
+	var cut []agent.Interruption
+	for _, q := range p.queue {
+		if now.Before(q.end) {
+			cut = append(cut, agent.Interruption{ItemID: q.item, Heard: max(0, now.Sub(q.start)), Length: q.end.Sub(q.start)})
+		}
 	}
-	item, heard := p.item, max(0, now.Sub(p.start))
-	p.item, p.end = "", now
-	return item, heard
+	p.queue, p.end = nil, now
+	return cut
 }

@@ -33,12 +33,19 @@ type call struct {
 	// answered is a whole reply with no tool call in it, since the last line.
 	answered bool
 
-	// playing is the reply on the line, which ends at playEnd.
-	playing            string
+	// queue has the replies since the last cut, and playStart and playEnd are
+	// the last one's.
+	queue              []playing
 	playStart, playEnd time.Duration
-	// lengths is each reply's audio, by item.
-	lengths map[string]time.Duration
-	gaveUp  bool
+	gaveUp             bool
+	// texts is what the model wrote for each reply, heard or not.
+	texts map[string]string
+}
+
+// playing is when a reply is on the line, in call time.
+type playing struct {
+	item       string
+	start, end time.Duration
 }
 
 type clip struct {
@@ -52,7 +59,7 @@ type clip struct {
 const breath = 600 * time.Millisecond
 
 func newCall(lines []clip, tick, limit time.Duration) *call {
-	return &call{lines: lines, tick: tick, limit: limit, mic: make(chan []byte), lengths: map[string]time.Duration{}}
+	return &call{lines: lines, tick: tick, limit: limit, mic: make(chan []byte), texts: map[string]string{}}
 }
 
 // talk sends audio until the caller hangs up or ctx ends.
@@ -121,33 +128,41 @@ func (c *call) say() {
 func (c *call) Play(item string, audio []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.playing != item {
-		c.playing, c.playStart = item, max(c.now, c.playEnd)
+	if n := len(c.queue); n == 0 || c.queue[n-1].item != item {
+		c.playStart = max(c.now, c.playEnd)
 		c.playEnd = c.playStart
+		c.queue = append(c.queue, playing{item, c.playStart, c.playEnd})
 		if c.awaiting {
 			c.awaiting = false
 			c.firsts = append(c.firsts, c.now-c.saidAt)
 		}
 	}
-	d := time.Duration(len(audio)) * time.Second / bytesPerSecond
-	c.playEnd += d
-	c.lengths[item] += d
+	c.playEnd += time.Duration(len(audio)) * time.Second / bytesPerSecond
+	c.queue[len(c.queue)-1].end = c.playEnd
 }
 
 // Stop implements agent.Speaker.
-func (c *call) Stop() (string, time.Duration) {
+func (c *call) Stop() []agent.Interruption {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.playing == "" || c.now >= c.playEnd {
-		return "", 0
+	var cut []agent.Interruption
+	for _, p := range c.queue {
+		if c.now < p.end {
+			// A reply in the queue starts later than now.
+			cut = append(cut, agent.Interruption{ItemID: p.item, Heard: max(0, c.now-p.start), Length: p.end - p.start})
+		}
 	}
-	// playStart is ahead of now while an earlier reply still plays.
-	item, heard := c.playing, max(0, c.now-c.playStart)
-	c.playing, c.playEnd = "", c.now
-	return item, heard
+	c.queue, c.playEnd = nil, min(c.now, c.playEnd)
+	return cut
 }
 
 func (c *call) observe(ev agent.RealtimeEvent) {
+	if ev.Kind == agent.RealtimeReplyText {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.texts[ev.ItemID] += ev.Text
+		return
+	}
 	if ev.Kind != agent.RealtimeReplyDone || ev.Cancelled || len(ev.ToolCalls) > 0 {
 		return
 	}

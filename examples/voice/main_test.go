@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -34,8 +35,8 @@ func TestExercise(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Count(out.String(), "NOT YET"); got != cuts {
-		t.Errorf("%d checks are not yet expected to pass, want %d", got, cuts)
+	if got := strings.Count(out.String(), "PASS  cut message"); got != cuts {
+		t.Errorf("%d cut messages passed, want %d", got, cuts)
 	}
 	if !strings.Contains(out.String(), "| all | | 20 of 20 | |") {
 		t.Errorf("the summary is wrong:\n%s", out.String())
@@ -99,15 +100,16 @@ func TestCallerSpeaksOnTime(t *testing.T) {
 	if b, at := spoke(); b != 2 || at != 1050*time.Millisecond {
 		t.Errorf("the caller cut in with %d at %v, want 1s into the reply", b, at)
 	}
-	if item, heard := c.Stop(); item != "a" || heard != time.Second {
-		t.Errorf("stopped %q after %v", item, heard)
+	c.Play("queued", make([]byte, 2*bytesPerSecond))
+	if got, want := c.Stop(), []agent.Interruption{{ItemID: "a", Heard: time.Second, Length: 5 * time.Second}, {ItemID: "queued", Length: 2 * time.Second}}; !slices.Equal(got, want) {
+		t.Errorf("stopped %+v, want %+v", got, want)
 	}
 	reply("b", 2*time.Second)
 	if b, at := spoke(); b != 3 || at != 1050*time.Millisecond+2*time.Second+breath+50*time.Millisecond {
 		t.Errorf("line 3: %d at %v", b, at)
 	}
-	if item, _ := c.Stop(); item != "" {
-		t.Errorf("stopped %q, which had already ended", item)
+	if got := c.Stop(); got != nil {
+		t.Errorf("stopped %+v, which had already ended", got)
 	}
 }
 
