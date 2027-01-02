@@ -231,3 +231,53 @@ func TestTheRetryGoesToTheBackup(t *testing.T) {
 		t.Errorf("%+v %v after %d calls to the primary", res, err, primaryCalls.Load())
 	}
 }
+
+func TestAStreamThatEndsWithoutAFinishIsACutReply(t *testing.T) {
+	for name, w := range wires {
+		t.Run(name, func(t *testing.T) {
+			srv, _ := replying(t, endsHere, w.half, w.half[:len(w.half)-10], "", w.half+w.finish)
+			p, err := w.build(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"half", "", ""} {
+				if text, err := readAll(t, p); text != want || !errors.Is(err, agent.ErrReplyCut) {
+					t.Errorf("read %q, %v, want %q and ErrReplyCut", text, err, want)
+				}
+			}
+			if text, err := readAll(t, p); text != "half" || err != nil {
+				t.Errorf("a whole reply gave %q, %v", text, err)
+			}
+		})
+	}
+}
+
+// Some OpenAI-style servers send only one of the two markers.
+func TestEitherMarkerFinishesAnOpenAIReply(t *testing.T) {
+	w := wires["openai"]
+	for _, finish := range []string{w.finish, "data: [DONE]\n\n", strings.TrimSpace(w.finish)} {
+		srv, _ := replying(t, endsHere, w.half+finish)
+		p, err := w.build(srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text, err := readAll(t, p); text != "half" || err != nil {
+			t.Errorf("after %q: %q, %v", finish, text, err)
+		}
+	}
+}
+
+// The stream ended after the tool's name and before its arguments. The call
+// used to run with none.
+func TestACutToolCallDoesNotRun(t *testing.T) {
+	w := wires["openai"]
+	srv, calls := replying(t, endsHere, callLook, chunk("whole")+w.finish)
+	p, err := w.build(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := 0
+	if res, err := turn(t, p, lookTool(&ran)); err != nil || res.Text != "whole" || ran != 0 || calls.Load() != 2 {
+		t.Errorf("%+v %v after %d calls, and look ran %d times", res, err, calls.Load(), ran)
+	}
+}

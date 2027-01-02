@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -25,6 +26,12 @@ type sseStream struct {
 	queue  []agent.Delta
 	done   bool
 
+	// mustFinish makes a stream without a finish a cut one (#806). A proxy that
+	// loses the model server can end its own response normally, and half a reply
+	// then looks like a whole one. finished is set by a DeltaFinish, and done by
+	// the terminal sentinel. Either is enough. ended means the body has no more.
+	mustFinish, finished, ended bool
+
 	// decode turns one non-empty, trimmed SSE data payload into zero or more
 	// Deltas. done=true ends the stream on the provider's terminal sentinel
 	// (OpenAI's "[DONE]", Anthropic's "message_stop"); a decode error surfaces
@@ -37,7 +44,8 @@ type sseStream struct {
 // decoding the next SSE event only when the queue is empty. A read can return
 // a partial event together with io.EOF. Recv decodes that event first and
 // surfaces EOF on the next call. A cancelled context takes precedence over a
-// read error. A connection that breaks is agent.ErrReplyCut.
+// read error. A connection that breaks is agent.ErrReplyCut, and so is a
+// stream that ends before its finish when mustFinish is set.
 func (s *sseStream) Recv() (agent.Delta, error) {
 	for {
 		if len(s.queue) > 0 {
@@ -47,6 +55,9 @@ func (s *sseStream) Recv() (agent.Delta, error) {
 		}
 		if s.done {
 			return agent.Delta{}, io.EOF
+		}
+		if s.ended {
+			return agent.Delta{}, s.end()
 		}
 		if err := s.ctx.Err(); err != nil {
 			return agent.Delta{}, err
@@ -61,10 +72,7 @@ func (s *sseStream) Recv() (agent.Delta, error) {
 			if !errors.Is(err, io.EOF) {
 				return agent.Delta{}, cutOff(err)
 			}
-			if ev.Data == "" {
-				return agent.Delta{}, err
-			}
-			s.done = true
+			s.ended = true
 		}
 		payload := strings.TrimSpace(ev.Data)
 		if payload == "" {
@@ -72,13 +80,27 @@ func (s *sseStream) Recv() (agent.Delta, error) {
 		}
 		deltas, done, derr := s.decode(payload)
 		if derr != nil {
+			if s.ended && s.mustFinish && !json.Valid([]byte(payload)) {
+				return agent.Delta{}, cutOff(derr) // the event itself was cut
+			}
 			return agent.Delta{}, derr
+		}
+		for _, d := range deltas {
+			s.finished = s.finished || d.Kind == agent.DeltaFinish
 		}
 		if done {
 			s.done = true
 		}
 		s.queue = append(s.queue, deltas...)
 	}
+}
+
+// end is the error for a body that has ended, which is io.EOF for a whole reply.
+func (s *sseStream) end() error {
+	if s.mustFinish && !s.finished {
+		return cutOff(io.ErrUnexpectedEOF)
+	}
+	return io.EOF
 }
 
 // Close implements Stream: it closes the underlying response body.

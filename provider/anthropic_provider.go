@@ -119,7 +119,7 @@ func (p *Anthropic) Stream(ctx context.Context, req agent.ProviderRequest) (agen
 	}
 	_, safeToReal := toolNameMaps(req.Tools)
 	st := &anthropicStream{nameMap: safeToReal}
-	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode}
+	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode, mustFinish: true}
 	return st, nil
 }
 

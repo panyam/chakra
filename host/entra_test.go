@@ -120,7 +120,7 @@ func TestSharedProviderFetchesOneEntraToken(t *testing.T) {
 			return
 		}
 		calls.Add(1)
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}]}`))
+		_, _ = w.Write([]byte(`data: {"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":"stop"}]}` + "\n\n"))
 	}))
 	t.Cleanup(gw.Close)
 

@@ -320,7 +320,7 @@ func (p *OpenAI) Stream(ctx context.Context, req agent.ProviderRequest) (agent.S
 	}
 	_, safeToReal := toolNameMaps(req.Tools)
 	st := &openaiStream{nameMap: safeToReal, sigs: p.sigs}
-	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode}
+	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode, mustFinish: true}
 	if p.cfg.TextToolCalls && len(req.Tools) > 0 {
 		return newTextCallStream(st, safeToReal), nil
 	}
