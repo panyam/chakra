@@ -13,6 +13,7 @@ import (
 	agent "github.com/panyam/chakra"
 
 	"github.com/panyam/chakra/memory"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/mcpkit/client"
 )
 
@@ -1220,6 +1221,62 @@ type ScreeningConfig struct {
 	// AllowOnError lets a message through when the judge fails. The default
 	// blocks it, as CritiqueConfig.AllowOnError's does.
 	AllowOnError bool `json:"allowOnError,omitempty"`
+
+	// Classifier scores each message with a classifier model on a TEI
+	// server, before the judge runs (#542). Nil leaves it off.
+	Classifier *ClassifierScreeningConfig `json:"classifier,omitempty"`
+}
+
+// ClassifierScreeningConfig points the host at a classifier model served by
+// Hugging Face TEI, and maps to agent.ClassifierScreen over
+// provider.TEIClassifier.
+type ClassifierScreeningConfig struct {
+	// URL is the TEI server's root, such as "http://localhost:8080".
+	URL string `json:"url"`
+
+	// APIKeyEnv names the environment variable that holds the server's
+	// --api-key. Empty sends no key.
+	APIKeyEnv string `json:"apiKeyEnv,omitempty"`
+
+	// Thresholds lists the labels to act on, as the model's config.json
+	// spells them. At least one is required.
+	Thresholds []ClassifierThresholdConfig `json:"thresholds"`
+
+	// AllowOnError lets a message through when the classifier fails. The
+	// default blocks it. ScreeningConfig.AllowOnError covers the judge only.
+	AllowOnError bool `json:"allowOnError,omitempty"`
+}
+
+// ClassifierThresholdConfig is one agent.ClassifierThreshold: a score at or
+// above Block blocks the message, and one at or above Flag flags it. Zero
+// leaves that action off.
+type ClassifierThresholdConfig struct {
+	Label string  `json:"label"`
+	Flag  float64 `json:"flag,omitempty"`
+	Block float64 `json:"block,omitempty"`
+}
+
+func (c *ClassifierScreeningConfig) build() (agent.MessageScreen, error) {
+	if c.URL == "" {
+		return nil, errors.New("host: screening.classifier needs a url")
+	}
+	var key string
+	if c.APIKeyEnv != "" {
+		key = os.Getenv(c.APIKeyEnv)
+	}
+	tei, err := provider.NewTEIClassifier(provider.TEIClassifierConfig{BaseURL: c.URL, APIKey: key})
+	if err != nil {
+		return nil, fmt.Errorf("host: screening.classifier: %w", err)
+	}
+	thresholds := make([]agent.ClassifierThreshold, len(c.Thresholds))
+	for i, th := range c.Thresholds {
+		thresholds[i] = agent.ClassifierThreshold{Label: th.Label, Flag: th.Flag, Block: th.Block}
+	}
+	screen, err := agent.ClassifierScreen(agent.ClassifierScreenConfig{Classifier: tei, Thresholds: thresholds, AllowOnError: c.AllowOnError})
+	if err != nil {
+		return nil, fmt.Errorf("host: screening.classifier: %w", err)
+	}
+	return screen, nil
 }
 
 // build turns the config into the message chain and the tool-output
@@ -1239,6 +1296,13 @@ func (c *ScreeningConfig) build(provider agent.Provider) (*agent.ScreenChain, ag
 	case "off":
 	default:
 		return nil, nil, fmt.Errorf("host: screening.hidden %q: want flag, block or off", cfg.Hidden)
+	}
+	if cfg.Classifier != nil {
+		screen, err := cfg.Classifier.build()
+		if err != nil {
+			return nil, nil, err
+		}
+		screens = append(screens, screen)
 	}
 	if cfg.Judge {
 		judge, err := agent.JudgeScreen(agent.JudgeScreenConfig{Provider: provider, AllowOnError: cfg.AllowOnError})
