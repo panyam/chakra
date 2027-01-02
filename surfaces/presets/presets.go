@@ -56,7 +56,10 @@ type Preset struct {
 	MaxSteps int
 	Stuck    *host.StuckDetectorConfig
 
-	// Workspace goes over the workspace file, as WorkspaceFile.Merge does.
+	// ToolSearch replaces the config's toolSearch.
+	ToolSearch *host.ToolSearchConfig
+
+	// Workspace goes over the workspace file. See LoadWorkspace.
 	Workspace *agentsurfaces.WorkspaceFile
 }
 
@@ -67,12 +70,13 @@ type file struct {
 	Tools       string                    `json:"tools"`
 	MaxSteps    int                       `json:"maxSteps"`
 	Stuck       *host.StuckDetectorConfig `json:"stuck"`
+	ToolSearch  *host.ToolSearchConfig    `json:"toolSearch"`
 }
 
 // Load reads a preset from a folder with any of three files:
 //
 //	prompt.md       the prompt
-//	preset.json     {"description": "...", "tools": "read-only", "maxSteps": 40, "stuck": {}}
+//	preset.json     {"description": "...", "tools": "read-only", "maxSteps": 40, "stuck": {}, "toolSearch": {}}
 //	workspace.json  a workspace file (surfaces.WorkspaceFile)
 //
 // A preset can't loosen the machine's own limits. So its workspace file can't
@@ -114,7 +118,7 @@ func Load(dir string) (*Preset, error) {
 		if f.MaxSteps < 0 {
 			return nil, fmt.Errorf("%s: maxSteps %d is negative", filepath.Join(dir, presetFile), f.MaxSteps)
 		}
-		p.Description, p.MaxSteps, p.Stuck = f.Description, f.MaxSteps, f.Stuck
+		p.Description, p.MaxSteps, p.Stuck, p.ToolSearch = f.Description, f.MaxSteps, f.Stuck, f.ToolSearch
 	}
 	if b, err = read(workspaceFile); err != nil {
 		return nil, err
@@ -244,6 +248,9 @@ func (p *Preset) add(o *Preset) {
 		p.MaxSteps = o.MaxSteps
 	}
 	p.Stuck = mergeStuck(p.Stuck, o.Stuck)
+	if o.ToolSearch != nil {
+		p.ToolSearch = o.ToolSearch
+	}
 	p.Workspace = p.Workspace.Merge(o.Workspace)
 }
 
@@ -279,6 +286,8 @@ func (p *Preset) without(part string) error {
 		has, p.MaxSteps = p.MaxSteps != 0, 0
 	case "stuck":
 		has, p.Stuck = p.Stuck != nil, nil
+	case "toolSearch":
+		has, p.ToolSearch = p.ToolSearch != nil, nil
 	default:
 		var err error
 		if p.Workspace, has, err = p.Workspace.Without(part); err != nil {
@@ -300,10 +309,17 @@ func (p *Preset) Apply(cfg *host.Config) {
 		cfg.MaxSteps = p.MaxSteps
 	}
 	cfg.Stuck = mergeStuck(cfg.Stuck, p.Stuck)
+	if p.ToolSearch != nil {
+		cfg.ToolSearch = p.ToolSearch
+	}
 }
 
 // LoadWorkspace is WorkspaceConfig.LoadFile with the preset's workspace
 // settings over the file's. An empty path is a profile with no workspace file.
+//
+// A preset can add shell rules, and can't give an agent a shell. Without a
+// shell in the file its rules do nothing. With one, the file and the preset
+// each pick a rule for a command, and the stricter one decides.
 func (p *Preset) LoadWorkspace(c *agentsurfaces.WorkspaceConfig, path string) error {
 	var f *agentsurfaces.WorkspaceFile
 	if path != "" {
@@ -312,5 +328,18 @@ func (p *Preset) LoadWorkspace(c *agentsurfaces.WorkspaceConfig, path string) er
 			return err
 		}
 	}
-	return f.Merge(p.Workspace).Apply(c)
+	m := f.Merge(p.Workspace)
+	if p.Workspace != nil && p.Workspace.Exec != nil && p.Workspace.Exec.Shell != nil {
+		if f == nil || f.Exec == nil || f.Exec.Shell == nil {
+			m, _, _ = m.Without("shell")
+		} else {
+			m.Exec.Shell.Rules, m.Exec.Shell.MoreRules = f.Exec.Shell.Rules, p.Workspace.Exec.Shell.Rules
+		}
+	}
+	if p.ReadOnly {
+		// Config.ReadOnlyTools hides the tools that write. This also leaves
+		// them out of the prompt, and turns on the git tools that read.
+		m = m.Merge(&agentsurfaces.WorkspaceFile{ReadOnly: true})
+	}
+	return m.Apply(c)
 }

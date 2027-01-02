@@ -21,17 +21,18 @@ var codingPrompt string
 var reviewerPrompt string
 
 func builtins() []*Preset {
+	// Timings are left out of the comparison, so two test runs that fail the
+	// same way count as a repeat (#285).
+	stuck := func() *host.StuckDetectorConfig { return &host.StuckDetectorConfig{IgnoreTimings: true} }
 	return []*Preset{
 		{
 			Name: Coding, Description: "Edits the code and runs its tests",
 			Prompt: strings.TrimSpace(codingPrompt),
-			// Timings are left out of the comparison, so two test runs that
-			// fail the same way count as a repeat (#285).
-			Stuck: &host.StuckDetectorConfig{IgnoreTimings: true},
+			Stuck:  stuck(),
 		},
 		{
 			Name: "reviewer", Description: "Reviews the code and can't edit it",
-			Prompt: strings.TrimSpace(reviewerPrompt), ReadOnly: true,
+			Prompt: strings.TrimSpace(reviewerPrompt), ReadOnly: true, Stuck: stuck(),
 		},
 	}
 }

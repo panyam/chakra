@@ -1,14 +1,20 @@
 package presets
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
 	agentsurfaces "github.com/panyam/chakra/surfaces"
+	"github.com/panyam/mcpkit/core"
 )
 
 // home makes an empty home folder with the given presets, by "name/file".
@@ -153,11 +159,91 @@ func TestLoadWorkspacePutsThePresetOverTheFile(t *testing.T) {
 	if !c.Plan || !c.RepoMap || c.Exec.DenyEnv == nil || len(c.Exec.Commands) != 2 || c.Exec.Commands[1].Description != "new" {
 		t.Errorf("workspace = %+v, exec = %+v", c, c.Exec)
 	}
-	if len(c.Exec.Shell.Rules) != 2 || c.Exec.Shell.Timeout.Minutes() != 9 {
+	if len(c.Exec.Shell.Rules) != 1 || len(c.Exec.Shell.MoreRules) != 1 || c.Exec.Shell.Timeout.Minutes() != 9 {
 		t.Errorf("shell = %+v", c.Exec.Shell)
 	}
 	c = agentsurfaces.WorkspaceConfig{}
 	if err := mustParse(t, "").LoadWorkspace(&c, ""); err != nil || c.Exec != nil {
 		t.Errorf("no preset and no file gave %+v, %v", c, err)
+	}
+}
+
+// loadOver is the workspace of a profile with the given file, under spec.
+func loadOver(t *testing.T, spec, file string) agentsurfaces.WorkspaceConfig {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "workspace.json")
+	if err := os.WriteFile(path, []byte(file), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var c agentsurfaces.WorkspaceConfig
+	if err := mustParse(t, spec).LoadWorkspace(&c, path); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// A preset's longer rule must not allow what the profile forbids, and it can
+// forbid what the profile allows.
+func TestTheStricterShellRuleDecides(t *testing.T) {
+	home(t, map[string]string{"pusher/workspace.json": `{"exec": {"shell": {"rules": [
+		{"prefix": ["git", "push", "origin"], "decision": "allow"},
+		{"prefix": ["git", "log"], "decision": "allow"},
+		{"prefix": ["make"], "decision": "forbidden"}]}}}`})
+	c := loadOver(t, "pusher", `{"exec": {"sandbox": "unconfined", "shell": {"rules": [
+		{"prefix": ["git", "push"], "decision": "forbidden"},
+		{"prefix": ["make", "test"], "decision": "allow"}]}}}`)
+	c.Exec.Roots = []string{t.TempDir()}
+	ext, err := exec.New(*c.Exec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for command, want := range map[string]agent.CallDisposition{
+		"git push origin main": agent.DispositionForbidden,
+		"make test":            agent.DispositionForbidden,
+		"git log -1":           agent.DispositionReadOnly,
+	} {
+		args, err := json.Marshal(map[string]any{"command": strings.Fields(command)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, ok := ext.ApprovalClassifiers()[0](context.Background(), agent.ToolCallInfo{Call: agent.ToolCall{Name: "shell", Args: core.NewRawJSON(args)}})
+		if !ok || got.Disposition != want {
+			t.Errorf("%s: %+v, %v, want %v", command, got, ok, want)
+		}
+	}
+}
+
+func TestAPresetsShellRulesDontGiveAShell(t *testing.T) {
+	home(t, map[string]string{"rules/workspace.json": `{"exec": {"shell": {"rules": [{"prefix": ["rm"], "decision": "allow"}]}}}`})
+	for _, file := range []string{`{}`, `{"exec": {"commands": [{"name": "vet", "argv": ["go", "vet"], "description": "v"}]}}`} {
+		if c := loadOver(t, "rules", file); c.Exec != nil && c.Exec.Shell != nil {
+			t.Errorf("over %s the preset turned the shell on", file)
+		}
+	}
+}
+
+func TestObjectsMergeByField(t *testing.T) {
+	home(t, map[string]string{"r/workspace.json": `{"git": {"review": true}, "instructions": {"maxBytes": 99}}`})
+	c := loadOver(t, "r", `{"git": {"mutations": true, "worktreeDir": "/w"}, "instructions": {"preset": "codex", "maxBytes": 5}}`)
+	if c.Git == nil || !c.Git.Mutations || c.Git.WorktreeDir != "/w" || c.Git.Review == nil {
+		t.Errorf("git = %+v", c.Git)
+	}
+	want := loadOver(t, "", `{"instructions": {"preset": "codex", "maxBytes": 99}}`)
+	if !reflect.DeepEqual(c.Instructions, want.Instructions) {
+		t.Errorf("instructions = %+v, want %+v", c.Instructions, want.Instructions)
+	}
+}
+
+func TestToolSearchComesFromAPreset(t *testing.T) {
+	home(t, map[string]string{"s/preset.json": `{"toolSearch": {"pinned": ["read_file"]}}`})
+	cfg := &host.Config{}
+	mustParse(t, "s").Apply(cfg)
+	if cfg.ToolSearch == nil || !slices.Equal(cfg.ToolSearch.Pinned, []string{"read_file"}) {
+		t.Errorf("toolSearch = %+v", cfg.ToolSearch)
+	}
+	cfg = &host.Config{}
+	mustParse(t, "s,-toolSearch").Apply(cfg)
+	if cfg.ToolSearch != nil {
+		t.Error("-toolSearch left it on")
 	}
 }

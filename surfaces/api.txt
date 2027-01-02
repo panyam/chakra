@@ -108,6 +108,7 @@ pkg github.com/panyam/chakra/surfaces, type SavedRequest struct, Request agent.P
 pkg github.com/panyam/chakra/surfaces, type SavedRequest struct, Time time.Time
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, AllowNetwork bool
+pkg github.com/panyam/chakra/surfaces, type ShellFile struct, MoreRules []ShellRuleFile
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, Processes *ProcessesFile
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, Rules []ShellRuleFile
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, Timeout string
@@ -195,6 +196,7 @@ pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, Name string
 pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, Prompt string
 pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, ReadOnly bool
 pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, Stuck *host.StuckDetectorConfig
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, ToolSearch *host.ToolSearchConfig
 pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, Workspace *agentsurfaces.WorkspaceFile
 pkg github.com/panyam/chakra/surfaces/profiles, const FolderEnv
 pkg github.com/panyam/chakra/surfaces/profiles, func File(string) string

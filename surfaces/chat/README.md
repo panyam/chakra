@@ -182,7 +182,7 @@ agentchat --profile work --workspace ~/src/app --preset reviewer
 | `--preset` | You get |
 |---|---|
 | `coding` | a prompt for coding, and the [stuck detector](#catch-a-model-that-repeats-itself) |
-| `reviewer` | a prompt for reviewing, and only the tools that read |
+| `reviewer` | a prompt for reviewing, only the tools that read, git's included, and the stuck detector |
 | `mine` | the folder `~/.chakra/presets/mine`. It wins over a built-in of the same name |
 | `./presets/mine` | that folder |
 | `coding,mine` | both, in order |
@@ -193,14 +193,16 @@ A preset's folder holds any of these:
 | File | What it says |
 |---|---|
 | `prompt.md` | the prompt |
-| `preset.json` | `{"description": "Reviews, can't edit", "tools": "read-only", "maxSteps": 40, "stuck": {}}` |
+| `preset.json` | `{"description": "Reviews, can't edit", "tools": "read-only", "maxSteps": 40, "stuck": {}, "toolSearch": {}}` |
 | `workspace.json` | [workspace settings](#add-commands-language-servers-and-a-repo-map), such as shell rules and checks |
 
 | Rule | Detail |
 |---|---|
 | a preset wins over the config | its `maxSteps` replaces the config's |
 | prompts add up | the preset's comes first, then the config's `instructions`. `coding,-prompt` leaves only yours |
-| lists add up | shell rules, commands and checks join. A later one with the same name replaces an earlier one |
+| lists add up | commands and checks join. A later one with the same name replaces an earlier one |
+| the stricter shell rule decides | a preset's `git push origin: allow` loses to your `git push: forbidden` |
+| a preset can't turn the shell on | its shell rules count only when your workspace file has a `shell` |
 | `read-only` can't be undone by a later preset | only `-tools` drops it |
 | a part is a key of the two JSON files, or `prompt` | `-checks`, `-shell`, `-commands` and `-formatters` work too |
 | no keys, connections or sandbox settings | those belong to the profile, and a preset with one doesn't load |

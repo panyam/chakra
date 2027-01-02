@@ -1,6 +1,7 @@
 package surfaces
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -10,8 +11,9 @@ import (
 
 // Merge returns f with over's settings on top, and changes neither. Either can
 // be nil. A list grows by over's entries, and an entry with the same name as
-// one of f's takes its place. Any other field that over sets replaces f's, and
-// a switch that f turned on stays on.
+// one of f's takes its place. The git, skills and instructions objects merge
+// field by field. Any other field that over sets replaces f's, and a switch
+// that f turned on stays on.
 //
 // Shell rules join too. The shell picks the longest prefix that matches, and
 // the stricter of two with the same length, so over's order doesn't matter.
@@ -29,9 +31,8 @@ func (f *WorkspaceFile) Merge(over *WorkspaceFile) *WorkspaceFile {
 	if over.EditTools != nil {
 		out.EditTools = over.EditTools
 	}
-	if over.Instructions != nil {
-		out.Instructions = over.Instructions
-	}
+	out.Instructions = mergeObjects(f.Instructions, over.Instructions)
+	out.ReadOnly = f.ReadOnly || over.ReadOnly
 	if over.Skills != nil {
 		s := *over.Skills
 		if f.Skills != nil {
@@ -46,7 +47,15 @@ func (f *WorkspaceFile) Merge(over *WorkspaceFile) *WorkspaceFile {
 	out.Plan = f.Plan || over.Plan
 	out.Slots = joinNamed(f.Slots, over.Slots, func(s agent.SlotSpec) string { return s.Name })
 	if over.Git != nil {
-		out.Git = over.Git
+		g := *over.Git
+		if f.Git != nil {
+			g.Mutations = g.Mutations || f.Git.Mutations
+			g.Review = g.Review || f.Git.Review
+			if g.WorktreeDir == "" {
+				g.WorktreeDir = f.Git.WorktreeDir
+			}
+		}
+		out.Git = &g
 	}
 	out.Practices = joinNamed(f.Practices, over.Practices, func(s practice.Spec) string { return s.Name })
 	return &out
@@ -108,6 +117,23 @@ func (e *ExecFile) merge(over *ExecFile) *ExecFile {
 	return &out
 }
 
+// mergeObjects is the JSON object a with b's keys on top. Something that isn't
+// an object can't merge. Then b is the result, and Apply says what is wrong.
+func mergeObjects(a, b json.RawMessage) json.RawMessage {
+	if len(a) == 0 || len(b) == 0 {
+		return append(slices.Clone(a), b...)
+	}
+	out := map[string]json.RawMessage{}
+	if json.Unmarshal(a, &out) != nil || json.Unmarshal(b, &out) != nil {
+		return b
+	}
+	merged, err := json.Marshal(out)
+	if err != nil {
+		return b
+	}
+	return merged
+}
+
 // joinNamed is a and then b, without the entries of a that b has too.
 func joinNamed[T any](a, b []T, name func(T) string) []T {
 	kept := slices.DeleteFunc(slices.Clone(a), func(x T) bool {
@@ -164,6 +190,8 @@ func (f *WorkspaceFile) Without(setting string) (*WorkspaceFile, bool, error) {
 		had, out.Slots = len(out.Slots) > 0, nil
 	case "git":
 		had, out.Git = out.Git != nil, nil
+	case "readOnly":
+		had, out.ReadOnly = out.ReadOnly, false
 	case "practices":
 		had, out.Practices = len(out.Practices) > 0, nil
 	default:
