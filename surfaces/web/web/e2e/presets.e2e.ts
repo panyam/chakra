@@ -17,7 +17,7 @@ for (const [name, base] of [
     const id = page.url().split("/").pop();
 
     const res = await request.post("/chakra.web.v1.HostService/ListSessions", { data: {} });
-    expect((await res.json()).sessions.find((s: any) => s.sessionId === id).preset).toBe("reviewer");
+    expect((await res.json()).sessions.find((s: any) => s.sessionId === id).preset.name).toBe("reviewer");
     await page.goto(`${base}sessions`);
     // A wide table and a phone's rows have the name in different places.
     for (const width of [1100, 390]) {

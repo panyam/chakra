@@ -1,7 +1,7 @@
 import { For, Show, createSignal } from "solid-js";
 import { SolidIsland } from "@panyam/tsappkit-solid";
 import type { EventBus } from "@panyam/tsappkit";
-import type { PresetInfo, SessionSource } from "@panyam/chakra-web";
+import type { Preset, SessionSource } from "@panyam/chakra-web";
 import { SessionTable } from "./SessionTable.js";
 import type { SessionsStore } from "./sessions.js";
 import { PROVIDER_TYPES, maskKey, newId } from "./settings.js";
@@ -204,7 +204,7 @@ function Sources(props: { sources: SessionSource[]; workingIn: (id: string) => s
 
 // Presets picks how a new session's agent behaves. The first choice leaves it
 // to the server.
-function Presets(props: { presets: PresetInfo[]; picked: string; setPicked: (name: string) => void }) {
+function Presets(props: { presets: Preset[]; picked: string; setPicked: (name: string) => void }) {
   const described = () => props.presets.find((x) => x.name === props.picked)?.description ?? "";
   return (
     <label class="ss-field ss-preset">

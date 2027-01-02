@@ -291,7 +291,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) Prot
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) GetPreset() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) GetPreset() *Preset
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) GetProduct() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) GetProvider() *ProviderSpec
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) GetSourceIds() []string
@@ -530,7 +530,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsR
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsRequest) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsRequest) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) GetPresets() []*PresetInfo
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) GetPresets() []*Preset
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) GetProducts() []*ProductInfo
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) ProtoMessage()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) ProtoReflect() protoreflect.Message
@@ -634,13 +634,13 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PlanStep) Pro
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PlanStep) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PlanStep) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PlanStep) String() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PresetInfo) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PresetInfo) GetDescription() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PresetInfo) GetName() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PresetInfo) ProtoMessage()
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PresetInfo) ProtoReflect() protoreflect.Message
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PresetInfo) Reset()
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*PresetInfo) String() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Preset) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Preset) GetDescription() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Preset) GetName() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Preset) ProtoMessage()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Preset) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Preset) Reset()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Preset) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProcessOutput) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProcessOutput) GetCols() int32
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProcessOutput) GetCommand() string
@@ -853,7 +853,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) Desc
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetCreatedAt() *timestamppb.Timestamp
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetOwner() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetPath() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetPreset() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetPreset() *Preset
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetProduct() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetSessionId() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetSources() []*SessionSource
@@ -1370,7 +1370,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, T
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Type string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Uri string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct, Preset string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct, Preset *Preset
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct, Product string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct, Provider *ProviderSpec
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct, SourceIds []string
@@ -1519,7 +1519,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListEventsRespons
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListEventsResponse struct, NextCursor string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProductsRequest struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProductsResponse struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProductsResponse struct, Presets []*PresetInfo
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProductsResponse struct, Presets []*Preset
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProductsResponse struct, Products []*ProductInfo
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsRequest struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsRequest struct, Cursor string
@@ -1571,9 +1571,9 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Plan struct, Step
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type PlanStep struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type PlanStep struct, Status string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type PlanStep struct, Step string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type PresetInfo struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type PresetInfo struct, Description string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type PresetInfo struct, Name string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Preset struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Preset struct, Description string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Preset struct, Name string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProcessOutput struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProcessOutput struct, Cols int32
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProcessOutput struct, Command string
@@ -1726,7 +1726,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, CreatedAt *timestamppb.Timestamp
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Owner string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Path string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Preset string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Preset *Preset
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Product string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, SessionId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Sources []*SessionSource
@@ -2060,7 +2060,7 @@ pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct, Err
 pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct, Open bool
 pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct, RetryIn time.Duration
 pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct
-pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct, Preset string
+pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct, Preset *webv1.Preset
 pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct, Product string
 pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct, Provider *webv1.ProviderSpec
 pkg github.com/panyam/chakra/server/hostclient, type DispatchOptions struct

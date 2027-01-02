@@ -45,14 +45,17 @@ func TestASessionKeepsItsPresetAcrossARestart(t *testing.T) {
 		t.Fatalf("ListProducts = %v, %v", lp, err)
 	}
 	want := map[string]string{}
-	for _, req := range []*webv1.CreateSessionRequest{{Preset: "reviewer"}, {Product: "coding", Preset: "reviewer"}, {}} {
+	for _, req := range []*webv1.CreateSessionRequest{{Preset: &webv1.Preset{Name: "reviewer"}}, {Product: "coding", Preset: &webv1.Preset{Name: "reviewer"}}, {}} {
 		resp, err := svc.CreateSession(ctx, connect.NewRequest(req))
 		if err != nil {
 			t.Fatal(err)
 		}
-		want[resp.Msg.GetSessionId()] = req.GetPreset()
+		want[resp.Msg.GetSessionId()] = req.GetPreset().GetName()
 	}
-	if _, err := svc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Preset: "nope"})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := svc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Preset: &webv1.Preset{Description: "no name"}})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a preset with no name: %v, want InvalidArgument", err)
+	}
+	if _, err := svc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Preset: &webv1.Preset{Name: "nope"}})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("an unknown preset gave %v, want InvalidArgument", err)
 	}
 	mgr.CloseAll()
@@ -64,8 +67,8 @@ func TestASessionKeepsItsPresetAcrossARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range ls.Msg.GetSessions() {
-		if p, ok := want[s.GetSessionId()]; ok && s.GetPreset() != p {
-			t.Errorf("%s is listed with preset %q, want %q", s.GetSessionId(), s.GetPreset(), p)
+		if p, ok := want[s.GetSessionId()]; ok && s.GetPreset().GetName() != p {
+			t.Errorf("%s is listed with preset %q, want %q", s.GetSessionId(), s.GetPreset().GetName(), p)
 		}
 	}
 	for id := range want {
@@ -88,7 +91,7 @@ func TestASessionKeepsItsPresetAcrossARestart(t *testing.T) {
 
 func TestAServerWithNoPresetsRefusesOne(t *testing.T) {
 	mgr := NewSessionManager(func(context.Context) (*host.App, error) { return nil, errors.New("built") })
-	_, err := NewHostServiceWithSessions(mgr).CreateSession(context.Background(), connect.NewRequest(&webv1.CreateSessionRequest{Preset: "coding"}))
+	_, err := NewHostServiceWithSessions(mgr).CreateSession(context.Background(), connect.NewRequest(&webv1.CreateSessionRequest{Preset: &webv1.Preset{Name: "coding"}}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("err = %v, want InvalidArgument", err)
 	}

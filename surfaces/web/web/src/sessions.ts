@@ -2,7 +2,7 @@ import { createSignal, type Accessor } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import { SessionStatus, type HostService, type PresetInfo, type Session, type SessionSource } from "@panyam/chakra-web";
+import { SessionStatus, type HostService, type Preset, type Session, type SessionSource } from "@panyam/chakra-web";
 import { loadSettings, saveSettings, type ProviderEntry, type SessionEntry, type Settings, type SettingsStorage } from "./settings.js";
 
 // Problem is why the page can't show its sessions: the server wants an access
@@ -73,7 +73,7 @@ export interface SessionsStore {
   sources: Accessor<SessionSource[] | null>;
   // presets are how a new session's agent can behave. Empty until the server
   // has said, and when there is nothing to pick.
-  presets: Accessor<PresetInfo[]>;
+  presets: Accessor<Preset[]>;
   // workingIn is the titles of the listed sessions that are running on a
   // source, or waiting for an answer there.
   workingIn: (sourceId: string) => string[];
@@ -121,7 +121,7 @@ export function createSessionsStore(
   const [source, setSource] = createSignal<ListSource>("");
   const [stale, setStale] = createSignal(false);
   const [sources, setSources] = createSignal<SessionSource[] | null>(page.product ? null : []);
-  const [presets, setPresets] = createSignal<PresetInfo[]>([]);
+  const [presets, setPresets] = createSignal<Preset[]>([]);
   const [rows, setRows] = createStore<SessionRow[]>([]);
 
   const listHref = `${page.base}sessions${page.query}`;
@@ -171,7 +171,7 @@ export function createSessionsStore(
   const start = (sourceIds: string[] = [], preset = "") =>
     open(
       async () =>
-        (await client.createSession({ product: page.product, ...(sourceIds.length ? { sourceIds } : {}), ...(preset ? { preset } : {}) })).sessionId,
+        (await client.createSession({ product: page.product, ...(sourceIds.length ? { sourceIds } : {}), ...(preset ? { preset: { name: preset } } : {}) })).sessionId,
     );
 
   // readChoices asks once what a new session can have. The next refresh asks
@@ -316,7 +316,7 @@ function serverRow(s: Session): SessionRow {
     sources: (s.sources ?? []).map((x) => x.name).join(", "),
     sourceIds: (s.sources ?? []).map((x) => x.id),
     sourceNames: (s.sources ?? []).map((x) => x.name),
-    preset: s.preset ?? "",
+    preset: s.preset?.name ?? "",
   };
 }
 

@@ -90,8 +90,8 @@ type CreateOptions struct {
 	// Empty is its default.
 	Product string
 	// Preset is how the session's agent behaves, such as "reviewer". The
-	// server lists its presets in ListProducts. Empty is its default.
-	Preset string
+	// server lists its presets in ListProducts. Nil is its default.
+	Preset *webv1.Preset
 	// Provider is the model endpoint and key for the session, on a server
 	// where each client brings its own (agentweb --byok). Nil elsewhere.
 	Provider *webv1.ProviderSpec

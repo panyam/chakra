@@ -709,7 +709,10 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 	if req.Msg.GetProvider() != nil && (productd || s.build == nil) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("this server picks the model itself and takes no provider"))
 	}
-	preset := req.Msg.GetPreset()
+	preset := req.Msg.GetPreset().GetName()
+	if req.Msg.GetPreset() != nil && preset == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the preset has no name"))
+	}
 	if preset != "" {
 		if s.presets.Check == nil || (s.build != nil && !productd) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("this server has no presets to pick"))
@@ -877,7 +880,7 @@ func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
 		Owner:     info.Owner,
 		Status:    sessionStatuses[info.Activity],
 		Sources:   sourceProtos(sources),
-		Preset:    info.Preset,
+		Preset:    presetProto(info.Preset),
 	}
 }
 
@@ -919,7 +922,7 @@ func (s *HostService) ListProducts(ctx context.Context, _ *connect.Request[webv1
 	}
 	if s.presets.List != nil {
 		for _, p := range s.presets.List() {
-			resp.Presets = append(resp.Presets, &webv1.PresetInfo{Name: p.Name, Description: p.Description})
+			resp.Presets = append(resp.Presets, &webv1.Preset{Name: p.Name, Description: p.Description})
 		}
 	}
 	return connect.NewResponse(resp), nil
@@ -1011,4 +1014,12 @@ func (s *HostService) DeleteSession(ctx context.Context, req *connect.Request[we
 	default:
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+}
+
+// presetProto is a session's preset on the wire, or nil for the default.
+func presetProto(name string) *webv1.Preset {
+	if name == "" {
+		return nil
+	}
+	return &webv1.Preset{Name: name}
 }

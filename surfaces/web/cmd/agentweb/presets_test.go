@@ -50,7 +50,11 @@ func TestSessionsOfOneServerHaveTheirOwnPresets(t *testing.T) {
 
 	for _, product := range []string{"", "coding"} {
 		for preset, edits := range map[string]bool{"": true, "reviewer": false, "coding,reviewer,-tools": true} {
-			resp, err := svc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Product: product, Preset: preset}))
+			req := &webv1.CreateSessionRequest{Product: product}
+			if preset != "" {
+				req.Preset = &webv1.Preset{Name: preset}
+			}
+			resp, err := svc.CreateSession(ctx, connect.NewRequest(req))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +77,7 @@ func TestSessionsOfOneServerHaveTheirOwnPresets(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"codign", f.Dir, "./" + "reviewer"} {
-		if _, err := svc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Preset: bad})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		if _, err := svc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Preset: &webv1.Preset{Name: bad}})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("preset %q: %v, want InvalidArgument", bad, err)
 		}
 	}
@@ -108,7 +112,7 @@ func TestASessionWhosePresetIsGoneDoesNotOpen(t *testing.T) {
 	mgr, svc := start()
 	var ids []string
 	for _, product := range []string{"", "coding"} {
-		resp, err := svc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Product: product, Preset: "mine"}))
+		resp, err := svc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Product: product, Preset: &webv1.Preset{Name: "mine"}}))
 		if err != nil {
 			t.Fatal(err)
 		}

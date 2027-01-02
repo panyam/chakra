@@ -292,7 +292,7 @@ describe("the server's list (#722)", () => {
 
   it("offers the server's presets on every list, and starts a session with the picked one", async () => {
     for (const page of [chatList, codeList]) {
-      const { store, client } = listing(new MemStorage(), () => [coding("coding-1", { preset: "reviewer" })], page);
+      const { store, client } = listing(new MemStorage(), () => [coding("coding-1", { preset: { name: "reviewer" } })], page);
       const reviewer = { name: "reviewer", description: "Can't edit" };
       const created: any[] = [];
       client.listProducts = async () => ({ products: [{ name: "coding", sources: [] }], presets: [reviewer] });
@@ -302,7 +302,7 @@ describe("the server's list (#722)", () => {
       expect(store.presets()).toEqual([reviewer]);
       await store.start([], "reviewer");
       await store.start();
-      expect(created.map((r) => r.preset)).toEqual(["reviewer", undefined]);
+      expect(created.map((r) => r.preset?.name)).toEqual(["reviewer", undefined]);
       if (page === codeList) expect(store.rows[0].preset).toBe("reviewer");
     }
   });
