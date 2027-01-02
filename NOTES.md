@@ -2306,8 +2306,9 @@ it.
 - **Local CI runs of several branches share this machine.** With three at once, the dogfood tests in
   `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. With a
   load near 50, the `examples/coding-agent` tests hit their 5-minute limit too. They take 30 to 200
-  seconds otherwise. Wait for a quieter machine and rerun before looking for a bug. The CI server
-  can run two branches at once. With a load above 60, one run lost `codefix` to its 10-minute limit
+  seconds otherwise. A full disk fails them too, with "No space left on device" from the linker. Killed
+  Go builds leave `go-build*` folders in `$TMPDIR`, and those had grown to 15 GB. Wait for a
+  quieter machine and rerun before looking for a bug. The CI server can run two branches at once. With a load above 60, one run lost `codefix` to its 10-minute limit
   and the other lost seven browser tests, and both passed on a rerun. Look at the cause all the same
   when a test fails twice: `TestTheConversationSoFar` failed under load because the notebook really
   was slow (#798).
