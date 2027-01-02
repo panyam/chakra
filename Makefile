@@ -477,8 +477,8 @@ exercise-agents: ## Run each agent ladder and print its table (AGENT=codeq LIVE=
 WORK_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
 WORK_TASKS ?= hard
 WORK_AUDIT ?= bin/work-agent/$(or $(LIVE),stub)-$(WORK_TASKS)
-work-agent-exercise: ## Run the helpdesk tasks alone, with 300 decoy tools, and with tool search (WORK_TASKS=easy for the easy ten, LIVE=<connection> REPEATS=3 PAR=3 QUIET=1 WORK_AUDIT=<dir> WORK_PROFILE=...)
-	@cd examples/agents && go run ./helpdesk/cmd/exercise -tasks '$(WORK_TASKS)' -audit '$(abspath $(WORK_AUDIT))' $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(WORK_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(PAR),-par $(PAR)) $(if $(QUIET),-quiet)
+work-agent-exercise: ## Run the helpdesk tasks alone, with 300 decoy tools, with tool search, and with the refund procedure (WORK_TASKS=easy for the easy ten, WORK_STEP='+ refund procedure' for one step, LIVE=<connection> REPEATS=3 PAR=3 QUIET=1 WORK_AUDIT=<dir> WORK_PROFILE=...)
+	@cd examples/agents && go run ./helpdesk/cmd/exercise -tasks '$(WORK_TASKS)' -step '$(WORK_STEP)' -audit '$(abspath $(WORK_AUDIT))' $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(WORK_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(PAR),-par $(PAR)) $(if $(QUIET),-quiet)
 
 # Mission #487's exercise. With no LIVE it runs the stub column only, as CI's
 # test-examples does through the module's tests. A live failure is a finding

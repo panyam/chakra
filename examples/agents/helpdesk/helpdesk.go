@@ -242,6 +242,8 @@ type Exercise struct {
 	// AuditDir is where each session's audit export goes, one JSON lines file
 	// per step and task. Empty writes none.
 	AuditDir string
+	// Step runs only the step with this name. Empty runs them all.
+	Step string
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -280,7 +282,13 @@ func (x *Exercise) ladder(name string, set taskSet) (eval.Ladder, func(), error)
 		wirings = append(wirings, wiring{name: "+ refund procedure", decoys: true, search: true, procedure: true})
 	}
 	for _, w := range wirings {
+		if x.Step != "" && x.Step != w.name {
+			continue
+		}
 		steps = append(steps, eval.Step{Name: w.name, Driver: x.driver(w, set)})
+	}
+	if len(steps) == 0 {
+		return eval.Ladder{}, nil, fmt.Errorf("helpdesk: no step %q in these tasks", x.Step)
 	}
 	return eval.Ladder{Name: name, Steps: steps, Cases: cs}, func() {}, nil
 }

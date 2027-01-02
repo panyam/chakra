@@ -26,16 +26,17 @@ func main() {
 	repeats := flag.Int("repeats", 1, "run every task this many times")
 	par := flag.Int("par", 1, "run up to this many tasks at once")
 	audit := flag.String("audit", "", "write each session's audit export into this directory")
+	step := flag.String("step", "", "run only this step, such as \"+ refund procedure\"")
 	quiet := flag.Bool("quiet", false, "leave out the progress lines")
 	flag.Parse()
-	if err := run(*set, *live, *profile, *audit, *repeats, *par, *quiet); err != nil {
+	if err := run(*set, *step, *live, *profile, *audit, *repeats, *par, *quiet); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(set, live, profile, audit string, repeats, par int, quiet bool) error {
-	a := (&helpdesk.Exercise{AuditDir: audit}).Agent()
+func run(set, step, live, profile, audit string, repeats, par int, quiet bool) error {
+	a := (&helpdesk.Exercise{AuditDir: audit, Step: step}).Agent()
 	switch set {
 	case "easy":
 	case "hard":

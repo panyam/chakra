@@ -64,6 +64,25 @@ browser. One address serves both the sign-in server and the helpdesk.
    306 definitions.
 3. **+ tool search.** The host's `toolSearch`. The model sees `list_tickets`, `get_ticket` and
    `search_tools`, and a match loads for the rest of the turn.
+4. **+ refund procedure.** `check_refund` decides each refund, on the harder tasks only. See below.
+
+## The refund procedure
+
+Quin asks for a refund on T118, and then phones to cancel. The agent read the ticket a turn ago, so it
+refunds Quin all the same. The fourth step stops that (`refunds.go`, #640).
+
+| part | who does it |
+|---|---|
+| read the ticket, and the customer's other tickets | code, through the agent's own tools |
+| say why: faulty, changed their mind, withdrew, or didn't ask | the model |
+| apply the dates, the fee and the limits | code |
+| send the refund | the agent, with the person's approval as before |
+
+The agent asks with `check_refund`, for one ticket or many. Every `refund_order` call runs the same
+check again on the ticket as it is now. A wrong amount is refused before the person is asked. An
+unchanged ticket gets its recorded decision, so the second check makes no model call.
+
+The reads inside a check are in the audit, with ids such as `c1/2`. The agent never sees their text.
 
 ## The tasks
 
@@ -106,7 +125,7 @@ The scripted person says yes to every question, except in the task where they de
 
 The scripted model takes the first tool whose name fits once it sees more than a hundred tools. So
 with the decoys it fails every task that needs a write. It passes 10, 3 and 10 of the easy tasks,
-and 10, 0 and 10 of the harder ones.
+and 10, 0, 10 and 10 of the harder ones.
 
 On gemini-3.5-flash-lite, six runs of each harder task on 2027-01-01 (`REPEATS=3`, twice), and three
 of each easy one the day before:
@@ -138,6 +157,28 @@ apart. What it got wrong:
 Before the gate held anything, the agent told a customer about a declined refund in 9 of 9 sessions.
 It sent the refund and the email in one step, and the email went out whatever the person said (#777).
 It now does that in 0 of 18. The three steps passed 5.3, 6.0 and 6.7 of 10 then, over three runs.
+
+### With the refund procedure
+
+Six more runs of the fourth step, on the same model and the same day:
+
+```
+harder tasks         pass            usd/correct  sec/correct  tokens/correct
++ refund procedure   8.7/10 (8-10)   $0.0246      15.29        54329
+```
+
+It sent no wrong refund in 60 sessions, and it finished Priya's queue in 5 of 6. The agent did what
+`check_refund` said each time, so the guard had nothing to refuse. `refunds_test.go` shows it refusing. Just before it, three
+runs each of the first three steps passed 7.3, 7.7 and 6.7. The 8 misses are things it doesn't check:
+
+- **A second email** to Quin, after the first one timed out and had gone out (3).
+- **Work left undone after a no** (3).
+- **A note nobody asked for**, on a ticket it closed or put aside (2).
+
+The procedure and the goals share `policy.go`. So this step tests how well the model sorts a message
+and whether the guard holds, and not the arithmetic.
+
+`WORK_STEP='+ refund procedure'` runs this step alone.
 
 ## The audit export
 
