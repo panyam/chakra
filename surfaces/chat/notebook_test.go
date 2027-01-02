@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -419,6 +421,113 @@ func TestNotebook_LiveRendersCoalesced(t *testing.T) {
 	}
 	if !strings.Contains(m.vp.View(), "streaming two") {
 		t.Fatalf("flush should render the latest live text:\n%s", m.vp.View())
+	}
+}
+
+// The screen shows the last drawing until something changes the viewport.
+func TestNotebook_DrawsTheViewportOnlyWhenItChanges(t *testing.T) {
+	m := newNotebookModel(nil, nil, 20, 0)
+	m = send(m, tea.WindowSizeMsg{Width: 60, Height: 8})
+	for i := range 6 {
+		m = send(m, nbCellMsg{label: "assistant", body: fmt.Sprintf("one\ntwo\nanswer-%d", i)})
+	}
+	m = send(m, liveFlushMsg{})
+	const mark = "the last drawing"
+	for _, c := range []struct {
+		name  string
+		msg   tea.Msg
+		draws bool
+	}{
+		{"a turn starts", turnBeganMsg{id: "t"}, false},
+		{"a turn ends", turnDoneMsg{id: "t"}, false},
+		{"the status changes", statusMsg{model: "m"}, false},
+		{"the usage changes", usageMsg{in: 1}, false},
+		{"a cell arrives", nbCellMsg{label: "info", body: "new"}, true},
+		{"the mouse scrolls", tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress}, true},
+		{"the window narrows", tea.WindowSizeMsg{Width: 40, Height: 8}, true},
+		{"the window gets taller", tea.WindowSizeMsg{Width: 60, Height: 12}, true},
+	} {
+		before := m
+		before.drawn = mark
+		after := send(before, c.msg)
+		if drew := !strings.Contains(after.View(), mark); drew != c.draws {
+			t.Errorf("%s: drew the viewport again = %v, want %v", c.name, drew, c.draws)
+		}
+		if c.draws && !strings.Contains(after.View(), after.vp.View()) {
+			t.Errorf("%s: the screen doesn't show the viewport", c.name)
+		}
+	}
+}
+
+// Joining a session replays its turns at once. The first one shows right away,
+// and the rest share one redraw.
+func TestNotebook_ReplayedTurnsShareARedraw(t *testing.T) {
+	m := newNotebookModel(nil, nil, 20, 0)
+	m = send(m, tea.WindowSizeMsg{Width: 60, Height: 12})
+	start := m.revision
+	for i := range 50 {
+		id := fmt.Sprint(i)
+		m = send(m, turnBeganMsg{id: id})
+		m = send(m, userInputMsg{text: "question-" + id})
+		m = send(m, nbLiveMsg("answer-"+id))
+		m = send(m, nbCellMsg{label: "assistant", body: "answer-" + id})
+		m = send(m, turnDoneMsg{id: id})
+		if i == 0 && !strings.Contains(m.View(), "question-0") {
+			t.Error("the first message waits for the tick")
+		}
+	}
+	m = send(m, liveFlushMsg{})
+	if n := m.revision - start; n != 2 {
+		t.Errorf("50 turns took %d redraws, want 2", n)
+	}
+	if !strings.Contains(m.View(), "answer-49") {
+		t.Errorf("the last answer isn't on the screen:\n%s", m.View())
+	}
+}
+
+// aheadOfTheScreen has a turn that ended, with an answer not drawn yet.
+func aheadOfTheScreen() notebookModel {
+	m := newNotebookModel(nil, nil, 20, 0)
+	m = send(m, tea.WindowSizeMsg{Width: 60, Height: 8})
+	m = send(m, turnBeganMsg{id: "t"})
+	m = send(m, userInputMsg{text: "question"})
+	m = send(m, nbCellMsg{label: "assistant", body: "one\ntwo\nthree\nfour\nfive\nsix\nthe answer"})
+	return send(m, turnDoneMsg{id: "t"})
+}
+
+func TestNotebook_ATurnEndsOnScreenWithItsLastWords(t *testing.T) {
+	m := aheadOfTheScreen()
+	if out := m.View(); !strings.Contains(out, "working…") || strings.Contains(out, "the answer") {
+		t.Errorf("before the redraw the turn should still show as running:\n%s", out)
+	}
+	m = send(m, liveFlushMsg{})
+	if out := m.View(); strings.Contains(out, "working…") || !strings.Contains(out, "the answer") {
+		t.Errorf("after the redraw the turn should show as done:\n%s", out)
+	}
+}
+
+// A key or the mouse acts on everything that arrived, drawn or not.
+func TestNotebook_InputCatchesUpFirst(t *testing.T) {
+	for name, msg := range map[string]tea.Msg{
+		"key":   tea.KeyMsg{Type: tea.KeyUp},
+		"mouse": tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress},
+	} {
+		m := send(aheadOfTheScreen(), msg)
+		if m.running || m.stale {
+			t.Errorf("%s: running=%v stale=%v, want both false", name, m.running, m.stale)
+		}
+		if m.atBottom {
+			t.Errorf("%s: didn't scroll up from the new answer", name)
+		}
+	}
+}
+
+func TestNotebook_ARefusalAfterTheTurnEndedSaysNothing(t *testing.T) {
+	m := send(aheadOfTheScreen(), turnRefusedMsg{id: "t", err: errors.New("late")})
+	for _, c := range m.cells {
+		if c.label == "error" {
+			t.Errorf("an ended turn reported %q", c.body)
+		}
 	}
 }
 

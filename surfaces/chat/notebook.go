@@ -34,14 +34,14 @@ type nbCellMsg nbCell
 // cell) so it renders live at the bottom.
 type nbLiveMsg string
 
-// liveFlushMsg is the debounce tick that re-renders the viewport for the
-// accumulated live text. Streaming sends one nbLiveMsg per token, and each one
-// re-renders the whole transcript. Doing that per token starves keystroke
-// render frames, so the model coalesces them behind this tick. This fixed the
-// "alternate keystrokes swallowed while streaming" report.
+// liveFlushMsg is the tick that redraws the transcript for the events since
+// the last redraw. Each redraw lays out the whole transcript. Streaming sends
+// one nbLiveMsg per token, and a redraw for each one starves keystroke render
+// frames. Opening a session replays all its turns at once, and a redraw for
+// each one made a long session slow to open (#798).
 type liveFlushMsg struct{}
 
-// liveFlushInterval caps live re-renders during streaming at about 25 fps.
+// liveFlushInterval caps redraws for arriving events at about 25 fps.
 // That is smooth to read, and slow enough that typing is still responsive.
 const liveFlushInterval = 40 * time.Millisecond
 
@@ -311,7 +311,19 @@ type notebookModel struct {
 	// turn; tests use it.
 	sendSteer     func(line string)
 	atBottom      bool // whether the viewport is scrolled to the end (for auto-follow)
-	liveScheduled bool // a liveFlushMsg tick is pending (coalesces per-token renders)
+	liveScheduled bool // a liveFlushMsg tick is pending (coalesces redraws)
+
+	// stale means the cells or the live text changed since the last redraw.
+	// ended has the turns that finished since then. The status line shows a
+	// turn as running until the redraw that shows its last words.
+	stale bool
+	ended []string
+
+	// drawn is the viewport as View shows it, and drawnAt is what it was
+	// drawn from. revision counts the changes to the viewport's text.
+	drawn    string
+	drawnAt  drawnFrom
+	revision int
 
 	history []string
 	histIdx int
@@ -374,7 +386,24 @@ func (m *notebookModel) relayout() {
 	}
 }
 
+// drawnFrom is everything that the viewport's drawing depends on.
+type drawnFrom struct{ revision, offset, width, height int }
+
+// Update handles msg, then draws the viewport again if msg changed it. Bubble
+// Tea calls View after every message, and most messages change nothing in the
+// viewport. Styling its lines each time made a long session slow to open
+// (#798).
 func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	n := next.(notebookModel)
+	from := drawnFrom{n.revision, n.vp.YOffset, n.vp.Width, n.vp.Height}
+	if n.ready && from != n.drawnAt {
+		n.drawn, n.drawnAt = n.vp.View(), from
+	}
+	return n, cmd
+}
+
+func (m notebookModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -386,19 +415,13 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case nbLiveMsg:
-		// Coalesce per-token updates. Record the latest live text, but debounce the
-		// whole-transcript re-render behind a single pending tick, so streaming
-		// does not starve keystroke render frames.
 		m.live = string(msg)
-		if m.liveScheduled {
-			return m, nil
-		}
-		m.liveScheduled = true
-		return m, tea.Tick(liveFlushInterval, func(time.Time) tea.Msg { return liveFlushMsg{} })
+		m.stale = true
+		return m, m.scheduleFlush()
 
 	case liveFlushMsg:
 		m.liveScheduled = false
-		m.refresh()
+		m.catchUp()
 		return m, nil
 
 	case nbCellMsg:
@@ -406,8 +429,7 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cells = append(m.cells, nbCell(msg))
 		}
 		m.live = ""
-		m.refresh()
-		return m, nil
+		return m, m.refreshSoon()
 
 	case askMsg:
 		text := m.asks.show(msg)
@@ -421,20 +443,26 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.note("ask", "the answer wasn't used: "+msg.err.Error()), nil
 
 	case turnBeganMsg:
+		m.settle()
 		m.began(msg.id)
 		return m, nil
 
 	case turnDoneMsg:
-		m.done(msg.id)
+		m.ended = append(m.ended, msg.id)
+		if !m.stale {
+			m.settle()
+		}
 		return m, nil
 
 	case userInputMsg:
 		if msg.mine {
 			return m, nil // submit and steerTurn already showed it
 		}
-		return m.note("user", msg.text+msg.from()), nil
+		m.cells = append(m.cells, nbCell{label: "user", body: strings.TrimSpace(msg.text + msg.from())})
+		return m, m.refreshSoon()
 
 	case turnRefusedMsg:
+		m.settle() // a turn that already ended has nothing to report
 		line := m.refused(msg)
 		return m.note("error", line), nil
 
@@ -494,11 +522,13 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseMsg:
+		m.catchUp()
 		m.vp, _ = m.vp.Update(msg)
 		m.atBottom = m.vp.AtBottom()
 		return m, nil
 
 	case tea.KeyMsg:
+		m.catchUp()
 		if msg.Type == tea.KeyCtrlC {
 			return m, tea.Quit
 		}
@@ -563,6 +593,40 @@ func (m notebookModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.ta, cmd = m.ta.Update(msg)
 	return m, cmd
+}
+
+// refreshSoon redraws now if nothing was redrawn in the last liveFlushInterval,
+// and otherwise at the pending tick.
+func (m *notebookModel) refreshSoon() tea.Cmd {
+	m.stale = true
+	if !m.liveScheduled {
+		m.refresh()
+	}
+	return m.scheduleFlush()
+}
+
+func (m *notebookModel) scheduleFlush() tea.Cmd {
+	if m.liveScheduled {
+		return nil
+	}
+	m.liveScheduled = true
+	return tea.Tick(liveFlushInterval, func(time.Time) tea.Msg { return liveFlushMsg{} })
+}
+
+// catchUp redraws if something changed since the last redraw. Keys and the
+// mouse call it first, so they act on the current text and turn.
+func (m *notebookModel) catchUp() {
+	if m.stale {
+		m.refresh()
+	}
+}
+
+// settle marks the turns in ended as done.
+func (m *notebookModel) settle() {
+	for _, id := range m.ended {
+		m.done(id)
+	}
+	m.ended = nil
 }
 
 // note adds a cell for an ask or its answer. An empty body adds none.
@@ -710,13 +774,13 @@ func (m notebookModel) View() string {
 		return "starting…"
 	}
 	if m.asks.asking() {
-		return m.vp.View() + "\n" + m.asks.view()
+		return m.drawn + "\n" + m.asks.view()
 	}
 	// An open dialog renders between the transcript and the input.
 	if m.active() {
-		return m.vp.View() + "\n" + m.view(m.ta.View())
+		return m.drawn + "\n" + m.view(m.ta.View())
 	}
-	return m.vp.View() + "\n" + m.statusBar() + "\n" + m.ta.View()
+	return m.drawn + "\n" + m.statusBar() + "\n" + m.ta.View()
 }
 
 func (m notebookModel) statusBar() string {
@@ -748,6 +812,9 @@ func (m *notebookModel) refresh() {
 	}
 	follow := m.atBottom
 	m.vp.SetContent(m.renderCells())
+	m.revision++
+	m.stale = false
+	m.settle()
 	if follow {
 		m.vp.GotoBottom()
 		m.atBottom = true
