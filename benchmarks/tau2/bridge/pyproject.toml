@@ -11,3 +11,6 @@ dependencies = [
 
 [tool.uv]
 package = false
+# tau2 2.0.0 caps litellm below 1.82.7, and every version under that cap has
+# open security advisories. Drop this once tau2 raises the cap.
+override-dependencies = ["litellm>=1.95.0"]
