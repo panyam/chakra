@@ -34,6 +34,7 @@ import (
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/server"
 	web "github.com/panyam/chakra/surfaces/web"
 	"github.com/panyam/mcpkit/core"
 	"github.com/panyam/servicekit/middleware"
@@ -245,6 +246,12 @@ func main() {
 				{ID: "/w/notes", Name: "notes", Detail: "/w/notes"},
 			}
 		}}),
+		server.WithPresets(server.Presets{
+			List: func() []server.Preset {
+				return []server.Preset{{Name: "coding", Description: "Edits the code and runs its tests"}, {Name: "reviewer", Description: "Reviews the code and can't edit it"}}
+			},
+			Check: func(string) error { return nil },
+		}),
 		web.WithProduct(web.Product{Name: "element", Build: elementApp}),
 		web.WithProduct(web.Product{Name: "markdown", Build: markdownApp}),
 		web.WithProduct(web.Product{Name: "results", Build: resultsApp}),

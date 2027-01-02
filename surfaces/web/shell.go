@@ -269,6 +269,7 @@ chakra-chat-view { --chakra-bg: var(--bg); --chakra-fg: var(--fg); --chakra-mute
 }
 .ss-form { display: flex; flex-direction: column; gap: .4rem; padding: .4rem .6rem .6rem; }
 .ss-field { display: flex; flex-direction: column; gap: .15rem; font-size: 12px; color: var(--muted); }
+.ss-preset { margin: .5rem .6rem; }
 .ss-input { font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; }
 .ss-btn { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .7rem; font: inherit; font-size: 13px; cursor: pointer; }
 .ss-btn:disabled { opacity: .5; cursor: default; }

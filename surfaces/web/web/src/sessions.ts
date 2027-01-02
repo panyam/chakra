@@ -2,7 +2,7 @@ import { createSignal, type Accessor } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, type Client } from "@connectrpc/connect";
-import { SessionStatus, type HostService, type Session, type SessionSource } from "@panyam/chakra-web";
+import { SessionStatus, type HostService, type PresetInfo, type Session, type SessionSource } from "@panyam/chakra-web";
 import { loadSettings, saveSettings, type ProviderEntry, type SessionEntry, type Settings, type SettingsStorage } from "./settings.js";
 
 // Problem is why the page can't show its sessions: the server wants an access
@@ -38,6 +38,8 @@ export interface SessionRow {
   // sourceIds and sourceNames go together, primary first.
   sourceIds: string[];
   sourceNames: string[];
+  // preset is how the session's agent behaves, or "" for the server's default.
+  preset: string;
 }
 
 // PageInfo is what the server wrote on the page: which page it is, and the
@@ -69,6 +71,9 @@ export interface SessionsStore {
   // sources is what a new session of this product can work on. It is null
   // until the server has said, and empty when there is nothing to pick.
   sources: Accessor<SessionSource[] | null>;
+  // presets are how a new session's agent can behave. Empty until the server
+  // has said, and when there is nothing to pick.
+  presets: Accessor<PresetInfo[]>;
   // workingIn is the titles of the listed sessions that are running on a
   // source, or waiting for an answer there.
   workingIn: (sourceId: string) => string[];
@@ -84,8 +89,9 @@ export interface SessionsStore {
   saveProvider: (p: ProviderEntry) => void;
   removeProvider: (id: string) => void;
   // start makes a session of this product on the server's own model, and opens
-  // its page. sourceIds are the picked sources, primary first.
-  start: (sourceIds?: string[]) => Promise<void>;
+  // its page. sourceIds are the picked sources, primary first, and preset is the
+  // picked preset, or "" for the server's default.
+  start: (sourceIds?: string[], preset?: string) => Promise<void>;
   // create does so on one of the browser's providers. A server with its own
   // model refuses that.
   create: (label: string, providerId: string) => Promise<void>;
@@ -115,6 +121,7 @@ export function createSessionsStore(
   const [source, setSource] = createSignal<ListSource>("");
   const [stale, setStale] = createSignal(false);
   const [sources, setSources] = createSignal<SessionSource[] | null>(page.product ? null : []);
+  const [presets, setPresets] = createSignal<PresetInfo[]>([]);
   const [rows, setRows] = createStore<SessionRow[]>([]);
 
   const listHref = `${page.base}sessions${page.query}`;
@@ -161,17 +168,28 @@ export function createSessionsStore(
     }
   };
 
-  const start = (sourceIds: string[] = []) =>
-    open(async () => (await client.createSession({ product: page.product, ...(sourceIds.length ? { sourceIds } : {}) })).sessionId);
+  const start = (sourceIds: string[] = [], preset = "") =>
+    open(
+      async () =>
+        (await client.createSession({ product: page.product, ...(sourceIds.length ? { sourceIds } : {}), ...(preset ? { preset } : {}) })).sessionId,
+    );
 
-  // readSources asks once. The next refresh asks again after a failure.
-  const readSources = async (): Promise<void> => {
-    if (page.page !== "list" || sources()) return;
+  // readChoices asks once what a new session can have. The next refresh asks
+  // again after a failure.
+  let asked = false;
+  const readChoices = async (): Promise<void> => {
+    if (page.page !== "list" || asked) return;
     try {
-      const { products } = await client.listProducts({});
+      const { products, presets } = await client.listProducts({});
+      asked = true;
+      setPresets(presets ?? []);
       setSources(products.find((p) => p.name === page.product)?.sources ?? []);
-    } catch {
-      setStale(true);
+    } catch (e) {
+      // A server from before ListProducts has nothing to pick.
+      asked = ConnectError.from(e).code === Code.Unimplemented;
+      if (asked) setSources([]);
+      // Without the sources a session can't start. Without presets it can.
+      else if (sources() === null) setStale(true);
     }
   };
 
@@ -248,7 +266,7 @@ export function createSessionsStore(
     // The server has the list now, so the browser's copy can go.
     if (settings().sessions.length) update((s) => ({ ...s, sessions: [] }));
     show(list.map(serverRow));
-    await readSources();
+    await readChoices();
     if (page.sessionId && !problem() && !list.some((x) => x.sessionId === page.sessionId)) setProblem("gone");
   };
 
@@ -262,6 +280,7 @@ export function createSessionsStore(
     error,
     busy,
     sources,
+    presets,
     workingIn: (id) => rows.filter((r) => r.status !== "" && r.sourceIds.includes(id)).map((r) => r.title),
     waiting: () => rows.filter((r) => r.status === "waiting" && r.id !== page.sessionId).length,
     listHref,
@@ -297,12 +316,13 @@ function serverRow(s: Session): SessionRow {
     sources: (s.sources ?? []).map((x) => x.name).join(", "),
     sourceIds: (s.sources ?? []).map((x) => x.id),
     sourceNames: (s.sources ?? []).map((x) => x.name),
+    preset: s.preset ?? "",
   };
 }
 
 function ownRow(s: SessionEntry): SessionRow {
   const kind = s.product ?? "";
-  return { id: s.id, title: s.label, status: "", updated: 0, kind, product: kind, provider: s.provider, sources: "", sourceIds: [], sourceNames: [] };
+  return { id: s.id, title: s.label, status: "", updated: 0, kind, product: kind, provider: s.provider, sources: "", sourceIds: [], sourceNames: [], preset: "" };
 }
 
 // ago is how long before now ms was, as short as "5m".

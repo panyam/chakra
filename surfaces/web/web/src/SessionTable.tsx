@@ -76,7 +76,7 @@ function Row(props: { store: SessionsStore; row: SessionRow; columns: Column[]; 
   onCleanup(() => props.setBusy(id, false));
   const kind = () => (props.row.kind === s.page.product ? "" : props.row.kind);
   const used = () => (props.row.updated ? ago(props.row.updated) : "");
-  const detail = () => [STATUS_TEXT[props.row.status], kind(), props.row.provider, props.row.sources, used()].filter(Boolean).join(" · ");
+  const detail = () => [STATUS_TEXT[props.row.status], kind(), props.row.preset, props.row.provider, props.row.sources, used()].filter(Boolean).join(" · ");
   const cell = (key: SortKey) => {
     switch (key) {
       case "status":
@@ -102,7 +102,7 @@ function Row(props: { store: SessionsStore; row: SessionRow; columns: Column[]; 
         <td class="st-title">
           <a class="ss-row-main" title={props.row.title} href={s.sessionHref(props.row.id)}>
             <span class="ss-name">{props.row.title}</span>
-            <span class="ss-sub st-wide">{kind()}</span>
+            <span class="ss-sub st-wide">{[kind(), props.row.preset].filter(Boolean).join(" · ")}</span>
             <span class="ss-sub st-narrow">{detail()}</span>
           </a>
         </td>

@@ -15,6 +15,7 @@ const row = (id: string, r: Partial<SessionRow> & { folders?: string[] } = {}): 
     kind: "",
     product: "",
     provider: "",
+    preset: "",
     sources: folders.join(", "),
     sourceIds: folders.map((f) => `/w/${f}`),
     sourceNames: folders,
