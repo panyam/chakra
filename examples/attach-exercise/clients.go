@@ -238,23 +238,14 @@ func buildAgentchat() (bin string, cleanup func(), err error) {
 	if err != nil {
 		return "", nil, err
 	}
-	if err := build(dir, "agentchat", "chat", "."); err != nil {
-		os.RemoveAll(dir)
-		return "", nil, err
-	}
-	return filepath.Join(dir, "agentchat"), func() { os.RemoveAll(dir) }, nil
-}
-
-// build builds pkg of a surface from this checkout, as dir/name. -w leaves out
-// the debug info, which cuts agentchat's link from 9s to 3s. Go links again for
-// each new dir, even when every package is cached.
-func build(dir, name, surface, pkg string) error {
-	cmd := exec.Command("go", "build", "-ldflags=-w", "-o", filepath.Join(dir, name), pkg)
-	cmd.Dir = filepath.Join("..", "..", "surfaces", surface)
+	bin = filepath.Join(dir, "agentchat")
+	cmd := exec.Command("go", "build", "-o", bin, ".")
+	cmd.Dir = filepath.Join("..", "..", "surfaces", "chat")
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("build %s: %v\n%s", name, err, out)
+		os.RemoveAll(dir)
+		return "", nil, fmt.Errorf("build agentchat: %v\n%s", err, out)
 	}
-	return nil
+	return bin, func() { os.RemoveAll(dir) }, nil
 }
 
 func attachTerminal(bin string) newClient {
