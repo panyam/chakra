@@ -12,9 +12,13 @@
 #                                @panyam/chakra-web client against a live server
 #   scripts/ci.sh test-examples  the BIRD slice, then every example and the Python tests
 #   scripts/ci.sh all            every group
+#   scripts/ci.sh slots          every group, with each shard waiting for its own devci slot
 #
 # SHARD=i/n runs one shard of test or test-examples, split by package (scripts/shard.py). GitHub
 # gives each shard a machine. The other groups ignore it.
+#
+# devci runs `make ci-slots` when it has slots (devloop's cmd/devci/README.md). Every shard then
+# starts at once, and each waits for a slot, so the shards of several branches share this machine.
 #
 # Each step prints `ci: <step> start`, then `ci: <step> pass|FAIL, <details>`, with its output in
 # $log_dir/<step>.log. A failed step doesn't stop the others; the script exits 1 at the end. The
@@ -27,14 +31,15 @@ unset $(git rev-parse --local-env-vars)
 
 groups_all=(gates static test test-web test-web-e2e test-examples)
 group=${1:-all}
-case " all ${groups_all[*]} " in *" $group "*) ;; *) echo "usage: $0 [all|${groups_all[*]// /|}]" >&2; exit 2 ;; esac
+case " all slots web ${groups_all[*]} " in *" $group "*) ;; *) echo "usage: $0 [all|slots|${groups_all[*]// /|}]" >&2; exit 2 ;; esac
 
 log_dir=${LOCAL_CI_ARTIFACTS:-$(mktemp -d)}
 mkdir -p "$log_dir"
 
-# A step can run in a background lane, so each one adds a line to these files.
-state=$(mktemp -d)
-touch "$state/steps" "$state/failed"
+# A step can run in a background lane, so each one adds a line to these files. A piece of a
+# `slots` run gets CI_STATE from it and adds to the same files.
+state=${CI_STATE:-$(mktemp -d)}
+touch "$state/steps" "$state/failed" "$state/done"
 
 # Every run has its own checkout, and go's build cache keys a package by its folder. -trimpath
 # takes the folder out of the key, so a run reuses what earlier runs compiled.
@@ -105,7 +110,10 @@ group_static() {
   step docsite-exercise make docsite-exercise
 }
 
-group_test() { step module-tests make test JOBS="$jobs" GOTESTFLAGS="$gotestflags"; }
+# of is the shard's part of a step name, such as -1of2. Shards on one machine share $log_dir.
+of=${SHARD:+-${SHARD/\//of}}
+
+group_test() { step "module-tests$of" make test JOBS="$jobs" GOTESTFLAGS="$gotestflags"; }
 
 # check-workflows compares the Node major the workflows set up with this machine's, so it runs in
 # the job that sets up Node.
@@ -127,9 +135,9 @@ group_test_web_e2e() {
 # fail rather than skip without it. Only the shard with the analyst needs it.
 group_test_examples() {
   if [ -z "${SHARD:-}" ] || make -s shard-packages | grep -qx examples/agents/analyst; then
-    step fetch-bird make -C examples/agents/analyst fetch-bird
+    step "fetch-bird$of" make -C examples/agents/analyst fetch-bird
   fi
-  step example-tests env BIRD_REQUIRED=1 make test-examples JOBS="$jobs" GOTESTFLAGS="$gotestflags"
+  step "example-tests$of" env BIRD_REQUIRED=1 make test-examples JOBS="$jobs" GOTESTFLAGS="$gotestflags"
 }
 
 run_group() {
@@ -140,6 +148,7 @@ run_group() {
     test-web) group_test_web ;;
     test-web-e2e) group_test_web_e2e ;;
     test-examples) group_test_examples ;;
+    web) web_groups ;;
   esac
 }
 
@@ -148,12 +157,45 @@ web_groups() {
   group_test_web_e2e
 }
 
+# The same split as the matrices in .github/workflows/test.yml.
+pieces="static test:1/2 test:2/2 test-examples:1/4 test-examples:2/4 test-examples:3/4 test-examples:4/4 web"
+
+# run_pieces starts every piece, and each runs once devci gives it a slot. A piece adds its failed
+# steps to $state/failed and its name to $state/done. One missing from done was killed, or never
+# got a slot, so it counts as failed.
+run_pieces() {
+  local p
+  for p in $pieces; do
+    env CI_STATE="$state" CI_PIECE="$p" LOCAL_CI_ARTIFACTS="$log_dir" SHARD="$(cut -s -d: -f2 <<<"$p")" \
+      "$DEVCI_BIN" slot bash scripts/ci.sh "${p%%:*}" &
+  done
+  wait
+  for p in $pieces; do
+    grep -qxF "$p" "$state/done" || echo "$p" >>"$state/failed"
+  done
+}
+
+# Without a daemon to hand out slots, every piece would start at once.
+if [ "$group" = slots ] && [ -z "${DEVCI_SLOTS:-}" ]; then
+  echo "ci: no devci slots here, so the groups run in order"
+  group=all
+fi
+
 echo "ci: $group${SHARD:+ shard $SHARD} (logs in $log_dir, $jobs modules at a time)"
 if [ "$group" = all ]; then
   group_gates
   lanes group_static group_test group_test_examples web_groups
+elif [ "$group" = slots ]; then
+  group_gates
+  run_pieces
 else
   run_group "$group"
+fi
+
+# The `slots` run that started this piece checks the tree and prints the summary.
+if [ -n "${CI_STATE:-}" ]; then
+  echo "$CI_PIECE" >>"$state/done"
+  exit 0
 fi
 
 # make ci leaves the tracked files as it found them.

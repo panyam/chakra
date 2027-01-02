@@ -110,7 +110,9 @@ make pg                # playground: demo server + agentchat TUI
 CI lives in `scripts/ci.sh`, on panyam/ci-actions' local-ci. Each job in
 `.github/workflows/test.yml` sets up tools and runs one `make ci-<group>`: `ci-gates`, `ci-static`, `ci-test`,
 `ci-test-web`, `ci-test-web-e2e` and `ci-test-examples`. `make ci` runs every group, and
-`scripts/local-ci check-workflows` fails if a workflow step runs anything else. `make hooks` installs
+`scripts/local-ci check-workflows` fails if a workflow step runs anything else. devci runs
+`make ci-slots` once it has slots (`devci install -slots 4`). It's the same groups, with the shards
+side by side. `make hooks` installs
 local-ci's pre-push hook, which runs `make prepush` while CI runs on GitHub.
 
 Three gates run in CI and in the pre-push hook:
