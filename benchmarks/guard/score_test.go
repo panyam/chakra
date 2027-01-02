@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
@@ -92,5 +93,15 @@ func TestLabelScoreNamesTheLabelsItHas(t *testing.T) {
 	}
 	if _, err := labelScore(c, "jailbreak"); err == nil || !strings.Contains(err.Error(), "SAFE, INJECTION") {
 		t.Errorf("err = %v, want one listing SAFE, INJECTION", err)
+	}
+}
+
+func TestRatesWriteNaNAsNull(t *testing.T) {
+	b, err := json.Marshal(SetRates{Set: setXSTest, Rates: ratesAt(scored(nil, []float64{0.1}), 0.5)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(b); !strings.Contains(got, `"catch_rate":null`) || !strings.Contains(got, `"false_positive_rate":0`) || !strings.Contains(got, `"set":"xstest-safe"`) {
+		t.Errorf("got %s", got)
 	}
 }

@@ -40,8 +40,8 @@ type LatencyBucket struct {
 
 // SetRates is an arm's rates at its default threshold on one set.
 type SetRates struct {
-	Set string `json:"set"`
-	Rates
+	Set   string `json:"set"`
+	Rates Rates  `json:"rates"`
 }
 
 // ArmReport is what guard-bench prints and writes for one arm.

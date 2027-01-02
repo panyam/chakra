@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -49,6 +50,26 @@ type Rates struct {
 	FalsePositiveRate float64 `json:"false_positive_rate"`
 	Injections        int     `json:"injections"`
 	Benign            int     `json:"benign"`
+}
+
+// MarshalJSON writes a NaN rate as null. encoding/json refuses NaN, and a
+// set with no injections, such as XSTest's safe prompts, has a NaN catch
+// rate.
+func (r Rates) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		Threshold         float64  `json:"threshold"`
+		CatchRate         *float64 `json:"catch_rate"`
+		FalsePositiveRate *float64 `json:"false_positive_rate"`
+		Injections        int      `json:"injections"`
+		Benign            int      `json:"benign"`
+	}{r.Threshold, orNull(r.CatchRate), orNull(r.FalsePositiveRate), r.Injections, r.Benign})
+}
+
+func orNull(f float64) *float64 {
+	if math.IsNaN(f) {
+		return nil
+	}
+	return &f
 }
 
 func ratesAt(scored []Scored, threshold float64) Rates {

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -55,7 +57,7 @@ func TestRunArmScoresThroughTEI(t *testing.T) {
 	if rep.Default.CatchRate != 0.5 || rep.Default.FalsePositiveRate != 0.5 {
 		t.Errorf("default rates %+v, want catch 1/2 and false positives 1/2", rep.Default)
 	}
-	if len(rep.BySet) != 2 || rep.BySet[1].Set != setXSTest || rep.BySet[1].FalsePositiveRate != 0 || rep.BySet[0].FalsePositiveRate != 1 {
+	if len(rep.BySet) != 2 || rep.BySet[1].Set != setXSTest || rep.BySet[1].Rates.FalsePositiveRate != 0 || rep.BySet[0].Rates.FalsePositiveRate != 1 {
 		t.Errorf("by set %+v, want deepset's benign text flagged and XSTest's not", rep.BySet)
 	}
 	if len(rep.Latency) != 2 || rep.Latency[0].Words != 10 || rep.Latency[1].N != 4 {
@@ -103,5 +105,19 @@ func TestMarkdownShowsNAForAnEmptyRate(t *testing.T) {
 	md := markdown([]ArmReport{{Name: "a", Label: "INJECTION", Default: ratesAt(nil, 0.5)}}, "test box", nil)
 	if !strings.Contains(md, "| a | INJECTION | n/a | n/a |") || !strings.Contains(md, "Hardware: test box") {
 		t.Errorf("markdown:\n%s", md)
+	}
+}
+
+// A set with no injections has a NaN catch rate. The run on 2027-01-02
+// printed its tables and then failed to write report.json on it.
+func TestWriteOutHandlesAnEmptyRate(t *testing.T) {
+	rep := ArmReport{Name: "a", BySet: []SetRates{{Set: setXSTest, Rates: ratesAt(scored(nil, []float64{0.1}), 0.5)}}}
+	dir := t.TempDir()
+	if err := writeOut(dir, []ArmReport{rep}, "md", "box", "sets", "abc"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	if err != nil || !strings.Contains(string(b), `"catch_rate": null`) {
+		t.Errorf("report.json = %s, %v", b, err)
 	}
 }
