@@ -73,6 +73,7 @@ The root module holds these packages. None of them adds a dependency.
 | [`memory`](memory/README.md) | Remember, recall and forget tools, and context retrieval before each turn. |
 | [`think`](think/README.md) | Consensus, cascade and search over several turns. |
 | [`practice`](practice/README.md) | Checks that a turn has to pass before its answer counts, such as the tests. |
+| [`procedure`](procedure/README.md) | Jobs whose steps are part code and part model, such as a refund check. |
 | [`chakratest`](chakratest/README.md) | A scripted provider and embedder for tests and first runs. |
 
 ## Quick start

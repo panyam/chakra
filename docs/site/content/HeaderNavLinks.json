@@ -27,6 +27,7 @@
       { "name": "think",          "url": "packages/think/" },
       { "name": "practice",       "url": "packages/practice/" },
       { "name": "durable",        "url": "packages/durable/" },
+      { "name": "procedure",      "url": "packages/procedure/" },
       { "name": "chakratest",     "url": "packages/chakratest/" },
       { "name": "host",           "url": "packages/host/" },
       { "name": "server",         "url": "packages/server/" },
