@@ -19,7 +19,7 @@ make voice-exercise LIVE=gpt-realtime-2.1    # a real model. Needs OPENAI_API_KE
 | cut message | the record keeps only what the caller heard. It prints NOT YET until #626 |
 
 CI runs both calls on `chakratest.StubRealtime`, 50 times faster than people talk. A live run takes
-about a minute and costs a few cents. It sends the recordings and the shop's sample data to OpenAI.
+about a minute and costs about 30 cents. It sends the recordings and the shop's sample data to OpenAI.
 
 ## Who decides what a yes is
 

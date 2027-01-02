@@ -14,7 +14,7 @@ import (
 
 // TestOpenAIRealtimeLive holds a real call on OpenAI's server, with recorded
 // speech from the voice exercise. The caller cuts in on the second line. It
-// takes about a minute and costs a few cents. Run it with:
+// takes about a minute and costs about 15 cents. Run it with:
 //
 //	CHAKRA_REALTIME_MODEL=gpt-realtime-2.1 go test -run OpenAIRealtimeLive -v ./provider
 //

@@ -217,7 +217,7 @@ attach-exercise: ## Mission #711 exercise: two clients share a live session, PAS
 # Mission #623's exercise: recorded customers call a shop's voice agent. It
 # exits 1 only when a check's result differs from notYet in
 # examples/voice/main.go. TASK picks calls, comma-separated. LIVE names an
-# OpenAI voice model to call, which takes about a minute and a few cents.
+# OpenAI voice model to call, which takes about a minute and about 30 cents.
 voice-exercise: ## Mission #623 exercise: recorded calls to a voice agent, PASS/FAIL per check (TASK=<ids> LIVE=gpt-realtime-2.1)
 	@cd examples/voice && go run . $(if $(TASK),-task '$(TASK)') $(if $(LIVE),-live '$(LIVE)')
 
