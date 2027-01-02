@@ -85,7 +85,11 @@ same checkout, and the same grade.
   list price. A single task ranged from about $2 to $5.
 - **One broken file can hide the rest.** On #544 deepseek left a generated protobuf file that panics at
   startup. The server never came up, so all 8 cases failed, whatever the other code did. Read
-  `spec.log` before reading a low score as a weak attempt.
+  `spec.log` before reading a low score as a weak attempt. The
+  approval rules had refused `buf generate`. With a rule for it, #544 passed 8/8 twice.
+- **A refused command may be our fault.** Nobody answers an ask here, so a command without a rule can't
+  run. `cd` had none, and 38 of 173 refused commands in one day's runs began with it. Read `asks.log`
+  for such a pattern before blaming the model.
 - **Base passes some cases.** #531 gets 4/8 and #506 gets 3/7 with no change at all. `-spec` prints
   base's score beside the agent's.
 - **Don't kill the agent to skip a task.** The exercise stops when a run has no summary line, and the
@@ -109,9 +113,13 @@ make coding-agent-exercise LIVE=deepseek CA_ONLY=544,661 CA_EDIT_TOOLS=edit_rang
 
 `CA_CHECKS=checks.json` formats and vets each Go file right after the agent edits it, for one run.
 The file holds the `exec` fields to add to the workspace file, and the arm's name gets `+checks`.
-On deepseek-chat, one run of the eleven tasks passed the repo's tests on 9 with checks and 4
-without, and 54 of 81 spec cases against 43 (#692). That is one run per task, so it suggests a gain
-and doesn't prove one.
+We ran the eleven tasks twice each way on deepseek-chat. Checks won the first time and lost the
+second, so they stay off by default (#692):
+
+| | spec, checks on | spec, checks off | tests pass, on | tests pass, off |
+|---|---|---|---|---|
+| first pair | 54/81 | 43/81 | 9/11 | 4/11 |
+| second pair, with the rules for `cd` and `buf` | 53/81 | 61/81 | 6/11 | 7/11 |
 
 To run two arms side by side, give each its own `OUT=<dir>`. Two that start in the same second
 otherwise write the same `run.json`.

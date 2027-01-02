@@ -57,6 +57,7 @@
       "rules": [
         { "prefix": ["git", ["status", "diff", "log", "show", "add", "blame", "rev-parse", "ls-files"]], "decision": "allow" },
         { "prefix": [["ls", "cat", "head", "tail", "wc", "grep", "rg", "pwd"]], "decision": "allow" },
+        { "prefix": ["cd"], "decision": "allow", "justification": "the rest of the script is judged on its own, and a folder outside the session still asks" },
         { "prefix": ["go", ["test", "vet", "build", "list", "doc", "version"]], "decision": "allow" },
         { "prefix": ["git", "push"], "decision": "prompt", "justification": "publishes commits" },
         { "prefix": ["git", "push", ["--force", "-f", "--force-with-lease", "--mirror"]], "decision": "forbidden", "justification": "rewrites shared history",
