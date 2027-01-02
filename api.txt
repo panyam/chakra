@@ -1244,6 +1244,7 @@ pkg github.com/panyam/chakra/connection, func Build(Config) (agent.Provider, err
 pkg github.com/panyam/chakra/connection, func BuildEmbedder(Config, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/connection, func ResolveBaseURL(Config) (string, error)
 pkg github.com/panyam/chakra/connection, method (Config) Cost(*agent.Usage) (float64, bool)
+pkg github.com/panyam/chakra/connection, method (Config) IdleTimeout() time.Duration
 pkg github.com/panyam/chakra/connection, method (Options) Build(Config) (agent.Provider, error)
 pkg github.com/panyam/chakra/connection, method (Price) Cost(agent.Usage) float64
 pkg github.com/panyam/chakra/connection, method (Row) Cases() int
@@ -1263,6 +1264,7 @@ pkg github.com/panyam/chakra/connection, type Config struct, ContextWindow int
 pkg github.com/panyam/chakra/connection, type Config struct, Dim int
 pkg github.com/panyam/chakra/connection, type Config struct, EditTools []string
 pkg github.com/panyam/chakra/connection, type Config struct, Entra *EntraConfig
+pkg github.com/panyam/chakra/connection, type Config struct, IdleTimeoutSec int
 pkg github.com/panyam/chakra/connection, type Config struct, Images *bool
 pkg github.com/panyam/chakra/connection, type Config struct, MaxTokens int
 pkg github.com/panyam/chakra/connection, type Config struct, Model string

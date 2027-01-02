@@ -11,8 +11,10 @@ package connection
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/provider"
@@ -180,6 +182,15 @@ type Config struct {
 	// as it is.
 	ContextWindow int `json:"contextWindow,omitempty"`
 
+	// IdleTimeoutSec is how many seconds a call may go without a byte from the
+	// server before it fails with agent.ErrReplySilent (#796). Every byte
+	// starts the wait again. Zero is provider.DefaultIdleTimeout, ten minutes,
+	// and no limit on the local types "lmstudio", "llamacpp", "vllm" and
+	// "ollama". A negative number means no limit. Raise it for a model that
+	// answers a structured request or a summary in more than ten minutes,
+	// since those arrive all at once.
+	IdleTimeoutSec int `json:"idleTimeoutSec,omitempty"`
+
 	// Price is what this connection's model costs, so a surface can report a
 	// run's cost (#327). Nil means the cost is unknown, as for a local model.
 	// chakra keeps no price table, because vendor prices change and a
@@ -257,6 +268,19 @@ var baseURLs = map[string]string{
 	"anthropic":        "https://api.anthropic.com",
 	"openrouter":       "https://openrouter.ai/api/v1",
 	"litellm":          "http://localhost:4000/v1",
+}
+
+// IdleTimeout is IdleTimeoutSec as provider.IdleTimeoutClient takes it, with
+// the Type's default filled in. It is negative for no limit. A Builder in
+// Types that makes its own HTTP client passes it on.
+func (c Config) IdleTimeout() time.Duration {
+	switch {
+	case c.IdleTimeoutSec != 0:
+		return time.Duration(c.IdleTimeoutSec) * time.Second
+	case slices.Contains([]string{"lmstudio", "llamacpp", "vllm", "ollama"}, c.Type):
+		return -1
+	}
+	return provider.DefaultIdleTimeout
 }
 
 // ResolveBaseURL returns the connection's endpoint root: BaseURL when set,
@@ -384,6 +408,7 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			MaxTokens: c.MaxTokens,
 			// Claude 4.7 and later refuse one.
 			Temperature: c.Temperature != nil && *c.Temperature,
+			HTTPClient:  provider.IdleTimeoutClient(nil, c.IdleTimeout()),
 		})
 	case "openai-responses":
 		return provider.NewResponses(provider.ResponsesConfig{
@@ -393,6 +418,7 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			ReasoningEffort: c.ReasoningEffort,
 			Temperature:     c.Temperature != nil && *c.Temperature,
 			OnFullHistory:   onFullHistory,
+			HTTPClient:      provider.IdleTimeoutClient(nil, c.IdleTimeout()),
 		})
 	case "gemini-native":
 		// "none" asks for no thought summaries and sends no thinking level.
@@ -409,13 +435,14 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			MaxTokens:  c.MaxTokens,
 			Effort:     effort,
 			NoThoughts: c.ReasoningEffort == agent.EffortNone,
+			HTTPClient: provider.IdleTimeoutClient(nil, c.IdleTimeout()),
 		})
 	case "llamacpp":
-		return provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: base, NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
+		return provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: base, IdleTimeout: c.IdleTimeout(), NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
 	case "vllm":
-		return provider.NewVLLM(provider.VLLMConfig{BaseURL: base, NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
+		return provider.NewVLLM(provider.VLLMConfig{BaseURL: base, IdleTimeout: c.IdleTimeout(), NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens, Thinking: templateThinking(c.ReasoningEffort)})
 	case "ollama":
-		return provider.NewOllama(provider.OllamaConfig{BaseURL: base, NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens})
+		return provider.NewOllama(provider.OllamaConfig{BaseURL: base, IdleTimeout: c.IdleTimeout(), NoImages: noImages(c), Audio: c.Audio, Model: c.Model, APIKey: key, MaxTokens: c.MaxTokens})
 	default:
 		var extra map[string]any
 		if c.ReasoningEffort != "" {
@@ -445,6 +472,7 @@ func builtin(c Config, base, key string, onFullHistory func(reason string)) (age
 			LateSystemAsUser:  c.Type == "gemini",
 			NoSeed:            c.Type == "gemini",
 			NoLogprobs:        c.Type == "gemini",
+			HTTPClient:        provider.IdleTimeoutClient(nil, c.IdleTimeout()),
 		})
 	}
 }
@@ -478,6 +506,7 @@ func BuildEmbedder(c Config, tp core.TracerProvider) (agent.Embedder, error) {
 		Model:          c.Model,
 		APIKey:         apiKey(c),
 		TracerProvider: tp,
+		HTTPClient:     provider.IdleTimeoutClient(nil, c.IdleTimeout()),
 	})
 }
 
