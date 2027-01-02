@@ -190,10 +190,11 @@ func replies(id, text string, tools ...string) []RealtimeEvent {
 }
 
 // recordingTools has one tool per name, and records the calls that ran. block,
-// when set, holds each call until it closes.
+// when set, holds each call until it closes, and slow is how long a tool takes.
 type recordingTools struct {
 	names []string
 	block chan struct{}
+	slow  map[string]time.Duration
 	mu    sync.Mutex
 	ran   []string
 }
@@ -213,6 +214,11 @@ func (s *recordingTools) Call(ctx context.Context, name string, _ map[string]any
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
+	}
+	select {
+	case <-time.After(s.slow[name]):
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -492,6 +498,83 @@ func TestRealtimeStopsAModelThatNeverStopsCalling(t *testing.T) {
 
 // Every RunnerConfig field is either honored by a session or refused. A new
 // field fails this test until someone decides which.
+// One reply asks for two tools. The model hears about each when it's done, and
+// doesn't answer twice when both are quick.
+func TestRealtimeResultsDontWaitForEachOther(t *testing.T) {
+	for name, c := range map[string]struct {
+		weather, hotels time.Duration
+		// early and late are what was sent after a second, and after a minute.
+		early, late string
+		want        string
+	}{
+		"one is slow": {
+			0, 30 * time.Second,
+			"result a1-weather: weather ok|reply", "result a1-hotels: hotels ok|reply",
+			"user: both assistant:  [weather] [hotels] tool: weather ok tool: hotels ok assistant: Sunny. assistant: Full.",
+		},
+		"the first is slow": {
+			30 * time.Second, 0,
+			"result a1-hotels: hotels ok|reply", "result a1-weather: weather ok|reply",
+			"user: both assistant:  [weather] [hotels] tool: weather ok tool: hotels ok assistant: Sunny. assistant: Full.",
+		},
+		"both are quick": {
+			100 * time.Millisecond, 300 * time.Millisecond,
+			"result a1-weather: weather ok|result a1-hotels: hotels ok|reply", "",
+			"user: both assistant:  [weather] [hotels] tool: weather ok tool: hotels ok assistant: Sunny.",
+		},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			f := startCall(t, RunnerConfig{Tools: &recordingTools{names: []string{"weather", "hotels"}, slow: map[string]time.Duration{"weather": c.weather, "hotels": c.hotels}}})
+			sent := func() string {
+				synctest.Wait()
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				got := strings.Join(f.sent, "|")
+				f.sent = nil
+				return got
+			}
+			f.server(says("u1", "both")...)
+			f.server(replies("a1", "", "weather", "hotels")...)
+			time.Sleep(time.Second)
+			if got := sent(); got != c.early {
+				t.Errorf("%s: after a second, sent %q, want %q", name, got, c.early)
+			}
+			f.server(replies("a2", "Sunny.")...)
+			time.Sleep(time.Minute)
+			if got := sent(); got != c.late {
+				t.Errorf("%s: after a minute, sent %q, want %q", name, got, c.late)
+			}
+			if c.late != "" {
+				f.server(replies("a3", "Full.")...)
+			}
+			res, err := f.hangUp()
+			if err != nil || heardTalk(res.Messages) != c.want {
+				t.Errorf("%s: recorded %q, want %q (%v)", name, heardTalk(res.Messages), c.want, err)
+			}
+			if n := strings.Count(f.kinds(), string(EventTurnEnd)); n != 1 {
+				t.Errorf("%s: %d turns, want 1", name, n)
+			}
+		})
+	}
+}
+
+// The Runner asks for a reply, and another result comes before that reply
+// starts. The reply can't have read it.
+func TestRealtimeResultAfterTheReplyWasAskedFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := startCall(t, RunnerConfig{Tools: &recordingTools{names: []string{"weather", "hotels"}, slow: map[string]time.Duration{"hotels": 2 * time.Second}}})
+		f.server(says("u1", "both")...)
+		f.server(replies("a1", "", "weather", "hotels")...)
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		f.wantSent("result a1-weather: weather ok", "reply", "result a1-hotels: hotels ok")
+		f.server(replies("a2", "Sunny.")...)
+		f.wantSent("reply")
+		f.server(replies("a3", "Full.")...)
+		f.hangUp()
+	})
+}
+
 // A slow tool keeps the turn open, and the caller can talk all the while.
 func TestRealtimeTalkDuringASlowToolIsNotALoop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
