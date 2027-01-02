@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -15,20 +16,19 @@ import (
 	"github.com/panyam/chakra/server/hostclient"
 )
 
-// binaries builds agentchat and agentweb once, side by side as make install
-// leaves them, in binDir.
+// binaries builds agentchat and agentweb once for every test, side by side as
+// make install leaves them, in binDir.
 var binDir string
 
 var binaries = sync.OnceValues(func() (string, error) {
-	bin, _, err := buildAgentchat()
-	if err != nil {
+	var err error
+	if binDir, err = os.MkdirTemp("", "attach-exercise-"); err != nil {
 		return "", err
 	}
-	binDir = filepath.Dir(bin)
-	cmd := exec.Command("go", "build", "-o", filepath.Join(binDir, "agentweb"), "./cmd/agentweb")
-	cmd.Dir = filepath.Join("..", "..", "surfaces", "web")
-	cmd.Stderr = os.Stderr
-	return binDir, cmd.Run()
+	web := make(chan error)
+	go func() { web <- build(binDir, "agentweb", "web", "./cmd/agentweb") }()
+	err = build(binDir, "agentchat", "chat", ".")
+	return binDir, errors.Join(err, <-web)
 })
 
 func TestMain(m *testing.M) {

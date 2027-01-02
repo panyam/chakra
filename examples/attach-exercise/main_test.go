@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,13 +16,12 @@ func runSteps(t *testing.T, s setup) []result {
 }
 
 func TestAgentchatSharesASession(t *testing.T) {
-	bin, cleanup, err := buildAgentchat()
+	bin, err := binaries()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cleanup()
 	var out strings.Builder
-	if report(&out, "terminal", runSteps(t, setup{newA: attachTerminal(bin)})) != 0 {
+	if report(&out, "terminal", runSteps(t, setup{newA: attachTerminal(filepath.Join(bin, "agentchat"))})) != 0 {
 		t.Error("\n" + out.String())
 	}
 }
