@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	agent "github.com/panyam/chakra"
 )
 
 // Transient HTTP failures from a model endpoint are retried before they
@@ -67,6 +69,9 @@ func sendWithRetry(ctx context.Context, client *http.Client, newReq func() (*htt
 			if attempt < maxSendAttempts && closedIdle(err) {
 				continue
 			}
+			if cause := silentCause(err); cause != nil {
+				return nil, cause
+			}
 			return nil, fmt.Errorf("%w %s", err, connNote(conn))
 		}
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -101,10 +106,22 @@ var transportNote = regexp.MustCompile(`\((reused connection, idle [^)]*|new con
 
 // TransportErrorText reports whether an error's text holds the connection
 // note that this package's providers add to a transport error, such as a
-// plain EOF or a reset. An eval report that keeps only a turn's error as
+// plain EOF or a reset, or that it says a reply went silent (#796). An eval report that keeps only a turn's error as
 // text uses it to tell a run lost to the transport from a run the model got
 // wrong (#537). A status error, such as a 429 or a 500, has no note.
-func TransportErrorText(msg string) bool { return transportNote.MatchString(msg) }
+func TransportErrorText(msg string) bool {
+	return transportNote.MatchString(msg) || silentText(msg)
+}
+
+// silentCause returns the silence under a request error, without the url that
+// http.Client adds, or nil when err is something else.
+func silentCause(err error) error {
+	var uerr *url.Error
+	if errors.Is(err, agent.ErrReplySilent) && errors.As(err, &uerr) {
+		return uerr.Err
+	}
+	return nil
+}
 
 // connNote describes the connection a failed request went out on.
 func connNote(conn *httptrace.GotConnInfo) string {

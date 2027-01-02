@@ -1005,6 +1005,25 @@ wrapper should go in a satellite module.
 
 ---
 
+### A silent reply (#796)
+
+The network dropped during a run, and the TCP connection stayed open. The call waited for good, since
+no provider had a time limit. `http.Client.Timeout` doesn't help, because it also cuts off a long
+reply that is still arriving. So `provider.IdleTimeoutClient` times each read instead.
+
+- The limit is ten minutes. We checked about 8,000 saved deepseek and gpt-5.5 calls, and the longest
+  quiet stretch was 47 seconds. The limit is far above that for calls that don't stream, since they
+  can send nothing until the answer is ready.
+- Local servers get no limit, because they can read a long prompt for minutes first.
+- The Runner retries, and the provider doesn't. The surfaces may have shown half the reply by then,
+  and only the Runner can withdraw it. The turn would fail without a retry, and a failed turn leaves
+  the conversation with every step it took.
+- Anthropic's SDK resends a request that got no response, twice. `silenceInBody` in
+  `surfaces/connectiontypes.go` gives it a response whose body fails, so it sends once. Do the same
+  in a program that builds its own SDK client.
+- A test server must read the request's body. Until it does, Go doesn't notice that the client left,
+  and `httptest.Server.Close` hangs.
+
 ## Host wiring
 
 Reusable host application core in `host/`: config loading (providers, servers, policies,

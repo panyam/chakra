@@ -51,7 +51,7 @@ func databricks(c Config, workspace, key string) (agent.Provider, error) {
 		}
 		tokens = StaticToken(key)
 	}
-	hc := BearerClient(tokens, nil)
+	hc := BearerClient(tokens, provider.IdleTimeoutClient(nil, c.IdleTimeout()))
 	base := strings.TrimSuffix(workspace, "/") + path
 	switch c.API {
 	case "anthropic":

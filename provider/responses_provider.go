@@ -28,7 +28,9 @@ type ResponsesConfig struct {
 	// Model is the model identifier sent on every request.
 	Model string
 
-	// HTTPClient overrides http.DefaultClient. As with OpenAIConfig, an
+	// HTTPClient overrides the provider's client. Nil uses IdleTimeoutClient(nil, 0), which
+	// gives up when the server sends nothing for ten minutes. A client set here
+	// is used as it is, so wrap it in IdleTimeoutClient to keep that limit. As with OpenAIConfig, an
 	// overall client timeout also bounds streaming reads.
 	HTTPClient *http.Client
 
@@ -124,7 +126,7 @@ func NewResponses(cfg ResponsesConfig) (*Responses, error) {
 	}
 	hc := cfg.HTTPClient
 	if hc == nil {
-		hc = http.DefaultClient
+		hc = IdleTimeoutClient(nil, 0)
 	}
 	size := cfg.CursorCacheSize
 	if size <= 0 {
