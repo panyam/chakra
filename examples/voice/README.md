@@ -73,4 +73,5 @@ for it unless it has its own.
 
 An AI voice speaks the recordings. They are 8 kHz µ-law WAV files, as on a phone line, and
 `go run . -record` makes any that are missing. It needs `OPENAI_API_KEY`. To change a line, edit it in
-`testdata/tasks`, delete its clip and record again.
+`testdata/tasks`, delete its clip and record again. Then listen to the clip or transcribe it. The
+text-to-speech model left out the last sentence of several long lines, or said a digit twice.

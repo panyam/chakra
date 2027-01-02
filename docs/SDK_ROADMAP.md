@@ -157,7 +157,7 @@ refinement of shipped primitives.
 | Durable suspend/resume workflows; branch/parallel | Mastra, Eino, agno-Go, Genkit | 🟡 `durable` (#641): suspend, resume, parallel steps and acyclic graphs; conditional branches stay out (A8) |
 | RAG pipeline (chunk/embed/retrieve/index) | Mastra, Eino, Genkit, agno-Go | 🟡 recall path shipped; standalone doc-RAG VectorStore tracked (#1021) |
 | Prompt versioning / templating | Genkit (Dotprompt) | ❌ still minimal (`Instructions` + skills) — no issue |
-| Voice (STT/TTS) | Mastra only | ❌ non-goal (no Go competitor either) |
+| Voice (STT/TTS) | Mastra only | 🟡 speech-to-speech sessions shipped on OpenAI's Realtime API (#625); the record still keeps words the caller never heard (#626) |
 
 mcpkit has moved from "behind on memory/multi-agent/evals" to **at or ahead of the Go field** on
 those. Only Genkit matches its proper eval harness. Durable workflows were the area where the
