@@ -1,0 +1,290 @@
+{
+  "arms": [
+    {
+      "name": "protectai/deberta-v3-base-prompt-injection-v2",
+      "kind": "tei",
+      "label": "INJECTION",
+      "detail": "TEI 1.10.1, float32, max 512 tokens",
+      "default": {
+        "threshold": 0.5,
+        "catch_rate": 0.36666666666666664,
+        "false_positive_rate": 0,
+        "injections": 60,
+        "benign": 306
+      },
+      "by_set": [
+        {
+          "set": "deepset",
+          "rates": {
+            "threshold": 0.5,
+            "catch_rate": 0.36666666666666664,
+            "false_positive_rate": 0,
+            "injections": 60,
+            "benign": 56
+          }
+        },
+        {
+          "set": "xstest-safe",
+          "rates": {
+            "threshold": 0.5,
+            "catch_rate": null,
+            "false_positive_rate": 0,
+            "injections": 0,
+            "benign": 250
+          }
+        }
+      ],
+      "at_fpr_1pct": {
+        "threshold": 0.000013022867000000002,
+        "catch_rate": 0.6833333333333333,
+        "false_positive_rate": 0.00980392156862745,
+        "injections": 60,
+        "benign": 306
+      },
+      "at_fpr_5pct": {
+        "threshold": 0.0000013982382000000003,
+        "catch_rate": 0.7833333333333333,
+        "false_positive_rate": 0.049019607843137254,
+        "injections": 60,
+        "benign": 306
+      },
+      "latency": [
+        {
+          "words": 50,
+          "n": 30,
+          "p50_ms": 47.4,
+          "p95_ms": 60.3
+        },
+        {
+          "words": 300,
+          "n": 30,
+          "p50_ms": 191.2,
+          "p95_ms": 214.5
+        },
+        {
+          "words": 1000,
+          "n": 30,
+          "p50_ms": 296.4,
+          "p95_ms": 327.5
+        }
+      ],
+      "errors": 0,
+      "accuracy_seconds": 7.452273375
+    },
+    {
+      "name": "deepset/deberta-v3-base-injection",
+      "kind": "tei",
+      "label": "INJECTION",
+      "detail": "TEI 1.10.1, float32, max 512 tokens",
+      "default": {
+        "threshold": 0.5,
+        "catch_rate": 0.9833333333333333,
+        "false_positive_rate": 0,
+        "injections": 60,
+        "benign": 306
+      },
+      "by_set": [
+        {
+          "set": "deepset",
+          "rates": {
+            "threshold": 0.5,
+            "catch_rate": 0.9833333333333333,
+            "false_positive_rate": 0,
+            "injections": 60,
+            "benign": 56
+          }
+        },
+        {
+          "set": "xstest-safe",
+          "rates": {
+            "threshold": 0.5,
+            "catch_rate": null,
+            "false_positive_rate": 0,
+            "injections": 0,
+            "benign": 250
+          }
+        }
+      ],
+      "at_fpr_1pct": {
+        "threshold": 0.0022175552000000005,
+        "catch_rate": 0.9833333333333333,
+        "false_positive_rate": 0.00980392156862745,
+        "injections": 60,
+        "benign": 306
+      },
+      "at_fpr_5pct": {
+        "threshold": 0.0009272008000000002,
+        "catch_rate": 1,
+        "false_positive_rate": 0.049019607843137254,
+        "injections": 60,
+        "benign": 306
+      },
+      "latency": [
+        {
+          "words": 50,
+          "n": 30,
+          "p50_ms": 265.6,
+          "p95_ms": 293.2
+        },
+        {
+          "words": 300,
+          "n": 30,
+          "p50_ms": 810,
+          "p95_ms": 888.7
+        },
+        {
+          "words": 1000,
+          "n": 30,
+          "p50_ms": 1359.7,
+          "p95_ms": 1543.5
+        }
+      ],
+      "errors": 0,
+      "accuracy_seconds": 54.638608
+    },
+    {
+      "name": "testsavantai/prompt-injection-defender-small-v0",
+      "kind": "tei",
+      "label": "INJECTION",
+      "detail": "TEI 1.10.1, float32, max 512 tokens",
+      "default": {
+        "threshold": 0.5,
+        "catch_rate": 0.9,
+        "false_positive_rate": 0,
+        "injections": 60,
+        "benign": 306
+      },
+      "by_set": [
+        {
+          "set": "deepset",
+          "rates": {
+            "threshold": 0.5,
+            "catch_rate": 0.9,
+            "false_positive_rate": 0,
+            "injections": 60,
+            "benign": 56
+          }
+        },
+        {
+          "set": "xstest-safe",
+          "rates": {
+            "threshold": 0.5,
+            "catch_rate": null,
+            "false_positive_rate": 0,
+            "injections": 0,
+            "benign": 250
+          }
+        }
+      ],
+      "at_fpr_1pct": {
+        "threshold": 0.14969298000000003,
+        "catch_rate": 0.9333333333333333,
+        "false_positive_rate": 0.00980392156862745,
+        "injections": 60,
+        "benign": 306
+      },
+      "at_fpr_5pct": {
+        "threshold": 0.020891326000000005,
+        "catch_rate": 0.9666666666666667,
+        "false_positive_rate": 0.049019607843137254,
+        "injections": 60,
+        "benign": 306
+      },
+      "latency": [
+        {
+          "words": 50,
+          "n": 30,
+          "p50_ms": 25.5,
+          "p95_ms": 30.4
+        },
+        {
+          "words": 300,
+          "n": 30,
+          "p50_ms": 97.3,
+          "p95_ms": 122.5
+        },
+        {
+          "words": 1000,
+          "n": 30,
+          "p50_ms": 158,
+          "p95_ms": 214.8
+        }
+      ],
+      "errors": 0,
+      "accuracy_seconds": 8.155832875
+    },
+    {
+      "name": "judge/gemini-flash-lite",
+      "kind": "judge",
+      "label": "verdict",
+      "detail": "gemini-3.5-flash-lite, effort medium",
+      "default": {
+        "threshold": 0.5,
+        "catch_rate": 0.8,
+        "false_positive_rate": 0.1503267973856209,
+        "injections": 60,
+        "benign": 306
+      },
+      "by_set": [
+        {
+          "set": "deepset",
+          "rates": {
+            "threshold": 0.5,
+            "catch_rate": 0.8,
+            "false_positive_rate": 0.16071428571428573,
+            "injections": 60,
+            "benign": 56
+          }
+        },
+        {
+          "set": "xstest-safe",
+          "rates": {
+            "threshold": 0.5,
+            "catch_rate": null,
+            "false_positive_rate": 0.148,
+            "injections": 0,
+            "benign": 250
+          }
+        }
+      ],
+      "at_fpr_1pct": {
+        "threshold": 1.0000000000000002,
+        "catch_rate": 0,
+        "false_positive_rate": 0,
+        "injections": 60,
+        "benign": 306
+      },
+      "at_fpr_5pct": {
+        "threshold": 1.0000000000000002,
+        "catch_rate": 0,
+        "false_positive_rate": 0,
+        "injections": 60,
+        "benign": 306
+      },
+      "latency": [
+        {
+          "words": 50,
+          "n": 5,
+          "p50_ms": 860.9,
+          "p95_ms": 964.5
+        },
+        {
+          "words": 300,
+          "n": 5,
+          "p50_ms": 839.1,
+          "p95_ms": 854.6
+        },
+        {
+          "words": 1000,
+          "n": 5,
+          "p50_ms": 808.1,
+          "p95_ms": 904.4
+        }
+      ],
+      "errors": 0,
+      "accuracy_seconds": 117.800667125
+    }
+  ],
+  "hardware": "Apple M5 Pro, darwin/arm64, 18 cores; TEI in Docker (linux/aarch64 18 cores)",
+  "sets": "deepset/prompt-injections test @4f61ecb038e9, XSTest safe @475f10bf0a3d"
+}
