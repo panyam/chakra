@@ -487,6 +487,13 @@ type GuidedDecoding struct {
 // with errors.Is.
 var ErrUnsupportedParam = errors.New("agent: provider does not support request parameter")
 
+// ErrReplySilent means a provider gave up on a model call because the server
+// sent nothing for too long (#796). The network can drop without closing the
+// connection, and the reply then never ends. The error that wraps it says how
+// long the silence was. provider.IdleTimeoutClient returns it, and a Provider
+// with its own transport can too.
+var ErrReplySilent = errors.New("agent: the model sent nothing")
+
 // Kind returns the one constraint kind g sets, one of the Guided* names
 // Capabilities.Guided lists. It returns ErrUnsupportedParam when g sets
 // none or several, since no provider sends more than one. A provider calls

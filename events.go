@@ -24,6 +24,9 @@ const (
 	// longer part of the conversation, so a surface removes it or marks it
 	// withdrawn. Under HoldSentence the sentences already sent stay. Text then
 	// holds them, and a surface leaves them alone (#629).
+	// The Runner sends it too when a reply went silent and it asks the model
+	// again (ErrReplySilent, #796). The next deltas then belong to the same
+	// step, with a new MessageID, and no EventStep comes between.
 	// MessageID is the id those events had. Reason is the verdict's Retry or
 	// Stop text. It comes before the step's EventStep, and it is sent even
 	// when the check refused the first piece and no text went out.
@@ -145,8 +148,8 @@ type Event struct {
 	// tool-denied it says why the approval policy refused the call. On
 	// tool-cancelled it says the user stopped the call. On turn-continued it
 	// is the message that a TurnEndHook refused the answer with. On
-	// text-withdrawn it says why a ReplyCheck stopped the reply. All four
-	// are outcomes of someone's decision, not failures, so Reason is
+	// text-withdrawn it says why the reply was stopped. All four
+	// are outcomes of a decision, not failures, so Reason is
 	// separate from Error. None of them has a ToolResult.
 	Reason string `json:"reason,omitempty"`
 

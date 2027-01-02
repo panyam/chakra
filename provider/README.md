@@ -20,6 +20,10 @@ Every provider retries a 429 or a 5xx before the error reaches the turn. It wait
 endpoint asks, or backs off when the endpoint does not say. `NewFailover` moves to the backup when
 the primary fails before sending anything, and tries the primary again after a cooldown.
 
+A call fails with `agent.ErrReplySilent` when the server sends nothing for ten minutes. Every byte
+starts the wait again. The llama.cpp, vLLM and Ollama presets set no limit unless `IdleTimeout` says so.
+An `HTTPClient` of your own has no limit either. Wrap it in `IdleTimeoutClient` to get one.
+
 Set `MaxTokens` on every connection. `NewAnthropic` falls back to 4096 without it. A local server
 with no cap runs until its context is full. A reply cut off at the cap looks finished, so the turn
 carries on with a half-written file or patch.

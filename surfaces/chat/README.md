@@ -384,6 +384,7 @@ flowchart LR
 | `price` | USD per million tokens, for `exec --json` cost frames |
 | `compactAt` | tokens the conversation may reach on this model before older messages are summarized, in place of `compaction.maxTokens`. Negative is off. The count is an estimate, so set `contextWindow` too, or leave room below the model's window |
 | `contextWindow` | the most tokens one call to this model can hold. Compaction then starts early enough to fit, however high the limit is |
+| `idleTimeoutSec` | seconds a call may go without a byte from the server before it is sent once more, and then fails. 0 is ten minutes, and no limit on `lmstudio`, `llamacpp`, `vllm` and `ollama`. Negative is no limit |
 | `editTools` | edit tools for this model, in place of the workspace file's `editTools` (same values) |
 | `api`, `entra` | `databricks-unity-ai-gateway` only (below) |
 

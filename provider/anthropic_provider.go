@@ -65,8 +65,10 @@ type AnthropicConfig struct {
 	// "2023-06-01" when empty.
 	Version string
 
-	// HTTPClient overrides http.DefaultClient. Set this for proxies, custom
-	// TLS, or timeouts. An overall client timeout also bounds streaming
+	// HTTPClient overrides the provider's client. Nil uses IdleTimeoutClient(nil, 0), which
+	// gives up when the server sends nothing for ten minutes. A client set here
+	// is used as it is, so wrap it in IdleTimeoutClient to keep that limit. Set
+	// this for proxies, custom TLS, or timeouts. An overall client timeout also bounds streaming
 	// reads, so prefer per-request ctx deadlines for streams.
 	HTTPClient *http.Client
 }
@@ -96,7 +98,7 @@ func NewAnthropic(cfg AnthropicConfig) (*Anthropic, error) {
 	}
 	hc := cfg.HTTPClient
 	if hc == nil {
-		hc = http.DefaultClient
+		hc = IdleTimeoutClient(nil, 0)
 	}
 	return &Anthropic{cfg: cfg, http: hc}, nil
 }

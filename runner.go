@@ -740,15 +740,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 		if sendGuided {
 			stepReq.Guided = stepGuided
 		}
-		stream, err := prov.Stream(stepCtx, stepReq)
-		if err != nil {
-			stepSpan.RecordError(err)
-			stepSpan.End()
-			return nil, r.failSpan(emit, turnSpan, err)
-		}
-		assistantID := ids.next()
-		resp, stopped, err := r.consumeStream(stepCtx, stream, step, withMessageID(emit, assistantID))
-		stream.Close()
+		resp, stopped, assistantID, err := r.callStep(stepCtx, prov, stepReq, step, &ids, emit)
 		if err != nil {
 			stepSpan.RecordError(err)
 			stepSpan.End()
@@ -1049,7 +1041,8 @@ func withMessageID(emit func(Event), id string) func(Event) {
 // consumeStream folds one model call, emitting deltas as they arrive. Text goes
 // through a replyGate, which may hold it back. When a ReplyCheck stops the
 // reply, consumeStream returns what arrived along with the verdict, and it
-// never emits the text that the check refused.
+// never emits the text that the check refused. When the stream fails, kept says
+// what was shown and can't be taken back.
 // Thinking markers wrap contiguous reasoning. Begin comes before the first
 // reasoning delta, and end comes when the step moves on to text, tool calls, or
 // completes.
@@ -1068,7 +1061,8 @@ func (r *Runner) consumeStream(ctx context.Context, stream Stream, step int, emi
 		if errors.Is(err, io.EOF) {
 			more = false
 		} else if err != nil {
-			return nil, stoppedReply{}, err
+			endThinking()
+			return nil, stoppedReply{kept: gate.kept()}, err
 		}
 		if more {
 			acc.Add(d)
@@ -1140,7 +1134,7 @@ func (r *Runner) finalizeStructured(ctx context.Context, instructions string, ms
 		// provider can't make one. Drop it here. applyTo is shared with the
 		// step loop, so it can't drop it there.
 		finalReq.ToolChoice = ToolChoice{}
-		resp, err := r.cfg.Provider.Generate(ctx, finalReq)
+		resp, err := generate(ctx, r.cfg.Provider, finalReq)
 		if err != nil {
 			return core.RawJSON{}, "", err
 		}
@@ -1200,7 +1194,7 @@ func (r *Runner) finalizeGuided(ctx context.Context, instructions string, msgs [
 	req := ProviderRequest{Instructions: instructions, Messages: slices.Clip(msgs), Guided: g}
 	gen.applyTo(&req)
 	req.ToolChoice = ToolChoice{}
-	resp, err := r.cfg.Provider.Generate(ctx, req)
+	resp, err := generate(ctx, r.cfg.Provider, req)
 	if err != nil {
 		return "", err
 	}
