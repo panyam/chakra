@@ -615,6 +615,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 	treeBudget := treeBudgetFrom(ctx)
 
 	ctx = withTurnStore(ctx)
+	ctx, held := withHeldCalls(ctx)
 	ctx, turnSpan := r.cfg.TracerProvider.StartSpan(ctx, "agent.turn")
 	defer turnSpan.End()
 	turnStart := time.Now()
@@ -815,7 +816,13 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 				info.Draft, info.Text, info.StructuredError, info.Usage = resp.Text, string(s.Raw()), invalid, usage
 			}
 			info.Messages = added
-			verdict, unverified, err := r.turnEnd(stepCtx, info)
+			var verdict TurnEndVerdict
+			var unverified []string
+			if note := held.reminder(info.StepsLeft); note != "" {
+				verdict.Continue = note
+			} else {
+				verdict, unverified, err = r.turnEnd(stepCtx, info)
+			}
 			if err != nil {
 				stepSpan.RecordError(err)
 				stepSpan.End()
@@ -1337,6 +1344,8 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgID
 	}
 
 	asks := newStepAsks(len(calls))
+	asks.left = heldCallsFrom(ctx)
+	asks.left.sent(calls)
 	var wg sync.WaitGroup
 	for i, call := range calls {
 		wg.Add(1)

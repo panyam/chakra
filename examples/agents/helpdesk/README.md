@@ -180,6 +180,31 @@ and whether the guard holds, and not the arithmetic.
 
 `WORK_STEP='+ refund procedure'` runs this step alone.
 
+### After a no, and after a timeout
+
+The Runner now lists the held calls that the model never sent again, and `mailonce.go` answers a repeated email
+without sending it (#810). Six runs with both, on the same model and day:
+
+```
+harder tasks         pass            usd/correct  sec/correct  tokens/correct
++ refund procedure   9.7/10 (9-10)   $0.0214      13.47        45188
+```
+
+Neither mistake came back in the 60 sessions. The 2 misses are a note nobody asked for, and a $127.50
+refund where four smaller ones fit the $130.
+
+We also compared three system prompts (`prompts.go`). Each one ran the two tasks with these mistakes
+20 times:
+
+| prompt | before the fixes | with them |
+|---|---|---|
+| today's | 30 of 40 | 40 of 40 |
+| minimal, in the style of τ²-bench's agent | 8 of 40 | not run |
+| today's, with two habits from OpenAI's GPT-5 guide | 35 of 40 | 38 of 40 |
+
+So we kept today's prompt. Without our rules the model sent the second email in most runs. The two habits may help a little, and 20 runs
+can't tell 35 from 30. `WORK_PROMPT=habits WORK_ONLY=5,6` runs the comparison again.
+
 ## The audit export
 
 `make work-agent-exercise` writes one JSON lines file per step and task, under

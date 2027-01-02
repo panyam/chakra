@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/panyam/chakra/eval"
@@ -27,16 +29,27 @@ func main() {
 	par := flag.Int("par", 1, "run up to this many tasks at once")
 	audit := flag.String("audit", "", "write each session's audit export into this directory")
 	step := flag.String("step", "", "run only this step, such as \"+ refund procedure\"")
+	only := flag.String("only", "", "run only these tasks, counting from 1, such as 5,6")
+	prompt := flag.String("prompt", "", "the harder tasks' system prompt: today, minimal or habits")
 	quiet := flag.Bool("quiet", false, "leave out the progress lines")
 	flag.Parse()
-	if err := run(*set, *step, *live, *profile, *audit, *repeats, *par, *quiet); err != nil {
+	x := &helpdesk.Exercise{AuditDir: *audit, Step: *step, Prompt: *prompt}
+	for _, n := range strings.FieldsFunc(*only, func(r rune) bool { return r == ',' }) {
+		i, err := strconv.Atoi(n)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "-only is %q, want task numbers such as 5,6\n", *only)
+			os.Exit(1)
+		}
+		x.Only = append(x.Only, i)
+	}
+	if err := run(x, *set, *live, *profile, *repeats, *par, *quiet); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(set, step, live, profile, audit string, repeats, par int, quiet bool) error {
-	a := (&helpdesk.Exercise{AuditDir: audit, Step: step}).Agent()
+func run(x *helpdesk.Exercise, set, live, profile string, repeats, par int, quiet bool) error {
+	a := x.Agent()
 	switch set {
 	case "easy":
 	case "hard":
@@ -64,8 +77,8 @@ func run(set, step, live, profile, audit string, repeats, par int, quiet bool) e
 	report(os.Stdout, r)
 	fmt.Println()
 	fmt.Print(r.Table())
-	if audit != "" {
-		fmt.Printf("\naudit exports in %s\n", audit)
+	if x.AuditDir != "" {
+		fmt.Printf("\naudit exports in %s\n", x.AuditDir)
 	}
 	return nil
 }

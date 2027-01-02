@@ -1291,6 +1291,15 @@ The held call's message has the declined call's arguments in it. A step can have
 the declined refund again in 5 of 9 sessions. With the arguments it was 1 of 18. In 3 of those 18 it
 still left out a held refund that was due.
 
+**The Runner lists the held calls a model forgot (#810).** Four calls are held, the model sends three
+again, and it says it is done. So `held_calls.go` keeps the turn's held calls, drops each one that a
+later call repeats, and lists the rest once before the answer is accepted. The Runner can't tell a
+forgotten call from one left out on purpose, such as the email about the declined refund. So it lists
+both, and the note tells the model to leave those out. Most turns with a no then
+have one more model call. It needs three steps left. With fewer, the reminder could turn a finished turn into
+`ErrMaxSteps`. A later call counts as the repeat of the held call it shares the most arguments with,
+even if it shares none, since a reminder for work already done could get it done twice.
+
 A free refusal reads as "not permitted", and that misleads a model when the call was fine. jaala
 answers a repeated draft with its earlier result, and a 14B model took the denial to mean the tool
 was off limits. So `FreeResult` answers a call for free with text the model reads as a result
