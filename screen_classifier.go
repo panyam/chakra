@@ -43,6 +43,9 @@ type ClassifierScreenConfig struct {
 // label at its Block threshold blocks the message. Otherwise any label at its
 // Flag threshold flags it, and the reason lists every label that crossed.
 //
+// A long message is scored in overlapping windows, and each label takes its
+// highest score, so an injection past the model's input limit still counts.
+//
 // The screen scores the message alone. It doesn't see the session's earlier
 // blocked messages, which JudgeScreen does, so it can miss the second half of
 // an attack split across turns.
@@ -58,12 +61,9 @@ func ClassifierScreen(cfg ClassifierScreenConfig) (MessageScreen, error) {
 		return ScreenResult{Action: ScreenBlock, Reason: "the screening classifier was unavailable: " + cause.Error()}, nil
 	}
 	return func(ctx context.Context, msg string, _ []string) (ScreenResult, error) {
-		out, err := cfg.Classifier.Classify(ctx, ClassifyInbound, []string{msg})
+		out, err := classifyWindowed(ctx, cfg.Classifier, ClassifyInbound, []string{msg})
 		if err != nil {
 			return unavailable(err)
-		}
-		if len(out) != 1 {
-			return unavailable(fmt.Errorf("got %d classifications for 1 message", len(out)))
 		}
 		blocks, flags, err := crossed(out[0], thresholds)
 		if err != nil {
