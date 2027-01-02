@@ -38,6 +38,10 @@ type WorkspaceFile struct {
 	// both (absent). "edit_ranges" can take edit_file's place. See WorkspaceConfig.EditTools.
 	EditTools []string `json:"editTools,omitempty"`
 
+	// ReadOnly leaves only the tools that change nothing; see
+	// WorkspaceConfig.ReadOnly.
+	ReadOnly bool `json:"readOnly,omitempty"`
+
 	// Instructions picks how AGENTS.md and similar files load: a "preset"
 	// ("chakra", "codex" or "claude"), any agentsmd.Profile field to change on
 	// top of it, or "off": true. Absent means the chakra preset.
@@ -333,6 +337,7 @@ func (f *WorkspaceFile) Apply(cfg *WorkspaceConfig) error {
 		return nil
 	}
 	cfg.RepoMap = f.RepoMap
+	cfg.ReadOnly = f.ReadOnly
 	if f.EditTools != nil {
 		cfg.EditTools = f.EditTools
 	}

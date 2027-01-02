@@ -131,7 +131,11 @@ func (e *Extension) PromptSections() []host.PromptSection {
 			offered[d.Name] = true
 		}
 		var b strings.Builder
-		b.WriteString("## Editing files\n")
+		if e.src.readOnly {
+			b.WriteString("## Reading files\nYou can read this workspace, and you can't change it.\n")
+		} else {
+			b.WriteString("## Editing files\n")
+		}
 		if offered["edit_file"] {
 			b.WriteString(`
 Read a file before editing it, and pass the hash read_file returned as expect_hash.

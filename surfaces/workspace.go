@@ -2,6 +2,7 @@ package surfaces
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -52,6 +53,14 @@ type WorkspaceConfig struct {
 	// or both (nil). "edit_ranges" in place of "edit_file" adds ranges and
 	// inserts to it. See files.Config.EditTools.
 	EditTools []string
+
+	// ReadOnly leaves only the tools that change nothing, for an agent such as
+	// a reviewer. It drops the file tools that write, the shell, every command
+	// without ReadOnly, formatters, checks and the git tools that write, and
+	// it turns on the read-only git tools. It drops a practice that runs one
+	// of the dropped commands, since the agent changed nothing to test. It
+	// doesn't filter the tools of an MCP server.
+	ReadOnly bool
 
 	// CheckpointStore is where snapshots live. Empty puts them under the
 	// primary root.
@@ -211,6 +220,9 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		return nil, nil
 	}
 
+	if cfg.ReadOnly {
+		cfg = cfg.readOnly()
+	}
 	var exts []host.Extension
 
 	store := cfg.CheckpointStore
@@ -223,7 +235,7 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 	// model discovers that contract only by failing an edit. fx is built
 	// first because checkpoint and lsp resolve paths through it. The
 	// registration order below does not change.
-	fx, err := files.New(files.Config{Roots: cfg.Roots, Exclude: cfg.Exclude, EditTools: cfg.EditTools})
+	fx, err := files.New(files.Config{Roots: cfg.Roots, Exclude: cfg.Exclude, EditTools: cfg.EditTools, ReadOnly: cfg.ReadOnly})
 	if err != nil {
 		return nil, fmt.Errorf("workspace files: %w", err)
 	}
@@ -365,6 +377,40 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 	}
 
 	return append(exts, host.NewFoldersExtension()), nil
+}
+
+// readOnly is c without what ReadOnly drops. It copies what it changes, since
+// one config serves every session.
+func (c WorkspaceConfig) readOnly() WorkspaceConfig {
+	// With no writes there is nothing to restore.
+	c.NoCheckpoint = true
+	gc := git.Config{}
+	if c.Git != nil {
+		gc = *c.Git
+	}
+	gc.Mutations, gc.WorktreeDir = false, ""
+	c.Git = &gc
+
+	kept := map[string]bool{}
+	if c.Exec != nil {
+		ec := *c.Exec
+		ec.Shell, ec.Checks, ec.Formatters, ec.CheckSwitch = nil, nil, nil, false
+		ec.Commands = slices.DeleteFunc(slices.Clone(ec.Commands), func(s exec.CommandSpec) bool { return !s.ReadOnly })
+		for _, s := range ec.Commands {
+			kept[s.Name] = true
+		}
+		c.Exec = &ec
+		if len(ec.Commands) == 0 {
+			c.Exec = nil
+		}
+	}
+	c.Practices = slices.DeleteFunc(slices.Clone(c.Practices), func(s practice.Spec) bool {
+		var with struct{ Command string }
+		// A With that doesn't decode has no command to keep.
+		_ = json.Unmarshal(s.With.Raw(), &with)
+		return s.Kind == CommandPasses && !kept[with.Command]
+	})
+	return c
 }
 
 // fileWrites lists the files tools that write. The checkpoint snapshots their

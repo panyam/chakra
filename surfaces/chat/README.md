@@ -630,6 +630,7 @@ go run . --config chat.json --workspace ~/code/project \
 | `instructions` | how `AGENTS.md` and the like load: `{"preset": "codex", "maxBytes": 65536}`, or `{"off": true}` for none. The presets are `chakra` (default), `codex`, `claude` and `cursor`, and [`ext/agentsmd`](../../ext/agentsmd/README.md) lists the other fields |
 | `languageServers` | diagnostics after each edit, `goto_definition`, `find_references` |
 | `repoMap` | a ranked repository map in the system prompt |
+| `readOnly` | `true` leaves only the tools that change nothing. It drops the writing file tools, the shell, commands without `readOnly`, formatters, checks and git's writes, and turns on the read-only git tools. An MCP server's tools aren't filtered |
 | `editTools` | `["edit_file"]`, `["apply_patch"]`, or both (default). `"edit_ranges"` in place of `"edit_file"` also takes line ranges and inserts, which gpt-5.5 uses well and deepseek-chat hardly uses (`ext/files/README.md`). A connection's own `editTools` wins |
 | `plan` | `update_plan`, a checklist that survives compaction |
 | `slots` | named notes on every call (below) |
