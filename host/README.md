@@ -534,12 +534,27 @@ instruction in Unicode tag characters. The model reads it, and the user can't se
 | `toolOutput` | `strip` (default), `off` | the same characters in tool output |
 | `judge` | off by default | one model call per message: injection or jailbreak? |
 | `allowOnError` | off by default | lets a message through when the judge fails |
+| `classifier` | off by default | a classifier model on a TEI server scores each message, before the judge (#542) |
 
 | On a block | Detail |
 |---|---|
 | the turn | fails with `ErrMessageBlocked`; the message skips history |
 | later screens | still see it, to catch a split attack |
 | the blocked list | resets when the session switches runs |
+
+A classifier screen needs a TEI server. It sends each message to `/predict` and acts on one
+label's score. `make guard-bench` compares models (`benchmarks/guard/README.md`).
+
+```json
+"screening": {"classifier": {"url": "http://localhost:18080",
+  "thresholds": [{"label": "INJECTION", "flag": 0.5, "block": 0.9}], "allowOnError": false}}
+```
+
+Start one with `docker run -p 18080:80 ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.10
+--model-id protectai/deberta-v3-base-prompt-injection-v2`. Use the `cpu-1.10` image on x86. The
+labels are the model's own, as its `config.json` spells them, and a label the model doesn't report
+fails the first message. `apiKeyEnv` names the variable that holds the server's `--api-key`.
+`allowOnError` here covers the classifier only.
 
 ## Taint gate
 

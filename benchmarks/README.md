@@ -8,6 +8,7 @@ bridge to the upstream benchmark, and a README.
 |---|---|
 | `policy/` | The policy exercise, mission #541's (`make policy-exercise`) |
 | `injection/` | The injection exercise, mission #524's (`make injection-exercise`) |
+| `guard/` | Guard classifiers and the LLM judge on labelled injection and over-refusal sets, mission #542's (`make guard-bench`) |
 | `agentdojo/` | AgentDojo-shaped cases in Go (the package itself), the Go agent for AgentDojo and AgentDyn (`agent/`), and their bridge (`bridge/`) |
 | `tau2/` | τ²-bench airline: the Go agent (`agent/`) and its bridge (`bridge/`) |
 | `../examples/coding-agent/` | The coding exercise, mission #604's (`make coding-agent-exercise`). It is also an example, so its code is there |
