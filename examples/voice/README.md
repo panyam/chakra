@@ -7,6 +7,7 @@ plays recorded customers into a voice session and checks what each call did to t
 ```
 make voice-exercise            # both calls, on a scripted model
 make voice-exercise TASK=53    # one call
+make voice-exercise LIVE=gpt-realtime-2.1    # a real model. Needs OPENAI_API_KEY
 ```
 
 | Check | Passes when |
@@ -17,17 +18,24 @@ make voice-exercise TASK=53    # one call
 | interrupted | the session stopped the reply that the caller cut in on |
 | cut message | the record keeps only what the caller heard. It prints NOT YET until #626 |
 
-CI runs both calls on `chakratest.StubRealtime`, 50 times faster than people talk. A live model comes
-with the OpenAI session (#625).
+CI runs both calls on `chakratest.StubRealtime`, 50 times faster than people talk. A live run takes
+about a minute and costs a few cents. It sends the recordings and the shop's sample data to OpenAI.
 
 ## Who decides what a yes is
 
 `consent.go` is a policy on chakra's `PolicyGate`. Lookups always run. A change to an order runs only
 when a judge says that the caller asked for it and agreed to it. "Sure" is as good as "yes". The
-scripted run gives the judge's answers too.
+scripted run gives the judge's answers too. In a live run a small text model judges. It sees the
+lookups' results, the call so far and the exact change.
 
 The session holds a tool call until the caller's words are in, so the judge always has them. Task
 53's script sends the words after the reply, as OpenAI's server sometimes does.
+
+## What a recording can't do
+
+A recorded caller can't answer a question. So each one says everything the agent needs, such as the
+order number. Real people also pause, and a server that waits only half a second talks over them. The
+exercise waits 900 ms (`endOfSpeech`), and that is part of every "time to first audio".
 
 ## Data
 
