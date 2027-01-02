@@ -211,7 +211,8 @@ type configChanges struct {
 	// compactAt is the compaction limit in tokens, or 0 to leave it alone.
 	compactAt int
 	promptAdd string
-	// prompt replaces the instructions when set.
+	// prompt replaces the instructions when set. The run drops the preset's
+	// own prompt then.
 	prompt string
 }
 

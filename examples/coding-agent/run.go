@@ -20,6 +20,8 @@ type options struct {
 	// agent is who works on the task.
 	agent     agent
 	agentchat string
+	// preset is agentchat's --preset.
+	preset string
 	// buildCache is a Go build cache for Codex and Claude Code. An agent can
 	// empty it without breaking the builds that use the user's own cache.
 	buildCache string

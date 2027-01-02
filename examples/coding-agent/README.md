@@ -150,6 +150,8 @@ The numbers never go into the model's prompt, and chakra has no built-in table o
 Two more settings change one run's config. `CA_COMPACT_AT=150000` sets how many tokens the
 conversation may reach before older messages are summarized. `CA_PROMPT_ADD='...'` adds a line to
 the instructions. The recorded setup gets `+compact-150000` or `+prompt-added` in its name.
+`CA_PRESET` runs another [preset](../../surfaces/chat/README.md#choose-how-it-behaves-with-a-preset),
+and `CA_PROMPT_FILE=<file>` swaps the preset's prompt for the file's text.
 
 ### When to compact
 

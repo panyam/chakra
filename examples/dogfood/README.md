@@ -57,7 +57,9 @@ and each target is a build and one command, such as
 
 ## What is in the files
 
-- `config.json` holds the host settings. Those are the instructions, the
+- The prompt isn't here. It comes from `--preset coding`
+  (`surfaces/presets/coding.md`), which every chakra coding agent shares (#695).
+- `config.json` holds the host settings. Those are the
   connections, a step limit, the stuck detector, offloading, and `read-only-auto` approval.
   Offloading stores any result over 16 KiB and hands the model a stub. So when
   a long test run fails, the model still sees all of it, by grepping the stored

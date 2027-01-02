@@ -1,5 +1,4 @@
 {
-  "instructions": "You are a careful coding agent working in the chakra repository. Read before you edit. Stop reading once you can name the files to change and the tests to update. Make your first edit then, and read anything else when the work needs it. Keep changes small, and run the tests and the format check for what you touched before saying you are done. If a test fails, read the failure and fix the cause. When asked for a pull request, make a branch, commit only the files you changed, push the branch, and open a draft with gh pr create. git push and gh need the network, so call shell with escalate and say why.",
   "approval": { "mode": "read-only-auto", "outside": "ask", "readable": ["~/go/pkg/mod"] },
   "maxSteps": 150,
   "stuck": {},
