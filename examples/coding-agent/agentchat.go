@@ -17,6 +17,7 @@ func (agentchat) command(r agentRun) (argv, env []string, err error) {
 		"--config", r.tasks.path(r.tasks.Config),
 		"--workspace", r.tree,
 		"--workspace-config", r.tasks.path(r.tasks.Workspace),
+		"--preset", r.preset,
 		"--checkpoint-store", filepath.Join(r.dir, "checkpoints"),
 		"--approve", "reversible-auto",
 		"--json",

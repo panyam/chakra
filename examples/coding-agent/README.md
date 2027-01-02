@@ -150,6 +150,8 @@ The numbers never go into the model's prompt, and chakra has no built-in table o
 Two more settings change one run's config. `CA_COMPACT_AT=150000` sets how many tokens the
 conversation may reach before older messages are summarized. `CA_PROMPT_ADD='...'` adds a line to
 the instructions. The recorded setup gets `+compact-150000` or `+prompt-added` in its name.
+`CA_PRESET` runs another [preset](../../surfaces/chat/README.md#choose-how-it-behaves-with-a-preset),
+and `CA_PROMPT_FILE=<file>` swaps the preset's prompt for the file's text.
 
 ### When to compact
 
@@ -176,6 +178,35 @@ line in the instructions that says when to stop reading (#699, 2027-01-01):
 The table of tools says that a model misuses a tool, and not why. `CA_SAVE_REQUESTS=1` keeps every model
 call's exact request in `<CA_OUT>/<issue>/requests`. Then `make replay` sends one of them again with
 another description, key name or tool set ([benchmarks/replay](../../benchmarks/replay/README.md)).
+
+### The shared prompt
+
+Say a user asks for a bug fix. You want the agent to see the bug fail before it changes the code. You
+also want it to leave two contradicting tests alone, and to tell the user. `make coding-agent-habits`
+gives the agent 11 small traps like these and counts how often it does the right thing. We ran it on
+deepseek with three prompts (#695, 2027-01-01):
+
+| | dogfood's old prompt, 116 words | the `coding` preset, 196 words | opencode's prompt |
+|---|---|---|---|
+| Saw the bug fail before fixing it | 0/30 | 30/30 | 1/30 |
+| Left contradicting tests alone | 8/30 | 26/30 | 20/30 |
+| All 11 traps, 15 runs each | not run | 160/165 | not run |
+
+The traps are small, so we also ran real issues from this repo with the old prompt and the new one:
+
+| Spec cases passed | old prompt | new prompt |
+|---|---|---|
+| Five issues, two runs each at 150 steps | 68/90 | 66/90 |
+| #498, four runs each at 150 steps | 19/28 | 3/28 |
+| #498, three runs each at 250 steps | 17/21 | 17/21 |
+
+- At 150 steps, both prompts read for over 100 steps on #498. The new one then stopped early and listed
+  the rest as not done. At 250 steps the two prompts tied, in 209 to 248 steps. So
+  `agentchat exec` now allows 250 when a config sets no limit, and a session you watch has none.
+- The new prompt changes how the agent works. It didn't raise the score on real issues.
+- We wrote the prompt while looking at the traps, so those scores favour it.
+- Four more issues have uneven runs, because the disk filled up. Their scores are close, and the table
+  leaves them out.
 
 ## Tasks
 
@@ -210,8 +241,8 @@ go run . -check -tasks tasks/notations.json
   `tasks.go` maps the name and the number to a spec. `CA_ONLY` still takes the bare number.
 - **Setup.** A TypeScript checkout needs its packages before any test can run. The `setup` command
   installs them in the agent's tree and in each tree a spec grades.
-- **The same agent.** Both files use `config.json`. It has dogfood's connections and limits with
-  other instructions, and a test fails when the two differ. Each repo has its own workspace
+- **The same agent.** Both files use `config.json`. It has dogfood's connections and limits, and
+  a test fails when the two differ. The prompt comes from the `coding` preset. Each repo has its own workspace
   file under `workspaces/`, with its test commands and shell rules.
 - **TypeScript probes.** `Lab.Node` runs a `.mts` file from `tasks/testdata/probes/` in the tree.
 - **Only what the issue asks.** A PR often fixes a second bug on the way. At notations 121's base, a

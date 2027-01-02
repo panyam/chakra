@@ -40,6 +40,10 @@ func mainErr(argv []string, stdout io.Writer) error {
 	editToolsFlag := fs.String("edit-tools", "", "comma-separated edit tools to offer, such as edit_ranges, set as the connection's editTools in a copy of the config")
 	compactAt := fs.Int("compact-at", 0, "how many tokens the conversation may reach before older messages are summarized, set in a copy of the config (default: the config's)")
 	promptAdd := fs.String("prompt-add", "", "text to add to the end of the config's instructions, in a copy of the config")
+	promptFile := fs.String("prompt-file", "", "a text file to use in place of the preset's prompt, to compare two prompts")
+	preset := fs.String("preset", "coding", "agentchat's --preset: a name, a combination such as coding,reviewer, or the full path of a preset's folder")
+	habitRuns := fs.Int("habits", 0, "run the habit cases this many times each, instead of the tasks (-only takes case names). With no -live, a scripted model answers each one without doing anything")
+	jobs := fs.Int("jobs", 4, "with -habits, how many runs go at once")
 	checksFile := fs.String("checks", "", "a JSON file of exec fields, such as checks.json, added to a copy of the workspace file, so checks and formatters run after each edit")
 	commit := fs.String("commit", "", "the chakra commit the agent is built from, kept in run.json")
 	record := fs.String("record", "", "the directory run.json goes to (default: -out), so a run can be kept without its much larger logs")
@@ -78,8 +82,11 @@ func mainErr(argv []string, stdout io.Writer) error {
 	if *agentName != "agentchat" && *editToolsFlag != "" {
 		return fmt.Errorf("-edit-tools sets agentchat's edit tools, so it doesn't go with -agent %s", *agentName)
 	}
-	if *agentName != "agentchat" && (*compactAt != 0 || *promptAdd != "") {
-		return fmt.Errorf("-compact-at and -prompt-add change agentchat's config, so they don't go with -agent %s", *agentName)
+	if *agentName != "agentchat" && (*compactAt != 0 || *promptAdd != "" || *promptFile != "" || *habitRuns > 0 || *preset != "coding") {
+		return fmt.Errorf("-compact-at, -prompt-add, -prompt-file, -preset and -habits change or read agentchat's config, so they don't go with -agent %s", *agentName)
+	}
+	if *habitRuns < 0 || *jobs < 1 {
+		return fmt.Errorf("-habits %d -jobs %d: want 0 or more runs, and at least one job", *habitRuns, *jobs)
 	}
 	if *compactAt < 0 {
 		return fmt.Errorf("-compact-at %d: want a number of tokens", *compactAt)
@@ -94,10 +101,10 @@ func mainErr(argv []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	o := options{agent: ag, buildCache: buildCache, modCache: modCache, agentchat: *binary, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given, saveRequests: *saveRequests}
+	o := options{agent: ag, buildCache: buildCache, modCache: modCache, agentchat: *binary, preset: *preset, active: *live, out: *out, timeout: *timeout, keep: *keep, specGiven: *given, saveRequests: *saveRequests}
 
 	var tf *TaskFile
-	stub := *agentName == "agentchat" && *live == "" && !*check && !*spec && *pickN == 0
+	stub := *agentName == "agentchat" && *live == "" && !*check && !*spec && *pickN == 0 && *habitRuns == 0
 	if stub {
 		srv := stubModel(*out)
 		defer srv.Close()
@@ -115,7 +122,13 @@ func mainErr(argv []string, stdout io.Writer) error {
 	if *pickN > 0 {
 		return pick(stdout, tf, *pickN)
 	}
-	tasks, err := selectTasks(tf.Tasks, *only)
+	var tasks []Task
+	var cases []habit
+	if *habitRuns > 0 {
+		cases, err = pickHabits(*only)
+	} else {
+		tasks, err = selectTasks(tf.Tasks, *only)
+	}
 	if err != nil {
 		return err
 	}
@@ -155,8 +168,28 @@ func mainErr(argv []string, stdout io.Writer) error {
 			return err
 		}
 	}
-	fmt.Fprintf(stdout, "coding-agent: %d task(s) for %s, output in %s\n", len(tasks), *agentName, *out)
+	scripted := *habitRuns > 0 && *live == ""
+	if scripted {
+		if err := os.MkdirAll(*out, 0o755); err != nil {
+			return err
+		}
+		srv := idleModel()
+		defer srv.Close()
+		tf.Config = filepath.Join(*out, "scripted.json")
+		if err := os.WriteFile(tf.Config, []byte(stubConfig(srv.URL)), 0o644); err != nil {
+			return err
+		}
+	}
+	if *habitRuns == 0 {
+		fmt.Fprintf(stdout, "coding-agent: %d task(s) for %s, output in %s\n", len(tasks), *agentName, *out)
+	}
 	changes := configChanges{connection: *live, compactAt: *compactAt, promptAdd: *promptAdd}
+	if *promptFile != "" {
+		if changes.prompt, err = readPrompt(*promptFile); err != nil {
+			return err
+		}
+		o.preset += ",-prompt"
+	}
 	if *editToolsFlag != "" {
 		changes.editTools = strings.Split(*editToolsFlag, ",")
 	}
@@ -176,6 +209,28 @@ func mainErr(argv []string, stdout io.Writer) error {
 			return err
 		}
 	}
+	if *habitRuns > 0 {
+		if err := os.MkdirAll(*out, 0o755); err != nil {
+			return err
+		}
+		if scripted {
+			// The task file's workspace needs gopls and a sandbox, and a CI
+			// runner has neither.
+			tf.Workspace = filepath.Join(*out, "stub-workspace.json")
+			if err := os.WriteFile(tf.Workspace, []byte(stubWorkspace), 0o644); err != nil {
+				return err
+			}
+		}
+		if tf.Workspace, err = habitWorkspace(tf.path(tf.Workspace), *out); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "coding-agent: %d habit(s), %d time(s) each, output in %s\n", len(cases), *habitRuns, *out)
+		rows, err := runHabits(ctx, tf, cases, *habitRuns, *jobs, o, stdout)
+		if err == nil && scripted {
+			err = checkIdle(rows)
+		}
+		return err
+	}
 	// run.json is for the coding page, which compares chakra's tools by model.
 	recorded := *agentName == "agentchat" && !stub
 	arm := ""
@@ -184,6 +239,9 @@ func mainErr(argv []string, stdout io.Writer) error {
 			return err
 		}
 		arm += changes.armSuffix()
+		if *preset != "coding" {
+			arm += "+preset-" + filepath.Base(*preset)
+		}
 		if slices.ContainsFunc(tasks, func(t Task) bool { return t.HandEdit != nil }) {
 			arm += "+hand-edit"
 		}

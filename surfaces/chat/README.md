@@ -168,6 +168,51 @@ A profile is a folder with a `config.json` and, if you like, a `workspace.json`.
 no server. `up` finds agentweb beside agentchat or on PATH, and `make install` puts both in one
 folder. The server's output is in `server.log`, beside the sessions.
 
+### Choose how it behaves with a preset
+
+Say your `work` profile has your keys and your sessions. In one session you want an agent that
+writes code, and in another one that reviews it and can't touch a file. A profile says whose agent it
+is. A preset says how it behaves, so one profile can run both.
+
+```bash
+agentchat --profile work --workspace ~/src/app --preset coding
+agentchat --profile work --workspace ~/src/app --preset reviewer
+```
+
+| `--preset` | You get |
+|---|---|
+| `coding` | a prompt for coding, and the [stuck detector](#catch-a-model-that-repeats-itself) |
+| `reviewer` | a prompt for reviewing, only the tools that read, git's included, and the stuck detector |
+| `mine` | the folder `~/.chakra/presets/mine`. It wins over a built-in of the same name |
+| `./presets/mine` | that folder |
+| `coding,mine` | both, in order |
+| `coding,-stuck` | `coding` without one part |
+
+A preset's folder holds any of these:
+
+| File | What it says |
+|---|---|
+| `prompt.md` | the prompt |
+| `preset.json` | `{"description": "Reviews, can't edit", "tools": "read-only", "maxSteps": 40, "stuck": {}, "toolSearch": {}}` |
+| `workspace.json` | [workspace settings](#add-commands-language-servers-and-a-repo-map), such as shell rules and checks |
+
+| Rule | Detail |
+|---|---|
+| a preset wins over the config | its `maxSteps` replaces the config's |
+| prompts add up | the preset's comes first, then the config's `instructions`. `coding,-prompt` leaves only yours |
+| lists add up | commands and checks join. A later one with the same name replaces an earlier one |
+| the stricter shell rule decides | a preset's `git push origin: allow` loses to your `git push: forbidden` |
+| a preset can't turn the shell on | its shell rules count only when your workspace file has a `shell` |
+| `read-only` can't be undone by a later preset | only `-tools` drops it |
+| a part is a key of the two JSON files, or `prompt` | `-checks`, `-shell`, `-commands` and `-formatters` work too |
+| no keys, connections or sandbox settings | those belong to the profile, and a preset with one doesn't load |
+
+`read-only` goes by what each tool says about itself. A command marked `"readOnly": true`, such as the
+tests, still runs.
+
+On a server, each new session can pick a preset by name: on the web page, with `/sessions new reviewer`
+here, or with `CreateSessionRequest.preset`. A session keeps its preset for good, also after a restart.
+
 ### Run headless with `agentchat exec`
 
 `exec` runs one task with no UI and exits, for CI and scripts. It takes every flag below, plus its own.
@@ -187,7 +232,7 @@ agentchat exec --config agentchat.json --workspace . --approve reversible-auto \
 | `--output-last-message` | also writes the final message to this file |
 | `--save-requests` | writes each model call's exact request to this empty directory, one JSON file per call. `benchmarks/replay` sends one again with something changed. The files have everything the agent read, and no API key. The config needs `connections` |
 | `--session <id>` | continues a run; needs `--session-store` |
-| `--max-steps` | overrides the config's `maxSteps` |
+| `--max-steps` | overrides the config's `maxSteps`. With neither, exec stops at 250, since nobody is there to cancel it |
 
 | Case | exec does |
 |---|---|
@@ -203,7 +248,7 @@ agentchat exec --config agentchat.json --workspace . --approve reversible-auto \
 |---|---|
 | 0 | done |
 | 1 | the turn failed |
-| 2 | it hit `--max-steps` |
+| 2 | it hit the step limit |
 | 3 | `--output-schema` was set and no answer matched |
 | 4 | a turn-end hook stopped the turn and refused its answer |
 | 5 | the model connection or an MCP server could not start |
@@ -278,7 +323,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--instructions` | a helpful-assistant prompt | system prompt, when no config |
 | `--active` | the config's `active` | chat connection at startup |
 | `--persist-config` | off | saves `/provider`, `/approve` and `/compact-at` to `<config>.local.json` |
-| `--max-steps` | 0 (default cap) | model calls per turn; overrides the config |
+| `--max-steps` | 0 (the config's `maxSteps`, or [no limit](#there-is-no-step-limit)) | model calls per turn; overrides the config |
 | `--max-tree-steps` | 0 (none) | steps across a turn's sub-agent tree; overrides the config |
 | `--max-tree-tokens` | 0 (none) | tokens across the sub-agent tree; overrides the config |
 | `--max-event-log` | 100000 | in-memory session event log cap; 0 is unbounded |
@@ -314,7 +359,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--no-checkpoint` | off | no snapshot before writes, so no `/undo` |
 | `--checkpoint-store` | the first root | where snapshots live |
 | `--workspace-config` | | commands, language servers, repo map (below) |
-| `--preset` | | `coding` adds the coding agent's stuck detector to the config |
+| `--preset` | | [how the agent behaves](#choose-how-it-behaves-with-a-preset), such as `coding` or `reviewer` |
 | `--exporter` | off | telemetry: `stdout`, `otlp` or `auto` |
 | `--otlp-endpoint` | `localhost:4317` | OTLP gRPC collector |
 
@@ -429,10 +474,26 @@ A refused image reads `[image/png, 12 KB: not sent, this connection takes no ima
 
 A routed turn prints a dim `↳ step 2 on mini` line after each step.
 
+### There is no step limit
+
+Say you ask for a big change, and the agent needs 300 model calls for it. You can see what it does, and
+`Ctrl-C` stops it. So a session in the terminal or on the web has no step limit, and the model hears
+nothing about steps running out. Set `maxSteps` when you want a limit.
+
+| Turn | Limit when `maxSteps` isn't set |
+|---|---|
+| in the terminal or on a web page | none, and the stuck detector is on |
+| `agentchat exec` | 250 model calls |
+| a sub-agent of a session without a limit | 250 model calls |
+
+`"maxSteps": -1` means no limit everywhere but in sub-agents. A run with a limit tells the model how many
+steps it has left in the last quarter.
+
 ### Catch a model that repeats itself
 
-A small model can call the same tool with the same arguments until it runs out of steps. A `stuck`
-block turns on the stuck detector for the main agent:
+A small model can call the same tool with the same arguments again and again. A `stuck` block turns on
+the stuck detector for the main agent. It is already on in a session with [no step
+limit](#there-is-no-step-limit), and the block changes its settings:
 
 ```json
 "stuck": { "repeats": 3, "policy": "collapse" }
@@ -587,6 +648,7 @@ go run . --config chat.json --workspace ~/code/project \
 | `instructions` | how `AGENTS.md` and the like load: `{"preset": "codex", "maxBytes": 65536}`, or `{"off": true}` for none. The presets are `chakra` (default), `codex`, `claude` and `cursor`, and [`ext/agentsmd`](../../ext/agentsmd/README.md) lists the other fields |
 | `languageServers` | diagnostics after each edit, `goto_definition`, `find_references` |
 | `repoMap` | a ranked repository map in the system prompt |
+| `readOnly` | `true` leaves only the tools that change nothing. It drops the writing file tools, the shell, commands without `readOnly`, formatters, checks and git's writes, and turns on the read-only git tools. An MCP server's tools aren't filtered |
 | `editTools` | `["edit_file"]`, `["apply_patch"]`, or both (default). `"edit_ranges"` in place of `"edit_file"` also takes line ranges and inserts, which gpt-5.5 uses well and deepseek-chat hardly uses (`ext/files/README.md`). A connection's own `editTools` wins |
 | `plan` | `update_plan`, a checklist that survives compaction |
 | `slots` | named notes on every call (below) |
@@ -785,7 +847,7 @@ A relative folder is read under every workspace root. A skill's folder can be a 
 | `/sessions` | recent sessions, newest first |
 | `/sessions more`, `/sessions find <text>` | pages older sessions; searches by id |
 | `/sessions <id>`, `/resume <id>` | resumes a session |
-| `/sessions new`, `/sessions rename <id> <title>`, `/sessions delete <id>` | with `--connect` |
+| `/sessions new [preset]`, `/sessions rename <id> <title>`, `/sessions delete <id>` | with `--connect` |
 | `/fork [new-id]` | forks the current session |
 | `/add-dir <path>` | adds a workspace root |
 | `/undo`, `/checkpoints` | with `--workspace` |

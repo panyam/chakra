@@ -18,6 +18,8 @@ pkg github.com/panyam/chakra/surfaces, method (*RequestSaver) Err() error
 pkg github.com/panyam/chakra/surfaces, method (*RequestSaver) Option() host.AppOption
 pkg github.com/panyam/chakra/surfaces, method (*WorkspaceConfig) LoadFile(string) error
 pkg github.com/panyam/chakra/surfaces, method (*WorkspaceFile) Apply(*WorkspaceConfig) error
+pkg github.com/panyam/chakra/surfaces, method (*WorkspaceFile) Merge(*WorkspaceFile) *WorkspaceFile
+pkg github.com/panyam/chakra/surfaces, method (*WorkspaceFile) Without(string) (*WorkspaceFile, bool, error)
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Active string
 pkg github.com/panyam/chakra/surfaces, type AppSpec struct, Compaction *host.CompactionConfig
@@ -106,6 +108,7 @@ pkg github.com/panyam/chakra/surfaces, type SavedRequest struct, Request agent.P
 pkg github.com/panyam/chakra/surfaces, type SavedRequest struct, Time time.Time
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, AllowNetwork bool
+pkg github.com/panyam/chakra/surfaces, type ShellFile struct, MoreRules []ShellRuleFile
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, Processes *ProcessesFile
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, Rules []ShellRuleFile
 pkg github.com/panyam/chakra/surfaces, type ShellFile struct, Timeout string
@@ -133,6 +136,7 @@ pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Offloading b
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Plan bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, PracticeKinds practice.Kinds
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Practices []practice.Spec
+pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, ReadOnly bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, RepoMap bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Roots []string
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, SkillDirs []string
@@ -147,16 +151,15 @@ pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Instructions j
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, LanguageServers []LanguageServerFile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Plan bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Practices []practice.Spec
+pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, ReadOnly bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, RepoMap bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Skills *SkillsFile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Slots []agent.SlotSpec
 pkg github.com/panyam/chakra/surfaces/coding, const ConfigFile
 pkg github.com/panyam/chakra/surfaces/coding, const WorkspaceFile
-pkg github.com/panyam/chakra/surfaces/coding, func ApplyPreset(string, *host.Config) error
 pkg github.com/panyam/chakra/surfaces/coding, func AwaitSurface(context.Context, core.ElicitationRequest) (core.ElicitationResult, error)
 pkg github.com/panyam/chakra/surfaces/coding, func BuildConnection(*host.Config, string, string) (agent.Provider, string, error)
 pkg github.com/panyam/chakra/surfaces/coding, func CopyFixture(string, string) error
-pkg github.com/panyam/chakra/surfaces/coding, func Preset(*host.Config)
 pkg github.com/panyam/chakra/surfaces/coding, method (Spec) Build(context.Context) (*host.App, error)
 pkg github.com/panyam/chakra/surfaces/coding, method (StandInSandbox) Available() error
 pkg github.com/panyam/chakra/surfaces/coding, method (StandInSandbox) Confine(*osexec.Cmd, exec.Policy) error
@@ -171,12 +174,30 @@ pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, ElicitationUI ag
 pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Extensions func(*host.Config) ([]host.Extension, error)
 pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Instructions string
 pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Model string
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Preset string
 pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Provider agent.Provider
 pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Root string
 pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, RunStore agent.RunStore
 pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Sandbox exec.Sandbox
 pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, WrapProvider func(agent.Provider) agent.Provider
 pkg github.com/panyam/chakra/surfaces/coding, type StandInSandbox struct
+pkg github.com/panyam/chakra/surfaces/presets, const Coding
+pkg github.com/panyam/chakra/surfaces/presets, func Dir() (string, error)
+pkg github.com/panyam/chakra/surfaces/presets, func List() []*Preset
+pkg github.com/panyam/chakra/surfaces/presets, func Load(string) (*Preset, error)
+pkg github.com/panyam/chakra/surfaces/presets, func Parse(string) (*Preset, error)
+pkg github.com/panyam/chakra/surfaces/presets, func ParseNames(string) (*Preset, error)
+pkg github.com/panyam/chakra/surfaces/presets, method (*Preset) Apply(*host.Config)
+pkg github.com/panyam/chakra/surfaces/presets, method (*Preset) LoadWorkspace(*agentsurfaces.WorkspaceConfig, string) error
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, Description string
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, MaxSteps int
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, Name string
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, Prompt string
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, ReadOnly bool
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, Stuck *host.StuckDetectorConfig
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, ToolSearch *host.ToolSearchConfig
+pkg github.com/panyam/chakra/surfaces/presets, type Preset struct, Workspace *agentsurfaces.WorkspaceFile
 pkg github.com/panyam/chakra/surfaces/profiles, const FolderEnv
 pkg github.com/panyam/chakra/surfaces/profiles, func File(string) string
 pkg github.com/panyam/chakra/surfaces/profiles, func Folders([]string) ([]string, error)

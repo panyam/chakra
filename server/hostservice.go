@@ -52,6 +52,8 @@ type HostService struct {
 	// products are the other kinds of session this server builds. See
 	// WithProduct.
 	products []Product
+	// presets are how a new session can behave. See WithPresets.
+	presets Presets
 	// chatSources are what every chat session works on. See WithChatSources.
 	chatSources []Source
 	links       Links
@@ -111,6 +113,31 @@ const ChatPath = "/chat/"
 // sessions' ids start with the name and a dash, so the name can't hold a dash.
 func WithProduct(p Product) Option {
 	return func(s *HostService) { s.products = append(s.products, p) }
+}
+
+// Presets are the ways a server lets a new session's agent behave, such as
+// "coding" or "reviewer". A Product says which pages show a session and what it
+// works on. A preset says how its agent acts there, so a session of any product
+// can have any preset (#811).
+type Presets struct {
+	// List returns the presets for a picker. It is called for each request, so
+	// the list can change. Names with no description are fine.
+	List func() []Preset
+	// Check returns why the server can't use preset, and nil when it can. It
+	// runs before the session is built, and its error goes to the client.
+	// A client wrote preset, so Check must not read it as a file path.
+	Check func(preset string) error
+}
+
+// Preset is one entry of Presets.List.
+type Preset struct{ Name, Description string }
+
+// WithPresets lets CreateSession pick a preset. The factory and each
+// Product.Build get it as SessionSpec.Preset and act on it. Without this
+// option, a request with a preset is refused. A server with a session builder
+// (WithSessionBuilder) has none, since the builder doesn't see it.
+func WithPresets(p Presets) Option {
+	return func(s *HostService) { s.presets = p }
 }
 
 // WithChatSources says what every chat session works on, such as the folders the
@@ -682,8 +709,21 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 	if req.Msg.GetProvider() != nil && (productd || s.build == nil) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("this server picks the model itself and takes no provider"))
 	}
+	preset := req.Msg.GetPreset().GetName()
+	if req.Msg.GetPreset() != nil && preset == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the preset has no name"))
+	}
+	if preset != "" {
+		if s.presets.Check == nil || (s.build != nil && !productd) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("this server has no presets to pick"))
+		}
+		if err := s.presets.Check(preset); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+	}
+	with := SessionInfo{Owner: owner, Preset: preset}
 	if productd {
-		return s.createProductSession(ctx, name, owner, req.Msg.GetSourceIds())
+		return s.createProductSession(ctx, name, with, req.Msg.GetSourceIds())
 	}
 	if len(req.Msg.GetSourceIds()) > 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a chat session has no sources to pick"))
@@ -699,7 +739,7 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 		}
 		return connect.NewResponse(&webv1.CreateSessionResponse{SessionId: id}), nil
 	}
-	id, _, err := s.sessions.create(ctx, owner, nil)
+	id, _, err := s.sessions.create(ctx, with)
 	if errors.Is(err, ErrNoSessionFactory) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
@@ -712,14 +752,14 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 // createProductSession builds a session of the named product and adds it to
 // the roster. An unknown name is InvalidArgument, and it lists the names this
 // server has.
-func (s *HostService) createProductSession(ctx context.Context, name, owner string, sources []string) (*connect.Response[webv1.CreateSessionResponse], error) {
+func (s *HostService) createProductSession(ctx context.Context, name string, with SessionInfo, sources []string) (*connect.Response[webv1.CreateSessionResponse], error) {
 	var have []string
 	for _, p := range s.products {
 		if p.Name != name {
 			have = append(have, p.Name)
 			continue
 		}
-		id, err := s.sessions.createProduct(ctx, name, owner, sources)
+		id, err := s.sessions.createProduct(ctx, name, with, sources)
 		if errors.Is(err, ErrBadSource) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
@@ -840,6 +880,7 @@ func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
 		Owner:     info.Owner,
 		Status:    sessionStatuses[info.Activity],
 		Sources:   sourceProtos(sources),
+		Preset:    presetProto(info.Preset),
 	}
 }
 
@@ -878,6 +919,11 @@ func (s *HostService) ListProducts(ctx context.Context, _ *connect.Request[webv1
 			info.Sources = sourceProtos(p.sources(ctx))
 		}
 		resp.Products = append(resp.Products, info)
+	}
+	if s.presets.List != nil {
+		for _, p := range s.presets.List() {
+			resp.Presets = append(resp.Presets, &webv1.Preset{Name: p.Name, Description: p.Description})
+		}
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -968,4 +1014,12 @@ func (s *HostService) DeleteSession(ctx context.Context, req *connect.Request[we
 	default:
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
+}
+
+// presetProto is a session's preset on the wire, or nil for the default.
+func presetProto(name string) *webv1.Preset {
+	if name == "" {
+		return nil
+	}
+	return &webv1.Preset{Name: name}
 }

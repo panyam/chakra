@@ -270,6 +270,9 @@ fails part-way, the files already written are put back. There is no
 shows up as a hunk that doesn't match. The result lists changes elsewhere, and a
 delete is refused when the file has changes the agent hasn't been told of.
 
+`Config.ReadOnly` offers only `read_file`, `list_files` and `search_files`, whatever `EditTools` or a
+connection says.
+
 `Config.EditTools` picks `edit_file` (or `edit_ranges`, above), `apply_patch`, or both (the default), and
 the prompt section only describes the tools offered. Checkpoint snapshots every
 file a patch touches, both ends of a move included, so one `/undo` reverts the

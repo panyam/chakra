@@ -143,6 +143,9 @@ func runExecTurn(ctx context.Context, v *viper.Viper, mode, prompt string, schem
 			cfg.Approval = &host.ApprovalConfig{}
 		}
 		cfg.Approval.Mode = mode
+		if cfg.MaxSteps == 0 {
+			cfg.MaxSteps = host.UnattendedMaxSteps
+		}
 		if saver != nil && cfg.Connections == nil {
 			return errors.New("--save-requests needs a config with connections")
 		}

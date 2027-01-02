@@ -576,12 +576,9 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
 		}
 		if su, ok := ext.(SubAgentUser); ok {
 			su.UseSubAgents(SubAgentHost{
-				Provider: provider,
-				ReadOnlyTools: agent.NewFilterSource(a.sources, func(d core.ToolDef) bool {
-					ro, _ := d.Annotations["readOnlyHint"].(bool)
-					return ro
-				}),
-				OnEvent: a.subAgentEvents(a.ownerOf),
+				Provider:      provider,
+				ReadOnlyTools: agent.NewFilterSource(a.sources, isReadOnly),
+				OnEvent:       a.subAgentEvents(a.ownerOf),
 			})
 		}
 
@@ -638,3 +635,14 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
 	}
 	return mw, nil
 }
+
+// isReadOnly reports whether d declares readOnlyHint.
+func isReadOnly(d core.ToolDef) bool {
+	ro, _ := d.Annotations["readOnlyHint"].(bool)
+	return ro
+}
+
+// offeredReadOnly reports whether Config.ReadOnlyTools leaves d in.
+// load_skill only reads. It has no hint, so that approval still asks about what
+// a skill grants.
+func offeredReadOnly(d core.ToolDef) bool { return isReadOnly(d) || d.Name == "load_skill" }

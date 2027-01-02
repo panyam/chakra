@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/host"
 )
 
 // modelReply is one scripted model answer: text, or a single tool call.
@@ -205,6 +206,15 @@ func TestExecExitsTwoAtTheStepLimit(t *testing.T) {
 	_, _, code := runExecCmd(t, srv, "", "-p", "go", "--approve", "allow", "--workspace", ws, "--max-steps", "1")
 	if code != exitMaxSteps {
 		t.Errorf("exit %d, want %d", code, exitMaxSteps)
+	}
+}
+
+// Nobody can cancel an exec run, so it has a limit when nothing sets one.
+func TestExecHasAStepLimitWhenNothingSetsOne(t *testing.T) {
+	srv := fakeModel(t, modelReply{text: "done"})
+	out, _, code := runExecCmd(t, srv, "", "-p", "go", "--approve", "allow", "--json")
+	if want := fmt.Sprintf(`"maxSteps":%d`, host.UnattendedMaxSteps); code != 0 || !strings.Contains(out, want) {
+		t.Errorf("exit %d, want %s in %s", code, want, out)
 	}
 }
 

@@ -207,8 +207,8 @@ func TestOtherReposTasksHaveSpecs(t *testing.T) {
 }
 
 // config.json is dogfood's config for a repo that isn't chakra. Only the
-// instructions and the readable folders differ, so scores from two repos
-// compare the same agent.
+// readable folders differ, so scores from two repos compare the same agent. The
+// prompt comes from the preset, so neither config has one.
 func TestConfigMatchesDogfoods(t *testing.T) {
 	var ours, dogfood map[string]any
 	if err := readJSON("config.json", &ours); err != nil {
@@ -217,11 +217,7 @@ func TestConfigMatchesDogfoods(t *testing.T) {
 	if err := readJSON("../dogfood/config.json", &dogfood); err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := ours["instructions"].(string); strings.Contains(s, "chakra") {
-		t.Errorf("the instructions are about chakra: %s", s)
-	}
 	for _, c := range []map[string]any{ours, dogfood} {
-		delete(c, "instructions")
 		delete(c["approval"].(map[string]any), "readable")
 	}
 	if !reflect.DeepEqual(ours, dogfood) {

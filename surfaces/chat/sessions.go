@@ -39,7 +39,7 @@ type switched struct {
 	message string
 }
 
-const sessionsUsage = "usage: /sessions [new | <id> | find <text> | rename <id> <title> | delete <id>]"
+const sessionsUsage = "usage: /sessions [new [preset] | <id> | find <text> | rename <id> <title> | delete <id>]"
 
 // owns reports whether line is a session command.
 func (w *switcher) owns(line string) bool {
@@ -65,7 +65,11 @@ func (w *switcher) run(ctx context.Context, line string) (switched, error) {
 	case "", "more", "find":
 		return w.find(ctx, rest)
 	case "new":
-		s, err := w.c.CreateSession(ctx, hostclient.CreateOptions{})
+		var o hostclient.CreateOptions
+		if rest != "" {
+			o.Preset = &webv1.Preset{Name: rest}
+		}
+		s, err := w.c.CreateSession(ctx, o)
 		return switched{next: s}, err
 	case "rename":
 		id, title, _ := strings.Cut(rest, " ")

@@ -21,8 +21,10 @@ flag or a config file means the same thing in each.
 - `ConnectionTypes` builds every `"type": "anthropic"` connection on
   [`provider/anthropic`](../provider/anthropic/README.md), which caches prompts.
 - `surfaces/coding` is chakra's coding agent, a `host.App` built from a config file and a
-  workspace. `agentweb` serves it at `/code/`. `--preset coding` gives a chat session in either
-  binary the same setup.
+  workspace. `agentweb` serves it at `/code/`.
+- `surfaces/presets` is `--preset`: how an agent behaves, apart from the profile it runs in. It has
+  the built-in `coding` and `reviewer`. The root `presets` package is something else. It builds a
+  `RunnerConfig` for a program with no host.
 
 Reach for it when you build your own surface on [`host`](../host/README.md) and want the same
 stores and workspace tools as `agentchat`. A library user who only runs a `Runner` does not need

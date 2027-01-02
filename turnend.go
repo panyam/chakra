@@ -15,12 +15,12 @@ type TurnEndHook func(ctx context.Context, info TurnEndInfo) (TurnEndVerdict, er
 // TurnEndInfo holds what a TurnEndHook judges.
 type TurnEndInfo struct {
 	// Step is the model call that produced the answer, counting from one,
-	// and MaxSteps is the turn's cap. A free refusal doesn't use up a step,
+	// and MaxSteps is the turn's cap, negative for none. A free refusal doesn't use up a step,
 	// so Step can pass MaxSteps (#281).
 	Step, MaxSteps int
 	// StepsLeft is how many steps the turn may still count, this one
 	// included. A counted Continue at StepsLeft == 1 ends the turn with
-	// ErrMaxSteps.
+	// ErrMaxSteps. It is math.MaxInt when there is no cap.
 	StepsLeft int
 	// Text is the model's final answer. With RunnerConfig.ResponseGuided set,
 	// it is the constrained answer the turn would return.

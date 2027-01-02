@@ -97,7 +97,7 @@ These flags mean what they mean in [agentchat](../chat/README.md#configure-it):
 
 | Flag | Default | In agentweb |
 |---|---|---|
-| `--preset coding` | | adds the coding agent's stuck detector to every chat session |
+| `--preset` | | how a chat session's agent behaves ([presets](../chat/README.md#choose-how-it-behaves-with-a-preset)), unless the new session picks another. A coding session starts from `coding` |
 | `--memory` and `--memory-*` | off | each session has its own notes, so there is no `--memory-session-scoped` |
 | `--memory-embed-model` with `--byok` | | refused, because it would spend the server's key on visitors |
 | `--compact-tokens`, `--compact-keep-recent` | the config's | |

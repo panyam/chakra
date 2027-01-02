@@ -38,6 +38,10 @@ type WorkspaceFile struct {
 	// both (absent). "edit_ranges" can take edit_file's place. See WorkspaceConfig.EditTools.
 	EditTools []string `json:"editTools,omitempty"`
 
+	// ReadOnly leaves only the tools that change nothing; see
+	// WorkspaceConfig.ReadOnly.
+	ReadOnly bool `json:"readOnly,omitempty"`
+
 	// Instructions picks how AGENTS.md and similar files load: a "preset"
 	// ("chakra", "codex" or "claude"), any agentsmd.Profile field to change on
 	// top of it, or "off": true. Absent means the chakra preset.
@@ -197,7 +201,10 @@ type CheckFile struct {
 
 // ShellFile is exec.ShellConfig as JSON.
 type ShellFile struct {
-	Rules        []ShellRuleFile `json:"rules"`
+	Rules []ShellRuleFile `json:"rules"`
+	// MoreRules is exec.ShellConfig.MoreRules. Go code sets it, for a preset's
+	// rules over an account's, and a file can't.
+	MoreRules    []ShellRuleFile `json:"-"`
 	Timeout      string          `json:"timeout,omitempty"`
 	AllowNetwork bool            `json:"allowNetwork,omitempty"`
 	// Processes turns on exec_command, write_stdin, list_processes and
@@ -246,6 +253,18 @@ type ShellRuleFile struct {
 	Justification string       `json:"justification,omitempty"`
 	Match         [][]string   `json:"match,omitempty"`
 	NotMatch      [][]string   `json:"notMatch,omitempty"`
+}
+
+func prefixRules(from []ShellRuleFile) []exec.PrefixRule {
+	var out []exec.PrefixRule
+	for _, r := range from {
+		pr := exec.PrefixRule{Decision: exec.Decision(r.Decision), Justification: r.Justification, Match: r.Match, NotMatch: r.NotMatch}
+		for _, w := range r.Prefix {
+			pr.Prefix = append(pr.Prefix, []string(w))
+		}
+		out = append(out, pr)
+	}
+	return out
 }
 
 // PrefixWord is one position of a shell rule's prefix: a JSON string or an
@@ -333,6 +352,7 @@ func (f *WorkspaceFile) Apply(cfg *WorkspaceConfig) error {
 		return nil
 	}
 	cfg.RepoMap = f.RepoMap
+	cfg.ReadOnly = f.ReadOnly
 	if f.EditTools != nil {
 		cfg.EditTools = f.EditTools
 	}
@@ -432,13 +452,7 @@ func (e *ExecFile) config() (*exec.Config, error) {
 		if sh.Timeout, err = parseDuration("exec.shell.timeout", e.Shell.Timeout); err != nil {
 			return nil, err
 		}
-		for _, r := range e.Shell.Rules {
-			pr := exec.PrefixRule{Decision: exec.Decision(r.Decision), Justification: r.Justification, Match: r.Match, NotMatch: r.NotMatch}
-			for _, w := range r.Prefix {
-				pr.Prefix = append(pr.Prefix, []string(w))
-			}
-			sh.Rules = append(sh.Rules, pr)
-		}
+		sh.Rules, sh.MoreRules = prefixRules(e.Shell.Rules), prefixRules(e.Shell.MoreRules)
 		if pf := e.Shell.Processes; pf != nil && pf.On {
 			pc := &exec.ProcessConfig{Max: pf.Max, MaxOutput: pf.MaxOutput, StreamBudget: pf.StreamBudget, AllowDetach: pf.Detach}
 			if pc.DefaultYield, err = parseDuration("exec.shell.processes.defaultYield", pf.DefaultYield); err != nil {

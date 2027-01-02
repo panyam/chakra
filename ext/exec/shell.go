@@ -27,6 +27,11 @@ type ShellConfig struct {
 	// keyed by the command's first two words.
 	Rules []PrefixRule
 
+	// MoreRules is a second set, such as a preset's over an account's. Each
+	// set picks its own rule for a command, and the stricter one decides. In
+	// one list, a longer prefix could allow what the other set forbids.
+	MoreRules []PrefixRule
+
 	// Timeout bounds one run. Zero uses Config.Timeout; the model can ask for
 	// less, never more.
 	Timeout time.Duration
@@ -44,6 +49,7 @@ type ShellConfig struct {
 // shell is the resolved ShellConfig.
 type shell struct {
 	rules        *Rules
+	more         *Rules // ShellConfig.MoreRules, nil when there are none
 	timeout      time.Duration
 	allowNetwork bool
 }
@@ -260,6 +266,23 @@ func (s *Source) classifyShell(_ context.Context, info agent.ToolCallInfo) (agen
 	return agent.CallClass{Disposition: agent.DispositionAlwaysAsk, Reason: "outside the sandbox: " + a.Justification}, true
 }
 
+// ruleFor is the stricter of the rules that the two sets pick for cmd. It
+// finds none when a wildcard leaves open what either set would pick.
+func (sh *shell) ruleFor(cmd scriptCommand) (PrefixRule, bool) {
+	best, found, open := sh.rules.pick(cmd)
+	if sh.more == nil || open {
+		return best, found && !open
+	}
+	r, ok, open := sh.more.pick(cmd)
+	if open {
+		return PrefixRule{}, false
+	}
+	if ok && (!found || strictness(r.Decision) > strictness(best.Decision)) {
+		return r, true
+	}
+	return best, found
+}
+
 // classify judges one argv by the rules. Every command in a script must pass.
 // A forbidden part forbids the whole script. A part the rules don't cover
 // leaves the script to the tool's destructive default. A prompt part makes
@@ -273,7 +296,7 @@ func (sh *shell) classify(argv []string) agent.CallClass {
 	unmatched, prompt := false, false
 	var reasons []string
 	for _, cmd := range cmds {
-		r, found := sh.rules.match(cmd)
+		r, found := sh.ruleFor(cmd)
 		if !found {
 			unmatched = true
 			key := firstWords(cmd.argv, 2)

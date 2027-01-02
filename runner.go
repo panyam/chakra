@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -86,9 +87,10 @@ type RunnerConfig struct {
 	// for cancellation and deadlines only.
 	InstructionsFunc func(context.Context) string
 
-	// MaxSteps caps the steps a turn counts. Zero means 8. Every model call
-	// counts except a free refusal's (#281), so a turn makes at most
-	// MaxSteps + MaxFreeRefusals calls.
+	// MaxSteps caps the steps a turn counts. Zero means 8. A negative value
+	// means no limit, for a turn that somebody watches and can cancel. Every
+	// model call counts except a free refusal's (#281), so a turn with a limit
+	// makes at most MaxSteps + MaxFreeRefusals calls.
 	MaxSteps int
 
 	// MaxFreeRefusals caps the steps per turn that a free refusal makes cost
@@ -327,7 +329,7 @@ func NewRunner(cfg RunnerConfig) (*Runner, error) {
 	if cfg.Provider == nil && cfg.Realtime == nil {
 		return nil, fmt.Errorf("agent: RunnerConfig requires a Provider")
 	}
-	if cfg.MaxSteps <= 0 {
+	if cfg.MaxSteps == 0 {
 		cfg.MaxSteps = defaultMaxSteps
 	}
 	switch {
@@ -681,7 +683,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 		return res, err
 	}
 
-	for step := 1; counted < r.cfg.MaxSteps; step++ {
+	for step := 1; r.stepsLeft(counted) > 0; step++ {
 		// Charge one step to the aggregate tree budget before spending another
 		// model call. The charge fails if prior steps already blew the token cap.
 		if !treeBudget.consumeStep() {
@@ -700,7 +702,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 			}
 		}
 		listed := tools
-		info := StepInfo{Step: step, MaxSteps: r.cfg.MaxSteps, StepsLeft: r.cfg.MaxSteps - counted, Usage: usage, Turn: slices.Clone(added), Emit: emit}
+		info := StepInfo{Step: step, MaxSteps: r.cfg.MaxSteps, StepsLeft: r.stepsLeft(counted), Usage: usage, Turn: slices.Clone(added), Emit: emit}
 		working, recorded, view, err := runStepChain(stepCtx, chain, info, msgs, tools, guided, gen)
 		if err != nil {
 			stepSpan.RecordError(err)
@@ -789,7 +791,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 		added = append(added, assistant)
 
 		if len(resp.ToolCalls) == 0 {
-			info := TurnEndInfo{Step: step, MaxSteps: r.cfg.MaxSteps, StepsLeft: r.cfg.MaxSteps - counted, Text: resp.Text, Usage: usage}
+			info := TurnEndInfo{Step: step, MaxSteps: r.cfg.MaxSteps, StepsLeft: r.stepsLeft(counted), Text: resp.Text, Usage: usage}
 			if stepGuided != nil && !sendGuided {
 				// msgs ends with the free answer; the guided call answers from
 				// what came before it.
@@ -937,6 +939,15 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 	}
 
 	return partial(r.cfg.MaxSteps, fmt.Errorf("%w (%d steps)", ErrMaxSteps, r.cfg.MaxSteps), "max_steps")
+}
+
+// stepsLeft is how many more steps a turn may count after counted of them. With
+// no limit it is math.MaxInt, so a hook's "StepsLeft <= 1" is never true.
+func (r *Runner) stepsLeft(counted int) int {
+	if r.cfg.MaxSteps < 0 {
+		return math.MaxInt
+	}
+	return r.cfg.MaxSteps - counted
 }
 
 // partialResult builds the partial result for a turn that ended early. The

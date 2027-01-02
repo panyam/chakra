@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -210,10 +211,13 @@ type configChanges struct {
 	// compactAt is the compaction limit in tokens, or 0 to leave it alone.
 	compactAt int
 	promptAdd string
+	// prompt replaces the instructions when set. The run drops the preset's
+	// own prompt then.
+	prompt string
 }
 
 func (c configChanges) any() bool {
-	return c.editTools != nil || c.compactAt != 0 || c.promptAdd != ""
+	return c.editTools != nil || c.compactAt != 0 || c.promptAdd != "" || c.prompt != ""
 }
 
 // armSuffix tells an arm with a changed limit or prompt from one without.
@@ -225,6 +229,9 @@ func (c configChanges) armSuffix() string {
 	}
 	if c.promptAdd != "" {
 		s += "+prompt-added"
+	}
+	if c.prompt != "" {
+		s += fmt.Sprintf("+prompt-%.4x", sha256.Sum256([]byte(c.prompt)))
 	}
 	return s
 }
@@ -261,6 +268,9 @@ func (c configChanges) write(config, dir string) (string, error) {
 		// The connection's own limit would win over it.
 		delete(doc["connections"].(map[string]any)["connections"].(map[string]any)[name].(map[string]any), "compactAt")
 	}
+	if c.prompt != "" {
+		doc["instructions"] = c.prompt
+	}
 	if c.promptAdd != "" {
 		old, _ := doc["instructions"].(string)
 		doc["instructions"] = strings.TrimSpace(old + " " + c.promptAdd)
@@ -271,6 +281,19 @@ func (c configChanges) write(config, dir string) (string, error) {
 	}
 	path := filepath.Join(dir, "config.json")
 	return path, os.WriteFile(path, append(b, '\n'), 0o644)
+}
+
+// readPrompt reads a prompt from a text file.
+func readPrompt(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	s := strings.TrimSpace(string(b))
+	if s == "" {
+		return "", fmt.Errorf("%s is empty", path)
+	}
+	return s, nil
 }
 
 // withChecks copies workspace into dir with the fields of the checks file added

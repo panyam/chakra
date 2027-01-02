@@ -25,6 +25,7 @@ pkg github.com/panyam/chakra/ext/files, method (*Source) Tools(context.Context) 
 pkg github.com/panyam/chakra/ext/files, type Config struct
 pkg github.com/panyam/chakra/ext/files, type Config struct, EditTools []string
 pkg github.com/panyam/chakra/ext/files, type Config struct, Exclude []string
+pkg github.com/panyam/chakra/ext/files, type Config struct, ReadOnly bool
 pkg github.com/panyam/chakra/ext/files, type Config struct, Roots []string
 pkg github.com/panyam/chakra/ext/files, type Extension struct
 pkg github.com/panyam/chakra/ext/files, type Extension struct, embedded host.BaseExtension

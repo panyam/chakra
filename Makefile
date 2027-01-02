@@ -316,8 +316,14 @@ CA_SAVE_REQUESTS ?=
 
 coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek, AGENT=codex or AGENT=claude; none runs one stub task)
 	@out='$(if $(filter-out agentchat,$(AGENT)),,$(call bench_out,coding))'; \
-	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $(if $(CA_COMPACT_AT),-compact-at $(CA_COMPACT_AT)) $(if $(CA_PROMPT_ADD),-prompt-add '$(CA_PROMPT_ADD)') $(if $(CA_CHECKS),-checks $(CA_CHECKS)) $(if $(CA_SAVE_REQUESTS),-save-requests) $${out:+-record "$$out"}) && \
+	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $(if $(CA_COMPACT_AT),-compact-at $(CA_COMPACT_AT)) $(if $(CA_PROMPT_ADD),-prompt-add '$(CA_PROMPT_ADD)') $(if $(CA_PRESET),-preset $(CA_PRESET)) $(if $(CA_PROMPT_FILE),-prompt-file $(CA_PROMPT_FILE)) $(if $(CA_CHECKS),-checks $(CA_CHECKS)) $(if $(CA_SAVE_REQUESTS),-save-requests) $${out:+-record "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench coding "$$out"; }
+
+# Small repos with one trap each (#695), to see what a line of the prompt does.
+# HABITS is how many times each runs.
+HABITS ?= 10
+coding-agent-habits: ## Run the coding agent on 11 small traps, to compare prompts (LIVE=deepseek, CA_PRESET=, CA_PROMPT_FILE=, CA_ONLY=tests-disagree; no LIVE runs a scripted model)
+	@cd examples/coding-agent && go run . -habits $(if $(LIVE),$(HABITS),1) $(if $(LIVE),-live $(LIVE)) $(if $(CA_TASKS),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_PRESET),-preset $(CA_PRESET)) $(if $(CA_PROMPT_FILE),-prompt-file $(CA_PROMPT_FILE))
 
 # Sends one saved model call again with something changed (#769). REPLAY_TASK
 # is a task's folder under CA_OUT. Its base commit comes from CA_TASKS. With no

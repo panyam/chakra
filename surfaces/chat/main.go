@@ -23,8 +23,8 @@ import (
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/surfaces"
-	"github.com/panyam/chakra/surfaces/coding"
 	"github.com/panyam/chakra/surfaces/internal/telemetry"
+	"github.com/panyam/chakra/surfaces/presets"
 	"github.com/panyam/chakra/surfaces/profiles"
 
 	"github.com/spf13/cobra"
@@ -116,7 +116,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.String("model", "", "model identifier (when no config)")
 	fl.String("api-key-env", "", "env var holding the model API key")
 	fl.String("instructions", "You are a helpful assistant with access to tools.", "system prompt (when no config)")
-	fl.Int("max-steps", 0, "max model calls per turn (0 = default)")
+	fl.Int("max-steps", 0, "max model calls per turn. 0 takes the config's maxSteps, and without one there is no limit, or 250 under exec")
 	fl.Int("max-tree-steps", 0, "cap total model steps across a turn's whole sub-agent tree (0 = unbounded)")
 	fl.Int("max-tree-tokens", 0, "cap total tokens across a turn's whole sub-agent tree (0 = unbounded)")
 	fl.Int("max-event-log", 100000, "cap the in-memory session event log to N entries, evicting the oldest (deep replay from --session-store keeps a persisted session lossless; 0 = unbounded)")
@@ -154,7 +154,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	fl.Bool("no-checkpoint", false, "with --workspace, skip the file snapshot taken before each write, disabling /undo and /checkpoints")
 	fl.String("workspace-config", "", "with --workspace, a JSON file adding what flags cannot express: the exec allowlist (commands the agent may run, sandboxed), language servers, and the repo map. See examples/dogfood/workspace.json")
 	fl.String("checkpoint-store", "", "with --workspace, where snapshots live (empty = under the first workspace directory). Worth setting when there are several, since a store inside a workspace is a directory the agent can also read and edit)")
-	fl.String("preset", "", "\"coding\" adds the coding agent's setup: the stuck detector, on top of --config and --workspace")
+	fl.String("preset", "", "how the agent behaves, over --config and --workspace-config: \"coding\", \"reviewer\" (can't edit), a folder under ~/.chakra/presets, or a path to one. \"a,b\" combines two, and \"a,-stuck\" leaves a part out")
 	fl.String("exporter", "", "telemetry exporter: stdout | otlp | auto (empty = off)")
 	fl.String("otlp-endpoint", "", "OTLP gRPC endpoint (default localhost:4317)")
 	if err := v.BindPFlags(fl); err != nil {
@@ -208,9 +208,6 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 	// too), so the aggregate cost rail can be set without editing JSON.
 	// --max-steps overrides the config's cap the same way, so a headless run
 	// can be bounded without editing JSON.
-	if n := v.GetInt("max-steps"); n > 0 {
-		cfg.MaxSteps = n
-	}
 	if n := v.GetInt("max-tree-steps"); n > 0 {
 		cfg.MaxTreeSteps = n
 	}
@@ -254,12 +251,18 @@ func buildApp(ctx context.Context, v *viper.Viper, surfaceOpts []host.AppOption,
 	if threshold := v.GetInt("offload-threshold"); threshold > 0 {
 		cfg.Offload = &host.OffloadConfig{ThresholdBytes: threshold}
 	}
-	wsCfg, err := workspaceConfig(v)
+	preset, err := presets.Parse(v.GetString("preset"))
 	if err != nil {
 		closeAll()
-		return nil, err
+		return nil, fmt.Errorf("--preset: %w", err)
 	}
-	if err := coding.ApplyPreset(v.GetString("preset"), cfg); err != nil {
+	preset.Apply(cfg)
+	// The flag is about this run, so it wins over a preset too.
+	if n := v.GetInt("max-steps"); n > 0 {
+		cfg.MaxSteps = n
+	}
+	wsCfg, err := workspaceConfig(v, preset)
+	if err != nil {
 		closeAll()
 		return nil, err
 	}
@@ -393,7 +396,7 @@ func main() {
 // defaults". Passing nil for the empty case keeps the built-in list. As a
 // result the CLI can't express "exclude nothing", and that is the better of
 // the two things to lose.
-func workspaceConfig(v *viper.Viper) (surfaces.WorkspaceConfig, error) {
+func workspaceConfig(v *viper.Viper, preset *presets.Preset) (surfaces.WorkspaceConfig, error) {
 	var exclude []string
 	if ex := v.GetStringSlice("workspace-exclude"); len(ex) > 0 {
 		exclude = ex
@@ -404,7 +407,7 @@ func workspaceConfig(v *viper.Viper) (surfaces.WorkspaceConfig, error) {
 		CheckpointStore: v.GetString("checkpoint-store"),
 		NoCheckpoint:    v.GetBool("no-checkpoint"),
 	}
-	err := cfg.LoadFile(v.GetString("workspace-config"))
+	err := preset.LoadWorkspace(&cfg, v.GetString("workspace-config"))
 	return cfg, err
 }
 

@@ -32,8 +32,8 @@ import (
 	"github.com/panyam/chakra/server"
 	webv1 "github.com/panyam/chakra/server/gen/go/chakra/web/v1"
 	agentsurfaces "github.com/panyam/chakra/surfaces"
-	"github.com/panyam/chakra/surfaces/coding"
 	"github.com/panyam/chakra/surfaces/internal/telemetry"
+	"github.com/panyam/chakra/surfaces/presets"
 	"github.com/panyam/chakra/surfaces/profiles"
 	web "github.com/panyam/chakra/surfaces/web"
 	"github.com/panyam/mcpkit/core"
@@ -70,7 +70,7 @@ func main() {
 	accessToken := flag.String("access-token", os.Getenv("AGENTWEB_ACCESS_TOKEN"), "require this token in the X-Agentweb-Token header on every API call (default $AGENTWEB_ACCESS_TOKEN). Set it whenever the server is reachable by anyone but you")
 	model := flag.String("model", "", "override the model of the active connection (or of the config's single model) at startup")
 	active := flag.String("active", "", "override the active chat connection at startup (a name in the config's connections; default = the config's active)")
-	preset := flag.String("preset", "", "\"coding\" gives every session the coding agent's setup: the stuck detector, on top of --config and --workspace")
+	preset := flag.String("preset", "", "how a session's agent behaves unless it picks another: \"coding\", \"reviewer\" (can't edit), a folder under ~/.chakra/presets, or a path to one. \"a,b\" combines two, and \"a,-stuck\" leaves a part out")
 	var mem memoryOptions
 	mem.addFlags(flag.CommandLine)
 	compactTokens := flag.Int("compact-tokens", 0, "compact history when its estimated token count exceeds N: summarize the head, keep a recent tail (0 = the config's compaction)")
@@ -137,14 +137,17 @@ func main() {
 		defer tel.Shutdown(context.Background())
 		opts.telemetry = tel
 	}
-	if err := coding.ApplyPreset(opts.preset, &host.Config{}); err != nil {
-		log.Fatalf("agentweb: %v", err)
+	if _, err := presets.Parse(opts.preset); err != nil {
+		log.Fatalf("agentweb: --preset: %v", err)
 	}
 	if err := checkInstructions(opts.instructions); err != nil {
 		log.Fatalf("agentweb: %v", err)
 	}
 	mgr := newSessionManager(&opts)
 	svcOpts := []web.Option{web.WithWatchWindow(*watchWindow)}
+	if !*byok {
+		svcOpts = append(svcOpts, server.WithPresets(sessionPresets()))
+	}
 	if co.dir != "" {
 		if *byok {
 			log.Fatalf("agentweb: --coding needs the server's own keys, so it can't be used with --byok")
@@ -318,6 +321,9 @@ func newSessionManager(o *appOptions) *web.SessionManager {
 	o.sessions = web.NewSessionManagerFor(func(_ context.Context, s web.SessionSpec) (*host.App, error) {
 		each := *o
 		each.sessionID = s.ID
+		if s.Preset != "" {
+			each.preset = s.Preset
+		}
 		return buildApp(each)
 	}, o.store)
 	return o.sessions
@@ -345,6 +351,24 @@ func (o appOptions) spec(cfg *host.Config, options ...host.AppOption) agentsurfa
 	return s
 }
 
+// sessionPresets lets a client pick any preset by name. Their folders are on
+// this machine, so it can't pick one by path.
+func sessionPresets() server.Presets {
+	return server.Presets{
+		List: func() []server.Preset {
+			var out []server.Preset
+			for _, p := range presets.List() {
+				out = append(out, server.Preset{Name: p.Name, Description: p.Description})
+			}
+			return out
+		},
+		Check: func(spec string) error {
+			_, err := presets.ParseNames(spec)
+			return err
+		},
+	}
+}
+
 // checkInstructions rejects an --instructions value that names no preset. It
 // runs at startup, so the error shows before the first session.
 func checkInstructions(name string) error {
@@ -368,7 +392,12 @@ func buildApp(o appOptions) (*host.App, error) {
 	// different tools.
 	build := func(spec agentsurfaces.AppSpec) (*host.App, error) {
 		spec.Workspace = agentsurfaces.WorkspaceConfig{Roots: o.workspace, NoCheckpoint: o.noCheckpoint, CheckpointStore: o.checkpointStore}
-		if err := spec.Workspace.LoadFile(o.workspaceConfig); err != nil {
+		preset, err := presets.Parse(o.preset)
+		if err != nil {
+			return nil, err
+		}
+		preset.Apply(spec.Config)
+		if err := preset.LoadWorkspace(&spec.Workspace, o.workspaceConfig); err != nil {
 			return nil, err
 		}
 		spec.Options = append(spec.Options, allowedRoots(spec.Config, o.workspace...))
@@ -405,9 +434,6 @@ func buildApp(o appOptions) (*host.App, error) {
 	}
 	spec := o.spec(cfg, host.WithElicitationUI(awaitSurface))
 	spec.Active, spec.Model = o.active, o.model
-	if err := coding.ApplyPreset(o.preset, cfg); err != nil {
-		return nil, err
-	}
 	return build(spec)
 }
 

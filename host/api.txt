@@ -59,6 +59,7 @@ pkg github.com/panyam/chakra/host, const OutsideAsk
 pkg github.com/panyam/chakra/host, const OutsideRefuse
 pkg github.com/panyam/chakra/host, const SessionMessageSource
 pkg github.com/panyam/chakra/host, const ToolResultIndent
+pkg github.com/panyam/chakra/host, const UnattendedMaxSteps
 pkg github.com/panyam/chakra/host, func AuditRecords(context.Context, agent.RunStore, string) ([]AuditRecord, error)
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)
@@ -296,6 +297,7 @@ pkg github.com/panyam/chakra/host, type Config struct, Memory *MemoryConfig
 pkg github.com/panyam/chakra/host, type Config struct, MetaTools bool
 pkg github.com/panyam/chakra/host, type Config struct, Model ModelConfig
 pkg github.com/panyam/chakra/host, type Config struct, Offload *OffloadConfig
+pkg github.com/panyam/chakra/host, type Config struct, ReadOnlyTools bool
 pkg github.com/panyam/chakra/host, type Config struct, RequiredTimeoutSec int
 pkg github.com/panyam/chakra/host, type Config struct, Roots []string
 pkg github.com/panyam/chakra/host, type Config struct, RunnerControl bool

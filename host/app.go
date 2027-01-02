@@ -927,8 +927,11 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// and the stub is a normal ToolResult. So the transcript and persisted
 	// log see exactly what the model saw.
 	var runnerTools agent.ToolSource = multi
+	if cfg.ReadOnlyTools {
+		runnerTools = agent.NewFilterSource(multi, offeredReadOnly)
+	}
 	if cfg.Offload != nil {
-		runnerTools = agent.NewOffloadingSource(multi, app.blobs, cfg.Offload.toAgent())
+		runnerTools = agent.NewOffloadingSource(runnerTools, app.blobs, cfg.Offload.toAgent())
 	}
 
 	// The default system prompt is base instructions followed by the connected

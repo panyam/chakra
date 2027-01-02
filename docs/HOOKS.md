@@ -328,6 +328,11 @@ steps and a turn-end check from the host's parts, and returns a plain
 `RunnerConfig`. Its stages have exported names, so `presets.Replace` and
 `presets.Remove` change one of them, and the host appends its own.
 
+A host's own presets are in `surfaces/presets` (#811). One holds a prompt, a limit on tools, and
+workspace settings, and adds no hook. It changes the config and the workspace file before the
+host is built. `Config.ReadOnlyTools`, behind the `reviewer` preset, filters the tool source under
+the Runner. So a hidden tool is neither offered nor callable.
+
 ## In a voice session
 
 A speech-to-speech model keeps one connection open for a whole call and runs its own loop.

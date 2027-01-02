@@ -61,7 +61,7 @@ func text(s string) chakratest.StubTurn { return chakratest.StubTurn{Text: s} }
 
 func (d *desk) chat(t *testing.T, owner string) string {
 	t.Helper()
-	id, _, err := d.mgr.create(context.Background(), owner, nil)
+	id, _, err := d.mgr.create(context.Background(), SessionInfo{Owner: owner})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -265,3 +265,39 @@ func TestAWildcardCannotPickTheRule(t *testing.T) {
 		t.Errorf("quoted: %+v", got)
 	}
 }
+
+// Each set picks its own rule, and the stricter one decides. So a longer
+// prefix in one set can't loosen the other.
+func TestTheStricterOfTwoRuleSetsDecides(t *testing.T) {
+	sh := &shell{
+		rules: mustRules(t, []PrefixRule{
+			{Prefix: [][]string{{"git"}, {"push"}}, Decision: Forbidden},
+			{Prefix: [][]string{{"go"}}, Decision: Allow},
+			{Prefix: [][]string{{"ls"}}, Decision: Allow},
+		}),
+		more: mustRules(t, []PrefixRule{
+			{Prefix: [][]string{{"git"}, {"push"}, {"origin"}}, Decision: Allow},
+			{Prefix: [][]string{{"go"}, {"test"}}, Decision: Prompt},
+			{Prefix: [][]string{{"make"}}, Decision: Allow},
+			{Prefix: [][]string{{"ls"}, {"-R"}}, Decision: Forbidden},
+		}),
+	}
+	for cmd, want := range map[string]Decision{
+		"git push origin": Forbidden,
+		"go test ./...":   Prompt,
+		"go vet":          Allow,
+		"make build":      Allow,
+		"ls -l":           Allow,
+		"ls -R":           Forbidden,
+		"curl x":          "",
+	} {
+		r, ok := sh.ruleFor(scriptCommand{argv: words(cmd), wild: -1})
+		if r.Decision != want || ok != (want != "") {
+			t.Errorf("%q: %q, %v, want %q", cmd, r.Decision, ok, want)
+		}
+	}
+	// ls -* could become ls -R, which one set forbids.
+	if r, ok := sh.ruleFor(scriptCommand{argv: words("ls -*"), wild: 1}); ok {
+		t.Errorf("ls -*: %+v, want no rule", r)
+	}
+}

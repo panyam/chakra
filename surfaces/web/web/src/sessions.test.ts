@@ -282,15 +282,39 @@ describe("the server's list (#722)", () => {
     expect(store.workingIn("/w/c")).toEqual([]);
   });
 
-  it("asks for no sources on chat's list or on a session's page", async () => {
-    for (const page of [chatList, at(codeList, "coding-1")]) {
-      const { store, client } = listing(new MemStorage(), () => [coding("coding-1")], page);
-      client.listProducts = async () => {
-        throw new Error("asked");
-      };
+  it("doesn't ask what a new session can have on a session's page", async () => {
+    const { store, client } = listing(new MemStorage(), () => [coding("coding-1")], at(codeList, "coding-1"));
+    let asked = 0;
+    client.listProducts = async () => (asked++, { products: [], presets: [] });
+    await store.refresh();
+    expect(asked).toBe(0);
+  });
+
+  it("offers the server's presets on every list, and starts a session with the picked one", async () => {
+    for (const page of [chatList, codeList]) {
+      const { store, client } = listing(new MemStorage(), () => [coding("coding-1", { preset: { name: "reviewer" } })], page);
+      const reviewer = { name: "reviewer", description: "Can't edit" };
+      const created: any[] = [];
+      client.listProducts = async () => ({ products: [{ name: "coding", sources: [] }], presets: [reviewer] });
+      client.createSession = async (req: any) => (created.push(req), { sessionId: "x" });
+      expect(store.presets()).toEqual([]);
       await store.refresh();
-      expect(store.error()).toBe("");
+      expect(store.presets()).toEqual([reviewer]);
+      await store.start([], "reviewer");
+      await store.start();
+      expect(created.map((r) => r.preset?.name)).toEqual(["reviewer", undefined]);
+      if (page === codeList) expect(store.rows[0].preset).toBe("reviewer");
     }
+  });
+
+  it("takes a server without ListProducts as one with nothing to pick", async () => {
+    const { store, client } = listing(new MemStorage(), () => [], codeList);
+    client.listProducts = async () => {
+      throw new ConnectError("no such method", Code.Unimplemented);
+    };
+    await store.refresh();
+    expect(store.stale()).toBe(false);
+    expect(store.sources()).toEqual([]);
   });
 
   it("stays put and says why when a session can't start", async () => {

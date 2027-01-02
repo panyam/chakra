@@ -500,6 +500,21 @@ func TestRealtimeStopsAModelThatNeverStopsCalling(t *testing.T) {
 	})
 }
 
+func TestRealtimeWithNoStepLimitKeepsAnswering(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := startCall(t, RunnerConfig{Tools: &recordingTools{names: []string{"lookup"}}, MaxSteps: -1})
+		f.server(says("u1", "hi")...)
+		f.server(replies("a1", "", "lookup")...)
+		f.server(replies("a2", "", "lookup")...)
+		synctest.Wait()
+		select {
+		case <-f.over:
+			t.Errorf("the session ended: %v", f.err)
+		default:
+		}
+	})
+}
+
 // Every RunnerConfig field is either honored by a session or refused. A new
 // field fails this test until someone decides which.
 // One reply asks for two tools. The model hears about each when it's done, and

@@ -1,7 +1,7 @@
 import { For, Show, createSignal } from "solid-js";
 import { SolidIsland } from "@panyam/tsappkit-solid";
 import type { EventBus } from "@panyam/tsappkit";
-import type { SessionSource } from "@panyam/chakra-web";
+import type { Preset, SessionSource } from "@panyam/chakra-web";
 import { SessionTable } from "./SessionTable.js";
 import type { SessionsStore } from "./sessions.js";
 import { PROVIDER_TYPES, maskKey, newId } from "./settings.js";
@@ -202,9 +202,28 @@ function Sources(props: { sources: SessionSource[]; workingIn: (id: string) => s
   );
 }
 
+// Presets picks how a new session's agent behaves. The first choice leaves it
+// to the server.
+function Presets(props: { presets: Preset[]; picked: string; setPicked: (name: string) => void }) {
+  const described = () => props.presets.find((x) => x.name === props.picked)?.description ?? "";
+  return (
+    <label class="ss-field ss-preset">
+      <span>A new session behaves as</span>
+      <select class="ss-input" value={props.picked} onChange={(e) => props.setPicked(e.currentTarget.value)}>
+        <option value="">the server's default</option>
+        <For each={props.presets}>{(x) => <option value={x.name}>{x.name}</option>}</For>
+      </select>
+      <Show when={described()}>
+        <span class="ss-sub">{described()}</span>
+      </Show>
+    </label>
+  );
+}
+
 function Sessions(props: { store: SessionsStore }) {
   const s = props.store;
   const [chosen, setChosen] = createSignal<string[]>([]);
+  const [preset, setPreset] = createSignal("");
   const offered = () => s.sources() ?? [];
   const picked = () => (offered().length === 1 ? [offered()[0].id] : chosen());
   const ready = () => s.sources() !== null && (offered().length === 0 || picked().length > 0);
@@ -214,13 +233,16 @@ function Sessions(props: { store: SessionsStore }) {
       <div class="ss-head">
         <h1 class="ss-title">Sessions</h1>
         <Show when={s.source() === "server"}>
-          <button type="button" class="ss-btn ss-primary" disabled={s.busy() || !ready()} onClick={() => void s.start(picked())}>
+          <button type="button" class="ss-btn ss-primary" disabled={s.busy() || !ready()} onClick={() => void s.start(picked(), preset())}>
             {s.busy() ? "Starting…" : "New session"}
           </button>
         </Show>
       </div>
       <Show when={s.source() === "server" && offered().length > 0}>
         <Sources sources={offered()} workingIn={s.workingIn} picked={picked()} setPicked={setChosen} />
+      </Show>
+      <Show when={s.source() === "server" && s.presets().length > 0}>
+        <Presets presets={s.presets()} picked={preset()} setPicked={setPreset} />
       </Show>
       <Show when={s.stale()}>
         <div class="ss-error">The server didn't answer. This list may be old.</div>

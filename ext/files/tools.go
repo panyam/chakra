@@ -58,6 +58,11 @@ type Config struct {
 	// A connection's own editTools wins over this one, for the calls that
 	// connection answers (#769). See Extension.SetConnections.
 	EditTools []string
+
+	// ReadOnly offers only read_file, list_files and search_files. It wins
+	// over EditTools, a connection's included, and a call to any other tool
+	// is refused.
+	ReadOnly bool
 }
 
 // Source serves the workspace tools over agent.ToolSource. They are
@@ -85,6 +90,9 @@ type Source struct {
 	byConnection map[string][]string
 	// seen holds the texts the agent was given, by file and hash.
 	seen *seenTexts
+	// readOnly is Config.ReadOnly.
+	readOnly bool
+
 	// writing is held while a tool compares a file with what the agent saw and
 	// then writes it. Two edits in one reply run in parallel, and each has to
 	// see the other's.
@@ -139,7 +147,10 @@ func NewSource(cfg Config) (*Source, error) {
 		}
 		return nil, err
 	}
-	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs, editTools: cfg.EditTools, seen: newSeenTexts()}, nil
+	if cfg.ReadOnly {
+		defs = slices.DeleteFunc(defs, writes)
+	}
+	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs, readOnly: cfg.ReadOnly, editTools: cfg.EditTools, seen: newSeenTexts()}, nil
 }
 
 // editFor is the edit tools the named connection is offered: its own setting,
@@ -170,6 +181,9 @@ func (s *Source) setConnections(own map[string][]string) error {
 	defs, err := editToolDefs(union)
 	if err != nil {
 		return err
+	}
+	if s.readOnly {
+		return nil
 	}
 	s.defs, s.byConnection = defs, own
 	return nil
@@ -218,6 +232,12 @@ func (s *Source) Close() error {
 // so. Each tool gets a fresh map, since a caller may write into a ToolDef's
 // annotations.
 func readOnly() map[string]any { return map[string]any{"readOnlyHint": true} }
+
+// writes reports whether the tool can change a file.
+func writes(d core.ToolDef) bool {
+	ro, _ := d.Annotations["readOnlyHint"].(bool)
+	return !ro
+}
 
 // editToolDefs is the tool list with the editing tools the config asks for.
 func editToolDefs(want []string) ([]core.ToolDef, error) {
@@ -494,6 +514,9 @@ func (s *Source) Tools(context.Context) ([]core.ToolDef, error) {
 // anchor matched twice, add context". The ToolSource contract reserves a
 // returned error for a dispatch that never happened.
 func (s *Source) Call(ctx context.Context, name string, args map[string]any) (*core.ToolResult, error) {
+	if s.readOnly && !slices.ContainsFunc(s.defs, func(d core.ToolDef) bool { return d.Name == name }) {
+		return toolError(name + " isn't available: this workspace is read-only"), nil
+	}
 	switch name {
 	case "read_file":
 		return s.read(ctx, args), nil

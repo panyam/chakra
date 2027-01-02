@@ -57,18 +57,19 @@ and each target is a build and one command, such as
 
 ## What is in the files
 
-- `config.json` holds the host settings. Those are the instructions, the
-  connections, a step limit, the stuck detector, offloading, and `read-only-auto` approval.
+- The prompt isn't here. It comes from `--preset coding`
+  (`surfaces/presets/coding.md`), which every chakra coding agent shares (#695).
+- `config.json` holds the host settings. Those are the
+  connections, the stuck detector, offloading, and `read-only-auto` approval.
   Offloading stores any result over 16 KiB and hands the model a stub. So when
   a long test run fails, the model still sees all of it, by grepping the stored
   copy with `read_tool_result`. The store is in memory, so a resumed session's
-  stubs point at nothing. A coding turn reads, edits, runs a test, reads the
-  failure and fixes it. The agent's default of 8 steps ran out halfway through
-  that on the first run. At 40, both deepseek and gpt-5.5 made their first
-  edit only when the steps-left note appeared, at step 31. So `maxSteps` is
-  150, as a safety net, and `stuck` ends a run that repeats itself. On the
-  coding-agent exercise, 150 steps raised gpt-5.5 from 17/34 checks to 28/34
-  and deepseek from 9/34 to 21/34 (#686). `deepseek` and `gpt-5.5` have
+  stubs point at nothing. There is no `maxSteps`, so a session you watch has no
+  [step limit](../../surfaces/chat/README.md#there-is-no-step-limit), and `agentchat exec` stops at 250.
+  A lower one cuts off real work: 150 steps in place of 40 raised gpt-5.5 from 17/34 checks to 28/34
+  on the coding-agent exercise, and deepseek from 9/34 to 21/34 (#686). The biggest task took
+  deepseek 209 to 248 steps ([the numbers](../coding-agent/README.md#the-shared-prompt)). `stuck`
+  tells a model when it repeats itself. `deepseek` and `gpt-5.5` have
   windows of about 1M tokens, so their `compactAt` is 150000. At the shared limit
   of 60000, a summary replaced files they had just read, and they read them again
   ([the numbers](../coding-agent/README.md#when-to-compact)). Under `read-only-auto`, reads,
