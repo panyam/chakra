@@ -101,7 +101,7 @@ examples live in `examples/`, and `examples/README.md` explains what each one de
 make test              # every module
 make test-examples     # the SDK examples
 make testall           # both, plus every gate below
-make ci                # everything CI runs, group by group (scripts/ci.sh)
+make ci                # everything CI runs, several groups at once (scripts/ci.sh)
 make tidy-all          # required after touching a shared import
 make setup-hooks       # install local-ci's pre-commit and pre-push hooks
 make pg                # playground: demo server + agentchat TUI
