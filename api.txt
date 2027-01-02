@@ -1209,6 +1209,7 @@ pkg github.com/panyam/chakra, var ErrMaxSteps
 pkg github.com/panyam/chakra, var ErrNoToolCall
 pkg github.com/panyam/chakra, var ErrNotAvailableNow
 pkg github.com/panyam/chakra, var ErrNotReadOnly
+pkg github.com/panyam/chakra, var ErrReplyCut
 pkg github.com/panyam/chakra, var ErrReplySilent
 pkg github.com/panyam/chakra, var ErrRunDeleteUnsupported
 pkg github.com/panyam/chakra, var ErrSignalAbort
@@ -1819,6 +1820,7 @@ pkg github.com/panyam/chakra/provider, const GuidedDialectLlamaCpp GuidedDialect
 pkg github.com/panyam/chakra/provider, const GuidedDialectOllama GuidedDialect
 pkg github.com/panyam/chakra/provider, const GuidedDialectVLLM GuidedDialect
 pkg github.com/panyam/chakra/provider, const PlaceholderThoughtSignature
+pkg github.com/panyam/chakra/provider, func CutOff(error) error
 pkg github.com/panyam/chakra/provider, func IdleTimeoutClient(*http.Client, time.Duration) *http.Client
 pkg github.com/panyam/chakra/provider, func NewAnthropic(AnthropicConfig) (*Anthropic, error)
 pkg github.com/panyam/chakra/provider, func NewFailover(FailoverConfig) (*Failover, error)

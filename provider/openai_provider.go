@@ -320,7 +320,7 @@ func (p *OpenAI) Stream(ctx context.Context, req agent.ProviderRequest) (agent.S
 	}
 	_, safeToReal := toolNameMaps(req.Tools)
 	st := &openaiStream{nameMap: safeToReal, sigs: p.sigs}
-	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode}
+	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode, mustFinish: true}
 	if p.cfg.TextToolCalls && len(req.Tools) > 0 {
 		return newTextCallStream(st, safeToReal), nil
 	}
@@ -354,8 +354,8 @@ func (p *OpenAI) Generate(ctx context.Context, req agent.ProviderRequest) (*agen
 		Usage   *oaUsage   `json:"usage"`
 		Timings *oaTimings `json:"timings"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&full); err != nil {
-		return nil, fmt.Errorf("agent: decode completion: %w", err)
+	if err := decodeReply(resp.Body, &full, "completion"); err != nil {
+		return nil, err
 	}
 	if len(full.Choices) == 0 {
 		return nil, fmt.Errorf("agent: completion had no choices")
@@ -777,8 +777,9 @@ type oaChunk struct {
 		FinishReason *string     `json:"finish_reason"`
 		Logprobs     *oaLogprobs `json:"logprobs"`
 	} `json:"choices"`
-	Usage   *oaUsage   `json:"usage"`
-	Timings *oaTimings `json:"timings"`
+	Usage   *oaUsage    `json:"usage"`
+	Timings *oaTimings  `json:"timings"`
+	Error   streamError `json:"error"`
 }
 
 // openaiStream adapts the SSE body to the Stream interface via servicekit's
@@ -811,6 +812,9 @@ func (s *openaiStream) decode(payload string) ([]agent.Delta, bool, error) {
 	var chunk oaChunk
 	if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
 		return nil, false, fmt.Errorf("agent: bad SSE chunk: %w", err)
+	}
+	if chunk.Error.sent {
+		return nil, false, chunk.Error.err()
 	}
 	return s.chunkDeltas(chunk), false, nil
 }

@@ -1024,6 +1024,22 @@ reply that is still arriving. So `provider.IdleTimeoutClient` times each read in
 - A test server must read the request's body. Until it does, Go doesn't notice that the client left,
   and `httptest.Server.Close` hangs.
 
+### A reply that is cut off (#806)
+
+A server restarts halfway through a reply, and the client gets `unexpected EOF`. Or a proxy loses the
+model server and ends its own response normally, and the client gets no error at all. The half reply
+then counted as a whole one. A tool call whose arguments hadn't arrived ran with none.
+
+- The providers return `agent.ErrReplyCut` for both, and the Runner asks again as it does for silence.
+  The two share one retry. The Runner waits a second after a cut, since a server that restarts
+  refuses connections for a moment.
+- Either end marker is enough. An OpenAI-style server may send only `finish_reason` or only `[DONE]`.
+  A server that sends neither fails every turn.
+- A fake server in a test has to finish its reply too. Plain JSON in answer to a streaming call is a
+  cut reply.
+- Anthropic's SDK puts read errors, failed requests and the server's own errors in one `Err`.
+  `markCut` in `provider/anthropic` marks the read errors as they happen.
+
 ## Host wiring
 
 Reusable host application core in `host/`: config loading (providers, servers, policies,

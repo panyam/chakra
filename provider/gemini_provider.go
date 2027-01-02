@@ -163,7 +163,7 @@ func (p *Gemini) Stream(ctx context.Context, req agent.ProviderRequest) (agent.S
 	}
 	_, safeToReal := toolNameMaps(req.Tools)
 	st := &geminiStream{p: p, nameMap: safeToReal}
-	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode}
+	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode, mustFinish: true}
 	return st, nil
 }
 
@@ -180,8 +180,8 @@ func (p *Gemini) Generate(ctx context.Context, req agent.ProviderRequest) (*agen
 	}
 	defer resp.Body.Close()
 	var full geminiResponse
-	if err := json.NewDecoder(resp.Body).Decode(&full); err != nil {
-		return nil, fmt.Errorf("agent: decode generateContent: %w", err)
+	if err := decodeReply(resp.Body, &full, "generateContent"); err != nil {
+		return nil, err
 	}
 	_, safeToReal := toolNameMaps(req.Tools)
 	out := &agent.ProviderResponse{}
@@ -612,6 +612,7 @@ type geminiResponse struct {
 		BlockReason string `json:"blockReason"`
 	} `json:"promptFeedback"`
 	UsageMetadata *geminiUsage `json:"usageMetadata"`
+	Error         streamError  `json:"error"`
 }
 
 // parts returns the first candidate's parts. The provider asks for one
@@ -692,6 +693,9 @@ func (s *geminiStream) decode(payload string) ([]agent.Delta, bool, error) {
 	var chunk geminiResponse
 	if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
 		return nil, false, fmt.Errorf("agent: bad SSE event: %w", err)
+	}
+	if chunk.Error.sent {
+		return nil, false, chunk.Error.err()
 	}
 	var out []agent.Delta
 	for _, part := range chunk.parts() {

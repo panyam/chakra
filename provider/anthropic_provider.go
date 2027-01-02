@@ -119,7 +119,7 @@ func (p *Anthropic) Stream(ctx context.Context, req agent.ProviderRequest) (agen
 	}
 	_, safeToReal := toolNameMaps(req.Tools)
 	st := &anthropicStream{nameMap: safeToReal}
-	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode}
+	st.sseStream = sseStream{ctx: ctx, body: resp.Body, events: ssehttp.NewSSEEventReader(resp.Body), decode: st.decode, mustFinish: true}
 	return st, nil
 }
 
@@ -144,8 +144,8 @@ func (p *Anthropic) Generate(ctx context.Context, req agent.ProviderRequest) (*a
 		StopReason string                  `json:"stop_reason"`
 		Usage      *anthropicUsage         `json:"usage"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&full); err != nil {
-		return nil, fmt.Errorf("agent: decode message: %w", err)
+	if err := decodeReply(resp.Body, &full, "message"); err != nil {
+		return nil, err
 	}
 
 	out := &agent.ProviderResponse{FinishReason: full.StopReason}

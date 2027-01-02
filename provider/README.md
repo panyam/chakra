@@ -24,6 +24,11 @@ A call fails with `agent.ErrReplySilent` when the server sends nothing for ten m
 starts the wait again. The llama.cpp, vLLM and Ollama presets set no limit unless `IdleTimeout` says so.
 An `HTTPClient` of your own has no limit either. Wrap it in `IdleTimeoutClient` to get one.
 
+A call fails with `agent.ErrReplyCut` when the connection breaks after the reply began, or when the
+reply ends without its finish marker. An OpenAI-compatible server has to send a `finish_reason` or
+`[DONE]`. The Runner sends a silent or cut call once more. An error that the server sends partway
+isn't retried. It fails the turn with the server's message.
+
 Set `MaxTokens` on every connection. `NewAnthropic` falls back to 4096 without it. A local server
 with no cap runs until its context is full. A reply cut off at the cap looks finished, so the turn
 carries on with a half-written file or patch.

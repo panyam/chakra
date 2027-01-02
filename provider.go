@@ -500,6 +500,15 @@ var ErrUnsupportedParam = errors.New("agent: provider does not support request p
 // with its own transport can too.
 var ErrReplySilent = errors.New("agent: the model sent nothing")
 
+// ErrReplyCut means a reply started and then broke off (#806). Imagine a server
+// that restarts halfway through an answer. The error that wraps it holds the
+// cause, such as io.ErrUnexpectedEOF. The Runner sends such a call once more.
+//
+// A Provider returns it only after the server began to answer. A request that
+// failed before that, and an error the server sent as its answer, are different
+// failures and keep their own errors.
+var ErrReplyCut = errors.New("agent: the reply was cut off")
+
 // Kind returns the one constraint kind g sets, one of the Guided* names
 // Capabilities.Guided lists. It returns ErrUnsupportedParam when g sets
 // none or several, since no provider sends more than one. A provider calls

@@ -24,8 +24,8 @@ const (
 	// longer part of the conversation, so a surface removes it or marks it
 	// withdrawn. Under HoldSentence the sentences already sent stay. Text then
 	// holds them, and a surface leaves them alone (#629).
-	// The Runner sends it too when a reply went silent and it asks the model
-	// again (ErrReplySilent, #796). The next deltas then belong to the same
+	// The Runner sends it too when a reply went silent or broke off and it asks
+	// the model again (ErrReplySilent, #796, and ErrReplyCut, #806). The next deltas then belong to the same
 	// step, with a new MessageID, and no EventStep comes between.
 	// MessageID is the id those events had. Reason is the verdict's Retry or
 	// Stop text. It comes before the step's EventStep, and it is sent even
