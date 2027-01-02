@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/panyam/mcpkit/core"
 )
@@ -383,5 +385,72 @@ func TestOffloadedRef(t *testing.T) {
 		if ref, ok := OffloadedRef(res); ok {
 			t.Errorf("OffloadedRef(%+v) = %q, want none", res, ref)
 		}
+	}
+}
+
+// TestReadToolResult_IsBounded is the regression for #826. A search matched
+// one minified line of 1.1 MB, the whole line joined the conversation, and the
+// turn failed for context size.
+func TestReadToolResult_IsBounded(t *testing.T) {
+	long := strings.Repeat("x", 600_000) + "needle" + strings.Repeat("y", 500_000)
+	many := strings.Repeat("needle "+strings.Repeat("z", 600)+"\n", 300)
+	for _, tc := range []struct {
+		name, text string
+		args       map[string]any
+		want       []string
+	}{
+		{"one long line", long, map[string]any{"pattern": "needle"}, []string{"needle", "of 1100006 chars", "offset=599"}},
+		{"a match at the start", "needle" + long[600_006:], map[string]any{"pattern": "needle"}, []string{"needle", "of 500006 chars"}},
+		{"a match at the end", long[:600_006], map[string]any{"pattern": "needle"}, []string{"needle", "of 600006 chars"}},
+		{"a long match", long, map[string]any{"pattern": "x+needle"}, []string{"of 1100006 chars"}},
+		{"a long line as context", "a hit\n" + long, map[string]any{"pattern": "a hit", "context": 1}, []string{"a hit", "of 1100006 chars"}},
+		{"many long lines", many, map[string]any{"pattern": "needle", "limit": 100_000}, []string{"not shown", "narrow the pattern"}},
+		{"a window with a huge limit", long, map[string]any{"limit": 2_000_000}, []string{"more chars; call again with offset=20000"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o, _ := newOffloader(t, textResult(tc.text), OffloadConfig{Threshold: 1000})
+			tc.args["ref"] = extractRef(t, toolResultText(callDump(t, o)))
+			res, err := o.Call(context.Background(), ReadToolResultName, tc.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := toolResultText(res)
+			if len(got) > maxReadChars+500 {
+				t.Fatalf("returned %d chars, want about %d at most", len(got), maxReadChars)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("want %q in %.700q", w, got)
+				}
+			}
+		})
+	}
+}
+
+// The offset in a cut line has to lead back to the match, also when earlier
+// lines and multi-byte characters come before it.
+func TestReadToolResult_ACutLineSaysWhereToRead(t *testing.T) {
+	text := "first\n" + strings.Repeat("é", 3000) + "needle" + strings.Repeat("é", 3000)
+	o, _ := newOffloader(t, textResult(text), OffloadConfig{Threshold: 1000})
+	ref := extractRef(t, toolResultText(callDump(t, o)))
+	read := func(args map[string]any) string {
+		args["ref"] = ref
+		res, err := o.Call(context.Background(), ReadToolResultName, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return toolResultText(res)
+	}
+	found := read(map[string]any{"pattern": "needle"})
+	if !utf8.ValidString(found) {
+		t.Fatalf("a cut split a character: %q", found)
+	}
+	m := regexp.MustCompile(`offset=(\d+)`).FindStringSubmatch(found)
+	if m == nil {
+		t.Fatalf("no offset in %q", found)
+	}
+	at, _ := strconv.Atoi(m[1])
+	if window := read(map[string]any{"offset": at, "limit": maxGrepLine}); !strings.Contains(window, "needle") {
+		t.Fatalf("offset %d doesn't show the match: %q", at, window)
 	}
 }

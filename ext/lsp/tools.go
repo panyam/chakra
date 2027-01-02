@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/panyam/mcpkit/core"
@@ -139,13 +140,18 @@ const startTimeout = 20 * time.Second
 
 // pool holds the running servers and routes a file to the one that handles it.
 type pool struct {
-	roots   []string
+	// mu guards roots, which AddRoot and RemoveRoot replace rather than
+	// modify. The first base of them came from Config.Roots.
+	mu    sync.RWMutex
+	roots []string
+	base  int
+
 	clients []*client
 	byExt   map[string]*client
 }
 
 func startPool(ctx context.Context, cfg Config) (*pool, error) {
-	p := &pool{roots: cfg.Roots, byExt: map[string]*client{}}
+	p := &pool{roots: cfg.Roots, base: len(cfg.Roots), byExt: map[string]*client{}}
 	for _, spec := range cfg.Servers {
 		c, err := startClient(ctx, spec, cfg.Roots)
 		if err != nil {
@@ -307,17 +313,13 @@ func (p *pool) resolve(path string) (string, error) {
 		return "", fmt.Errorf("empty path")
 	}
 	if !filepath.IsAbs(path) {
-		path = filepath.Join(p.roots[0], path)
+		path = filepath.Join(p.rootList()[0], path)
 	}
 	clean := filepath.Clean(path)
-	for _, r := range p.roots {
-		rel, err := filepath.Rel(r, clean)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			continue
-		}
-		return clean, nil
+	if !p.covers(clean) {
+		return "", fmt.Errorf("refusing %s: outside every workspace root", path)
 	}
-	return "", fmt.Errorf("refusing %s: outside every workspace root", path)
+	return clean, nil
 }
 
 func toolDefs() []core.ToolDef {

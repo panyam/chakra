@@ -117,7 +117,7 @@ func TestRepoMapIsEmptyUntilReady(t *testing.T) {
 	if got := m.get(); got != "" {
 		t.Fatalf("an unbuilt map should render nothing, got %q", got)
 	}
-	m.set("## Repository map\n")
+	m.set(0, "## Repository map\n")
 	if got := m.get(); got == "" {
 		t.Fatal("a built map should render")
 	}

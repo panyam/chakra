@@ -7,10 +7,12 @@ pkg github.com/panyam/chakra/ext/agentsmd, const WalkFSRoot Walk
 pkg github.com/panyam/chakra/ext/agentsmd, const WalkMarker Walk
 pkg github.com/panyam/chakra/ext/agentsmd, func New(Config) (*Extension, error)
 pkg github.com/panyam/chakra/ext/agentsmd, func Preset(string) (Profile, error)
+pkg github.com/panyam/chakra/ext/agentsmd, method (*Extension) AddRoot(string) error
 pkg github.com/panyam/chakra/ext/agentsmd, method (*Extension) InputTransforms() []host.InputTransform
 pkg github.com/panyam/chakra/ext/agentsmd, method (*Extension) Middleware() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/agentsmd, method (*Extension) Name() string
 pkg github.com/panyam/chakra/ext/agentsmd, method (*Extension) PromptSections() []host.PromptSection
+pkg github.com/panyam/chakra/ext/agentsmd, method (*Extension) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/agentsmd, method (*Extension) SetAnnounce(func(string))
 pkg github.com/panyam/chakra/ext/agentsmd, method (*Extension) StepStages() []agent.StepStage
 pkg github.com/panyam/chakra/ext/agentsmd, type Changes string

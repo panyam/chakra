@@ -8,6 +8,7 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/panyam/mcpkit/core"
 )
@@ -39,6 +40,11 @@ const defaultMediaThreshold = 1 << 20
 // not set limit. It is large enough to be useful, and small enough that
 // the window doesn't re-inline the whole payload.
 const defaultReadLimit = 4000
+
+// maxReadChars bounds what one read_tool_result call returns, whatever limit
+// the model passes. The result was offloaded to keep it out of the
+// conversation, and a read that returns all of it puts it back (#826).
+const maxReadChars = 20_000
 
 // OffloadConfig tunes an OffloadingSource. The zero value is usable and
 // gives the default threshold and preview.
@@ -124,6 +130,10 @@ type readToolResultArgs struct {
 // whole payload, and offloading exists to avoid exactly that.
 const defaultGrepMaxLines = 200
 
+// maxGrepLine is how much of one line a search returns. A minified file is
+// one line of a megabyte, so a cap on lines alone bounds nothing (#826).
+const maxGrepLine = 500
+
 // NewOffloadingSource wraps src and moves over-threshold results into blobs.
 // It calls blobs for the current run each time it stores or reads one, so a
 // caller that switches runs needs no new source. A nil blobs panics here
@@ -145,7 +155,7 @@ func NewOffloadingSource(src ToolSource, blobs func(context.Context) RunBlobs, c
 	// Neither step can fail for a fresh FuncSource, one unique name and a
 	// fixed struct. Ignore the errors to keep the constructor total.
 	def, _ := funcToolDef[readToolResultArgs](ReadToolResultName,
-		"Fetch a previously offloaded tool result by its ref. Give offset+limit for a character window, or pattern (a regular expression) to return only matching lines. With pattern, add context=N to also get N lines either side of each match, which is how you see why something failed rather than only that it did. Give part=N to get the Nth image, audio clip or file the stub lists. Refs appear in tool-result stubs like [tool result 52KB, stored as res:ab12].",
+		"Fetch a previously offloaded tool result by its ref. Give offset+limit for a character window, or pattern (a regular expression) to return only matching lines. With pattern, add context=N to also get N lines either side of each match, which is how you see why something failed rather than only that it did. One call returns at most 20000 characters, and a search cuts a long line around its match. Give part=N to get the Nth image, audio clip or file the stub lists. Refs appear in tool-result stubs like [tool result 52KB, stored as res:ab12].",
 		[]FuncOption{ReadOnly()})
 	_ = o.read.AddToolFunc(def, o.callRead)
 	return o
@@ -406,10 +416,7 @@ func (o *OffloadingSource) readToolResult(ctx context.Context, in readToolResult
 	if limit <= 0 {
 		limit = defaultReadLimit
 	}
-	end := offset + limit
-	if end > len(text) {
-		end = len(text)
-	}
+	end := min(offset+min(limit, maxReadChars), len(text))
 	window := text[offset:end]
 	if end < len(text) {
 		window += fmt.Sprintf("\n… (%d more chars; call again with offset=%d)", len(text)-end, end)
@@ -426,6 +433,9 @@ func (o *OffloadingSource) readToolResult(ctx context.Context, in readToolResult
 // 200. The result says what got cut instead of dropping it
 // silently. A caller that can't tell a complete answer from a truncated one
 // will read a truncated answer as complete.
+//
+// A long line is cut around its match (clipLine), and the whole result stops
+// at maxReadChars.
 func grepLines(lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern string) string {
 	if ctx < 0 {
 		ctx = 0
@@ -435,7 +445,11 @@ func grepLines(lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern s
 	}
 
 	var hits []int
+	starts := make([]int, len(lines)) // each line's offset in the result
 	for i, line := range lines {
+		if i > 0 {
+			starts[i] = starts[i-1] + len(lines[i-1]) + 1
+		}
 		if re.MatchString(line) {
 			hits = append(hits, i)
 		}
@@ -461,7 +475,8 @@ func grepLines(lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern s
 	}
 
 	var out []string
-	shown, blocks := 0, 0
+	shown, blocks, size := 0, 0, 0
+	full := false
 	for _, s := range spans {
 		if shown+(s.end-s.start) > limit {
 			break
@@ -469,9 +484,29 @@ func grepLines(lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern s
 		if blocks > 0 {
 			out = append(out, "--")
 		}
-		out = append(out, lines[s.start:s.end]...)
-		shown += s.end - s.start
+		for i := s.start; i < s.end; i++ {
+			line := clipLine(lines[i], re, starts[i])
+			if size += len(line) + 1; size > maxReadChars {
+				full = true
+				break
+			}
+			out = append(out, line)
+			shown++
+		}
+		if full {
+			break
+		}
 		blocks++
+	}
+	if full {
+		total := 0
+		for _, s := range spans {
+			total += s.end - s.start
+		}
+		out = append(out, fmt.Sprintf(
+			"… %d more line(s) not shown, since a search returns at most %d chars; narrow the pattern.",
+			total-shown, maxReadChars))
+		return strings.Join(out, "\n")
 	}
 
 	// Every block over the limit is reported, including the case where
@@ -486,6 +521,31 @@ func grepLines(lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern s
 			hidden, len(spans)-blocks, limit))
 	}
 	return strings.Join(out, "\n")
+}
+
+// clipLine cuts a line longer than maxGrepLine to the part around re's first
+// match, or to its start when it is a context line with no match. start is the
+// line's offset in the result. The note gives the offset of the part shown, so
+// the model can read on from there.
+func clipLine(line string, re *regexp.Regexp, start int) string {
+	if len(line) <= maxGrepLine {
+		return line
+	}
+	from := 0
+	if m := re.FindStringIndex(line); m != nil {
+		// A match longer than the cut shows its start.
+		from = m[0] - max(0, maxGrepLine-(m[1]-m[0]))/2
+	}
+	from = max(0, min(from, len(line)-maxGrepLine))
+	to := from + maxGrepLine
+	for from > 0 && !utf8.RuneStart(line[from]) {
+		from--
+	}
+	for to < len(line) && !utf8.RuneStart(line[to]) {
+		to--
+	}
+	return fmt.Sprintf("%s … (chars %d to %d of a line of %d chars; read more with offset=%d)",
+		line[from:to], from, to, len(line), start+from)
 }
 
 // stored returns the full result under ref, with its media.

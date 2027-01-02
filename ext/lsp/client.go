@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 )
@@ -75,8 +74,7 @@ type documentSymbol struct {
 
 // client drives one language server subprocess.
 type client struct {
-	spec  ServerSpec
-	roots []string
+	spec ServerSpec
 
 	cmd  *exec.Cmd
 	conn *conn
@@ -91,7 +89,9 @@ type client struct {
 	// arrives, for a server that does not report progress. See refresh.
 	settle time.Duration
 
-	mu    sync.Mutex
+	mu sync.Mutex
+	// roots are the folders the server covers. changeFolders replaces them.
+	roots []string
 	diags map[string][]diagnostic
 	open  map[string]int
 
@@ -171,10 +171,6 @@ func startClient(ctx context.Context, spec ServerSpec, roots []string) (*client,
 }
 
 func (c *client) initialize(ctx context.Context) error {
-	folders := make([]map[string]any, 0, len(c.roots))
-	for _, r := range c.roots {
-		folders = append(folders, map[string]any{"uri": pathToURI(r), "name": filepath.Base(r)})
-	}
 	params := map[string]any{
 		"processId": os.Getpid(),
 		// rootUri is the first root, and workspaceFolders lists them all.
@@ -182,7 +178,7 @@ func (c *client) initialize(ctx context.Context) error {
 		// still read it. Every server we measured answers correctly for a file
 		// in a folder other than the first.
 		"rootUri":          pathToURI(c.roots[0]),
-		"workspaceFolders": folders,
+		"workspaceFolders": folders(c.roots),
 		"capabilities": map[string]any{
 			// utf-8 first, so a server that negotiates gives us byte offsets
 			// and the conversion in offsetFor becomes a no-op. gopls declines
@@ -587,14 +583,10 @@ func (c *client) pathFromURI(uri string) (string, bool) {
 		return "", false
 	}
 	abs := filepath.Clean(filepath.FromSlash(u.Path))
-	for _, root := range c.roots {
-		rel, relErr := filepath.Rel(root, abs)
-		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			continue
-		}
-		return abs, true
+	if !c.covers(abs) {
+		return "", false
 	}
-	return "", false
+	return abs, true
 }
 
 // snapshot is the diagnostics the client holds for every file.

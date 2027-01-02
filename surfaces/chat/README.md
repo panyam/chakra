@@ -596,7 +596,7 @@ go run . --config chat.json --workspace ~/code/project
 | approval prompt | shows an edit as a diff |
 | `/undo` | restores files to the last turn's start; repeat to step back |
 | `/checkpoints` | lists restore points |
-| `/add-dir <path>` | adds a root for files, exec and `roots/list` |
+| `/add-dir <path>` | adds a root for files, exec, git, the language servers, `AGENTS.md` and `roots/list` |
 
 **Name the directory.** There is no default root. A model can take instructions from content it reads, so an unnamed root would turn an injected instruction into a write there.
 

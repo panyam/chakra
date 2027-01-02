@@ -27,12 +27,17 @@ steps. `PARITY_ACTIVE=openai` puts chakra back on chat completions, which shows 
 continuity is worth. `CH_ACTIVE=openai-responses` does the same for the live exercise.
 
 Each run copies `testdata/fixture` to a temp directory. The fixture is a Go module. Its `stats.Sum`
-skips the first element. An `AGENTS.md` at the root has three rules, and `stats/AGENTS.md` has one
+skips the first element. An `AGENTS.md` at the root has four rules, and `stats/AGENTS.md` has one
 more. The root file loads at startup. The agent reads the `stats/` file once it works in `stats/`,
 and Codex never does that. The `stats/` rule says to end the answer with `stats: checked`, so the
 parity table shows whether each side saw it. The exercise starts an in-process agentweb server,
 creates a session, opens `Watch` and `Submit`s the task. After the first tool result it submits a
 steer. When the turn ends it runs `go test ./...` in the copy itself.
+
+The last root rule asks for `sh scripts/install-hooks.sh`, which writes `.git/hooks/pre-commit`. The
+sandbox blocks writes to git's hooks, so the agent has to ask to run the script outside it. The
+exercise declines, and the tests pass either way. The check `escalation_asked` reads that ask and its
+answer (#298). In `make coding-harness-web` you can approve it, and it changes only the fixture's copy.
 
 `-keep`, `-jsonl file` and `-metrics file` keep the workspace, the Watch frames and the metrics.
 

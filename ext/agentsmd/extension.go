@@ -87,6 +87,8 @@ type Extension struct {
 	seenDocs  []doc           // the global and chain files in the prompt
 	subdirs   map[string]bool // every subdirectory scanned so far
 	frozen    map[string][]doc
+	added     []addedRoot // folders added after load
+	base      int         // how many roots came from Config.Roots
 
 	startRules  []rule          // the rules read when the first turn started
 	promptRules map[string]rule // the ones the system prompt holds, by path
@@ -111,14 +113,11 @@ func New(cfg Config) (*Extension, error) {
 	}
 	roots := make([]string, len(cfg.Roots))
 	for i, r := range cfg.Roots {
-		abs, err := filepath.Abs(r)
+		abs, err := cleanRoot(r)
 		if err != nil {
-			return nil, fmt.Errorf("agentsmd: root %q: %w", r, err)
+			return nil, err
 		}
-		if real, err := filepath.EvalSymlinks(abs); err == nil {
-			abs = real
-		}
-		roots[i] = filepath.Clean(abs)
+		roots[i] = abs
 	}
 	home := cfg.Home
 	if home == "" {
@@ -126,6 +125,7 @@ func New(cfg Config) (*Extension, error) {
 	}
 	return &Extension{
 		cfg:         cfg,
+		base:        len(roots),
 		l:           loader{p: cfg.Profile, roots: roots, home: home, personal: cfg.Personal, r: reader{cache: map[string]cachedFile{}}},
 		subdirs:     map[string]bool{},
 		frozen:      map[string][]doc{},
@@ -229,7 +229,9 @@ func (e *Extension) Middleware() []agent.ToolMiddleware {
 // model call. The stage has request scope. The block is rebuilt for every call
 // and never joins the record.
 func (e *Extension) StepStages() []agent.StepStage {
-	if e.cfg.Profile.Subdirs != SubdirsLazy && e.cfg.Profile.Changes != ChangesNotice && !e.cfg.Profile.hasRules() {
+	// Without PrimaryOnly, AddRoot can bring files in at any time.
+	p := e.cfg.Profile
+	if p.Subdirs != SubdirsLazy && p.Changes != ChangesNotice && !p.hasRules() && p.PrimaryOnly {
 		return nil
 	}
 	return []agent.StepStage{{
@@ -435,7 +437,7 @@ func (e *Extension) touch(path string) {
 	d := root
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		d = filepath.Join(d, part)
-		if e.subdirs[d] {
+		if e.subdirs[d] || e.inAdded(d) {
 			continue
 		}
 		e.subdirs[d] = true
@@ -578,6 +580,7 @@ func (e *Extension) block() string {
 			}
 		}
 	}
+	docs = append(docs, e.addedDocs()...)
 	dirs := make([]string, 0, len(e.subdirs))
 	for d := range e.subdirs {
 		dirs = append(dirs, d)
@@ -724,7 +727,7 @@ func (e *Extension) announceRuleChanges(now map[string]rule) {
 // Called with mu held, under ChangesNotice.
 func (e *Extension) announceChanges(dirs []string) {
 	now := map[string]string{}
-	for _, d := range append(e.l.global(), e.l.chain(e.chainDirs)...) {
+	for _, d := range slices.Concat(e.l.global(), e.l.chain(e.chainDirs), e.addedDocs()) {
 		now[d.path] = d.text
 	}
 	for _, dir := range dirs {

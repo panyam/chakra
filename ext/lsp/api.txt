@@ -1,9 +1,11 @@
 pkg github.com/panyam/chakra/ext/lsp, func New(Config) (*Extension, error)
+pkg github.com/panyam/chakra/ext/lsp, method (*Extension) AddRoot(string) error
 pkg github.com/panyam/chakra/ext/lsp, method (*Extension) Close() error
 pkg github.com/panyam/chakra/ext/lsp, method (*Extension) ContextStages() []host.ContextStage
 pkg github.com/panyam/chakra/ext/lsp, method (*Extension) Middleware() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/lsp, method (*Extension) Name() string
 pkg github.com/panyam/chakra/ext/lsp, method (*Extension) PromptSections() []host.PromptSection
+pkg github.com/panyam/chakra/ext/lsp, method (*Extension) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/lsp, method (*Extension) Tools() (agent.ToolSource, error)
 pkg github.com/panyam/chakra/ext/lsp, type Config struct
 pkg github.com/panyam/chakra/ext/lsp, type Config struct, DiagnosticsTimeout time.Duration

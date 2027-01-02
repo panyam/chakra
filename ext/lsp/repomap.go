@@ -53,17 +53,31 @@ var DefaultRepoMapExclude = []string{
 
 // repoMap holds the rendered map and whether it is ready yet.
 //
-// It is built once in the background rather than per turn. Indexing a tree
+// It is built in the background, at startup and when the roots change, rather
+// than per turn. Indexing a tree
 // takes a round trip per file, and that is far too slow to run before every
 // turn. A map is for orientation, not live state. A slightly stale map is
 // worth much more than a fresh one that arrives after the model needed it.
 type repoMap struct {
-	// stop ends indexing early. Close calls it, so the background pass stops
-	// asking a server that is shutting down.
-	stop  context.CancelFunc
+	cfg RepoMapConfig
+
 	mu    sync.Mutex
 	text  string
 	ready bool
+	// cancel ends the pass that is running, and builds numbers it, so a pass
+	// that a newer one replaced can't publish its map.
+	cancel context.CancelFunc
+	builds int
+	closed bool
+}
+
+// stop ends indexing early. Close calls it, so the background pass stops
+// asking a server that is shutting down.
+func (m *repoMap) stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.closed = true
+	m.cancel()
 }
 
 func (m *repoMap) get() string {
@@ -75,10 +89,12 @@ func (m *repoMap) get() string {
 	return m.text
 }
 
-func (m *repoMap) set(text string) {
+func (m *repoMap) set(build int, text string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.text, m.ready = text, true
+	if build == m.builds {
+		m.text, m.ready = text, true
+	}
 }
 
 // fileEntry is one indexed file: where it is and what it declares.
@@ -136,12 +152,18 @@ func buildRepoMap(ctx context.Context, p *pool, cfg RepoMapConfig) string {
 }
 
 // collectSourceFiles walks every root for files a configured server handles.
+// When there are more than maxFiles, the roots take turns. Otherwise a big
+// first repository would use up the cap, and a folder added beside it would
+// never show.
 func collectSourceFiles(p *pool, exclude []string, maxFiles int) (paths []string, skipped int) {
 	skip := make(map[string]bool, len(exclude))
 	for _, e := range exclude {
 		skip[e] = true
 	}
-	for _, root := range p.roots {
+	var byRoot [][]string
+	seen := map[string]bool{} // a root can be inside another
+	for _, root := range p.rootList() {
+		var found []string
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
@@ -152,18 +174,22 @@ func collectSourceFiles(p *pool, exclude []string, maxFiles int) (paths []string
 				}
 				return nil
 			}
-			if p.forPath(path) == nil {
-				return nil
+			if p.forPath(path) != nil && !seen[path] {
+				seen[path] = true
+				found = append(found, path)
 			}
-			if len(paths) >= maxFiles {
-				skipped++
-				return nil
-			}
-			paths = append(paths, path)
 			return nil
 		})
+		byRoot = append(byRoot, found)
 	}
-	return paths, skipped
+	for i := 0; len(paths) < min(maxFiles, len(seen)); i++ {
+		for _, found := range byRoot {
+			if i < len(found) && len(paths) < maxFiles {
+				paths = append(paths, found[i])
+			}
+		}
+	}
+	return paths, len(seen) - len(paths)
 }
 
 // declaredSymbols asks the server what a file declares, flattened to names.
@@ -391,13 +417,31 @@ func capSymbols(syms []string, max int) []string {
 // New. Tying it to the caller's context would cancel the map the moment a
 // startup context was released.
 func startRepoMap(p *pool, cfg RepoMapConfig) *repoMap {
+	m := &repoMap{cfg: cfg}
+	m.build(p)
+	return m
+}
+
+// build indexes the current roots in the background. It replaces a pass that
+// is still running, and get returns the last finished map until this one is
+// ready.
+func (m *repoMap) build(p *pool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return
+	}
+	if m.cancel != nil {
+		m.cancel()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), repoMapTimeout)
-	m := &repoMap{stop: cancel}
+	m.builds++
+	m.cancel = cancel
+	n := m.builds
 	go func() {
 		defer cancel()
-		m.set(buildRepoMap(ctx, p, cfg))
+		m.set(n, buildRepoMap(ctx, p, m.cfg))
 	}()
-	return m
 }
 
 // repoMapTimeout bounds the indexing pass. A tree too large to index inside it
