@@ -150,8 +150,8 @@ A profile is a folder with a `config.json` and, if you like, a `workspace.json`.
 
 | `--profile` | Config from | Sessions in |
 |---|---|---|
-| `work` | `~/.agentchat/work/` | the same folder |
-| `examples/dogfood`, or any path | that folder | `~/.agentchat/dogfood/` |
+| `work` | `~/.chakra/profiles/work/` | the same folder |
+| `examples/dogfood`, or any path | that folder | `~/.chakra/profiles/dogfood/` |
 | either one, with `CHAKRA_PROFILE_FOLDER` set | the variable's folder for a name, that folder for a path | the variable's folder |
 
 | Rule | Detail |
@@ -161,6 +161,7 @@ A profile is a folder with a `config.json` and, if you like, a `workspace.json`.
 | one server runs a profile | `up` attaches to an `agentweb --profile` that you started yourself |
 | `up` passes `--workspace`, `--active` and the like to a new server | the server that already runs keeps its own. Another `--workspace` is an error |
 | flags after `--` go to agentweb | `agentchat up --profile work -- --access-token s3cret` |
+| a profile from an older version, in `~/.agentchat/<name>` | works from there, and a note gives the `mv` command. Stop its server before you move it |
 | two folders with one name share sessions | you get a note, or an error while the other one's server runs |
 
 `agentchat --profile work` and `agentchat exec --profile work` use the same setup and sessions with
@@ -268,7 +269,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 
 | Flag | Default | Does |
 |---|---|---|
-| `--profile` | | a folder with the config, or a name under `~/.agentchat`. See [profiles](#keep-one-server-with-a-profile) |
+| `--profile` | | a folder with the config, or a name under `~/.chakra/profiles`. See [profiles](#keep-one-server-with-a-profile) |
 | `--config` | | agentchat JSON config |
 | `--url` | | MCP server URL, repeatable, when no config |
 | `--base-url` | `http://localhost:1234/v1` | OpenAI-compatible endpoint, when no config |

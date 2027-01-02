@@ -178,6 +178,7 @@ pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Sandbox exec.San
 pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, WrapProvider func(agent.Provider) agent.Provider
 pkg github.com/panyam/chakra/surfaces/coding, type StandInSandbox struct
 pkg github.com/panyam/chakra/surfaces/profiles, const FolderEnv
+pkg github.com/panyam/chakra/surfaces/profiles, func File(string) string
 pkg github.com/panyam/chakra/surfaces/profiles, func Folders([]string) ([]string, error)
 pkg github.com/panyam/chakra/surfaces/profiles, func Open(string) (*Profile, error)
 pkg github.com/panyam/chakra/surfaces/profiles, method (*Claim) Close() error

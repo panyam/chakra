@@ -14,11 +14,12 @@ import (
 
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/surfaces"
+	"github.com/panyam/chakra/surfaces/profiles"
 )
 
 func main() {
 	live := flag.String("live", "", "the connection in -profile to run on, such as haiku; empty runs the scripted model")
-	profile := flag.String("profile", os.ExpandEnv("$HOME/.agentchat/exercise-agents.json"), "an agentchat config with connections")
+	profile := flag.String("profile", profiles.File("exercise-agents.json"), "an agentchat config with connections")
 	htmlOut := flag.String("html", "", "write the final screen to this file")
 	addr := flag.String("serve", "", "serve the screen as a page at this address, such as localhost:8097, in place of the exercise")
 	flag.Parse()
