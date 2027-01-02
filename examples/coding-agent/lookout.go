@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,7 +15,8 @@ type lookout struct {
 	// tree is the agent's own checkout, which may be inside places.
 	tree string
 	// places are the folder with the repo's checkouts, and the start of a
-	// released copy's path in the Go module cache.
+	// released copy's path: in the Go module cache, in pnpm's store, or in
+	// another project's node_modules.
 	places []string
 }
 
@@ -36,6 +38,17 @@ func newLookout(repo, tree string) (lookout, error) {
 		if m := modRE.FindSubmatch(b); m != nil {
 			l.places = append(l.places, "/pkg/mod/"+string(m[1])+"@")
 		}
+	}
+	var pkg struct{ Name string }
+	if b, err := os.ReadFile(filepath.Join(tree, "package.json")); err == nil && json.Unmarshal(b, &pkg) == nil && pkg.Name != "" {
+		// pnpm's store has an unscoped package under @/, and node_modules/.pnpm
+		// writes a scoped one's slash as a plus.
+		stored := pkg.Name
+		if !strings.HasPrefix(stored, "@") {
+			stored = "@/" + stored
+		}
+		l.places = append(l.places, "/links/"+stored+"/", "/node_modules/"+pkg.Name+"/",
+			"/.pnpm/"+strings.ReplaceAll(pkg.Name, "/", "+")+"@")
 	}
 	return l, nil
 }

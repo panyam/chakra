@@ -1006,18 +1006,22 @@ def coding_commands(picks):
     """One `make coding-agent-exercise` per setup. The arm is the run's edit
     tools, then +compact-N for a changed compaction limit, +checks when checks
     ran after each edit, and +spec-given when the prompt had the spec's names.
-    A +prompt-added run gets no command, since its text isn't recorded."""
+    A +prompt-added run gets no command, since its text isn't recorded.
+    A task of another repo is <repo>-<issue>, and its task file is
+    tasks/<repo>.json."""
     groups = {}
     for task, setup, _ in picks:
-        groups.setdefault(setup, []).append(task)
+        repo, _, issue = task.rpartition("-")
+        groups.setdefault((setup, repo), []).append(issue)
     out = []
-    for setup, tasks in groups.items():
+    for (setup, repo), tasks in groups.items():
         arm, live = setup.split("/")
         parts = arm.split("+")
         if "prompt-added" in parts:
             continue
         limits = [p for p in parts if p.startswith("compact-")]
-        args = [f"LIVE={live}", f"CA_ONLY={','.join(sorted(tasks, key=int))}"]
+        args = [f"LIVE={live}"] + ([f"CA_TASKS=tasks/{repo}.json"] if repo else [])
+        args.append(f"CA_ONLY={','.join(sorted(tasks, key=int))}")
         args.append(f"CA_EDIT_TOOLS={','.join(p for p in parts if p not in ('checks', 'spec-given') and p not in limits)}")
         args += [f"CA_COMPACT_AT={p.removeprefix('compact-')}" for p in limits]
         if "checks" in parts:
