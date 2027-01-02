@@ -74,9 +74,9 @@ const (
 	// HostServiceGetSessionLinksProcedure is the fully-qualified name of the HostService's
 	// GetSessionLinks RPC.
 	HostServiceGetSessionLinksProcedure = "/chakra.web.v1.HostService/GetSessionLinks"
-	// HostServiceListProfilesProcedure is the fully-qualified name of the HostService's ListProfiles
+	// HostServiceListProductsProcedure is the fully-qualified name of the HostService's ListProducts
 	// RPC.
-	HostServiceListProfilesProcedure = "/chakra.web.v1.HostService/ListProfiles"
+	HostServiceListProductsProcedure = "/chakra.web.v1.HostService/ListProducts"
 	// HostServiceCloseSessionProcedure is the fully-qualified name of the HostService's CloseSession
 	// RPC.
 	HostServiceCloseSessionProcedure = "/chakra.web.v1.HostService/CloseSession"
@@ -162,10 +162,10 @@ type HostServiceClient interface {
 	// GetSessionLinks returns the addresses of a session's page that another
 	// device, such as a phone, can open.
 	GetSessionLinks(context.Context, *connect.Request[v1.GetSessionLinksRequest]) (*connect.Response[v1.GetSessionLinksResponse], error)
-	// ListProfiles returns the kinds of session CreateSession can build, so a
+	// ListProducts returns the kinds of session CreateSession can build, so a
 	// page can offer a "new session" picker without hardcoding names. The
-	// default chat profile comes first.
-	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+	// default chat product comes first.
+	ListProducts(context.Context, *connect.Request[v1.ListProductsRequest]) (*connect.Response[v1.ListProductsResponse], error)
 	// CloseSession closes the App for session_id and drops it from the roster.
 	// An unknown session_id is CodeNotFound.
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
@@ -300,10 +300,10 @@ func NewHostServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(hostServiceMethods.ByName("GetSessionLinks")),
 			connect.WithClientOptions(opts...),
 		),
-		listProfiles: connect.NewClient[v1.ListProfilesRequest, v1.ListProfilesResponse](
+		listProducts: connect.NewClient[v1.ListProductsRequest, v1.ListProductsResponse](
 			httpClient,
-			baseURL+HostServiceListProfilesProcedure,
-			connect.WithSchema(hostServiceMethods.ByName("ListProfiles")),
+			baseURL+HostServiceListProductsProcedure,
+			connect.WithSchema(hostServiceMethods.ByName("ListProducts")),
 			connect.WithClientOptions(opts...),
 		),
 		closeSession: connect.NewClient[v1.CloseSessionRequest, v1.CloseSessionResponse](
@@ -357,7 +357,7 @@ type hostServiceClient struct {
 	listSessions       *connect.Client[v1.ListSessionsRequest, v1.ListSessionsResponse]
 	updateSession      *connect.Client[v1.UpdateSessionRequest, v1.UpdateSessionResponse]
 	getSessionLinks    *connect.Client[v1.GetSessionLinksRequest, v1.GetSessionLinksResponse]
-	listProfiles       *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
+	listProducts       *connect.Client[v1.ListProductsRequest, v1.ListProductsResponse]
 	closeSession       *connect.Client[v1.CloseSessionRequest, v1.CloseSessionResponse]
 	deleteSession      *connect.Client[v1.DeleteSessionRequest, v1.DeleteSessionResponse]
 	resizeProcess      *connect.Client[v1.ResizeProcessRequest, v1.ResizeProcessResponse]
@@ -445,9 +445,9 @@ func (c *hostServiceClient) GetSessionLinks(ctx context.Context, req *connect.Re
 	return c.getSessionLinks.CallUnary(ctx, req)
 }
 
-// ListProfiles calls chakra.web.v1.HostService.ListProfiles.
-func (c *hostServiceClient) ListProfiles(ctx context.Context, req *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
-	return c.listProfiles.CallUnary(ctx, req)
+// ListProducts calls chakra.web.v1.HostService.ListProducts.
+func (c *hostServiceClient) ListProducts(ctx context.Context, req *connect.Request[v1.ListProductsRequest]) (*connect.Response[v1.ListProductsResponse], error) {
+	return c.listProducts.CallUnary(ctx, req)
 }
 
 // CloseSession calls chakra.web.v1.HostService.CloseSession.
@@ -543,10 +543,10 @@ type HostServiceHandler interface {
 	// GetSessionLinks returns the addresses of a session's page that another
 	// device, such as a phone, can open.
 	GetSessionLinks(context.Context, *connect.Request[v1.GetSessionLinksRequest]) (*connect.Response[v1.GetSessionLinksResponse], error)
-	// ListProfiles returns the kinds of session CreateSession can build, so a
+	// ListProducts returns the kinds of session CreateSession can build, so a
 	// page can offer a "new session" picker without hardcoding names. The
-	// default chat profile comes first.
-	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+	// default chat product comes first.
+	ListProducts(context.Context, *connect.Request[v1.ListProductsRequest]) (*connect.Response[v1.ListProductsResponse], error)
 	// CloseSession closes the App for session_id and drops it from the roster.
 	// An unknown session_id is CodeNotFound.
 	CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error)
@@ -677,10 +677,10 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(hostServiceMethods.ByName("GetSessionLinks")),
 		connect.WithHandlerOptions(opts...),
 	)
-	hostServiceListProfilesHandler := connect.NewUnaryHandler(
-		HostServiceListProfilesProcedure,
-		svc.ListProfiles,
-		connect.WithSchema(hostServiceMethods.ByName("ListProfiles")),
+	hostServiceListProductsHandler := connect.NewUnaryHandler(
+		HostServiceListProductsProcedure,
+		svc.ListProducts,
+		connect.WithSchema(hostServiceMethods.ByName("ListProducts")),
 		connect.WithHandlerOptions(opts...),
 	)
 	hostServiceCloseSessionHandler := connect.NewUnaryHandler(
@@ -747,8 +747,8 @@ func NewHostServiceHandler(svc HostServiceHandler, opts ...connect.HandlerOption
 			hostServiceUpdateSessionHandler.ServeHTTP(w, r)
 		case HostServiceGetSessionLinksProcedure:
 			hostServiceGetSessionLinksHandler.ServeHTTP(w, r)
-		case HostServiceListProfilesProcedure:
-			hostServiceListProfilesHandler.ServeHTTP(w, r)
+		case HostServiceListProductsProcedure:
+			hostServiceListProductsHandler.ServeHTTP(w, r)
 		case HostServiceCloseSessionProcedure:
 			hostServiceCloseSessionHandler.ServeHTTP(w, r)
 		case HostServiceDeleteSessionProcedure:
@@ -832,8 +832,8 @@ func (UnimplementedHostServiceHandler) GetSessionLinks(context.Context, *connect
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.GetSessionLinks is not implemented"))
 }
 
-func (UnimplementedHostServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListProfiles is not implemented"))
+func (UnimplementedHostServiceHandler) ListProducts(context.Context, *connect.Request[v1.ListProductsRequest]) (*connect.Response[v1.ListProductsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chakra.web.v1.HostService.ListProducts is not implemented"))
 }
 
 func (UnimplementedHostServiceHandler) CloseSession(context.Context, *connect.Request[v1.CloseSessionRequest]) (*connect.Response[v1.CloseSessionResponse], error) {

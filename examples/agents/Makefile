@@ -2,7 +2,8 @@
 # walk, exercise, chat, ...) are in its directory: cd codeq && make help.
 # LIVE and PROFILE work as they do there.
 
-PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+include ../../scripts/home.mk
+PROFILE ?= $(EXERCISE_PROFILE)
 profile_path = $(abspath $(patsubst ~/%,$(HOME)/%,$(PROFILE)))
 
 help: ## List these targets, and each agent's

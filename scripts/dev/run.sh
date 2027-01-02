@@ -3,13 +3,15 @@
 # its binary in bin/dev, as its rule in .devloop.yaml asks. Every demo runs on
 # a stub model by default. DEV_LIVE=<connection> runs the ones with a model
 # on that connection instead. The connection comes from DEV_PROFILE, which
-# defaults to ~/.agentchat/exercise-agents.json, as LIVE does for the
+# defaults to ~/.chakra/exercise-agents.json, as LIVE does for the
 # exercises. docs/DEV_LOOP.md says how a mission adds its demo here.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="$ROOT/bin/dev"
-PROFILE="${DEV_PROFILE:-$HOME/.agentchat/exercise-agents.json}"
-STATE="${DEV_STATE:-$HOME/.agentchat/dev}"
+PROFILE="$HOME/.chakra/exercise-agents.json"
+[ -e "$PROFILE" ] || [ ! -e "$HOME/.agentchat/exercise-agents.json" ] || PROFILE="$HOME/.agentchat/exercise-agents.json"
+PROFILE="${DEV_PROFILE:-$PROFILE}"
+STATE="${DEV_STATE:-$HOME/.chakra/dev}"
 LIVE="${DEV_LIVE:-}"
 
 # live_dir SRC NAME copies SRC's config.json and workspace.json into

@@ -37,7 +37,7 @@ test("the folders fit a phone", async ({ page }) => {
 // the server's own answer.
 test("a folder says which session works in it now", async ({ page, request }) => {
   const call = async (method: string, data: object) => (await request.post(`/chakra.web.v1.HostService/${method}`, { data })).json();
-  const { sessionId } = await call("CreateSession", { profile: "repos", sourceIds: ["/w/notes"] });
+  const { sessionId } = await call("CreateSession", { product: "repos", sourceIds: ["/w/notes"] });
   let busy = false;
   await page.route(/HostService\/ListSessions$/, async (route) => {
     const res = await route.fetch();

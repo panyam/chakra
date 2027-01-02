@@ -9,9 +9,9 @@ describe("hostClient", () => {
     let headers: Headers | undefined;
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
       headers = new Headers(init.headers);
-      return new Response(JSON.stringify({ profiles: [] }), { headers: { "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ products: [] }), { headers: { "Content-Type": "application/json" } });
     });
-    await hostClient("t0k", "http://agent.test").listProfiles({});
+    await hostClient("t0k", "http://agent.test").listProducts({});
     expect(headers?.get(TOKEN_HEADER)).toBe("t0k");
     expect(headers?.get(AUTH_HEADER)).toBe("Bearer t0k");
   });
@@ -22,7 +22,7 @@ describe("hostClient", () => {
       headers = new Headers(init.headers);
       return new Response("{}", { headers: { "Content-Type": "application/json" } });
     });
-    await hostClient("", "http://agent.test").listProfiles({});
+    await hostClient("", "http://agent.test").listProducts({});
     expect(headers?.has(TOKEN_HEADER)).toBe(false);
     expect(headers?.has(AUTH_HEADER)).toBe(false);
   });

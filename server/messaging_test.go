@@ -46,7 +46,7 @@ func newDesk(t *testing.T, chat, design []chakratest.StubTurn, opts ...Option) *
 	t.Helper()
 	d := &desk{st: store.NewInMemoryRunStore(), stub: map[string]*chakratest.StubProvider{}}
 	d.mgr = NewSessionManagerFor(func(_ context.Context, s SessionSpec) (*host.App, error) { return d.app(s.ID, chat) }, d.st)
-	opts = append(opts, WithProfile(Profile{Name: "design", Build: func(_ context.Context, s SessionSpec) (*host.App, error) { return d.app(s.ID, design) }}))
+	opts = append(opts, WithProduct(Product{Name: "design", Build: func(_ context.Context, s SessionSpec) (*host.App, error) { return d.app(s.ID, design) }}))
 	NewHostServiceWithSessions(d.mgr, opts...)
 	t.Cleanup(d.mgr.CloseAll)
 	return d
@@ -70,7 +70,7 @@ func (d *desk) chat(t *testing.T, owner string) string {
 
 func (d *desk) design(t *testing.T) string {
 	t.Helper()
-	id, err := d.mgr.CreateProfile(context.Background(), "design")
+	id, err := d.mgr.CreateProduct(context.Background(), "design")
 	if err != nil {
 		t.Fatal(err)
 	}

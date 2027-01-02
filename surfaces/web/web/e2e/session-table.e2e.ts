@@ -54,7 +54,7 @@ test("the view is in the URL, so a reload and Back keep it", async ({ page, requ
 });
 
 test("a filter shows the sessions that wait, and Clear shows them all", async ({ page, request }) => {
-  const waits = await make(request, "flt waits", { profile: "element" });
+  const waits = await make(request, "flt waits", { product: "element" });
   await make(request, "flt idle");
   void request.post("/chakra.web.v1.HostService/Submit", { data: { sessionId: waits, input: "go" } }).catch(() => {});
   await page.goto("/chat/sessions?q=flt");
@@ -69,8 +69,8 @@ test("a filter shows the sessions that wait, and Clear shows them all", async ({
 });
 
 test("a folder filter keeps the sessions that work there", async ({ page, request }) => {
-  const { sessionId: both } = await call(request, "CreateSession", { profile: "repos", sourceIds: ["/w/api/main", "/w/notes"] });
-  const { sessionId: notes } = await call(request, "CreateSession", { profile: "repos", sourceIds: ["/w/notes"] });
+  const { sessionId: both } = await call(request, "CreateSession", { product: "repos", sourceIds: ["/w/api/main", "/w/notes"] });
+  const { sessionId: notes } = await call(request, "CreateSession", { product: "repos", sourceIds: ["/w/notes"] });
   await page.goto("/repos/sessions");
   await expect(page.locator(`[data-session="${notes}"]`)).toBeVisible();
   await page.getByLabel("Folder", { exact: true }).selectOption({ label: "api/main" });

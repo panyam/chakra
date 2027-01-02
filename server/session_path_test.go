@@ -13,9 +13,9 @@ func TestSessionPathIsTheSessionsOwnPage(t *testing.T) {
 	mgr := NewSessionManager(nil)
 	t.Cleanup(mgr.CloseAll)
 	svc := NewHostServiceWithSessions(mgr,
-		WithProfile(Profile{Name: "coding", Path: "/code/"}),
-		WithProfile(Profile{Name: "bare", Path: "/bare"}),
-		WithProfile(Profile{Name: "element"}))
+		WithProduct(Product{Name: "coding", Path: "/code/"}),
+		WithProduct(Product{Name: "bare", Path: "/bare"}),
+		WithProduct(Product{Name: "element"}))
 	for id, want := range map[string]string{
 		"default":     "/chat/sessions/default",
 		"1a2b":        "/chat/sessions/1a2b",
@@ -32,11 +32,11 @@ func TestSessionPathIsTheSessionsOwnPage(t *testing.T) {
 			t.Errorf("Session.path of %q = %q, want %q", id, got, want)
 		}
 	}
-	resp, err := svc.ListProfiles(context.Background(), connect.NewRequest(&webv1.ListProfilesRequest{}))
+	resp, err := svc.ListProducts(context.Background(), connect.NewRequest(&webv1.ListProductsRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if chat := resp.Msg.GetProfiles()[0]; chat.GetName() != "chat" || chat.GetPath() != ChatPath || chat.GetTitle() != "Chat" {
-		t.Errorf("the chat profile is %v, want it at %s, titled Chat", chat, ChatPath)
+	if chat := resp.Msg.GetProducts()[0]; chat.GetName() != "chat" || chat.GetPath() != ChatPath || chat.GetTitle() != "Chat" {
+		t.Errorf("the chat product is %v, want it at %s, titled Chat", chat, ChatPath)
 	}
 }

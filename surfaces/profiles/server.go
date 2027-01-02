@@ -69,9 +69,10 @@ func (p *Profile) running() (*Server, error) {
 }
 
 // Use records that p.Dir is using the sessions in State. It returns a note
-// for the user when another folder with the same name used them last. It is an
-// error while a server for that other folder runs, since the two would write
-// the same sessions under different configs.
+// for the user when another folder with the same name used them last, or when
+// State is still in ~/.agentchat. It is an error while a server for that other
+// folder runs, since the two would write the same sessions under different
+// configs.
 func (p *Profile) Use() (note string, err error) {
 	unlock, err := p.lockState()
 	if err != nil {
@@ -96,15 +97,30 @@ func (p *Profile) use() (string, error) {
 	}
 	last := strings.TrimSpace(string(b))
 	if last == p.Dir {
-		return "", nil
+		return p.moveNote(), nil
 	}
 	if err := os.WriteFile(p.file(lastFolder), []byte(p.Dir+"\n"), 0o600); err != nil {
 		return "", err
 	}
-	if last == "" {
-		return "", nil
+	// A profile given by name that moved isn't another folder.
+	if _, err := os.Stat(last); last == "" || errors.Is(err, fs.ErrNotExist) && p.Dir == p.State {
+		return p.moveNote(), nil
 	}
-	return fmt.Sprintf("the sessions in %s were last used from %s. Both folders are called %s, so they share them", p.State, last, p.Name), nil
+	note := fmt.Sprintf("the sessions in %s were last used from %s. Both folders are called %s, so they share them", p.State, last, p.Name)
+	if move := p.moveNote(); move != "" {
+		note += ".\nnote: " + move
+	}
+	return note, nil
+}
+
+// moveNote tells the user how to move a profile out of ~/.agentchat, or is
+// empty when it isn't there.
+func (p *Profile) moveNote() string {
+	if !p.old {
+		return ""
+	}
+	return fmt.Sprintf("profiles are in ~/.chakra/profiles now, and this one is still in %s. To move it, run \"agentchat down%s\", then: mkdir -p %q && mv %q %q",
+		p.State, p.Arg(), filepath.Dir(p.newState), p.State, p.newState)
 }
 
 // held keeps each open claim reachable. An os.File closes itself when it is

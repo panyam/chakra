@@ -4,7 +4,7 @@ const rpc = "/chakra.web.v1.HostService/";
 
 // A desktop page and a phone are on one session, each in its own browser.
 test("a desktop page and a phone see who sent, approved and changed something", async ({ browser, page, request }) => {
-  const { sessionId } = await (await request.post(rpc + "CreateSession", { data: { profile: "element" } })).json();
+  const { sessionId } = await (await request.post(rpc + "CreateSession", { data: { product: "element" } })).json();
   await page.goto(`/chat/sessions/${sessionId}`);
   const context = await browser.newContext({ viewport: { width: 390, height: 700 } });
   const phone = await context.newPage();

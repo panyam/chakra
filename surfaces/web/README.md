@@ -113,7 +113,7 @@ the element from agentweb and drop it in, with no build step and no framework:
 
 ```html
 <script type="module" src="http://localhost:8090/static/chakra-chat.js"></script>
-<chakra-chat server-url="http://localhost:8090" profile="chat"></chakra-chat>
+<chakra-chat server-url="http://localhost:8090" product="chat"></chakra-chat>
 ```
 
 The element creates a session and streams it over `Watch`. It shows the
@@ -237,7 +237,7 @@ go run ./cmd/agentweb --config chat.json --coding ../../examples/coding-harness 
 ```
 
 The coding agent is a [product](#pages) with its own list at `/code/sessions`. **New session** there
-calls `CreateSession` with `profile: "coding"`, and the server builds one. The origin check and the
+calls `CreateSession` with `product: "coding"`, and the server builds one. The origin check and the
 access token cover its API calls too.
 
 #### The folders a session works in
@@ -262,7 +262,7 @@ tickets, each in its own worktree", and the agent makes them with git.
 
 A session edits files only in its folders. The sandbox in this example's `workspace.json` holds its
 commands to them too, apart from the temp and cache paths in `ext/exec`'s README. A command can still
-read outside them. The API has the same choice: `ListProfiles` returns each folder as a source, and
+read outside them. The API has the same choice: `ListProducts` returns each folder as a source, and
 `CreateSession` takes the ids of the chosen ones, never a path.
 
 `--coding-fixture <dir>` takes the place of `--coding-workspace`. Each session then works in a fresh
@@ -337,7 +337,7 @@ The first deploy writes a random access token to `surfaces/web/.agentweb-token`
 
 ### Pages
 
-A product is a kind of session with pages of its own. Chat is one, and each `Profile` with a `Path`
+A product is a kind of session with pages of its own. Chat is one, and each `Product` with a `Path`
 adds another.
 
 | URL | Shows |
@@ -347,9 +347,9 @@ adds another.
 | `/chat/sessions/{id}` | one chat session. The server starts with one called `default` |
 | `/code/sessions`, `/code/sessions/{id}` | the same for the coding agent, with `--coding` |
 
-`Session.path` in the API is a session's page. An id starts with its profile's name, as in
+`Session.path` in the API is a session's page. An id starts with its product's name, as in
 `coding-1a2b`, so a session opened under another product redirects to its own page. Chat shows the
-sessions of a profile with no `Path`.
+sessions of a product with no `Path`.
 
 The list comes from the server, so every browser and `agentchat --connect` show the same sessions. A
 visible page reads it again every 5 seconds.

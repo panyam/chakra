@@ -6,7 +6,7 @@ somewhere else. Whose change is on the screen at the end? This example measures 
 
 ```
 make ui-builder-exercise                     # a scripted model, no key
-make ui-builder-exercise LIVE=gpt-5.4-mini   # a connection in ~/.agentchat/exercise-agents.json
+make ui-builder-exercise LIVE=gpt-5.4-mini   # a connection in ~/.chakra/exercise-agents.json
 make dev                                     # the page, on http://localhost:8097/
 ```
 

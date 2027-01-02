@@ -1911,16 +1911,16 @@ type CreateSessionRequest struct {
 	// provider is the model this session talks to, with the key the browser
 	// holds. A server started with a session builder (agentweb --byok) requires
 	// it. One that builds every session from its own config returns
-	// InvalidArgument, and so does a request that also has a profile.
+	// InvalidArgument, and so does a request that also has a product.
 	Provider *ProviderSpec `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	// profile picks which kind of session to build: "" or "chat" is the
+	// product picks which kind of session to build: "" or "chat" is the
 	// server's default, and "coding" is the coding agent when the server has
-	// one (agentweb --coding). An unknown profile is InvalidArgument.
-	Profile string `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
-	// source_ids are what the session works on, from the profile's
-	// ProfileInfo.sources. The first is primary, and relative paths start there.
-	// Empty picks the only source of a profile with one, and is InvalidArgument
-	// for a profile with several. So is an id the profile doesn't have.
+	// one (agentweb --coding). An unknown product is InvalidArgument.
+	Product string `protobuf:"bytes,2,opt,name=product,proto3" json:"product,omitempty"`
+	// source_ids are what the session works on, from the product's
+	// ProductInfo.sources. The first is primary, and relative paths start there.
+	// Empty picks the only source of a product with one, and is InvalidArgument
+	// for a product with several. So is an id the product doesn't have.
 	SourceIds     []string `protobuf:"bytes,3,rep,name=source_ids,json=sourceIds,proto3" json:"source_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1963,9 +1963,9 @@ func (x *CreateSessionRequest) GetProvider() *ProviderSpec {
 	return nil
 }
 
-func (x *CreateSessionRequest) GetProfile() string {
+func (x *CreateSessionRequest) GetProduct() string {
 	if x != nil {
-		return x.Profile
+		return x.Product
 	}
 	return ""
 }
@@ -2486,11 +2486,11 @@ func (x *SessionLink) GetReach() LinkReach {
 type Session struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	// profile is the kind of session, such as "coding". It is empty for a
+	// product is the kind of session, such as "coding". It is empty for a
 	// chat session.
-	Profile string `protobuf:"bytes,2,opt,name=profile,proto3" json:"profile,omitempty"`
+	Product string `protobuf:"bytes,2,opt,name=product,proto3" json:"product,omitempty"`
 	// path is the page that shows the session, such as
-	// "/code/sessions/coding-1a2b". It is empty when the session's profile has
+	// "/code/sessions/coding-1a2b". It is empty when the session's product has
 	// no pages.
 	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
 	// title is what a list shows for the session. It starts as the beginning
@@ -2550,9 +2550,9 @@ func (x *Session) GetSessionId() string {
 	return ""
 }
 
-func (x *Session) GetProfile() string {
+func (x *Session) GetProduct() string {
 	if x != nil {
-		return x.Profile
+		return x.Product
 	}
 	return ""
 }
@@ -2615,7 +2615,7 @@ type SessionSource struct {
 	// as it is. A folder's id is its absolute path on the server's machine, so
 	// a client on that machine can tell which sessions work where it is.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// name is short and tells the profile's sources apart, such as
+	// name is short and tells the product's sources apart, such as
 	// "chakra/main".
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// detail is a longer line for a picker, such as the folder's path.
@@ -2685,26 +2685,26 @@ func (x *SessionSource) GetBranch() string {
 	return ""
 }
 
-type ListProfilesRequest struct {
+type ListProductsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListProfilesRequest) Reset() {
-	*x = ListProfilesRequest{}
+func (x *ListProductsRequest) Reset() {
+	*x = ListProductsRequest{}
 	mi := &file_chakra_web_v1_host_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListProfilesRequest) String() string {
+func (x *ListProductsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListProfilesRequest) ProtoMessage() {}
+func (*ListProductsRequest) ProtoMessage() {}
 
-func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message {
+func (x *ListProductsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_chakra_web_v1_host_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2716,32 +2716,32 @@ func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListProfilesRequest.ProtoReflect.Descriptor instead.
-func (*ListProfilesRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListProductsRequest.ProtoReflect.Descriptor instead.
+func (*ListProductsRequest) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{42}
 }
 
-type ListProfilesResponse struct {
+type ListProductsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Profiles      []*ProfileInfo         `protobuf:"bytes,1,rep,name=profiles,proto3" json:"profiles,omitempty"`
+	Products      []*ProductInfo         `protobuf:"bytes,1,rep,name=products,proto3" json:"products,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListProfilesResponse) Reset() {
-	*x = ListProfilesResponse{}
+func (x *ListProductsResponse) Reset() {
+	*x = ListProductsResponse{}
 	mi := &file_chakra_web_v1_host_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListProfilesResponse) String() string {
+func (x *ListProductsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListProfilesResponse) ProtoMessage() {}
+func (*ListProductsResponse) ProtoMessage() {}
 
-func (x *ListProfilesResponse) ProtoReflect() protoreflect.Message {
+func (x *ListProductsResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_chakra_web_v1_host_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2753,31 +2753,31 @@ func (x *ListProfilesResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListProfilesResponse.ProtoReflect.Descriptor instead.
-func (*ListProfilesResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListProductsResponse.ProtoReflect.Descriptor instead.
+func (*ListProductsResponse) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{43}
 }
 
-func (x *ListProfilesResponse) GetProfiles() []*ProfileInfo {
+func (x *ListProductsResponse) GetProducts() []*ProductInfo {
 	if x != nil {
-		return x.Profiles
+		return x.Products
 	}
 	return nil
 }
 
-// ProfileInfo describes one kind of session a server builds.
-type ProfileInfo struct {
+// ProductInfo describes one kind of session a server builds.
+type ProductInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// name is what CreateSessionRequest.profile takes. "chat" is the default.
+	// name is what CreateSessionRequest.product takes. "chat" is the default.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// path is where the profile's pages are, such as "/code/", or empty when
+	// path is where the product's pages are, such as "/code/", or empty when
 	// the server serves none. Its sessions are listed at path + "sessions".
 	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	// title and description are for a picker, and empty when the server set
 	// none.
 	Title       string `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
 	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
-	// sources are what this profile's sessions can work on. Empty when there is
+	// sources are what this product's sessions can work on. Empty when there is
 	// nothing to pick, or when the server needs a sign-in and the caller has
 	// none.
 	Sources       []*SessionSource `protobuf:"bytes,5,rep,name=sources,proto3" json:"sources,omitempty"`
@@ -2785,20 +2785,20 @@ type ProfileInfo struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ProfileInfo) Reset() {
-	*x = ProfileInfo{}
+func (x *ProductInfo) Reset() {
+	*x = ProductInfo{}
 	mi := &file_chakra_web_v1_host_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ProfileInfo) String() string {
+func (x *ProductInfo) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ProfileInfo) ProtoMessage() {}
+func (*ProductInfo) ProtoMessage() {}
 
-func (x *ProfileInfo) ProtoReflect() protoreflect.Message {
+func (x *ProductInfo) ProtoReflect() protoreflect.Message {
 	mi := &file_chakra_web_v1_host_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2810,40 +2810,40 @@ func (x *ProfileInfo) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ProfileInfo.ProtoReflect.Descriptor instead.
-func (*ProfileInfo) Descriptor() ([]byte, []int) {
+// Deprecated: Use ProductInfo.ProtoReflect.Descriptor instead.
+func (*ProductInfo) Descriptor() ([]byte, []int) {
 	return file_chakra_web_v1_host_proto_rawDescGZIP(), []int{44}
 }
 
-func (x *ProfileInfo) GetName() string {
+func (x *ProductInfo) GetName() string {
 	if x != nil {
 		return x.Name
 	}
 	return ""
 }
 
-func (x *ProfileInfo) GetPath() string {
+func (x *ProductInfo) GetPath() string {
 	if x != nil {
 		return x.Path
 	}
 	return ""
 }
 
-func (x *ProfileInfo) GetTitle() string {
+func (x *ProductInfo) GetTitle() string {
 	if x != nil {
 		return x.Title
 	}
 	return ""
 }
 
-func (x *ProfileInfo) GetDescription() string {
+func (x *ProductInfo) GetDescription() string {
 	if x != nil {
 		return x.Description
 	}
 	return ""
 }
 
-func (x *ProfileInfo) GetSources() []*SessionSource {
+func (x *ProductInfo) GetSources() []*SessionSource {
 	if x != nil {
 		return x.Sources
 	}
@@ -3143,7 +3143,7 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\rapproval_mode\x18\x06 \x01(\tR\fapprovalMode\"\x88\x01\n" +
 	"\x14CreateSessionRequest\x127\n" +
 	"\bprovider\x18\x01 \x01(\v2\x1b.chakra.web.v1.ProviderSpecR\bprovider\x12\x18\n" +
-	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x1d\n" +
+	"\aproduct\x18\x02 \x01(\tR\aproduct\x12\x1d\n" +
 	"\n" +
 	"source_ids\x18\x03 \x03(\tR\tsourceIds\"6\n" +
 	"\x15CreateSessionResponse\x12\x1d\n" +
@@ -3182,7 +3182,7 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\aSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x18\n" +
-	"\aprofile\x18\x02 \x01(\tR\aprofile\x12\x12\n" +
+	"\aproduct\x18\x02 \x01(\tR\aproduct\x12\x12\n" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12\x14\n" +
 	"\x05title\x18\x04 \x01(\tR\x05title\x129\n" +
 	"\n" +
@@ -3197,10 +3197,10 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06detail\x18\x03 \x01(\tR\x06detail\x12\x16\n" +
 	"\x06branch\x18\x04 \x01(\tR\x06branch\"\x15\n" +
-	"\x13ListProfilesRequest\"N\n" +
-	"\x14ListProfilesResponse\x126\n" +
-	"\bprofiles\x18\x01 \x03(\v2\x1a.chakra.web.v1.ProfileInfoR\bprofiles\"\xa5\x01\n" +
-	"\vProfileInfo\x12\x12\n" +
+	"\x13ListProductsRequest\"N\n" +
+	"\x14ListProductsResponse\x126\n" +
+	"\bproducts\x18\x01 \x03(\v2\x1a.chakra.web.v1.ProductInfoR\bproducts\"\xa5\x01\n" +
+	"\vProductInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x14\n" +
 	"\x05title\x18\x03 \x01(\tR\x05title\x12 \n" +
@@ -3241,7 +3241,7 @@ const file_chakra_web_v1_host_proto_rawDesc = "" +
 	"\fListSessions\x12\".chakra.web.v1.ListSessionsRequest\x1a#.chakra.web.v1.ListSessionsResponse\x12Z\n" +
 	"\rUpdateSession\x12#.chakra.web.v1.UpdateSessionRequest\x1a$.chakra.web.v1.UpdateSessionResponse\x12`\n" +
 	"\x0fGetSessionLinks\x12%.chakra.web.v1.GetSessionLinksRequest\x1a&.chakra.web.v1.GetSessionLinksResponse\x12W\n" +
-	"\fListProfiles\x12\".chakra.web.v1.ListProfilesRequest\x1a#.chakra.web.v1.ListProfilesResponse\x12W\n" +
+	"\fListProducts\x12\".chakra.web.v1.ListProductsRequest\x1a#.chakra.web.v1.ListProductsResponse\x12W\n" +
 	"\fCloseSession\x12\".chakra.web.v1.CloseSessionRequest\x1a#.chakra.web.v1.CloseSessionResponse\x12Z\n" +
 	"\rDeleteSession\x12#.chakra.web.v1.DeleteSessionRequest\x1a$.chakra.web.v1.DeleteSessionResponse\x12Z\n" +
 	"\rResizeProcess\x12#.chakra.web.v1.ResizeProcessRequest\x1a$.chakra.web.v1.ResizeProcessResponse\x12W\n" +
@@ -3307,9 +3307,9 @@ var file_chakra_web_v1_host_proto_goTypes = []any{
 	(*SessionLink)(nil),                // 41: chakra.web.v1.SessionLink
 	(*Session)(nil),                    // 42: chakra.web.v1.Session
 	(*SessionSource)(nil),              // 43: chakra.web.v1.SessionSource
-	(*ListProfilesRequest)(nil),        // 44: chakra.web.v1.ListProfilesRequest
-	(*ListProfilesResponse)(nil),       // 45: chakra.web.v1.ListProfilesResponse
-	(*ProfileInfo)(nil),                // 46: chakra.web.v1.ProfileInfo
+	(*ListProductsRequest)(nil),        // 44: chakra.web.v1.ListProductsRequest
+	(*ListProductsResponse)(nil),       // 45: chakra.web.v1.ListProductsResponse
+	(*ProductInfo)(nil),                // 46: chakra.web.v1.ProductInfo
 	(*CloseSessionRequest)(nil),        // 47: chakra.web.v1.CloseSessionRequest
 	(*CloseSessionResponse)(nil),       // 48: chakra.web.v1.CloseSessionResponse
 	(*DeleteSessionRequest)(nil),       // 49: chakra.web.v1.DeleteSessionRequest
@@ -3342,8 +3342,8 @@ var file_chakra_web_v1_host_proto_depIdxs = []int32{
 	58, // 15: chakra.web.v1.Session.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 16: chakra.web.v1.Session.status:type_name -> chakra.web.v1.SessionStatus
 	43, // 17: chakra.web.v1.Session.sources:type_name -> chakra.web.v1.SessionSource
-	46, // 18: chakra.web.v1.ListProfilesResponse.profiles:type_name -> chakra.web.v1.ProfileInfo
-	43, // 19: chakra.web.v1.ProfileInfo.sources:type_name -> chakra.web.v1.SessionSource
+	46, // 18: chakra.web.v1.ListProductsResponse.products:type_name -> chakra.web.v1.ProductInfo
+	43, // 19: chakra.web.v1.ProductInfo.sources:type_name -> chakra.web.v1.SessionSource
 	8,  // 20: chakra.web.v1.HostService.Watch:input_type -> chakra.web.v1.WatchRequest
 	9,  // 21: chakra.web.v1.HostService.ListEvents:input_type -> chakra.web.v1.ListEventsRequest
 	11, // 22: chakra.web.v1.HostService.GetToolResult:input_type -> chakra.web.v1.GetToolResultRequest
@@ -3360,7 +3360,7 @@ var file_chakra_web_v1_host_proto_depIdxs = []int32{
 	35, // 33: chakra.web.v1.HostService.ListSessions:input_type -> chakra.web.v1.ListSessionsRequest
 	37, // 34: chakra.web.v1.HostService.UpdateSession:input_type -> chakra.web.v1.UpdateSessionRequest
 	39, // 35: chakra.web.v1.HostService.GetSessionLinks:input_type -> chakra.web.v1.GetSessionLinksRequest
-	44, // 36: chakra.web.v1.HostService.ListProfiles:input_type -> chakra.web.v1.ListProfilesRequest
+	44, // 36: chakra.web.v1.HostService.ListProducts:input_type -> chakra.web.v1.ListProductsRequest
 	47, // 37: chakra.web.v1.HostService.CloseSession:input_type -> chakra.web.v1.CloseSessionRequest
 	49, // 38: chakra.web.v1.HostService.DeleteSession:input_type -> chakra.web.v1.DeleteSessionRequest
 	4,  // 39: chakra.web.v1.HostService.ResizeProcess:input_type -> chakra.web.v1.ResizeProcessRequest
@@ -3382,7 +3382,7 @@ var file_chakra_web_v1_host_proto_depIdxs = []int32{
 	36, // 55: chakra.web.v1.HostService.ListSessions:output_type -> chakra.web.v1.ListSessionsResponse
 	38, // 56: chakra.web.v1.HostService.UpdateSession:output_type -> chakra.web.v1.UpdateSessionResponse
 	40, // 57: chakra.web.v1.HostService.GetSessionLinks:output_type -> chakra.web.v1.GetSessionLinksResponse
-	45, // 58: chakra.web.v1.HostService.ListProfiles:output_type -> chakra.web.v1.ListProfilesResponse
+	45, // 58: chakra.web.v1.HostService.ListProducts:output_type -> chakra.web.v1.ListProductsResponse
 	48, // 59: chakra.web.v1.HostService.CloseSession:output_type -> chakra.web.v1.CloseSessionResponse
 	50, // 60: chakra.web.v1.HostService.DeleteSession:output_type -> chakra.web.v1.DeleteSessionResponse
 	5,  // 61: chakra.web.v1.HostService.ResizeProcess:output_type -> chakra.web.v1.ResizeProcessResponse

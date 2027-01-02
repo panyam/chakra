@@ -21,8 +21,8 @@ function seed(storage: MemStorage, s: Partial<Settings>) {
   saveSettings(storage, { token: "", providers: [], sessions: [], ...s });
 }
 
-const chatList: PageInfo = { page: "list", profile: "", base: "/chat/", sessionId: "", query: "" };
-const codeList: PageInfo = { ...chatList, profile: "coding", base: "/code/" };
+const chatList: PageInfo = { page: "list", product: "", base: "/chat/", sessionId: "", query: "" };
+const codeList: PageInfo = { ...chatList, product: "coding", base: "/code/" };
 const home: PageInfo = { ...chatList, page: "home", base: "/" };
 const at = (list: PageInfo, sessionId: string): PageInfo => ({ ...list, page: "session", sessionId });
 
@@ -142,8 +142,8 @@ describe("links (#728)", () => {
 
 describe("the server's list (#722)", () => {
   const time = (ms: number) => ({ seconds: BigInt(Math.floor(ms / 1000)), nanos: 0 });
-  const session = (sessionId: string, more: object = {}) => ({ sessionId, title: "", profile: "", path: `/chat/sessions/${sessionId}`, status: SessionStatus.IDLE, ...more });
-  const coding = (sessionId: string, more: object = {}) => session(sessionId, { profile: "coding", path: `/code/sessions/${sessionId}`, ...more });
+  const session = (sessionId: string, more: object = {}) => ({ sessionId, title: "", product: "", path: `/chat/sessions/${sessionId}`, status: SessionStatus.IDLE, ...more });
+  const coding = (sessionId: string, more: object = {}) => session(sessionId, { product: "coding", path: `/code/sessions/${sessionId}`, ...more });
   // listing serves what sessions() returns, or throws what it throws.
   const listing = (st: MemStorage, sessions: () => any[], page?: PageInfo) => {
     const { client, calls } = fakeClient();
@@ -176,7 +176,7 @@ describe("the server's list (#722)", () => {
   });
 
   it("lists each product's own sessions, and chat's has the ones with no pages", async () => {
-    const all = () => [session("a"), coding("coding-1"), session("element-1", { profile: "element", path: "" })];
+    const all = () => [session("a"), coding("coding-1"), session("element-1", { product: "element", path: "" })];
     const chat = listing(new MemStorage(), all).store;
     await chat.refresh();
     expect(chat.rows.map((r) => r.id)).toEqual(["a", "element-1"]);
@@ -238,12 +238,12 @@ describe("the server's list (#722)", () => {
   it("starts a session of the page's product without a provider, and opens it", async () => {
     const chat = listing(new MemStorage(), () => []);
     await chat.store.start();
-    expect(chat.calls).toEqual([{ method: "createSession", req: { profile: "" } }]);
+    expect(chat.calls).toEqual([{ method: "createSession", req: { product: "" } }]);
     expect(chat.went).toEqual(["/chat/sessions/s1"]);
 
     const code = listing(new MemStorage(), () => [], codeList);
     await code.store.start();
-    expect(code.calls[0].req).toEqual({ profile: "coding" });
+    expect(code.calls[0].req).toEqual({ product: "coding" });
     expect(code.went).toEqual(["/code/sessions/s1"]);
   });
 
@@ -251,9 +251,9 @@ describe("the server's list (#722)", () => {
     const { store, client, calls } = listing(new MemStorage(), () => [coding("coding-1", { sources: [{ id: "/w/a", name: "a" }, { id: "/w/b", name: "b" }] })], codeList);
     const a = { id: "/w/a", name: "a", detail: "/w/a", branch: "main" };
     let asked = 0;
-    client.listProfiles = async () => {
+    client.listProducts = async () => {
       if (++asked === 1) throw new ConnectError("down", Code.Unavailable);
-      return { profiles: [{ name: "chat", sources: [] }, { name: "coding", sources: [a] }] };
+      return { products: [{ name: "chat", sources: [] }, { name: "coding", sources: [a] }] };
     };
     expect(store.sources()).toBe(null);
     await store.refresh();
@@ -266,7 +266,7 @@ describe("the server's list (#722)", () => {
     expect(asked).toBe(2);
     expect(store.rows[0].sources).toBe("a, b");
     await store.start(["/w/a"]);
-    expect(calls[0].req).toEqual({ profile: "coding", sourceIds: ["/w/a"] });
+    expect(calls[0].req).toEqual({ product: "coding", sourceIds: ["/w/a"] });
   });
 
   it("says which sessions work in a source now", async () => {
@@ -285,7 +285,7 @@ describe("the server's list (#722)", () => {
   it("asks for no sources on chat's list or on a session's page", async () => {
     for (const page of [chatList, at(codeList, "coding-1")]) {
       const { store, client } = listing(new MemStorage(), () => [coding("coding-1")], page);
-      client.listProfiles = async () => {
+      client.listProducts = async () => {
         throw new Error("asked");
       };
       await store.refresh();

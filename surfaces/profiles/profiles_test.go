@@ -49,7 +49,7 @@ func open(t *testing.T, spec string) *Profile {
 
 func TestOpen(t *testing.T) {
 	h := home(t)
-	work := filepath.Join(h, ".agentchat", "work")
+	work := filepath.Join(h, ".chakra", "profiles", "work")
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -64,8 +64,8 @@ func TestOpen(t *testing.T) {
 		name, dir, state string
 	}{
 		{"a name", "work", "", "work", work, work},
-		{"a path", dog, "", "dogfood", dog, filepath.Join(h, ".agentchat", "dogfood")},
-		{"a relative path", "./dogfood/", "", "dogfood", dog, filepath.Join(h, ".agentchat", "dogfood")},
+		{"a path", dog, "", "dogfood", dog, filepath.Join(h, ".chakra", "profiles", "dogfood")},
+		{"a relative path", "./dogfood/", "", "dogfood", dog, filepath.Join(h, ".chakra", "profiles", "dogfood")},
 		{"a path and the variable", dog, elsewhere, "dogfood", dog, elsewhere},
 		{"a name and the variable", "x", work, "x", work, work},
 		{"only the variable, on a new folder", "", elsewhere, "elsewhere", elsewhere, elsewhere},
@@ -86,7 +86,7 @@ func TestOpen(t *testing.T) {
 			t.Errorf("Open(%q) = %+v, want an error", spec, p)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(h, ".agentchat", "wrok")); err == nil {
+	if _, err := os.Stat(filepath.Join(h, ".chakra", "profiles", "wrok")); err == nil {
 		t.Error("a mistyped name made a folder")
 	}
 }
@@ -99,7 +99,7 @@ func TestFlagsNameOnlyFilesThatExist(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got["config"] != filepath.Join(dir, "config.json") ||
-		got["session-store"] != "sqlite://"+filepath.Join(h, ".agentchat", "dogfood", "sessions.db") {
+		got["session-store"] != "sqlite://"+filepath.Join(h, ".chakra", "profiles", "dogfood", "sessions.db") {
 		t.Errorf("flags = %v", got)
 	}
 	if _, ok := got["workspace-config"]; ok {
@@ -193,5 +193,80 @@ func TestAClaimOutlivesItsLastUse(t *testing.T) {
 	}
 	if s, err := p.Running(); s == nil || err != nil {
 		t.Errorf("after a garbage collection: %v, %v", s, err)
+	}
+}
+
+// A profile from before #811 is in ~/.agentchat. It works from there, and the
+// note says how to move it. Once it is in ~/.chakra, that one wins.
+func TestAProfileInTheOldFolderStillOpens(t *testing.T) {
+	h := home(t)
+	dog := folder(t, "dogfood")
+	old, moved := filepath.Join(h, ".agentchat", "dogfood"), filepath.Join(h, ".chakra", "profiles", "dogfood")
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := open(t, dog)
+	if p.State != old {
+		t.Fatalf("state = %s, want %s", p.State, old)
+	}
+	if _, err := os.Stat(filepath.Join(h, ".chakra")); err == nil {
+		t.Error("opening the old folder made the new one")
+	}
+	for range 2 {
+		if note, err := p.Use(); err != nil || !strings.Contains(note, "mv \""+old+"\" \""+moved+"\"") {
+			t.Errorf("note = %q, %v", note, err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(moved), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(old, moved); err != nil {
+		t.Fatal(err)
+	}
+	p = open(t, dog)
+	if note, err := p.Use(); p.State != moved || note != "" || err != nil {
+		t.Errorf("after the move: %s, %q, %v", p.State, note, err)
+	}
+}
+
+func TestAMovedProfileIsNotAnotherFolder(t *testing.T) {
+	h := home(t)
+	old, moved := filepath.Join(h, ".agentchat", "work"), filepath.Join(h, ".chakra", "profiles", "work")
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "config.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := open(t, "work").Use(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(moved), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(old, moved); err != nil {
+		t.Fatal(err)
+	}
+	if note, err := open(t, "work").Use(); note != "" || err != nil {
+		t.Errorf("note = %q, %v", note, err)
+	}
+}
+
+func TestFileFallsBackToTheOldFolder(t *testing.T) {
+	h := home(t)
+	path, old := filepath.Join(h, ".chakra", "x.json"), filepath.Join(h, ".agentchat", "x.json")
+	if got := File("x.json"); got != path {
+		t.Errorf("neither exists: %s", got)
+	}
+	for _, f := range []string{old, path} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := File("x.json"); got != f {
+			t.Errorf("got %s, want %s", got, f)
+		}
 	}
 }

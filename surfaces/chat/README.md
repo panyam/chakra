@@ -150,8 +150,8 @@ A profile is a folder with a `config.json` and, if you like, a `workspace.json`.
 
 | `--profile` | Config from | Sessions in |
 |---|---|---|
-| `work` | `~/.agentchat/work/` | the same folder |
-| `examples/dogfood`, or any path | that folder | `~/.agentchat/dogfood/` |
+| `work` | `~/.chakra/profiles/work/` | the same folder |
+| `examples/dogfood`, or any path | that folder | `~/.chakra/profiles/dogfood/` |
 | either one, with `CHAKRA_PROFILE_FOLDER` set | the variable's folder for a name, that folder for a path | the variable's folder |
 
 | Rule | Detail |
@@ -161,6 +161,7 @@ A profile is a folder with a `config.json` and, if you like, a `workspace.json`.
 | one server runs a profile | `up` attaches to an `agentweb --profile` that you started yourself |
 | `up` passes `--workspace`, `--active` and the like to a new server | the server that already runs keeps its own. Another `--workspace` is an error |
 | flags after `--` go to agentweb | `agentchat up --profile work -- --access-token s3cret` |
+| a profile from an older version, in `~/.agentchat/<name>` | works from there, and a note gives the `mv` command. Stop its server before you move it |
 | two folders with one name share sessions | you get a note, or an error while the other one's server runs |
 
 `agentchat --profile work` and `agentchat exec --profile work` use the same setup and sessions with
@@ -268,7 +269,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 
 | Flag | Default | Does |
 |---|---|---|
-| `--profile` | | a folder with the config, or a name under `~/.agentchat`. See [profiles](#keep-one-server-with-a-profile) |
+| `--profile` | | a folder with the config, or a name under `~/.chakra/profiles`. See [profiles](#keep-one-server-with-a-profile) |
 | `--config` | | agentchat JSON config |
 | `--url` | | MCP server URL, repeatable, when no config |
 | `--base-url` | `http://localhost:1234/v1` | OpenAI-compatible endpoint, when no config |
@@ -576,11 +577,14 @@ go run . --config chat.json --workspace ~/code/project \
 | `exec.commands` | one `run_<name>` tool per entry |
 | `exec.sandbox` | `platform` (default) or `unconfined` |
 | `exec.network` | `{"allow": [hosts], "ask": true}` through a local proxy |
+| `exec.shell.rules` | a `shell` tool, and which commands it runs, asks about or refuses (below) |
 | `exec.shell.processes` | `exec_command`, `write_stdin`, `list_processes`, `kill_process` |
 | `exec.timeout`, `exec.maxOutput` | defaults `2m` and 1 MiB per stream |
+| `exec.inlineOutput` | bytes of each stream the model sees in a result; default 32 KiB, or all of it with offloading. Negative means all of it |
 | `exec.formatters`, `exec.checks` | commands that run after each file edit; their output joins the edit's result (below) |
 | `exec.checkSwitch` | `set_checks`, so the model can switch a check off and back on |
 | `exec.writePaths`, `exec.denyRead`, `exec.denyEnv` | override the defaults; `[]` means none |
+| `instructions` | how `AGENTS.md` and the like load: `{"preset": "codex", "maxBytes": 65536}`, or `{"off": true}` for none. The presets are `chakra` (default), `codex`, `claude` and `cursor`, and [`ext/agentsmd`](../../ext/agentsmd/README.md) lists the other fields |
 | `languageServers` | diagnostics after each edit, `goto_definition`, `find_references` |
 | `repoMap` | a ranked repository map in the system prompt |
 | `editTools` | `["edit_file"]`, `["apply_patch"]`, or both (default). `"edit_ranges"` in place of `"edit_file"` also takes line ranges and inserts, which gpt-5.5 uses well and deepseek-chat hardly uses (`ext/files/README.md`). A connection's own `editTools` wins |
@@ -623,9 +627,32 @@ This `exec` section runs `gofmt` on each Go file the agent edits, then vets its 
 `go -C {dir} vet .` works in a repository with several modules, and `go vet {dir}` works only in
 the module at `dir`. `ext/exec/README.md` lists what a check reports.
 
+These shell rules let the agent read git history, ask before a push, and never force one:
+
+```json
+"exec": {
+  "shell": {
+    "rules": [
+      { "prefix": ["git", ["status", "diff", "log"]], "decision": "allow" },
+      { "prefix": ["git", "push"], "decision": "prompt", "justification": "publishes commits" },
+      { "prefix": ["git", "push", "--force"], "decision": "forbidden", "justification": "rewrites shared history" }
+    ]
+  }
+}
+```
+
+| Shell rule field | Rule |
+|---|---|
+| `prefix` | the command's first words; a list at one position means any of them |
+| `decision` | `allow` runs under `read-only-auto` and above, `prompt` asks, `forbidden` refuses under every mode |
+| `justification` | the reason shown when it asks or refuses |
+| `match`, `notMatch` | example commands, checked at startup |
+| two rules match | the longest prefix wins, then the stricter decision |
+| no rule matches | it asks |
+
 | Rule | Detail |
 |---|---|
-| the model picks a tool | it never composes a command line |
+| the model picks a tool | it never composes a command line, except for `shell` and `exec_command` |
 | `argv[0]` resolves from agentchat's start directory | write `["sh", "scripts/foo.sh"]`, not `["scripts/foo.sh"]` |
 | `platform` sandbox | macOS `sandbox-exec`, Linux bwrap; no backend fails startup |
 | `unconfined` | for a process already isolated, such as a container |

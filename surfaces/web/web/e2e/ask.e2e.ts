@@ -6,7 +6,7 @@ for (const [name, query, size] of [
   ["phone", "?layout=mobile", { width: 390, height: 700 }],
 ] as const) {
   test(`a long ask keeps its buttons in reach on a ${name}`, async ({ page, request }) => {
-    const res = await request.post("/chakra.web.v1.HostService/CreateSession", { data: { profile: "element" } });
+    const res = await request.post("/chakra.web.v1.HostService/CreateSession", { data: { product: "element" } });
     const { sessionId } = await res.json();
     await page.setViewportSize(size);
     await page.goto(`/chat/sessions/${sessionId}${query}`);

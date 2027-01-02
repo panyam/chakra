@@ -10,8 +10,8 @@ const call = async (request: APIRequestContext, method: string, data: object) =>
   return res.json();
 };
 
-const makeSession = async (request: APIRequestContext, title: string, profile = "") => {
-  const { sessionId } = await call(request, "CreateSession", { profile });
+const makeSession = async (request: APIRequestContext, title: string, product = "") => {
+  const { sessionId } = await call(request, "CreateSession", { product });
   await call(request, "UpdateSession", { sessionId, session: { title }, updateMask: "title" });
   return sessionId as string;
 };
@@ -57,7 +57,7 @@ test("the list has the server's titles and status, and says who waits for approv
   await expect(row(page, id)).toContainText("Look it up");
 
   const { sessions } = await call(request, "ListSessions", {});
-  for (const s of sessions.filter((x: any) => x.title && x.profile !== "coding")) await expect(row(page, s.sessionId)).toContainText(s.title);
+  for (const s of sessions.filter((x: any) => x.title && x.product !== "coding")) await expect(row(page, s.sessionId)).toContainText(s.title);
 });
 
 test("a session starts without a provider, and deleting it takes two clicks", async ({ page, request }) => {

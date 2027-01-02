@@ -9,7 +9,7 @@
 # exercise. AGENT defaults to the directory's name.
 #
 # LIVE names a connection in PROFILE, an agentchat config, which defaults to
-# ~/.agentchat/exercise-agents.json. Without LIVE, a target runs on the
+# ~/.chakra/exercise-agents.json. Without LIVE, a target runs on the
 # agent's scripted stand-in model.
 #
 # MODELS lists connections cheapest first, such as MODELS=haiku,sonnet. The
@@ -21,10 +21,11 @@
 # FRONTIER=sonnet is shorthand for MODELS=haiku,sonnet.
 
 AGENT   ?= $(notdir $(CURDIR))
-PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
 AGENT_MK_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
 AGENTS_DIR   := $(abspath $(AGENT_MK_DIR)..)
 REPO_DIR     := $(abspath $(AGENTS_DIR)/../..)
+include $(REPO_DIR)/scripts/home.mk
+PROFILE ?= $(EXERCISE_PROFILE)
 profile_path  = $(abspath $(patsubst ~/%,$(HOME)/%,$(PROFILE)))
 live_flags    = $(if $(LIVE),-live '$(LIVE)') $(if $(FRONTIER),-frontier '$(FRONTIER)') $(if $(MODELS),-models '$(MODELS)') $(if $(LIVE)$(FRONTIER)$(MODELS),-profile $(profile_path))
 record_name   = $(or $(LIVE),$(firstword $(subst $(comma), ,$(MODELS))))

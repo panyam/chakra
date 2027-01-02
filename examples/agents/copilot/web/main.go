@@ -15,7 +15,7 @@ func main() {
 	appAddr := flag.String("app-addr", "localhost:8781", "the kanban app's address: page, relay, join endpoint and bridge")
 	agentAddr := flag.String("agent-addr", "localhost:8782", "agentweb's address: HostService and the <chakra-chat> bundle")
 	live := flag.String("live", "", "the connection in -profile the agent runs on, such as haiku")
-	profile := flag.String("profile", "", "an agentchat config with connections, such as ~/.agentchat/exercise-agents.json")
+	profile := flag.String("profile", "", "an agentchat config with connections, such as ~/.chakra/exercise-agents.json")
 	stub := flag.Bool("stub", false, "run on a scripted model that only answers the done-check trigger, for the browser test")
 	flag.Parse()
 	name, provider := "a scripted model", agent.Provider(stubModel{})

@@ -1671,8 +1671,9 @@ suite checks profile *generation* against a golden, and that half can be tested 
 - A real `go build` failed on its build cache before compiling anything, because the write paths
   were spelled unresolved too.
 
-CI is Linux and this backend is darwin-only, so **nothing in CI exercises a real sandbox.** Run
-`go test -tags exec_live ./...` before believing a profile change.
+CI never runs the `exec_live` tests, so **nothing in CI exercises a real sandbox.** Run
+`go test -tags exec_live ./...` on macOS before believing a profile change, and
+`make exec-linux-live` for the bwrap backend on Linux.
 
 **Seatbelt takes the last matching rule.** That reads backwards. The denials come *after* the
 blanket allow they carve into, and a denial placed first is present and inert. `sandbox-exec` is

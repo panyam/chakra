@@ -8,16 +8,16 @@ import (
 	"strings"
 )
 
-// Source is something a profile's session can work on, such as a folder on the
+// Source is something a product's session can work on, such as a folder on the
 // server's machine. A client picks one by ID and never sends a path, so it
-// can't reach a folder the server didn't list. Profile.Build turns the picked
+// can't reach a folder the server didn't list. Product.Build turns the picked
 // ones into the session's workspace.
 type Source struct {
 	// ID names the source for good. A session keeps the ids it was created
-	// with, and the profile must know them after a restart. A folder's
+	// with, and the product must know them after a restart. A folder's
 	// absolute path works.
 	ID string
-	// Name is short and tells the profile's sources apart, such as
+	// Name is short and tells the product's sources apart, such as
 	// "chakra/main" (host.RootNames).
 	Name string
 	// Detail is a longer line for a picker, such as the folder's path.
@@ -26,13 +26,13 @@ type Source struct {
 	Branch string
 }
 
-// ErrBadSource is a new session asking for a source its profile doesn't have,
+// ErrBadSource is a new session asking for a source its product doesn't have,
 // or for none when it has several. CreateSession returns InvalidArgument.
 var ErrBadSource = errors.New("web: bad source")
 
-// sources is what the profile offers now, or nil when there is nothing to
+// sources is what the product offers now, or nil when there is nothing to
 // pick.
-func (p Profile) sources(ctx context.Context) []Source {
+func (p Product) sources(ctx context.Context) []Source {
 	if p.Sources == nil {
 		return nil
 	}
@@ -40,7 +40,7 @@ func (p Profile) sources(ctx context.Context) []Source {
 }
 
 // choose resolves the ids a new session asks for, without repeats.
-func (p Profile) choose(ctx context.Context, ids []string) ([]Source, error) {
+func (p Product) choose(ctx context.Context, ids []string) ([]Source, error) {
 	have := p.sources(ctx)
 	if len(ids) == 0 {
 		switch len(have) {
@@ -70,10 +70,10 @@ func (p Profile) choose(ctx context.Context, ids []string) ([]Source, error) {
 // restart without one of them, and the session then can't open: running it on
 // the rest would change what it works on, and running it on all would reach a
 // folder the server no longer lists.
-func (p Profile) reopen(ctx context.Context, stored []Source) ([]Source, error) {
+func (p Product) reopen(ctx context.Context, stored []Source) ([]Source, error) {
 	have := p.sources(ctx)
 	if len(stored) == 0 {
-		// The profile had no sources when the session was created.
+		// The product had no sources when the session was created.
 		if len(have) > 1 {
 			return nil, fmt.Errorf("it was created before this server had several sources (%s), so which one it works on isn't known", sourceNames(have))
 		}

@@ -52,9 +52,9 @@ func (s *HostService) Handler() (string, http.Handler) {
 	return path, h
 }
 
-// Profiles returns the profiles added with WithProfile, in order. A surface
-// with pages serves one at each profile's Path. The default chat session
+// Products returns the products added with WithProduct, in order. A surface
+// with pages serves one at each product's Path. The default chat session
 // isn't in the list.
-func (s *HostService) Profiles() []Profile {
-	return slices.Clone(s.profiles)
+func (s *HostService) Products() []Product {
+	return slices.Clone(s.products)
 }

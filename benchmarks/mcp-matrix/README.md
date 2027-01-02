@@ -11,7 +11,7 @@ make mcp-matrix WIRE="stateless legacy"            # a column per model on each 
 ```
 
 Run these from the repo root. `LIVE` names connections in an agentchat config,
-`~/.agentchat/exercise-agents.json` by default, the same file `examples/agents` reads. Set
+`~/.chakra/exercise-agents.json` by default, the same file `examples/agents` reads. Set
 `MATRIX_PROFILE` to use another.
 
 ```

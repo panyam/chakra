@@ -74,7 +74,7 @@ function Row(props: { store: SessionsStore; row: SessionRow; columns: Column[]; 
   const id = untrack(() => props.row.id);
   createEffect(on(mode, (m) => props.setBusy(id, m !== ""), { defer: true }));
   onCleanup(() => props.setBusy(id, false));
-  const kind = () => (props.row.kind === s.page.profile ? "" : props.row.kind);
+  const kind = () => (props.row.kind === s.page.product ? "" : props.row.kind);
   const used = () => (props.row.updated ? ago(props.row.updated) : "");
   const detail = () => [STATUS_TEXT[props.row.status], kind(), props.row.provider, props.row.sources, used()].filter(Boolean).join(" · ");
   const cell = (key: SortKey) => {

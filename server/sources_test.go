@@ -21,10 +21,10 @@ var (
 	appSource = Source{ID: "/w/app", Name: "app", Detail: "/w/app"}
 )
 
-// sourced is a coding profile over st that offers have, and records the
+// sourced is a coding product over st that offers have, and records the
 // sources of each build.
-func sourced(st agent.RunStore, built *[][]string, have ...Source) Profile {
-	p := (&recordingProfile{}).profile(st)
+func sourced(st agent.RunStore, built *[][]string, have ...Source) Product {
+	p := (&recordingProduct{}).product(st)
 	build := p.Build
 	p.Sources = func(context.Context) []Source { return have }
 	p.Build = func(ctx context.Context, spec SessionSpec) (*host.App, error) {
@@ -54,16 +54,16 @@ func TestCreateSessionPicksItsSources(t *testing.T) {
 		{"one of two", []Source{apiSource, appSource}, []string{"/w/app"}, []string{"/w/app"}, 0},
 		{"a repeat counts once", []Source{apiSource, appSource}, []string{"/w/app", "/w/app"}, []string{"/w/app"}, 0},
 		{"the only one, unasked", []Source{apiSource}, nil, []string{"/w/api"}, 0},
-		{"a profile with none", nil, nil, nil, 0},
+		{"a product with none", nil, nil, nil, 0},
 		{"none of several", []Source{apiSource, appSource}, nil, nil, connect.CodeInvalidArgument},
 		{"one it doesn't have", []Source{apiSource}, []string{"/w/api", "/etc"}, nil, connect.CodeInvalidArgument},
-		{"one, from a profile with none", nil, []string{"/etc"}, nil, connect.CodeInvalidArgument},
+		{"one, from a product with none", nil, []string{"/etc"}, nil, connect.CodeInvalidArgument},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var built [][]string
 			st := store.NewInMemoryRunStore()
-			client := sourceServer(t, st, WithProfile(sourced(st, &built, c.have...)))
-			_, err := client.CreateSession(context.Background(), connect.NewRequest(&webv1.CreateSessionRequest{Profile: "coding", SourceIds: c.ask}))
+			client := sourceServer(t, st, WithProduct(sourced(st, &built, c.have...)))
+			_, err := client.CreateSession(context.Background(), connect.NewRequest(&webv1.CreateSessionRequest{Product: "coding", SourceIds: c.ask}))
 			if c.code != 0 {
 				if connect.CodeOf(err) != c.code || len(built) != 0 {
 					t.Fatalf("err = %v, built %v, want %v and no build", err, built, c.code)
@@ -79,7 +79,7 @@ func TestCreateSessionPicksItsSources(t *testing.T) {
 		})
 	}
 	var built [][]string
-	client := sourceServer(t, store.NewInMemoryRunStore(), WithProfile(sourced(nil, &built, apiSource)))
+	client := sourceServer(t, store.NewInMemoryRunStore(), WithProduct(sourced(nil, &built, apiSource)))
 	if _, err := client.CreateSession(context.Background(), connect.NewRequest(&webv1.CreateSessionRequest{SourceIds: []string{"/w/api"}})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("a chat session with a source: err = %v", err)
 	}
@@ -92,8 +92,8 @@ func TestSourcesSurviveARestart(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
 	var built [][]string
-	client := sourceServer(t, st, WithProfile(sourced(st, &built, apiSource, appSource)))
-	res, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Profile: "coding", SourceIds: []string{"/w/app", "/w/api"}}))
+	client := sourceServer(t, st, WithProduct(sourced(st, &built, apiSource, appSource)))
+	res, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Product: "coding", SourceIds: []string{"/w/app", "/w/api"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestSourcesSurviveARestart(t *testing.T) {
 	}
 
 	built = nil
-	again := sourceServer(t, st, WithProfile(sourced(st, &built, apiSource, appSource)))
+	again := sourceServer(t, st, WithProduct(sourced(st, &built, apiSource, appSource)))
 	if got := names(again); got != "app api" {
 		t.Errorf("listed with %q after the restart", got)
 	}
@@ -127,7 +127,7 @@ func TestSourcesSurviveARestart(t *testing.T) {
 	}
 
 	built = nil
-	fewer := sourceServer(t, st, WithProfile(sourced(st, &built, apiSource)))
+	fewer := sourceServer(t, st, WithProduct(sourced(st, &built, apiSource)))
 	err = status(fewer, id)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "/w/app") || strings.Contains(err.Error(), "/w/api") {
 		t.Errorf("without app: err = %v, want FailedPrecondition naming /w/app", err)
@@ -143,10 +143,10 @@ func TestSourcesSurviveARestart(t *testing.T) {
 	}
 }
 
-func TestListProfilesReturnsSourcesToASignedInCaller(t *testing.T) {
+func TestListProductsReturnsSourcesToASignedInCaller(t *testing.T) {
 	who := func(r *http.Request) (string, error) { return r.Header.Get("X-User"), nil }
 	var built [][]string
-	prof := WithProfile(sourced(nil, &built, apiSource, appSource))
+	prof := WithProduct(sourced(nil, &built, apiSource, appSource))
 	for _, c := range []struct {
 		name, user string
 		opts       []Option
@@ -157,13 +157,13 @@ func TestListProfilesReturnsSourcesToASignedInCaller(t *testing.T) {
 		{"not signed in", "", []Option{prof, WithIdentity(who)}, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			req := connect.NewRequest(&webv1.ListProfilesRequest{})
+			req := connect.NewRequest(&webv1.ListProductsRequest{})
 			req.Header().Set("X-User", c.user)
-			res, err := sourceServer(t, store.NewInMemoryRunStore(), c.opts...).ListProfiles(context.Background(), req)
+			res, err := sourceServer(t, store.NewInMemoryRunStore(), c.opts...).ListProducts(context.Background(), req)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := res.Msg.GetProfiles()[1].GetSources()
+			got := res.Msg.GetProducts()[1].GetSources()
 			if len(got) != c.want {
 				t.Fatalf("sources = %v, want %d", got, c.want)
 			}
@@ -178,10 +178,10 @@ func TestListProfilesReturnsSourcesToASignedInCaller(t *testing.T) {
 func TestListSessionsGivesChatSessionsTheServersFolders(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 	var built [][]string
-	client := sourceServer(t, st, WithProfile(sourced(st, &built, apiSource)), WithChatSources(Source{ID: "/w/app", Name: "app"}))
+	client := sourceServer(t, st, WithProduct(sourced(st, &built, apiSource)), WithChatSources(Source{ID: "/w/app", Name: "app"}))
 	ctx := context.Background()
-	for _, profile := range []string{"", "coding"} {
-		if _, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Profile: profile})); err != nil {
+	for _, product := range []string{"", "coding"} {
+		if _, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Product: product})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -192,7 +192,7 @@ func TestListSessionsGivesChatSessionsTheServersFolders(t *testing.T) {
 	got := map[string]string{}
 	for _, s := range resp.Msg.GetSessions() {
 		for _, src := range s.GetSources() {
-			got[s.GetProfile()] += src.GetId() + " " + src.GetName()
+			got[s.GetProduct()] += src.GetId() + " " + src.GetName()
 		}
 	}
 	if len(got) != 2 || got[""] != "/w/app app" || got["coding"] != "/w/api api" {
