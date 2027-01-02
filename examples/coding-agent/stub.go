@@ -224,6 +224,9 @@ type stubReply struct {
 	tool string
 	args any
 	text string
+	// cut sends half of text and closes the connection. The same call then comes
+	// again, and the next reply answers it (#806).
+	cut bool
 	// handEdited holds this reply back until somebody has made stubHandEdit.
 	handEdited bool
 	// reads is what the request has to have in it.
@@ -282,12 +285,13 @@ var stubHandScript = []stubReply{
 		reads: []string{"this file also changed on disk", stubHandEdit.New}},
 }
 
-// stubScript reads stats.go, writes max.go, runs the tests, tries to push,
-// which exec refuses, and finishes.
+// stubScript reads stats.go, writes max.go and runs the tests. Its next reply
+// breaks halfway. Then it tries to push, which exec refuses, and finishes.
 var stubScript = []stubReply{
 	{tool: "read_file", args: map[string]any{"path": "stats/stats.go"}},
 	{tool: "write_file", args: map[string]any{"path": "stats/max.go", "content": stubMax}},
 	{tool: "run_test", args: map[string]any{}},
+	{text: "The tests pass, so next I", cut: true},
 	{tool: "shell", args: map[string]any{"command": []string{"git", "push"}}},
 	{text: "Added stats.Max, which returns 0 for an empty slice. The tests pass."},
 }
@@ -322,6 +326,10 @@ func stubModel(out string) *httptest.Server {
 			return
 		}
 
+		if rep.cut {
+			cutSSE(w, rep.text)
+			return
+		}
 		var calls []sseCall
 		if rep.tool != "" {
 			args, _ := json.Marshal(rep.args)
@@ -329,6 +337,17 @@ func stubModel(out string) *httptest.Server {
 		}
 		writeSSE(w, calls, rep.text)
 	}))
+}
+
+// cutSSE sends text as the start of a streamed reply and closes the connection.
+func cutSSE(w http.ResponseWriter, text string) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	b, _ := json.Marshal(text)
+	fmt.Fprintf(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":%s}}]}\n\n", b)
+	w.(http.Flusher).Flush()
+	if c, _, err := w.(http.Hijacker).Hijack(); err == nil {
+		c.Close()
+	}
 }
 
 // waitForText reports whether the file at path has text within ten seconds.
