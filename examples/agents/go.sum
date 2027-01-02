@@ -156,8 +156,8 @@ github.com/muesli/cancelreader v0.2.2 h1:3I4Kt4BQjOR54NavqnDogx/MIoWBFa0StPA8ELU
 github.com/muesli/cancelreader v0.2.2/go.mod h1:3XuTXfFS2VjM+HTLZY9Ak0l6eUKfijIfMUZ4EgX0QYo=
 github.com/muesli/termenv v0.16.0 h1:S5AlUN9dENB57rsbnkPyfdGuWIlkmzJjbFf0Tf5FWUc=
 github.com/muesli/termenv v0.16.0/go.mod h1:ZRfOIKPFDYQoDFF4Olj7/QJbW60Ol/kL1pU3VfY/Cnk=
-github.com/panyam/demokit v0.0.36 h1:rL1okxAneUr/azY+zYddt53E+QhizSapNXDtHZ5+SG8=
-github.com/panyam/demokit v0.0.36/go.mod h1:+ss2m59rPDmk3TVB3hf+NYcq7hwC1aB3Z75GQ2jebyk=
+github.com/panyam/demokit v0.0.37 h1:/0SqKsUyeOvtJ9AWwRwBrBhJyyfYvfIPWrYPAP1vTGw=
+github.com/panyam/demokit v0.0.37/go.mod h1:9aCD+NYwH/KOTng2oldFpPJDSJmAn8HShdGDBqavOp4=
 github.com/panyam/demokit/notebook v0.0.36 h1:6WDTWZwTAJSv2YrO84EpjdosOsF5jZxstDArl8JbNyw=
 github.com/panyam/demokit/notebook v0.0.36/go.mod h1:412YG4kCp9K/VqrfAg6cJqaBhcRQOi0Jc81Nc75nf0k=
 github.com/panyam/eventkit v0.0.2 h1:uJzS75HxG34JpqvGFL+5SjiDqZSVzAFWlmm9zcSd8zk=
@@ -184,8 +184,8 @@ github.com/panyam/mcpkit/ext/tasks v0.8.39 h1:KNPdkR2P2Y7hNTtlSSfNBFLBMD9Hr3lF3G
 github.com/panyam/mcpkit/ext/tasks v0.8.39/go.mod h1:GMiKRKQhQ2VtbnWBABbigNC73ZorKnnBqlOv+4NcttA=
 github.com/panyam/oneauth v0.5.0 h1:18a7HhwqrJ0c/8gExtbJoz0BXnscv2u7ARPWLdVAEog=
 github.com/panyam/oneauth v0.5.0/go.mod h1:s0FOZGHmYTS+aTomqW53ge16YNIsWeN9u7WZztclFr8=
-github.com/panyam/servicekit v0.2.20 h1:4GySGLBM8cEYrq/v+bokR3pznDbtFw2r33fVhC04eIU=
-github.com/panyam/servicekit v0.2.20/go.mod h1:Ea321gHCVs9swdXcSrfcehrK74MUsvcdcumm3uYLzWw=
+github.com/panyam/servicekit v0.3.0 h1:FGxMUPjlJCSJMlxI2bA5LQOLLI/pFEASDF0YQ0uWfjY=
+github.com/panyam/servicekit v0.3.0/go.mod h1:Ea321gHCVs9swdXcSrfcehrK74MUsvcdcumm3uYLzWw=
 github.com/panyam/templar v0.1.11 h1:lJ3FtdOVGfZtXk5zWh+otQqADEDemnNlT/5uV/FmQrk=
 github.com/panyam/templar v0.1.11/go.mod h1:U/6SksMQLtMejev1SOGtWEvWA9XAQK2ImjIXEfQr24M=
 github.com/pb33f/ordered-map/v2 v2.3.1 h1:5319HDO0aw4DA4gzi+zv4FXU9UlSs3xGZ40wcP1nBjY=

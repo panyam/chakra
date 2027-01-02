@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ func allTasks(t *testing.T) []Task {
 
 func TestExercise(t *testing.T) {
 	var out strings.Builder
-	if err := runAll(t.Context(), allTasks(t), &out); err != nil {
+	if err := runAll(t.Context(), allTasks(t), "", &out); err != nil {
 		t.Errorf("%v\n%s", err, out.String())
 	}
 	if got := strings.Count(out.String(), "NOT YET"); got != 1 {
@@ -50,7 +51,7 @@ func TestChecksCanFail(t *testing.T) {
 			t.Fatal(err)
 		}
 		c.spoil(&tasks[0])
-		rep := runTask(t.Context(), tasks[0])
+		rep := runTask(t.Context(), tasks[0], "")
 		i := slices.IndexFunc(rep.checks, func(k check) bool { return k.name == c.check })
 		if i < 0 || rep.checks[i].ok {
 			t.Errorf("%s: %q didn't fail: %+v", name, c.check, rep.checks)
@@ -113,6 +114,25 @@ func TestPhoneAudio(t *testing.T) {
 	for name, b := range map[string][]byte{"not a WAV": []byte("hello"), "cut short": good[:len(good)-1], "PCM": pcm, "no audio": good[:38]} {
 		if _, err := readWAV(b); err == nil {
 			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+func TestVerdict(t *testing.T) {
+	for in, want := range map[string]string{
+		"YES": "true  <nil>", "Yes.\n": "true  <nil>", "NO\nAsk them first.": "false Ask them first. <nil>",
+		"Yes, but they said no": "error", "": "error",
+	} {
+		ok, why, err := verdict(in)
+		got := fmt.Sprint(ok, " ", why, " ", err)
+		if err != nil {
+			got = "error"
+			if ok {
+				t.Errorf("%q: an unclear answer allows the change", in)
+			}
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
 	}
 }

@@ -31,7 +31,7 @@ require (
 	github.com/panyam/mcpkit/experimental/integrations/roomsevents v0.8.39
 	github.com/panyam/mcpkit/ext/auth v0.8.39
 	github.com/panyam/oneauth v0.5.0
-	github.com/panyam/servicekit v0.2.20
+	github.com/panyam/servicekit v0.3.0
 )
 
 require (
@@ -82,7 +82,7 @@ require (
 	github.com/panyam/chakra/provider/anthropic v0.10.1 // indirect
 	github.com/panyam/chakra/store/gorm v0.10.1 // indirect
 	github.com/panyam/chakra/store/redis v0.10.1 // indirect
-	github.com/panyam/demokit v0.0.36 // indirect
+	github.com/panyam/demokit v0.0.37 // indirect
 	github.com/panyam/eventkit v0.0.2 // indirect
 	github.com/panyam/goapplib v0.8.49 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect

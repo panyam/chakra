@@ -11,7 +11,7 @@ require (
 	github.com/panyam/chakra/host v0.10.1
 	github.com/panyam/chakra/provider/anthropic v0.10.1
 	github.com/panyam/chakra/surfaces v0.10.1
-	github.com/panyam/demokit v0.0.36
+	github.com/panyam/demokit v0.0.37
 	github.com/panyam/mcpkit v0.8.39
 	github.com/panyam/mcpkit/ext/auth v0.8.39
 	github.com/panyam/oneauth v0.5.0
@@ -99,7 +99,7 @@ require (
 	github.com/panyam/demokit/notebook v0.0.36 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
-	github.com/panyam/servicekit v0.2.20 // indirect
+	github.com/panyam/servicekit v0.3.0 // indirect
 	github.com/panyam/templar v0.1.11 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
