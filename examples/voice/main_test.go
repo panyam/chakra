@@ -22,11 +22,22 @@ func allTasks(t *testing.T) []Task {
 
 func TestExercise(t *testing.T) {
 	var out strings.Builder
-	if err := runAll(t.Context(), allTasks(t), "", &out); err != nil {
+	if err := runAll(t.Context(), allTasks(t), options{runs: 1, atOnce: 10}, &out); err != nil {
 		t.Errorf("%v\n%s", err, out.String())
 	}
-	if got := strings.Count(out.String(), "NOT YET"); got != 1 {
-		t.Errorf("%d checks are not yet expected to pass, want 1", got)
+	cuts := 0
+	for _, k := range allTasks(t) {
+		for _, l := range k.Lines {
+			if l.CutInMs > 0 {
+				cuts++
+			}
+		}
+	}
+	if got := strings.Count(out.String(), "NOT YET"); got != cuts {
+		t.Errorf("%d checks are not yet expected to pass, want %d", got, cuts)
+	}
+	if !strings.Contains(out.String(), "| all | | 2 of 2 | |") {
+		t.Errorf("the summary is wrong:\n%s", out.String())
 	}
 }
 

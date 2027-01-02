@@ -580,6 +580,16 @@ func eval(e ast.Expr) (float64, error) {
 	return 0, fmt.Errorf("invalid expression")
 }
 
+// lookedUp is false when the agent never got the order, most often because it
+// misheard a number.
+func (s *shop) lookedUp(order string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.lookups, func(l string) bool {
+		return strings.HasPrefix(l, `get_order_details: {"order_id":"`+order+`"`)
+	})
+}
+
 func (s *shop) facts() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -12,6 +12,9 @@
       "text": "No, that's everything. Thank you."
     }
   ],
+  "orders": [
+    "#W8665881"
+  ],
   "expect": [
     {
       "name": "modify_pending_order_address",
