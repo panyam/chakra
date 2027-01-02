@@ -108,6 +108,7 @@ The run's event log holds the runner events, each turn's input and how it ended 
 | `App.SubscribeFrom(cursor)` | sends the events after `HostEvent.Cursor`, also after a restart; `ErrCursorExpired` when it can't (#681) |
 | `HostEvent.TurnStart` | on a turn's events; `SubscribeFrom(TurnStart)` replays the turn from its input |
 | `App.Record(ctx, agent.Record)` | appends an app record, delivered as `HostRecord` and returned by `LoadRun` (#682) |
+| `Recorder` | an extension that writes records gets `App.Record` through it (#729) |
 
 ### One token per user
 

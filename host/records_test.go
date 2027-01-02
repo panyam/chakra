@@ -151,3 +151,55 @@ func TestRecord_RejectsReservedKinds(t *testing.T) {
 		}
 	}
 }
+
+// recorderExt writes one record from its tool, mid-turn.
+type recorderExt struct {
+	BaseExtension
+	record func(context.Context, agent.Record) (string, error)
+	err    error
+	runs   []agent.Run
+}
+
+func (e *recorderExt) Name() string { return "recorder" }
+func (e *recorderExt) SetRecord(record func(context.Context, agent.Record) (string, error)) {
+	e.record = record
+}
+func (e *recorderExt) RestoreRun(run agent.Run) { e.runs = append(e.runs, run) }
+func (e *recorderExt) Tools() (agent.ToolSource, error) {
+	src := agent.NewFuncSource()
+	return src, src.AddToolFunc(core.ToolDef{Name: "note", InputSchema: map[string]any{"type": "object"}},
+		func(ctx context.Context, _ map[string]any) (*core.ToolResult, error) {
+			_, e.err = e.record(ctx, agent.Record{Kind: "app.note", Data: core.NewRawJSON([]byte(`{"n":1}`))})
+			return &core.ToolResult{}, nil
+		})
+}
+
+func TestAnExtensionWritesARecordAndGetsItBackAfterARestart(t *testing.T) {
+	ctx, st := context.Background(), store.NewInMemoryRunStore()
+	build := func(ext Extension, turns ...chakratest.StubTurn) *App {
+		app, err := NewApp(&Config{Model: ModelConfig{BaseURL: "http://stub", Model: "m"}}, io.Discard, strings.NewReader(""),
+			WithProvider(chakratest.NewStubProvider(turns...)), WithRunStore(st), WithExtension(ext))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(app.Close)
+		if err := app.AttachRun(ctx, "s1"); err != nil {
+			t.Fatal(err)
+		}
+		return app
+	}
+	first := &recorderExt{}
+	app := build(first, chakratest.StubTurn{ToolCalls: []agent.ToolCall{{ID: "c1", Name: "note", Args: core.NewRawJSON([]byte(`{}`))}}}, chakratest.StubTurn{Text: "noted"})
+	if err := app.RunTurn(ctx, "note it"); err != nil || first.err != nil {
+		t.Fatalf("turn: %v, record: %v", err, first.err)
+	}
+	if kinds := storedKinds(t, st, "s1"); !slices.Contains(kinds, "app.note") {
+		t.Fatalf("stored = %q, want app.note among them", kinds)
+	}
+
+	second := &recorderExt{}
+	build(second)
+	if len(second.runs) != 1 || !slices.ContainsFunc(second.runs[0].Events, func(e agent.Event) bool { return e.Record != nil && e.Record.Kind == "app.note" }) {
+		t.Errorf("RestoreRun got %+v, want the record", second.runs)
+	}
+}
