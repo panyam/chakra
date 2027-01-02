@@ -250,6 +250,23 @@ go run . -check -tasks tasks/notations.json
   never mentions it, so no case tests it. `-spec` prints why each case fails at base. Read those lines.
 - `-mutants` works on Go code only, and "changed from base" runs for chakra's tasks only.
 
+deepseek ran each task once on 2027-01-02, at 15fc22bb:
+
+| Task | Spec | Base's spec | Repo's tests | PR's tests | Refused asks | Steps | Input tokens |
+|---|---|---|---|---|---|---|---|
+| devloop-57 | 6/6 | 2/6 | pass | fail | 1 | 95 | 5.9M |
+| devloop-49 | 6/6 | 2/6 | pass | fail | 1 | 56 | 2.9M |
+| notations-69 | 6/6 | 1/6 | pass | fail | 2 | 111 | 6.3M |
+| notations-121 | 5/7 | 3/7 | pass | fail | 4 | 78 | 5.2M |
+
+- **The agent missed two cases of notations-121.** It left a `\cycle` inside a block alone, and said so
+  in its answer. Its change also broke front matter that lists `breaks` above `cycle`, which worked
+  at base.
+- **The PR's tests failed on all four.** devloop's don't compile, since the agent picked other names.
+  Those of notations-121 fail on the missed cases, and on others that the spec leaves out. Those of
+  notations-69 found a flaw outside the spec. The error for a bad `\role` says `\createrole`.
+- One run per task can't show whether the agent does better here than on chakra's own issues.
+
 ## Specs
 
 Take #661. Its PR's tests build a `StuckDetectorConfig`. Suppose the agent calls the type
