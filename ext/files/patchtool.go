@@ -71,17 +71,17 @@ func (s *Source) applyPatch(args map[string]any) *core.ToolResult {
 	defer s.writing.Unlock()
 	ops, err := s.planPatch(patches)
 	if err != nil {
-		return toolError("apply_patch: " + err.Error() + ". No file was changed.")
+		return toolError("apply_patch: " + err.Error() + ". No file was changed." + s.untoldIn(patches))
 	}
 	if err := s.commitPatch(ops); err != nil {
 		return toolError("apply_patch: " + err.Error())
 	}
-	s.seePatch(ops)
+	changed := s.seePatch(ops)
 
 	var b strings.Builder
 	b.WriteString("Patch applied:\n")
 	var files []map[string]any
-	for _, op := range ops {
+	for i, op := range ops {
 		path, verb := op.wr.abs(op.rel), ""
 		entry := map[string]any{}
 		switch {
@@ -99,7 +99,7 @@ func (s *Source) applyPatch(args map[string]any) *core.ToolResult {
 		entry["path"], entry["change"] = path, verb
 		if op.fp.Kind != kindDelete {
 			entry["hash"] = Hash(op.nw)
-			fmt.Fprintf(&b, "%s %s (hash: %s)\n", verb, path, Hash(op.nw))
+			fmt.Fprintf(&b, "%s %s (hash: %s)%s\n", verb, path, Hash(op.nw), changed[i])
 		} else {
 			fmt.Fprintf(&b, "%s %s\n", verb, path)
 		}
@@ -111,22 +111,45 @@ func (s *Source) applyPatch(args map[string]any) *core.ToolResult {
 	}
 }
 
-// seePatch records what a patch found in each file and what it left there.
-func (s *Source) seePatch(ops []patchOp) {
-	for _, op := range ops {
-		from, to := op.wr.abs(op.rel), op.wr.abs(op.rel)
-		if op.to != nil {
-			to = op.to.abs(op.toRel)
-		}
-		if op.fp.Kind == kindDelete || to != from {
+// seePatch records what a patch left in each file. It returns, for each op, the
+// changes by others that the agent hasn't been told of. A patch has no hash to
+// say which version it was written for, and its answer gives a new one.
+func (s *Source) seePatch(ops []patchOp) []string {
+	changed := make([]string, len(ops))
+	for i, op := range ops {
+		from := op.wr.abs(op.rel)
+		if op.fp.Kind == kindDelete {
 			s.seen.remove(from)
-		} else if op.had {
-			s.seen.add(from, op.old, byOthers)
+			continue
 		}
-		if op.fp.Kind != kindDelete {
+		s.seen.add(from, op.nw, byAgent)
+		changed[i] = changeReport(s.seen.untold(from))
+		to := from
+		if op.to != nil {
+			s.seen.remove(from)
+			to = op.to.abs(op.toRel)
 			s.seen.add(to, op.nw, byAgent)
 		}
+		s.seen.tell(to, Hash(op.nw))
 	}
+	return changed
+}
+
+// untoldIn lists the changes the agent hasn't been told of in the files a
+// refused patch names, since one of them may be why it was refused.
+func (s *Source) untoldIn(patches []filePatch) string {
+	var b strings.Builder
+	for _, fp := range patches {
+		wr, rel, err := s.resolveWrite(fp.Path)
+		if err != nil {
+			continue
+		}
+		if changed := changeReport(s.seen.untold(wr.abs(rel))); changed != "" {
+			fmt.Fprintf(&b, "\n%s%s", fp.Path, changed)
+			s.seen.tell(wr.abs(rel), s.seen.newest(wr.abs(rel)))
+		}
+	}
+	return b.String()
 }
 
 func (s *Source) planPatch(patches []filePatch) ([]patchOp, error) {
@@ -147,6 +170,7 @@ func (s *Source) planPatch(patches []filePatch) ([]patchOp, error) {
 				return nil, errors.New(escapeMessage(fp.Path, err))
 			}
 			op.had, op.old, op.mode = true, string(b), info.Mode().Perm()
+			s.seen.add(wr.abs(rel), op.old, byOthers)
 		case !errors.Is(statErr, os.ErrNotExist):
 			return nil, errors.New(escapeMessage(fp.Path, statErr))
 		}
@@ -160,6 +184,11 @@ func (s *Source) planPatch(patches []filePatch) ([]patchOp, error) {
 		case kindDelete:
 			if !op.had {
 				return nil, fmt.Errorf("can't delete %s: it doesn't exist", fp.Path)
+			}
+			// A delete has no context lines to match, so nothing else would
+			// notice a change the agent hasn't seen.
+			if changeReport(s.seen.untold(wr.abs(rel))) != "" {
+				return nil, fmt.Errorf("can't delete %s: it changed since you read it", fp.Path)
 			}
 		case kindUpdate:
 			if !op.had {
@@ -241,7 +270,13 @@ func (s *Source) commitPatch(ops []patchOp) error {
 					return fail(fmt.Errorf("can't create %s: %v", op.fp.Path, err))
 				}
 			}
-			if err := s.writeThroughRoot(op.wr, op.rel, op.nw, op.mode); err != nil {
+			write := s.writeThroughRoot
+			if op.had {
+				write = func(wr *workspaceRoot, rel, content string, mode os.FileMode) error {
+					return s.replaceFile(wr, rel, op.old, content, mode)
+				}
+			}
+			if err := write(op.wr, op.rel, op.nw, op.mode); err != nil {
 				return fail(fmt.Errorf("can't write %s: %v", op.fp.Path, err))
 			}
 			if op.had {

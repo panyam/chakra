@@ -524,14 +524,19 @@ func (s *Source) read(ctx context.Context, args map[string]any) *core.ToolResult
 		return toolError(err.Error())
 	}
 	defer done()
+	shown := wr.abs(rel)
+	// Without the lock, a read between an edit's write and its record would say
+	// that somebody else made the edit.
+	s.writing.Lock()
 	b, err := wr.h.ReadFile(rel)
 	if err != nil {
+		s.writing.Unlock()
 		return toolError(escapeMessage(path, err))
 	}
 	content := string(b)
 	hash := Hash(content)
-	shown := wr.abs(rel)
 	s.seen.add(shown, content, byOthers)
+	s.writing.Unlock()
 	lines := strings.SplitAfter(content, "\n")
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
@@ -540,6 +545,7 @@ func (s *Source) read(ctx context.Context, args map[string]any) *core.ToolResult
 
 	start, end, ranged := lineRange(args, total)
 	if !ranged {
+		s.seen.tell(shown, hash)
 		return &core.ToolResult{
 			Content: []core.Content{{
 				Type: "text",
@@ -552,10 +558,14 @@ func (s *Source) read(ctx context.Context, args map[string]any) *core.ToolResult
 		return toolError(fmt.Sprintf("start_line %d is past the end of %s, which has %d lines", start, path, total))
 	}
 	part := strings.Join(lines[start-1:end], "")
+	// The hash is for the whole file, and these lines may not be the ones that
+	// changed.
+	changed := changeReport(s.seen.untold(shown))
+	s.seen.tell(shown, hash)
 	return &core.ToolResult{
 		Content: []core.Content{{
 			Type: "text",
-			Text: fmt.Sprintf("path: %s\nhash: %s (whole file)\nlines: %d-%d of %d\n\n%s", shown, hash, start, end, total, part),
+			Text: fmt.Sprintf("path: %s\nhash: %s (whole file)\nlines: %d-%d of %d%s\n\n%s", shown, hash, start, end, total, changed, part),
 		}},
 		StructuredContent: map[string]any{"path": shown, "hash": hash, "lines": total, "start_line": start, "end_line": end, "content": part},
 	}
@@ -639,6 +649,7 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 		}
 		placed, clash := rebase(base, current, placed)
 		if len(clash) > 0 {
+			s.seen.tell(abs, Hash(current))
 			return toolError(fmt.Sprintf("%s: %s", path, clashReport(versions, current, clash)))
 		}
 		out := splice(current, placed)
@@ -649,8 +660,9 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 		if err != nil {
 			return toolError(fmt.Sprintf("cannot write %s: %v", path, err))
 		}
-		s.seen.add(abs, out, byAgent)
 		hash := Hash(out)
+		s.seen.add(abs, out, byAgent)
+		s.seen.tell(abs, hash)
 		versions = append(versions, fileVersion{hash: hash, text: out, by: byAgent})
 		return &core.ToolResult{
 			Content: []core.Content{{
@@ -721,6 +733,7 @@ func (s *Source) write(args map[string]any) *core.ToolResult {
 	s.writing.Lock()
 	defer s.writing.Unlock()
 
+	old := ""
 	info, statErr := wr.h.Stat(rel)
 	switch {
 	case statErr == nil && !info.Mode().IsRegular():
@@ -735,9 +748,10 @@ func (s *Source) write(args map[string]any) *core.ToolResult {
 		if err != nil {
 			return toolError(escapeMessage(path, err))
 		}
-		if got := Hash(string(b)); got != expect {
+		old = string(b)
+		if got := Hash(old); got != expect {
 			return toolError(fmt.Sprintf(
-				"%s: %v: expected %s, found %s; re-read it before writing", path, errStale, expect, got))
+				"%s: %v: expected %s, found %s; re-read it before writing%s", path, errStale, expect, got, s.changedSince(wr.abs(rel), old, expect)))
 		}
 
 	case !errors.Is(statErr, os.ErrNotExist):
@@ -763,10 +777,19 @@ func (s *Source) write(args map[string]any) *core.ToolResult {
 			return toolError(escapeMessage(path, err))
 		}
 	}
-	if err := s.writeThroughRoot(wr, rel, content, mode); err != nil {
+	if statErr == nil {
+		err = s.replaceFile(wr, rel, old, content, mode)
+	} else {
+		err = s.writeThroughRoot(wr, rel, content, mode)
+	}
+	if errors.Is(err, errMoved) {
+		return toolError(fmt.Sprintf("%s: %v; re-read it before writing", path, errStale))
+	}
+	if err != nil {
 		return toolError(fmt.Sprintf("cannot write %s: %v", path, err))
 	}
 	s.seen.add(wr.abs(rel), content, byAgent)
+	s.seen.tell(wr.abs(rel), Hash(content))
 
 	verb := "created"
 	if statErr == nil {
@@ -828,7 +851,7 @@ func (s *Source) delete(args map[string]any) *core.ToolResult {
 	}
 	if got := Hash(string(b)); got != expect {
 		return toolError(fmt.Sprintf(
-			"%s: %v: expected %s, found %s; re-read it before deleting", path, errStale, expect, got))
+			"%s: %v: expected %s, found %s; re-read it before deleting%s", path, errStale, expect, got, s.changedSince(wr.abs(rel), string(b), expect)))
 	}
 
 	// Remove through the root handle, so the unlink cannot be redirected at a

@@ -20,6 +20,17 @@ func (s *Source) sinceHash(path, current, hash string) ([]fileVersion, error) {
 	return versions, nil
 }
 
+// changedSince is changeReport for a call that is refused because the file no
+// longer has the hash it gave. It is "" when the old text isn't held.
+func (s *Source) changedSince(path, current, hash string) string {
+	s.seen.add(path, current, byOthers)
+	versions, err := s.sinceHash(path, current, hash)
+	if err != nil {
+		return ""
+	}
+	return changeReport(versions)
+}
+
 // rebase moves spans placed in base to the same lines of current. clash lists
 // the changes to lines a span was written against, or to the exact place of an
 // insert. With a clash the spans aren't moved.

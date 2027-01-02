@@ -31,6 +31,9 @@ const (
 type seenFile struct {
 	versions []fileVersion
 	used     int
+	// told is the hash in the last answer about this file. Every later version
+	// by somebody else is one the agent hasn't heard of.
+	told string
 }
 
 // fileVersion is a text a file had.
@@ -127,6 +130,39 @@ func (s *seenTexts) since(path, hash string) (versions []fileVersion, ok bool) {
 		}
 	}
 	return nil, false
+}
+
+// tell records that an answer gave the agent this version of path.
+func (s *seenTexts) tell(path, hash string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if f := s.files[path]; f != nil {
+		f.told = hash
+	}
+}
+
+// untold returns the version of path the agent was last given, and the versions
+// after it. It is nil when the agent was given none, or when that text isn't
+// held any more.
+func (s *seenTexts) untold(path string) []fileVersion {
+	s.mu.Lock()
+	told := ""
+	if f := s.files[path]; f != nil {
+		told = f.told
+	}
+	s.mu.Unlock()
+	versions, _ := s.since(path, told)
+	return versions
+}
+
+// newest is the hash of path's last version, or "" when it has none.
+func (s *seenTexts) newest(path string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if f := s.files[path]; f != nil && len(f.versions) > 0 {
+		return f.versions[len(f.versions)-1].hash
+	}
+	return ""
 }
 
 // paths lists the files that have a text, sorted.
