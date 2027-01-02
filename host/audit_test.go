@@ -82,7 +82,7 @@ func TestAuditHasOneRecordPerCall(t *testing.T) {
 func TestAuditOfACallHeldAfterADecline(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 	app := auditSession(t, st, offlineConfig(),
-		calls(toolCall("c1", "send", `{"to":"no@x"}`), toolCall("c2", "read", `{}`)), chakratest.StubTurn{Text: "done"})
+		calls(toolCall("c1", "send", `{"to":"no@x"}`), toolCall("c2", "read", `{}`)), chakratest.StubTurn{Text: "done"}, chakratest.StubTurn{Text: "done, without the read"})
 	if err := app.RunTurn(context.Background(), "go"); err != nil {
 		t.Fatal(err)
 	}
