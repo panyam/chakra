@@ -1,0 +1,158 @@
+{
+ "bench": "coding",
+ "jobs": [
+  "coding-20270102-025950"
+ ],
+ "source": "local",
+ "trials": [
+  {
+   "bench": "coding",
+   "chakra_sha": "15fc22bb841e",
+   "date": "2027-01-02T02:59:58.180826-08:00",
+   "error": null,
+   "job": "coding-20270102-025950",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 1,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "notations-69",
+   "tools": {
+    "edit_file": {
+     "calls": 19,
+     "denied": 0,
+     "reasons": {
+      "<path> file changed since it was read: expected afcNfN, found <hash>; re-read it before editing": 1
+     },
+     "refused": 1
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 43,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_lint": {
+     "calls": 6,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 7,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_all": {
+     "calls": 6,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_typecheck": {
+     "calls": 4,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 6,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 43,
+     "denied": 2,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 3,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> it already exists. Read it first and pass expect_hash to replace it, or use edit_fil\u2026": 1
+     },
+     "refused": 1
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "15fc22bb841e",
+   "date": "2027-01-02T02:59:58.180826-08:00",
+   "error": null,
+   "job": "coding-20270102-025950",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 0.7142857142857143,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "notations-121",
+   "tools": {
+    "delete_file": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 9,
+     "denied": 0,
+     "reasons": {
+      "<path> file changed since it was read: expected <hash>, found <hash>; re-read it before editing": 1,
+      "<path> hunk N: anchor not found: \u2026": 1
+     },
+     "refused": 2
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 36,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_lint": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 8,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test_all": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_typecheck": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "search_files": {
+     "calls": 8,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 13,
+     "denied": 4,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    }
+   }
+  }
+ ]
+}

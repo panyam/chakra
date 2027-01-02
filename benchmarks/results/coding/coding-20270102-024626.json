@@ -1,0 +1,138 @@
+{
+ "bench": "coding",
+ "jobs": [
+  "coding-20270102-024626"
+ ],
+ "source": "local",
+ "trials": [
+  {
+   "bench": "coding",
+   "chakra_sha": "15fc22bb841e",
+   "date": "2027-01-02T02:46:36.860777-08:00",
+   "error": null,
+   "job": "coding-20270102-024626",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 1,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "devloop-57",
+   "tools": {
+    "edit_file": {
+     "calls": 12,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 52,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 5,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_build": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 1,
+     "denied": 0,
+     "reasons": {
+      "run_test: argument \u2026 is not permitted; it must match <path>": 1
+     },
+     "refused": 1
+    },
+    "search_files": {
+     "calls": 12,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 9,
+     "denied": 1,
+     "refused": 0
+    }
+   }
+  },
+  {
+   "bench": "coding",
+   "chakra_sha": "15fc22bb841e",
+   "date": "2027-01-02T02:46:36.860777-08:00",
+   "error": null,
+   "job": "coding-20270102-024626",
+   "run": 0,
+   "scores": {
+    "pr_tests": 0,
+    "spec": 1,
+    "tests": 1
+   },
+   "setup": "apply_patch+edit_file/deepseek",
+   "task": "devloop-49",
+   "tools": {
+    "delete_file": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "edit_file": {
+     "calls": 7,
+     "denied": 0,
+     "refused": 0
+    },
+    "list_files": {
+     "calls": 1,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_file": {
+     "calls": 17,
+     "denied": 0,
+     "refused": 0
+    },
+    "read_tool_result": {
+     "calls": 2,
+     "denied": 0,
+     "refused": 0
+    },
+    "run_test": {
+     "calls": 2,
+     "denied": 0,
+     "reasons": {
+      "run_test takes at most N arguments, got N": 1,
+      "run_test: argument \u2026 is not permitted; it must match <path>": 1
+     },
+     "refused": 2
+    },
+    "search_files": {
+     "calls": 3,
+     "denied": 0,
+     "refused": 0
+    },
+    "shell": {
+     "calls": 32,
+     "denied": 1,
+     "refused": 0
+    },
+    "write_file": {
+     "calls": 4,
+     "denied": 0,
+     "reasons": {
+      "refusing <path> it already exists. Read it first and pass expect_hash to replace it, or use edit_fil\u2026": 2
+     },
+     "refused": 2
+    }
+   }
+  }
+ ]
+}
