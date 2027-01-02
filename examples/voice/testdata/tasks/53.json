@@ -3,14 +3,14 @@
   "about": "return a damaged bicycle, and cut in on the offer",
   "lines": [
     {
-      "text": "Hi, this is Sofia Li. That's S O F I A, last name L I. My zip code is 7 8 2 6 0. The bicycle I received was damaged in delivery. I'd like to return it, and get the refund on my original credit card."
+      "text": "Hi, this is Sofia Li. That's S O F I A, last name L I. My zip code is 7 8 2 6 0. The bicycle I received on order number W 3 9 1 6 0 2 0 was damaged in delivery. I'd like to return it, and get the refund on my original credit card."
     },
     {
       "text": "Yes, yes, please just go ahead.",
       "cutInMs": 2000
     },
     {
-      "text": "That's all. Thank you."
+      "text": "Yes, please go ahead. That's everything, thank you."
     }
   ],
   "expect": {

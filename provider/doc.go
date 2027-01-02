@@ -4,6 +4,9 @@
 // Responses API (NewResponses), Anthropic's Messages API (NewAnthropic), and
 // Gemini's generateContent API (NewGemini).
 //
+// NewOpenAIRealtime is for voice. It implements agent.Realtime over a WebSocket,
+// for Runner.RunRealtime.
+//
 // Every provider retries a 429 or a 5xx, waiting as long as the endpoint asks,
 // before the error reaches the turn. NewFailover puts a backup behind a
 // primary. NewThinking reports tagged inline reasoning as reasoning. Set

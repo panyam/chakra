@@ -1,6 +1,6 @@
 # provider
 
-`provider` holds chakra's model providers. Each one implements `agent.Provider`, so the Runner
+`provider` holds chakra's model providers. All but one implement `agent.Provider`, so the Runner
 works the same over any of them. None of them uses a vendor SDK. They speak HTTP and parse the
 stream themselves.
 
@@ -9,6 +9,7 @@ stream themselves.
 | `NewOpenAI` | any OpenAI-compatible `/chat/completions` endpoint: OpenAI, LM Studio, vLLM, and others |
 | `NewOllama`, `NewLlamaCpp`, `NewVLLM` | presets of `NewOpenAI` for those servers, with their default URLs and a `MaxTokens` cap |
 | `NewResponses` | OpenAI's Responses API, which keeps reasoning across tool steps on the server |
+| `NewOpenAIRealtime` | OpenAI's Realtime API, for voice. It implements `agent.Realtime`, for `Runner.RunRealtime`, and not `agent.Provider` |
 | `NewAnthropic` | Anthropic's Messages API |
 | `NewGemini` | Gemini's own `generateContent` API, or a gateway that serves it (connection type `gemini-native`) |
 | `NewFailover` | a primary and a backup provider behind one `agent.Provider` |

@@ -1209,6 +1209,13 @@ Three orders took care to get right:
 - The server replies by itself after the caller speaks. So the Runner asks for a reply to tool results
   only when no other reply is on its way.
 
+OpenAI's server adds two of its own (`provider/openai_realtime.go`):
+
+- It refuses a reply while another one is running. The provider then asks again once that one ends, or
+  the tool results would wait until the caller spoke.
+- It takes half a second of silence for the end of a message. Recorded callers pause longer than that,
+  and the model talked over two of them. `EndOfSpeech` sets the wait.
+
 The connection has a context of its own. When the line drops, a refund that is halfway through still
 finishes.
 

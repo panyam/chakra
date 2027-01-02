@@ -1784,6 +1784,9 @@ pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckRepeats
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindow int
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindowRepeats int
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, Temperature float64
+pkg github.com/panyam/chakra/provider, const AudioPCM
+pkg github.com/panyam/chakra/provider, const AudioPCMA
+pkg github.com/panyam/chakra/provider, const AudioPCMU
 pkg github.com/panyam/chakra/provider, const DefaultGeminiBaseURL
 pkg github.com/panyam/chakra/provider, const DefaultIdleTimeout
 pkg github.com/panyam/chakra/provider, const DefaultLlamaCppBaseURL
@@ -1804,6 +1807,7 @@ pkg github.com/panyam/chakra/provider, func NewLlamaCpp(LlamaCppConfig) (*OpenAI
 pkg github.com/panyam/chakra/provider, func NewOllama(OllamaConfig) (*OpenAI, error)
 pkg github.com/panyam/chakra/provider, func NewOpenAI(OpenAIConfig) (*OpenAI, error)
 pkg github.com/panyam/chakra/provider, func NewOpenAIEmbedder(OpenAIEmbedderConfig) (*OpenAIEmbedder, error)
+pkg github.com/panyam/chakra/provider, func NewOpenAIRealtime(OpenAIRealtimeConfig) (*OpenAIRealtime, error)
 pkg github.com/panyam/chakra/provider, func NewResponses(ResponsesConfig) (*Responses, error)
 pkg github.com/panyam/chakra/provider, func NewThinking(agent.Provider, string, string) agent.Provider
 pkg github.com/panyam/chakra/provider, func NewToolNames([]core.ToolDef) ToolNames
@@ -1824,6 +1828,7 @@ pkg github.com/panyam/chakra/provider, method (*OpenAI) Generate(context.Context
 pkg github.com/panyam/chakra/provider, method (*OpenAI) ProviderCapabilities() agent.Capabilities
 pkg github.com/panyam/chakra/provider, method (*OpenAI) Stream(context.Context, agent.ProviderRequest) (agent.Stream, error)
 pkg github.com/panyam/chakra/provider, method (*OpenAIEmbedder) Embed(context.Context, []string) ([]agent.Embedding, error)
+pkg github.com/panyam/chakra/provider, method (*OpenAIRealtime) Open(context.Context, agent.RealtimeConfig) (agent.RealtimeConn, error)
 pkg github.com/panyam/chakra/provider, method (*ProviderError) Error() string
 pkg github.com/panyam/chakra/provider, method (*Responses) Generate(context.Context, agent.ProviderRequest) (*agent.ProviderResponse, error)
 pkg github.com/panyam/chakra/provider, method (*Responses) ProviderCapabilities() agent.Capabilities
@@ -1901,6 +1906,15 @@ pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct, BaseURL
 pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct, HTTPClient *http.Client
 pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct, Model string
 pkg github.com/panyam/chakra/provider, type OpenAIEmbedderConfig struct, TracerProvider core.TracerProvider
+pkg github.com/panyam/chakra/provider, type OpenAIRealtime struct
+pkg github.com/panyam/chakra/provider, type OpenAIRealtimeConfig struct
+pkg github.com/panyam/chakra/provider, type OpenAIRealtimeConfig struct, APIKey string
+pkg github.com/panyam/chakra/provider, type OpenAIRealtimeConfig struct, AudioFormat string
+pkg github.com/panyam/chakra/provider, type OpenAIRealtimeConfig struct, BaseURL string
+pkg github.com/panyam/chakra/provider, type OpenAIRealtimeConfig struct, EndOfSpeech time.Duration
+pkg github.com/panyam/chakra/provider, type OpenAIRealtimeConfig struct, Model string
+pkg github.com/panyam/chakra/provider, type OpenAIRealtimeConfig struct, TranscriptionModel string
+pkg github.com/panyam/chakra/provider, type OpenAIRealtimeConfig struct, Voice string
 pkg github.com/panyam/chakra/provider, type ProviderError struct
 pkg github.com/panyam/chakra/provider, type ProviderError struct, Body string
 pkg github.com/panyam/chakra/provider, type ProviderError struct, StatusCode int

@@ -28,6 +28,8 @@ type shop struct {
 		Orders map[string]order `json:"orders"`
 	}
 	changes []agent.ToolCall
+	// lookups is what the other tools returned, one line for each call.
+	lookups []string
 }
 
 type user struct {
@@ -117,6 +119,8 @@ func (s *shop) tools() (agent.ToolSource, error) {
 					return nil, err
 				}
 				s.changes = append(s.changes, agent.ToolCall{Name: name, Args: core.NewRawJSON(given)})
+			} else {
+				s.lookups = append(s.lookups, name+": "+string(raw))
 			}
 			return &core.ToolResult{Content: []core.Content{{Type: "text", Text: string(raw)}}}, nil
 		})
@@ -200,6 +204,12 @@ func (s *shop) order(a map[string]any) (order, error) {
 		return o, fmt.Errorf("Order not found")
 	}
 	return o, nil
+}
+
+func (s *shop) facts() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return strings.Join(s.lookups, "\n")
 }
 
 // matches reports whether the shop ended up as it would after want alone.
