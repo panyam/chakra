@@ -154,6 +154,11 @@ const stubWorkspace = `{
 }
 `
 
+// stubConfig is a config whose one connection is the scripted model at modelURL.
+func stubConfig(modelURL string) string {
+	return fmt.Sprintf(`{"maxSteps": 10, "connections": {"active": "stub", "connections": {"stub": {"baseUrl": %q, "model": "stub", "price": {"input": 1.0, "output": 2.0}}}}}`, modelURL)
+}
+
 // stubTasks builds the stub repo, config and workspace under dir, and
 // returns a task file for them. The config points at modelURL.
 func stubTasks(dir, modelURL string) (*TaskFile, error) {
@@ -198,7 +203,7 @@ func stubTasks(dir, modelURL string) (*TaskFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	config := fmt.Sprintf(`{"maxSteps": 10, "connections": {"active": "stub", "connections": {"stub": {"baseUrl": %q, "model": "stub", "price": {"input": 1.0, "output": 2.0}}}}}`, modelURL)
+	config := stubConfig(modelURL)
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(config), 0o644); err != nil {
 		return nil, err
 	}
