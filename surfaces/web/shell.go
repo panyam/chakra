@@ -28,13 +28,13 @@ func staticAssets() fs.FS {
 }
 
 // shellData is the server-rendered shell's template model. Page is "home",
-// "list" or "session", and Profile, Base and Session say which product and
+// "list" or "session", and Product, Base and Session say which product and
 // session it shows. writeShell fills in the rest. Dockview is true on a
 // session page in the desktop layout, and makes the page link the dockview
 // stylesheet. Query is the ?layout= to keep on links to other pages.
 type shellData struct {
 	Page     string
-	Profile  string
+	Product  string
 	Base     string
 	Session  string
 	Layout   string
@@ -306,9 +306,9 @@ body[data-layout="mobile"] .topbar label { display: none; }
 .mw-sheet-item:hover { background: var(--line); }
 </style>
 </head>
-<body data-page="{{.Page}}" data-layout="{{.Layout}}"{{if .Profile}} data-profile="{{.Profile}}"{{end}}{{if .Base}} data-base="{{.Base}}"{{end}}{{if .Session}} data-session-id="{{.Session}}"{{end}}>
+<body data-page="{{.Page}}" data-layout="{{.Layout}}"{{if .Product}} data-product="{{.Product}}"{{end}}{{if .Base}} data-base="{{.Base}}"{{end}}{{if .Session}} data-session-id="{{.Session}}"{{end}}>
 <div class="topbar">
-  <a class="topbar-brand" href="/{{.Query}}">agentweb{{if .Profile}} · {{.Profile}}{{end}}</a>
+  <a class="topbar-brand" href="/{{.Query}}">agentweb{{if .Product}} · {{.Product}}{{end}}</a>
 {{if eq .Page "session"}}
   <a class="topbar-back" href="{{.Base}}sessions{{.Query}}" data-slot="back">← Sessions</a>
   <span class="topbar-status" data-slot="status">connecting…</span>

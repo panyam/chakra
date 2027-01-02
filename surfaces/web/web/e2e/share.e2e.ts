@@ -25,7 +25,7 @@ async function scan(page: Page): Promise<string[]> {
 }
 
 test("a phone scans the code and approves the tool call", async ({ page, browser, request }) => {
-  const { sessionId } = await (await request.post(rpc + "CreateSession", { data: { profile: "element" } })).json();
+  const { sessionId } = await (await request.post(rpc + "CreateSession", { data: { product: "element" } })).json();
   await page.goto(`/chat/sessions/${sessionId}`);
   await page.getByRole("button", { name: "Share" }).click();
   const dialog = page.getByRole("dialog", { name: "Share this session" });

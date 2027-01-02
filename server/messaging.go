@@ -120,7 +120,7 @@ func (m *SessionManager) peer(ctx context.Context, from, to string) (SessionInfo
 
 // refOf describes a session to the one it writes to.
 func refOf(i SessionInfo) host.SessionRef {
-	product := profileOf(i.ID)
+	product := productOf(i.ID)
 	if product == "" {
 		product = "chat"
 	}
@@ -237,7 +237,7 @@ func pauseText(pause host.Pause) string {
 
 // Messaging is the extension that lets session id's model message the other
 // sessions on this server: list_sessions, message_session and
-// tell_me_when_done. A factory or a Profile's Build adds it with
+// tell_me_when_done. A factory or a Product's Build adds it with
 // host.WithExtension, with SessionSpec.ID. Without it a session can still
 // receive messages.
 //

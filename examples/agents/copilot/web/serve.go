@@ -215,7 +215,7 @@ func newAgent(appURL, agentURL string, issuer *devIssuer, p agent.Provider) (htt
 	mgr := web.NewSessionManager(func(context.Context) (*host.App, error) {
 		return nil, context.Canceled
 	})
-	h := web.HandlerWithSessions(mgr, web.WithProfile(web.Profile{Name: "copilot", Build: build}),
+	h := web.HandlerWithSessions(mgr, web.WithProduct(web.Product{Name: "copilot", Build: build}),
 		web.WithIdentity(web.IdentityFromValidator(issuer.validator(agentURL))))
 	h = middleware.CORS(middleware.NewOriginChecker([]string{"localhost", "127.0.0.1"}),
 		middleware.CORSAllowHeaders("Content-Type", "Connect-Protocol-Version", "Connect-Timeout-Ms",

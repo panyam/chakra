@@ -23,9 +23,9 @@ export interface SessionEntry {
   label: string;
   provider: string;
   created: number;
-  // profile is set for a session of another product than chat, such as the
+  // product is set for a session of another product than chat, such as the
   // coding agent (#178).
-  profile?: string;
+  product?: string;
 }
 
 export interface Settings {

@@ -58,14 +58,14 @@ func TestGetSessionLinks(t *testing.T) {
 	}
 }
 
-// Chat's pages show the sessions of a profile that has none.
-func TestGetSessionLinksOfAProfileWithoutPages(t *testing.T) {
+// Chat's pages show the sessions of a product that has none.
+func TestGetSessionLinksOfAProductWithoutPages(t *testing.T) {
 	var built [][]string
 	p := sourced(store.NewInMemoryRunStore(), &built)
 	p.Path = ""
-	client := sourceServer(t, store.NewInMemoryRunStore(), WithProfile(p),
+	client := sourceServer(t, store.NewInMemoryRunStore(), WithProduct(p),
 		WithLinks(Links{Addresses: func() []string { return []string{"http://10.0.0.2:1"} }}))
-	made, err := client.CreateSession(context.Background(), connect.NewRequest(&webv1.CreateSessionRequest{Profile: p.Name}))
+	made, err := client.CreateSession(context.Background(), connect.NewRequest(&webv1.CreateSessionRequest{Product: p.Name}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,17 +79,17 @@ func TestGetSessionLinksOfAProfileWithoutPages(t *testing.T) {
 	}
 }
 
-func TestGetSessionLinksOpensTheProfilesPage(t *testing.T) {
+func TestGetSessionLinksOpensTheProductsPage(t *testing.T) {
 	var built [][]string
-	client := sourceServer(t, store.NewInMemoryRunStore(), WithProfile(sourced(store.NewInMemoryRunStore(), &built)),
+	client := sourceServer(t, store.NewInMemoryRunStore(), WithProduct(sourced(store.NewInMemoryRunStore(), &built)),
 		WithLinks(Links{Addresses: func() []string { return []string{"http://10.0.0.2:1"} }, TokenRequired: true}))
 	ctx := context.Background()
-	profiles, err := client.ListProfiles(ctx, connect.NewRequest(&webv1.ListProfilesRequest{}))
+	products, err := client.ListProducts(ctx, connect.NewRequest(&webv1.ListProductsRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := profiles.Msg.GetProfiles()[1]
-	made, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Profile: p.GetName()}))
+	p := products.Msg.GetProducts()[1]
+	made, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Product: p.GetName()}))
 	if err != nil {
 		t.Fatal(err)
 	}

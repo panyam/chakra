@@ -25,8 +25,8 @@ func pageServer(t *testing.T, opts ...Option) *httptest.Server {
 	return srv
 }
 
-func TestProfilePageIsTheShellMarkedWithItsProfile(t *testing.T) {
-	srv := pageServer(t, WithProfile(Profile{Name: "coding", Path: "/code/", Build: noApp}))
+func TestProductPageIsTheShellMarkedWithItsProduct(t *testing.T) {
+	srv := pageServer(t, WithProduct(Product{Name: "coding", Path: "/code/", Build: noApp}))
 	get := func(path string) (int, string) {
 		resp, err := http.Get(srv.URL + path)
 		if err != nil {
@@ -36,11 +36,11 @@ func TestProfilePageIsTheShellMarkedWithItsProfile(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
-	if code, body := get("/code/"); code != 200 || !strings.Contains(body, `data-profile="coding"`) || !strings.Contains(body, `id="page-spec"`) {
+	if code, body := get("/code/"); code != 200 || !strings.Contains(body, `data-product="coding"`) || !strings.Contains(body, `id="page-spec"`) {
 		t.Errorf("/code/ = %d, want the shell marked coding", code)
 	}
-	if _, body := get("/chat/sessions"); strings.Contains(body, "data-profile") {
-		t.Error("the chat page is marked with a profile")
+	if _, body := get("/chat/sessions"); strings.Contains(body, "data-product") {
+		t.Error("the chat page is marked with a product")
 	}
 	if code, _ := get("/code/elsewhere"); code != 404 {
 		t.Errorf("/code/elsewhere = %d, want 404", code)
@@ -53,7 +53,7 @@ func TestProfilePageIsTheShellMarkedWithItsProfile(t *testing.T) {
 	}
 	resp.Body.Close()
 	if resp.StatusCode != 404 {
-		t.Errorf("/code/ without a coding profile = %d, want 404", resp.StatusCode)
+		t.Errorf("/code/ without a coding product = %d, want 404", resp.StatusCode)
 	}
 }
 
@@ -61,8 +61,8 @@ func TestProfilePageIsTheShellMarkedWithItsProfile(t *testing.T) {
 // under its own product only (#728).
 func TestEachProductHasAListAndAPagePerSession(t *testing.T) {
 	two := pageServer(t,
-		WithProfile(Profile{Name: "coding", Path: "/code/", Build: noApp}),
-		WithProfile(Profile{Name: "element", Build: noApp}))
+		WithProduct(Product{Name: "coding", Path: "/code/", Build: noApp}),
+		WithProduct(Product{Name: "element", Build: noApp}))
 	one := pageServer(t)
 	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, tc := range []struct {
@@ -76,10 +76,10 @@ func TestEachProductHasAListAndAPagePerSession(t *testing.T) {
 		{"home with one product is its list", one, "/", "/chat/sessions", nil},
 		{"home keeps the layout", one, "/?layout=mobile", "/chat/sessions?layout=mobile", nil},
 		{"chat's list", two, "/chat/sessions", "", []string{`data-page="list"`, `data-base="/chat/"`}},
-		{"coding's list", two, "/code/sessions", "", []string{`data-page="list"`, `data-base="/code/"`, `data-profile="coding"`}},
+		{"coding's list", two, "/code/sessions", "", []string{`data-page="list"`, `data-base="/code/"`, `data-product="coding"`}},
 		{"a product's root is its list", two, "/code/", "/code/sessions", nil},
 		{"a chat session", two, "/chat/sessions/1a2b", "", []string{`data-page="session"`, `data-session-id="1a2b"`, `href="/chat/sessions"`}},
-		{"a coding session", two, "/code/sessions/coding-1", "", []string{`data-session-id="coding-1"`, `data-profile="coding"`, `href="/code/sessions"`}},
+		{"a coding session", two, "/code/sessions/coding-1", "", []string{`data-session-id="coding-1"`, `data-product="coding"`, `href="/code/sessions"`}},
 		{"a session's back link keeps the layout", two, "/code/sessions/coding-1?layout=mobile", "", []string{`href="/code/sessions?layout=mobile"`}},
 		{"a coding session under chat", two, "/chat/sessions/coding-1?layout=mobile", "/code/sessions/coding-1?layout=mobile", nil},
 		{"a chat session under coding", two, "/code/sessions/default", "/chat/sessions/default", nil},

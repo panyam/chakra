@@ -112,7 +112,7 @@ func TestCodingDemoSessionFixesTheFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	prof, err := codingProfile(codingOptions{dir: dir, fixture: fixtureDir(t), stateDir: t.TempDir(), demo: true})
+	prof, err := codingProduct(codingOptions{dir: dir, fixture: fixtureDir(t), stateDir: t.TempDir(), demo: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,8 +18,8 @@ type (
 	HostService = server.HostService
 	// Option is server.Option.
 	Option = server.Option
-	// Profile is server.Profile.
-	Profile = server.Profile
+	// Product is server.Product.
+	Product = server.Product
 	// Identity is server.Identity.
 	Identity = server.Identity
 	// SessionBuilder is server.SessionBuilder.
@@ -93,8 +93,8 @@ func WithIdentity(id Identity) Option { return server.WithIdentity(id) }
 // WithPrivateSessions is server.WithPrivateSessions.
 func WithPrivateSessions() Option { return server.WithPrivateSessions() }
 
-// WithProfile is server.WithProfile.
-func WithProfile(p Profile) Option { return server.WithProfile(p) }
+// WithProduct is server.WithProduct.
+func WithProduct(p Product) Option { return server.WithProduct(p) }
 
 // WithChatSources is server.WithChatSources.
 func WithChatSources(sources ...Source) Option { return server.WithChatSources(sources...) }

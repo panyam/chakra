@@ -135,7 +135,7 @@ func main() {
 		return nil, context.Canceled
 	})
 	defer mgr.CloseAll()
-	h := web.HandlerWithSessions(mgr, web.WithProfile(web.Profile{Name: "rooms", Build: roomsApp("http://" + *appAddr)}))
+	h := web.HandlerWithSessions(mgr, web.WithProduct(web.Product{Name: "rooms", Build: roomsApp("http://" + *appAddr)}))
 	h = middleware.CORS(middleware.NewOriginChecker([]string{"localhost"}),
 		middleware.CORSAllowHeaders("Content-Type", "Connect-Protocol-Version", "Connect-Timeout-Ms"))(h)
 

@@ -155,11 +155,11 @@ func main() {
 		// They have --coding-instructions of their own.
 		co.spec = opts.spec(nil)
 		co.spec.Instructions = ""
-		prof, err := codingProfile(co)
+		prof, err := codingProduct(co)
 		if err != nil {
 			log.Fatalf("agentweb: %v", err)
 		}
-		svcOpts = append(svcOpts, web.WithProfile(prof))
+		svcOpts = append(svcOpts, web.WithProduct(prof))
 		fmt.Fprintln(os.Stderr, "agentweb: the coding agent is at /code/ on this server")
 	}
 	if *byok {

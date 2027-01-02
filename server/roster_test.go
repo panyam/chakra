@@ -15,21 +15,21 @@ import (
 	"github.com/panyam/chakra/store"
 )
 
-func TestListProfiles(t *testing.T) {
+func TestListProducts(t *testing.T) {
 	mgr := NewSessionManager(nil)
 	srv := httptest.NewServer(HandlerWithSessions(mgr,
-		WithProfile(Profile{Name: "coding", Path: "/code/", Title: "Coding agent", Description: "Edits files in a workspace", Build: nil}),
-		WithProfile(Profile{Name: "copilot"}),
+		WithProduct(Product{Name: "coding", Path: "/code/", Title: "Coding agent", Description: "Edits files in a workspace", Build: nil}),
+		WithProduct(Product{Name: "copilot"}),
 	))
 	t.Cleanup(srv.Close)
 	c := webv1connect.NewHostServiceClient(srv.Client(), srv.URL)
-	res, err := c.ListProfiles(context.Background(), connect.NewRequest(&webv1.ListProfilesRequest{}))
+	res, err := c.ListProducts(context.Background(), connect.NewRequest(&webv1.ListProductsRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	type row struct{ name, path, title, desc string }
 	var got []row
-	for _, p := range res.Msg.GetProfiles() {
+	for _, p := range res.Msg.GetProducts() {
 		got = append(got, row{p.GetName(), p.GetPath(), p.GetTitle(), p.GetDescription()})
 	}
 	want := []row{
@@ -38,11 +38,11 @@ func TestListProfiles(t *testing.T) {
 		{"copilot", "", "", ""},
 	}
 	if len(got) != len(want) {
-		t.Fatalf("profiles = %v, want %v", got, want)
+		t.Fatalf("products = %v, want %v", got, want)
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Errorf("profile %d = %v, want %v", i, got[i], want[i])
+			t.Errorf("product %d = %v, want %v", i, got[i], want[i])
 		}
 	}
 }

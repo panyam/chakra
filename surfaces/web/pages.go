@@ -8,16 +8,16 @@ import (
 	"github.com/panyam/chakra/server"
 )
 
-// product is a kind of session with pages of its own. Name is its profile, or
+// product is a kind of session with pages of its own. Name is its server.Product's, or
 // "" for chat. Base is where its pages are, such as "/code/".
 type product struct {
 	Name, Base string
 }
 
-// productsOf lists chat, then each profile that has a Path.
+// productsOf lists chat, then each product that has a Path.
 func productsOf(svc *server.HostService) []product {
 	out := []product{{Base: server.ChatPath}}
-	for _, p := range svc.Profiles() {
+	for _, p := range svc.Products() {
 		if p.Path != "" {
 			out = append(out, product{Name: p.Name, Base: strings.TrimSuffix(p.Path, "/") + "/"})
 		}
@@ -40,7 +40,7 @@ func addPages(mux *http.ServeMux, svc *server.HostService) {
 	for _, p := range products {
 		mux.HandleFunc(p.Base+"{$}", redirectTo(p.Base+"sessions"))
 		mux.HandleFunc(p.Base+"sessions", func(w http.ResponseWriter, r *http.Request) {
-			writeShell(w, r, shellData{Page: "list", Profile: p.Name, Base: p.Base})
+			writeShell(w, r, shellData{Page: "list", Product: p.Name, Base: p.Base})
 		})
 		mux.HandleFunc(p.Base+"sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("id")
@@ -48,12 +48,12 @@ func addPages(mux *http.ServeMux, svc *server.HostService) {
 				redirectTo(page)(w, r)
 				return
 			}
-			writeShell(w, r, shellData{Page: "session", Profile: p.Name, Base: p.Base, Session: id})
+			writeShell(w, r, shellData{Page: "session", Product: p.Name, Base: p.Base, Session: id})
 		})
 	}
 }
 
-// pageOf is the page for session id. Chat shows a session whose profile has
+// pageOf is the page for session id. Chat shows a session whose product has
 // no pages.
 func pageOf(svc *server.HostService, id string) string {
 	if page := svc.SessionPath(id); page != "" {
