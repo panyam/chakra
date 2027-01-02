@@ -130,6 +130,7 @@ pkg github.com/panyam/chakra, func AfterToolCall(func(context.Context, ToolCallI
 pkg github.com/panyam/chakra, func BeforeToolCall(func(context.Context, *ToolCallInfo) error) ToolMiddleware
 pkg github.com/panyam/chakra, func BlobData(string, int64) string
 pkg github.com/panyam/chakra, func BlobHash([]byte) string
+pkg github.com/panyam/chakra, func CallTool(context.Context, string, core.RawJSON) (*core.ToolResult, error)
 pkg github.com/panyam/chakra, func CapabilitiesOf(Provider) Capabilities
 pkg github.com/panyam/chakra, func CheckBlobHash(string) error
 pkg github.com/panyam/chakra, func CheckBlobPrefix(string) error
@@ -1194,7 +1195,9 @@ pkg github.com/panyam/chakra, var ErrInvalidBlobHash
 pkg github.com/panyam/chakra, var ErrInvalidBlobRun
 pkg github.com/panyam/chakra, var ErrMaxHandoffs
 pkg github.com/panyam/chakra, var ErrMaxSteps
+pkg github.com/panyam/chakra, var ErrNoToolCall
 pkg github.com/panyam/chakra, var ErrNotAvailableNow
+pkg github.com/panyam/chakra, var ErrNotReadOnly
 pkg github.com/panyam/chakra, var ErrRunDeleteUnsupported
 pkg github.com/panyam/chakra, var ErrSignalAbort
 pkg github.com/panyam/chakra, var ErrTreeBudget

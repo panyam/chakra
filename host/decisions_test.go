@@ -33,6 +33,13 @@ func auditSession(t *testing.T, st agent.RunStore, cfg *Config, turns ...chakrat
 	add("send", ok)
 	add("wipe", ok)
 	add("crash", func(context.Context, in) (string, error) { return "", errors.New("disk full") })
+	if err := agent.AddFunc(src, "peek", "peek", ok, agent.ReadOnly()); err != nil {
+		t.Fatal(err)
+	}
+	add("check", func(ctx context.Context, i in) (string, error) {
+		_, err := agent.CallTool(ctx, "peek", core.NewRawJSON([]byte(`{"to":"`+i.To+`"}`)))
+		return "checked", err
+	})
 	policy := PolicyConfig{
 		Decider: agent.PolicyDeciderFunc(func(_ context.Context, req agent.PolicyRequest) (agent.PolicyDecision, error) {
 			switch req.Call.Call.Name {
