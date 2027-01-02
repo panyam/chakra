@@ -115,6 +115,7 @@ pkg github.com/panyam/chakra/ext/exec, type Sandbox interface, Confine(*osexec.C
 pkg github.com/panyam/chakra/ext/exec, type Sandbox interface, Name() string
 pkg github.com/panyam/chakra/ext/exec, type ShellConfig struct
 pkg github.com/panyam/chakra/ext/exec, type ShellConfig struct, AllowNetwork bool
+pkg github.com/panyam/chakra/ext/exec, type ShellConfig struct, MoreRules []PrefixRule
 pkg github.com/panyam/chakra/ext/exec, type ShellConfig struct, Processes *ProcessConfig
 pkg github.com/panyam/chakra/ext/exec, type ShellConfig struct, Rules []PrefixRule
 pkg github.com/panyam/chakra/ext/exec, type ShellConfig struct, Timeout time.Duration

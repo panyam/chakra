@@ -173,7 +173,13 @@ func NewSource(cfg Config) (*Source, error) {
 		if st <= 0 {
 			st = timeout
 		}
-		s.shell = &shell{rules: rules, timeout: st, allowNetwork: cfg.Shell.AllowNetwork}
+		var more *Rules
+		if len(cfg.Shell.MoreRules) > 0 {
+			if more, err = NewRules(cfg.Shell.MoreRules); err != nil {
+				return nil, err
+			}
+		}
+		s.shell = &shell{rules: rules, more: more, timeout: st, allowNetwork: cfg.Shell.AllowNetwork}
 		if cfg.Shell.Processes != nil {
 			if s.procs, err = newProcManager(*cfg.Shell.Processes, roots[0]); err != nil {
 				return nil, err

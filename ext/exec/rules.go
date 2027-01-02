@@ -112,17 +112,22 @@ func (r PrefixRule) matches(argv []string) bool {
 	return true
 }
 
-// match returns the rule that decides c. The longest matching prefix wins,
-// and on a tie the most restrictive decision wins. ok is false when no rule
-// matches, and when a wildcard leaves open which rule does.
+// match returns the rule that decides c, as pick does. ok is false when no
+// rule matches, and when a wildcard leaves open which rule does.
 func (rs *Rules) match(c scriptCommand) (PrefixRule, bool) {
-	var best PrefixRule
-	found := false
+	r, found, open := rs.pick(c)
+	return r, found && !open
+}
+
+// pick returns the rule that decides c. The longest matching prefix wins, and
+// on a tie the most restrictive decision wins. open says that a wildcard in c
+// leaves open which rule matches.
+func (rs *Rules) pick(c scriptCommand) (best PrefixRule, found, open bool) {
 	for _, r := range rs.rules {
 		if c.wild >= 0 && len(r.Prefix) > c.wild && (PrefixRule{Prefix: r.Prefix[:c.wild]}).matches(c.argv) {
 			// The wildcard could become the word this rule needs, as
 			// git pus? becomes git push.
-			return PrefixRule{}, false
+			return PrefixRule{}, false, true
 		}
 		if !r.matches(c.argv) {
 			continue
@@ -132,7 +137,7 @@ func (rs *Rules) match(c scriptCommand) (PrefixRule, bool) {
 			best, found = r, true
 		}
 	}
-	return best, found
+	return best, found, false
 }
 
 func strictness(d Decision) int {
