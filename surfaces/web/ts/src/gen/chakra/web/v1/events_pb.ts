@@ -2175,7 +2175,8 @@ export const TextDeltaSchema: GenMessage<TextDelta, {jsonType: TextDeltaJson}> =
   messageDesc(file_chakra_web_v1_events, 30);
 
 /**
- * TextWithdrawn is a reply that a check stopped. When kept is empty, the text
+ * TextWithdrawn is a reply that a check stopped, or that went silent and is
+ * asked again. When kept is empty, the text
  * this step sent is no longer part of the conversation, so a client takes it
  * off the screen.
  *
@@ -2197,7 +2198,8 @@ export type TextWithdrawn = Message<"chakra.web.v1.TextWithdrawn"> & {
 };
 
 /**
- * TextWithdrawn is a reply that a check stopped. When kept is empty, the text
+ * TextWithdrawn is a reply that a check stopped, or that went silent and is
+ * asked again. When kept is empty, the text
  * this step sent is no longer part of the conversation, so a client takes it
  * off the screen.
  *

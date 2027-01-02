@@ -2732,7 +2732,8 @@ func (x *TextDelta) GetText() string {
 	return ""
 }
 
-// TextWithdrawn is a reply that a check stopped. When kept is empty, the text
+// TextWithdrawn is a reply that a check stopped, or that went silent and is
+// asked again. When kept is empty, the text
 // this step sent is no longer part of the conversation, so a client takes it
 // off the screen.
 type TextWithdrawn struct {
