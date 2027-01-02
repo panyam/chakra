@@ -1666,9 +1666,11 @@ pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct, HasAnswer bool
 pkg github.com/panyam/chakra/eval/longmemeval, type Turn struct, Role string
 pkg github.com/panyam/chakra/eval/longmemeval, type UsageReporter interface
 pkg github.com/panyam/chakra/eval/longmemeval, type UsageReporter interface, Spent() map[string]agent.Usage
+pkg github.com/panyam/chakra/memory, const Everyone
 pkg github.com/panyam/chakra/memory, const ForgetToolName
 pkg github.com/panyam/chakra/memory, const RecallToolName
 pkg github.com/panyam/chakra/memory, const RememberToolName
+pkg github.com/panyam/chakra/memory, func NewInMemoryRetriever(string, []Document) (Retriever, error)
 pkg github.com/panyam/chakra/memory, func NewRetrievalStage(RetrievalConfig) agent.StepStage
 pkg github.com/panyam/chakra/memory, func NewRetriever(string, func(context.Context, RetrievalQuery) ([]Snippet, error)) Retriever
 pkg github.com/panyam/chakra/memory, func NewSource(agent.MemoryStore, ...SourceOption) (*Source, error)
@@ -1678,6 +1680,10 @@ pkg github.com/panyam/chakra/memory, method (*Source) Call(context.Context, stri
 pkg github.com/panyam/chakra/memory, method (*Source) RecallRelevant(context.Context, string, RecallOptions) (string, error)
 pkg github.com/panyam/chakra/memory, method (*Source) Summary(context.Context, SummaryOptions) (string, error)
 pkg github.com/panyam/chakra/memory, method (*Source) Tools(context.Context) ([]core.ToolDef, error)
+pkg github.com/panyam/chakra/memory, type Document struct
+pkg github.com/panyam/chakra/memory, type Document struct, Readers []string
+pkg github.com/panyam/chakra/memory, type Document struct, Source string
+pkg github.com/panyam/chakra/memory, type Document struct, Text string
 pkg github.com/panyam/chakra/memory, type RecallOptions struct
 pkg github.com/panyam/chakra/memory, type RecallOptions struct, ByDate bool
 pkg github.com/panyam/chakra/memory, type RecallOptions struct, MinScore float64
@@ -1686,9 +1692,11 @@ pkg github.com/panyam/chakra/memory, type RetrievalConfig struct
 pkg github.com/panyam/chakra/memory, type RetrievalConfig struct, AsUser bool
 pkg github.com/panyam/chakra/memory, type RetrievalConfig struct, Budget int
 pkg github.com/panyam/chakra/memory, type RetrievalConfig struct, Estimator agent.TokenEstimator
+pkg github.com/panyam/chakra/memory, type RetrievalConfig struct, Principal func(context.Context) *core.Claims
 pkg github.com/panyam/chakra/memory, type RetrievalConfig struct, Retrievers []Retriever
 pkg github.com/panyam/chakra/memory, type RetrievalQuery struct
 pkg github.com/panyam/chakra/memory, type RetrievalQuery struct, Budget int
+pkg github.com/panyam/chakra/memory, type RetrievalQuery struct, Principal *core.Claims
 pkg github.com/panyam/chakra/memory, type RetrievalQuery struct, Task string
 pkg github.com/panyam/chakra/memory, type Retriever interface
 pkg github.com/panyam/chakra/memory, type Retriever interface, Name() string
@@ -1750,6 +1758,7 @@ pkg github.com/panyam/chakra/presets, type GraphQuery struct, Grammar string
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, Instructions string
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, Ledger *agent.Slots
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, LedgerSync func(context.Context, *agent.Slots) error
+pkg github.com/panyam/chakra/presets, type GraphQuery struct, Principal func(context.Context) *core.Claims
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, Provider agent.Provider
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, Retrievers []memory.Retriever
 pkg github.com/panyam/chakra/presets, type GraphQuery struct, StillStuck agent.StuckPolicy

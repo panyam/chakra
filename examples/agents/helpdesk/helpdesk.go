@@ -351,8 +351,8 @@ func (x *Exercise) driver(w wiring, set taskSet) eval.Driver {
 			host.WithPolicy(host.PolicyConfig{
 				Decider:   agent.PolicyDeciderFunc(policy),
 				Principal: func(context.Context) *core.Claims { return &core.Claims{Subject: user} },
-				// The helpdesk gets the user's own token. Token exchange would
-				// put the agent here beside them (#636).
+				// The helpdesk gets a token the agent exchanged for the
+				// user's, so the agent makes the call (#636).
 				ActingAs: func(_ context.Context, source string) string {
 					if source == "helpdesk" {
 						return AgentID

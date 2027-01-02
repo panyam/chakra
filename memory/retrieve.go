@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/panyam/mcpkit/core"
+
 	agent "github.com/panyam/chakra"
 )
 
@@ -27,9 +29,15 @@ type Snippet struct {
 // injection, shared by every retriever in the stage, so a retriever can stop
 // early once it has found that much. Returning more is fine, since the stage
 // trims to the budget by score.
+//
+// Principal is who is asking, from RetrievalConfig.Principal, so a retriever
+// can leave out what they may not read. It is nil when nobody is signed in,
+// and a retriever that checks permissions then returns only what anyone may
+// read. Every retriever in the stage gets the same value, so don't change it.
 type RetrievalQuery struct {
-	Task   string
-	Budget int
+	Task      string
+	Budget    int
+	Principal *core.Claims
 }
 
 // Retriever finds context for a task before the turn's first model call
@@ -70,6 +78,11 @@ type RetrievalConfig struct {
 	// Retrievers are asked in parallel. Their snippets are merged into one
 	// list by score.
 	Retrievers []Retriever
+	// Principal returns who the run acts for, read once per turn and passed
+	// to every retriever as RetrievalQuery.Principal. PolicyGateConfig.Principal
+	// has the same type, so one function serves both. The stage filters
+	// nothing by it. Nil, or a nil result, means nobody is signed in.
+	Principal func(context.Context) *core.Claims
 	// Budget caps the injected snippets, in tokens as Estimator counts them.
 	// Zero means 2000.
 	Budget int
@@ -129,7 +142,11 @@ func NewRetrievalStage(cfg RetrievalConfig) agent.StepStage {
 			if at < 0 {
 				return v, nil
 			}
-			block, rec := retrieve(ctx, cfg, RetrievalQuery{Task: v.Messages[at].Text, Budget: cfg.Budget})
+			q := RetrievalQuery{Task: v.Messages[at].Text, Budget: cfg.Budget}
+			if cfg.Principal != nil {
+				q.Principal = cfg.Principal(ctx)
+			}
+			block, rec := retrieve(ctx, cfg, q)
 			rec.Block = block
 			info.Emit(agent.Event{Kind: agent.EventRetrieved, Step: info.Step, Retrieval: rec})
 			if block == "" {
