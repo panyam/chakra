@@ -18,3 +18,6 @@
   backend change, run `go test -tags exec_live ./...` in that module on macOS, and
   `make exec-linux-live` for bwrap on Linux. The live test caught two real bugs that the unit tests
   could not.
+- **A short timeout also covers the process's start.** On a busy machine a command can be killed
+  before it prints, so a test that expects output from it fails (#592). Try a longer timeout only
+  when nothing was printed, as `TestRunCommandKeepsOutputOnTimeout` does.
