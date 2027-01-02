@@ -1,0 +1,86 @@
+{
+  "id": "17",
+  "about": "change a delivery suite",
+  "lines": [
+    {
+      "text": "Hi, this is Fatima Johnson, zip code 7 8 7 1 2. I'd like to change the delivery address on order number W 8 6 6 5 8 8 1, to suite 6 4 1. Everything else in the address is the same."
+    },
+    {
+      "text": "Sure, that's right."
+    },
+    {
+      "text": "No, that's everything. Thank you."
+    }
+  ],
+  "expect": {
+    "name": "modify_pending_order_address",
+    "args": {
+      "order_id": "#W8665881",
+      "address1": "123 Elm Street",
+      "address2": "Suite 641",
+      "city": "Austin",
+      "state": "TX",
+      "country": "USA",
+      "zip": "78712"
+    }
+  },
+  "stub": {
+    "agreed": [
+      true
+    ],
+    "replies": [
+      {
+        "text": "Let me find your account.",
+        "calls": [
+          {
+            "id": "1",
+            "name": "find_user_id_by_name_zip",
+            "args": {
+              "first_name": "Fatima",
+              "last_name": "Johnson",
+              "zip": "78712"
+            }
+          }
+        ]
+      },
+      {
+        "calls": [
+          {
+            "id": "2",
+            "name": "get_order_details",
+            "args": {
+              "order_id": "#W8665881"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I'll change the second line of the address to suite 641, and leave the rest as it is. Is that right?"
+      },
+      {
+        "text": "Updating it now.",
+        "calls": [
+          {
+            "id": "3",
+            "name": "modify_pending_order_address",
+            "args": {
+              "order_id": "#W8665881",
+              "address1": "123 Elm Street",
+              "address2": "Suite 641",
+              "city": "Austin",
+              "state": "TX",
+              "country": "USA",
+              "zip": "78712"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Your order now goes to suite 641. Is there anything else?"
+      },
+      {
+        "text": "You're welcome. Goodbye."
+      }
+    ]
+  }
+}

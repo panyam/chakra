@@ -13,7 +13,7 @@ MODULES := . host server surfaces surfaces/chat surfaces/web \
 
 # EXAMPLES are built, vetted and tested like MODULES but never tagged, which is
 # also what a cross-extension test module (tests/<a>_<b>_e2e) needs.
-EXAMPLES := examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/attach-exercise examples/ui-builder examples/coding-harness examples/coding-agent examples/agents examples/agents/copilot/web benchmarks tests/files_git_e2e tests/chat_element_rooms_e2e
+EXAMPLES := examples/agent-async examples/critic examples/multi-agent examples/host-exercise examples/attach-exercise examples/ui-builder examples/voice examples/coding-harness examples/coding-agent examples/agents examples/agents/copilot/web benchmarks tests/files_git_e2e tests/chat_element_rooms_e2e
 
 # CI runs these same targets rather than restating the module list, so adding a
 # module is one edit here. It overrides GOTESTFLAGS only to add -v.
@@ -41,7 +41,7 @@ GOTESTFLAGS ?= -race -timeout 300s
 # with codeq, wordprob and the root package at 170-225s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
-.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live responses-live attach-exercise ui-builder-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live responses-live attach-exercise ui-builder-exercise voice-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -213,6 +213,12 @@ ATTACH_CLIENTS ?= terminal
 
 attach-exercise: ## Mission #711 exercise: two clients share a live session, PASS/FAIL per step (ATTACH_CLIENTS=go for a Go client in place of agentchat)
 	@cd examples/attach-exercise && go run . --clients=$(ATTACH_CLIENTS)
+
+# Mission #623's exercise: recorded customers call a shop's voice agent. It
+# exits 1 only when a check's result differs from notYet in
+# examples/voice/main.go. TASK picks calls, comma-separated.
+voice-exercise: ## Mission #623 exercise: recorded calls to a voice agent, PASS/FAIL per check (TASK=<ids>)
+	@cd examples/voice && go run . $(if $(TASK),-task '$(TASK)')
 
 # Mission #605's exercise: an agent and a scripted user edit one screen, and
 # the user edits it mid-plan. With no LIVE the model is scripted, which CI

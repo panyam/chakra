@@ -1,0 +1,118 @@
+package main
+
+import (
+	"bytes"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/panyam/mcpkit/core"
+)
+
+func allTasks(t *testing.T) []Task {
+	t.Helper()
+	tasks, err := loadTasks("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tasks
+}
+
+func TestExercise(t *testing.T) {
+	var out strings.Builder
+	if err := runAll(t.Context(), allTasks(t), &out); err != nil {
+		t.Errorf("%v\n%s", err, out.String())
+	}
+	if got := strings.Count(out.String(), "NOT YET"); got != 1 {
+		t.Errorf("%d checks are not yet expected to pass, want 1", got)
+	}
+}
+
+// Each of these breaks a call, and the right check has to notice.
+func TestChecksCanFail(t *testing.T) {
+	for name, c := range map[string]struct {
+		task  string
+		spoil func(*Task)
+		check string
+	}{
+		"the caller never agreed": {"17", func(k *Task) { k.Stub.Agreed = []bool{false} }, "order state"},
+		"the agent changed the zip": {"17", func(k *Task) {
+			c := &k.Stub.Replies[3].Calls[0]
+			c.Args = core.NewRawJSON(bytes.Replace(c.Args.Raw(), []byte("78712"), []byte("62112"), 1))
+		}, "order state"},
+		"the agent hung up early":    {"17", func(k *Task) { k.Stub.Replies = k.Stub.Replies[:3] }, "finished"},
+		"the caller waited politely": {"53", func(k *Task) { k.Lines[1].CutInMs = 60_000 }, "interrupted"},
+		"a recording is missing":     {"17", func(k *Task) { k.ID = "none" }, "run"},
+	} {
+		tasks, err := loadTasks(c.task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.spoil(&tasks[0])
+		rep := runTask(t.Context(), tasks[0])
+		i := slices.IndexFunc(rep.checks, func(k check) bool { return k.name == c.check })
+		if i < 0 || rep.checks[i].ok {
+			t.Errorf("%s: %q didn't fail: %+v", name, c.check, rep.checks)
+		}
+	}
+}
+
+func TestCallerSpeaksOnTime(t *testing.T) {
+	c := newCall([]clip{{audio: bytes.Repeat([]byte{1}, chunkBytes)}, {audio: []byte{2}, cutIn: time.Second}, {audio: []byte{3}}}, 0, time.Minute)
+	// spoke steps until the caller says something, and returns when.
+	spoke := func() (byte, time.Duration) {
+		for {
+			chunk, more := c.step()
+			if !more {
+				return 0, c.now
+			}
+			if chunk[0] != quiet {
+				return chunk[0], c.now
+			}
+		}
+	}
+	reply := func(item string, d time.Duration) {
+		c.Play(item, make([]byte, d*bytesPerSecond/time.Second))
+		c.answered = true
+	}
+	if b, at := spoke(); b != 1 || at != 50*time.Millisecond {
+		t.Fatalf("line 1: %d at %v", b, at)
+	}
+	reply("a", 5*time.Second)
+	if b, at := spoke(); b != 2 || at != 1050*time.Millisecond {
+		t.Errorf("the caller cut in with %d at %v, want 1s into the reply", b, at)
+	}
+	if item, heard := c.Stop(); item != "a" || heard != time.Second {
+		t.Errorf("stopped %q after %v", item, heard)
+	}
+	reply("b", 2*time.Second)
+	if b, at := spoke(); b != 3 || at != 1050*time.Millisecond+2*time.Second+breath+50*time.Millisecond {
+		t.Errorf("line 3: %d at %v", b, at)
+	}
+	if item, _ := c.Stop(); item != "" {
+		t.Errorf("stopped %q, which had already ended", item)
+	}
+}
+
+func TestPhoneAudio(t *testing.T) {
+	// Values from G.711's µ-law table.
+	for in, want := range map[int]byte{0: 0xFF, 32767: 0x80, -32768: 0x00, 1000: 0xCE, -1000: 0x4E} {
+		if got := ulaw(in); got != want {
+			t.Errorf("ulaw(%d) = %#x, want %#x", in, got, want)
+		}
+	}
+	for _, in := range [][]byte{{1, 2, 3}, {1, 2}} {
+		if got, err := readWAV(writeWAV(in)); err != nil || !bytes.Equal(got, in) {
+			t.Errorf("read back %v, %v", got, err)
+		}
+	}
+	good := writeWAV([]byte{1, 2})
+	pcm := slices.Clone(good)
+	pcm[20] = 1
+	for name, b := range map[string][]byte{"not a WAV": []byte("hello"), "cut short": good[:len(good)-1], "PCM": pcm, "no audio": good[:38]} {
+		if _, err := readWAV(b); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}

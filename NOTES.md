@@ -1164,7 +1164,34 @@ full stop.
 A rewrite needs a hold, since without one a piece can be half a word. It also drops the call's
 logprobs, because they describe tokens that are no longer in the text.
 
-A speech-to-speech session doesn't go through the Runner's stream, so none of this covers it (#625).
+A voice session doesn't go through the Runner's stream, so none of this covers it (#625).
+
+### A voice session beside the turn loop (#625)
+
+Say an agent asks "shall I refund it?" and the caller says "no". A speech-to-speech server starts its
+reply from the audio, and sends the transcript of the "no" separately. A tool call came 0.2
+seconds before the words in one of six probe calls. Suppose a policy reads the last message at that
+moment. It sees the caller's older "yes".
+
+So a tool call waits for two things. The caller has to be silent, and every message of theirs has to
+have its words. After 5 seconds without them, the message counts as empty, so an older yes never
+passes for a new one.
+
+The session is not a `Provider`. A turn sends the whole conversation with each call, and a session's
+server keeps it. It also decides when to speak. The two share only the tool path,
+`Runner.dispatch`, so a policy works the same in both.
+
+Three orders took care to get right:
+
+- The caller's message takes its place in the record when they stop speaking, and its text comes
+  later. Otherwise the reply to it would come first.
+- A slow tool's result goes right after the call that asked for it, even when the caller has spoken
+  since. A chat provider rejects any other order.
+- The server replies by itself after the caller speaks. So the Runner asks for a reply to tool results
+  only when no other reply is on its way.
+
+The connection has a context of its own. When the line drops, a refund that is halfway through still
+finishes.
 
 ### Retrieval is a Runner stage, not a host ContextStage (#280)
 
