@@ -13,3 +13,7 @@ minimumReleaseAgeExclude:
   - '@panyam/servicekit-client@0.2.8 || 0.2.9 || 0.2.10'
   - '@panyam/tsappkit@0.7.46 || 0.8.1 || 0.8.6 || 0.8.22 || 0.8.45 || 0.8.46 || 0.8.48'
   - '@panyam/tsappkit-solid@0.7.46 || 0.8.1 || 0.8.6 || 0.8.22 || 0.8.45 || 0.8.46 || 0.8.48'
+# babel-plugin-jsx-dom-expressions asks for parse5 7, and the fix for
+# GitHub's parse5 alert is only in 8.1.1. Drop this once the plugin moves to 8.
+overrides:
+  parse5@<8.1.1: ^8.1.1
