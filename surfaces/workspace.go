@@ -172,6 +172,13 @@ type WorkspaceConfig struct {
 	// with a team, whose agents run no turn-end hooks.
 	Practices []practice.Spec
 
+	// PracticeSet adds a named list of practices under Practices: "coding"
+	// wants the command called "test" to pass, and then the one called
+	// "format_check" (#694). A project that has only one of the commands gets
+	// only its practice. An entry of Practices with the same name replaces the
+	// set's, and one with Off drops it. Empty adds none.
+	PracticeSet string
+
 	// PracticeKinds adds a program's own checks, by kind. A CommandPasses
 	// entry replaces the built-in one.
 	PracticeKinds practice.Kinds
@@ -214,7 +221,7 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		if cfg.Exec != nil || len(cfg.LanguageServers) > 0 {
 			return nil, fmt.Errorf("workspace: exec and language servers need at least one workspace root")
 		}
-		if len(cfg.Practices) > 0 {
+		if len(cfg.Practices)+len(cfg.PracticeSet) > 0 {
 			return nil, fmt.Errorf("workspace: practices need at least one workspace root")
 		}
 		return nil, nil
@@ -346,6 +353,9 @@ func WorkspaceExtensions(cfg WorkspaceConfig) ([]host.Extension, error) {
 		exts = append(exts, gx)
 	}
 
+	if cfg.Practices, err = cfg.practices(); err != nil {
+		return nil, fmt.Errorf("workspace: %w", err)
+	}
 	if len(cfg.Practices) > 0 {
 		px, err := newPracticesExtension(cfg, commands, gx)
 		if err != nil {

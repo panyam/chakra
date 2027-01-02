@@ -167,6 +167,9 @@ func TestBuild(t *testing.T) {
 	if res, _ := ps[0].Check(context.Background(), agent.TurnEndInfo{Text: "done"}); !res.OK {
 		t.Error("the check didn't get its settings")
 	}
+	if ps, err := build(`[{"name":"a","off":true},{"name":"b","kind":"says"}]`); err != nil || len(ps) != 1 || ps[0].Name != "b" {
+		t.Errorf("an entry that is off: %+v %v", ps, err)
+	}
 	for src, want := range map[string]string{
 		`[{"kind":"says"}]`: "practices[0]: name is required",
 		`[{"name":"a","kind":"says"},{"name":"a","kind":"says"}]`: `"a" is listed twice`,

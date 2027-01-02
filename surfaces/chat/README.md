@@ -653,7 +653,7 @@ go run . --config chat.json --workspace ~/code/project \
 | `plan` | `update_plan`, a checklist that survives compaction |
 | `slots` | named notes on every call (below) |
 | `git` | `git_status`, `git_diff`, `git_log`, and `/diff` |
-| `practices` | checks the agent's answer has to pass (below) |
+| `practices`, `practiceSet` | checks the agent's answer has to pass (below) |
 | `skills` | local skill folders (below) |
 
 | Command entry field | Rule |
@@ -755,6 +755,27 @@ end of the output and keeps working.
 | `onFail` | `continue` (default) sends the agent back; `report` only marks the answer |
 | `maxRefusals` | times per turn it sends the agent back; default 3 |
 | `prompt` | a line for the system prompt |
+| `off` | `true` leaves the practice out; only `name` is needed |
+
+`"practiceSet": "coding"` adds two practices by name. If the project has no command
+of that name, the practice is left out.
+
+| Practice | Command it runs |
+|---|---|
+| `tests-pass` | `test` |
+| `format-clean` | `format_check` |
+
+Say your tests take a package path, and you don't want the format check. An entry with the same name
+replaces the set's:
+
+```json
+"practiceSet": "coding",
+"practices": [
+  {"name": "tests-pass", "kind": "command_passes",
+   "with": {"command": "test", "args": ["{dir}"], "extensions": [".go"]}},
+  {"name": "format-clean", "off": true}
+]
+```
 
 | Case | What happens |
 |---|---|

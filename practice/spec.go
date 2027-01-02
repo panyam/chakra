@@ -35,6 +35,9 @@ type Spec struct {
 	OnFail      OnFail `json:"onFail,omitempty"`
 	MaxRefusals int    `json:"maxRefusals,omitempty"`
 	Prompt      string `json:"prompt,omitempty"`
+	// Off leaves the practice out, and only Name is then needed. It is for a
+	// list that overrides another one by name.
+	Off bool `json:"off,omitempty"`
 }
 
 // Factory makes a check from a Spec's With. It should refuse a setting it
@@ -45,7 +48,8 @@ type Factory func(with core.RawJSON) (Check, error)
 // adding to the map.
 type Kinds map[string]Factory
 
-// Build makes the practices specs describes, in order. An unknown kind, a
+// Build makes the practices specs describes, in order, without those that are
+// Off. An unknown kind, a
 // repeated name or a bad setting is an error that names the practice.
 func (k Kinds) Build(specs []Spec) ([]Practice, error) {
 	var out []Practice
@@ -58,6 +62,9 @@ func (k Kinds) Build(specs []Spec) ([]Practice, error) {
 			return nil, fmt.Errorf("practice %q is listed twice", s.Name)
 		}
 		seen[s.Name] = true
+		if s.Off {
+			continue
+		}
 		if s.When != "" && s.When != TurnEnd {
 			return nil, fmt.Errorf("practice %q: when %q: the only hook point is %q", s.Name, s.When, TurnEnd)
 		}

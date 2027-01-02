@@ -2,9 +2,11 @@ package surfaces
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	agent "github.com/panyam/chakra"
@@ -151,6 +153,51 @@ func lastLines(s string, max int) string {
 	}
 	return "...\n" + strings.ToValidUTF8(s, "")
 }
+
+// practiceSets are named lists of practices, for WorkspaceConfig.PracticeSet.
+// A practice here runs a command by the name a project gives it, since chakra
+// doesn't know how a project tests or formats.
+var practiceSets = map[string][]practice.Spec{
+	"coding": {
+		{Name: "tests-pass", Kind: CommandPasses, With: core.NewRawJSON([]byte(`{"command": "test"}`))},
+		{Name: "format-clean", Kind: CommandPasses, With: core.NewRawJSON([]byte(`{"command": "format_check"}`))},
+	},
+}
+
+// practices is c.Practices on top of the set. A practice in both is as
+// c.Practices has it. One that only the set has is left out when the project
+// has no command of that name, and a set that adds nothing is an error.
+func (c WorkspaceConfig) practices() ([]practice.Spec, error) {
+	if c.PracticeSet == "" {
+		return c.Practices, nil
+	}
+	set, ok := practiceSets[c.PracticeSet]
+	if !ok {
+		return nil, fmt.Errorf("practiceSet %q: use one of %q", c.PracticeSet, slices.Sorted(maps.Keys(practiceSets)))
+	}
+	named := joinNamed(set, c.Practices, practiceName)
+	var out []practice.Spec
+	var missing []string
+	for _, s := range named {
+		if slices.ContainsFunc(c.Practices, func(own practice.Spec) bool { return own.Name == s.Name }) {
+			out = append(out, s)
+			continue
+		}
+		var with struct{ Command string }
+		_ = json.Unmarshal(s.With.Raw(), &with)
+		if c.Exec == nil || !slices.ContainsFunc(c.Exec.Commands, func(cmd exec.CommandSpec) bool { return cmd.Name == with.Command }) {
+			missing = append(missing, with.Command)
+			continue
+		}
+		out = append(out, s)
+	}
+	if len(out) == 0 && !c.ReadOnly {
+		return nil, fmt.Errorf("practiceSet %q: exec.commands has none of %s", c.PracticeSet, strings.Join(missing, ", "))
+	}
+	return out, nil
+}
+
+func practiceName(s practice.Spec) string { return s.Name }
 
 // practicesExtension runs the workspace's practices at turn end.
 type practicesExtension struct {

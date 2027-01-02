@@ -82,6 +82,12 @@ type WorkspaceFile struct {
 	//	               "with": {"command": "test"}, "onFail": "continue",
 	//	               "prompt": "Run the tests before you finish."}]
 	Practices []practice.Spec `json:"practices,omitempty"`
+
+	// PracticeSet adds a named list of practices; see
+	// WorkspaceConfig.PracticeSet.
+	//
+	//	"practiceSet": "coding", "practices": [{"name": "format-clean", "off": true}]
+	PracticeSet string `json:"practiceSet,omitempty"`
 }
 
 // GitFile is the workspace file's git section. Each field turns on more than
@@ -385,7 +391,7 @@ func (f *WorkspaceFile) Apply(cfg *WorkspaceConfig) error {
 	}
 	cfg.Plan = f.Plan
 	cfg.Slots = f.Slots
-	cfg.Practices = f.Practices
+	cfg.Practices, cfg.PracticeSet = f.Practices, f.PracticeSet
 	if f.Git != nil {
 		cfg.Git = &git.Config{Mutations: f.Git.Mutations, WorktreeDir: f.Git.WorktreeDir}
 		if f.Git.Review {

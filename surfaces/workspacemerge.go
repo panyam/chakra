@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	agent "github.com/panyam/chakra"
-	"github.com/panyam/chakra/practice"
 )
 
 // Merge returns f with over's settings on top, and changes neither. Either can
@@ -57,7 +56,10 @@ func (f *WorkspaceFile) Merge(over *WorkspaceFile) *WorkspaceFile {
 		}
 		out.Git = &g
 	}
-	out.Practices = joinNamed(f.Practices, over.Practices, func(s practice.Spec) string { return s.Name })
+	out.Practices = joinNamed(f.Practices, over.Practices, practiceName)
+	if over.PracticeSet != "" {
+		out.PracticeSet = over.PracticeSet
+	}
 	return &out
 }
 
@@ -192,8 +194,11 @@ func (f *WorkspaceFile) Without(setting string) (*WorkspaceFile, bool, error) {
 		had, out.Git = out.Git != nil, nil
 	case "readOnly":
 		had, out.ReadOnly = out.ReadOnly, false
+	case "practiceSet":
+		had, out.PracticeSet = out.PracticeSet != "", ""
 	case "practices":
-		had, out.Practices = len(out.Practices) > 0, nil
+		had = len(out.Practices)+len(out.PracticeSet) > 0
+		out.Practices, out.PracticeSet = nil, ""
 	default:
 		return f, false, fmt.Errorf("%q is not a part of a preset", setting)
 	}

@@ -160,7 +160,7 @@ func BuildApp(spec AppSpec) (*host.App, error) {
 	}
 	// exec's output view depends on whether the config offloads.
 	ws.Offloading = cfg.Offload != nil
-	if cfg.Team != nil && len(ws.Practices) > 0 {
+	if cfg.Team != nil && len(ws.Practices)+len(ws.PracticeSet) > 0 {
 		return nil, fmt.Errorf("practices don't run in a config with a team, so remove one of them")
 	}
 	exts, err := WorkspaceExtensions(ws)

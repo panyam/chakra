@@ -296,3 +296,48 @@ func TestAPracticeChecksOnlyTheChangedFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestPracticeSet(t *testing.T) {
+	load := func(t *testing.T, commands, rest string) ([]practice.Spec, error) {
+		t.Helper()
+		var cmds []string
+		for _, c := range strings.Fields(commands) {
+			cmds = append(cmds, `{"name": "`+c+`", "argv": ["true"], "description": "d"}`)
+		}
+		ws := WorkspaceConfig{Roots: []string{t.TempDir()}, CheckpointStore: t.TempDir()}
+		if err := ws.LoadFile(writeWorkspaceFile(t, `{"exec": {"sandbox": "unconfined", "commands": [`+strings.Join(cmds, ",")+`]}, `+rest+`}`)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := WorkspaceExtensions(ws); err != nil {
+			return nil, err
+		}
+		return ws.practices()
+	}
+	for _, tc := range []struct{ name, commands, rest, want, err string }{
+		{"both commands", "test format_check", `"practiceSet": "coding"`, "tests-pass format-clean", ""},
+		{"only one command", "test", `"practiceSet": "coding"`, "tests-pass", ""},
+		{"one switched off", "test format_check", `"practiceSet": "coding", "practices": [{"name": "tests-pass", "off": true}]`, "format-clean", ""},
+		{"the project's own entry replaces the set's", "test fmt", `"practiceSet": "coding", "practices": [{"name": "format-clean", "kind": "command_passes", "with": {"command": "fmt"}}]`, "tests-pass format-clean", ""},
+		{"no command", "build", `"practiceSet": "coding"`, "", "exec.commands has none of test, format_check"},
+		{"an unknown set", "test", `"practiceSet": "codign"`, "", `use one of ["coding"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			specs, err := load(t, tc.commands, tc.rest)
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Fatalf("err = %v, want %q", err, tc.err)
+				}
+				return
+			}
+			var names []string
+			for _, s := range specs {
+				if !s.Off {
+					names = append(names, s.Name)
+				}
+			}
+			if got := strings.Join(names, " "); err != nil || got != tc.want {
+				t.Errorf("practices = %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+}
