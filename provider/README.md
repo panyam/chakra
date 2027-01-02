@@ -15,6 +15,7 @@ stream themselves.
 | `NewFailover` | a primary and a backup provider behind one `agent.Provider` |
 | `NewThinking` | wraps a provider whose model writes its reasoning between tags such as `<think>`, and reports that text as reasoning |
 | `NewOpenAIEmbedder` | an OpenAI-compatible `/embeddings` endpoint, for semantic memory |
+| `NewTEIClassifier` | Hugging Face Text Embeddings Inference's `/predict`, for a classifier model that screens messages. It implements `agent.Classifier` |
 
 Every provider retries a 429 or a 5xx before the error reaches the turn. It waits as long as the
 endpoint asks, or backs off when the endpoint does not say. `NewFailover` moves to the backup when
