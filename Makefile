@@ -57,7 +57,7 @@ each_module = python3 scripts/each_module.py
 .PHONY: install help dev build test test-examples test-examples-python shard-packages test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live responses-live attach-exercise ui-builder-exercise voice-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
-        ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
+        ci ci-slots $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -94,6 +94,9 @@ CI_GROUPS := gates static test test-web test-web-e2e test-examples
 
 ci: ## Run every CI group, the same commands GitHub's test workflow runs
 	@bash scripts/ci.sh all
+
+ci-slots: ## make ci with its shards side by side, each in a devci slot. devci runs this
+	@bash scripts/ci.sh slots
 
 $(addprefix ci-,$(CI_GROUPS)): ## Run one CI group (scripts/ci.sh)
 	@bash scripts/ci.sh $(@:ci-%=%)
