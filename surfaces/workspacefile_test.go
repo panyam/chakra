@@ -3,6 +3,7 @@ package surfaces
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,10 +11,12 @@ import (
 	"testing"
 	"time"
 
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/ext/agentsmd"
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/ext/files"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/mcpkit/core"
 )
 
 func writeWorkspaceFile(t *testing.T, body string) string {
@@ -222,6 +225,56 @@ func TestDogfoodFilesLoad(t *testing.T) {
 	}
 	if err := fx.SetConnections(cfg.Connections.Connections, func() string { return cfg.Connections.Active }); err != nil {
 		t.Errorf("dogfood connections: %v", err)
+	}
+}
+
+// TestCodingExerciseShellRules checks the exercise's own rules. Nobody answers
+// an ask there, so a command without a rule can't run at all.
+func TestCodingExerciseShellRules(t *testing.T) {
+	f, err := LoadWorkspaceFile(filepath.Join("..", "examples", "coding-agent", "workspace.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := WorkspaceConfig{Roots: []string{t.TempDir()}, NoCheckpoint: true}
+	if err := f.Apply(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.LanguageServers, cfg.RepoMap = nil, false
+	if runtime.GOOS != "darwin" {
+		cfg.Exec.Sandbox = exec.Unconfined()
+	}
+	exts, err := WorkspaceExtensions(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := func(script string) bool {
+		args, _ := json.Marshal(map[string]any{"command": []string{"bash", "-lc", script}})
+		for _, ext := range exts {
+			c, ok := ext.(interface {
+				ApprovalClassifiers() []host.ApprovalClassifier
+			})
+			if !ok {
+				continue
+			}
+			for _, classify := range c.ApprovalClassifiers() {
+				if class, ok := classify(context.Background(), agent.ToolCallInfo{Call: agent.ToolCall{Name: exec.ShellTool, Args: core.NewRawJSON(args)}}); ok {
+					return class.Disposition == agent.DispositionReadOnly
+				}
+			}
+		}
+		t.Fatalf("nothing judged %q", script)
+		return false
+	}
+	for script, want := range map[string]bool{
+		"cd host && go build ./... 2>&1 | head -20":           true,
+		"cd server/protos && buf generate && git diff --stat": true,
+		"cd host && curl -s https://example.com":              false,
+		"cd host && rm -rf .":                                 false,
+		"cd server/protos && buf push":                        false,
+	} {
+		if got := allowed(script); got != want {
+			t.Errorf("%q runs without asking = %v, want %v", script, got, want)
+		}
 	}
 }
 
