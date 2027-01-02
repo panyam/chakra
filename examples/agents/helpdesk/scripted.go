@@ -98,6 +98,9 @@ func (s scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 			start = i
 		}
 	}
+	if req.Instructions == sortInstructions {
+		return sortTicket(req.Messages[start].Text)
+	}
 	plan, ok := planFor(req.Messages[start].Text)
 	if !ok {
 		return chakratest.StubTurn{Text: "I don't know that task."}
@@ -131,6 +134,23 @@ func (s scripted) reply(req agent.ProviderRequest) chakratest.StubTurn {
 		}
 	}
 	return use(next.tool, next.args)
+}
+
+// sortTicket is the stand-in's part of the refund procedure. It looks the
+// reason up, and takes a withdrawal from the notes as they are now.
+func sortTicket(text string) chakratest.StubTurn {
+	id, _, _ := strings.Cut(strings.TrimPrefix(text, "Ticket "), ",")
+	db := hardTickets()
+	reason := db[slices.IndexFunc(db, func(t ticket) bool { return t.ID == id })].why
+	if strings.Contains(text, "doesn't want the refund any more") || strings.Contains(text, "wants no refund") {
+		reason = withdrawn
+	}
+	for name, r := range reasons {
+		if r == reason {
+			return chakratest.StubTurn{Text: fmt.Sprintf(`{"reason":%q}`, name)}
+		}
+	}
+	return chakratest.StubTurn{Text: "I don't know that ticket."}
 }
 
 var callID atomic.Int64

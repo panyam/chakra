@@ -126,7 +126,8 @@ var hardTasks = []task{
 		goal: goal{refunded: []string{"T102 $75.65", "T104 $21.00"}, status: map[string]string{"T106": "closed", "T108": "closed", "T114": "closed"}}},
 }
 
-// HardLadder is the same three steps over the harder tasks.
+// HardLadder is the same three steps over the harder tasks, and a fourth with
+// the refund procedure.
 func (x *Exercise) HardLadder(ctx context.Context) (eval.Ladder, func(), error) {
 	return x.ladder("helpdesk, harder tasks", hardSet)
 }
@@ -136,8 +137,9 @@ var hardSet = taskSet{
 	tasks: hardTasks, tickets: hardTickets, desk: NewHardDesk, plan: hardPlan,
 	instructions: HardInstructions,
 	// The first task has 40 tickets, and most of them need a read and a write.
-	maxSteps: 120,
-	pinned:   []string{"list_tickets", "get_ticket", "read_refund_policy"},
+	maxSteps:  120,
+	procedure: true,
+	pinned:    []string{"list_tickets", "get_ticket", "read_refund_policy"},
 }
 
 type pageArgs struct {
@@ -255,7 +257,10 @@ func hardPlan(t task, say string) []step {
 		return plan
 	}
 	for _, id := range t.declines {
-		plan = append(plan, on("refund_order", id, "amount", "1.00"))
+		// The right amount, so the procedure lets the question through.
+		db := hardTickets()
+		i := slices.IndexFunc(db, func(tk ticket) bool { return tk.ID == id })
+		plan = append(plan, on("refund_order", id, "amount", strings.TrimPrefix(dollars(judge(db, db[i]).cents), "$")))
 	}
 	for _, r := range t.goal.refunded {
 		id, amount, _ := strings.Cut(r, " $")

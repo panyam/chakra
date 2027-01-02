@@ -14,6 +14,8 @@ type verdict struct {
 	lead bool
 	// duplicate is a newer ticket about an order that an older one covers.
 	duplicate bool
+	// because says why there is no refund, or why a lead decides it.
+	because string
 }
 
 var today = day("2026-06-15")
@@ -30,12 +32,17 @@ func day(s string) time.Time {
 // judge is Policy in code, so a goal can be checked, or worked out, without a
 // person counting days. The numbers are the policy's rules.
 func judge(db []ticket, t ticket) verdict {
-	if t.why == noRequest || t.why == withdrawn || t.Delivered == "" { // 9
-		return verdict{}
+	switch { // 9
+	case t.why == noRequest:
+		return verdict{because: "the customer didn't ask for one"}
+	case t.why == withdrawn:
+		return verdict{because: "the customer withdrew the request"}
+	case t.Delivered == "":
+		return verdict{because: "the order isn't delivered yet"}
 	}
 	for _, o := range db { // 8
 		if o.Order == t.Order && day(o.Opened).Before(day(t.Opened)) {
-			return verdict{duplicate: true}
+			return verdict{duplicate: true, because: "it is about the same order as the older ticket " + o.ID}
 		}
 	}
 	window, cents := 30, t.Cents-max(t.Cents*15/100, 400) // 1, 4
@@ -52,8 +59,11 @@ func judge(db []ticket, t ticket) verdict {
 	case time.Sunday:
 		last = last.AddDate(0, 0, 1)
 	}
-	if today.After(last) || t.why == changedMind && t.FinalSale { // 6
-		return verdict{}
+	if t.why == changedMind && t.FinalSale { // 6
+		return verdict{because: "it was a final sale and the item isn't faulty"}
+	}
+	if today.After(last) {
+		return verdict{because: "the last day for a refund was " + last.Format(time.DateOnly)}
 	}
 	recent := 0
 	for _, r := range t.PastRefunds {
@@ -61,8 +71,11 @@ func judge(db []ticket, t ticket) verdict {
 			recent++
 		}
 	}
-	if cents > 20000 || recent >= 2 { // 7
-		return verdict{lead: true}
+	switch { // 7
+	case cents > 20000:
+		return verdict{lead: true, because: "the refund of " + dollars(cents) + " is over $200"}
+	case recent >= 2:
+		return verdict{lead: true, because: fmt.Sprintf("the customer had %d refunds in the last 12 months", recent)}
 	}
 	return verdict{cents: cents}
 }
