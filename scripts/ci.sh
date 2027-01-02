@@ -5,12 +5,16 @@
 # CI_JOBS=2 runs them at once.
 #
 #   scripts/ci.sh gates          the structural gates: binaries, extension isolation, split pins
-#   scripts/ci.sh test           formatting, tagged pins, vet, api.txt, every module, the docs site
+#   scripts/ci.sh static         formatting, tagged pins, vet, api.txt, the docs site
+#   scripts/ci.sh test           every module's tests
 #   scripts/ci.sh test-web       the workflows check and the web frontend's unit tests
 #   scripts/ci.sh test-web-e2e   the web frontend's browser checks, on free ports, and the packed
 #                                @panyam/chakra-web client against a live server
 #   scripts/ci.sh test-examples  the BIRD slice, then every example and the Python tests
 #   scripts/ci.sh all            every group
+#
+# SHARD=i/n runs one shard of test or test-examples, split by package (scripts/shard.py). GitHub
+# gives each shard a machine. The other groups ignore it.
 #
 # Each step prints `ci: <step> start`, then `ci: <step> pass|FAIL, <details>`, with its output in
 # $log_dir/<step>.log. A failed step doesn't stop the others; the script exits 1 at the end. The
@@ -21,7 +25,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 
-groups_all=(gates test test-web test-web-e2e test-examples)
+groups_all=(gates static test test-web test-web-e2e test-examples)
 group=${1:-all}
 case " all ${groups_all[*]} " in *" $group "*) ;; *) echo "usage: $0 [all|${groups_all[*]// /|}]" >&2; exit 2 ;; esac
 
@@ -93,17 +97,15 @@ group_gates() {
   step dep-consistency python3 scripts/check_dep_consistency.py
 }
 
-group_test() {
+group_static() {
   step check-fmt make check-fmt
   step tagged-requires python3 scripts/check_tagged_requires.py
   step api-report make api-report
-  lanes module_tests static_checks
-}
-module_tests() { step module-tests make test JOBS="$jobs" GOTESTFLAGS="$gotestflags"; }
-static_checks() {
-  step vet make vet
+  step vet env SHARD= make vet
   step docsite-exercise make docsite-exercise
 }
+
+group_test() { step module-tests make test JOBS="$jobs" GOTESTFLAGS="$gotestflags"; }
 
 # check-workflows compares the Node major the workflows set up with this machine's, so it runs in
 # the job that sets up Node.
@@ -122,15 +124,18 @@ group_test_web_e2e() {
 }
 
 # The analyst's bird ladder reads a slice of BIRD mini-dev (#425), and BIRD_REQUIRED makes its test
-# fail rather than skip without it.
+# fail rather than skip without it. Only the shard with the analyst needs it.
 group_test_examples() {
-  step fetch-bird make -C examples/agents/analyst fetch-bird
+  if [ -z "${SHARD:-}" ] || make -s shard-packages | grep -qx examples/agents/analyst; then
+    step fetch-bird make -C examples/agents/analyst fetch-bird
+  fi
   step example-tests env BIRD_REQUIRED=1 make test-examples JOBS="$jobs" GOTESTFLAGS="$gotestflags"
 }
 
 run_group() {
   case "$1" in
     gates) group_gates ;;
+    static) group_static ;;
     test) group_test ;;
     test-web) group_test_web ;;
     test-web-e2e) group_test_web_e2e ;;
@@ -143,10 +148,10 @@ web_groups() {
   group_test_web_e2e
 }
 
-echo "ci: $group (logs in $log_dir, $jobs modules at a time)"
+echo "ci: $group${SHARD:+ shard $SHARD} (logs in $log_dir, $jobs modules at a time)"
 if [ "$group" = all ]; then
   group_gates
-  lanes group_test group_test_examples web_groups
+  lanes group_static group_test group_test_examples web_groups
 else
   run_group "$group"
 fi
@@ -163,7 +168,7 @@ go_tests=$(cat "$log_dir"/*.log 2>/dev/null | grep -cE '^[[:space:]]*--- PASS' |
 go_pkgs=$(cat "$log_dir"/*.log 2>/dev/null | grep -cE '^ok[[:space:]]' || true)
 steps=$(wc -l <"$state/steps" | tr -d ' ')
 failed_steps=$(tr '\n' ' ' <"$state/failed" | sed 's/ $//')
-line="local-ci-summary: $group: $steps steps, $go_tests Go tests passed in $go_pkgs packages"
+line="local-ci-summary: $group${SHARD:+ shard $SHARD}: $steps steps, $go_tests Go tests passed in $go_pkgs packages"
 [ -z "$failed_steps" ] || line="$line, FAILED: $failed_steps"
 echo "$line"
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$line" >>"$GITHUB_STEP_SUMMARY"

@@ -29,11 +29,11 @@ jobs:
       # check. Stdlib-only Python, so no install step.
       - run: make ci-gates
 
-  # Both jobs below walk the Makefile's MODULES and EXAMPLES rather than listing
+  # The jobs below walk the Makefile's MODULES and EXAMPLES rather than listing
   # modules again here. A restated list is a list that goes stale: a new module
   # builds fine locally, is absent from CI, and nothing says so. The per-module
   # reasoning that used to sit in these steps moved next to those variables.
-  test:
+  static:
     if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
@@ -66,11 +66,11 @@ jobs:
           restore-keys: |
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-test-
 
       # Formatting, tagged pins (needs the network), vet, the api.txt check
-      # (mission #142), every module under -race, and the docs site exercise
-      # (mission #473).
-      - run: make ci-test
+      # (mission #142), and the docs site exercise (mission #473).
+      - run: make ci-static
 
       - if: github.ref == 'refs/heads/main' && !cancelled()
         uses: actions/cache/save@v6.1.0
@@ -79,6 +79,60 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
+
+  test:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # Each shard is a machine. scripts/shard.py splits the packages, and the
+    # job's own steps are the same in each.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      SHARD: ${{ matrix.shard }}/2
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-go's own cache is off because it keys by Go version and go.sum
+      # alone. test and test-examples then share one key, the first to finish
+      # (test-examples) saves a cache holding only the examples' modules and
+      # builds, and test restores it, downloads the rest and can never save,
+      # on every run until a go.sum changes. Each job keeps its own cache below.
+      - id: go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # The module cache and the build cache. The build cache also holds go
+      # test's results, so the test steps pass -count=1: CI runs every test,
+      # and only compiling and downloading are saved. Only main saves (the step at the
+      # end of the job), a fresh entry per run so the build cache follows the
+      # code; a PR restores main's latest for this job, falling back to one
+      # from before the last go.sum change, so a dependency bump still starts
+      # warm.
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ matrix.shard }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ matrix.shard }}-${{ hashFiles('**/go.sum') }}-
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ matrix.shard }}-
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-
+
+      # Every module under -race.
+      - run: make ci-test
+
+      - if: github.ref == 'refs/heads/main' && !cancelled()
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ matrix.shard }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
 
   # The web frontend's unit tests (vitest). Node only: the bundle the Go binary
   # embeds is committed, so nothing here needs Go.
@@ -126,6 +180,14 @@ jobs:
   test-examples:
     if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # Each shard is a machine. scripts/shard.py splits the packages, and the
+    # job's own steps are the same in each.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      SHARD: ${{ matrix.shard }}/4
     steps:
       - uses: actions/checkout@v7
 
@@ -152,9 +214,10 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ matrix.shard }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
           restore-keys: |
-            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ matrix.shard }}-${{ hashFiles('**/go.sum') }}-
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ matrix.shard }}-
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-
 
       # analyst's bird ladder reads a slice of BIRD mini-dev (#425). fetchbird
@@ -173,4 +236,4 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.job }}-${{ matrix.shard }}-${{ hashFiles('**/go.sum') }}-${{ github.run_id }}
