@@ -43,7 +43,8 @@ keep their exercises running: #541 (`make policy-exercise LIVE=<connection>`, se
 exercise-agents`, `LIVE=<connection>` for a real model, and `make calibrate` in
 `examples/agents/wordprob`), #299 (the same Declaire exercise), #162 (`make coding-harness-exercise`, `make mission-tbench`, see
 `examples/coding-harness/README.md` and `benchmarks/terminal-bench/README.md`), #57 (`make dogfood`),
-#89 (`make host-exercise`), #711 (`make attach-exercise`). #172's exercise lives in jaala. #337 is paused (`make
+#89 (`make host-exercise`), #711 (`make attach-exercise`), #632 (`make
+work-agent-exercise`, see `examples/agents/helpdesk/README.md`). #172's exercise lives in jaala. #337 is paused (`make
 exercise-translator` in panyam/declaire). #471 holds parked work that fits no mission.
 
 A new issue gets one of `P0`–`P3` (P1 is capped at 5 per mission), plus either a `mission_<slug>`
