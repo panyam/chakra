@@ -47,9 +47,11 @@ func newRefunds(j durable.JournalStore, p agent.Provider) (*refunds, error) {
 	return r, err
 }
 
-func (*refunds) Name() string                         { return "refunds" }
-func (r *refunds) Tools() (agent.ToolSource, error)   { return r.tools, nil }
-func (r *refunds) Middleware() []agent.ToolMiddleware { return []agent.ToolMiddleware{r.guard} }
+func (*refunds) Name() string                       { return "refunds" }
+func (r *refunds) Tools() (agent.ToolSource, error) { return r.tools, nil }
+func (r *refunds) Middleware() []agent.ToolMiddleware {
+	return []agent.ToolMiddleware{r.guard, mailOnce}
+}
 
 // guard refuses a refund that the procedure doesn't give. It reads the ticket
 // again, since the customer may have withdrawn after the agent last looked.
@@ -177,6 +179,9 @@ func readCase(ctx context.Context, id string) (refundCase, error) {
 	if err != nil {
 		return refundCase{}, err
 	}
+	// An email we sent changes nothing about what is due. Left in, it would
+	// have the model decide the same case again.
+	t.Emails = nil
 	c := refundCase{Ticket: t}
 	for page, pages := 1, 1; page <= pages; page++ {
 		text, err := read(ctx, "list_tickets", pageArgs{Query: t.Customer, Page: page})
@@ -189,6 +194,7 @@ func readCase(ctx context.Context, id string) (refundCase, error) {
 				if err != nil {
 					return refundCase{}, err
 				}
+				other.Emails = nil
 				c.Others = append(c.Others, other)
 			}
 			fmt.Sscanf(line, "page %d of %d", new(int), &pages)
@@ -248,6 +254,9 @@ func parseTicket(text string) (ticket, error) {
 		}
 		if note, ok := strings.CutPrefix(line, "note: "); ok {
 			t.Notes = append(t.Notes, note)
+		}
+		if subject, ok := strings.CutPrefix(line, "email sent: "); ok {
+			t.Emails = append(t.Emails, subject)
 		}
 	}
 	return t, nil
