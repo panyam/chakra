@@ -17,7 +17,7 @@ make voice-exercise LIVE=gpt-realtime-2.1 RUNS=3    # a real model, 60 calls. Ne
 | order state | the shop ended up as the task says, with no other change. A failure lists what differs |
 | agreed first | no change ran without the caller's agreement |
 | interrupted | the session stopped the reply that the caller cut in on |
-| cut message | the record keeps only what the caller heard. It prints NOT YET until #626 |
+| cut message | the record keeps only the words that the caller heard of the reply they cut in on |
 
 CI runs all 20 calls on `chakratest.StubRealtime`, 50 times faster than people talk. A scripted run
 fails when a check does. A live run measures the model, so it prints a pass rate and fails only when a
@@ -37,6 +37,9 @@ Each task three times, on 2027-01-01, at commit 6218ed5d:
 | Time to first audio, median | 1.45 s | 1.6 s |
 | Time to first audio, 90% within | 1.8 s | 2.65 s |
 
+The baseline leaves out "cut message", because no call passed it then. Since #626, the five tasks with a
+cut-in pass it too. They passed 15 of 15 calls on `gpt-realtime-2.1`.
+
 The full model wrote "Sophia" for a name that the caller spelled S-O-F-I-A. In the other failure, a
 caller agreed to cancel two orders, and the judge wanted the order numbers confirmed again. The mini run
 came before "found the order", and its clips still had longer pauses.
@@ -47,6 +50,9 @@ came before "found the order", and its clips still had longer pauses.
 when a judge says that the caller asked for it and agreed to it. "Sure" is as good as "yes". The
 scripted run gives the judge's answers too. In a live run a small text model judges. It sees the
 lookups' results, the call so far and the exact change.
+
+When the caller cuts in, the agent's line ends in `[cut off]` after the last word they heard. So a
+caller can't agree to a fee that the agent hadn't said yet.
 
 The session holds a tool call until the caller's words are in, so the judge always has them. Task
 53's script sends the words after the reply, as OpenAI's server sometimes does.

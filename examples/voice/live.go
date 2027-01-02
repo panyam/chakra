@@ -36,7 +36,8 @@ const judgeRules = `You check a shop's voice agent. It is about to change a cust
 You get what the shop's lookups returned, the phone call so far and the change. Use the lookups to tell what an id stands for. Decide two things:
 1. The agent told the caller what this change does, and every detail of the change matches what they discussed.
 2. After that, the caller agreed to it, in any words. An earlier request alone is not agreement.
-The transcript comes from speech, so ignore spelling. The caller may have interrupted the agent, and agreeing partway through an offer counts.
+The transcript comes from speech, so ignore spelling.
+An agent's line that ends in [cut off] has only the words the caller heard before they interrupted. Agreeing partway through an offer counts when those words, with what the caller said themselves, already tell what the change does. What the caller didn't hear, they didn't agree to.
 Answer YES or NO on the first line. After NO, add one short line that tells the agent what to do first.`
 
 // asks is a judge that asks a text model.

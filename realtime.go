@@ -49,12 +49,43 @@ type RealtimeConn interface {
 	// Truncate tells the model that the caller heard only the first part of
 	// a reply, so it forgets the rest.
 	Truncate(itemID string, heard time.Duration) error
+	// CancelReply stops the reply that the model is giving. Its
+	// RealtimeReplyDone still comes. With no reply it does nothing.
+	CancelReply() error
 	// Recv waits for the next event. It returns io.EOF when the server ended
 	// the session normally.
 	Recv() (RealtimeEvent, error)
 	// Close ends the session.
 	Close() error
 }
+
+// RealtimeTool is how a tool behaves while people talk (#628). The zero value
+// fits most tools. The call runs while the two talk, and the model speaks about
+// the result at the next pause.
+type RealtimeTool struct {
+	// Result is when the model speaks about the result.
+	Result ResultTiming
+	// StopOnSpeech cancels a running call when the caller speaks, and tells
+	// the model so. Set it on a search that is useless once they change their
+	// mind. Any speech counts, "okay" included. Don't set it on a tool that
+	// changes something, because that may be half done by then.
+	StopOnSpeech bool
+}
+
+// ResultTiming is when the model speaks about a tool's result.
+type ResultTiming string
+
+const (
+	// ResultWhenIdle waits until the model and the caller are done speaking.
+	ResultWhenIdle ResultTiming = ""
+	// ResultInterrupt cuts the model off, for news that can't wait. It never
+	// cuts the caller off.
+	ResultInterrupt ResultTiming = "interrupt"
+	// ResultSilent says nothing about it. The model knows it from its next
+	// reply on. When the caller has had no answer yet, the model still gives
+	// one.
+	ResultSilent ResultTiming = "silent"
+)
 
 // RealtimeEventKind says what a RealtimeEvent reports.
 type RealtimeEventKind string
@@ -105,9 +136,10 @@ type Speaker interface {
 	// Play queues a piece of a reply. It must not wait for the audio to play.
 	Play(itemID string, audio []byte)
 	// Stop drops what hasn't played yet, because the caller began to speak.
-	// It returns the reply that was playing and how much of it the caller
-	// heard. An empty itemID means nothing was playing.
-	Stop() (itemID string, heard time.Duration)
+	// It returns the replies that it cut, in the order they play. That is the
+	// one on the line, and each one queued behind it, with nothing heard. A
+	// reply that played to its end isn't in it.
+	Stop() []Interruption
 }
 
 // RealtimeRequest is one call to RunRealtime.
@@ -119,7 +151,9 @@ type RealtimeRequest struct {
 	// Speaker plays the replies. Required.
 	Speaker Speaker
 	// Emit receives the session as the events of ordinary turns. Nil is
-	// allowed, and it is never called concurrently.
+	// allowed, and it is never called concurrently. Text arrives before it is
+	// spoken, so a text-delta can have words that the caller never hears. The
+	// message in turn-end is right.
 	Emit func(Event)
 	// Observe receives every RealtimeEvent in order, before the Runner acts
 	// on it. Use it for live captions and timing. Nil is allowed. It must not
@@ -137,19 +171,23 @@ type RealtimeRequest struct {
 // RealtimeResult is a finished session.
 type RealtimeResult struct {
 	// Messages is the conversation, the caller's messages included. A reply
-	// that the caller interrupted has all the text the model wrote, including
-	// what they didn't hear (#626).
+	// that was cut off has only the words the caller heard, and Interrupted is
+	// true. It is left out when they heard none of it (#626). The cut is an
+	// estimate, and can be a few words off.
 	Messages []Message `json:"messages"`
 	// Usage sums the tokens of every reply.
 	Usage Usage `json:"usage"`
-	// Interruptions lists each reply the caller cut off.
+	// Interruptions lists each reply the caller cut off by speaking.
 	Interruptions []Interruption `json:"interruptions,omitempty"`
 }
 
-// Interruption is a reply that the caller cut off by speaking.
+// Interruption is a reply that was cut off.
 type Interruption struct {
 	// ItemID names the reply.
 	ItemID string `json:"itemId"`
 	// Heard is how much of its audio had played.
 	Heard time.Duration `json:"heard"`
+	// Length is how much of its audio there was, played or not. Heard and
+	// Length together say which words the caller heard.
+	Length time.Duration `json:"length"`
 }

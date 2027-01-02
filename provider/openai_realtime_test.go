@@ -245,6 +245,24 @@ func TestOpenAIRealtimeAsksAgainForARefusedReply(t *testing.T) {
 	}
 }
 
+// A reply can end just before our cancel gets to the server. That isn't worth a
+// warning.
+func TestOpenAIRealtimeCancelsAReply(t *testing.T) {
+	late := server("error", "error", map[string]any{"code": "response_cancel_not_active", "message": "no active response"})
+	conn, err := playServer(t, opened(server("response.created"), client("response.cancel"), late, server("response.done", "response", map[string]any{"status": "cancelled"}))).Open(t.Context(), agent.RealtimeConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.CancelReply(); err != nil {
+		t.Fatal(err)
+	}
+	evs := recvAll(t, conn)
+	if len(evs) != 2 || evs[1].Kind != agent.RealtimeReplyDone || !evs[1].Cancelled {
+		t.Errorf("got %+v", evs)
+	}
+}
+
 func TestOpenAIRealtimeOpenErrors(t *testing.T) {
 	for _, cfg := range []OpenAIRealtimeConfig{{Model: "m"}, {BaseURL: "u"}, {BaseURL: "u", Model: "m", AudioFormat: "audio/mp3"}} {
 		if _, err := NewOpenAIRealtime(cfg); err == nil {
@@ -316,13 +334,16 @@ func TestOpenAIRealtimeReplaysACall(t *testing.T) {
 type cutSpeaker struct{ cuts []string }
 
 func (*cutSpeaker) Play(string, []byte) {}
-func (s *cutSpeaker) Stop() (string, time.Duration) {
+func (s *cutSpeaker) Stop() []agent.Interruption {
 	if len(s.cuts) == 0 {
-		return "", 0
+		return nil
 	}
 	id := s.cuts[0]
 	s.cuts = s.cuts[1:]
-	return id, time.Second
+	if id == "" {
+		return nil
+	}
+	return []agent.Interruption{{ItemID: id, Heard: time.Second, Length: 10 * time.Second}}
 }
 
 // cutOnly answers each Stop as the recorded Speaker did: the item it cut, or
@@ -369,6 +390,10 @@ func checkRefundCall(t *testing.T, res *agent.RealtimeResult, ran []string) {
 	}
 	if len(res.Interruptions) != 1 {
 		t.Errorf("interruptions: %+v", res.Interruptions)
+	}
+	cut := slices.IndexFunc(res.Messages, func(m agent.Message) bool { return m.Interrupted })
+	if cut < 0 || res.Messages[cut].Text == "" || len(res.Messages[cut].Text) > 80 {
+		t.Errorf("no message has only the start of a reply:\n%s", talk.String())
 	}
 	// The server may split one line at a pause, so this doesn't count them.
 	var said []string

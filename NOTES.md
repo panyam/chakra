@@ -1235,6 +1235,27 @@ OpenAI's server adds two of its own (`provider/openai_realtime.go`):
 The connection has a context of its own. When the line drops, a refund that is halfway through still
 finishes.
 
+**What the caller heard (#626).** A reply arrives faster than it plays. The caller cut in two seconds
+into a 20-second offer, and the record still had all of it. A policy then took the fee as heard.
+
+- No server sends word timings, so `heardText` estimates the cut from the share of the audio that
+  played. A digit or a punctuation mark counts as six letters. The cut was at most one word off in
+  9 of 10 places of a live call, and 3 at worst. Over 60 clips it was 3 off in 9 of 10, and 9 at worst.
+- The caller can cut in after the model is done, so a turn ends when they speak again or hang up.
+- `Speaker.Stop` returns every reply that it cut. A second reply can be queued behind the first, and
+  nobody heard any of it.
+
+**Talking while a tool runs (#628).** `dispatch` still gets all calls of a reply together, because
+approval questions have an order. It hands each result back as its call ends.
+
+- A result waits half a second for the other calls of its reply. Without that, two quick lookups got
+  two answers.
+- A result can come just after a reply was asked for. That reply hasn't read it, so the result gets
+  another one.
+- `MaxSteps` counts from the caller's last message. It used to count from the start of the turn, and
+  five replies during one slow tool ended the call.
+- OpenAI's server can report a cancelled reply that it never started. The session ignores it.
+
 ### Retrieval is a Runner stage, not a host ContextStage (#280)
 
 Imagine jaala's translator about to draft a query. It wants a look at the data first, the probe
@@ -1306,6 +1327,15 @@ The held call's message has the declined call's arguments in it. A step can have
 "the user declined `refund_order`" doesn't say which. With only that, gemini-3.5-flash-lite asked for
 the declined refund again in 5 of 9 sessions. With the arguments it was 1 of 18. In 3 of those 18 it
 still left out a held refund that was due.
+
+**The Runner lists the held calls a model forgot (#810).** Four calls are held, the model sends three
+again, and it says it is done. So `held_calls.go` keeps the turn's held calls, drops each one that a
+later call repeats, and lists the rest once before the answer is accepted. The Runner can't tell a
+forgotten call from one left out on purpose, such as the email about the declined refund. So it lists
+both, and the note tells the model to leave those out. Most turns with a no then
+have one more model call. It needs three steps left. With fewer, the reminder could turn a finished turn into
+`ErrMaxSteps`. A later call counts as the repeat of the held call it shares the most arguments with,
+even if it shares none, since a reminder for work already done could get it done twice.
 
 A free refusal reads as "not permitted", and that misleads a model when the call was fine. jaala
 answers a repeated draft with its earlier result, and a 14B model took the denial to mean the tool
@@ -2292,8 +2322,9 @@ it.
 - **Local CI runs of several branches share this machine.** With three at once, the dogfood tests in
   `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. With a
   load near 50, the `examples/coding-agent` tests hit their 5-minute limit too. They take 30 to 200
-  seconds otherwise. Wait for a quieter machine and rerun before looking for a bug. The CI server
-  can run two branches at once. With a load above 60, one run lost `codefix` to its 10-minute limit
+  seconds otherwise. A full disk fails them too, with "No space left on device" from the linker. Killed
+  Go builds leave `go-build*` folders in `$TMPDIR`, and those had grown to 15 GB. Wait for a
+  quieter machine and rerun before looking for a bug. The CI server can run two branches at once. With a load above 60, one run lost `codefix` to its 10-minute limit
   and the other lost seven browser tests, and both passed on a rerun. Look at the cause all the same
   when a test fails twice: `TestTheConversationSoFar` failed under load because the notebook really
   was slow (#798).

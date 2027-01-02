@@ -36,6 +36,8 @@ type stepAsks struct {
 	states []askState
 	// declined is the first call the user said no to, and nil before one.
 	declined *ToolCall
+	// left collects what was held, for the end of the turn.
+	left *heldCalls
 	// changed is closed and replaced on every change.
 	changed chan struct{}
 }
@@ -177,6 +179,7 @@ func (s *stepAsks) held(info ToolCallInfo) error {
 	if s.declined == nil || info.ReadOnly {
 		return nil
 	}
+	s.left.add(info.Call, *s.declined)
 	reason := "held, since the user declined " + s.declined.Name + " in the same step"
 	call := s.declined.Name + " " + briefArgs(s.declined.Args)
 	return &ToolDeniedError{

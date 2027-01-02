@@ -45,7 +45,7 @@ type StubRealtime struct {
 }
 
 // Sent lists what the Runner told the model, apart from audio, as
-// "result <call id>: <text>", "reply" and "truncate <item> <heard>".
+// "result <call id>: <text>", "reply", "cancel" and "truncate <item> <heard>".
 func (s *StubRealtime) Sent() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -170,6 +170,12 @@ func (c *stubCall) RequestReply() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.reply()
+	return nil
+}
+
+// CancelReply only notes it, because a scripted reply arrives whole.
+func (c *stubCall) CancelReply() error {
+	c.note("cancel")
 	return nil
 }
 

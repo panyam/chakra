@@ -234,7 +234,8 @@ order next to it.
   in the model's order. Some writes need no question, and they wait at the gate
   until the step's questions are answered. After a no, the step's other writes are
   held, except those the user already approved, and the model may send them
-  again (#777). So every call has to be able to reach the gate. Don't hold a
+  again (#777). Suppose it answers with some of them never sent again. Then the Runner lists them once,
+  ahead of the `TurnEnd` hooks, and the turn goes on (#810). So every call has to be able to reach the gate. Don't hold a
   lock while calling `next`. It keeps the sibling calls from getting there,
   and the gate waits 10 seconds for them before it goes on.
 - `DocGuard` wraps a tool source, so it runs after the gate. The user can
@@ -334,12 +335,23 @@ A speech-to-speech model keeps one connection open for a whole call and runs its
 
 | Point | In a session |
 |---|---|
-| Turn start | `TurnStart` hooks run for each message from the caller, once its words are known. They can't add messages |
+| Turn start | `TurnStart` hooks run for each message from the caller, once its words are known. A reply that the caller cut off has only the words they heard. Hooks can't add messages |
 | Before each model call | none. The model calls itself |
 | While the model replies | none yet. `ReplyChecks` and `HoldReply` are refused |
 | Around each tool call | the same as in a turn: `ToolMiddleware`, a policy gate, approval |
 | Turn end | none |
 | Signals and events | a child's signal goes to the model with the tool's result |
+
+The caller can talk while a tool runs. Each result goes to the model as soon as its tool is done, and
+the model speaks about it at the next pause. `RunnerConfig.RealtimeTools` changes that for one tool:
+
+```go sketch
+cfg := agent.RunnerConfig{RealtimeTools: map[string]agent.RealtimeTool{
+	"search_flights": {StopOnSpeech: true},            // cancelled when the caller speaks
+	"fraud_check":    {Result: agent.ResultInterrupt}, // cuts the model off
+	"log_note":       {Result: agent.ResultSilent},    // no reply about it
+}}
+```
 
 Some settings can't work in a session. `RunRealtime` returns an error that lists the ones you set.
 

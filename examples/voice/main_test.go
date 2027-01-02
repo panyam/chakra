@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	agent "github.com/panyam/chakra"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -34,8 +36,8 @@ func TestExercise(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Count(out.String(), "NOT YET"); got != cuts {
-		t.Errorf("%d checks are not yet expected to pass, want %d", got, cuts)
+	if got := strings.Count(out.String(), "PASS  cut message"); got != cuts {
+		t.Errorf("%d cut messages passed, want %d", got, cuts)
 	}
 	if !strings.Contains(out.String(), "| all | | 20 of 20 | |") {
 		t.Errorf("the summary is wrong:\n%s", out.String())
@@ -99,15 +101,16 @@ func TestCallerSpeaksOnTime(t *testing.T) {
 	if b, at := spoke(); b != 2 || at != 1050*time.Millisecond {
 		t.Errorf("the caller cut in with %d at %v, want 1s into the reply", b, at)
 	}
-	if item, heard := c.Stop(); item != "a" || heard != time.Second {
-		t.Errorf("stopped %q after %v", item, heard)
+	c.Play("queued", make([]byte, 2*bytesPerSecond))
+	if got, want := c.Stop(), []agent.Interruption{{ItemID: "a", Heard: time.Second, Length: 5 * time.Second}, {ItemID: "queued", Length: 2 * time.Second}}; !slices.Equal(got, want) {
+		t.Errorf("stopped %+v, want %+v", got, want)
 	}
 	reply("b", 2*time.Second)
 	if b, at := spoke(); b != 3 || at != 1050*time.Millisecond+2*time.Second+breath+50*time.Millisecond {
 		t.Errorf("line 3: %d at %v", b, at)
 	}
-	if item, _ := c.Stop(); item != "" {
-		t.Errorf("stopped %q, which had already ended", item)
+	if got := c.Stop(); got != nil {
+		t.Errorf("stopped %+v, which had already ended", got)
 	}
 }
 
@@ -169,5 +172,29 @@ func TestShortenPauses(t *testing.T) {
 				t.Errorf("%s has a long pause, or %v", clipPath(k.ID, i), err)
 			}
 		}
+	}
+}
+
+// The judge has to know where the caller stopped listening.
+func TestConsentSeesOnlyWhatWasHeard(t *testing.T) {
+	var talk string
+	c := &consent{facts: func() string { return "" }, judge: func(_ context.Context, _, said string, _ agent.ToolCall) (bool, string, error) {
+		talk = said
+		return true, "", nil
+	}}
+	if _, err := c.hear().Run(t.Context(), agent.TurnStartInfo{History: []agent.Message{
+		{Role: agent.RoleUser, Text: "return it"},
+		{Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{{Name: "look"}}},
+		{Role: agent.RoleTool, Text: "{}"},
+		{Role: agent.RoleAssistant, Text: "I can return it for", Interrupted: true},
+		{Role: agent.RoleUser, Text: "yes"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.decide(t.Context(), agent.PolicyRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Caller: return it\nAgent: I can return it for [cut off]\nCaller: yes\n"; talk != want {
+		t.Errorf("the judge saw %q, want %q", talk, want)
 	}
 }

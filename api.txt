@@ -87,6 +87,9 @@ pkg github.com/panyam/chakra, const RealtimeReplyText RealtimeEventKind
 pkg github.com/panyam/chakra, const RealtimeSpeechStarted RealtimeEventKind
 pkg github.com/panyam/chakra, const RealtimeSpeechStopped RealtimeEventKind
 pkg github.com/panyam/chakra, const RealtimeWarning RealtimeEventKind
+pkg github.com/panyam/chakra, const ResultInterrupt ResultTiming
+pkg github.com/panyam/chakra, const ResultSilent ResultTiming
+pkg github.com/panyam/chakra, const ResultWhenIdle ResultTiming
 pkg github.com/panyam/chakra, const RoleAssistant Role
 pkg github.com/panyam/chakra, const RoleSystem Role
 pkg github.com/panyam/chakra, const RoleTool Role
@@ -611,6 +614,7 @@ pkg github.com/panyam/chakra, type InjectedContext struct, Text string
 pkg github.com/panyam/chakra, type Interruption struct
 pkg github.com/panyam/chakra, type Interruption struct, Heard time.Duration
 pkg github.com/panyam/chakra, type Interruption struct, ItemID string
+pkg github.com/panyam/chakra, type Interruption struct, Length time.Duration
 pkg github.com/panyam/chakra, type JudgeScreenConfig struct
 pkg github.com/panyam/chakra, type JudgeScreenConfig struct, AllowOnError bool
 pkg github.com/panyam/chakra, type JudgeScreenConfig struct, Instructions string
@@ -681,6 +685,7 @@ pkg github.com/panyam/chakra, type MemoryStore interface, ListMemories(context.C
 pkg github.com/panyam/chakra, type MemoryStore interface, PutMemory(context.Context, PutMemoryRequest) (PutMemoryResponse, error)
 pkg github.com/panyam/chakra, type Message struct
 pkg github.com/panyam/chakra, type Message struct, ID string
+pkg github.com/panyam/chakra, type Message struct, Interrupted bool
 pkg github.com/panyam/chakra, type Message struct, Parts []Part
 pkg github.com/panyam/chakra, type Message struct, Role Role
 pkg github.com/panyam/chakra, type Message struct, Text string
@@ -787,6 +792,7 @@ pkg github.com/panyam/chakra, type RealtimeConfig struct, Instructions string
 pkg github.com/panyam/chakra, type RealtimeConfig struct, Tools []core.ToolDef
 pkg github.com/panyam/chakra, type RealtimeConn interface
 pkg github.com/panyam/chakra, type RealtimeConn interface, AppendAudio([]byte) error
+pkg github.com/panyam/chakra, type RealtimeConn interface, CancelReply() error
 pkg github.com/panyam/chakra, type RealtimeConn interface, Close() error
 pkg github.com/panyam/chakra, type RealtimeConn interface, Recv() (RealtimeEvent, error)
 pkg github.com/panyam/chakra, type RealtimeConn interface, RequestReply() error
@@ -813,6 +819,9 @@ pkg github.com/panyam/chakra, type RealtimeResult struct
 pkg github.com/panyam/chakra, type RealtimeResult struct, Interruptions []Interruption
 pkg github.com/panyam/chakra, type RealtimeResult struct, Messages []Message
 pkg github.com/panyam/chakra, type RealtimeResult struct, Usage Usage
+pkg github.com/panyam/chakra, type RealtimeTool struct
+pkg github.com/panyam/chakra, type RealtimeTool struct, Result ResultTiming
+pkg github.com/panyam/chakra, type RealtimeTool struct, StopOnSpeech bool
 pkg github.com/panyam/chakra, type Record struct
 pkg github.com/panyam/chakra, type Record struct, Data core.RawJSON
 pkg github.com/panyam/chakra, type Record struct, Kind string
@@ -834,6 +843,7 @@ pkg github.com/panyam/chakra, type ReplyVerdict struct, Retry string
 pkg github.com/panyam/chakra, type ReplyVerdict struct, Rewrite *string
 pkg github.com/panyam/chakra, type ReplyVerdict struct, Stop string
 pkg github.com/panyam/chakra, type Resolver func(string, []ToolOwner, map[string]any) (string, error)
+pkg github.com/panyam/chakra, type ResultTiming string
 pkg github.com/panyam/chakra, type RetrievalFailure struct
 pkg github.com/panyam/chakra, type RetrievalFailure struct, Error string
 pkg github.com/panyam/chakra, type RetrievalFailure struct, Retriever string
@@ -902,6 +912,7 @@ pkg github.com/panyam/chakra, type RunnerConfig struct, MeterProvider core.Meter
 pkg github.com/panyam/chakra, type RunnerConfig struct, PreemptGrant func(Signal) bool
 pkg github.com/panyam/chakra, type RunnerConfig struct, Provider Provider
 pkg github.com/panyam/chakra, type RunnerConfig struct, Realtime Realtime
+pkg github.com/panyam/chakra, type RunnerConfig struct, RealtimeTools map[string]RealtimeTool
 pkg github.com/panyam/chakra, type RunnerConfig struct, ReplyChecks []ReplyCheck
 pkg github.com/panyam/chakra, type RunnerConfig struct, ResponseGuided *GuidedDecoding
 pkg github.com/panyam/chakra, type RunnerConfig struct, ResponseSchema core.RawJSON
@@ -986,7 +997,7 @@ pkg github.com/panyam/chakra, type SlotsConfig struct, Specs []SlotSpec
 pkg github.com/panyam/chakra, type SpanRecorder struct
 pkg github.com/panyam/chakra, type Speaker interface
 pkg github.com/panyam/chakra, type Speaker interface, Play(string, []byte)
-pkg github.com/panyam/chakra, type Speaker interface, Stop() (string, time.Duration)
+pkg github.com/panyam/chakra, type Speaker interface, Stop() []Interruption
 pkg github.com/panyam/chakra, type SpotlightConfig struct
 pkg github.com/panyam/chakra, type SpotlightConfig struct, Classify func(ToolCallInfo) Provenance
 pkg github.com/panyam/chakra, type SpotlightConfig struct, Mark func(MarkRequest) string

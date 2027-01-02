@@ -244,6 +244,11 @@ type Exercise struct {
 	AuditDir string
 	// Step runs only the step with this name. Empty runs them all.
 	Step string
+	// Only runs these tasks, counting from 1. Empty runs them all.
+	Only []int
+	// Prompt picks the harder tasks' system prompt from Prompts. Empty is
+	// HardInstructions.
+	Prompt string
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -267,8 +272,23 @@ func (x *Exercise) Ladder(context.Context) (eval.Ladder, func(), error) {
 }
 
 func (x *Exercise) ladder(name string, set taskSet) (eval.Ladder, func(), error) {
+	if x.Prompt != "" {
+		p, ok := Prompts[x.Prompt]
+		if !ok || set.instructions == "" {
+			return eval.Ladder{}, nil, fmt.Errorf("helpdesk: no prompt %q for these tasks", x.Prompt)
+		}
+		set.instructions = p
+	}
+	for _, n := range x.Only {
+		if n < 1 || n > len(set.tasks) {
+			return eval.Ladder{}, nil, fmt.Errorf("helpdesk: no task %d, want 1 to %d", n, len(set.tasks))
+		}
+	}
 	var cs []eval.SuiteCase
-	for _, t := range set.tasks {
+	for i, t := range set.tasks {
+		if len(x.Only) > 0 && !slices.Contains(x.Only, i+1) {
+			continue
+		}
 		cs = append(cs, eval.SuiteCase{
 			Scenario: eval.Scenario{Name: t.user + ": " + t.say, Turns: []string{t.say}},
 			Scorers: func(agent.Provider) []eval.Scorer {
