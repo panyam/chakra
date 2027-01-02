@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -180,5 +181,50 @@ func TestMutantsNeedAGoChange(t *testing.T) {
 	task.Base = task.Fix
 	if _, err := runMutants(t.Context(), tf, task, task.spec(), 5, t.TempDir()); err == nil || !strings.Contains(err.Error(), "no Go line") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// Every task from another repo has a spec. Its PR's own tests may not compile
+// against an agent's fix, so they can't be the grade.
+func TestOtherReposTasksHaveSpecs(t *testing.T) {
+	for repo := range specs {
+		if repo == "" {
+			continue
+		}
+		tf, err := loadTasks("tasks/" + repo + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tf.Clone == "" {
+			t.Errorf("%s has no clone address", repo)
+		}
+		for _, task := range tf.Tasks {
+			if task.spec() == nil {
+				t.Errorf("%s has no spec", task.id())
+			}
+		}
+	}
+}
+
+// config.json is dogfood's config for a repo that isn't chakra. Only the
+// instructions and the readable folders differ, so scores from two repos
+// compare the same agent.
+func TestConfigMatchesDogfoods(t *testing.T) {
+	var ours, dogfood map[string]any
+	if err := readJSON("config.json", &ours); err != nil {
+		t.Fatal(err)
+	}
+	if err := readJSON("../dogfood/config.json", &dogfood); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := ours["instructions"].(string); strings.Contains(s, "chakra") {
+		t.Errorf("the instructions are about chakra: %s", s)
+	}
+	for _, c := range []map[string]any{ours, dogfood} {
+		delete(c, "instructions")
+		delete(c["approval"].(map[string]any), "readable")
+	}
+	if !reflect.DeepEqual(ours, dogfood) {
+		t.Errorf("config.json = %v\nwant dogfood's %v", ours, dogfood)
 	}
 }

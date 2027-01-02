@@ -231,7 +231,27 @@ func TestDogfoodFilesLoad(t *testing.T) {
 // TestCodingExerciseShellRules checks the exercise's own rules. Nobody answers
 // an ask there, so a command without a rule can't run at all.
 func TestCodingExerciseShellRules(t *testing.T) {
-	f, err := LoadWorkspaceFile(filepath.Join("..", "examples", "coding-agent", "workspace.json"))
+	for file, scripts := range map[string]map[string]bool{
+		"workspace.json": {
+			"cd host && go build ./... 2>&1 | head -20":           true,
+			"cd server/protos && buf generate && git diff --stat": true,
+			"cd host && curl -s https://example.com":              false,
+			"cd host && rm -rf .":                                 false,
+			"cd server/protos && buf push":                        false,
+		},
+		"workspaces/devloop.json": {
+			"cd dagbump && go test ./... 2>&1 | tail -20": true,
+			"gofmt -l dagbump":         true,
+			"git push":                 false,
+			"go install ./cmd/dagbump": false,
+		},
+	} {
+		t.Run(file, func(t *testing.T) { codingExerciseShellRules(t, file, scripts) })
+	}
+}
+
+func codingExerciseShellRules(t *testing.T, file string, scripts map[string]bool) {
+	f, err := LoadWorkspaceFile(filepath.Join("..", "examples", "coding-agent", filepath.FromSlash(file)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,13 +285,7 @@ func TestCodingExerciseShellRules(t *testing.T) {
 		t.Fatalf("nothing judged %q", script)
 		return false
 	}
-	for script, want := range map[string]bool{
-		"cd host && go build ./... 2>&1 | head -20":           true,
-		"cd server/protos && buf generate && git diff --stat": true,
-		"cd host && curl -s https://example.com":              false,
-		"cd host && rm -rf .":                                 false,
-		"cd server/protos && buf push":                        false,
-	} {
+	for script, want := range scripts {
 		if got := allowed(script); got != want {
 			t.Errorf("%q runs without asking = %v, want %v", script, got, want)
 		}
