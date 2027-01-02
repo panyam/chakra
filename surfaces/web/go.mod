@@ -14,7 +14,7 @@ require (
 	github.com/panyam/chakra/surfaces v0.10.1
 	github.com/panyam/goapplib v0.8.49
 	github.com/panyam/mcpkit v0.8.39
-	github.com/panyam/servicekit v0.2.20
+	github.com/panyam/servicekit v0.3.0
 )
 
 require (

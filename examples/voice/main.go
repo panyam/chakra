@@ -64,15 +64,20 @@ var notYet = map[string]string{"cut message": "#626"}
 // stubSpeed is how much faster than a person a scripted call runs.
 const stubSpeed = 50
 
+// endOfSpeech is how long a silence ends the caller's message. It is longer than
+// the pauses in the recordings.
+const endOfSpeech = 900 * time.Millisecond
+
 func main() {
 	only := flag.String("task", "", "run only these tasks, comma-separated")
+	live := flag.String("live", "", "call this OpenAI voice model, such as gpt-realtime-2.1. Needs OPENAI_API_KEY")
 	rec := flag.Bool("record", false, "make the missing recordings with OpenAI's text-to-speech, and stop")
 	flag.Parse()
 	tasks, err := loadTasks(*only)
 	if err == nil && *rec {
 		err = record(tasks)
 	} else if err == nil {
-		err = runAll(context.Background(), tasks, os.Stdout)
+		err = runAll(context.Background(), tasks, *live, os.Stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "voice:", err)
@@ -111,11 +116,11 @@ func clipPath(task string, line int) string {
 
 // runAll runs every task at once and prints them in order. It fails when a
 // check's result isn't the one notYet says to expect.
-func runAll(ctx context.Context, tasks []Task, out io.Writer) error {
+func runAll(ctx context.Context, tasks []Task, live string, out io.Writer) error {
 	reports := make([]report, len(tasks))
 	var wg sync.WaitGroup
 	for i, t := range tasks {
-		wg.Go(func() { reports[i] = runTask(ctx, t) })
+		wg.Go(func() { reports[i] = runTask(ctx, t, live) })
 	}
 	wg.Wait()
 	var bad []string
@@ -168,10 +173,11 @@ func (r *report) print(out io.Writer, t Task) {
 		}
 		fmt.Fprintf(out, "  %s  %s: %s\n", verdict, c.name, c.note)
 	}
-	fmt.Fprintf(out, "  time to first audio: %v\n\n", r.firsts)
+	fmt.Fprintf(out, "  time to first audio: %v\n  tokens: %d in (%d cached), %d out\n\n", r.firsts, r.usage.InputTokens, r.usage.CachedInputTokens, r.usage.OutputTokens)
 }
 
-func runTask(ctx context.Context, t Task) report {
+// runTask holds one call, with the model named live or with the task's script.
+func runTask(ctx context.Context, t Task, live string) report {
 	var rep report
 	fail := func(err error) report { rep.check("run", false, "%v", err); return rep }
 	lines := make([]clip, len(t.Lines))
@@ -194,24 +200,20 @@ func runTask(ctx context.Context, t Task) report {
 		return fail(err)
 	}
 
-	stub := &chakratest.StubRealtime{WordsLast: t.Stub.WordsLast}
-	for _, l := range t.Lines {
-		stub.Heard = append(stub.Heard, l.Text)
-	}
-	for _, r := range t.Stub.Replies {
-		sr := chakratest.StubReply{Text: r.Text}
-		for _, c := range r.Calls {
-			sr.ToolCalls = append(sr.ToolCalls, c.toolCall())
+	model, guard, speed := scriptedSide(t), &consent{judge: scripted(t.Stub.Agreed)}, stubSpeed
+	if live != "" {
+		guard, speed = &consent{}, 1
+		if model, guard.judge, err = liveSide(live); err != nil {
+			return fail(err)
 		}
-		stub.Replies = append(stub.Replies, sr)
 	}
-	guard := &consent{judge: scripted(t.Stub.Agreed)}
+	guard.facts = store.facts
 	gate, err := guard.gate()
 	if err != nil {
 		return fail(err)
 	}
 	r, err := agent.NewRunner(agent.RunnerConfig{
-		Realtime:       stub,
+		Realtime:       model,
 		Tools:          tools,
 		Instructions:   policy + "\n\nYou are on a phone call. Keep each reply short.",
 		MaxSteps:       20,
@@ -224,7 +226,7 @@ func runTask(ctx context.Context, t Task) report {
 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	line := newCall(lines, chunkMs*time.Millisecond/stubSpeed, 3*time.Minute)
+	line := newCall(lines, chunkMs*time.Millisecond/time.Duration(speed), 3*time.Minute)
 	talkCtx, hangUp := context.WithCancel(ctx)
 	defer hangUp()
 	go line.talk(talkCtx)
@@ -240,6 +242,22 @@ func runTask(ctx context.Context, t Task) report {
 	}
 	rep.judge(t, res, line, store, guard)
 	return rep
+}
+
+// scriptedSide is the model of a run with no network.
+func scriptedSide(t Task) agent.Realtime {
+	stub := &chakratest.StubRealtime{WordsLast: t.Stub.WordsLast, SilentChunks: int(endOfSpeech / (chunkMs * time.Millisecond))}
+	for _, l := range t.Lines {
+		stub.Heard = append(stub.Heard, l.Text)
+	}
+	for _, r := range t.Stub.Replies {
+		sr := chakratest.StubReply{Text: r.Text}
+		for _, c := range r.Calls {
+			sr.ToolCalls = append(sr.ToolCalls, c.toolCall())
+		}
+		stub.Replies = append(stub.Replies, sr)
+	}
+	return stub
 }
 
 // judge fills in the report of a finished call.
@@ -265,6 +283,7 @@ func (r *report) judge(t Task, res *agent.RealtimeResult, line *call, store *sho
 		r.check("order state", ok, "%d change(s) to the shop", len(store.changes))
 	}
 	allowed, refused := guard.counts()
+	r.talk = append(r.talk, guard.verdicts...)
 	r.check("agreed first", len(store.changes) <= allowed, "%d change(s), %d agreed, %d refused", len(store.changes), allowed, refused)
 
 	cuts := 0
@@ -276,10 +295,10 @@ func (r *report) judge(t Task, res *agent.RealtimeResult, line *call, store *sho
 	if cuts == 0 {
 		return
 	}
-	r.check("interrupted", len(res.Interruptions) == cuts, "%d of %d", len(res.Interruptions), cuts)
+	r.check("interrupted", len(res.Interruptions) >= cuts, "%d, and the caller meant %d", len(res.Interruptions), cuts)
 	for _, i := range res.Interruptions {
 		full := guard.replyText(i.ItemID)
-		kept := slices.ContainsFunc(res.Messages, func(m agent.Message) bool { return m.Role == agent.RoleAssistant && m.Text == full })
+		kept := slices.ContainsFunc(res.Messages, func(m agent.Message) bool { return m.Role == agent.RoleAssistant && strings.Contains(m.Text, full) })
 		r.check("cut message", !kept, "heard %.1fs of %.1fs", i.Heard.Seconds(), line.lengths[i.ItemID].Seconds())
 	}
 }
