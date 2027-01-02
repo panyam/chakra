@@ -39,7 +39,7 @@ func TestCodingFlagsAreChecked(t *testing.T) {
 		{codingOptions{dir: dir, workspace: []string{dir, filepath.Join(dir, "missing")}}, "missing"},
 		{codingOptions{dir: dir, workspace: []string{filepath.Join(dir, "config.json")}}, "not a directory"},
 	} {
-		if _, err := codingProfile(c.o); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := codingProduct(c.o); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%+v: err = %v, want %q", c.o, err, c.want)
 		}
 	}
@@ -52,12 +52,12 @@ func TestEachCodingSessionGetsItsOwnFixtureCopy(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(fixture, "main.go"), []byte("package main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	prof, err := codingProfile(codingOptions{dir: codingDir(t), fixture: fixture, stateDir: t.TempDir()})
+	prof, err := codingProduct(codingOptions{dir: codingDir(t), fixture: fixture, stateDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if prof.Name != "coding" || prof.Path != "/code/" {
-		t.Errorf("profile = %q at %q", prof.Name, prof.Path)
+		t.Errorf("product = %q at %q", prof.Name, prof.Path)
 	}
 	var roots []string
 	for _, id := range []string{"coding-a", "coding-b"} {
@@ -93,7 +93,7 @@ func TestCodingSessionResumesOnItsOwnFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := t.TempDir()
-	prof, err := codingProfile(codingOptions{dir: codingDir(t), fixture: fixture, stateDir: state})
+	prof, err := codingProduct(codingOptions{dir: codingDir(t), fixture: fixture, stateDir: state})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestCodingSourcesDescribeTheFolders(t *testing.T) {
 	if err := os.Mkdir(notes, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	prof, err := codingProfile(codingOptions{dir: codingDir(t), workspace: []string{api, app, notes, api + "/"}, stateDir: t.TempDir()})
+	prof, err := codingProduct(codingOptions{dir: codingDir(t), workspace: []string{api, app, notes, api + "/"}, stateDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestCodingSourcesDescribeTheFolders(t *testing.T) {
 	if got := prof.Sources(context.Background()); !slices.Equal(got, want) {
 		t.Errorf("sources = %+v\nwant %+v", got, want)
 	}
-	fixture, err := codingProfile(codingOptions{dir: codingDir(t), fixture: api, stateDir: t.TempDir()})
+	fixture, err := codingProduct(codingOptions{dir: codingDir(t), fixture: api, stateDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestACodingSessionWorksInItsSources(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "workspace.json"), []byte(`{"git": {"review": true}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	prof, err := codingProfile(codingOptions{dir: dir, workspace: []string{api, app, notes}, stateDir: t.TempDir()})
+	prof, err := codingProduct(codingOptions{dir: dir, workspace: []string{api, app, notes}, stateDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}

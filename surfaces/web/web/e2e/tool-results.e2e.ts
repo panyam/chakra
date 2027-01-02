@@ -19,7 +19,7 @@ for (const [name, query, size] of [
   ["phone", "?layout=mobile", { width: 390, height: 700 }],
 ] as const) {
   test(`agentweb shows a session's results on a ${name}, also after the next message and a reload`, async ({ page, request }) => {
-    const res = await request.post("/chakra.web.v1.HostService/CreateSession", { data: { profile: "results" } });
+    const res = await request.post("/chakra.web.v1.HostService/CreateSession", { data: { product: "results" } });
     const { sessionId } = await res.json();
     await page.setViewportSize(size);
     await page.goto(`/chat/sessions/${sessionId}${query}`);
@@ -51,7 +51,7 @@ for (const [name, query, size] of [
 
 test("agentweb loads a picture from its own address, once", async ({ page, request }) => {
   const rpc = "/chakra.web.v1.HostService";
-  const { sessionId } = await (await request.post(`${rpc}/CreateSession`, { data: { profile: "results" } })).json();
+  const { sessionId } = await (await request.post(`${rpc}/CreateSession`, { data: { product: "results" } })).json();
   await request.post(`${rpc}/Submit`, { data: { sessionId, input: "run them" } });
   const events = await (await request.post(`${rpc}/ListEvents`, { data: { sessionId, limit: 500 } })).text();
   expect(events).toContain('"stored"');

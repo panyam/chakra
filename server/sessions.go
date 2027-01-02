@@ -52,7 +52,7 @@ const (
 	// LabelSession scopes a private session's runs to the session itself
 	// (WithPrivateSessions), so its /sessions sees no other session's runs.
 	LabelSession = "session"
-	// LabelSources holds what a profile session works on, as a JSON list of
+	// LabelSources holds what a product session works on, as a JSON list of
 	// ids and names.
 	LabelSources = "sources"
 )
@@ -77,8 +77,8 @@ type SessionInfo struct {
 	// manager and the host keep (see ErrReservedLabel). With a store they
 	// come from the run, so they survive a restart. Nil when there are none.
 	Labels map[string]string
-	// Sources are what a profile session was created to work on, primary
-	// first, with only ID and Name set. Nil for a profile without sources.
+	// Sources are what a product session was created to work on, primary
+	// first, with only ID and Name set. Nil for a product without sources.
 	Sources []Source
 	// Activity is what the session is doing as Sessions or Info returns. A
 	// session that isn't loaded is host.ActivityIdle.
@@ -95,9 +95,9 @@ type SessionSpec struct {
 	// When Get rebuilds a session after a restart, they come from the stored
 	// run, so the factory sees the same labels it saw at Create.
 	Labels map[string]string
-	// Sources are the ids of the profile's sources the session works on,
-	// primary first. The profile has each of them, also when a session is
-	// rebuilt after a restart. Empty for a profile without Sources.
+	// Sources are the ids of the product's sources the session works on,
+	// primary first. The product has each of them, also when a session is
+	// rebuilt after a restart. Empty for a product without Sources.
 	Sources []string
 }
 
@@ -158,10 +158,10 @@ type SessionManager struct {
 	// Create attaches a run under the session id, and Get rehydrates a dropped
 	// session by resuming that run. Nil keeps the pure in-memory behavior.
 	store agent.RunStore
-	// profiles builds and cleans up the sessions of each kind other than
-	// chat, by profile name. A profile session's id starts with its name and
+	// products builds and cleans up the sessions of each kind other than
+	// chat, by product name. A product session's id starts with its name and
 	// a dash, so the kind survives a restart without the store holding it.
-	profiles map[string]Profile
+	products map[string]Product
 	// infos caches each session's owner, title and times. With a store the
 	// run's labels and RunInfo are the durable copy, and a miss reloads them.
 	infos map[string]*SessionInfo
@@ -353,7 +353,7 @@ func (m *SessionManager) scopeFor(id, owner string) map[string]string {
 // does not serialize concurrent session access. A lost race closes the
 // redundant App.
 //
-// A session that exists but can't be rebuilt, because its factory or profile
+// A session that exists but can't be rebuilt, because its factory or product
 // returned an error, is also found=false. HostService tells its caller that
 // error.
 func (m *SessionManager) Get(ctx context.Context, id string) (*host.App, bool) {
@@ -374,12 +374,12 @@ func (m *SessionManager) load(ctx context.Context, id string) (*host.App, error)
 	if m.store == nil {
 		return nil, ErrSessionNotFound
 	}
-	// The id says which kind of session to rebuild. A profile builds on the
+	// The id says which kind of session to rebuild. A product builds on the
 	// folders it used before the restart, which it finds by the id.
 	var build func(context.Context) (*host.App, error)
-	if name := profileOf(rid); name != "" {
+	if name := productOf(rid); name != "" {
 		m.mu.Lock()
-		p, ok := m.profiles[name]
+		p, ok := m.products[name]
 		m.mu.Unlock()
 		if !ok {
 			return nil, ErrSessionNotFound
@@ -479,7 +479,7 @@ func (m *SessionManager) Close(id string) bool {
 
 // Delete removes session id for good (#544). It closes the live App, if
 // any, and deletes the session's run from the store, so neither Get nor
-// Sessions finds it again, including after a restart. A profile session's
+// Sessions finds it again, including after a restart. A product session's
 // files are removed too. Without a store, the session lives only in memory,
 // and Delete is Close.
 //
@@ -516,7 +516,7 @@ func (m *SessionManager) Delete(ctx context.Context, id string) error {
 		return ErrSessionNotFound
 	}
 	m.mu.Lock()
-	p, ok := m.profiles[profileOf(rid)]
+	p, ok := m.products[productOf(rid)]
 	m.mu.Unlock()
 	if ok && p.Close != nil {
 		p.Close(rid)
@@ -524,22 +524,22 @@ func (m *SessionManager) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// cleanup removes what a profile session left on disk once the session can't
+// cleanup removes what a product session left on disk once the session can't
 // come back, which is when there is no store to resume it from.
 func (m *SessionManager) cleanup(id string) {
 	if m.store != nil {
 		return
 	}
 	m.mu.Lock()
-	p, ok := m.profiles[profileOf(id)]
+	p, ok := m.products[productOf(id)]
 	m.mu.Unlock()
 	if ok && p.Close != nil {
 		p.Close(id)
 	}
 }
 
-// profileOf returns the profile a session id belongs to, or "" for chat.
-func profileOf(id string) string {
+// productOf returns the product a session id belongs to, or "" for chat.
+func productOf(id string) string {
 	name, _, ok := strings.Cut(id, "-")
 	if !ok {
 		return ""
@@ -547,40 +547,40 @@ func profileOf(id string) string {
 	return name
 }
 
-// addProfile registers a kind of session the manager can create and
-// rehydrate. A profile name can't hold a dash, since the name ends at the
+// addProduct registers a kind of session the manager can create and
+// rehydrate. A product name can't hold a dash, since the name ends at the
 // first dash of a session id.
-func (m *SessionManager) addProfile(p Profile) error {
+func (m *SessionManager) addProduct(p Product) error {
 	if p.Name == "" || p.Name == "chat" || strings.Contains(p.Name, "-") {
-		return fmt.Errorf("web: profile name %q must be non-empty, not chat, and hold no dash", p.Name)
+		return fmt.Errorf("web: product name %q must be non-empty, not chat, and hold no dash", p.Name)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.profiles == nil {
-		m.profiles = map[string]Profile{}
+	if m.products == nil {
+		m.products = map[string]Product{}
 	}
-	m.profiles[p.Name] = p
+	m.products[p.Name] = p
 	return nil
 }
 
-// CreateProfile builds a session of the named profile under a fresh id that
+// CreateProduct builds a session of the named product under a fresh id that
 // starts with the name. With a store it attaches a run, as Create does, so the
 // session survives a restart. On a build or AttachRun error nothing is stored
-// and the profile's Close removes what the build left.
+// and the product's Close removes what the build left.
 //
-// sources are ids from the profile's Sources, primary first. None picks the
-// only source of a profile with one. An id the profile doesn't have, or none
-// for a profile with several, is ErrBadSource.
-func (m *SessionManager) CreateProfile(ctx context.Context, name string, sources ...string) (string, error) {
-	return m.createProfile(ctx, name, "", sources)
+// sources are ids from the product's Sources, primary first. None picks the
+// only source of a product with one. An id the product doesn't have, or none
+// for a product with several, is ErrBadSource.
+func (m *SessionManager) CreateProduct(ctx context.Context, name string, sources ...string) (string, error) {
+	return m.createProduct(ctx, name, "", sources)
 }
 
-func (m *SessionManager) createProfile(ctx context.Context, name, owner string, sources []string) (string, error) {
+func (m *SessionManager) createProduct(ctx context.Context, name, owner string, sources []string) (string, error) {
 	m.mu.Lock()
-	p, ok := m.profiles[name]
+	p, ok := m.products[name]
 	m.mu.Unlock()
 	if !ok {
-		return "", fmt.Errorf("web: no profile %q", name)
+		return "", fmt.Errorf("web: no product %q", name)
 	}
 	chosen, err := p.choose(ctx, sources)
 	if err != nil {

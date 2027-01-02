@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/panyam/chakra"
@@ -13,46 +14,76 @@ import (
 	"github.com/panyam/mcpkit/core"
 )
 
+// groupSlots limits the groups running at once, over every test here. Each
+// runs go commands that start processes of their own.
+var groupSlots = make(chan struct{}, 4)
+
+// inGroups splits ts into four groups, each with every fourth task, and calls
+// run on all four at once. One case is a dozen short go commands in a row, so
+// one group at a time leaves most of the machine idle.
+func inGroups(ts []task, run func(group []task)) {
+	const n = 4
+	groups := make([][]task, n)
+	for i, task := range ts {
+		groups[i%n] = append(groups[i%n], task)
+	}
+	var wg sync.WaitGroup
+	for _, g := range groups {
+		wg.Go(func() {
+			groupSlots <- struct{}{}
+			defer func() { <-groupSlots }()
+			run(g)
+		})
+	}
+	wg.Wait()
+}
+
+// climb runs the ladder's six steps over ts on the scripted model, and
+// returns how many tasks each step fixed. Each group climbs a ladder of its
+// own, since the cases of one ladder share a workspace.
+func climb(t *testing.T, ts []task) (passed []int, tables string) {
+	t.Helper()
+	var mu sync.Mutex
+	inGroups(ts, func(group []task) {
+		l, stop, err := ladderOver(t.Name(), group)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer stop()
+		r := l.Run(context.Background(), eval.Suite{Config: agent.RunnerConfig{Provider: Scripted(), Instructions: Instructions, MaxSteps: 10}})
+		mu.Lock()
+		defer mu.Unlock()
+		tables += r.Table()
+		if passed == nil {
+			passed = make([]int, len(r.Steps))
+		}
+		for i, s := range r.Steps {
+			if s.Err != "" {
+				t.Errorf("%s: %s", s.Step, s.Err)
+			}
+			passed[i] += s.Report.Passed
+		}
+	})
+	return passed, tables
+}
+
 // Each step fixes more tasks on the scripted model, through the real file
 // and exec tools in a copy of the module.
 func TestEachStepFixesMore(t *testing.T) {
 	t.Parallel()
-	l, stop, err := Ladder(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stop()
-	r := l.Run(context.Background(), eval.Suite{Config: agent.RunnerConfig{Provider: Scripted(), Instructions: Instructions, MaxSteps: 10}})
-	var got []int
-	for _, s := range r.Steps {
-		if s.Err != "" {
-			t.Fatalf("%s: %s", s.Step, s.Err)
-		}
-		got = append(got, s.Report.Passed)
-	}
+	got, tables := climb(t, tasks)
 	if want := []int{2, 4, 5, 6, 7, 8}; !slices.Equal(got, want) {
-		t.Errorf("passed per step = %v, want %v\n%s", got, want, r.Table())
+		t.Errorf("passed per step = %v, want %v\n%s", got, want, tables)
 	}
 }
 
 // The hard tasks climb on the stand-in too, one habit per step (#455).
 func TestTheHardTasksClimb(t *testing.T) {
 	t.Parallel()
-	l, stop, err := HardLadder(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stop()
-	r := l.Run(context.Background(), eval.Suite{Config: agent.RunnerConfig{Provider: Scripted(), Instructions: Instructions, MaxSteps: 10}})
-	var got []int
-	for _, s := range r.Steps {
-		if s.Err != "" {
-			t.Fatalf("%s: %s", s.Step, s.Err)
-		}
-		got = append(got, s.Report.Passed)
-	}
+	got, tables := climb(t, hardTasks)
 	if want := []int{3, 6, 8, 10, 13, 15}; !slices.Equal(got, want) {
-		t.Errorf("passed per step = %v, want %v\n%s", got, want, r.Table())
+		t.Errorf("passed per step = %v, want %v\n%s", got, want, tables)
 	}
 }
 

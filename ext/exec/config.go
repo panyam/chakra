@@ -49,9 +49,9 @@ type Config struct {
 	Roots []string
 
 	// Commands is the allowlist. Each entry becomes one tool, so the model
-	// picks a tool rather than composing a command line. Empty is an error,
-	// because an exec extension with nothing to run is a misconfiguration. It
-	// isn't a degenerate case worth supporting.
+	// picks a tool rather than composing a command line. It can be empty when
+	// Shell, Checks or Formatters is set. A config with none of the four is an
+	// error, since it has nothing to run.
 	Commands []CommandSpec
 
 	// Checks run after a file write, and their output joins the write's

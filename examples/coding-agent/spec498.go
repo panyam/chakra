@@ -97,8 +97,11 @@ func (c *copilot) token(b *http.Client) (string, error) {
 	return string(m[1]), nil
 }
 
+// createSession sends the product under both of its names. The task's own trees
+// call the field profile, later ones call it product (#674), and a server
+// ignores a field it doesn't know.
 func (c *copilot) createSession(header ...string) (Reply, error) {
-	return c.lab.Post(c.agent+"/chakra.web.v1.HostService/CreateSession", map[string]string{"profile": "copilot"}, header...)
+	return c.lab.Post(c.agent+"/chakra.web.v1.HostService/CreateSession", map[string]string{"profile": "copilot", "product": "copilot"}, header...)
 }
 
 var spec498 = Spec{

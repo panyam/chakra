@@ -114,10 +114,10 @@ service HostService {
   // device, such as a phone, can open.
   rpc GetSessionLinks(GetSessionLinksRequest) returns (GetSessionLinksResponse);
 
-  // ListProfiles returns the kinds of session CreateSession can build, so a
+  // ListProducts returns the kinds of session CreateSession can build, so a
   // page can offer a "new session" picker without hardcoding names. The
-  // default chat profile comes first.
-  rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+  // default chat product comes first.
+  rpc ListProducts(ListProductsRequest) returns (ListProductsResponse);
 
   // CloseSession closes the App for session_id and drops it from the roster.
   // An unknown session_id is CodeNotFound.
@@ -406,16 +406,16 @@ message CreateSessionRequest {
   // provider is the model this session talks to, with the key the browser
   // holds. A server started with a session builder (agentweb --byok) requires
   // it. One that builds every session from its own config returns
-  // InvalidArgument, and so does a request that also has a profile.
+  // InvalidArgument, and so does a request that also has a product.
   ProviderSpec provider = 1;
-  // profile picks which kind of session to build: "" or "chat" is the
+  // product picks which kind of session to build: "" or "chat" is the
   // server's default, and "coding" is the coding agent when the server has
-  // one (agentweb --coding). An unknown profile is InvalidArgument.
-  string profile = 2;
-  // source_ids are what the session works on, from the profile's
-  // ProfileInfo.sources. The first is primary, and relative paths start there.
-  // Empty picks the only source of a profile with one, and is InvalidArgument
-  // for a profile with several. So is an id the profile doesn't have.
+  // one (agentweb --coding). An unknown product is InvalidArgument.
+  string product = 2;
+  // source_ids are what the session works on, from the product's
+  // ProductInfo.sources. The first is primary, and relative paths start there.
+  // Empty picks the only source of a product with one, and is InvalidArgument
+  // for a product with several. So is an id the product doesn't have.
   repeated string source_ids = 3;
 }
 message CreateSessionResponse {
@@ -515,11 +515,11 @@ enum SessionStatus {
 // Session is one entry in the server's roster.
 message Session {
   string session_id = 1;
-  // profile is the kind of session, such as "coding". It is empty for a
+  // product is the kind of session, such as "coding". It is empty for a
   // chat session.
-  string profile = 2;
+  string product = 2;
   // path is the page that shows the session, such as
-  // "/code/sessions/coding-1a2b". It is empty when the session's profile has
+  // "/code/sessions/coding-1a2b". It is empty when the session's product has
   // no pages.
   string path = 3;
   // title is what a list shows for the session. It starts as the beginning
@@ -548,7 +548,7 @@ message SessionSource {
   // as it is. A folder's id is its absolute path on the server's machine, so
   // a client on that machine can tell which sessions work where it is.
   string id = 1;
-  // name is short and tells the profile's sources apart, such as
+  // name is short and tells the product's sources apart, such as
   // "chakra/main".
   string name = 2;
   // detail is a longer line for a picker, such as the folder's path.
@@ -558,23 +558,23 @@ message SessionSource {
   string branch = 4;
 }
 
-message ListProfilesRequest {}
-message ListProfilesResponse {
-  repeated ProfileInfo profiles = 1;
+message ListProductsRequest {}
+message ListProductsResponse {
+  repeated ProductInfo products = 1;
 }
 
-// ProfileInfo describes one kind of session a server builds.
-message ProfileInfo {
-  // name is what CreateSessionRequest.profile takes. "chat" is the default.
+// ProductInfo describes one kind of session a server builds.
+message ProductInfo {
+  // name is what CreateSessionRequest.product takes. "chat" is the default.
   string name = 1;
-  // path is where the profile's pages are, such as "/code/", or empty when
+  // path is where the product's pages are, such as "/code/", or empty when
   // the server serves none. Its sessions are listed at path + "sessions".
   string path = 2;
   // title and description are for a picker, and empty when the server set
   // none.
   string title = 3;
   string description = 4;
-  // sources are what this profile's sessions can work on. Empty when there is
+  // sources are what this product's sessions can work on. Empty when there is
   // nothing to pick, or when the server needs a sign-in and the caller has
   // none.
   repeated SessionSource sources = 5;

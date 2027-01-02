@@ -109,7 +109,7 @@ Ask for a pull request and the agent makes a branch, commits, pushes and opens a
 draft. You approve each of those steps.
 
 The workspace root is the repo itself, from `--workspace`. Checkpoints and
-sessions live under `~/.agentchat/dogfood` (`CHAKRA_PROFILE_FOLDER` moves them), so
+sessions live under `~/.chakra/profiles/dogfood` (`CHAKRA_PROFILE_FOLDER` moves them), so
 they sit outside anything the agent can edit.
 
 That store persists, and agentweb's default session resumes from it. So a

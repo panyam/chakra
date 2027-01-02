@@ -25,7 +25,7 @@ func TestAddDirCantLeaveTheServersDirectories(t *testing.T) {
 	coding := func(o codingOptions, pick ...string) func() (*host.App, error) {
 		o.dir, o.stateDir = codingDir(t), t.TempDir()
 		return func() (*host.App, error) {
-			prof, err := codingProfile(o)
+			prof, err := codingProduct(o)
 			if err != nil {
 				return nil, err
 			}

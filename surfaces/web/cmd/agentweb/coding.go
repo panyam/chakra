@@ -56,43 +56,43 @@ func (o codingOptions) provider() agent.Provider {
 	return nil
 }
 
-// codingProfile checks the --coding flags and returns the profile agentweb
+// codingProduct checks the --coding flags and returns the product agentweb
 // registers. Each session gets its own folder outside the workspace, named by
 // its session id, with its checkpoints and, under --coding-fixture, its copy
 // of the fixture. The agent can't read or edit its own snapshots there. With
 // a session store the folder outlives a restart, so the session resumes on
 // the same files. Without one, closing the session removes the folder.
-func codingProfile(o codingOptions) (web.Profile, error) {
+func codingProduct(o codingOptions) (web.Product, error) {
 	for _, f := range []string{coding.ConfigFile, coding.WorkspaceFile} {
 		if _, err := os.Stat(filepath.Join(o.dir, f)); err != nil {
-			return web.Profile{}, fmt.Errorf("--coding %s: %w", o.dir, err)
+			return web.Product{}, fmt.Errorf("--coding %s: %w", o.dir, err)
 		}
 	}
 	switch {
 	case len(o.workspace) == 0 && o.fixture == "":
-		return web.Profile{}, errors.New("--coding needs --coding-workspace (a folder to work in) or --coding-fixture (copied fresh for each session)")
+		return web.Product{}, errors.New("--coding needs --coding-workspace (a folder to work in) or --coding-fixture (copied fresh for each session)")
 	case len(o.workspace) > 0 && o.fixture != "":
-		return web.Profile{}, errors.New("--coding-workspace and --coding-fixture can't both be set")
+		return web.Product{}, errors.New("--coding-workspace and --coding-fixture can't both be set")
 	}
 	if err := checkInstructions(o.instructions); err != nil {
-		return web.Profile{}, err
+		return web.Product{}, err
 	}
 	folders, err := workspaceFolders("--coding-workspace", o.workspace)
 	if err != nil {
-		return web.Profile{}, err
+		return web.Product{}, err
 	}
 	base := o.stateDir
 	if base == "" {
 		base = filepath.Join(os.TempDir(), "agentweb-coding")
 	}
 	if err := os.MkdirAll(base, 0o700); err != nil {
-		return web.Profile{}, err
+		return web.Product{}, err
 	}
 	// The file tools compare resolved paths, and macOS temp dirs sit behind
 	// a /var -> /private/var symlink.
 	base, err = filepath.EvalSymlinks(base)
 	if err != nil {
-		return web.Profile{}, err
+		return web.Product{}, err
 	}
 	build := func(ctx context.Context, session web.SessionSpec) (*host.App, error) {
 		id := session.ID
@@ -122,7 +122,7 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 			spec.Options = append(spec.Options, host.WithExtension(o.sessions.Messaging(id)))
 		}
 		spec.Workspace.Roots = roots[1:]
-		return coding.Profile{
+		return coding.Spec{
 			Dir:             o.dir,
 			Root:            roots[0],
 			Provider:        o.provider(),
@@ -131,7 +131,7 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 			Instructions:    o.instructions,
 			CheckpointStore: filepath.Join(dir, "checkpoints"),
 			RunStore:        o.store,
-			Spec:            spec,
+			App:             spec,
 		}.Build(ctx)
 	}
 	remove := func(id string) { os.RemoveAll(filepath.Join(base, id)) }
@@ -139,7 +139,7 @@ func codingProfile(o codingOptions) (web.Profile, error) {
 	if len(folders) > 0 {
 		sources = func(ctx context.Context) []web.Source { return folderSources(ctx, folders) }
 	}
-	return web.Profile{
+	return web.Product{
 		Sources: sources,
 		Name:    "coding", Path: "/code/",
 		Title: "Coding agent", Description: "Edits a repository, runs its commands and asks before the risky ones",

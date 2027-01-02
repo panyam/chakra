@@ -1,17 +1,17 @@
 // Command e2eserver serves agentweb's page and API for the Playwright checks in
 // web/e2e. Chat has two connections, each over a StubProvider, so the header's
-// model picker has a choice to show. A "coding" profile is served at /code/
+// model picker has a choice to show. A "coding" product is served at /code/
 // over a stub as well. Its first turn starts a fake tty process, which prints
 // colours and a redrawn progress line, for the terminal view (#218). Nothing
 // needs a key or a network.
 //
-// An "element" profile backs the <chakra-chat> checks (#314). Its first turn
+// An "element" product backs the <chakra-chat> checks (#314). Its first turn
 // asks to run a lookup tool, which needs approval, then thinks and answers.
 // The tool's result carries structured content for the card check (#496),
 // and a second turn answers with text alone.
-// A "markdown" profile says something, runs the tool, then answers with a
+// A "markdown" product says something, runs the tool, then answers with a
 // table, code and a diagram (#746).
-// A "results" profile's tools return a picture, JSON, a failure and a long log
+// A "results" product's tools return a picture, JSON, a failure and a long log
 // that the host offloads (#746).
 // With -pages-addr, the server also serves web/e2e/pages on a second port.
 // So those pages load the element and call the API across origins, the way a
@@ -117,7 +117,7 @@ func codingApp(context.Context, web.SessionSpec) (*host.App, error) {
 	return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithExtension(&fakeProcs{}))
 }
 
-// lookupTool offers the element profile's one tool.
+// lookupTool offers the element product's one tool.
 type lookupTool struct{ host.BaseExtension }
 
 func (lookupTool) Name() string { return "e2e-lookup" }
@@ -154,7 +154,7 @@ func markdownApp(context.Context, web.SessionSpec) (*host.App, error) {
 	return host.NewApp(cfg, io.Discard, strings.NewReader(""), host.WithProvider(stub), host.WithExtension(lookupTool{}))
 }
 
-// resultTools offers the results profile's tools.
+// resultTools offers the results product's tools.
 type resultTools struct{ host.BaseExtension }
 
 func (resultTools) Name() string { return "e2e-results" }
@@ -237,17 +237,17 @@ func main() {
 	mgr.SetDefault(def)
 	defer mgr.CloseAll()
 	h := web.HandlerWithSessions(mgr,
-		web.WithProfile(web.Profile{Name: "coding", Path: "/code/", Build: codingApp}),
-		web.WithProfile(web.Profile{Name: "repos", Path: "/repos/", Build: codingApp, Sources: func(context.Context) []web.Source {
+		web.WithProduct(web.Product{Name: "coding", Path: "/code/", Build: codingApp}),
+		web.WithProduct(web.Product{Name: "repos", Path: "/repos/", Build: codingApp, Sources: func(context.Context) []web.Source {
 			return []web.Source{
 				{ID: "/w/api/main", Name: "api/main", Detail: "/w/api/main", Branch: "main"},
 				{ID: "/w/app/main", Name: "app/main", Detail: "/w/app/main", Branch: "fix-login"},
 				{ID: "/w/notes", Name: "notes", Detail: "/w/notes"},
 			}
 		}}),
-		web.WithProfile(web.Profile{Name: "element", Build: elementApp}),
-		web.WithProfile(web.Profile{Name: "markdown", Build: markdownApp}),
-		web.WithProfile(web.Profile{Name: "results", Build: resultsApp}),
+		web.WithProduct(web.Product{Name: "element", Build: elementApp}),
+		web.WithProduct(web.Product{Name: "markdown", Build: markdownApp}),
+		web.WithProduct(web.Product{Name: "results", Build: resultsApp}),
 		web.WithLinks(web.Links{Addresses: func() []string { return []string{"http://" + *addr, "https://devbox.example.com"} }}))
 	// agentweb's CORS layer, so the pages on the second origin can call in.
 	h = middleware.CORS(middleware.NewOriginChecker([]string{"localhost"}),

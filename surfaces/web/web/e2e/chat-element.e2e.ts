@@ -3,7 +3,7 @@ import { pagesPort, server } from "./ports";
 
 // <chakra-chat> on pages from another origin (#314). Each page loads the
 // element from the e2e server's /static/ and points it at the server's API.
-// The element profile's turn asks to run a tool, which needs approval, then
+// The element product's turn asks to run a tool, which needs approval, then
 // thinks and answers.
 const pages = `http://127.0.0.1:${pagesPort}`;
 

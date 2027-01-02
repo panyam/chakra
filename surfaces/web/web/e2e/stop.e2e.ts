@@ -8,7 +8,7 @@ for (const [name, query, size] of [
   ["phone", "?layout=mobile", { width: 390, height: 700 }],
 ] as const) {
   test(`Stop ends a turn that another client started, on a ${name}`, async ({ page, request }) => {
-    const res = await request.post(rpc + "CreateSession", { data: { profile: "element" } });
+    const res = await request.post(rpc + "CreateSession", { data: { product: "element" } });
     const { sessionId } = await res.json();
     await page.setViewportSize(size);
     await page.goto(`/chat/sessions/${sessionId}${query}`);

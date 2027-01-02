@@ -86,9 +86,9 @@ func (c *Client) RPC() webv1connect.HostServiceClient { return c.rpc }
 
 // CreateOptions says what kind of session to create.
 type CreateOptions struct {
-	// Profile is one of the server's session profiles, such as "coding".
+	// Product is one of the server's products, such as "coding".
 	// Empty is its default.
-	Profile string
+	Product string
 	// Provider is the model endpoint and key for the session, on a server
 	// where each client brings its own (agentweb --byok). Nil elsewhere.
 	Provider *webv1.ProviderSpec
@@ -96,7 +96,7 @@ type CreateOptions struct {
 
 // CreateSession starts a session on the server and returns it.
 func (c *Client) CreateSession(ctx context.Context, o CreateOptions) (*Session, error) {
-	resp, err := c.rpc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Profile: o.Profile, Provider: o.Provider}))
+	resp, err := c.rpc.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Product: o.Product, Provider: o.Provider}))
 	if err != nil {
 		return nil, err
 	}

@@ -2,6 +2,7 @@
 # All of CI, in one place, so GitHub's runs and local runs run the same commands
 # (panyam/ci-actions local-ci). Each job in .github/workflows/test.yml sets up tools and runs one
 # `make ci-<group>`, named after the job. `make ci` runs every group, one after another.
+# CI_JOBS=2 runs them at once.
 #
 #   scripts/ci.sh gates          the structural gates: binaries, extension isolation, split pins
 #   scripts/ci.sh test           formatting, tagged pins, vet, api.txt, every module, the docs site
@@ -26,7 +27,25 @@ case " all ${groups_all[*]} " in *" $group "*) ;; *) echo "usage: $0 [all|${grou
 
 log_dir=${LOCAL_CI_ARTIFACTS:-$(mktemp -d)}
 mkdir -p "$log_dir"
-failed=0 steps=0 failed_steps=()
+
+# A step can run in a background lane, so each one adds a line to these files.
+state=$(mktemp -d)
+touch "$state/steps" "$state/failed"
+
+# Every run has its own checkout, and go's build cache keys a package by its folder. -trimpath
+# takes the folder out of the key, so a run reuses what earlier runs compiled.
+export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"
+
+# CI_JOBS is how many modules a step runs at once, and above 1 the groups run at once too. It is 1
+# by default: with 2, examples/coding-agent went over its 5-minute limit on 18 cores (#818). CI_SLOTS
+# is how many modules run at once on the whole machine, across branches. Each go command also
+# starts one process per core by default, and -p keeps it to a quarter of them.
+cores=$(getconf _NPROCESSORS_ONLN)
+jobs=${CI_JOBS:-1}
+if [ "$jobs" -gt 1 ]; then
+  export CI_SLOTS=${CI_SLOTS:-$((cores / 3))}
+  export GOFLAGS="$GOFLAGS -p=$((cores / 4))"
+fi
 
 # CI runs every test (-count=1) with -v, so the summary can count them.
 gotestflags='-v -race -count=1 -timeout 300s'
@@ -35,7 +54,7 @@ gotestflags='-v -race -count=1 -timeout 300s'
 step() {
   local name=$1 start=$SECONDS
   shift
-  steps=$((steps + 1))
+  echo "$name" >>"$state/steps"
   echo "ci: $name start"
   if "$@" >"$log_dir/$name.log" 2>&1; then
     echo "ci: $name pass, $((SECONDS - start))s"
@@ -44,9 +63,24 @@ step() {
     { grep -E '^(FAIL|--- FAIL|panic:)' "$log_dir/$name.log" || tail -20 "$log_dir/$name.log"; } | head -20 | sed 's/^/  /' >&2
     # On GitHub the log folder goes away with the runner, so the whole log goes in the job output.
     [ -z "${GITHUB_ACTIONS:-}" ] || cat "$log_dir/$name.log" >&2
-    failed=1
-    failed_steps+=("$name")
+    echo "$name" >>"$state/failed"
   fi
+}
+
+# lanes <function>...: runs the functions at the same time, or in order when jobs is 1. Two lanes
+# must not write the same files. Both web groups install into one node_modules, so they share one.
+lanes() {
+  local f pids=""
+  for f in "$@"; do
+    if [ "$jobs" -gt 1 ]; then
+      "$f" &
+      pids="$pids $!"
+    else
+      "$f"
+    fi
+  done
+  # shellcheck disable=SC2086 # a list of pids
+  [ -z "$pids" ] || wait $pids
 }
 
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
@@ -62,9 +96,12 @@ group_gates() {
 group_test() {
   step check-fmt make check-fmt
   step tagged-requires python3 scripts/check_tagged_requires.py
-  step vet make vet
   step api-report make api-report
-  step module-tests make test GOTESTFLAGS="$gotestflags"
+  lanes module_tests static_checks
+}
+module_tests() { step module-tests make test JOBS="$jobs" GOTESTFLAGS="$gotestflags"; }
+static_checks() {
+  step vet make vet
   step docsite-exercise make docsite-exercise
 }
 
@@ -88,7 +125,7 @@ group_test_web_e2e() {
 # fail rather than skip without it.
 group_test_examples() {
   step fetch-bird make -C examples/agents/analyst fetch-bird
-  step example-tests env BIRD_REQUIRED=1 make test-examples GOTESTFLAGS="$gotestflags"
+  step example-tests env BIRD_REQUIRED=1 make test-examples JOBS="$jobs" GOTESTFLAGS="$gotestflags"
 }
 
 run_group() {
@@ -101,9 +138,15 @@ run_group() {
   esac
 }
 
-echo "ci: $group (logs in $log_dir)"
+web_groups() {
+  group_test_web
+  group_test_web_e2e
+}
+
+echo "ci: $group (logs in $log_dir, $jobs modules at a time)"
 if [ "$group" = all ]; then
-  for g in "${groups_all[@]}"; do run_group "$g"; done
+  group_gates
+  lanes group_test group_test_examples web_groups
 else
   run_group "$group"
 fi
@@ -113,14 +156,15 @@ dirty=$(git status --porcelain)
 if [ -n "$dirty" ]; then
   echo "ci: the run left the tree dirty:" >&2
   echo "$dirty" | sed 's/^/  /' >&2
-  failed=1
-  failed_steps+=("clean-tree")
+  echo clean-tree >>"$state/failed"
 fi
 
 go_tests=$(cat "$log_dir"/*.log 2>/dev/null | grep -cE '^[[:space:]]*--- PASS' || true)
 go_pkgs=$(cat "$log_dir"/*.log 2>/dev/null | grep -cE '^ok[[:space:]]' || true)
+steps=$(wc -l <"$state/steps" | tr -d ' ')
+failed_steps=$(tr '\n' ' ' <"$state/failed" | sed 's/ $//')
 line="local-ci-summary: $group: $steps steps, $go_tests Go tests passed in $go_pkgs packages"
-[ "$failed" = 0 ] || line="$line, FAILED: ${failed_steps[*]}"
+[ -z "$failed_steps" ] || line="$line, FAILED: $failed_steps"
 echo "$line"
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "$line" >>"$GITHUB_STEP_SUMMARY"
-exit "$failed"
+[ -z "$failed_steps" ]

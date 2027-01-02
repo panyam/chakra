@@ -25,9 +25,9 @@ export interface SessionRow {
   status: "" | "running" | "waiting";
   // updated is when the session last had a turn, in ms, or 0 when unknown.
   updated: number;
-  // kind is the session's profile, or "" for chat.
+  // kind is the product that built the session, or "" for chat.
   kind: string;
-  // product is the profile whose pages show the session. It is kind, or "" for
+  // product is the one whose pages show the session. It is kind, or "" for
   // a kind with no pages, which chat shows.
   product: string;
   // provider is the browser's provider that the session runs on, on a server
@@ -44,8 +44,8 @@ export interface SessionRow {
 // product and session it shows. query is the ?layout= to keep on links.
 export interface PageInfo {
   page: "home" | "list" | "session";
-  // profile is the product, or "" for chat and on the home page.
-  profile: string;
+  // product is whose page this is, or "" for chat and on the home page.
+  product: string;
   // base is where the product's pages are, such as "/code/".
   base: string;
   sessionId: string;
@@ -114,7 +114,7 @@ export function createSessionsStore(
   const [busy, setBusy] = createSignal(false);
   const [source, setSource] = createSignal<ListSource>("");
   const [stale, setStale] = createSignal(false);
-  const [sources, setSources] = createSignal<SessionSource[] | null>(page.profile ? null : []);
+  const [sources, setSources] = createSignal<SessionSource[] | null>(page.product ? null : []);
   const [rows, setRows] = createStore<SessionRow[]>([]);
 
   const listHref = `${page.base}sessions${page.query}`;
@@ -127,7 +127,7 @@ export function createSessionsStore(
     if (source() !== "server") showOwn();
   };
   const show = (all: SessionRow[]) =>
-    setRows(reconcile(page.page === "home" ? all : all.filter((r) => r.product === page.profile), { key: "id" }));
+    setRows(reconcile(page.page === "home" ? all : all.filter((r) => r.product === page.product), { key: "id" }));
   const showOwn = () => show(settings().sessions.map(ownRow));
   showOwn();
 
@@ -162,14 +162,14 @@ export function createSessionsStore(
   };
 
   const start = (sourceIds: string[] = []) =>
-    open(async () => (await client.createSession({ profile: page.profile, ...(sourceIds.length ? { sourceIds } : {}) })).sessionId);
+    open(async () => (await client.createSession({ product: page.product, ...(sourceIds.length ? { sourceIds } : {}) })).sessionId);
 
   // readSources asks once. The next refresh asks again after a failure.
   const readSources = async (): Promise<void> => {
     if (page.page !== "list" || sources()) return;
     try {
-      const { profiles } = await client.listProfiles({});
-      setSources(profiles.find((p) => p.name === page.profile)?.sources ?? []);
+      const { products } = await client.listProducts({});
+      setSources(products.find((p) => p.name === page.product)?.sources ?? []);
     } catch {
       setStale(true);
     }
@@ -291,8 +291,8 @@ function serverRow(s: Session): SessionRow {
     title: s.title || (s.sessionId === DEFAULT_ID ? "Default session" : "(no title)"),
     status: s.status === SessionStatus.RUNNING ? "running" : s.status === SessionStatus.WAITING ? "waiting" : "",
     updated: s.updatedAt ? timestampMs(s.updatedAt) : 0,
-    kind: s.profile,
-    product: s.path ? s.profile : "",
+    kind: s.product,
+    product: s.path ? s.product : "",
     provider: "",
     sources: (s.sources ?? []).map((x) => x.name).join(", "),
     sourceIds: (s.sources ?? []).map((x) => x.id),
@@ -301,7 +301,7 @@ function serverRow(s: Session): SessionRow {
 }
 
 function ownRow(s: SessionEntry): SessionRow {
-  const kind = s.profile ?? "";
+  const kind = s.product ?? "";
   return { id: s.id, title: s.label, status: "", updated: 0, kind, product: kind, provider: s.provider, sources: "", sourceIds: [], sourceNames: [] };
 }
 

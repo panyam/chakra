@@ -1,7 +1,7 @@
 """Runs τ²-bench's airline domain on the Go agent, one arm after another
 (#568), and prints outcome and violations per arm.
 
-    uv run run.py --live qwen3-4b --profile ~/.agentchat/exercise-agents.json \\
+    uv run run.py --live qwen3-4b --profile ~/.chakra/exercise-agents.json \\
         --binary /path/to/tau2 --outdir tau2-runs
 
 τ²-bench saves each arm's conversations under --outdir, and a rerun resumes

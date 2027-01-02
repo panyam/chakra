@@ -137,7 +137,7 @@ function pageInfo(): PageInfo {
   const layout = new URLSearchParams(location.search).get("layout");
   return {
     page: (d.page ?? "session") as PageInfo["page"],
-    profile: d.profile ?? "",
+    product: d.product ?? "",
     base: d.base ?? "/",
     sessionId: d.sessionId ?? "",
     query: layout ? `?layout=${encodeURIComponent(layout)}` : "",

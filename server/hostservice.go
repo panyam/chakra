@@ -49,9 +49,9 @@ type HostService struct {
 	build SessionBuilder
 	// private hides sessions from anyone without the id. See WithPrivateSessions.
 	private bool
-	// profiles are the other kinds of session this server builds. See
-	// WithProfile.
-	profiles []Profile
+	// products are the other kinds of session this server builds. See
+	// WithProduct.
+	products []Product
 	// chatSources are what every chat session works on. See WithChatSources.
 	chatSources []Source
 	links       Links
@@ -59,21 +59,25 @@ type HostService struct {
 	identity Identity
 }
 
-// Profile is a kind of session a server builds besides its default, such as
-// agentweb's coding agent (#178). Sessions of every profile live in the same
+// Product is a kind of session a server builds besides its default, such as
+// agentweb's coding agent (#178). Sessions of every product live in the same
 // SessionManager, and ListSessions returns them all.
-type Profile struct {
-	// Name is what CreateSessionRequest.profile asks for, such as "coding".
+//
+// A product isn't a profile. A profile, the --profile flag, is an account,
+// with its keys, its config and its sessions. One server runs one profile and
+// can have several products.
+type Product struct {
+	// Name is what CreateSessionRequest.product asks for, such as "coding".
 	// "" and "chat" mean the default and can't be used.
 	Name string
 
-	// Title and Description are what ListProfiles returns for a "new
+	// Title and Description are what ListProducts returns for a "new
 	// session" picker, such as "Coding agent" and a line on what it can do.
 	// Both are optional.
 	Title       string
 	Description string
 
-	// Path is where this profile's pages are served, such as "/code/". The
+	// Path is where this product's pages are served, such as "/code/". The
 	// list of its sessions is at sessions under it, and each session is at
 	// sessions/{id}. Empty serves no pages. It can't be ChatPath.
 	Path string
@@ -100,13 +104,13 @@ type Profile struct {
 	Close func(id string)
 }
 
-// ChatPath is where the default profile's pages are served.
+// ChatPath is where the default product's pages are served.
 const ChatPath = "/chat/"
 
-// WithProfile adds a kind of session CreateSession can build by name. Its
+// WithProduct adds a kind of session CreateSession can build by name. Its
 // sessions' ids start with the name and a dash, so the name can't hold a dash.
-func WithProfile(p Profile) Option {
-	return func(s *HostService) { s.profiles = append(s.profiles, p) }
+func WithProduct(p Product) Option {
+	return func(s *HostService) { s.products = append(s.products, p) }
 }
 
 // WithChatSources says what every chat session works on, such as the folders the
@@ -282,15 +286,15 @@ func NewHostService(app *host.App) *HostService {
 // concurrent conversations. The manager's default session backs the empty
 // session_id; CreateSession mints new ones from the manager's factory.
 //
-// It panics on a profile whose name is empty, "chat" or holds a dash, since
+// It panics on a product whose name is empty, "chat" or holds a dash, since
 // that is a mistake in the server's own setup.
 func NewHostServiceWithSessions(mgr *SessionManager, opts ...Option) *HostService {
 	s := &HostService{sessions: mgr}
 	for _, o := range opts {
 		o(s)
 	}
-	for _, p := range s.profiles {
-		if err := mgr.addProfile(p); err != nil {
+	for _, p := range s.products {
+		if err := mgr.addProduct(p); err != nil {
 			panic(err)
 		}
 	}
@@ -517,7 +521,7 @@ func (s *HostService) InterruptToolCalls(ctx context.Context, req *connect.Reque
 
 // ListCommands returns the selected session's slash commands, in
 // registration order. Extensions add commands, so sessions of different
-// profiles can list different ones.
+// products can list different ones.
 func (s *HostService) ListCommands(ctx context.Context, req *connect.Request[webv1.ListCommandsRequest]) (*connect.Response[webv1.ListCommandsResponse], error) {
 	app, err := s.appFor(ctx, req.Msg.GetSessionId())
 	if err != nil {
@@ -673,13 +677,13 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 	if err != nil {
 		return nil, err
 	}
-	name := req.Msg.GetProfile()
-	profiled := name != "" && name != "chat"
-	if req.Msg.GetProvider() != nil && (profiled || s.build == nil) {
+	name := req.Msg.GetProduct()
+	productd := name != "" && name != "chat"
+	if req.Msg.GetProvider() != nil && (productd || s.build == nil) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("this server picks the model itself and takes no provider"))
 	}
-	if profiled {
-		return s.createProfileSession(ctx, name, owner, req.Msg.GetSourceIds())
+	if productd {
+		return s.createProductSession(ctx, name, owner, req.Msg.GetSourceIds())
 	}
 	if len(req.Msg.GetSourceIds()) > 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a chat session has no sources to pick"))
@@ -705,26 +709,26 @@ func (s *HostService) CreateSession(ctx context.Context, req *connect.Request[we
 	return connect.NewResponse(&webv1.CreateSessionResponse{SessionId: id}), nil
 }
 
-// createProfileSession builds a session of the named profile and adds it to
+// createProductSession builds a session of the named product and adds it to
 // the roster. An unknown name is InvalidArgument, and it lists the names this
 // server has.
-func (s *HostService) createProfileSession(ctx context.Context, name, owner string, sources []string) (*connect.Response[webv1.CreateSessionResponse], error) {
+func (s *HostService) createProductSession(ctx context.Context, name, owner string, sources []string) (*connect.Response[webv1.CreateSessionResponse], error) {
 	var have []string
-	for _, p := range s.profiles {
+	for _, p := range s.products {
 		if p.Name != name {
 			have = append(have, p.Name)
 			continue
 		}
-		id, err := s.sessions.createProfile(ctx, name, owner, sources)
+		id, err := s.sessions.createProduct(ctx, name, owner, sources)
 		if errors.Is(err, ErrBadSource) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
 		if err != nil {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("profile %q: %w", name, err))
+			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("product %q: %w", name, err))
 		}
 		return connect.NewResponse(&webv1.CreateSessionResponse{SessionId: id}), nil
 	}
-	return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("no session profile %q on this server (have chat%s)", name, joinNames(have)))
+	return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("no session product %q on this server (have chat%s)", name, joinNames(have)))
 }
 
 func joinNames(names []string) string {
@@ -763,7 +767,7 @@ func (s *HostService) WriteProcess(ctx context.Context, req *connect.Request[web
 }
 
 // ListSessions returns every conversation the server hosts, newest
-// updated_at first, with each one's profile, page, title, times, owner and
+// updated_at first, with each one's product, page, title, times, owner and
 // status.
 // With a store configured, it returns the durable roster merged with any
 // live-only ids. The durable roster holds every persisted run id, so a
@@ -802,13 +806,13 @@ func (s *HostService) ListSessions(ctx context.Context, req *connect.Request[web
 }
 
 // SessionPath is the page that shows session id, such as
-// "/code/sessions/coding-1a2b". It is empty when the session's profile has no
+// "/code/sessions/coding-1a2b". It is empty when the session's product has no
 // pages. It goes by the id alone, so the session needn't exist.
 func (s *HostService) SessionPath(id string) string {
 	base := ChatPath
-	if name := profileOf(id); name != "" {
+	if name := productOf(id); name != "" {
 		base = ""
-		for _, p := range s.profiles {
+		for _, p := range s.products {
 			if p.Name == name {
 				base = p.Path
 			}
@@ -823,12 +827,12 @@ func (s *HostService) SessionPath(id string) string {
 // sessionProto is a session as the RPCs return it.
 func (s *HostService) sessionProto(info SessionInfo) *webv1.Session {
 	sources := info.Sources
-	if profileOf(info.ID) == "" {
+	if productOf(info.ID) == "" {
 		sources = s.chatSources
 	}
 	return &webv1.Session{
 		SessionId: info.ID,
-		Profile:   profileOf(info.ID),
+		Product:   productOf(info.ID),
 		Path:      s.SessionPath(info.ID),
 		Title:     info.Title,
 		CreatedAt: timestampOf(info.CreatedAt),
@@ -860,20 +864,20 @@ func timestampOf(t time.Time) *timestamppb.Timestamp {
 	return timestamppb.New(t)
 }
 
-// ListProfiles returns the default chat profile, then each registered
-// profile in the order WithProfile added them. It needs no session and no
+// ListProducts returns the default chat product, then each registered
+// product in the order WithProduct added them. It needs no session and no
 // signed-in user, so a page can show the picker before anything else. Sources
 // can hold paths on the server's machine, so with WithIdentity only a
 // signed-in caller gets them.
-func (s *HostService) ListProfiles(ctx context.Context, _ *connect.Request[webv1.ListProfilesRequest]) (*connect.Response[webv1.ListProfilesResponse], error) {
-	resp := &webv1.ListProfilesResponse{Profiles: []*webv1.ProfileInfo{{Name: "chat", Path: ChatPath, Title: "Chat"}}}
+func (s *HostService) ListProducts(ctx context.Context, _ *connect.Request[webv1.ListProductsRequest]) (*connect.Response[webv1.ListProductsResponse], error) {
+	resp := &webv1.ListProductsResponse{Products: []*webv1.ProductInfo{{Name: "chat", Path: ChatPath, Title: "Chat"}}}
 	_, err := s.subject(ctx)
-	for _, p := range s.profiles {
-		info := &webv1.ProfileInfo{Name: p.Name, Path: p.Path, Title: p.Title, Description: p.Description}
+	for _, p := range s.products {
+		info := &webv1.ProductInfo{Name: p.Name, Path: p.Path, Title: p.Title, Description: p.Description}
 		if err == nil {
 			info.Sources = sourceProtos(p.sources(ctx))
 		}
-		resp.Profiles = append(resp.Profiles, info)
+		resp.Products = append(resp.Products, info)
 	}
 	return connect.NewResponse(resp), nil
 }

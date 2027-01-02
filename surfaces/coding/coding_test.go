@@ -14,7 +14,7 @@ import (
 )
 
 func TestBuildNeedsDirAndRoot(t *testing.T) {
-	if _, err := (Profile{Root: t.TempDir()}).Build(context.Background()); err == nil || !strings.Contains(err.Error(), "Dir and Root") {
+	if _, err := (Spec{Root: t.TempDir()}).Build(context.Background()); err == nil || !strings.Contains(err.Error(), "Dir and Root") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -70,7 +70,7 @@ func codingDir(t *testing.T) string {
 // switched without bypassing the wrapper, so those sessions have none.
 func TestBuildKeepsConnectionsUnlessTheProviderIsWrapped(t *testing.T) {
 	dir := codingDir(t)
-	app, err := Profile{Dir: dir, Root: t.TempDir(), Active: "other", Model: "llama-big"}.Build(context.Background())
+	app, err := Spec{Dir: dir, Root: t.TempDir(), Active: "other", Model: "llama-big"}.Build(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestBuildKeepsConnectionsUnlessTheProviderIsWrapped(t *testing.T) {
 		t.Errorf("switch: %v", err)
 	}
 
-	wrapped, err := Profile{Dir: dir, Root: t.TempDir(), WrapProvider: func(p agent.Provider) agent.Provider { return p }}.Build(context.Background())
+	wrapped, err := Spec{Dir: dir, Root: t.TempDir(), WrapProvider: func(p agent.Provider) agent.Provider { return p }}.Build(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestBuildKeepsConnectionsUnlessTheProviderIsWrapped(t *testing.T) {
 
 func TestBuildAttachesTheRunStore(t *testing.T) {
 	st := store.NewInMemoryRunStore()
-	app, err := Profile{Dir: codingDir(t), Root: t.TempDir(), RunStore: st}.Build(context.Background())
+	app, err := Spec{Dir: codingDir(t), Root: t.TempDir(), RunStore: st}.Build(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

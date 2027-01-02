@@ -9,7 +9,9 @@
 # exercises more than a single greet tool.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DATA="${AGENTCHAT_PG_DIR:-$HOME/.agentchat}"
+DATA="$HOME/.chakra/playground"
+[ -e "$DATA" ] || [ ! -e "$HOME/.agentchat/pg.db" ] || DATA="$HOME/.agentchat"
+DATA="${AGENTCHAT_PG_DIR:-$DATA}"
 PORT="${PG_PORT:-8787}"
 mkdir -p "$DATA" "$DATA/pg-blobs"
 

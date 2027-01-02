@@ -37,7 +37,7 @@ the configured connections at runtime.
 - `/fork` branches the conversation. `/sessions` lists saved sessions and switches
   between them, and `/resume <id>` reopens one. Sessions persist to the SQLite
   file, so they survive restarts.
-- Large tool outputs are offloaded to `~/.agentchat/pg-blobs/`. Each is replaced
+- Large tool outputs are offloaded to `~/.chakra/playground/pg-blobs/`. Each is replaced
   by a stub, and the model can query the full output with `read_tool_result`.
 
 `--ui plain` (or piping) falls back to the line-based REPL.
