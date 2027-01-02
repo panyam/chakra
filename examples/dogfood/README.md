@@ -90,6 +90,7 @@ any of them can approve a call. Each command runs in a sandbox with no network.
 | Command | What happens |
 |---|---|
 | `git status`, `diff`, `log`, `show`, `add`; `ls`, `cat`, `rg`; `go test`, `vet`, `build` | runs |
+| `cd`, in front of any of those, as in `cd host && go test ./...` | runs |
 | `git commit`, `git switch`, and any command without a rule | asks, then runs in the sandbox |
 | `git push`, `gh` | asks, then runs outside the sandbox, since both need the network |
 | `git push --force` | refused |

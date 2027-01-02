@@ -25,6 +25,9 @@ func TestDogfoodShellAsksBeforeTheRiskyCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	root, remote := filepath.Join(base, "repo"), filepath.Join(base, "remote.git")
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for _, args := range [][]string{
 		{"init", "-q", "--bare", remote},
 		{"init", "-qb", "main", root},
@@ -80,6 +83,9 @@ func TestDogfoodShellAsksBeforeTheRiskyCommands(t *testing.T) {
 		{[]string{"git", "add", "a.txt"}, false, runs, "exited 0"},
 		{[]string{"cat", "a.txt"}, false, runs, "exited 0"},
 		{[]string{"cat", "../outside.txt"}, false, asks, "private"},
+		{[]string{"bash", "-lc", "cd sub && cat ../a.txt"}, false, runs, "exited 0"},
+		{[]string{"bash", "-lc", "cd .. && cat outside.txt"}, false, asks, "private"},
+		{[]string{"bash", "-lc", "cd sub && touch b.txt"}, false, asks, "exited 0"},
 		{[]string{"git", "switch", "-qc", "work"}, false, asks, "exited 0"},
 		{[]string{"git", "commit", "-qm", "second"}, false, asks, "exited 0"},
 		{[]string{"git", "push", "--force", "origin", "work"}, true, refused, "rewrites shared history"},
