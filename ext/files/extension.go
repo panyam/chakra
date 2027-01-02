@@ -199,7 +199,7 @@ func (e *Extension) chooseHunks(ctx context.Context, info agent.ToolCallInfo, pr
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Apply %d changes to %s? Untick any you don't want.\n", len(hunks), path)
-	src := e.content(args)
+	src := e.content(args, hunks)
 	props := map[string]any{}
 	keys := make([]string, len(hunks))
 	width := len(strconv.Itoa(len(hunks)))
@@ -283,7 +283,7 @@ func (e *Extension) renderEditApproval(_ context.Context, info agent.ToolCallInf
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "Apply %d change(s) to %s?\n", len(hunks), path)
-		src := e.content(args)
+		src := e.content(args, hunks)
 		for _, h := range hunks {
 			b.WriteString("\n")
 			writeHunk(&b, src, h)
@@ -365,20 +365,33 @@ func (e *Extension) writeTargetExists(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// content returns the text of the file the call edits. It returns "" when the
-// file can't be read or no longer has the call's expect_hash, since the edit
-// then gets refused, and the lines there now aren't the ones it is about.
-func (e *Extension) content(args map[string]any) string {
+// content returns the text the call's hunks were written against. It returns ""
+// when the edit would be refused now: the file can't be read, or the lines the
+// hunks touch aren't the ones the agent saw. A change elsewhere in the file
+// doesn't matter, since the lines in the prompt are still the ones that go.
+func (e *Extension) content(args map[string]any, hunks []hunk) string {
 	path, _ := args["path"].(string)
 	wr, rel, err := e.src.resolve(path)
 	if err != nil {
 		return ""
 	}
 	b, err := wr.h.ReadFile(rel)
-	if err != nil || Hash(string(b)) != args["expect_hash"] {
+	if err != nil {
 		return ""
 	}
-	return string(b)
+	current := string(b)
+	expect, _ := args["expect_hash"].(string)
+	versions, err := e.src.sinceHash(wr.abs(rel), current, expect)
+	if err != nil {
+		return ""
+	}
+	base := versions[0].text
+	if placed, err := place(base, hunks); err == nil {
+		if _, clash := rebase(base, current, placed); len(clash) > 0 {
+			return ""
+		}
+	}
+	return base
 }
 
 // writeHunk renders one change to src. A range shows every line it replaces,

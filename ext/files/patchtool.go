@@ -67,6 +67,8 @@ func (s *Source) applyPatch(args map[string]any) *core.ToolResult {
 	if err != nil {
 		return toolError("apply_patch: " + err.Error())
 	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
 	ops, err := s.planPatch(patches)
 	if err != nil {
 		return toolError("apply_patch: " + err.Error() + ". No file was changed.")
@@ -74,6 +76,7 @@ func (s *Source) applyPatch(args map[string]any) *core.ToolResult {
 	if err := s.commitPatch(ops); err != nil {
 		return toolError("apply_patch: " + err.Error())
 	}
+	s.seePatch(ops)
 
 	var b strings.Builder
 	b.WriteString("Patch applied:\n")
@@ -105,6 +108,24 @@ func (s *Source) applyPatch(args map[string]any) *core.ToolResult {
 	return &core.ToolResult{
 		Content:           []core.Content{{Type: "text", Text: strings.TrimRight(b.String(), "\n")}},
 		StructuredContent: map[string]any{"files": files},
+	}
+}
+
+// seePatch records what a patch found in each file and what it left there.
+func (s *Source) seePatch(ops []patchOp) {
+	for _, op := range ops {
+		from, to := op.wr.abs(op.rel), op.wr.abs(op.rel)
+		if op.to != nil {
+			to = op.to.abs(op.toRel)
+		}
+		if op.fp.Kind == kindDelete || to != from {
+			s.seen.remove(from)
+		} else if op.had {
+			s.seen.add(from, op.old, byOthers)
+		}
+		if op.fp.Kind != kindDelete {
+			s.seen.add(to, op.nw, byAgent)
+		}
 	}
 }
 
