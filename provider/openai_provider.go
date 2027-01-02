@@ -354,8 +354,8 @@ func (p *OpenAI) Generate(ctx context.Context, req agent.ProviderRequest) (*agen
 		Usage   *oaUsage   `json:"usage"`
 		Timings *oaTimings `json:"timings"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&full); err != nil {
-		return nil, fmt.Errorf("agent: decode completion: %w", err)
+	if err := decodeReply(resp.Body, &full, "completion"); err != nil {
+		return nil, err
 	}
 	if len(full.Choices) == 0 {
 		return nil, fmt.Errorf("agent: completion had no choices")

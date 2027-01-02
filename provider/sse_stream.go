@@ -37,7 +37,7 @@ type sseStream struct {
 // decoding the next SSE event only when the queue is empty. A read can return
 // a partial event together with io.EOF. Recv decodes that event first and
 // surfaces EOF on the next call. A cancelled context takes precedence over a
-// read error.
+// read error. A connection that breaks is agent.ErrReplyCut.
 func (s *sseStream) Recv() (agent.Delta, error) {
 	for {
 		if len(s.queue) > 0 {
@@ -58,7 +58,10 @@ func (s *sseStream) Recv() (agent.Delta, error) {
 			}
 			// A read can return a partial event together with io.EOF. Process
 			// the event now and surface EOF on the next call.
-			if !errors.Is(err, io.EOF) || ev.Data == "" {
+			if !errors.Is(err, io.EOF) {
+				return agent.Delta{}, cutOff(err)
+			}
+			if ev.Data == "" {
 				return agent.Delta{}, err
 			}
 			s.done = true

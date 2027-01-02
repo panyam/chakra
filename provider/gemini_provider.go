@@ -180,8 +180,8 @@ func (p *Gemini) Generate(ctx context.Context, req agent.ProviderRequest) (*agen
 	}
 	defer resp.Body.Close()
 	var full geminiResponse
-	if err := json.NewDecoder(resp.Body).Decode(&full); err != nil {
-		return nil, fmt.Errorf("agent: decode generateContent: %w", err)
+	if err := decodeReply(resp.Body, &full, "generateContent"); err != nil {
+		return nil, err
 	}
 	_, safeToReal := toolNameMaps(req.Tools)
 	out := &agent.ProviderResponse{}

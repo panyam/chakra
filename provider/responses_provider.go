@@ -214,8 +214,8 @@ func (p *Responses) Generate(ctx context.Context, req agent.ProviderRequest) (*a
 	}
 	defer resp.Body.Close()
 	var full rsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&full); err != nil {
-		return nil, fmt.Errorf("agent: decode response: %w", err)
+	if err := decodeReply(resp.Body, &full, "response"); err != nil {
+		return nil, err
 	}
 	if full.Error != nil {
 		return nil, fmt.Errorf("agent: response failed: %s", full.Error.Message)

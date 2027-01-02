@@ -144,8 +144,8 @@ func (p *Anthropic) Generate(ctx context.Context, req agent.ProviderRequest) (*a
 		StopReason string                  `json:"stop_reason"`
 		Usage      *anthropicUsage         `json:"usage"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&full); err != nil {
-		return nil, fmt.Errorf("agent: decode message: %w", err)
+	if err := decodeReply(resp.Body, &full, "message"); err != nil {
+		return nil, err
 	}
 
 	out := &agent.ProviderResponse{FinishReason: full.StopReason}
