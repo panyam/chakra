@@ -3,6 +3,7 @@ package provider
 import (
 	"fmt"
 	"net/http"
+	"time"
 
 	agent "github.com/panyam/chakra"
 )
@@ -30,6 +31,12 @@ type LlamaCppConfig struct {
 	// seconds, and a new connection to a local server costs well under a
 	// millisecond. A client set here is used as it is.
 	HTTPClient *http.Client
+
+	// IdleTimeout is how long to wait for the next byte of a reply, as in
+	// IdleTimeoutClient. Zero sets no limit, because a local model can read a
+	// long prompt for minutes before its first token. Ignored when HTTPClient
+	// is set.
+	IdleTimeout time.Duration
 
 	// MaxTokens caps each reply's length when a request sets no cap. 0 means
 	// DefaultLocalMaxTokens. A negative value sends none, and llama-server
@@ -96,7 +103,7 @@ func NewLlamaCpp(cfg LlamaCppConfig) (*OpenAI, error) {
 		cfg.Model = "llama.cpp"
 	}
 	if cfg.HTTPClient == nil {
-		cfg.HTTPClient = &http.Client{Transport: noKeepAlive()}
+		cfg.HTTPClient = localClient(&http.Client{Transport: noKeepAlive()}, cfg.IdleTimeout)
 	}
 	return NewOpenAI(OpenAIConfig{
 		NoImages:      cfg.NoImages,
@@ -127,8 +134,14 @@ type OllamaConfig struct {
 	// authenticating proxy.
 	APIKey string
 
-	// HTTPClient overrides http.DefaultClient, as in OpenAIConfig.
+	// HTTPClient overrides the preset's client, which has no time limit.
 	HTTPClient *http.Client
+
+	// IdleTimeout is how long to wait for the next byte of a reply, as in
+	// IdleTimeoutClient. Zero sets no limit, because a local model can read a
+	// long prompt for minutes before its first token. Ignored when HTTPClient
+	// is set.
+	IdleTimeout time.Duration
 
 	// MaxTokens caps each reply's length when a request sets no cap, as in
 	// LlamaCppConfig: 0 means DefaultLocalMaxTokens, and a negative value
@@ -159,6 +172,9 @@ func NewOllama(cfg OllamaConfig) (*OpenAI, error) {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultOllamaBaseURL
 	}
+	if cfg.HTTPClient == nil {
+		cfg.HTTPClient = localClient(http.DefaultClient, cfg.IdleTimeout)
+	}
 	return NewOpenAI(OpenAIConfig{
 		NoImages:      cfg.NoImages,
 		Audio:         cfg.Audio,
@@ -187,8 +203,14 @@ type VLLMConfig struct {
 	// with --api-key or a proxy in front of one.
 	APIKey string
 
-	// HTTPClient overrides http.DefaultClient, as in OpenAIConfig.
+	// HTTPClient overrides the preset's client, which has no time limit.
 	HTTPClient *http.Client
+
+	// IdleTimeout is how long to wait for the next byte of a reply, as in
+	// IdleTimeoutClient. Zero sets no limit, because a local model can read a
+	// long prompt for minutes before its first token. Ignored when HTTPClient
+	// is set.
+	IdleTimeout time.Duration
 
 	// MaxTokens caps each reply's length when a request sets no cap, as in
 	// LlamaCppConfig: 0 means DefaultLocalMaxTokens, and a negative value
@@ -223,6 +245,9 @@ func NewVLLM(cfg VLLMConfig) (*OpenAI, error) {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultVLLMBaseURL
 	}
+	if cfg.HTTPClient == nil {
+		cfg.HTTPClient = localClient(http.DefaultClient, cfg.IdleTimeout)
+	}
 	var extra map[string]any
 	if cfg.Thinking != nil {
 		extra = map[string]any{"chat_template_kwargs": map[string]any{"enable_thinking": *cfg.Thinking}}
@@ -249,6 +274,14 @@ func llamaCppBody(thinking *bool) map[string]any {
 		body["chat_template_kwargs"] = map[string]any{"enable_thinking": *thinking}
 	}
 	return body
+}
+
+// localClient is base with limit, where zero sets none.
+func localClient(base *http.Client, limit time.Duration) *http.Client {
+	if limit == 0 {
+		return base
+	}
+	return IdleTimeoutClient(base, limit)
 }
 
 // noKeepAlive is http.DefaultTransport's settings, with connection reuse off.

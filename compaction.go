@@ -204,7 +204,7 @@ func (c *SummarizingCompactor) summarize(ctx context.Context, head []Message) (s
 			Text: "Conversation excerpt to summarize:\n\n" + renderHistory(head),
 		}},
 	}
-	resp, err := c.cfg.Provider.Generate(ctx, req)
+	resp, err := generate(ctx, c.cfg.Provider, req)
 	if err != nil {
 		return "", fmt.Errorf("agent: summarizing head: %w", err)
 	}

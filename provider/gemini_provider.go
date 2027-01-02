@@ -72,7 +72,9 @@ type GeminiConfig struct {
 	// doesn't think, which answers 400 to thinkingConfig.
 	NoThoughts bool
 
-	// HTTPClient overrides http.DefaultClient. A caller that authenticates
+	// HTTPClient overrides the provider's client. Nil uses IdleTimeoutClient(nil, 0), which
+	// gives up when the server sends nothing for ten minutes. A client set here
+	// is used as it is, so wrap it in IdleTimeoutClient to keep that limit. A caller that authenticates
 	// with something other than an API key, such as an Entra token, sets a
 	// client whose transport adds it. An overall client timeout also bounds
 	// streaming reads, so prefer per-request ctx deadlines for streams.
@@ -112,7 +114,7 @@ func NewGemini(cfg GeminiConfig) (*Gemini, error) {
 	}
 	hc := cfg.HTTPClient
 	if hc == nil {
-		hc = http.DefaultClient
+		hc = IdleTimeoutClient(nil, 0)
 	}
 	var b [4]byte
 	_, _ = rand.Read(b[:])

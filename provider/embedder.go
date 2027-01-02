@@ -25,7 +25,9 @@ type OpenAIEmbedderConfig struct {
 	// Model is the embedding model identifier sent on every request.
 	Model string
 
-	// HTTPClient overrides http.DefaultClient.
+	// HTTPClient overrides the embedder's client. Nil uses IdleTimeoutClient(nil, 0), which
+	// gives up when the server sends nothing for ten minutes. A client set here
+	// is used as it is, so wrap it in IdleTimeoutClient to keep that limit.
 	HTTPClient *http.Client
 
 	// TracerProvider opts the embedder into an agent.embed span per call,
@@ -51,7 +53,7 @@ func NewOpenAIEmbedder(cfg OpenAIEmbedderConfig) (*OpenAIEmbedder, error) {
 	}
 	hc := cfg.HTTPClient
 	if hc == nil {
-		hc = http.DefaultClient
+		hc = IdleTimeoutClient(nil, 0)
 	}
 	tp := cfg.TracerProvider
 	if tp == nil {
