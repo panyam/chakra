@@ -1809,6 +1809,7 @@ pkg github.com/panyam/chakra/provider, const GuidedDialectLlamaCpp GuidedDialect
 pkg github.com/panyam/chakra/provider, const GuidedDialectOllama GuidedDialect
 pkg github.com/panyam/chakra/provider, const GuidedDialectVLLM GuidedDialect
 pkg github.com/panyam/chakra/provider, const PlaceholderThoughtSignature
+pkg github.com/panyam/chakra/provider, func CutOff(error) error
 pkg github.com/panyam/chakra/provider, func IdleTimeoutClient(*http.Client, time.Duration) *http.Client
 pkg github.com/panyam/chakra/provider, func NewAnthropic(AnthropicConfig) (*Anthropic, error)
 pkg github.com/panyam/chakra/provider, func NewFailover(FailoverConfig) (*Failover, error)

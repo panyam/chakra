@@ -71,7 +71,7 @@ func (s *sseStream) Recv() (agent.Delta, error) {
 			// A read can return a partial event together with io.EOF. Process
 			// the event now and surface EOF on the next call.
 			if !errors.Is(err, io.EOF) {
-				return agent.Delta{}, cutOff(err)
+				return agent.Delta{}, CutOff(err)
 			}
 			s.ended = true
 		}
@@ -82,7 +82,7 @@ func (s *sseStream) Recv() (agent.Delta, error) {
 		deltas, done, derr := s.decode(payload)
 		if derr != nil {
 			if s.ended && s.mustFinish && !json.Valid([]byte(payload)) {
-				return agent.Delta{}, cutOff(derr) // the event itself was cut
+				return agent.Delta{}, CutOff(derr) // the event itself was cut
 			}
 			return agent.Delta{}, derr
 		}
@@ -99,7 +99,7 @@ func (s *sseStream) Recv() (agent.Delta, error) {
 // end is the error for a body that has ended, which is io.EOF for a whole reply.
 func (s *sseStream) end() error {
 	if s.mustFinish && !s.finished {
-		return cutOff(io.ErrUnexpectedEOF)
+		return CutOff(io.ErrUnexpectedEOF)
 	}
 	return io.EOF
 }

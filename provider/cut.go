@@ -12,10 +12,14 @@ import (
 	agent "github.com/panyam/chakra"
 )
 
-// cutOff wraps an error from reading a reply's body as agent.ErrReplyCut, so the
+// CutOff wraps an error from reading a reply's body as agent.ErrReplyCut, so the
 // Runner sends the call again (#806). Silence keeps its own error. So do a
 // cancel and a client's own time limit, since the caller chose to stop there.
-func cutOff(err error) error {
+//
+// A Provider with its own transport calls it on a read that failed after the
+// server began to answer, and on io.ErrUnexpectedEOF for a reply that ended
+// before its finish marker.
+func CutOff(err error) error {
 	var nerr net.Error
 	switch {
 	case errors.Is(err, agent.ErrReplySilent), errors.Is(err, agent.ErrReplyCut),
@@ -40,7 +44,7 @@ func decodeReply(body io.Reader, v any, what string) error {
 		if errors.Is(err, io.EOF) {
 			err = io.ErrUnexpectedEOF // an empty body, not the end of a reply
 		}
-		err = cutOff(err)
+		err = CutOff(err)
 	}
 	return fmt.Errorf("agent: decode %s: %w", what, err)
 }

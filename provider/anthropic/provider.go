@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -500,11 +501,13 @@ func (p *Provider) Generate(ctx context.Context, req agent.ProviderRequest) (*ag
 	}
 	// The SDK refuses a non-streaming call whose max_tokens could run past
 	// ten minutes, so Generate streams and folds the events into a message.
-	events := p.client.Messages.NewStreaming(ctx, b.params, b.opts...)
+	events := p.open(ctx, b)
 	defer events.Close()
 	var msg sdk.Message
+	stopped := false
 	for events.Next() {
 		ev := events.Current()
+		stopped = stopped || ev.Type == "message_stop"
 		if ev.Type == "message_start" {
 			p.dropped.Add(int64(countDropped(ev.Message.RawJSON())))
 		}
@@ -514,6 +517,9 @@ func (p *Provider) Generate(ctx context.Context, req agent.ProviderRequest) (*ag
 	}
 	if err := events.Err(); err != nil {
 		return nil, err
+	}
+	if !stopped && msg.StopReason == "" {
+		return nil, provider.CutOff(io.ErrUnexpectedEOF)
 	}
 	out := &agent.ProviderResponse{
 		FinishReason: string(msg.StopReason),
@@ -540,7 +546,8 @@ func (p *Provider) Generate(ctx context.Context, req agent.ProviderRequest) (*ag
 // Stream implements agent.Provider. The SDK's events map onto chakra's
 // deltas: thinking and text deltas, a tool_use block's start and its argument
 // fragments, then the stop reason and the usage. Recv returns io.EOF after
-// message_stop.
+// message_stop, and agent.ErrReplyCut when the reply breaks off or ends with
+// neither a stop reason nor message_stop (#806).
 func (p *Provider) Stream(ctx context.Context, req agent.ProviderRequest) (agent.Stream, error) {
 	if err := check(req); err != nil {
 		return nil, err
@@ -550,7 +557,33 @@ func (p *Provider) Stream(ctx context.Context, req agent.ProviderRequest) (agent
 	if err != nil {
 		return nil, err
 	}
-	return &stream{events: p.client.Messages.NewStreaming(ctx, b.params, b.opts...), names: names, p: p, b: b}, nil
+	return &stream{events: p.open(ctx, b), names: names, p: p, b: b}, nil
+}
+
+// open sends the request. It marks a failed read of the reply's body as
+// agent.ErrReplyCut. The SDK's Err also returns failed requests and errors the
+// server sent, and its types don't always tell them apart.
+func (p *Provider) open(ctx context.Context, b built) *ssestream.Stream[sdk.MessageStreamEventUnion] {
+	opts := append(slices.Clip(b.opts), option.WithMiddleware(markCut))
+	return p.client.Messages.NewStreaming(ctx, b.params, opts...)
+}
+
+func markCut(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
+	resp, err := next(req)
+	if err == nil && resp.StatusCode == http.StatusOK {
+		resp.Body = cutBody{resp.Body}
+	}
+	return resp, err
+}
+
+type cutBody struct{ io.ReadCloser }
+
+func (b cutBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && err != io.EOF {
+		err = provider.CutOff(err)
+	}
+	return n, err
 }
 
 type stream struct {
@@ -576,6 +609,9 @@ func (s *stream) Recv() (agent.Delta, error) {
 		if !s.events.Next() {
 			if err := s.events.Err(); err != nil {
 				return agent.Delta{}, err
+			}
+			if s.msg.StopReason == "" {
+				return agent.Delta{}, provider.CutOff(io.ErrUnexpectedEOF)
 			}
 			return agent.Delta{}, io.EOF
 		}
