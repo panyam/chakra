@@ -5,6 +5,8 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/panyam/mcpkit/core"
+
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/memory"
 )
@@ -112,6 +114,9 @@ type GraphQuery struct {
 	// Retrievers probe the data for the question before the first call.
 	// None leaves StageRetrieval out.
 	Retrievers []memory.Retriever
+	// Principal returns who is asking, for Retrievers that filter by it. See
+	// memory.RetrievalConfig.Principal.
+	Principal func(context.Context) *core.Claims
 	// Ledger is shown after the history on every call. Nil leaves
 	// StageLedger out. Declare it with NewSlotsWith and AsUser, so its
 	// message goes as RoleUser like the preset's others.
@@ -195,7 +200,7 @@ func (g GraphQuery) Config() (agent.RunnerConfig, error) {
 	}
 
 	if len(g.Retrievers) > 0 {
-		st := memory.NewRetrievalStage(memory.RetrievalConfig{Retrievers: g.Retrievers, Budget: t.RetrievalBudget, AsUser: true})
+		st := memory.NewRetrievalStage(memory.RetrievalConfig{Retrievers: g.Retrievers, Principal: g.Principal, Budget: t.RetrievalBudget, AsUser: true})
 		st.Name = StageRetrieval
 		cfg.StepStages = append(cfg.StepStages, st)
 	}

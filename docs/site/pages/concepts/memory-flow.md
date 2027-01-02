@@ -144,6 +144,8 @@ func WithSlots(cfg agent.RunnerConfig) (agent.RunnerConfig, error) {
 |---|---|
 | `memory.Retriever` | one source, such as a repo map |
 | `RetrievalConfig.Budget` | token cap on what gets injected |
+| `RetrievalConfig.Principal` | who is asking, passed to every retriever |
+| `memory.NewInMemoryRetriever` | a small document set, with readers listed on each document |
 | `memory.NewRetrievalStage` | runs the retrievers before step 1 |
 
 ## See also

@@ -14,6 +14,20 @@ each turn. It works over any `agent.MemoryStore`, such as the in-process stores 
   parallel, merges their snippets by score, trims them to a token budget, and adds them as one
   message just before the user's. A `Retriever` can sit over the memory store, a vector index, a
   repo map or a database. `NewRetriever` makes one from a function.
+- `RetrievalConfig.Principal` returns the signed-in person, and every retriever gets it in its
+  query. `NewInMemoryRetriever` searches a small set of documents and returns only what that
+  person may read. Each document lists its readers, and `Everyone` marks a public one:
+
+  ```go sketch
+  docs, err := memory.NewInMemoryRetriever("desk", []memory.Document{
+  	{Source: "hours.md", Text: "The desk opens at nine.", Readers: []string{memory.Everyone}},
+  	{Source: "maya.md", Text: "Maya's refund is $34.", Readers: []string{"maya"}},
+  })
+  stage := memory.NewRetrievalStage(memory.RetrievalConfig{
+  	Retrievers: []memory.Retriever{docs},
+  	Principal:  signedIn, // the same function as host.PolicyConfig.Principal
+  })
+  ```
 
 Injected context never goes into the history. The stage adds it to the request for that turn
 only, so it does not pile up across turns or in a stored run.

@@ -13,3 +13,6 @@ dependencies = [
 
 [tool.uv]
 package = false
+# vertexai pins google-cloud-aiplatform to 1.71.1, and its security fix is
+# only in 1.133.0. 2.x is untested here. Drop this once AgentDyn drops vertexai.
+override-dependencies = ["google-cloud-aiplatform>=1.133.0,<2"]

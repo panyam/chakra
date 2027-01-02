@@ -279,7 +279,8 @@ Ask these in order.
    record into one `StepRecord` per step, so a TurnEnd continuation counts as
    what came back from a step with no tool call. Context a turn gathers
    before its first call, such as a repo map or a database probe, goes
-   through `memory.NewRetrievalStage` (#280). It is a turn stage that acts on step 1,
+   through `memory.NewRetrievalStage` (#280). Its `Principal` tells each retriever who is
+   asking, so search can leave out what they may not read (#637). It is a turn stage that acts on step 1,
    so jaala and other callers of the Runner get it without a host, and the
    host gets it through `Extension.StepStages`. Use a transient
    `ContextStage` instead only for context that needs the host's state, as
