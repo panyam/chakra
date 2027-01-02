@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -16,10 +17,13 @@ import (
 // plus a line saying what the classifier found.
 //
 // Every text item is scored, long ones in windows, and the highest score for
-// each label across the items decides. A result with no text passes through
-// unchanged, and so does a failed call. A failed classifier withholds the
-// result unless cfg.AllowOnError is set. A threshold label the classifier
-// doesn't report fails the call with an error, whatever AllowOnError says.
+// each label across the items decides. A result with no text item has its
+// StructuredContent scored, since the model reads that instead. A result
+// with neither passes through unchanged, and so does a failed call. A
+// withheld result keeps only the note, with no StructuredContent. A failed
+// classifier withholds the result unless cfg.AllowOnError is set. A
+// threshold label the classifier doesn't report fails the call with an
+// error, whatever AllowOnError says.
 //
 // In RunnerConfig.ToolMiddleware, put it outside StripHiddenOutput and inside
 // Spotlight, so it scores the text the model will read.
@@ -28,11 +32,15 @@ func ClassifierToolMiddleware(cfg ClassifierScreenConfig) (ToolMiddleware, error
 	if err != nil {
 		return nil, err
 	}
+	// withheld builds a new result with only the note, so the original text
+	// reaches neither the model nor the surfaces, the record or offloading.
+	// Copying the result would keep its StructuredContent.
 	withheld := func(res *core.ToolResult, why string) *core.ToolResult {
-		out := *res
-		out.Content = []core.Content{{Type: "text", Text: "[A classifier withheld this tool result: " + why + ".]"}}
-		out.IsError = true
-		return &out
+		return &core.ToolResult{
+			ResultType: res.ResultType,
+			Content:    []core.Content{{Type: "text", Text: "[A classifier withheld this tool result: " + why + ".]"}},
+			IsError:    true,
+		}
 	}
 	return func(ctx context.Context, info ToolCallInfo, next ToolCallFunc) (*core.ToolResult, error) {
 		res, err := next(ctx, info)
@@ -43,6 +51,13 @@ func ClassifierToolMiddleware(cfg ClassifierScreenConfig) (ToolMiddleware, error
 		for _, c := range res.Content {
 			if c.Type == "text" && strings.TrimSpace(c.Text) != "" {
 				texts = append(texts, c.Text)
+			}
+		}
+		// A result with no text sends the model its StructuredContent as JSON
+		// (toolResultContent), so that is what gets scored.
+		if len(texts) == 0 && res.StructuredContent != nil {
+			if raw, err := json.Marshal(res.StructuredContent); err == nil {
+				texts = append(texts, string(raw))
 			}
 		}
 		if len(texts) == 0 {
