@@ -168,6 +168,49 @@ A profile is a folder with a `config.json` and, if you like, a `workspace.json`.
 no server. `up` finds agentweb beside agentchat or on PATH, and `make install` puts both in one
 folder. The server's output is in `server.log`, beside the sessions.
 
+### Choose how it behaves with a preset
+
+Say your `work` profile has your keys and your sessions. In one session you want an agent that
+writes code, and in another one that reviews it and can't touch a file. A profile says whose agent it
+is. A preset says how it behaves, so one profile can run both.
+
+```bash
+agentchat --profile work --workspace ~/src/app --preset coding
+agentchat --profile work --workspace ~/src/app --preset reviewer
+```
+
+| `--preset` | You get |
+|---|---|
+| `coding` | a prompt for coding, and the [stuck detector](#catch-a-model-that-repeats-itself) |
+| `reviewer` | a prompt for reviewing, and only the tools that read |
+| `mine` | the folder `~/.chakra/presets/mine`. It wins over a built-in of the same name |
+| `./presets/mine` | that folder |
+| `coding,mine` | both, in order |
+| `coding,-stuck` | `coding` without one part |
+
+A preset's folder holds any of these:
+
+| File | What it says |
+|---|---|
+| `prompt.md` | the prompt |
+| `preset.json` | `{"description": "Reviews, can't edit", "tools": "read-only", "maxSteps": 40, "stuck": {}}` |
+| `workspace.json` | [workspace settings](#add-commands-language-servers-and-a-repo-map), such as shell rules and checks |
+
+| Rule | Detail |
+|---|---|
+| a preset wins over the config | its `maxSteps` replaces the config's |
+| prompts add up | the preset's comes first, then the config's `instructions`. `coding,-prompt` leaves only yours |
+| lists add up | shell rules, commands and checks join. A later one with the same name replaces an earlier one |
+| `read-only` can't be undone by a later preset | only `-tools` drops it |
+| a part is a key of the two JSON files, or `prompt` | `-checks`, `-shell`, `-commands` and `-formatters` work too |
+| no keys, connections or sandbox settings | those belong to the profile, and a preset with one doesn't load |
+
+`read-only` goes by what each tool says about itself. A command marked `"readOnly": true`, such as the
+tests, still runs.
+
+On a server, each new session can pick a preset by name: on the web page, with `/sessions new reviewer`
+here, or with `CreateSessionRequest.preset`. A session keeps its preset for good, also after a restart.
+
 ### Run headless with `agentchat exec`
 
 `exec` runs one task with no UI and exits, for CI and scripts. It takes every flag below, plus its own.
@@ -314,7 +357,7 @@ Every flag reads an `AGENTCHAT_` variable too: `--base-url` is `AGENTCHAT_BASE_U
 | `--no-checkpoint` | off | no snapshot before writes, so no `/undo` |
 | `--checkpoint-store` | the first root | where snapshots live |
 | `--workspace-config` | | commands, language servers, repo map (below) |
-| `--preset` | | `coding` adds the coding agent's stuck detector to the config |
+| `--preset` | | [how the agent behaves](#choose-how-it-behaves-with-a-preset), such as `coding` or `reviewer` |
 | `--exporter` | off | telemetry: `stdout`, `otlp` or `auto` |
 | `--otlp-endpoint` | `localhost:4317` | OTLP gRPC collector |
 
@@ -785,7 +828,7 @@ A relative folder is read under every workspace root. A skill's folder can be a 
 | `/sessions` | recent sessions, newest first |
 | `/sessions more`, `/sessions find <text>` | pages older sessions; searches by id |
 | `/sessions <id>`, `/resume <id>` | resumes a session |
-| `/sessions new`, `/sessions rename <id> <title>`, `/sessions delete <id>` | with `--connect` |
+| `/sessions new [preset]`, `/sessions rename <id> <title>`, `/sessions delete <id>` | with `--connect` |
 | `/fork [new-id]` | forks the current session |
 | `/add-dir <path>` | adds a workspace root |
 | `/undo`, `/checkpoints` | with `--workspace` |

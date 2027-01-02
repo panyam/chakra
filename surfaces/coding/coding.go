@@ -20,6 +20,7 @@ import (
 	"github.com/panyam/chakra/ext/exec"
 	"github.com/panyam/chakra/host"
 	agentsurfaces "github.com/panyam/chakra/surfaces"
+	"github.com/panyam/chakra/surfaces/presets"
 	"github.com/panyam/mcpkit/core"
 )
 
@@ -37,6 +38,9 @@ type Spec struct {
 	// Root is the workspace the file and exec tools are confined to.
 	// Required.
 	Root string
+
+	// Preset is a presets.Parse spec, such as "reviewer". Empty is "coding".
+	Preset string
 
 	// Provider replaces the config's connection when set, as the harness's
 	// scripted model does.
@@ -87,30 +91,6 @@ type Spec struct {
 	// Workspace.Roots are extra roots, after Root. Build fills in the config,
 	// the connection and the stores above.
 	App agentsurfaces.AppSpec
-}
-
-// Preset turns on what the coding agent adds to any config, which today is
-// the stuck detector (#285). It leaves timings out of the comparison, so two
-// test runs that fail the same way count as a repeat. A config's own stuck
-// block keeps its counts and policy, and there is still one detector.
-func Preset(cfg *host.Config) {
-	if cfg.Stuck == nil {
-		cfg.Stuck = &host.StuckDetectorConfig{}
-	}
-	cfg.Stuck.IgnoreTimings = true
-}
-
-// ApplyPreset applies a surface's --preset flag to cfg: "coding", or empty
-// for none.
-func ApplyPreset(name string, cfg *host.Config) error {
-	switch name {
-	case "":
-	case "coding":
-		Preset(cfg)
-	default:
-		return fmt.Errorf("--preset %q: the only preset is \"coding\"", name)
-	}
-	return nil
 }
 
 // Build makes the session's App. It is shaped as a SessionManager factory.
@@ -167,7 +147,15 @@ func (p Spec) Build(context.Context) (*host.App, error) {
 		prov = p.WrapProvider(prov)
 	}
 
-	Preset(cfg)
+	name := p.Preset
+	if name == "" {
+		name = presets.Coding
+	}
+	preset, err := presets.Parse(name)
+	if err != nil {
+		return nil, err
+	}
+	preset.Apply(cfg)
 
 	spec := p.App
 	spec.Config = cfg
@@ -176,7 +164,7 @@ func (p Spec) Build(context.Context) (*host.App, error) {
 	if p.CheckpointStore != "" {
 		spec.Workspace.CheckpointStore = p.CheckpointStore
 	}
-	if err := spec.Workspace.LoadFile(filepath.Join(p.Dir, WorkspaceFile)); err != nil {
+	if err := preset.LoadWorkspace(&spec.Workspace, filepath.Join(p.Dir, WorkspaceFile)); err != nil {
 		return nil, err
 	}
 	if p.Sandbox != nil && spec.Workspace.Exec != nil {

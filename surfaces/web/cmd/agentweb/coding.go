@@ -125,6 +125,7 @@ func codingProduct(o codingOptions) (web.Product, error) {
 		return coding.Spec{
 			Dir:             o.dir,
 			Root:            roots[0],
+			Preset:          session.Preset,
 			Provider:        o.provider(),
 			Active:          o.active,
 			Model:           o.model,

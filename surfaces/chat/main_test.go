@@ -10,6 +10,7 @@ import (
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/chakra/host"
+	"github.com/panyam/chakra/surfaces/presets"
 )
 
 // TestStartupBannerNamesActiveConnection is the regression for issue #61. A
@@ -128,7 +129,7 @@ func TestWorkspaceConfigLoadsFile(t *testing.T) {
 	if err := root.ParseFlags([]string{"--workspace", "/repo", "--workspace-config", file}); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := workspaceConfig(v)
+	cfg, err := workspaceConfig(v, &presets.Preset{})
 	if err != nil {
 		t.Fatalf("workspaceConfig: %v", err)
 	}
@@ -143,7 +144,7 @@ func TestWorkspaceConfigLoadsFile(t *testing.T) {
 	if err := root.ParseFlags([]string{"--workspace", "/repo"}); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := workspaceConfig(v); err != nil || cfg.Exec != nil {
+	if cfg, err := workspaceConfig(v, &presets.Preset{}); err != nil || cfg.Exec != nil {
 		t.Fatalf("no --workspace-config must leave exec off: %+v, %v", cfg.Exec, err)
 	}
 }
