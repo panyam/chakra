@@ -316,9 +316,18 @@ func TestDetachedProcessPollsMoreThanOnce(t *testing.T) {
 	_, sc := callProc(t, src, ExecCommandTool, map[string]any{"cmd": helperCmd(t, "tick"), "detach": true, "yield_ms": 300})
 	pid, _ := sc["pid"].(int)
 	t.Cleanup(func() { syscall.Kill(-pid, syscall.SIGKILL) })
-	for range 2 {
-		if out, _ := callProc(t, src, WriteStdinTool, map[string]any{"session_id": sc["session_id"], "yield_ms": 300}); !strings.Contains(out, "tick") {
-			t.Errorf("poll: %q", out)
+	// On a busy machine the helper can take more than a second to print its
+	// first tick, so each round polls until one arrives.
+	for round := range 2 {
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			out, _ := callProc(t, src, WriteStdinTool, map[string]any{"session_id": sc["session_id"], "yield_ms": 300})
+			if strings.Contains(out, "tick") {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("round %d: no tick in 30s, last poll: %q", round+1, out)
+			}
 		}
 	}
 }

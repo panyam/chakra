@@ -43,6 +43,14 @@ AGENTS_TIMEOUT := -timeout 600s
 
 include scripts/home.mk
 
+# How many modules test, test-examples and vet run at once. CI sets it from the
+# machine's cores (scripts/ci.sh). The slowest modules start first, so none of
+# them is left running alone at the end.
+JOBS ?= 1
+SLOWEST := examples/agents examples/coding-agent ext/exec ext/lsp examples/attach-exercise host surfaces
+slowest_first = $(filter $(1),$(SLOWEST)) $(filter-out $(SLOWEST),$(1))
+each_module = python3 scripts/each_module.py
+
 .PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live responses-live attach-exercise ui-builder-exercise voice-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
@@ -62,16 +70,10 @@ build: ## Build every module
 	done
 
 test: ## Test every module (not the examples)
-	@for m in $(MODULES); do \
-		echo "==> test $$m"; \
-		(cd $$m && go test ./... $(GOTESTFLAGS)) || exit 1; \
-	done
+	@$(each_module) test $(JOBS) 'go test ./... $(GOTESTFLAGS)' $(call slowest_first,$(MODULES))
 
 test-examples: ## Test the SDK examples (and the host exercise)
-	@for m in $(EXAMPLES); do \
-		echo "==> test $$m"; \
-		(cd $$m && go test ./... $(GOTESTFLAGS) $$([ $$m = examples/agents ] && echo $(AGENTS_TIMEOUT))) || exit 1; \
-	done
+	@$(each_module) test $(JOBS) 'go test ./... $(GOTESTFLAGS) $$([ $$m = examples/agents ] && echo $(AGENTS_TIMEOUT))' $(call slowest_first,$(EXAMPLES))
 	@echo "==> test benchmarks/terminal-bench and benchmarks/tools (python)"
 	@cd benchmarks/terminal-bench && python3 -m unittest discover -q -p 'test_*.py'
 	@python3 -m unittest discover -q -s benchmarks/tools -p 'test_*.py'
@@ -89,10 +91,7 @@ $(addprefix ci-,$(CI_GROUPS)): ## Run one CI group (scripts/ci.sh)
 testall: test test-examples check-fmt api-report check-no-binaries check-ext-isolation check-dep-consistency ## Everything CI runs
 
 vet: ## go vet every module
-	@for m in $(MODULES) $(EXAMPLES); do \
-		echo "==> vet $$m"; \
-		(cd $$m && go vet ./...) || exit 1; \
-	done
+	@$(each_module) vet $(JOBS) 'go vet ./...' $(MODULES) $(EXAMPLES)
 
 fmt: ## gofmt every module
 	@gofmt -l -w $$(git ls-files '*.go')
