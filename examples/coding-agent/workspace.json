@@ -113,6 +113,17 @@
         },
         {
           "prefix": [
+            "buf",
+            [
+              "generate",
+              "lint"
+            ]
+          ],
+          "decision": "allow",
+          "justification": "writes the generated protobuf code; its plugins run in the sandbox, as go test does"
+        },
+        {
+          "prefix": [
             "git",
             [
               "status",
@@ -142,6 +153,13 @@
             ]
           ],
           "decision": "allow"
+        },
+        {
+          "prefix": [
+            "cd"
+          ],
+          "decision": "allow",
+          "justification": "the rest of the script is judged on its own, and a folder outside the session still asks"
         },
         {
           "prefix": [
