@@ -3,6 +3,10 @@ pkg github.com/panyam/chakra, const AskOnce AskAnswer
 pkg github.com/panyam/chakra, const AskSession AskAnswer
 pkg github.com/panyam/chakra, const AwaitAgentToolName
 pkg github.com/panyam/chakra, const CancelAgentToolName
+pkg github.com/panyam/chakra, const ClassifyInbound ClassifySeam
+pkg github.com/panyam/chakra, const ClassifyReply ClassifySeam
+pkg github.com/panyam/chakra, const ClassifyStreamChunk ClassifySeam
+pkg github.com/panyam/chakra, const ClassifyToolResult ClassifySeam
 pkg github.com/panyam/chakra, const DefaultListRunsLimit
 pkg github.com/panyam/chakra, const DefaultRunPageLimit
 pkg github.com/panyam/chakra, const DeltaFinish DeltaKind
@@ -339,6 +343,8 @@ pkg github.com/panyam/chakra, method (Capabilities) CanGuide(*GuidedDecoding) bo
 pkg github.com/panyam/chakra, method (Capabilities) CanPenalize(*SamplingPenalties) bool
 pkg github.com/panyam/chakra, method (Capabilities) Sendable(*SamplingPenalties) *SamplingPenalties
 pkg github.com/panyam/chakra, method (CharTokenEstimator) Estimate([]Message) int
+pkg github.com/panyam/chakra, method (Classification) Score(string) (float64, bool)
+pkg github.com/panyam/chakra, method (ClassifierFunc) Classify(context.Context, ClassifySeam, []string) ([]Classification, error)
 pkg github.com/panyam/chakra, method (Embedding) Cosine(Embedding) float64
 pkg github.com/panyam/chakra, method (Part) Size() int
 pkg github.com/panyam/chakra, method (Plan) String() string
@@ -434,7 +440,12 @@ pkg github.com/panyam/chakra, type Choice struct, Args core.RawJSON
 pkg github.com/panyam/chakra, type Choice struct, Claimed bool
 pkg github.com/panyam/chakra, type Choice struct, Note string
 pkg github.com/panyam/chakra, type ChooseFunc func(context.Context, ToolCallInfo) (Choice, error)
+pkg github.com/panyam/chakra, type Classification []LabelScore
+pkg github.com/panyam/chakra, type Classifier interface
+pkg github.com/panyam/chakra, type Classifier interface, Classify(context.Context, ClassifySeam, []string) ([]Classification, error)
+pkg github.com/panyam/chakra, type ClassifierFunc func(context.Context, ClassifySeam, []string) ([]Classification, error)
 pkg github.com/panyam/chakra, type ClassifyFunc func(context.Context, ToolCallInfo) (CallClass, bool)
+pkg github.com/panyam/chakra, type ClassifySeam string
 pkg github.com/panyam/chakra, type ClientSource struct
 pkg github.com/panyam/chakra, type ClientSourceOption func(*ClientSource)
 pkg github.com/panyam/chakra, type CompactionInfo struct
@@ -619,6 +630,9 @@ pkg github.com/panyam/chakra, type JudgeScreenConfig struct
 pkg github.com/panyam/chakra, type JudgeScreenConfig struct, AllowOnError bool
 pkg github.com/panyam/chakra, type JudgeScreenConfig struct, Instructions string
 pkg github.com/panyam/chakra, type JudgeScreenConfig struct, Provider Provider
+pkg github.com/panyam/chakra, type LabelScore struct
+pkg github.com/panyam/chakra, type LabelScore struct, Label string
+pkg github.com/panyam/chakra, type LabelScore struct, Score float64
 pkg github.com/panyam/chakra, type ListMemoriesRequest struct
 pkg github.com/panyam/chakra, type ListMemoriesRequest struct, Limit int
 pkg github.com/panyam/chakra, type ListMemoriesRequest struct, Namespace string
