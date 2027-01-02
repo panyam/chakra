@@ -1198,6 +1198,7 @@ pkg github.com/panyam/chakra, var ErrMaxSteps
 pkg github.com/panyam/chakra, var ErrNoToolCall
 pkg github.com/panyam/chakra, var ErrNotAvailableNow
 pkg github.com/panyam/chakra, var ErrNotReadOnly
+pkg github.com/panyam/chakra, var ErrReplyCut
 pkg github.com/panyam/chakra, var ErrReplySilent
 pkg github.com/panyam/chakra, var ErrRunDeleteUnsupported
 pkg github.com/panyam/chakra, var ErrSignalAbort
