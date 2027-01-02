@@ -612,6 +612,7 @@ type geminiResponse struct {
 		BlockReason string `json:"blockReason"`
 	} `json:"promptFeedback"`
 	UsageMetadata *geminiUsage `json:"usageMetadata"`
+	Error         streamError  `json:"error"`
 }
 
 // parts returns the first candidate's parts. The provider asks for one
@@ -692,6 +693,9 @@ func (s *geminiStream) decode(payload string) ([]agent.Delta, bool, error) {
 	var chunk geminiResponse
 	if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
 		return nil, false, fmt.Errorf("agent: bad SSE event: %w", err)
+	}
+	if chunk.Error.sent {
+		return nil, false, chunk.Error.err()
 	}
 	var out []agent.Delta
 	for _, part := range chunk.parts() {

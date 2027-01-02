@@ -777,8 +777,9 @@ type oaChunk struct {
 		FinishReason *string     `json:"finish_reason"`
 		Logprobs     *oaLogprobs `json:"logprobs"`
 	} `json:"choices"`
-	Usage   *oaUsage   `json:"usage"`
-	Timings *oaTimings `json:"timings"`
+	Usage   *oaUsage    `json:"usage"`
+	Timings *oaTimings  `json:"timings"`
+	Error   streamError `json:"error"`
 }
 
 // openaiStream adapts the SSE body to the Stream interface via servicekit's
@@ -811,6 +812,9 @@ func (s *openaiStream) decode(payload string) ([]agent.Delta, bool, error) {
 	var chunk oaChunk
 	if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
 		return nil, false, fmt.Errorf("agent: bad SSE chunk: %w", err)
+	}
+	if chunk.Error.sent {
+		return nil, false, chunk.Error.err()
 	}
 	return s.chunkDeltas(chunk), false, nil
 }

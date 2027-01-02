@@ -281,3 +281,38 @@ func TestACutToolCallDoesNotRun(t *testing.T) {
 		t.Errorf("%+v %v after %d calls, and look ran %d times", res, err, calls.Load(), ran)
 	}
 }
+
+func TestAnErrorSentPartwayFailsTheTurn(t *testing.T) {
+	for name, event := range map[string]string{
+		"openai":        `{"error":{"message":"overloaded","type":"server_error"}}`,
+		"openai string": `{"error":"overloaded"}`,
+		"gemini":        `{"error":{"code":503,"message":"overloaded","status":"UNAVAILABLE"}}`,
+		"anthropic":     `{"type":"error","error":{"type":"overloaded_error","message":"overloaded"}}`,
+		"responses":     `{"type":"error","code":"server_error","message":"overloaded"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := wires[strings.Fields(name)[0]]
+			srv, calls := replying(t, endsHere, w.half+"data: "+event+"\n\n", w.half+w.finish)
+			p, err := w.build(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := turn(t, p, nil); err == nil || !strings.HasSuffix(err.Error(), "overloaded") || calls.Load() != 1 {
+				t.Errorf("%v after %d calls, want the server's error after one", err, calls.Load())
+			}
+		})
+	}
+}
+
+// Some servers write "error": null in every event.
+func TestANullErrorIsNoError(t *testing.T) {
+	w := wires["openai"]
+	srv, _ := replying(t, endsHere, strings.Replace(w.half, `{"choices"`, `{"error":null,"choices"`, 1)+w.finish)
+	p, err := w.build(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, err := readAll(t, p); text != "half" || err != nil {
+		t.Errorf("%q, %v", text, err)
+	}
+}

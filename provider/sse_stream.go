@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -105,3 +106,30 @@ func (s *sseStream) end() error {
 
 // Close implements Stream: it closes the underlying response body.
 func (s *sseStream) Close() error { return s.body.Close() }
+
+// streamError is the "error" field of a stream event, which a server sends when
+// it fails after it began to answer. Servers write an object with a message, or
+// only a string. The Runner doesn't send such a call again, since many of these
+// errors are permanent (#806).
+type streamError struct {
+	sent bool
+	text string
+}
+
+func (e *streamError) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return nil
+	}
+	*e = streamError{sent: true, text: string(b)}
+	var obj struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(b, &obj) == nil && obj.Message != "" {
+		e.text = obj.Message
+	} else {
+		json.Unmarshal(b, &e.text)
+	}
+	return nil
+}
+
+func (e streamError) err() error { return fmt.Errorf("agent: stream error: %s", e.text) }
