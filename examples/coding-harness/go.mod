@@ -68,7 +68,7 @@ require (
 	github.com/panyam/mcpkit/ext/auth v0.8.39 // indirect
 	github.com/panyam/mcpkit/ext/skills v0.8.39 // indirect
 	github.com/panyam/oneauth v0.5.0 // indirect
-	github.com/panyam/servicekit v0.2.21 // indirect
+	github.com/panyam/servicekit v0.3.0 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/pgvector/pgvector-go v0.4.1 // indirect
 	github.com/redis/go-redis/v9 v9.21.0 // indirect

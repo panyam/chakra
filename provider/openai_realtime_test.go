@@ -49,14 +49,22 @@ func playServer(t *testing.T, lines []wsLine) *OpenAIRealtime {
 		next := func() (map[string]any, error) {
 			for {
 				var m map[string]any
-				if err := conn.ReadJSON(&m); err != nil || m["type"] != "input_audio_buffer.append" {
+				_, data, err := conn.ReadMessage()
+				if err == nil {
+					err = json.Unmarshal(data, &m)
+				}
+				if err != nil || m["type"] != "input_audio_buffer.append" {
 					return m, err
 				}
 			}
 		}
 		for i, l := range lines {
 			if !l.Sent {
-				if err := conn.WriteJSON(l.Msg); err != nil {
+				data, err := json.Marshal(l.Msg)
+				if err == nil {
+					err = conn.WriteMessage(wshttp.TextMessage, data)
+				}
+				if err != nil {
 					t.Errorf("message %d: %v", i, err)
 					return
 				}
@@ -71,8 +79,8 @@ func playServer(t *testing.T, lines []wsLine) *OpenAIRealtime {
 				t.Errorf("message %d:\n got %v\nwant %v", i, canon(got), want)
 			}
 		}
-		// 1000 is a normal close. The client reads what was sent before it.
-		_ = conn.WriteControl(8, []byte{0x03, 0xE8}, time.Now().Add(time.Second))
+		// The client reads what was sent before the close.
+		_ = conn.WriteClose(wshttp.CloseCodeNormal, "", time.Now().Add(time.Second))
 		_, _ = next()
 	}))
 	t.Cleanup(srv.Close)

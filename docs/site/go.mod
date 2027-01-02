@@ -20,7 +20,7 @@ require (
 	github.com/morrisxyang/xreflect v0.0.0-20231001053442-6df0df9858ba // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect
 	github.com/panyam/goutils v0.1.21 // indirect
-	github.com/panyam/servicekit v0.2.21 // indirect
+	github.com/panyam/servicekit v0.3.0 // indirect
 	github.com/panyam/templar v0.1.11 // indirect
 	github.com/radovskyb/watcher v1.0.7 // indirect
 	golang.org/x/net v0.65.0 // indirect
