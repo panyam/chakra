@@ -13,7 +13,8 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - #623 has 6 of 8 tickets closed. PR 814 closed #626 and #628: the record keeps only what the caller heard, and they can talk while a tool runs. `make voice-exercise` passes 20 of 20 scripted calls at 6d11ee52. The five tasks with a cut-in passed 15 of 15 live calls on `gpt-realtime-2.1` (`examples/voice/README.md`). Next is #630, then #627.
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - mcpkit follow-up: panyam/mcpkit#1816.
-- This run: PR 817 merged, and closed #689.
+- #542 (CPU guard classifiers, not active): PR 816 added `Classifier`, `ClassifierScreen` and `provider.TEIClassifier`. Next is guard-bench with a TEI arm and hugot arms (pure Go, and `-tags ORT`). panyam/iplane#484 waits on it.
+- This run: PR 816 merged. Its CI timed out three times on a loaded machine, in different tests each time, and passed once #821 and #822 landed.
 
 ## Across threads
 

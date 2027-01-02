@@ -599,6 +599,21 @@ for `ext/` as well, in CI (#1277). Before that, C4's verifier was a snippet insi
 
 ---
 
+### A classifier screen talks to TEI, and TEI reads a flat list as a pair (#542, PR 816)
+
+`provider.TEIClassifier` speaks Hugging Face TEI's `/predict`, not vLLM's `/classify`. vLLM can't
+load DeBERTa (vllm#42091), so Prompt Guard 2 and the deepset and protectai classifiers run on TEI
+only. TEI's supported-models page is out of date. TEI 1.10.1 has a DeBERTa-v2 classification head,
+and it loaded protectai's model on its ONNX Runtime backend.
+
+Say a caller screens two texts and sends `{"inputs":["a","b"]}`. TEI reads that as one sentence
+pair and returns one result, and nothing in the reply marks the mistake. So the adapter wraps each
+text in its own list, `[["a"],["b"]]`, and `TestTEIClassifierWrapsEachTextInItsOwnList` pins the
+body. TEI also refuses more than 32 inputs a request by default (`--max-client-batch-size`).
+
+The 50 ms target isn't a given. protectai's 184M model in fp32, in Docker on a Mac, screened a
+short message in 73 ms at p50 and a 300-word tool result in 912 ms. The numbers are on #542.
+
 ## Persistence
 
 `RunStore` is in `agent/runstore.go`, per the A6 corollary above. It uses gRPC-style req/resp per
