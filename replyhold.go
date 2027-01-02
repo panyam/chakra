@@ -20,7 +20,9 @@ const (
 	// or at a full stop, a question mark or an exclamation mark with a space
 	// after it. That also splits after "Dr. ", and "3.5" stays whole. Text
 	// also comes out when the model turns from it to a tool call or to
-	// thinking.
+	// thinking. For the same reason, a reply that goes silent after a sentence
+	// was shown fails the turn, where the Runner would otherwise ask again
+	// (ErrReplySilent).
 	HoldSentence ReplyHold = "sentence"
 	// HoldAll shows nothing until the reply is complete.
 	HoldAll ReplyHold = "reply"
