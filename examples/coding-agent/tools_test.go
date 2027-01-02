@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -104,6 +105,7 @@ func TestArmOfNamesTheEditTools(t *testing.T) {
 		{`{"editTools": ["edit_ranges"]}`, "b", "apply_patch"},
 		{`{"exec": {"checks": [{"name": "vet"}]}}`, "b", "apply_patch+checks"},
 		{`{"exec": {"formatters": [{"name": "gofmt"}]}}`, "b", "apply_patch+checks"},
+		{`{"practiceSet": "coding"}`, "b", "apply_patch+practices-coding"},
 	} {
 		ws := writeJSON(t, tc.ws)
 		if got, err := armOf(config, ws, tc.connection, false); err != nil || got != tc.want {
@@ -167,5 +169,54 @@ func TestWithChecksKeepsTheRestOfTheWorkspace(t *testing.T) {
 	json.Unmarshal([]byte(`{"repoMap": true, "exec": {"sandbox": "platform", "commands": [{"name": "test"}], "checks": [{"name": "vet"}]}}`), &want)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("workspace = %v", got)
+	}
+}
+
+func TestWithPracticesAddsToTheWorkspace(t *testing.T) {
+	path, err := withPractices("workspace.json", "practices.json", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	type workspace struct {
+		RepoMap     bool             `json:"repoMap"`
+		PracticeSet string           `json:"practiceSet"`
+		Practices   []map[string]any `json:"practices"`
+		Exec        struct {
+			Sandbox  string           `json:"sandbox"`
+			Commands []map[string]any `json:"commands"`
+		} `json:"exec"`
+	}
+	var was, got workspace
+	if err := readJSON("workspace.json", &was); err != nil {
+		t.Fatal(err)
+	}
+	if err := readJSON(path, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.PracticeSet != "coding" || len(got.Practices) != 2 || !got.RepoMap || got.Exec.Sandbox != was.Exec.Sandbox || len(got.Exec.Commands) != len(was.Exec.Commands)+1 {
+		t.Errorf("workspace = %+v", got)
+	}
+}
+
+func TestReadTranscriptCountsWhatPracticesSentBack(t *testing.T) {
+	event := func(kind string, step int, reason string) string {
+		b, _ := json.Marshal(reason)
+		return fmt.Sprintf(`{"kind":"runner-event","payload":{"RunnerEvent":{"kind":%q,"step":%d,"reason":%s}}}`+"\n", kind, step, b)
+	}
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	lines := event("turn-continued", 10, "[format-clean] failed (1 of 3). Fix it, then answer again.\n./a.go") +
+		event("turn-continued", 14, "[tests-pass] failed (1 of 3). Fix it, then answer again.\nFAIL") +
+		event("turn-continued", 17, "[tests-pass] failed (2 of 3). Fix it, then answer again.\nFAIL") +
+		event("turn-continued", 18, "the review found a bug") +
+		`{"kind":"summary","payload":{"steps":20,"unverified":["tests-pass couldn't run"]}}` + "\n"
+	if err := os.WriteFile(path, []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var r result
+	if err := (agentchat{}).read(path, &r); err != nil {
+		t.Fatal(err)
+	}
+	if want := "outside=0 sent_back=format-clean:1,tests-pass:2 practice_steps=10 unverified=1 "; !strings.Contains(r.line(), want) {
+		t.Errorf("line = %s\nwant %s", r.line(), want)
 	}
 }

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -114,7 +116,28 @@ type result struct {
 	// Tools counts every tool's calls, with why the refused ones failed.
 	Tools toolCounts `json:"tools,omitempty"`
 
+	// Practices counts the answers that each practice sent back, by its name.
+	// PracticeSteps is how many steps came after the first one, so it is what
+	// the practices added. Unverified has what the run's answer was accepted
+	// without (#694).
+	Practices     map[string]int `json:"practices,omitempty"`
+	PracticeSteps int            `json:"practiceSteps,omitempty"`
+	Unverified    []string       `json:"unverified,omitempty"`
+
 	lookout lookout
+}
+
+// practiceFields is what the line says about practices, and empty for a run
+// that none of them touched.
+func (r result) practiceFields() string {
+	if len(r.Practices)+len(r.Unverified) == 0 {
+		return ""
+	}
+	var back []string
+	for _, n := range slices.Sorted(maps.Keys(r.Practices)) {
+		back = append(back, fmt.Sprintf("%s:%d", n, r.Practices[n]))
+	}
+	return fmt.Sprintf(" sent_back=%s practice_steps=%d unverified=%d", cmp.Or(strings.Join(back, ","), "0"), r.PracticeSteps, len(r.Unverified))
 }
 
 // call counts one tool call of the main agent. edits says it changes a file,
@@ -389,10 +412,10 @@ func (r result) line() string {
 	if r.HandEdit != "" {
 		hand = " hand_edit=" + r.HandEdit
 	}
-	return fmt.Sprintf("%-5s %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s compactions=%s lost_rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d%s %s %s",
+	return fmt.Sprintf("%-5s %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s compactions=%s lost_rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d%s%s %s %s",
 		taskLabel(r.Repo, r.Issue), specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.field("risky_asks", r.RiskyAsks), r.field("other_asks", r.OtherAsks), r.Added, r.Removed,
 		r.ToolCalls, r.field("steps", r.Steps), orDash(r.FirstEdit), r.field("rereads", r.Rereads), r.field("compactions", r.Compactions), r.field("lost_rereads", r.LostRereads), r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits,
-		r.field("edit_chars", r.EditChars), orDash(r.EditCall), r.Outside, hand, usd, r.Duration.Round(time.Second))
+		r.field("edit_chars", r.EditChars), orDash(r.EditCall), r.Outside, r.practiceFields(), hand, usd, r.Duration.Round(time.Second))
 }
 
 // field prints a count, or "-" when the agent doesn't report it.

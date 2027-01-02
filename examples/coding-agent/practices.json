@@ -1,0 +1,15 @@
+{
+  "practiceSet": "coding",
+  "practices": [
+    { "name": "tests-pass", "kind": "command_passes",
+      "with": { "command": "test", "args": ["{dir}"], "extensions": [".go"] } },
+    { "name": "format-clean", "kind": "command_passes",
+      "with": { "command": "format_check", "args": ["{file}"], "extensions": [".go"], "quiet": true } }
+  ],
+  "exec": {
+    "commands": [
+      { "name": "format_check", "argv": ["gofmt", "-l"], "description": "List the named Go file when gofmt would change it.",
+        "args": { "max": 1, "match": "\\./[\\w./-]+\\.go", "paths": true }, "readOnly": true }
+    ]
+  }
+}

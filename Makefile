@@ -310,13 +310,16 @@ CA_COMPACT_AT ?=
 CA_PROMPT_ADD ?=
 # CA_CHECKS=checks.json runs gofmt and go vet after each edit, for one run.
 CA_CHECKS ?=
+# CA_PRACTICES=practices.json checks each answer with the coding practice set,
+# for one run.
+CA_PRACTICES ?=
 # CA_SAVE_REQUESTS=1 keeps each model call's exact request under CA_OUT, for
 # make replay.
 CA_SAVE_REQUESTS ?=
 
 coding-agent-exercise: ## Mission #604 exercise: replay closed issues headless (LIVE=deepseek, AGENT=codex or AGENT=claude; none runs one stub task)
 	@out='$(if $(filter-out agentchat,$(AGENT)),,$(call bench_out,coding))'; \
-	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $(if $(CA_COMPACT_AT),-compact-at $(CA_COMPACT_AT)) $(if $(CA_PROMPT_ADD),-prompt-add '$(CA_PROMPT_ADD)') $(if $(CA_PRESET),-preset $(CA_PRESET)) $(if $(CA_PROMPT_FILE),-prompt-file $(CA_PROMPT_FILE)) $(if $(CA_CHECKS),-checks $(CA_CHECKS)) $(if $(CA_SAVE_REQUESTS),-save-requests) $${out:+-record "$$out"}) && \
+	(cd examples/coding-agent && go run . $(if $(LIVE),-live $(LIVE) -commit '$(BENCH_COMMIT)') $(if $(AGENT),-agent $(AGENT)) $(if $(AGENT_MODEL),-model $(AGENT_MODEL)) $(if $(LIVE)$(AGENT),-tasks $(CA_TASKS)) $(if $(CA_ONLY),-only $(CA_ONLY)) $(if $(CA_OUT),-out $(CA_OUT)) $(if $(CA_SPEC_GIVEN),-spec-given) $(if $(CA_EDIT_TOOLS),-edit-tools $(CA_EDIT_TOOLS)) $(if $(CA_COMPACT_AT),-compact-at $(CA_COMPACT_AT)) $(if $(CA_PROMPT_ADD),-prompt-add '$(CA_PROMPT_ADD)') $(if $(CA_PRESET),-preset $(CA_PRESET)) $(if $(CA_PROMPT_FILE),-prompt-file $(CA_PROMPT_FILE)) $(if $(CA_CHECKS),-checks $(CA_CHECKS)) $(if $(CA_PRACTICES),-practices $(CA_PRACTICES)) $(if $(CA_SAVE_REQUESTS),-save-requests) $${out:+-record "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench coding "$$out"; }
 
 # Small repos with one trap each (#695), to see what a line of the prompt does.

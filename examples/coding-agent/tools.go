@@ -170,15 +170,16 @@ type connectionsFile struct {
 // defaults. They are spelled out even then, so a rerun of the arm passes them
 // and gets the same tools whatever the connection is set to by then. It adds
 // "+checks" when the workspace file runs a check or formatter after each edit,
-// and "+spec-given" when the prompt had the spec's names.
+// "+practices-<set>" when it has a practice set, and "+spec-given" when the prompt had the spec's names.
 func armOf(config, workspace, connection string, specGiven bool) (string, error) {
 	var c connectionsFile
 	if err := readJSON(config, &c); err != nil {
 		return "", err
 	}
 	var ws struct {
-		EditTools []string `json:"editTools"`
-		Exec      struct {
+		EditTools   []string `json:"editTools"`
+		PracticeSet string   `json:"practiceSet"`
+		Exec        struct {
 			Checks     []any `json:"checks"`
 			Formatters []any `json:"formatters"`
 		} `json:"exec"`
@@ -196,6 +197,9 @@ func armOf(config, workspace, connection string, specGiven bool) (string, error)
 	arm := strings.Join(slices.Sorted(slices.Values(tools)), "+")
 	if len(ws.Exec.Checks)+len(ws.Exec.Formatters) > 0 {
 		arm += "+checks"
+	}
+	if ws.PracticeSet != "" {
+		arm += "+practices-" + ws.PracticeSet
 	}
 	if specGiven {
 		arm += "+spec-given"
@@ -315,6 +319,42 @@ func withChecks(workspace, checks, dir string) (string, error) {
 		doc["exec"] = ec
 	}
 	maps.Copy(ec, add)
+	b, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	path, err := filepath.Abs(filepath.Join(dir, "workspace.json"))
+	if err != nil {
+		return "", err
+	}
+	return path, os.WriteFile(path, append(b, '\n'), 0o644)
+}
+
+// withPractices copies workspace into dir with a practices file on top, and
+// returns the copy's path. The file has the workspace file's fields. Its
+// exec.commands join the workspace's own.
+func withPractices(workspace, practices, dir string) (string, error) {
+	var doc, add map[string]any
+	if err := readJSON(workspace, &doc); err != nil {
+		return "", err
+	}
+	if err := readJSON(practices, &add); err != nil {
+		return "", err
+	}
+	if doc == nil {
+		doc = map[string]any{}
+	}
+	if more, ok := add["exec"].(map[string]any); ok {
+		ec, _ := doc["exec"].(map[string]any)
+		if ec == nil {
+			ec = map[string]any{}
+		}
+		own, _ := ec["commands"].([]any)
+		cmds, _ := more["commands"].([]any)
+		ec["commands"] = slices.Concat(own, cmds)
+		add["exec"] = ec
+	}
+	maps.Copy(doc, add)
 	b, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return "", err

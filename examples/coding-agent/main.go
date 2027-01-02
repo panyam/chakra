@@ -44,6 +44,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	preset := fs.String("preset", "coding", "agentchat's --preset: a name, a combination such as coding,reviewer, or the full path of a preset's folder")
 	habitRuns := fs.Int("habits", 0, "run the habit cases this many times each, instead of the tasks (-only takes case names). With no -live, a scripted model answers each one without doing anything")
 	jobs := fs.Int("jobs", 4, "with -habits, how many runs go at once")
+	practicesFile := fs.String("practices", "", "a JSON file of workspace fields, such as practices.json, added to a copy of the workspace file, so practices check each answer")
 	checksFile := fs.String("checks", "", "a JSON file of exec fields, such as checks.json, added to a copy of the workspace file, so checks and formatters run after each edit")
 	commit := fs.String("commit", "", "the chakra commit the agent is built from, kept in run.json")
 	record := fs.String("record", "", "the directory run.json goes to (default: -out), so a run can be kept without its much larger logs")
@@ -90,6 +91,9 @@ func mainErr(argv []string, stdout io.Writer) error {
 	}
 	if *compactAt < 0 {
 		return fmt.Errorf("-compact-at %d: want a number of tokens", *compactAt)
+	}
+	if *agentName != "agentchat" && *practicesFile != "" {
+		return fmt.Errorf("-practices sets what agentchat checks, so it doesn't go with -agent %s", *agentName)
 	}
 	if *agentName != "agentchat" && *checksFile != "" {
 		return fmt.Errorf("-checks sets what agentchat runs after an edit, so it doesn't go with -agent %s", *agentName)
@@ -198,6 +202,14 @@ func mainErr(argv []string, stdout io.Writer) error {
 			return err
 		}
 		if tf.Config, err = changes.write(tf.path(tf.Config), *out); err != nil {
+			return err
+		}
+	}
+	if *practicesFile != "" {
+		if err := os.MkdirAll(*out, 0o755); err != nil {
+			return err
+		}
+		if tf.Workspace, err = withPractices(tf.path(tf.Workspace), *practicesFile, *out); err != nil {
 			return err
 		}
 	}

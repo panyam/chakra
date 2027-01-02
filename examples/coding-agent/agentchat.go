@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -32,6 +33,9 @@ func (agentchat) command(r agentRun) (argv, env []string, err error) {
 	return argv, nil, nil
 }
 
+// sentBack matches the message of a practice that refused an answer.
+var sentBack = regexp.MustCompile(`^\[([^\]]+)\] failed \(\d+ of \d+\)`)
+
 // read fills res from exec's JSON lines: the summary frame's
 // totals, and one ask for each ask-denied frame.
 func (agentchat) read(path string, res *result) error {
@@ -43,7 +47,7 @@ func (agentchat) read(path string, res *result) error {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 64<<20)
 	sawSummary := false
-	calls := 0
+	calls, firstBack := 0, 0
 	read := map[string]*lineSet{}
 	res.Tools = toolCounts{}
 	for sc.Scan() {
@@ -101,6 +105,15 @@ func (agentchat) read(path string, res *result) error {
 				}
 				res.EditChars += textLen(args.Edits) + len(args.Input)
 			}
+			if ev.Kind == "turn-continued" {
+				// A practice's refusal starts with its name in brackets.
+				if m := sentBack.FindStringSubmatch(ev.Reason); m != nil {
+					if res.Practices == nil {
+						res.Practices, firstBack = map[string]int{}, ev.Step
+					}
+					res.Practices[m[1]]++
+				}
+			}
 			if ev.Kind == "compaction" {
 				res.Compactions++
 			}
@@ -138,11 +151,12 @@ func (agentchat) read(path string, res *result) error {
 			}
 		case "summary":
 			var s struct {
-				ToolCalls int      `json:"toolCalls"`
-				Steps     int      `json:"steps"`
-				USD       *float64 `json:"usd"`
-				ExitCode  int      `json:"exitCode"`
-				Usage     struct {
+				ToolCalls  int      `json:"toolCalls"`
+				Steps      int      `json:"steps"`
+				USD        *float64 `json:"usd"`
+				ExitCode   int      `json:"exitCode"`
+				Unverified []string `json:"unverified"`
+				Usage      struct {
 					InputTokens  int `json:"inputTokens"`
 					OutputTokens int `json:"outputTokens"`
 				} `json:"usage"`
@@ -153,11 +167,15 @@ func (agentchat) read(path string, res *result) error {
 			res.ToolCalls, res.USD, res.ExitCode = s.ToolCalls, s.USD, s.ExitCode
 			res.Steps = max(res.Steps, s.Steps)
 			res.InTokens, res.OutTokens = s.Usage.InputTokens, s.Usage.OutputTokens
+			res.Unverified = s.Unverified
 			sawSummary = true
 		}
 	}
 	if err := sc.Err(); err != nil {
 		return err
+	}
+	if firstBack > 0 {
+		res.PracticeSteps = res.Steps - firstBack
 	}
 	if !sawSummary {
 		return fmt.Errorf("%s has no summary frame; see exec.stderr beside it", path)
