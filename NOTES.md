@@ -316,6 +316,11 @@ It used to return every match however many there were. Imagine a loose pattern o
 transcript. Grep would put back inline the payload that offloading had just removed. Context
 multiplies that by `2N+1`, so once we added the field, the bound was no longer optional.
 
+A cap on lines bounds nothing when one line is a minified file. A search matched a line of 1.1 MB, and
+the turn failed for context size, twice, before the agent had edited anything (#826). So a search
+cuts each long line around its match, and says which offset to read on from. One call returns 20,000
+characters at most, also when the model passes a bigger `limit`.
+
 **The cap has to be downstream, and in `ext/exec` it is not** (#41, measured). The paragraph below
 warns against reinventing truncation, and `ext/exec`'s `capBuffer` does exactly that. It keeps 32
 KiB head+tail and drops the middle *inside* `Source.Call`. `OffloadingSource` only ever sees the
