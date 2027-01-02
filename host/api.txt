@@ -251,6 +251,15 @@ pkg github.com/panyam/chakra/host, type BackupModelConfig struct, APIKeyEnv stri
 pkg github.com/panyam/chakra/host, type BackupModelConfig struct, BaseURL string
 pkg github.com/panyam/chakra/host, type BackupModelConfig struct, Model string
 pkg github.com/panyam/chakra/host, type BaseExtension struct
+pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct
+pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, APIKeyEnv string
+pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, AllowOnError bool
+pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, Thresholds []ClassifierThresholdConfig
+pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, URL string
+pkg github.com/panyam/chakra/host, type ClassifierThresholdConfig struct
+pkg github.com/panyam/chakra/host, type ClassifierThresholdConfig struct, Block float64
+pkg github.com/panyam/chakra/host, type ClassifierThresholdConfig struct, Flag float64
+pkg github.com/panyam/chakra/host, type ClassifierThresholdConfig struct, Label string
 pkg github.com/panyam/chakra/host, type CmdKind string
 pkg github.com/panyam/chakra/host, type CmdResult struct
 pkg github.com/panyam/chakra/host, type CmdResult struct, ActiveProvider string
@@ -485,6 +494,7 @@ pkg github.com/panyam/chakra/host, type SamplingConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/host, type SamplingConfig struct, ReviewResponse bool
 pkg github.com/panyam/chakra/host, type ScreeningConfig struct
 pkg github.com/panyam/chakra/host, type ScreeningConfig struct, AllowOnError bool
+pkg github.com/panyam/chakra/host, type ScreeningConfig struct, Classifier *ClassifierScreeningConfig
 pkg github.com/panyam/chakra/host, type ScreeningConfig struct, Hidden string
 pkg github.com/panyam/chakra/host, type ScreeningConfig struct, Judge bool
 pkg github.com/panyam/chakra/host, type ScreeningConfig struct, ToolOutput string

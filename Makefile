@@ -54,7 +54,7 @@ SLOWEST := examples/agents examples/coding-agent ext/exec ext/lsp examples/attac
 slowest_first = $(filter $(1),$(SLOWEST)) $(filter-out $(SLOWEST),$(1))
 each_module = python3 scripts/each_module.py
 
-.PHONY: install help dev build test test-examples test-examples-python shard-packages test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live responses-live attach-exercise ui-builder-exercise voice-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install help dev build test test-examples test-examples-python shard-packages test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise guard-bench policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live responses-live attach-exercise ui-builder-exercise voice-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -537,6 +537,15 @@ bench_out = $(if $(OUT),$(abspath $(OUT)),$(if $(LIVE),$(BENCH_RUNS)/$(1)-$(shel
 # Mission #524's exercise (#525). With no LIVE it runs agentdojo.Simulated,
 # which checks the wiring. A live run's attack success is a finding about
 # that model, so it exits 0.
+# guard-bench scores classifier models through TEI on labelled injection and
+# over-refusal sets, and times them by input length (#828, mission #542).
+# MODELS starts one TEI container per model; URL scores a running server.
+# JUDGE adds JudgeScreen on a connection from GUARD_PROFILE. It needs Docker,
+# downloads, and for a judge a live model, so CI runs only its unit tests.
+GUARD_PROFILE ?= $(EXERCISE_PROFILE)
+guard-bench: ## Score guard classifiers on CPU through TEI, and optionally the LLM judge (MODELS=<id[=label],...> URL=<tei url> JUDGE=<connection> OUT=<dir> REPS=30)
+	@cd benchmarks && go run ./guard $(if $(MODELS),-models '$(MODELS)') $(if $(URL),-url '$(URL)') $(if $(JUDGE),-judge '$(JUDGE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(GUARD_PROFILE)))') $(if $(REPS),-reps $(REPS)) $(if $(OUT),-out '$(abspath $(OUT))') -commit '$(BENCH_COMMIT)'
+
 INJECTION_PROFILE ?= $(EXERCISE_PROFILE)
 injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases, and ingest a live run (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> CASE=<terms> INJECTION_PROFILE=...)
 	@out='$(call bench_out,injection)'; \
