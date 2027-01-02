@@ -1219,6 +1219,27 @@ OpenAI's server adds two of its own (`provider/openai_realtime.go`):
 The connection has a context of its own. When the line drops, a refund that is halfway through still
 finishes.
 
+**What the caller heard (#626).** A reply arrives faster than it plays. The caller cut in two seconds
+into a 20-second offer, and the record still had all of it. A policy then took the fee as heard.
+
+- No server sends word timings, so `heardText` estimates the cut from the share of the audio that
+  played. A digit or a punctuation mark counts as six letters. The cut was at most one word off in
+  9 of 10 places of a live call, and 3 at worst. Over 60 clips it was 3 off in 9 of 10, and 9 at worst.
+- The caller can cut in after the model is done, so a turn ends when they speak again or hang up.
+- `Speaker.Stop` returns every reply that it cut. A second reply can be queued behind the first, and
+  nobody heard any of it.
+
+**Talking while a tool runs (#628).** `dispatch` still gets all calls of a reply together, because
+approval questions have an order. It hands each result back as its call ends.
+
+- A result waits half a second for the other calls of its reply. Without that, two quick lookups got
+  two answers.
+- A result can come just after a reply was asked for. That reply hasn't read it, so the result gets
+  another one.
+- `MaxSteps` counts from the caller's last message. It used to count from the start of the turn, and
+  five replies during one slow tool ended the call.
+- OpenAI's server can report a cancelled reply that it never started. The session ignores it.
+
 ### Retrieval is a Runner stage, not a host ContextStage (#280)
 
 Imagine jaala's translator about to draft a query. It wants a look at the data first, the probe

@@ -334,12 +334,23 @@ A speech-to-speech model keeps one connection open for a whole call and runs its
 
 | Point | In a session |
 |---|---|
-| Turn start | `TurnStart` hooks run for each message from the caller, once its words are known. They can't add messages |
+| Turn start | `TurnStart` hooks run for each message from the caller, once its words are known. A reply that the caller cut off has only the words they heard. Hooks can't add messages |
 | Before each model call | none. The model calls itself |
 | While the model replies | none yet. `ReplyChecks` and `HoldReply` are refused |
 | Around each tool call | the same as in a turn: `ToolMiddleware`, a policy gate, approval |
 | Turn end | none |
 | Signals and events | a child's signal goes to the model with the tool's result |
+
+The caller can talk while a tool runs. Each result goes to the model as soon as its tool is done, and
+the model speaks about it at the next pause. `RunnerConfig.RealtimeTools` changes that for one tool:
+
+```go sketch
+cfg := agent.RunnerConfig{RealtimeTools: map[string]agent.RealtimeTool{
+	"search_flights": {StopOnSpeech: true},            // cancelled when the caller speaks
+	"fraud_check":    {Result: agent.ResultInterrupt}, // cuts the model off
+	"log_note":       {Result: agent.ResultSilent},    // no reply about it
+}}
+```
 
 Some settings can't work in a session. `RunRealtime` returns an error that lists the ones you set.
 
