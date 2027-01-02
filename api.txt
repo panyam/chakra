@@ -1195,6 +1195,7 @@ pkg github.com/panyam/chakra, var ErrInvalidBlobRun
 pkg github.com/panyam/chakra, var ErrMaxHandoffs
 pkg github.com/panyam/chakra, var ErrMaxSteps
 pkg github.com/panyam/chakra, var ErrNotAvailableNow
+pkg github.com/panyam/chakra, var ErrReplySilent
 pkg github.com/panyam/chakra, var ErrRunDeleteUnsupported
 pkg github.com/panyam/chakra, var ErrSignalAbort
 pkg github.com/panyam/chakra, var ErrTreeBudget
@@ -1782,6 +1783,7 @@ pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindow 
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindowRepeats int
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, Temperature float64
 pkg github.com/panyam/chakra/provider, const DefaultGeminiBaseURL
+pkg github.com/panyam/chakra/provider, const DefaultIdleTimeout
 pkg github.com/panyam/chakra/provider, const DefaultLlamaCppBaseURL
 pkg github.com/panyam/chakra/provider, const DefaultLocalMaxTokens
 pkg github.com/panyam/chakra/provider, const DefaultOllamaBaseURL
@@ -1792,6 +1794,7 @@ pkg github.com/panyam/chakra/provider, const GuidedDialectLlamaCpp GuidedDialect
 pkg github.com/panyam/chakra/provider, const GuidedDialectOllama GuidedDialect
 pkg github.com/panyam/chakra/provider, const GuidedDialectVLLM GuidedDialect
 pkg github.com/panyam/chakra/provider, const PlaceholderThoughtSignature
+pkg github.com/panyam/chakra/provider, func IdleTimeoutClient(*http.Client, time.Duration) *http.Client
 pkg github.com/panyam/chakra/provider, func NewAnthropic(AnthropicConfig) (*Anthropic, error)
 pkg github.com/panyam/chakra/provider, func NewFailover(FailoverConfig) (*Failover, error)
 pkg github.com/panyam/chakra/provider, func NewGemini(GeminiConfig) (*Gemini, error)
@@ -1855,6 +1858,7 @@ pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, APIKey string
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, Audio bool
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, BaseURL string
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, IdleTimeout time.Duration
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, Model string
 pkg github.com/panyam/chakra/provider, type LlamaCppConfig struct, NoImages bool
@@ -1864,6 +1868,7 @@ pkg github.com/panyam/chakra/provider, type OllamaConfig struct, APIKey string
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, Audio bool
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, BaseURL string
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type OllamaConfig struct, IdleTimeout time.Duration
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, Model string
 pkg github.com/panyam/chakra/provider, type OllamaConfig struct, NoImages bool
@@ -1920,6 +1925,7 @@ pkg github.com/panyam/chakra/provider, type VLLMConfig struct, APIKey string
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Audio bool
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, BaseURL string
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, HTTPClient *http.Client
+pkg github.com/panyam/chakra/provider, type VLLMConfig struct, IdleTimeout time.Duration
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, MaxTokens int
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, Model string
 pkg github.com/panyam/chakra/provider, type VLLMConfig struct, NoImages bool
