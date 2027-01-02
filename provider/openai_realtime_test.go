@@ -245,6 +245,24 @@ func TestOpenAIRealtimeAsksAgainForARefusedReply(t *testing.T) {
 	}
 }
 
+// A reply can end just before our cancel gets to the server. That isn't worth a
+// warning.
+func TestOpenAIRealtimeCancelsAReply(t *testing.T) {
+	late := server("error", "error", map[string]any{"code": "response_cancel_not_active", "message": "no active response"})
+	conn, err := playServer(t, opened(server("response.created"), client("response.cancel"), late, server("response.done", "response", map[string]any{"status": "cancelled"}))).Open(t.Context(), agent.RealtimeConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.CancelReply(); err != nil {
+		t.Fatal(err)
+	}
+	evs := recvAll(t, conn)
+	if len(evs) != 2 || evs[1].Kind != agent.RealtimeReplyDone || !evs[1].Cancelled {
+		t.Errorf("got %+v", evs)
+	}
+}
+
 func TestOpenAIRealtimeOpenErrors(t *testing.T) {
 	for _, cfg := range []OpenAIRealtimeConfig{{Model: "m"}, {BaseURL: "u"}, {BaseURL: "u", Model: "m", AudioFormat: "audio/mp3"}} {
 		if _, err := NewOpenAIRealtime(cfg); err == nil {

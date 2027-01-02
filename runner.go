@@ -55,6 +55,11 @@ type RunnerConfig struct {
 	// use it.
 	Realtime Realtime
 
+	// RealtimeTools says how a tool behaves in a voice session, by the tool's
+	// name (#628). A tool that isn't here has the zero RealtimeTool. RunTurn
+	// doesn't use it.
+	RealtimeTools map[string]RealtimeTool
+
 	// Tools is the tool surface offered to the model. Optional: nil means
 	// the model is offered no tools and any hallucinated call fails back
 	// into the conversation.

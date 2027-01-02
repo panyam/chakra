@@ -49,12 +49,43 @@ type RealtimeConn interface {
 	// Truncate tells the model that the caller heard only the first part of
 	// a reply, so it forgets the rest.
 	Truncate(itemID string, heard time.Duration) error
+	// CancelReply stops the reply that the model is giving. Its
+	// RealtimeReplyDone still comes. With no reply it does nothing.
+	CancelReply() error
 	// Recv waits for the next event. It returns io.EOF when the server ended
 	// the session normally.
 	Recv() (RealtimeEvent, error)
 	// Close ends the session.
 	Close() error
 }
+
+// RealtimeTool is how a tool behaves while people talk (#628). The zero value
+// fits most tools. The call runs while the two talk, and the model speaks about
+// the result at the next pause.
+type RealtimeTool struct {
+	// Result is when the model speaks about the result.
+	Result ResultTiming
+	// StopOnSpeech cancels a running call when the caller speaks, and tells
+	// the model so. Set it on a search that is useless once they change their
+	// mind. Any speech counts, "okay" included. Don't set it on a tool that
+	// changes something, because that may be half done by then.
+	StopOnSpeech bool
+}
+
+// ResultTiming is when the model speaks about a tool's result.
+type ResultTiming string
+
+const (
+	// ResultWhenIdle waits until the model and the caller are done speaking.
+	ResultWhenIdle ResultTiming = ""
+	// ResultInterrupt cuts the model off, for news that can't wait. It never
+	// cuts the caller off.
+	ResultInterrupt ResultTiming = "interrupt"
+	// ResultSilent says nothing about it. The model knows it from its next
+	// reply on. When the caller has had no answer yet, the model still gives
+	// one.
+	ResultSilent ResultTiming = "silent"
+)
 
 // RealtimeEventKind says what a RealtimeEvent reports.
 type RealtimeEventKind string
