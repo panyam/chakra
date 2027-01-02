@@ -1,0 +1,34 @@
+{
+  "id": "15",
+  "about": "change boots to a smaller size",
+  "voice": "sage",
+  "lines": [
+    {
+      "text": "Hi, Fatima Johnson here, zip code 7 8 7 1 2. I need to change the hiking boots in my pending order, number W 5 1 9 9 5 5 1. I want a size 8 in the same synthetic material, and I don't care if they're waterproof. Use PayPal for the difference."
+    },
+    {
+      "text": "Yep, do it."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W5199551"
+  ],
+  "expect": [
+    {
+      "name": "modify_pending_order_items",
+      "args": {
+        "order_id": "#W5199551",
+        "item_ids": [
+          "1615379700"
+        ],
+        "new_item_ids": [
+          "3613716226"
+        ],
+        "payment_method_id": "paypal_5364164"
+      }
+    }
+  ]
+}

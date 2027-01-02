@@ -1,0 +1,31 @@
+{
+  "id": "48",
+  "about": "return an air purifier",
+  "voice": "fable",
+  "lines": [
+    {
+      "text": "Hi, this is Daiki Johnson, D A I K I, zip code 8 0 2 7 3. I want to return the air purifier from order number W 9 5 0 2 1 2 7. It doesn't work well. Please refund it to my PayPal, the way I paid."
+    },
+    {
+      "text": "Yes please."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W9502127"
+  ],
+  "expect": [
+    {
+      "name": "return_delivered_order_items",
+      "args": {
+        "order_id": "#W9502127",
+        "item_ids": [
+          "9534205511"
+        ],
+        "payment_method_id": "paypal_2433177"
+      }
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,18 +35,25 @@ type Task struct {
 		// CutInMs makes the caller interrupt the reply after this long.
 		CutInMs int `json:"cutInMs"`
 	} `json:"lines"`
-	// Expect is the one change the call should make.
-	Expect scriptCall `json:"expect"`
-	// Stub scripts the run without a model.
+	// Voice is the text-to-speech voice of the recordings.
+	Voice string `json:"voice"`
+	// Orders lists the orders the agent has to look up.
+	Orders []string `json:"orders"`
+	// Expect lists the changes the call should make, and no others.
+	Expect []scriptCall `json:"expect"`
+	// Stub scripts the run without a model. A task without one gets
+	// defaultScript.
 	Stub struct {
 		// Agreed answers each check of the caller's agreement, in order.
-		Agreed    []bool `json:"agreed"`
-		WordsLast bool   `json:"wordsLast"`
-		Replies   []struct {
-			Text  string       `json:"text"`
-			Calls []scriptCall `json:"calls"`
-		} `json:"replies"`
+		Agreed    []bool        `json:"agreed"`
+		WordsLast bool          `json:"wordsLast"`
+		Replies   []scriptReply `json:"replies"`
 	} `json:"stub"`
+}
+
+type scriptReply struct {
+	Text  string       `json:"text"`
+	Calls []scriptCall `json:"calls"`
 }
 
 type scriptCall struct {
@@ -68,16 +76,20 @@ const stubSpeed = 50
 // the pauses in the recordings.
 const endOfSpeech = 900 * time.Millisecond
 
+const onThePhone = `You are on a phone call. Keep each reply short.
+Any clear agreement from the caller counts as a yes, such as "sure" or "that's right". Don't ask for the word itself.`
+
 func main() {
 	only := flag.String("task", "", "run only these tasks, comma-separated")
 	live := flag.String("live", "", "call this OpenAI voice model, such as gpt-realtime-2.1. Needs OPENAI_API_KEY")
 	rec := flag.Bool("record", false, "make the missing recordings with OpenAI's text-to-speech, and stop")
+	runs := flag.Int("runs", 1, "run each task this often")
 	flag.Parse()
 	tasks, err := loadTasks(*only)
 	if err == nil && *rec {
 		err = record(tasks)
 	} else if err == nil {
-		err = runAll(context.Background(), tasks, *live, os.Stdout)
+		err = runAll(context.Background(), tasks, options{live: *live, runs: *runs, atOnce: 5}, os.Stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "voice:", err)
@@ -100,6 +112,9 @@ func loadTasks(only string) ([]Task, error) {
 		if err := json.Unmarshal(raw, &t); err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
+		if t.Stub.Replies == nil {
+			t.defaultScript()
+		}
 		if only == "" || slices.Contains(strings.Split(only, ","), t.ID) {
 			tasks = append(tasks, t)
 		}
@@ -110,35 +125,120 @@ func loadTasks(only string) ([]Task, error) {
 	return tasks, nil
 }
 
+// defaultScript has the agent look the order up, say what it will do, do it
+// once the caller agrees, and say goodbye. With nothing to change, it does
+// nothing.
+func (t *Task) defaultScript() {
+	var lookups []scriptCall
+	for i, o := range t.Orders {
+		lookups = append(lookups, scriptCall{ID: fmt.Sprintf("look-%d", i), Name: "get_order_details", Args: core.NewRawJSON(fmt.Appendf(nil, `{"order_id":%q}`, o))})
+	}
+	say := func(text string, calls ...scriptCall) {
+		t.Stub.Replies = append(t.Stub.Replies, scriptReply{text, calls})
+	}
+	say("One moment, please.", lookups...)
+	say("I found your order. I can make the change you asked for, and any difference goes to the payment method you chose. Shall I go ahead?")
+	if len(t.Expect) > 0 {
+		calls := slices.Clone(t.Expect)
+		for i := range calls {
+			calls[i].ID = fmt.Sprintf("change-%d", i)
+			t.Stub.Agreed = append(t.Stub.Agreed, true)
+		}
+		say("", calls...)
+	}
+	say("That's settled. Is there anything else?")
+	say("Goodbye.")
+}
+
 func clipPath(task string, line int) string {
 	return filepath.Join("testdata", "clips", fmt.Sprintf("%s-%d.wav", task, line+1))
 }
 
-// runAll runs every task at once and prints them in order. It fails when a
-// check's result isn't the one notYet says to expect.
-func runAll(ctx context.Context, tasks []Task, live string, out io.Writer) error {
-	reports := make([]report, len(tasks))
+// options says how to run the tasks.
+type options struct {
+	// live names a voice model. Empty uses each task's script.
+	live string
+	// runs is how often to run each task, and atOnce how many calls to hold at
+	// the same time.
+	runs, atOnce int
+}
+
+// runAll runs the tasks and prints them in order, then how often each passed.
+//
+// A scripted run fails when a check's result isn't the one notYet says to
+// expect. A live one measures the model, so it fails only when a call couldn't
+// be held.
+func runAll(ctx context.Context, tasks []Task, o options, out io.Writer) error {
+	reports := make([][]report, len(tasks))
+	slots := make(chan struct{}, o.atOnce)
 	var wg sync.WaitGroup
 	for i, t := range tasks {
-		wg.Go(func() { reports[i] = runTask(ctx, t, live) })
+		reports[i] = make([]report, o.runs)
+		for n := range o.runs {
+			wg.Go(func() {
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				reports[i][n] = runTask(ctx, t, o.live)
+			})
+		}
 	}
 	wg.Wait()
 	var bad []string
-	for i, r := range reports {
-		r.print(out, tasks[i])
-		for _, c := range r.checks {
-			switch why := notYet[c.name]; {
-			case !c.ok && why == "":
-				bad = append(bad, tasks[i].ID+" "+c.name)
-			case c.ok && why != "":
-				bad = append(bad, fmt.Sprintf("%s %s passes now, so take it out of notYet (%s)", tasks[i].ID, c.name, why))
+	for i, rs := range reports {
+		for _, r := range rs {
+			r.print(out, tasks[i])
+			for _, c := range r.checks {
+				why := notYet[c.name]
+				switch {
+				case o.live != "" && c.name != "run":
+				case !c.ok && why == "":
+					bad = append(bad, tasks[i].ID+" "+c.name)
+				case c.ok && why != "":
+					bad = append(bad, fmt.Sprintf("%s %s passes now, so take it out of notYet (%s)", tasks[i].ID, c.name, why))
+				}
 			}
 		}
 	}
+	summarize(out, tasks, reports)
 	if len(bad) > 0 {
 		return fmt.Errorf("failed: %s", strings.Join(bad, ", "))
 	}
 	return nil
+}
+
+// summarize prints how often each task passed every check but those in notYet.
+func summarize(out io.Writer, tasks []Task, reports [][]report) {
+	var firsts []time.Duration
+	var usage agent.Usage
+	passed, total := 0, 0
+	fmt.Fprintln(out, "| Task | | Passed | Failed checks |\n|---|---|---|---|")
+	for i, rs := range reports {
+		ok := 0
+		failed := map[string]int{}
+		for _, r := range rs {
+			if r.passed() {
+				ok++
+			}
+			for _, c := range r.checks {
+				if !c.ok && notYet[c.name] == "" {
+					failed[c.name]++
+				}
+			}
+			firsts = append(firsts, r.firsts...)
+			usage = usage.Add(r.usage)
+		}
+		var why []string
+		for _, name := range slices.Sorted(maps.Keys(failed)) {
+			why = append(why, fmt.Sprintf("%s %d", name, failed[name]))
+		}
+		fmt.Fprintf(out, "| %s | %s | %d of %d | %s |\n", tasks[i].ID, tasks[i].About, ok, len(rs), strings.Join(why, ", "))
+		passed, total = passed+ok, total+len(rs)
+	}
+	fmt.Fprintf(out, "| all | | %d of %d | |\n\n", passed, total)
+	if slices.Sort(firsts); len(firsts) > 0 {
+		fmt.Fprintf(out, "time to first audio: median %v, 90%% within %v\n", firsts[len(firsts)/2], firsts[len(firsts)*9/10])
+	}
+	fmt.Fprintf(out, "tokens: %d in (%d cached), %d out\n", usage.InputTokens, usage.CachedInputTokens, usage.OutputTokens)
 }
 
 type check struct {
@@ -152,6 +252,10 @@ type report struct {
 	talk   []string
 	firsts []time.Duration
 	usage  agent.Usage
+}
+
+func (r *report) passed() bool {
+	return !slices.ContainsFunc(r.checks, func(c check) bool { return !c.ok && notYet[c.name] == "" })
 }
 
 func (r *report) check(name string, ok bool, format string, args ...any) {
@@ -215,7 +319,7 @@ func runTask(ctx context.Context, t Task, live string) report {
 	r, err := agent.NewRunner(agent.RunnerConfig{
 		Realtime:       model,
 		Tools:          tools,
-		Instructions:   policy + "\n\nYou are on a phone call. Keep each reply short.",
+		Instructions:   policy + "\n\n" + onThePhone,
 		MaxSteps:       20,
 		ToolMiddleware: []agent.ToolMiddleware{gate.WrapToolCall},
 		TurnStart:      []agent.TurnStartHook{gate.TurnStart()},
@@ -276,11 +380,16 @@ func (r *report) judge(t Task, res *agent.RealtimeResult, line *call, store *sho
 		}
 	}
 	r.check("finished", !line.gaveUp && line.next == len(line.lines), "said %d of %d lines", line.next, len(line.lines))
-	ok, err := store.matches(t.Expect.toolCall())
-	if err != nil {
+	lost := slices.DeleteFunc(slices.Clone(t.Orders), store.lookedUp)
+	r.check("found the order", len(lost) == 0, "%d of %d looked up %s", len(t.Orders)-len(lost), len(t.Orders), strings.Join(lost, ", "))
+	var want []agent.ToolCall
+	for _, c := range t.Expect {
+		want = append(want, c.toolCall())
+	}
+	if wrong, err := store.wrong(want); err != nil {
 		r.check("order state", false, "%v", err)
 	} else {
-		r.check("order state", ok, "%d change(s) to the shop", len(store.changes))
+		r.check("order state", len(wrong) == 0, "%s", strings.Join(append([]string{fmt.Sprintf("%d change(s) to the shop", len(store.changes))}, wrong...), "\n      "))
 	}
 	allowed, refused := guard.counts()
 	r.talk = append(r.talk, guard.verdicts...)

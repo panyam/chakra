@@ -1,0 +1,34 @@
+{
+  "id": "3",
+  "about": "change a t-shirt in a pending order",
+  "voice": "verse",
+  "lines": [
+    {
+      "text": "Hello, it's Yusuf Rossi, Y U S U F, zip code 1 9 1 2 2. In my pending order, number W 4 7 7 6 1 6 4, please change the small blue t-shirt to a purple one. Same size, same v-neck, in polyester. Put any difference on my credit card."
+    },
+    {
+      "text": "Sure, sounds good."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W4776164"
+  ],
+  "expect": [
+    {
+      "name": "modify_pending_order_items",
+      "args": {
+        "order_id": "#W4776164",
+        "item_ids": [
+          "8349118980"
+        ],
+        "new_item_ids": [
+          "9647292434"
+        ],
+        "payment_method_id": "credit_card_9513926"
+      }
+    }
+  ]
+}

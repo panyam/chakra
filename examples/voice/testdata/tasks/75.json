@@ -1,0 +1,34 @@
+{
+  "id": "75",
+  "about": "exchange earbuds for another kind",
+  "voice": "ash",
+  "lines": [
+    {
+      "text": "Hi, this is Liam Moore, zip code 4 3 2 0 9. From order number W 6 9 0 8 2 2 2, I want to exchange the blue wireless earbuds for black ones, with 4 hours of battery and no water resistance. Use PayPal for the difference."
+    },
+    {
+      "text": "That's correct, thanks."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W6908222"
+  ],
+  "expect": [
+    {
+      "name": "exchange_delivered_order_items",
+      "args": {
+        "order_id": "#W6908222",
+        "item_ids": [
+          "8555936349"
+        ],
+        "new_item_ids": [
+          "4063058357"
+        ],
+        "payment_method_id": "paypal_4518393"
+      }
+    }
+  ]
+}

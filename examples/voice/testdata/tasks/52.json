@@ -1,0 +1,34 @@
+{
+  "id": "52",
+  "about": "exchange a camera for more zoom",
+  "voice": "alloy",
+  "lines": [
+    {
+      "text": "Hi, I'm Sofia Li, S O F I A, last name L I, zip code 7 8 2 6 0. I'd like to exchange the digital camera from order number W 4 6 8 9 3 1 4 for the one with 30 megapixels, 10 times zoom and an S D card. I'll pay the difference with PayPal."
+    },
+    {
+      "text": "Yes, that's right. Please go ahead."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W4689314"
+  ],
+  "expect": [
+    {
+      "name": "exchange_delivered_order_items",
+      "args": {
+        "order_id": "#W4689314",
+        "item_ids": [
+          "5996159312"
+        ],
+        "new_item_ids": [
+          "9228757377"
+        ],
+        "payment_method_id": "paypal_8194385"
+      }
+    }
+  ]
+}

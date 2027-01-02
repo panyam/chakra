@@ -1,0 +1,34 @@
+{
+  "id": "73",
+  "about": "return everything but one item",
+  "voice": "sage",
+  "lines": [
+    {
+      "text": "Hello, this is Fatima Wilson. My email is fatima dot wilson 5 7 2 1 at example dot com. I want to return everything in order number W 5 2 7 2 5 3 1, except for the espresso machine. Please refund my original credit card."
+    },
+    {
+      "text": "Yes, all of those, please."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W5272531"
+  ],
+  "expect": [
+    {
+      "name": "return_delivered_order_items",
+      "args": {
+        "order_id": "#W5272531",
+        "item_ids": [
+          "7228247242",
+          "2698416822",
+          "8098621301",
+          "3320557165"
+        ],
+        "payment_method_id": "credit_card_6824399"
+      }
+    }
+  ]
+}

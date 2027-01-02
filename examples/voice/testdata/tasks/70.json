@@ -1,0 +1,35 @@
+{
+  "id": "70",
+  "about": "exchange a helmet that is too small",
+  "voice": "coral",
+  "lines": [
+    {
+      "text": "Hi, it's Sofia Hernandez, S O F I A, zip code 9 8 1 9 3. The cycling helmet from order number W 3 9 4 7 0 4 9 is too small. I want to exchange it for a medium one in blue, with high ventilation. Use the credit card I paid with."
+    },
+    {
+      "text": "Yeah, yeah, that's the one. Go ahead.",
+      "cutInMs": 1800
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W3947049"
+  ],
+  "expect": [
+    {
+      "name": "exchange_delivered_order_items",
+      "args": {
+        "order_id": "#W3947049",
+        "item_ids": [
+          "3358616356"
+        ],
+        "new_item_ids": [
+          "9013366374"
+        ],
+        "payment_method_id": "credit_card_7901829"
+      }
+    }
+  ]
+}

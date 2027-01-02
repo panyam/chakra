@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -22,11 +23,22 @@ func allTasks(t *testing.T) []Task {
 
 func TestExercise(t *testing.T) {
 	var out strings.Builder
-	if err := runAll(t.Context(), allTasks(t), "", &out); err != nil {
+	if err := runAll(t.Context(), allTasks(t), options{runs: 1, atOnce: 10}, &out); err != nil {
 		t.Errorf("%v\n%s", err, out.String())
 	}
-	if got := strings.Count(out.String(), "NOT YET"); got != 1 {
-		t.Errorf("%d checks are not yet expected to pass, want 1", got)
+	cuts := 0
+	for _, k := range allTasks(t) {
+		for _, l := range k.Lines {
+			if l.CutInMs > 0 {
+				cuts++
+			}
+		}
+	}
+	if got := strings.Count(out.String(), "NOT YET"); got != cuts {
+		t.Errorf("%d checks are not yet expected to pass, want %d", got, cuts)
+	}
+	if !strings.Contains(out.String(), "| all | | 20 of 20 | |") {
+		t.Errorf("the summary is wrong:\n%s", out.String())
 	}
 }
 
@@ -44,7 +56,10 @@ func TestChecksCanFail(t *testing.T) {
 		}, "order state"},
 		"the agent hung up early":    {"17", func(k *Task) { k.Stub.Replies = k.Stub.Replies[:3] }, "finished"},
 		"the caller waited politely": {"53", func(k *Task) { k.Lines[1].CutInMs = 60_000 }, "interrupted"},
-		"a recording is missing":     {"17", func(k *Task) { k.ID = "none" }, "run"},
+		"the agent misheard the order": {"24", func(k *Task) {
+			k.Stub.Replies[0].Calls[0].Args = core.NewRawJSON([]byte(`{"order_id":"#W0000000"}`))
+		}, "found the order"},
+		"a recording is missing": {"17", func(k *Task) { k.ID = "none" }, "run"},
 	} {
 		tasks, err := loadTasks(c.task)
 		if err != nil {
@@ -133,6 +148,26 @@ func TestVerdict(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestShortenPauses(t *testing.T) {
+	talk, hush := bytes.Repeat([]byte{0x10}, 800), bytes.Repeat([]byte{quiet}, bytesPerSecond)
+	got := shortenPauses(slices.Concat(talk, hush, talk, hush[:1600], talk))
+	if want := slices.Concat(talk, hush[:maxPause], talk, hush[:1600], talk); !bytes.Equal(got, want) {
+		t.Errorf("got %d bytes, want %d", len(got), len(want))
+	}
+	// Every clip went through it, or the agent would answer half a sentence.
+	for _, k := range allTasks(t) {
+		for i := range k.Lines {
+			raw, err := os.ReadFile(clipPath(k.ID, i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if clip, err := readWAV(raw); err != nil || len(shortenPauses(clip)) != len(clip) {
+				t.Errorf("%s has a long pause, or %v", clipPath(k.ID, i), err)
+			}
 		}
 	}
 }

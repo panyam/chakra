@@ -112,7 +112,10 @@ func (c *consent) counts() (allowed, refused int) {
 
 // scripted is a judge that gives the answers in order.
 func scripted(answers []bool) judge {
+	var mu sync.Mutex
 	return func(context.Context, string, string, agent.ToolCall) (bool, string, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		if len(answers) == 0 {
 			return false, "", errors.New("the script has no more answers")
 		}

@@ -1,0 +1,35 @@
+{
+  "id": "44",
+  "about": "swap a lamp for the cheapest one",
+  "voice": "echo",
+  "lines": [
+    {
+      "text": "Hello, my name is Aarav Anderson, A A R A V, zip code 1 9 0 3 1. In my pending order, number W 9 3 0 0 1 4 6, please change the desk lamp to the cheapest desk lamp you have available. Put the difference on my gift card."
+    },
+    {
+      "text": "Yes, that one's fine, go ahead.",
+      "cutInMs": 2000
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W9300146"
+  ],
+  "expect": [
+    {
+      "name": "modify_pending_order_items",
+      "args": {
+        "order_id": "#W9300146",
+        "item_ids": [
+          "9190635437"
+        ],
+        "new_item_ids": [
+          "5320792178"
+        ],
+        "payment_method_id": "gift_card_7245904"
+      }
+    }
+  ]
+}
