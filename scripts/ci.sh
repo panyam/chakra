@@ -38,11 +38,15 @@ export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"
 
 # CI_JOBS is how many modules a step runs at once. CI_SLOTS is how many run at once on the whole
 # machine, across branches. Tests with time limits fail on an overloaded machine, so both come
-# from the core count. A small machine, such as GitHub's, runs everything in order.
+# from the core count. Each go command also starts one process per core by default, and -p keeps
+# it to a quarter of them. A small machine, such as GitHub's, runs everything in order.
 cores=$(getconf _NPROCESSORS_ONLN)
-jobs=${CI_JOBS:-$((cores / 5))}
+jobs=${CI_JOBS:-$((cores / 8))}
 [ "$jobs" -ge 1 ] || jobs=1
-if [ "$jobs" -gt 1 ]; then export CI_SLOTS=${CI_SLOTS:-$((cores / 3))}; fi
+if [ "$jobs" -gt 1 ]; then
+  export CI_SLOTS=${CI_SLOTS:-$((cores / 3))}
+  export GOFLAGS="$GOFLAGS -p=$((cores / 4))"
+fi
 
 # CI runs every test (-count=1) with -v, so the summary can count them.
 gotestflags='-v -race -count=1 -timeout 300s'
@@ -98,7 +102,7 @@ group_test() {
 }
 module_tests() { step module-tests make test JOBS="$jobs" GOTESTFLAGS="$gotestflags"; }
 static_checks() {
-  step vet make vet JOBS="$jobs"
+  step vet make vet
   step docsite-exercise make docsite-exercise
 }
 
