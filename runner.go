@@ -55,6 +55,11 @@ type RunnerConfig struct {
 	// use it.
 	Realtime Realtime
 
+	// RealtimeTools says how a tool behaves in a voice session, by the tool's
+	// name (#628). A tool that isn't here has the zero RealtimeTool. RunTurn
+	// doesn't use it.
+	RealtimeTools map[string]RealtimeTool
+
 	// Tools is the tool surface offered to the model. Optional: nil means
 	// the model is offered no tools and any hallucinated call fails back
 	// into the conversation.
@@ -875,7 +880,7 @@ func (r *Runner) RunTurn(ctx context.Context, req TurnRequest) (*TurnResult, err
 		for i := range callIDs {
 			callIDs[i] = ids.next()
 		}
-		toolMsgs, signals, freeReasons, endTurn := r.dispatch(stepCtx, step, resp.ToolCalls, callIDs, stepTools{offered: tools, listed: listed}, emit, reg)
+		toolMsgs, signals, freeReasons, endTurn := r.dispatch(stepCtx, step, resp.ToolCalls, callIDs, stepTools{offered: tools, listed: listed}, emit, reg, nil)
 		stepSpan.End()
 		if err := ctx.Err(); err != nil {
 			return nil, r.failSpan(emit, turnSpan, err)
@@ -1319,7 +1324,11 @@ func (r *Runner) shouldBreakOn(sig Signal) bool {
 // installed, and the calls run under a cancellable child of it. So a fan
 // cancel leaves parent live and reads as a per-call "cancelled by user",
 // never as a turn abort.
-func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgIDs []string, tools stepTools, emit func(Event), reg *callCancels) ([]Message, []Signal, []string, bool) {
+//
+// done, when non-nil, gets each result as soon as its call ends, with the
+// signals raised so far. The i-th call's done can't hold up another call's
+// approval question. dispatch waits for every done to return.
+func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgIDs []string, tools stepTools, emit func(Event), reg *callCancels, done func(i int, result Message, signals []Signal, endTurn bool)) ([]Message, []Signal, []string, bool) {
 	sink := &signalSink{}
 	parent := withDispatchSink(ctx, sink)
 	callBase := parent
@@ -1351,6 +1360,9 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgID
 		wg.Add(1)
 		go func(i int, call ToolCall) {
 			defer wg.Done()
+			if done != nil {
+				defer func() { done(i, results[i], sink.drain(), endTurns[i]) }()
+			}
 			// A call that never reached the gate has no question either.
 			defer asks.set(i, askSettled)
 			locked := withMessageID(shared, msgIDs[i])

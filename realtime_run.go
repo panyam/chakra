@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,9 @@ const (
 	defaultTranscriptWait = 5 * time.Second
 	// sendErrorWait is how long a failed send waits for Recv to say why.
 	sendErrorWait = time.Second
+	// siblingWait is how long a result waits for the other calls of its reply
+	// before the model speaks about it. Two quick lookups then get one answer.
+	siblingWait = 500 * time.Millisecond
 	// callerLeft answers a call that was still waiting when the call ended.
 	callerLeft = "not run: the call ended first"
 )
@@ -32,15 +36,20 @@ const (
 // front of it.
 //
 // Emit gets the session as turns. A turn starts with a message from the caller
-// and ends with a reply that leaves no tool call open. Its TurnResult has the
+// and ends with a reply that leaves no tool call open. Replies arrive faster
+// than they play, and the caller can still cut in on the last one. So the turn
+// ends when they speak again or the session is over. Its TurnResult has the
 // caller's messages too. TurnStart hooks run for each message from the caller,
 // once its words are known, and they can't add messages for the model.
-// MaxSteps caps the replies in one turn, and passing it ends the session with
-// ErrMaxSteps.
+// MaxSteps caps the replies since the caller last spoke, and passing it ends
+// the session with ErrMaxSteps.
 //
 // A speech-to-speech model runs its own loop, so settings that change what one
 // model call sends, or judge an answer before it is given, have no effect here.
 // RunRealtime refuses a config that has one of them.
+//
+// Each result goes to the model as soon as its tool is done. RealtimeTools says
+// when the model speaks about it, and which calls stop when the caller speaks.
 //
 // A call that is running when the session ends still finishes, and RunRealtime
 // waits for it. Cancel ctx to stop it. A call that was still waiting doesn't
@@ -56,6 +65,11 @@ func (r *Runner) RunRealtime(ctx context.Context, req RealtimeRequest) (*Realtim
 	}
 	if set := r.cfg.turnOnly(); len(set) > 0 {
 		return nil, fmt.Errorf("agent: RunRealtime can't honor RunnerConfig.%s", strings.Join(set, ", "))
+	}
+	for name, t := range r.cfg.RealtimeTools {
+		if !slices.Contains([]ResultTiming{ResultWhenIdle, ResultInterrupt, ResultSilent}, t.Result) {
+			return nil, fmt.Errorf("agent: RunnerConfig.RealtimeTools[%q] has an unknown Result %q", name, t.Result)
+		}
 	}
 	ctx = ShareTreeBudget(ctx, r.cfg.TreeBudget)
 	instructions := r.cfg.Instructions
@@ -84,8 +98,10 @@ func (r *Runner) RunRealtime(ctx context.Context, req RealtimeRequest) (*Realtim
 		r: r, ctx: ctx, conn: conn, req: req,
 		tools: stepTools{offered: tools, listed: tools},
 		ids:   messageIDs{turn: req.SessionID},
-		items: map[string]*Message{},
-		done:  make(chan callBatch),
+		items: map[string]*Message{}, dropped: map[string]bool{},
+		done:    make(chan callDone),
+		cancels: &callCancels{cancels: map[string]context.CancelFunc{}},
+		stopped: map[string]bool{},
 	}
 	if s.req.TranscriptWait <= 0 {
 		s.req.TranscriptWait = defaultTranscriptWait
@@ -147,16 +163,29 @@ type realtimeSession struct {
 	unheard []heardItem
 	giveUp  <-chan time.Time
 
-	reply   *strings.Builder
-	replyID string
-	// cut is the reply the caller interrupted. Its late pieces are dropped.
-	cut string
+	// reply is the one the model is giving now. unsettled has it too, and
+	// each earlier one that may still be playing.
+	reply     *spokenReply
+	unsettled []*spokenReply
+	// dropped has the items of cut replies, whose late pieces aren't played.
+	dropped map[string]bool
 
-	waiting []callBatch
+	waiting []*callBatch
+	// calls are the running ones. cancels can stop one, and stopped has the
+	// ones that the caller's speech did stop.
+	calls   []ToolCall
 	running int
-	done    chan callBatch
-	// unread means the model has tool results it hasn't spoken about.
-	unread bool
+	done    chan callDone
+	cancels *callCancels
+	stopped map[string]bool
+	// unread means the model has tool results it hasn't spoken about. ready
+	// means it shouldn't wait for more of them, and siblings fires when it has
+	// waited long enough.
+	unread, ready bool
+	siblings      <-chan time.Time
+	// urgent means an unread result should cut the model off. quiet means the
+	// model has a result that it needn't speak about.
+	urgent, quiet bool
 
 	turn *realtimeTurn
 
@@ -171,14 +200,24 @@ type heardItem struct {
 	known bool
 }
 
-// callBatch is one reply's tool calls, and later their results.
+// callBatch is one reply's tool calls. results has nil for one that still
+// runs, and left counts those.
 type callBatch struct {
 	ctx     context.Context
 	step    int
 	from    *Message
 	calls   []ToolCall
 	ids     []string
-	results []Message
+	results []*Message
+	left    int
+	endTurn bool
+}
+
+// callDone is the result of the i-th call of a batch.
+type callDone struct {
+	batch   *callBatch
+	i       int
+	result  Message
 	signals []Signal
 	endTurn bool
 }
@@ -190,10 +229,18 @@ type realtimeTurn struct {
 	messages []*Message
 	usage    Usage
 	steps    int
-	text     string
-	finish   string
-	// answered means the last reply left no call open.
-	answered bool
+	// inARow counts the replies since the caller last spoke.
+	inARow int
+	// said is the last reply with words since the caller spoke.
+	said *Message
+	// last is the reply that answered the caller, and finish overrides how
+	// the turn ended.
+	last   *Message
+	finish string
+	// answered means the last reply left no call open, and answeredAt when
+	// that was so.
+	answered   bool
+	answeredAt time.Time
 }
 
 func (s *realtimeSession) run(connCtx context.Context) error {
@@ -248,8 +295,10 @@ func (s *realtimeSession) run(connCtx context.Context) error {
 		case <-s.giveUp:
 			s.unheard[0].known = true
 			err = s.readHeard()
-		case b := <-s.done:
-			s.finishCalls(b)
+		case <-s.siblings:
+			s.siblings, s.ready = nil, true
+		case d := <-s.done:
+			s.finishCall(d)
 		case got := <-events:
 			if errors.Is(got.err, io.EOF) {
 				return nil
@@ -273,13 +322,17 @@ func (s *realtimeSession) handle(ev RealtimeEvent) error {
 	switch ev.Kind {
 	case RealtimeSpeechStarted:
 		s.speaking, s.replyDue = true, true
-		if id, heard := s.req.Speaker.Stop(); id != "" {
-			s.cut = id
-			s.interruptions = append(s.interruptions, Interruption{ItemID: id, Heard: heard})
-			s.sent(s.conn.Truncate(id, heard))
+		s.interruptions = append(s.interruptions, s.silence()...)
+		for _, c := range s.calls {
+			if s.r.cfg.RealtimeTools[c.Name].StopOnSpeech {
+				s.stopped[c.ID] = true
+				s.cancels.cancel(c.ID)
+			}
 		}
 	case RealtimeSpeechStopped:
 		s.speaking, s.replyDue = false, true
+		// The server starts its reply now, and it has read every result so far.
+		s.readAll()
 		s.hearing(ev.ItemID)
 	case RealtimeHeard:
 		return s.heard(ev)
@@ -288,13 +341,23 @@ func (s *realtimeSession) handle(ev RealtimeEvent) error {
 	case RealtimeReplyAudio:
 		// A piece that was on its way when the caller interrupted isn't
 		// played.
-		if !s.speaking && ev.ItemID != s.cut {
-			s.req.Speaker.Play(ev.ItemID, ev.Audio)
+		if s.dropped[ev.ItemID] {
+			break
 		}
-	case RealtimeReplyText:
 		if s.reply != nil {
-			s.reply.WriteString(ev.Text)
-			s.emit(Event{Kind: EventTextDelta, Step: s.turn.steps, Text: ev.Text, MessageID: s.replyID})
+			it := s.reply.item(ev.ItemID)
+			it.audio = true
+			if s.reply.cut {
+				s.drop(s.reply)
+				break
+			}
+			it.played = true
+		}
+		s.req.Speaker.Play(ev.ItemID, ev.Audio)
+	case RealtimeReplyText:
+		if s.reply != nil && !s.reply.cut {
+			s.reply.item(ev.ItemID).text.WriteString(ev.Text)
+			s.emit(Event{Kind: EventTextDelta, Step: s.turn.steps, Text: ev.Text, MessageID: s.reply.id})
 		}
 	case RealtimeReplyDone:
 		return s.finishReply(ev)
@@ -302,12 +365,31 @@ func (s *realtimeSession) handle(ev RealtimeEvent) error {
 	return nil
 }
 
+// silence stops the Speaker and settles what was heard.
+func (s *realtimeSession) silence() []Interruption {
+	stopped := s.req.Speaker.Stop()
+	replies := s.unsettled
+	s.settleSpeech(stopped)
+	for _, p := range replies {
+		if p.cut {
+			s.drop(p)
+		}
+	}
+	return stopped
+}
+
+func (s *realtimeSession) drop(p *spokenReply) {
+	for _, it := range p.items {
+		s.dropped[it.id] = true
+	}
+}
+
 // hearing makes room for a message from the caller. The words come later, and
 // the model may answer before them, so the message takes its place now.
 func (s *realtimeSession) hearing(id string) {
 	s.openTurn()
-	s.turn.answered = false
-	m := s.record(Message{ID: s.ids.next(), Role: RoleUser})
+	s.turn.answered, s.turn.inARow, s.turn.said = false, 0, nil
+	m := s.record(&Message{ID: s.ids.next(), Role: RoleUser})
 	s.items[id] = m
 	s.unheard = append(s.unheard, heardItem{id: id, msg: m})
 	if len(s.unheard) == 1 {
@@ -354,16 +436,19 @@ func (s *realtimeSession) readHeard() error {
 func (s *realtimeSession) startReply() error {
 	s.openTurn()
 	s.replyDue, s.replying, s.turn.answered = false, true, false
-	// The model has read every result sent before it began.
-	s.unread = false
-	if s.turn.steps >= s.r.cfg.MaxSteps {
-		return fmt.Errorf("%w (%d replies in one turn)", ErrMaxSteps, s.r.cfg.MaxSteps)
+	if s.turn.inARow >= s.r.cfg.MaxSteps {
+		return fmt.Errorf("%w (%d replies to one message)", ErrMaxSteps, s.r.cfg.MaxSteps)
 	}
 	if !treeBudgetFrom(s.ctx).consumeStep() {
 		return fmt.Errorf("%w (aggregate across the agent tree)", ErrTreeBudget)
 	}
 	s.turn.steps++
-	s.reply, s.replyID = &strings.Builder{}, s.ids.next()
+	s.turn.inARow++
+	// A reply that starts while the caller speaks is never heard.
+	s.reply = &spokenReply{id: s.ids.next(), cut: s.speaking}
+	if !s.speaking {
+		s.unsettled = append(s.unsettled, s.reply)
+	}
 	return nil
 }
 
@@ -375,22 +460,35 @@ func (s *realtimeSession) finishReply(ev RealtimeEvent) error {
 		return nil
 	}
 	s.replying = false
-	text, id, step := s.reply.String(), s.replyID, s.turn.steps
+	reply, step := s.reply, s.turn.steps
 	s.reply = nil
+	if reply.cut {
+		// What came after the cut, nobody heard.
+		for _, it := range reply.items {
+			s.tell(it, 0)
+		}
+	}
 	if ev.Usage != nil {
 		s.usage = s.usage.Add(*ev.Usage)
 		s.turn.usage = s.turn.usage.Add(*ev.Usage)
 		treeBudgetFrom(s.ctx).addTokens(ev.Usage.InputTokens + ev.Usage.OutputTokens)
 	}
-	s.emit(Event{Kind: EventStep, Step: step, Usage: ev.Usage, MessageID: id})
+	s.emit(Event{Kind: EventStep, Step: step, Usage: ev.Usage, MessageID: reply.id})
 	calls := ev.ToolCalls
 	if ev.Cancelled {
 		calls = nil
 	}
-	if text != "" || len(calls) > 0 {
-		m := s.record(Message{ID: id, Role: RoleAssistant, Text: text, ToolCalls: calls})
+	m := &Message{ID: reply.id, Role: RoleAssistant, Text: reply.text(), ToolCalls: calls, Interrupted: reply.cut || ev.Cancelled}
+	if reply.cut {
+		m.Text = strings.TrimSpace(m.Text)
+	}
+	if m.Text != "" || len(calls) > 0 {
+		reply.msg = s.record(m)
+		if m.Text != "" {
+			s.turn.said = m
+		}
 		if len(calls) > 0 {
-			b := callBatch{ctx: s.turn.ctx, step: step, from: m, calls: calls}
+			b := &callBatch{ctx: s.turn.ctx, step: step, from: m, calls: calls, results: make([]*Message, len(calls)), left: len(calls)}
 			for range calls {
 				b.ids = append(b.ids, s.ids.next())
 			}
@@ -398,10 +496,7 @@ func (s *realtimeSession) finishReply(ev RealtimeEvent) error {
 			return nil
 		}
 	}
-	s.turn.text, s.turn.finish, s.turn.answered = text, "stop", true
-	if ev.Cancelled {
-		s.turn.finish = "interrupted"
-	}
+	s.answered(m, "")
 	return nil
 }
 
@@ -410,61 +505,122 @@ func (s *realtimeSession) finishReply(ev RealtimeEvent) error {
 func (s *realtimeSession) settle() {
 	if !s.speaking && len(s.unheard) == 0 {
 		for _, b := range s.waiting {
-			s.running++
-			go func() {
-				b.results, b.signals, _, b.endTurn = s.r.dispatch(b.ctx, b.step, b.calls, b.ids, s.tools, s.emit, nil)
-				s.done <- b
-			}()
+			s.running += len(b.calls)
+			s.calls = append(s.calls, b.calls...)
+			go s.r.dispatch(b.ctx, b.step, b.calls, b.ids, s.tools, s.emit, s.cancels, func(i int, result Message, signals []Signal, endTurn bool) {
+				s.done <- callDone{b, i, result, signals, endTurn}
+			})
 		}
 		s.waiting = nil
 	}
-	if s.replying || s.running > 0 || len(s.waiting) > 0 || len(s.unheard) > 0 {
+	if s.urgent && !s.speaking && !s.replyDue {
+		s.urgent = false
+		if s.replying {
+			s.sent(s.conn.CancelReply())
+		}
+		s.silence()
+	}
+	if s.replying || len(s.waiting) > 0 || len(s.unheard) > 0 {
 		return
 	}
 	if s.unread {
-		if !s.replyDue && !s.speaking {
-			s.unread, s.replyDue = false, true
+		if s.ready && !s.replyDue && !s.speaking {
+			s.readAll()
+			s.replyDue = true
 			s.sent(s.conn.RequestReply())
 		}
 		return
 	}
-	if s.turn != nil && s.turn.answered {
+	if s.running > 0 {
+		return
+	}
+	if s.quiet && !s.replyDue && !s.speaking {
+		s.quiet = false
+		if said := s.turn.said; s.turn.answered {
+			// It came after the answer.
+		} else if said != nil && said.Text != "" {
+			s.answered(said, "")
+		} else {
+			// The caller is still waiting for an answer.
+			s.replyDue = true
+			s.sent(s.conn.RequestReply())
+			return
+		}
+	}
+	// The caller can still cut in on what is playing.
+	if s.turn != nil && s.turn.answered && !slices.ContainsFunc(s.unsettled, (*spokenReply).audible) {
 		s.endTurn()
 	}
 }
 
-// finishCalls records a batch's results and sends them to the model.
-func (s *realtimeSession) finishCalls(b callBatch) {
-	s.running--
-	if n := len(b.results); n > 0 && len(b.signals) > 0 {
-		// A signal note is a message of its own in a turn. Here the model
-		// reads only results, so the note goes with the last one.
-		for i := range b.signals {
-			s.emit(Event{Kind: EventSignal, Step: b.step, Signal: &b.signals[i], MessageID: b.ids[n-1]})
-		}
-		b.results[n-1].Text += "\n\n" + renderSignals(b.signals)
-	}
-	s.answer(b)
-	s.sent(s.conn.SendToolResults(b.results))
-	if b.endTurn {
-		s.turn.text, s.turn.finish, s.turn.answered = "", FinishToolEnd, true
-		return
-	}
-	s.unread = true
+// answered marks the turn as done with the caller's message. by is the reply
+// that did it, if one did.
+func (s *realtimeSession) answered(by *Message, finish string) {
+	s.turn.last, s.turn.finish, s.turn.answered, s.turn.answeredAt = by, finish, true, time.Now()
 }
 
-// answer puts results right after the message that asked for them, where a
-// provider expects them. The caller may have spoken since.
-func (s *realtimeSession) answer(b callBatch) {
-	msgs := make([]*Message, len(b.results))
-	for i := range b.results {
-		msgs[i] = &b.results[i]
+// readAll notes that the model's next reply has read every result so far.
+func (s *realtimeSession) readAll() {
+	s.unread, s.ready, s.siblings, s.urgent, s.quiet = false, false, nil, false, false
+}
+
+// finishCall records a result and sends it to the model, without waiting for
+// the other calls of the same reply.
+func (s *realtimeSession) finishCall(d callDone) {
+	b := d.batch
+	if len(d.signals) > 0 {
+		// A signal note is a message of its own in a turn. Here the model
+		// reads only results, so the note goes with this one.
+		for i := range d.signals {
+			s.emit(Event{Kind: EventSignal, Step: b.step, Signal: &d.signals[i], MessageID: b.ids[d.i]})
+		}
+		d.result.Text += "\n\n" + renderSignals(d.signals)
 	}
-	insert := func(list []*Message) []*Message {
-		return slices.Insert(list, slices.Index(list, b.from)+1, msgs...)
+	s.answer(b, d.i, &d.result)
+	s.sent(s.conn.SendToolResults([]Message{d.result}))
+	if b.endTurn = b.endTurn || d.endTurn; b.endTurn {
+		s.readAll()
+		if b.left == 0 {
+			s.answered(nil, FinishToolEnd)
+		}
+		return
 	}
-	s.messages = insert(s.messages)
-	s.turn.messages = insert(s.turn.messages)
+	timing := s.r.cfg.RealtimeTools[b.calls[d.i].Name].Result
+	if s.stopped[b.calls[d.i].ID] {
+		// The caller moved on, so there is nothing to say about it.
+		timing = ResultSilent
+	}
+	switch timing {
+	case ResultSilent:
+		s.quiet = true
+	case ResultInterrupt:
+		s.unread, s.ready, s.urgent = true, true, true
+	default:
+		s.unread = true
+	}
+	if !s.unread {
+		return
+	}
+	if b.left == 0 {
+		s.ready = true
+	} else if s.siblings == nil {
+		s.siblings = time.After(siblingWait)
+	}
+}
+
+// answer puts a result after the message that asked for it, in the order of
+// the calls, where a provider expects it. The caller may have spoken since.
+func (s *realtimeSession) answer(b *callBatch, i int, result *Message) {
+	after := b.from
+	for _, r := range b.results[:i] {
+		after = cmp.Or(r, after)
+	}
+	b.results[i] = result
+	b.left--
+	s.running--
+	s.calls = slices.DeleteFunc(s.calls, func(c ToolCall) bool { return c.ID == result.ToolCallID })
+	s.messages = slices.Insert(s.messages, slices.Index(s.messages, after)+1, result)
+	s.turn.messages = slices.Insert(s.turn.messages, slices.Index(s.turn.messages, after)+1, result)
 }
 
 func (s *realtimeSession) openTurn() {
@@ -478,30 +634,47 @@ func (s *realtimeSession) openTurn() {
 
 func (s *realtimeSession) endTurn() {
 	t := s.turn
-	s.turn = nil
-	s.r.metrics.turnDone(s.ctx, t.steps, t.usage.InputTokens, t.usage.OutputTokens, t.finish, time.Since(t.start))
+	s.turn, s.unsettled = nil, nil
+	text := ""
+	if t.last != nil {
+		text = t.last.Text
+		if t.finish == "" && t.last.Interrupted {
+			t.finish = "interrupted"
+		}
+	}
+	t.finish = cmp.Or(t.finish, "stop")
+	// The time until the caller spoke again isn't the agent's.
+	took := time.Since(t.start)
+	if t.answered {
+		took = t.answeredAt.Sub(t.start)
+	}
+	s.r.metrics.turnDone(s.ctx, t.steps, t.usage.InputTokens, t.usage.OutputTokens, t.finish, took)
 	t.span.SetAttribute("agent.steps", fmt.Sprint(t.steps))
 	t.span.SetAttribute("agent.finish_reason", t.finish)
 	t.span.End()
 	s.emit(Event{Kind: EventTurnEnd, Result: &TurnResult{
-		Text: t.text, Messages: flatten(t.messages), Usage: t.usage, Steps: t.steps, FinishReason: t.finish,
+		Text: text, Messages: flatten(t.messages), Usage: t.usage, Steps: t.steps, FinishReason: t.finish,
 	}})
 }
 
 // finish waits for the calls that are still running and returns the session.
 func (s *realtimeSession) finish(err error) (*RealtimeResult, error) {
-	s.req.Speaker.Stop()
-	for ; s.running > 0; s.running-- {
-		s.answer(<-s.done)
+	if s.reply != nil {
+		// Without a message, its words so far would be lost.
+		if m := (&Message{ID: s.reply.id, Role: RoleAssistant, Text: s.reply.text()}); m.Text != "" {
+			s.reply.msg = s.record(m)
+		}
+	}
+	cut := len(s.silence()) > 0
+	for s.running > 0 {
+		d := <-s.done
+		s.answer(d.batch, d.i, &d.result)
 	}
 	for _, b := range s.waiting {
+		s.running += len(b.calls)
 		for i, c := range b.calls {
-			b.results = append(b.results, Message{ID: b.ids[i], Role: RoleTool, ToolCallID: c.ID, Text: callerLeft})
+			s.answer(b, i, &Message{ID: b.ids[i], Role: RoleTool, ToolCallID: c.ID, Text: callerLeft})
 		}
-		s.answer(b)
-	}
-	if s.reply != nil && s.reply.Len() > 0 {
-		s.record(Message{ID: s.replyID, Role: RoleAssistant, Text: s.reply.String()})
 	}
 	if err != nil {
 		if s.turn != nil {
@@ -510,7 +683,7 @@ func (s *realtimeSession) finish(err error) (*RealtimeResult, error) {
 		}
 		s.emit(Event{Kind: EventError, Error: err.Error()})
 	} else if s.turn != nil {
-		if !s.turn.answered {
+		if !s.turn.answered || cut {
 			s.turn.finish = "hung_up"
 		}
 		s.endTurn()
@@ -518,10 +691,10 @@ func (s *realtimeSession) finish(err error) (*RealtimeResult, error) {
 	return &RealtimeResult{Messages: flatten(s.messages), Usage: s.usage, Interruptions: s.interruptions}, err
 }
 
-func (s *realtimeSession) record(m Message) *Message {
-	s.messages = append(s.messages, &m)
-	s.turn.messages = append(s.turn.messages, &m)
-	return &m
+func (s *realtimeSession) record(m *Message) *Message {
+	s.messages = append(s.messages, m)
+	s.turn.messages = append(s.turn.messages, m)
+	return m
 }
 
 func (s *realtimeSession) emit(ev Event) {

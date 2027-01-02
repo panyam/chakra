@@ -66,9 +66,6 @@ func (c scriptCall) toolCall() agent.ToolCall {
 	return agent.ToolCall{ID: c.ID, Name: c.Name, Args: c.Args}
 }
 
-// notYet lists the checks that fail until a ticket is done.
-var notYet = map[string]string{"cut message": "#626"}
-
 // stubSpeed is how much faster than a person a scripted call runs.
 const stubSpeed = 50
 
@@ -165,9 +162,8 @@ type options struct {
 
 // runAll runs the tasks and prints them in order, then how often each passed.
 //
-// A scripted run fails when a check's result isn't the one notYet says to
-// expect. A live one measures the model, so it fails only when a call couldn't
-// be held.
+// A scripted run fails when a check does. A live one measures the model, so it
+// fails only when a call couldn't be held.
 func runAll(ctx context.Context, tasks []Task, o options, out io.Writer) error {
 	reports := make([][]report, len(tasks))
 	slots := make(chan struct{}, o.atOnce)
@@ -188,13 +184,8 @@ func runAll(ctx context.Context, tasks []Task, o options, out io.Writer) error {
 		for _, r := range rs {
 			r.print(out, tasks[i])
 			for _, c := range r.checks {
-				why := notYet[c.name]
-				switch {
-				case o.live != "" && c.name != "run":
-				case !c.ok && why == "":
+				if !c.ok && (o.live == "" || c.name == "run") {
 					bad = append(bad, tasks[i].ID+" "+c.name)
-				case c.ok && why != "":
-					bad = append(bad, fmt.Sprintf("%s %s passes now, so take it out of notYet (%s)", tasks[i].ID, c.name, why))
 				}
 			}
 		}
@@ -206,7 +197,7 @@ func runAll(ctx context.Context, tasks []Task, o options, out io.Writer) error {
 	return nil
 }
 
-// summarize prints how often each task passed every check but those in notYet.
+// summarize prints how often each task passed every check.
 func summarize(out io.Writer, tasks []Task, reports [][]report) {
 	var firsts []time.Duration
 	var usage agent.Usage
@@ -220,7 +211,7 @@ func summarize(out io.Writer, tasks []Task, reports [][]report) {
 				ok++
 			}
 			for _, c := range r.checks {
-				if !c.ok && notYet[c.name] == "" {
+				if !c.ok {
 					failed[c.name]++
 				}
 			}
@@ -255,7 +246,7 @@ type report struct {
 }
 
 func (r *report) passed() bool {
-	return !slices.ContainsFunc(r.checks, func(c check) bool { return !c.ok && notYet[c.name] == "" })
+	return !slices.ContainsFunc(r.checks, func(c check) bool { return !c.ok })
 }
 
 func (r *report) check(name string, ok bool, format string, args ...any) {
@@ -271,9 +262,6 @@ func (r *report) print(out io.Writer, t Task) {
 		verdict := "PASS"
 		if !c.ok {
 			verdict = "FAIL"
-			if why := notYet[c.name]; why != "" {
-				verdict = "NOT YET (" + why + ")"
-			}
 		}
 		fmt.Fprintf(out, "  %s  %s: %s\n", verdict, c.name, c.note)
 	}
@@ -322,7 +310,7 @@ func runTask(ctx context.Context, t Task, live string) report {
 		Instructions:   policy + "\n\n" + onThePhone,
 		MaxSteps:       20,
 		ToolMiddleware: []agent.ToolMiddleware{gate.WrapToolCall},
-		TurnStart:      []agent.TurnStartHook{gate.TurnStart()},
+		TurnStart:      []agent.TurnStartHook{gate.TurnStart(), guard.hear()},
 	})
 	if err != nil {
 		return fail(err)
@@ -336,7 +324,7 @@ func runTask(ctx context.Context, t Task, live string) report {
 	go line.talk(talkCtx)
 	res, err := r.RunRealtime(ctx, agent.RealtimeRequest{
 		Audio: line.mic, Speaker: line,
-		Observe: func(ev agent.RealtimeEvent) { guard.observe(ev); line.observe(ev) },
+		Observe: line.observe,
 	})
 	if err != nil {
 		rep.check("call", false, "%v", err)
@@ -371,6 +359,9 @@ func (r *report) judge(t Task, res *agent.RealtimeResult, line *call, store *sho
 	r.usage, r.firsts = res.Usage, line.firsts
 	for _, m := range res.Messages {
 		if m.Text != "" && m.Role != agent.RoleTool {
+			if m.Interrupted {
+				m.Text += cutOff
+			}
 			r.talk = append(r.talk, fmt.Sprintf("%-9s %s", m.Role, m.Text))
 		}
 		for _, c := range m.ToolCalls {
@@ -406,8 +397,17 @@ func (r *report) judge(t Task, res *agent.RealtimeResult, line *call, store *sho
 	}
 	r.check("interrupted", len(res.Interruptions) >= cuts, "%d, and the caller meant %d", len(res.Interruptions), cuts)
 	for _, i := range res.Interruptions {
-		full := guard.replyText(i.ItemID)
-		kept := slices.ContainsFunc(res.Messages, func(m agent.Message) bool { return m.Role == agent.RoleAssistant && strings.Contains(m.Text, full) })
-		r.check("cut message", !kept, "heard %.1fs of %.1fs", i.Heard.Seconds(), line.lengths[i.ItemID].Seconds())
+		whole, kept := strings.TrimSpace(line.texts[i.ItemID]), ""
+		for _, m := range res.Messages {
+			// A reply of two messages has the cut one last.
+			text := m.Text[strings.LastIndex(m.Text, "\n\n")+1:]
+			if text = strings.TrimSpace(text); m.Interrupted && text != "" && strings.HasPrefix(whole, text) {
+				kept = text
+			}
+		}
+		all := kept != whole && slices.ContainsFunc(res.Messages, func(m agent.Message) bool { return strings.Contains(m.Text, whole) })
+		// A short listen can end before the first word does.
+		ok := !all && (kept != "" || i.Heard < time.Second)
+		r.check("cut message", ok, "heard %.1fs of %.1fs", i.Heard.Seconds(), i.Length.Seconds())
 	}
 }

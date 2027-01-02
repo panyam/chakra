@@ -28,11 +28,12 @@ type fakeCall struct {
 	mic     chan []byte
 	sendErr error
 
-	mu      sync.Mutex
-	sent    []string
-	played  []string
-	playing string
-	heard   time.Duration
+	mu     sync.Mutex
+	sent   []string
+	played []string
+	// stops is what the next Stop returns. Without it, every reply has
+	// played to its end.
+	stops   []Interruption
 	emitted []Event
 
 	res *RealtimeResult
@@ -55,6 +56,7 @@ func (f *fakeCall) note(format string, args ...any) error {
 
 func (f *fakeCall) AppendAudio(a []byte) error { return f.note("audio %s", a) }
 func (f *fakeCall) RequestReply() error        { return f.note("reply") }
+func (f *fakeCall) CancelReply() error         { return f.note("cancel") }
 func (f *fakeCall) Truncate(id string, heard time.Duration) error {
 	return f.note("truncate %s %v", id, heard)
 }
@@ -79,15 +81,14 @@ func (f *fakeCall) Close() error { f.once.Do(func() { close(f.closed) }); return
 func (f *fakeCall) Play(id string, a []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.playing = id
 	f.played = append(f.played, string(a))
 }
-func (f *fakeCall) Stop() (string, time.Duration) {
+func (f *fakeCall) Stop() []Interruption {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	id := f.playing
-	f.playing = ""
-	return id, f.heard
+	cut := f.stops
+	f.stops = nil
+	return cut
 }
 
 // startCall runs a session in the background. Call it inside synctest.
@@ -190,12 +191,15 @@ func replies(id, text string, tools ...string) []RealtimeEvent {
 }
 
 // recordingTools has one tool per name, and records the calls that ran. block,
-// when set, holds each call until it closes.
+// when set, holds each call until it closes, and slow is how long a tool takes.
 type recordingTools struct {
 	names []string
 	block chan struct{}
-	mu    sync.Mutex
-	ran   []string
+	slow  map[string]time.Duration
+	// unwind is how long a cancelled call takes to return.
+	unwind time.Duration
+	mu     sync.Mutex
+	ran    []string
 }
 
 func (s *recordingTools) Tools(context.Context) ([]core.ToolDef, error) {
@@ -213,6 +217,12 @@ func (s *recordingTools) Call(ctx context.Context, name string, _ map[string]any
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
+	}
+	select {
+	case <-time.After(s.slow[name]):
+	case <-ctx.Done():
+		time.Sleep(s.unwind)
+		return nil, ctx.Err()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -282,7 +292,7 @@ func TestRealtimeCallWaitsForTheCallersWords(t *testing.T) {
 			if got := tools.calls(); got != "" {
 				t.Errorf("%q ran before the words arrived", got)
 			}
-			f.wantSent("truncate a1 0s")
+			f.wantSent()
 			f.server(heardWords("u2", c.said))
 			if got := tools.calls(); got != c.ran {
 				t.Errorf("after %q: ran %q, want %q", c.said, got, c.ran)
@@ -355,7 +365,7 @@ func TestRealtimeInterruptionStopsTheReply(t *testing.T) {
 		f := startCall(t, RunnerConfig{})
 		f.server(says("u1", "hi")...)
 		f.server(RealtimeEvent{Kind: RealtimeReplyStarted}, RealtimeEvent{Kind: RealtimeReplyText, ItemID: "a1", Text: "I can offer"}, replyAudio("a1", "one"))
-		f.heard = 1200 * time.Millisecond
+		f.stops = []Interruption{{ItemID: "a1", Heard: 1200 * time.Millisecond, Length: 2 * time.Second}}
 		f.server(speechStarted(), replyAudio("a1", "two"))
 		f.server(RealtimeEvent{Kind: RealtimeReplyDone, Cancelled: true}, speechStopped("u2"), replyAudio("a1", "three"), heardWords("u2", "no"))
 		f.server(replies("a2", "Sure.")...)
@@ -364,7 +374,7 @@ func TestRealtimeInterruptionStopsTheReply(t *testing.T) {
 			t.Errorf("played %s", got)
 		}
 		res, err := f.hangUp()
-		if err != nil || !reflect.DeepEqual(res.Interruptions, []Interruption{{ItemID: "a1", Heard: 1200 * time.Millisecond}}) {
+		if err != nil || !reflect.DeepEqual(res.Interruptions, []Interruption{{ItemID: "a1", Heard: 1200 * time.Millisecond, Length: 2 * time.Second}}) {
 			t.Errorf("%+v %v", res.Interruptions, err)
 		}
 		if got := f.kinds(); got != "turn-begin text-delta step turn-end:interrupted turn-begin text-delta step turn-end:stop" {
@@ -492,8 +502,238 @@ func TestRealtimeStopsAModelThatNeverStopsCalling(t *testing.T) {
 
 // Every RunnerConfig field is either honored by a session or refused. A new
 // field fails this test until someone decides which.
+// One reply asks for two tools. The model hears about each when it's done, and
+// doesn't answer twice when both are quick.
+func TestRealtimeResultsDontWaitForEachOther(t *testing.T) {
+	for name, c := range map[string]struct {
+		weather, hotels time.Duration
+		// early and late are what was sent after a second, and after a minute.
+		early, late string
+		want        string
+	}{
+		"one is slow": {
+			0, 30 * time.Second,
+			"result a1-weather: weather ok|reply", "result a1-hotels: hotels ok|reply",
+			"user: both assistant:  [weather] [hotels] tool: weather ok tool: hotels ok assistant: Sunny. assistant: Full.",
+		},
+		"the first is slow": {
+			30 * time.Second, 0,
+			"result a1-hotels: hotels ok|reply", "result a1-weather: weather ok|reply",
+			"user: both assistant:  [weather] [hotels] tool: weather ok tool: hotels ok assistant: Sunny. assistant: Full.",
+		},
+		"both are quick": {
+			100 * time.Millisecond, 300 * time.Millisecond,
+			"result a1-weather: weather ok|result a1-hotels: hotels ok|reply", "",
+			"user: both assistant:  [weather] [hotels] tool: weather ok tool: hotels ok assistant: Sunny.",
+		},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			f := startCall(t, RunnerConfig{Tools: &recordingTools{names: []string{"weather", "hotels"}, slow: map[string]time.Duration{"weather": c.weather, "hotels": c.hotels}}})
+			sent := func() string {
+				synctest.Wait()
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				got := strings.Join(f.sent, "|")
+				f.sent = nil
+				return got
+			}
+			f.server(says("u1", "both")...)
+			f.server(replies("a1", "", "weather", "hotels")...)
+			time.Sleep(time.Second)
+			if got := sent(); got != c.early {
+				t.Errorf("%s: after a second, sent %q, want %q", name, got, c.early)
+			}
+			f.server(replies("a2", "Sunny.")...)
+			time.Sleep(time.Minute)
+			if got := sent(); got != c.late {
+				t.Errorf("%s: after a minute, sent %q, want %q", name, got, c.late)
+			}
+			if c.late != "" {
+				f.server(replies("a3", "Full.")...)
+			}
+			res, err := f.hangUp()
+			if err != nil || heardTalk(res.Messages) != c.want {
+				t.Errorf("%s: recorded %q, want %q (%v)", name, heardTalk(res.Messages), c.want, err)
+			}
+			if n := strings.Count(f.kinds(), string(EventTurnEnd)); n != 1 {
+				t.Errorf("%s: %d turns, want 1", name, n)
+			}
+		})
+	}
+}
+
+// The Runner asks for a reply, and another result comes before that reply
+// starts. The reply can't have read it.
+func TestRealtimeResultAfterTheReplyWasAskedFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := startCall(t, RunnerConfig{Tools: &recordingTools{names: []string{"weather", "hotels"}, slow: map[string]time.Duration{"hotels": 2 * time.Second}}})
+		f.server(says("u1", "both")...)
+		f.server(replies("a1", "", "weather", "hotels")...)
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		f.wantSent("result a1-weather: weather ok", "reply", "result a1-hotels: hotels ok")
+		f.server(replies("a2", "Sunny.")...)
+		f.wantSent("reply")
+		f.server(replies("a3", "Full.")...)
+		f.hangUp()
+	})
+}
+
+func TestRealtimeToolSettings(t *testing.T) {
+	tool := func(result ResultTiming, stop bool) RealtimeTool {
+		return RealtimeTool{Result: result, StopOnSpeech: stop}
+	}
+	second, minute := func(*fakeCall) { time.Sleep(time.Second) }, func(*fakeCall) { time.Sleep(time.Minute) }
+	plays := func(evs ...RealtimeEvent) func(*fakeCall) { return func(f *fakeCall) { f.server(evs...) } }
+	cut := func(f *fakeCall) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.stops = []Interruption{{ItemID: "a2", Heard: 2 * time.Second, Length: 4 * time.Second}}
+	}
+	cancelled := RealtimeEvent{Kind: RealtimeReplyDone, Cancelled: true}
+	for name, c := range map[string]struct {
+		tool RealtimeTool
+		says string
+		// steps follow a reply that calls the tool, which takes 30 seconds.
+		steps []func(*fakeCall)
+		sent  string
+		want  string
+	}{
+		"silent, and the model has answered": {
+			tool: tool(ResultSilent, false), says: "Noted.", steps: []func(*fakeCall){minute},
+			sent: "result a1-job: job ok",
+			want: "user: hi assistant: Noted. [job] tool: job ok",
+		},
+		"silent, and the caller still waits for an answer": {
+			tool: tool(ResultSilent, false), steps: []func(*fakeCall){minute, plays(replies("a2", "Done.")...)},
+			sent: "result a1-job: job ok|reply",
+			want: "user: hi assistant:  [job] tool: job ok assistant: Done.",
+		},
+		"silent, and they talked meanwhile": {
+			tool: tool(ResultSilent, false), steps: []func(*fakeCall){plays(says("u2", "and?")...), plays(replies("a2", "Yes.")...), minute},
+			sent: "result a1-job: job ok",
+			want: "user: hi assistant:  [job] tool: job ok user: and? assistant: Yes.",
+		},
+		"silent, and a new question waits for an answer": {
+			tool: tool(ResultSilent, false), says: "Noted.", steps: []func(*fakeCall){second, plays(says("u2", "and?")...), plays(replies("b1", "", "job")...), minute, plays(replies("a2", "Yes.")...)},
+			sent: "result a1-job: job ok|result b1-job: job ok|reply",
+			want: "user: hi assistant: Noted. [job] tool: job ok user: and? assistant:  [job] tool: job ok assistant: Yes.",
+		},
+		"urgent, and a reply is about to start": {
+			tool: tool(ResultInterrupt, false),
+			steps: []func(*fakeCall){
+				plays(says("u2", "and?")...), minute, plays(replies("a2", "one")[0], cancelled), plays(replies("a3", "Stop!")...),
+			},
+			sent: "result a1-job: job ok|cancel|reply",
+			want: "user: hi assistant:  [job] tool: job ok user: and? assistant: Stop!",
+		},
+		"urgent, and the model is talking": {
+			tool: tool(ResultInterrupt, false),
+			steps: []func(*fakeCall){
+				plays(says("u2", "and?")...), plays(replies("a2", "one two three four")[:3]...), cut, minute, plays(cancelled), plays(replies("a3", "Stop!")...),
+			},
+			sent: "result a1-job: job ok|cancel|truncate a2 2s|reply",
+			want: "user: hi assistant:  [job] tool: job ok user: and? assistant: one two / assistant: Stop!",
+		},
+		"urgent, and the last reply still plays": {
+			tool: tool(ResultInterrupt, false),
+			steps: []func(*fakeCall){
+				plays(says("u2", "and?")...), plays(replies("a2", "one two three four")...), cut, minute, plays(replies("a3", "Stop!")...),
+			},
+			sent: "result a1-job: job ok|truncate a2 2s|reply",
+			want: "user: hi assistant:  [job] tool: job ok user: and? assistant: one two / assistant: Stop!",
+		},
+		"urgent, and the caller is talking": {
+			tool:  tool(ResultInterrupt, false),
+			steps: []func(*fakeCall){plays(speechStarted()), minute, plays(speechStopped("u2"), heardWords("u2", "and?")), plays(replies("a2", "Stop!")...)},
+			sent:  "result a1-job: job ok",
+			want:  "user: hi assistant:  [job] tool: job ok user: and? assistant: Stop!",
+		},
+		"when idle, and the model is talking": {
+			steps: []func(*fakeCall){
+				plays(says("u2", "and?")...), plays(replies("a2", "one two")[:3]...), minute, plays(replies("a2", "one two")[3]), plays(replies("a3", "Done.")...),
+			},
+			sent: "result a1-job: job ok|reply",
+			want: "user: hi assistant:  [job] tool: job ok user: and? assistant: one two assistant: Done.",
+		},
+		"stopped by speech": {
+			tool:  tool(ResultWhenIdle, true),
+			steps: []func(*fakeCall){plays(speechStarted()), plays(speechStopped("u2"), heardWords("u2", "never mind")), plays(replies("a2", "Okay.")...), minute},
+			sent:  "result a1-job: cancelled by user",
+			want:  "user: hi assistant:  [job] tool: cancelled by user user: never mind assistant: Okay.",
+		},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			tools := &recordingTools{names: []string{"job"}, slow: map[string]time.Duration{"job": 30 * time.Second}, unwind: 10 * time.Second}
+			f := startCall(t, RunnerConfig{Tools: tools, RealtimeTools: map[string]RealtimeTool{"job": c.tool}})
+			f.server(says("u1", "hi")...)
+			f.server(replies("a1", c.says, "job")...)
+			for _, step := range c.steps {
+				step(f)
+				synctest.Wait()
+			}
+			sent := strings.Join(f.sent, "|")
+			res, err := f.hangUp()
+			if err != nil || sent != c.sent {
+				t.Errorf("%s: sent %q, want %q (%v)", name, sent, c.sent, err)
+			}
+			if got := heardTalk(res.Messages); got != c.want {
+				t.Errorf("%s: recorded %q, want %q", name, got, c.want)
+			}
+			last := f.emitted[len(f.emitted)-1]
+			if last.Kind != EventTurnEnd || last.Result.FinishReason != "stop" || last.Result.Text == "" {
+				t.Errorf("%s: ended with %s %+v", name, last.Kind, last.Result)
+			}
+			if len(res.Interruptions) != 0 {
+				t.Errorf("%s: the caller cut nothing off, got %+v", name, res.Interruptions)
+			}
+		})
+	}
+	r, err := NewRunner(RunnerConfig{Realtime: &fakeCall{}, RealtimeTools: map[string]RealtimeTool{"job": {Result: "later"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.RunRealtime(t.Context(), RealtimeRequest{Audio: make(chan []byte), Speaker: &fakeCall{}}); err == nil || !strings.Contains(err.Error(), `"later"`) {
+		t.Errorf("an unknown Result: %v", err)
+	}
+}
+
+// A call that hasn't started isn't stopped by speech. It may be the thing that
+// the caller just said yes to.
+func TestRealtimeSpeechDoesntStopAWaitingCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tools := &recordingTools{names: []string{"job"}}
+		f := startCall(t, RunnerConfig{Tools: tools, RealtimeTools: map[string]RealtimeTool{"job": {StopOnSpeech: true}}})
+		f.server(speechStarted(), speechStopped("u1"))
+		f.server(replies("a1", "", "job")...)
+		f.server(speechStarted(), speechStopped("u2"), heardWords("u1", "do it"), heardWords("u2", "please"))
+		if got := tools.calls(); got != "job" {
+			t.Errorf("ran %q", got)
+		}
+		f.hangUp()
+	})
+}
+
+// A slow tool keeps the turn open, and the caller can talk all the while.
+func TestRealtimeTalkDuringASlowToolIsNotALoop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tools := &recordingTools{names: []string{"search"}, block: make(chan struct{})}
+		f := startCall(t, RunnerConfig{Tools: tools, MaxSteps: 2})
+		f.server(says("u1", "search")...)
+		f.server(replies("a1", "", "search")...)
+		for i := range 4 {
+			f.server(says(fmt.Sprint("more", i), "and?")...)
+			f.server(replies(fmt.Sprint("wait", i), "Still looking.")...)
+		}
+		close(tools.block)
+		if res, err := f.hangUp(); err != nil || !strings.Contains(transcript(res.Messages), "search ok") {
+			t.Errorf("%v", err)
+		}
+	})
+}
+
 func TestRealtimeDecidesAboutEverySetting(t *testing.T) {
-	honored := []string{"Provider", "Realtime", "Tools", "Instructions", "InstructionsFunc", "MaxSteps", "TreeBudget", "TracerProvider", "MeterProvider", "ToolMiddleware", "TurnStart"}
+	honored := []string{"Provider", "Realtime", "Tools", "Instructions", "InstructionsFunc", "MaxSteps", "TreeBudget", "TracerProvider", "MeterProvider", "ToolMiddleware", "TurnStart", "RealtimeTools"}
 	// These only tune a setting that is refused.
 	idle := []string{"MaxFreeRefusals", "MaxReplyRetries", "PreemptGrant"}
 	refused := RunnerConfig{

@@ -507,6 +507,9 @@ message ChatMessage {
   string tool_call_id = 5;
   google.protobuf.Timestamp timestamp = 6;
   repeated MediaPart parts = 7;
+  // interrupted marks a reply that the caller cut off in a voice session. text
+  // has only the words they heard.
+  bool interrupted = 8;
 }
 
 // MediaPart is an image or a sound in a message.

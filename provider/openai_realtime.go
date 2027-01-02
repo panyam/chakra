@@ -257,6 +257,10 @@ func (c *openAIRealtimeConn) Truncate(itemID string, heard time.Duration) error 
 	return c.ws.Send(map[string]any{"type": "conversation.item.truncate", "item_id": itemID, "content_index": 0, "audio_end_ms": heard.Milliseconds()})
 }
 
+func (c *openAIRealtimeConn) CancelReply() error {
+	return c.ws.Send(map[string]any{"type": "response.cancel"})
+}
+
 func (c *openAIRealtimeConn) Close() error { return c.ws.Close() }
 
 func (c *openAIRealtimeConn) Recv() (agent.RealtimeEvent, error) {
@@ -321,6 +325,10 @@ func (c *openAIRealtimeConn) events(m realtimeMessage) ([]agent.RealtimeEvent, e
 	case "error":
 		if m.Error != nil && m.Error.Code == "conversation_already_has_active_response" {
 			c.askAgain = true
+			return nil, nil
+		}
+		if m.Error != nil && m.Error.Code == "response_cancel_not_active" {
+			// The reply ended just before the cancel got there.
 			return nil, nil
 		}
 		return one(agent.RealtimeEvent{Kind: agent.RealtimeWarning, Error: m.Error.String()})
