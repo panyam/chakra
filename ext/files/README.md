@@ -1,7 +1,8 @@
 # files
 
-File reading and editing for an agent. If an edit was written against a stale
-view of a file, it fails instead of applying.
+File reading and editing for an agent. If a file changed after the agent read
+it, an edit to other lines still applies, and the agent is told what changed. An
+edit to the changed lines fails.
 
 ## The failure this prevents
 
@@ -113,6 +114,8 @@ func (a *App) RunTurn(ctx context.Context, input string) error {
 
 **`edit_file`** takes that hash as `expect_hash`, plus a list of exact
 replacements. It reports the new hash, so a follow-up edit needs no re-read.
+An old hash works too, as long as the edit's own lines are the same. See
+[When a file changes under the agent](#when-a-file-changes-under-the-agent).
 
 Each edit replaces exact text, as `old` and `new`.
 
@@ -172,7 +175,7 @@ a dispatch error, so the model gets it back and can correct, and the turn
 doesn't abort:
 
 ```
-notes.md: file changed since it was read: expected dcf19a8dce4a, found 9dd516a4fd95; re-read it before editing
+notes.md: not edited. The file changed since it was read, on lines this edit touches: …
 notes.md: hunk 0: anchor is not unique: "todo: write the" matches 2 places; extend it until it matches one
 notes.md: hunk 0: anchor not found: "todo: write the middle"
 ```
@@ -186,6 +189,53 @@ All edits in one call apply together or none do, and every anchor resolves
 against the original content rather than against the result of earlier edits.
 So listing order cannot change the outcome, except for two inserts at one place, which go in as listed. If an earlier edit introduces
 some text, a later edit cannot match it.
+
+## When a file changes under the agent
+
+A developer fixes the last line of a file while the agent edits the first (#780). The agent's hash is
+now old, and the edit still runs:
+
+```
+edited /work/notes.md, 1 edit(s) applied
+hash: 51c0d2b7e9fa
+Since you read it, this file also changed on disk:
+line 202:
+- last
++ last, by hand
+```
+
+Had the developer changed the first line, the edit would be refused:
+
+```
+notes.md: not edited. The file changed since it was read, on lines this edit touches:
+line 1:
+- first
++ first, by hand
+These changes are newer than your view of the file. Keep them, and write your edit around them.
+hash: 9dd516a4fd95
+```
+
+The source keeps the text behind each hash it gave out. It finds the edit in the text the agent read,
+compares that text with the file line by line, and moves the edit to where its lines are now. Finding
+the anchors again in the new text isn't enough. A `from` and `to` can both still match after somebody
+changed a line between them.
+
+- **Before the next step.** `Extension.StepStages` adds a note when a file the agent has seen changes, such as
+  `/work/notes.md (now 9dd516…): line 202`. It has no file text, since it is a system message and a file
+  can hold planted instructions.
+- **No hash without the changes.** Every answer with a new hash lists the changes by others that the
+  agent hasn't been told of. Otherwise a `write_file` with that hash would delete them. The note prints
+  only part of the hash for the same reason.
+- **Who made it.** A change made while a command ran says "during your `shell` call". It may be the
+  command's, a formatter's, or a developer's who saved at that moment.
+- **Limits.** The texts are in memory, up to 64 MB and 32 versions of a file. When a text is gone, such as
+  after a restart, an old hash is refused as `file changed since it was read`. `apply_patch` can ignore
+  whitespace when it matches a hunk, so it can still write over a change that is only whitespace.
+  A save between the last check and the rename is lost too, since a filesystem has no way to compare
+  and swap.
+
+`SharedDoc` and `agent.DocGuard` do the same for one document with a version. They aren't used here,
+because one patch touches several files and a hash is already a version per file.
 
 ## Multi-file patches (`apply_patch`)
 
@@ -216,8 +266,9 @@ out before anything is written. So the call is refused with nothing changed if
 a hunk doesn't match, if a path is outside the roots, or if a file is in the
 wrong state (adding one that exists, updating one that doesn't). If a write
 fails part-way, the files already written are put back. There is no
-`expect_hash`. The context lines act as the anchor, so a stale file shows up as
-a hunk that doesn't match.
+`expect_hash`. The context lines act as the anchor, so a change to those lines
+shows up as a hunk that doesn't match. The result lists changes elsewhere, and a
+delete is refused when the file has changes the agent hasn't been told of.
 
 `Config.EditTools` picks `edit_file` (or `edit_ranges`, above), `apply_patch`, or both (the default), and
 the prompt section only describes the tools offered. Checkpoint snapshots every

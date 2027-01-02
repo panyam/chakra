@@ -7,11 +7,13 @@ pkg github.com/panyam/chakra/ext/files, func PathArg(map[string]any) []string
 pkg github.com/panyam/chakra/ext/files, method (*Extension) AddRoot(string) error
 pkg github.com/panyam/chakra/ext/files, method (*Extension) ApprovalChoosers() []host.ApprovalChooser
 pkg github.com/panyam/chakra/ext/files, method (*Extension) ApprovalRenderers() []host.ApprovalRenderer
+pkg github.com/panyam/chakra/ext/files, method (*Extension) Middleware() []agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/files, method (*Extension) Name() string
 pkg github.com/panyam/chakra/ext/files, method (*Extension) PromptSections() []host.PromptSection
 pkg github.com/panyam/chakra/ext/files, method (*Extension) Reach(context.Context, agent.ToolCallInfo) []agent.Reach
 pkg github.com/panyam/chakra/ext/files, method (*Extension) RemoveRoot(string) error
 pkg github.com/panyam/chakra/ext/files, method (*Extension) SetConnections(map[string]host.ConnectionConfig, func() string) error
+pkg github.com/panyam/chakra/ext/files, method (*Extension) StepStages() []agent.StepStage
 pkg github.com/panyam/chakra/ext/files, method (*Extension) Tools() (agent.ToolSource, error)
 pkg github.com/panyam/chakra/ext/files, method (*Extension) ToolsFor(string, []core.ToolDef) []core.ToolDef
 pkg github.com/panyam/chakra/ext/files, method (*Extension) WritePaths(map[string]any) []string

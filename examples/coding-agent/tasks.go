@@ -50,6 +50,9 @@ type Task struct {
 	// before the overlay and once after.
 	Test []string `json:"test"`
 
+	// HandEdit, when set, is a change somebody makes to a file mid-run.
+	HandEdit *HandEdit `json:"handEdit,omitempty"`
+
 	// ownSpec is the stub task's spec. Every other task's is in specs.
 	ownSpec *Spec
 }
@@ -79,6 +82,11 @@ func loadTasks(path string) (*TaskFile, error) {
 	for i, t := range tf.Tasks {
 		if t.Base == "" || t.Fix == "" || len(t.Test) == 0 {
 			return nil, fmt.Errorf("%s: task %d (#%d) needs base, fix and test", path, i, t.Issue)
+		}
+		if t.HandEdit != nil {
+			if err := t.HandEdit.check(); err != nil {
+				return nil, fmt.Errorf("%s: task %d (#%d): %w", path, i, t.Issue, err)
+			}
 		}
 	}
 	return &tf, nil

@@ -298,7 +298,8 @@ Ask these in order.
    When the call edits something the user may be editing too, wrap its tool
    source in a `DocGuard`.
    Add its `StepStage` too, so the model hears of a change before it plans
-   the next edit (point 3).
+   the next edit (point 3). `ext/files` does both for files on disk, with a
+   content hash as each file's version (#780).
 5. **Can it tell from the first part of a reply that the rest is no use?** A
    `ReplyCheck` stops the reply there and asks again. It sees text only.
    Judge a call's arguments in tool middleware, and a whole answer at turn

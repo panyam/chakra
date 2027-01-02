@@ -102,6 +102,9 @@ func (h hunk) insertsNothing() bool {
 type span struct {
 	start, end int
 	replace    string
+	// lo and hi bound the text the hunk was written against, src[lo:hi]. For
+	// an insert that is the line it goes beside, which start and end leave out.
+	lo, hi int
 }
 
 // locate finds the hunk's place in src.
@@ -125,9 +128,9 @@ func (h hunk) locate(src string) (span, error) {
 			if end < len(src) {
 				end++
 			}
-			return span{start: from.start, end: end}, nil
+			return span{start: from.start, end: end, lo: from.start, hi: end}, nil
 		}
-		return span{start: from.start, end: end, replace: trimNewline(h.New)}, nil
+		return span{start: from.start, end: end, replace: trimNewline(h.New), lo: from.start, hi: end}, nil
 
 	case h.insertsNothing():
 		return span{}, nil
@@ -138,16 +141,16 @@ func (h hunk) locate(src string) (span, error) {
 			return span{}, err
 		}
 		if at.end == len(src) {
-			return span{start: at.end, end: at.end, replace: "\n" + trimNewline(h.New)}, nil
+			return span{start: at.end, end: at.end, replace: "\n" + trimNewline(h.New), lo: at.start, hi: at.end}, nil
 		}
-		return span{start: at.end + 1, end: at.end + 1, replace: trimNewline(h.New) + "\n"}, nil
+		return span{start: at.end + 1, end: at.end + 1, replace: trimNewline(h.New) + "\n", lo: at.start, hi: at.end + 1}, nil
 
 	case h.Before != "":
 		at, err := findLines(src, h.Before)
 		if err != nil {
 			return span{}, err
 		}
-		return span{start: at.start, end: at.start, replace: trimNewline(h.New) + "\n"}, nil
+		return span{start: at.start, end: at.start, replace: trimNewline(h.New) + "\n", lo: at.start, hi: at.end}, nil
 	}
 
 	if h.Old == "" {
@@ -160,7 +163,7 @@ func (h hunk) locate(src string) (span, error) {
 		return span{}, fmt.Errorf("%w: %s matches %d places; extend it until it matches one", errAnchorAmbiguous, quote(h.Old), n)
 	}
 	start := strings.Index(src, h.Old)
-	return span{start: start, end: start + len(h.Old), replace: h.New}, nil
+	return span{start: start, end: start + len(h.Old), replace: h.New, lo: start, hi: start + len(h.Old)}, nil
 }
 
 // findLines finds the one place where want is whole lines of src. The span
@@ -237,20 +240,39 @@ func (e edit) apply(src string) (string, []span, error) {
 			return "", nil, fmt.Errorf("%w: expected %s, found %s; re-read it before editing", errStale, e.ExpectHash, got)
 		}
 	}
-	if len(e.Hunks) == 0 {
-		return "", nil, errNoHunks
+	placed, err := place(src, e.Hunks)
+	if err != nil {
+		return "", nil, err
 	}
+	return splice(src, placed), placed, nil
+}
 
-	placed := make([]span, 0, len(e.Hunks))
-	for i, h := range e.Hunks {
+// place finds where each hunk goes in src, in the order of hunks. It fails when
+// one has no place, or when two cover the same text.
+func place(src string, hunks []hunk) ([]span, error) {
+	if len(hunks) == 0 {
+		return nil, errNoHunks
+	}
+	placed := make([]span, 0, len(hunks))
+	for i, h := range hunks {
 		sp, err := h.locate(src)
 		if err != nil {
-			return "", nil, fmt.Errorf("hunk %d: %w", i, err)
+			return nil, fmt.Errorf("hunk %d: %w", i, err)
 		}
 		placed = append(placed, sp)
 	}
+	spans := inOrder(placed)
+	for i := 1; i < len(spans); i++ {
+		if spans[i].start < spans[i-1].end {
+			return nil, fmt.Errorf("%w: two hunks both cover offset %d", errOverlap, spans[i].start)
+		}
+	}
+	return placed, nil
+}
 
-	// An insert goes before a replacement that starts at the same place.
+// inOrder sorts spans by place. An insert goes before a replacement that starts
+// at the same place.
+func inOrder(placed []span) []span {
 	spans := slices.Clone(placed)
 	sort.SliceStable(spans, func(i, j int) bool {
 		if spans[i].start != spans[j].start {
@@ -258,21 +280,20 @@ func (e edit) apply(src string) (string, []span, error) {
 		}
 		return spans[i].end < spans[j].end
 	})
-	for i := 1; i < len(spans); i++ {
-		if spans[i].start < spans[i-1].end {
-			return "", nil, fmt.Errorf("%w: two hunks both cover offset %d", errOverlap, spans[i].start)
-		}
-	}
+	return spans
+}
 
+// splice puts each span's text into src.
+func splice(src string, placed []span) string {
 	var b strings.Builder
 	prev := 0
-	for _, s := range spans {
+	for _, s := range inOrder(placed) {
 		b.WriteString(src[prev:s.start])
 		b.WriteString(s.replace)
 		prev = s.end
 	}
 	b.WriteString(src[prev:])
-	return b.String(), placed, nil
+	return b.String()
 }
 
 // quote renders an anchor for an error message, shortened so a hunk spanning

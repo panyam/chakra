@@ -83,6 +83,12 @@ type Source struct {
 	// set their own (#769). Both are fixed before the first tool listing.
 	editTools    []string
 	byConnection map[string][]string
+	// seen holds the texts the agent was given, by file and hash.
+	seen *seenTexts
+	// writing is held while a tool compares a file with what the agent saw and
+	// then writes it. Two edits in one reply run in parallel, and each has to
+	// see the other's.
+	writing sync.Mutex
 }
 
 // workspaceRoot is one confined directory: the handle that enforces it and the
@@ -133,7 +139,7 @@ func NewSource(cfg Config) (*Source, error) {
 		}
 		return nil, err
 	}
-	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs, editTools: cfg.EditTools}, nil
+	return &Source{roots: roots, base: len(roots), exclude: exclude, defs: defs, editTools: cfg.EditTools, seen: newSeenTexts()}, nil
 }
 
 // editFor is the edit tools the named connection is offered: its own setting,
@@ -315,7 +321,7 @@ func toolDefs() []core.ToolDef {
 			Name:        "read_file",
 			Annotations: readOnly(),
 			Title:       "Read a file",
-			Description: "Read a text file. Returns its content, its line count, and a hash of the whole file. Pass the hash to edit_file as expect_hash so the edit is refused if the file changed in between. For a large file, give start_line and end_line to read just that part; the hash is still the whole file's, so it works for an edit.",
+			Description: "Read a text file. Returns its content, its line count, and a hash of the whole file. Pass the hash to edit_file as expect_hash, so the edit can't overwrite a change made in between. For a large file, give start_line and end_line to read just that part; the hash is still the whole file's, so it works for an edit.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -518,13 +524,19 @@ func (s *Source) read(ctx context.Context, args map[string]any) *core.ToolResult
 		return toolError(err.Error())
 	}
 	defer done()
+	shown := wr.abs(rel)
+	// Without the lock, a read between an edit's write and its record would say
+	// that somebody else made the edit.
+	s.writing.Lock()
 	b, err := wr.h.ReadFile(rel)
 	if err != nil {
+		s.writing.Unlock()
 		return toolError(escapeMessage(path, err))
 	}
 	content := string(b)
 	hash := Hash(content)
-	shown := wr.abs(rel)
+	s.seen.add(shown, content, s.seen.runningNow())
+	s.writing.Unlock()
 	lines := strings.SplitAfter(content, "\n")
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
@@ -533,6 +545,7 @@ func (s *Source) read(ctx context.Context, args map[string]any) *core.ToolResult
 
 	start, end, ranged := lineRange(args, total)
 	if !ranged {
+		s.seen.tell(shown, hash)
 		return &core.ToolResult{
 			Content: []core.Content{{
 				Type: "text",
@@ -545,10 +558,14 @@ func (s *Source) read(ctx context.Context, args map[string]any) *core.ToolResult
 		return toolError(fmt.Sprintf("start_line %d is past the end of %s, which has %d lines", start, path, total))
 	}
 	part := strings.Join(lines[start-1:end], "")
+	// The hash is for the whole file, and these lines may not be the ones that
+	// changed.
+	changed := changeReport(s.seen.untold(shown))
+	s.seen.tell(shown, hash)
 	return &core.ToolResult{
 		Content: []core.Content{{
 			Type: "text",
-			Text: fmt.Sprintf("path: %s\nhash: %s (whole file)\nlines: %d-%d of %d\n\n%s", shown, hash, start, end, total, part),
+			Text: fmt.Sprintf("path: %s\nhash: %s (whole file)\nlines: %d-%d of %d%s\n\n%s", shown, hash, start, end, total, changed, part),
 		}},
 		StructuredContent: map[string]any{"path": shown, "hash": hash, "lines": total, "start_line": start, "end_line": end, "content": part},
 	}
@@ -607,32 +624,59 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 		return toolError(err.Error())
 	}
 
-	info, err := wr.h.Stat(rel)
-	if err != nil {
-		return toolError(escapeMessage(path, err))
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	abs := wr.abs(rel)
+	for range maxEditTries {
+		info, err := wr.h.Stat(rel)
+		if err != nil {
+			return toolError(escapeMessage(path, err))
+		}
+		b, err := wr.h.ReadFile(rel)
+		if err != nil {
+			return toolError(escapeMessage(path, err))
+		}
+		current := string(b)
+		s.seen.add(abs, current, s.seen.runningNow())
+		versions, err := s.sinceHash(abs, current, expect)
+		if err != nil {
+			return toolError(fmt.Sprintf("%s: %v; re-read it before editing", path, err))
+		}
+		base := versions[0].text
+		placed, err := place(base, hunks)
+		if err != nil {
+			return toolError(fmt.Sprintf("%s: %v", path, err))
+		}
+		placed, clash := rebase(base, current, placed)
+		if len(clash) > 0 {
+			s.seen.tell(abs, Hash(current))
+			return toolError(fmt.Sprintf("%s: %s", path, clashReport(versions, current, clash)))
+		}
+		out := splice(current, placed)
+		err = s.replaceFile(wr, rel, current, out, info.Mode().Perm())
+		if errors.Is(err, errMoved) {
+			continue
+		}
+		if err != nil {
+			return toolError(fmt.Sprintf("cannot write %s: %v", path, err))
+		}
+		hash := Hash(out)
+		s.seen.add(abs, out, byAgent)
+		s.seen.tell(abs, hash)
+		versions = append(versions, fileVersion{hash: hash, text: out, by: byAgent})
+		return &core.ToolResult{
+			Content: []core.Content{{
+				Type: "text",
+				Text: fmt.Sprintf("edited %s, %d edit(s) applied\nhash: %s%s%s", abs, len(hunks), hash, placeReport(current, hunks, placed), changeReport(versions)),
+			}},
+			StructuredContent: map[string]any{"path": abs, "hash": hash, "edits": len(hunks)},
+		}
 	}
-	b, err := wr.h.ReadFile(rel)
-	if err != nil {
-		return toolError(escapeMessage(path, err))
-	}
-
-	out, placed, err := (edit{ExpectHash: expect, Hunks: hunks}).apply(string(b))
-	if err != nil {
-		return toolError(fmt.Sprintf("%s: %v", path, err))
-	}
-	if err := s.writeThroughRoot(wr, rel, out, info.Mode().Perm()); err != nil {
-		return toolError(fmt.Sprintf("cannot write %s: %v", path, err))
-	}
-
-	hash := Hash(out)
-	return &core.ToolResult{
-		Content: []core.Content{{
-			Type: "text",
-			Text: fmt.Sprintf("edited %s, %d edit(s) applied\nhash: %s%s", wr.abs(rel), len(hunks), hash, placeReport(string(b), hunks, placed)),
-		}},
-		StructuredContent: map[string]any{"path": wr.abs(rel), "hash": hash, "edits": len(hunks)},
-	}
+	return toolError(fmt.Sprintf("%s: not edited, because the file kept changing. Read it again, then retry.", path))
 }
+
+// maxEditTries caps how often one edit starts over on a file that keeps changing.
+const maxEditTries = 5
 
 // placeReport says which lines each from/to edit replaced. The model gave only
 // the two ends, so a range that ended early shows up here. It also says when
@@ -686,7 +730,10 @@ func (s *Source) write(args map[string]any) *core.ToolResult {
 	if err != nil {
 		return toolError(err.Error())
 	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
 
+	old := ""
 	info, statErr := wr.h.Stat(rel)
 	switch {
 	case statErr == nil && !info.Mode().IsRegular():
@@ -701,9 +748,10 @@ func (s *Source) write(args map[string]any) *core.ToolResult {
 		if err != nil {
 			return toolError(escapeMessage(path, err))
 		}
-		if got := Hash(string(b)); got != expect {
+		old = string(b)
+		if got := Hash(old); got != expect {
 			return toolError(fmt.Sprintf(
-				"%s: %v: expected %s, found %s; re-read it before writing", path, errStale, expect, got))
+				"%s: %v: expected %s, found %s; re-read it before writing%s", path, errStale, expect, got, s.changedSince(wr.abs(rel), old, expect)))
 		}
 
 	case !errors.Is(statErr, os.ErrNotExist):
@@ -729,9 +777,19 @@ func (s *Source) write(args map[string]any) *core.ToolResult {
 			return toolError(escapeMessage(path, err))
 		}
 	}
-	if err := s.writeThroughRoot(wr, rel, content, mode); err != nil {
+	if statErr == nil {
+		err = s.replaceFile(wr, rel, old, content, mode)
+	} else {
+		err = s.writeThroughRoot(wr, rel, content, mode)
+	}
+	if errors.Is(err, errMoved) {
+		return toolError(fmt.Sprintf("%s: %v; re-read it before writing", path, errStale))
+	}
+	if err != nil {
 		return toolError(fmt.Sprintf("cannot write %s: %v", path, err))
 	}
+	s.seen.add(wr.abs(rel), content, byAgent)
+	s.seen.tell(wr.abs(rel), Hash(content))
 
 	verb := "created"
 	if statErr == nil {
@@ -769,6 +827,8 @@ func (s *Source) delete(args map[string]any) *core.ToolResult {
 	if err != nil {
 		return toolError(err.Error())
 	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
 
 	// Stat before ReadFile, so a directory or a symlink is named as what it
 	// is. Reading one first fails too, but with a message about the read.
@@ -791,7 +851,7 @@ func (s *Source) delete(args map[string]any) *core.ToolResult {
 	}
 	if got := Hash(string(b)); got != expect {
 		return toolError(fmt.Sprintf(
-			"%s: %v: expected %s, found %s; re-read it before deleting", path, errStale, expect, got))
+			"%s: %v: expected %s, found %s; re-read it before deleting%s", path, errStale, expect, got, s.changedSince(wr.abs(rel), string(b), expect)))
 	}
 
 	// Remove through the root handle, so the unlink cannot be redirected at a
@@ -800,6 +860,7 @@ func (s *Source) delete(args map[string]any) *core.ToolResult {
 	if err := wr.h.Remove(rel); err != nil {
 		return toolError(fmt.Sprintf("cannot delete %s: %v", path, err))
 	}
+	s.seen.remove(wr.abs(rel))
 
 	return &core.ToolResult{
 		Content: []core.Content{{
@@ -1018,6 +1079,32 @@ func escapeMessage(path string, err error) string {
 // redirected at anything else. It also restores bits the umask cleared at
 // create time.
 func (s *Source) writeThroughRoot(wr *workspaceRoot, rel, content string, mode os.FileMode) error {
+	return s.writeTemp(wr, rel, content, mode, nil)
+}
+
+// errMoved means a file changed while its replacement was being written.
+var errMoved = errors.New("the file changed again")
+
+// replaceFile is writeThroughRoot for a file that must still hold old. It looks
+// right before the rename and returns errMoved when the file has changed. The
+// filesystem has no compare-and-swap, so a save between that look and the
+// rename is still lost.
+func (s *Source) replaceFile(wr *workspaceRoot, rel, old, content string, mode os.FileMode) error {
+	return s.writeTemp(wr, rel, content, mode, func() error {
+		b, err := wr.h.ReadFile(rel)
+		if err != nil {
+			return err
+		}
+		if string(b) != old {
+			return errMoved
+		}
+		return nil
+	})
+}
+
+// writeTemp does the work of writeThroughRoot. A non-nil check runs before the
+// rename, and its error stops the write.
+func (s *Source) writeTemp(wr *workspaceRoot, rel, content string, mode os.FileMode, check func() error) error {
 	dir := filepath.Dir(rel)
 	var f *os.File
 	var tmp string
@@ -1044,6 +1131,11 @@ func (s *Source) writeThroughRoot(wr *workspaceRoot, rel, content string, mode o
 	}
 	if err := f.Close(); err != nil {
 		return err
+	}
+	if check != nil {
+		if err := check(); err != nil {
+			return err
+		}
 	}
 	return wr.h.Rename(tmp, rel)
 }

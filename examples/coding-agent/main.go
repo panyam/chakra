@@ -99,12 +99,13 @@ func mainErr(argv []string, stdout io.Writer) error {
 	var tf *TaskFile
 	stub := *agentName == "agentchat" && *live == "" && !*check && !*spec && *pickN == 0
 	if stub {
-		srv := stubModel()
+		srv := stubModel(*out)
 		defer srv.Close()
 		var err error
 		if tf, err = stubTasks(filepath.Join(*out, "stub"), srv.URL); err != nil {
 			return err
 		}
+		tf.Tasks = append(tf.Tasks, stubHandTask(tf.Tasks[0]))
 	} else {
 		var err error
 		if tf, err = loadTasks(*tasksPath); err != nil {
@@ -180,6 +181,9 @@ func mainErr(argv []string, stdout io.Writer) error {
 			return err
 		}
 		arm += changes.armSuffix()
+		if slices.ContainsFunc(tasks, func(t Task) bool { return t.HandEdit != nil }) {
+			arm += "+hand-edit"
+		}
 	}
 	if *record == "" {
 		*record = *out
@@ -201,7 +205,10 @@ func mainErr(argv []string, stdout io.Writer) error {
 	}
 	fmt.Fprintln(stdout, total(results))
 	if stub {
-		return checkStub(results[0])
+		if err := checkStub(results[0]); err != nil {
+			return err
+		}
+		return checkHandEditStub(results[1])
 	}
 	return nil
 }
@@ -231,6 +238,15 @@ func checkStub(r result) error {
 	}
 	if len(why) > 0 {
 		return fmt.Errorf("stub run: %s", strings.Join(why, "; "))
+	}
+	return nil
+}
+
+// checkHandEditStub fails the stub run when the agent's edit and the one made by
+// hand aren't both in the file, or the agent needed a second read to get there.
+func checkHandEditStub(r result) error {
+	if r.HandEdit != "kept" || r.Spec.String() != "1/1" || !r.Tests || r.FailedEdits != 0 || r.Rereads != 0 || r.ExitCode != 0 {
+		return fmt.Errorf("stub run with an edit by hand: want hand_edit=kept, spec=1/1, passing tests, no failed edit, no re-read and exit 0, got\n%s", r.line())
 	}
 	return nil
 }

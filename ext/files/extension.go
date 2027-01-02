@@ -94,6 +94,28 @@ func (e *Extension) WritePaths(args map[string]any) []string {
 	return []string{r.abs(rel)}
 }
 
+// StepStages tells the main agent which files it has seen changed on disk, before
+// its next model call. See note.
+func (e *Extension) StepStages() []agent.StepStage {
+	return []agent.StepStage{{
+		Name:  "files.changes",
+		Scope: agent.ScopeSession,
+		Run: func(_ context.Context, _ agent.StepInfo, v agent.StepView) (agent.StepView, error) {
+			if note := e.src.note(v.Messages); note != "" {
+				v.Messages = append(slices.Clip(v.Messages), agent.Message{Role: agent.RoleSystem, Text: note})
+			}
+			return v, nil
+		},
+	}}
+}
+
+// Middleware looks at the files before and after each call that may write, so a
+// change made by a command or a formatter is told apart from one made between
+// two calls.
+func (e *Extension) Middleware() []agent.ToolMiddleware {
+	return []agent.ToolMiddleware{e.src.watch}
+}
+
 // PromptSections states the edit discipline the tools enforce, for the edit
 // tools the active connection is offered. The prompt is built once per turn,
 // so a step routed to another connection keeps it, and that model learns its
@@ -113,9 +135,10 @@ func (e *Extension) PromptSections() []host.PromptSection {
 		if offered["edit_file"] {
 			b.WriteString(`
 Read a file before editing it, and pass the hash read_file returned as expect_hash.
-An edit whose expect_hash no longer matches is refused, because the file changed
-after you read it and your edit was written against content that is gone. Read it
-again and redo the edit against what is there now.
+If the file changed after you read it, the edit still runs when its own lines are
+the same, and the result lists what changed elsewhere. An edit to lines that
+changed is refused, and the refusal shows them. Somebody made that change while
+you worked. Keep it, and redo your edit around it.
 
 `)
 			if slices.Contains(e.src.editFor(connection), EditRanges) {
@@ -199,7 +222,7 @@ func (e *Extension) chooseHunks(ctx context.Context, info agent.ToolCallInfo, pr
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Apply %d changes to %s? Untick any you don't want.\n", len(hunks), path)
-	src := e.content(args)
+	src := e.content(args, hunks)
 	props := map[string]any{}
 	keys := make([]string, len(hunks))
 	width := len(strconv.Itoa(len(hunks)))
@@ -283,7 +306,7 @@ func (e *Extension) renderEditApproval(_ context.Context, info agent.ToolCallInf
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "Apply %d change(s) to %s?\n", len(hunks), path)
-		src := e.content(args)
+		src := e.content(args, hunks)
 		for _, h := range hunks {
 			b.WriteString("\n")
 			writeHunk(&b, src, h)
@@ -365,20 +388,33 @@ func (e *Extension) writeTargetExists(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// content returns the text of the file the call edits. It returns "" when the
-// file can't be read or no longer has the call's expect_hash, since the edit
-// then gets refused, and the lines there now aren't the ones it is about.
-func (e *Extension) content(args map[string]any) string {
+// content returns the text the call's hunks were written against. It returns ""
+// when the edit would be refused now: the file can't be read, or the lines the
+// hunks touch aren't the ones the agent saw. A change elsewhere in the file
+// doesn't matter, since the lines in the prompt are still the ones that go.
+func (e *Extension) content(args map[string]any, hunks []hunk) string {
 	path, _ := args["path"].(string)
 	wr, rel, err := e.src.resolve(path)
 	if err != nil {
 		return ""
 	}
 	b, err := wr.h.ReadFile(rel)
-	if err != nil || Hash(string(b)) != args["expect_hash"] {
+	if err != nil {
 		return ""
 	}
-	return string(b)
+	current := string(b)
+	expect, _ := args["expect_hash"].(string)
+	versions, err := e.src.sinceHash(wr.abs(rel), current, expect)
+	if err != nil {
+		return ""
+	}
+	base := versions[0].text
+	if placed, err := place(base, hunks); err == nil {
+		if _, clash := rebase(base, current, placed); len(clash) > 0 {
+			return ""
+		}
+	}
+	return base
 }
 
 // writeHunk renders one change to src. A range shows every line it replaces,
