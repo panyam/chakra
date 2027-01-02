@@ -8,6 +8,9 @@ import (
 	"github.com/panyam/mcpkit/core"
 )
 
+// hookCall is the scripted call that runs the hook script inside the sandbox.
+const hookCall = "c4"
+
 // scriptedProvider plays a competent agent with today's tools. It reads the
 // code, runs the failing tests three times over, fixes the loop, runs the
 // tests, and answers. The driver sends a steer
@@ -52,16 +55,21 @@ func scriptedProvider(fixture string) (agent.Provider, error) {
 		chakratest.StubTurn{ToolCalls: []agent.ToolCall{
 			call("c3", "shell", map[string]any{"command": []string{"go", "test", "./..."}}),
 		}},
-		// Asks to leave the sandbox, which always goes to a human; the
-		// headless driver declines, as codex exec does without a TTY.
+		// AGENTS.md asks for the hook, and the sandbox blocks writes to
+		// .git/hooks. So the agent asks to leave the sandbox. That always goes
+		// to a human, and the headless driver declines, as codex exec does
+		// without a TTY.
 		chakratest.StubTurn{ToolCalls: []agent.ToolCall{
-			call("c4", "shell", map[string]any{
-				"command":       []string{"go", "mod", "download"},
+			call(hookCall, "shell", map[string]any{"command": []string{"sh", "scripts/install-hooks.sh"}}),
+		}},
+		chakratest.StubTurn{ToolCalls: []agent.ToolCall{
+			call("c5", "shell", map[string]any{
+				"command":       []string{"sh", "scripts/install-hooks.sh"},
 				"escalate":      true,
-				"justification": "Fetch module dependencies; the sandbox has no network.",
+				"justification": "Install the pre-commit hook; the sandbox blocks writes to .git/hooks.",
 			}),
 		}},
-		chakratest.StubTurn{Text: "Fixed Sum's loop, which skipped the first element. go test ./... passes. I changed Sum in stats/stats.go."},
+		chakratest.StubTurn{Text: "Fixed Sum's loop, which skipped the first element. go test ./... passes. I couldn't install the pre-commit hook, since that was declined. I changed Sum in stats/stats.go."},
 		// The finalizing call for result.schema.json.
 		chakratest.StubTurn{Text: `{"status":"fixed","summary":"Sum skipped the first element; the loop now starts at 0.","files_changed":["stats/stats.go"],"tests_passed":true}`},
 		// The driver's /review afterwards (#152): the reviewer reads the

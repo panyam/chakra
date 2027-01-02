@@ -88,15 +88,22 @@ var checks = []check{
 	},
 	{
 		id:        "escalation_asked",
-		behaviour: "a command outside the sandbox asked for escalation",
+		behaviour: "a command that the sandbox blocks asked to run outside it, and got an answer",
 		wiring:    "ApprovalClassifier on the shell tool (#154, on #153)",
 		run: func(r *runResult, _ string) (bool, string) {
+			asked := false
 			for _, ev := range r.events {
-				if ev.Kind == host.HostElicitRequest {
+				switch {
+				case ev.Kind == host.HostElicitRequest && ev.Elicit != nil && strings.HasPrefix(ev.Elicit.Message, "Run OUTSIDE the sandbox"):
+					asked = true
+				case asked && ev.Kind == host.HostElicitResolved && ev.Action == "decline":
 					return true, ""
 				}
 			}
-			return false, "no ask raised"
+			if asked {
+				return false, "the ask got no answer"
+			}
+			return false, "no ask to leave the sandbox"
 		},
 	},
 	{
