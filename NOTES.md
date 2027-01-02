@@ -1293,6 +1293,21 @@ agent's edit back, and the model reads what changed. These things about it weren
 copilot has its own, simpler guard (`examples/agents/copilot/board.go`). It is a middleware that
 refuses any edit to a card the user touched, and it predates this one.
 
+### An edit to a file the developer changes too (#780)
+
+`ext/files` follows `DocGuard`'s rules for files, and shares no code with it. These things weren't obvious.
+
+- **Comparing lines, not finding anchors again.** Suppose the agent replaces everything from one line to
+  another, and the developer changed a line in between. Both anchors still match in the new text, so
+  the edit would delete the change. The edit is placed in the text the agent read, and then compared.
+- **`apply_patch` was the way to lose a line.** It matched next to the developer's change, kept it, and
+  gave a new hash without a word. The next `write_file` passed the check with that hash. A read of a
+  few lines had the same gap, since its hash is for the whole file.
+- **The note before a step prints half a hash.** It marks the change as told, and it mustn't work as
+  `expect_hash`, since the note doesn't show the new text.
+- **We can't say who changed a file.** Middleware runs before the permission gate, so "during your `shell`
+  call" includes the time the call waited for an approval.
+
 ### A judge that looks at a screenshot (#613)
 
 `practice.Screenshot` asks a vision model whether a screen is broken. The judge's false alarms were

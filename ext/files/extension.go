@@ -135,9 +135,10 @@ func (e *Extension) PromptSections() []host.PromptSection {
 		if offered["edit_file"] {
 			b.WriteString(`
 Read a file before editing it, and pass the hash read_file returned as expect_hash.
-An edit whose expect_hash no longer matches is refused, because the file changed
-after you read it and your edit was written against content that is gone. Read it
-again and redo the edit against what is there now.
+If the file changed after you read it, the edit still runs when its own lines are
+the same, and the result lists what changed elsewhere. An edit to lines that
+changed is refused, and the refusal shows them. Somebody made that change while
+you worked. Keep it, and redo your edit around it.
 
 `)
 			if slices.Contains(e.src.editFor(connection), EditRanges) {

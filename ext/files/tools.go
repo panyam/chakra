@@ -321,7 +321,7 @@ func toolDefs() []core.ToolDef {
 			Name:        "read_file",
 			Annotations: readOnly(),
 			Title:       "Read a file",
-			Description: "Read a text file. Returns its content, its line count, and a hash of the whole file. Pass the hash to edit_file as expect_hash so the edit is refused if the file changed in between. For a large file, give start_line and end_line to read just that part; the hash is still the whole file's, so it works for an edit.",
+			Description: "Read a text file. Returns its content, its line count, and a hash of the whole file. Pass the hash to edit_file as expect_hash, so the edit can't overwrite a change made in between. For a large file, give start_line and end_line to read just that part; the hash is still the whole file's, so it works for an edit.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
