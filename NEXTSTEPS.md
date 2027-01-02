@@ -13,7 +13,7 @@ Where each line of work left off. Work items live in GitHub issues; this file po
 - #623 has 6 of 8 tickets closed. PR 814 closed #626 and #628: the record keeps only what the caller heard, and they can talk while a tool runs. `make voice-exercise` passes 20 of 20 scripted calls at 6d11ee52. The five tasks with a cut-in passed 15 of 15 live calls on `gpt-realtime-2.1` (`examples/voice/README.md`). Next is #630, then #627.
 - `make dev` runs every demo with live reload at http://localhost:8088/ (`docs/DEV_LOOP.md`).
 - mcpkit follow-up: panyam/mcpkit#1816.
-- #542 (CPU guard classifiers, not active): PR 816 added `Classifier`, `ClassifierScreen` and `provider.TEIClassifier`. Next is guard-bench with a TEI arm and hugot arms (pure Go, and `-tags ORT`). panyam/iplane#484 waits on it.
+- #542 (CPU guard classifiers, not active, worked in its own session): PRs 816 and 833 merged, 2 of 6 tickets closed. `make guard-bench` has a baseline from 2027-01-02 (`benchmarks/guard/README.md`). Next ready is #830 (tool-result and reply seams). #834 waits on Meta approving the Prompt Guard 2 access request. `CHAKRA_HUGGINGFACE_TOKEN` in `~/personal/envvars` is the token, and TEI reads it as `HF_TOKEN`. panyam/iplane#484 waits on guard-bench.
 - This run: PR 827 merged. Filed #826 (a search of a stored result has no size cap) and #835 (presets from a client, waiting).
 
 ## Across threads
