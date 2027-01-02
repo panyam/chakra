@@ -67,7 +67,7 @@ func (d *deskStep) send(t *testing.T, calls ...string) map[string]string {
 	for i, n := range calls {
 		tcs = append(tcs, ToolCall{ID: fmt.Sprint(i), Name: n, Args: core.NewRawJSON([]byte(`{}`))})
 	}
-	p := NewStubProvider(StubTurn{ToolCalls: tcs}, StubTurn{Text: "ok"})
+	p := NewStubProvider(StubTurn{ToolCalls: tcs}, StubTurn{Text: "ok"}, StubTurn{Text: "ok, without the held calls"})
 	r, err := NewRunner(RunnerConfig{Provider: p, Tools: d, ToolMiddleware: append(slices.Clip(d.before), d.gate)})
 	if err != nil {
 		t.Fatal(err)
@@ -271,7 +271,7 @@ func TestACallsOwnStepHasItsOwnQuestions(t *testing.T) {
 	child.gate = NewTieredApproval(WithAsk(child.ask(noTo("refund")))).WrapToolCall
 	parent := &deskStep{run: func(ctx context.Context, name string) {
 		if name == "note" {
-			p := NewStubProvider(StubTurn{ToolCalls: []ToolCall{{ID: "a", Name: "refund"}, {ID: "b", Name: "email"}}}, StubTurn{Text: "ok"})
+			p := NewStubProvider(StubTurn{ToolCalls: []ToolCall{{ID: "a", Name: "refund"}, {ID: "b", Name: "email"}}}, StubTurn{Text: "ok"}, StubTurn{Text: "ok, without the email"})
 			r, err := NewRunner(RunnerConfig{Provider: p, Tools: child, ToolMiddleware: []ToolMiddleware{child.gate}})
 			if err != nil {
 				t.Error(err)

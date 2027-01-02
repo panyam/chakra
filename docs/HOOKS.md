@@ -234,7 +234,8 @@ order next to it.
   in the model's order. Some writes need no question, and they wait at the gate
   until the step's questions are answered. After a no, the step's other writes are
   held, except those the user already approved, and the model may send them
-  again (#777). So every call has to be able to reach the gate. Don't hold a
+  again (#777). Suppose it answers with some of them never sent again. Then the Runner lists them once,
+  ahead of the `TurnEnd` hooks, and the turn goes on (#810). So every call has to be able to reach the gate. Don't hold a
   lock while calling `next`. It keeps the sibling calls from getting there,
   and the gate waits 10 seconds for them before it goes on.
 - `DocGuard` wraps a tool source, so it runs after the gate. The user can
