@@ -32,6 +32,7 @@ pkg github.com/panyam/chakra/ext/exec, method (*Extension) Source() *Source
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) Tools() (agent.ToolSource, error)
 pkg github.com/panyam/chakra/ext/exec, method (*Extension) WriteProcess(string, string) error
 pkg github.com/panyam/chakra/ext/exec, method (*Source) AddRoot(string) error
+pkg github.com/panyam/chakra/ext/exec, method (*Source) ArgsFor(string, []string, []string, []string) ([][]string, error)
 pkg github.com/panyam/chakra/ext/exec, method (*Source) Call(context.Context, string, map[string]any) (*core.ToolResult, error)
 pkg github.com/panyam/chakra/ext/exec, method (*Source) CheckAfterWrite() agent.ToolMiddleware
 pkg github.com/panyam/chakra/ext/exec, method (*Source) CheckCommand(string, ...string) error

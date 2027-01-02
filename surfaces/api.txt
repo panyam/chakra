@@ -135,6 +135,7 @@ pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, NoInstructio
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Offloading bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Plan bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, PracticeKinds practice.Kinds
+pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, PracticeSet string
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, Practices []practice.Spec
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, ReadOnly bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceConfig struct, RepoMap bool
@@ -150,6 +151,7 @@ pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Git *GitFile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Instructions json.RawMessage
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, LanguageServers []LanguageServerFile
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Plan bool
+pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, PracticeSet string
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, Practices []practice.Spec
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, ReadOnly bool
 pkg github.com/panyam/chakra/surfaces, type WorkspaceFile struct, RepoMap bool

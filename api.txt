@@ -1781,6 +1781,7 @@ pkg github.com/panyam/chakra/practice, type Spec struct
 pkg github.com/panyam/chakra/practice, type Spec struct, Kind string
 pkg github.com/panyam/chakra/practice, type Spec struct, MaxRefusals int
 pkg github.com/panyam/chakra/practice, type Spec struct, Name string
+pkg github.com/panyam/chakra/practice, type Spec struct, Off bool
 pkg github.com/panyam/chakra/practice, type Spec struct, OnFail OnFail
 pkg github.com/panyam/chakra/practice, type Spec struct, Prompt string
 pkg github.com/panyam/chakra/practice, type Spec struct, When string
