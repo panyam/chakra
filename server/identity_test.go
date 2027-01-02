@@ -200,9 +200,9 @@ func TestIdentity_NoUserIsUnauthenticated(t *testing.T) {
 	if _, err := alice.GetStatus(ctx, connect.NewRequest(&webv1.GetStatusRequest{SessionId: DefaultSessionID})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("GetStatus on the default session by id = %v, want PermissionDenied", connect.CodeOf(err))
 	}
-	// ListProfiles needs no user, so a page can draw its picker first.
-	if _, err := nobody.ListProfiles(ctx, connect.NewRequest(&webv1.ListProfilesRequest{})); err != nil {
-		t.Errorf("ListProfiles with no user: %v", err)
+	// ListProducts needs no user, so a page can draw its picker first.
+	if _, err := nobody.ListProducts(ctx, connect.NewRequest(&webv1.ListProductsRequest{})); err != nil {
+		t.Errorf("ListProducts with no user: %v", err)
 	}
 }
 

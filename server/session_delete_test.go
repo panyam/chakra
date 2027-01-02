@@ -97,15 +97,15 @@ func TestSessionManager_DeleteWithoutAStore(t *testing.T) {
 type keepOnly struct{ agent.RunStore }
 
 // A store keeps a closed coding session's files, since the session can come
-// back. A delete means it can't, so the profile removes them.
-func TestSessionManager_DeleteCleansUpAProfileSession(t *testing.T) {
+// back. A delete means it can't, so the product removes them.
+func TestSessionManager_DeleteCleansUpAProductSession(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	rec := &recordingProfile{}
+	rec := &recordingProduct{}
 	mgr := NewSessionManagerWithStore(persistedFactory(t, st), st)
-	NewHostServiceWithSessions(mgr, WithProfile(rec.profile(st)))
+	NewHostServiceWithSessions(mgr, WithProduct(rec.product(st)))
 	t.Cleanup(mgr.CloseAll)
-	id, err := mgr.CreateProfile(ctx, "coding")
+	id, err := mgr.CreateProduct(ctx, "coding")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestSessionManager_DeleteCleansUpAProfileSession(t *testing.T) {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	if !slices.Equal(rec.closed, []string{id}) {
-		t.Fatalf("profile closed %v, want [%s]", rec.closed, id)
+		t.Fatalf("product closed %v, want [%s]", rec.closed, id)
 	}
 }
 

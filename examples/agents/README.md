@@ -58,7 +58,7 @@ codeq on haiku: 4 steps, 10 cases each
 ```
 
 `LIVE` names a connection in an agentchat config, and `PROFILE` is that
-config's path. It defaults to `~/.agentchat/exercise-agents.json`. `make
+config's path. It defaults to `~/.chakra/exercise-agents.json`. `make
 profiles` (or `make exercise LIVE=?`) lists its connections with their type, model and
 price, and a name it lacks is an error that lists the ones it has. A
 connection's `price` prices the run. Cached input tokens bill at its

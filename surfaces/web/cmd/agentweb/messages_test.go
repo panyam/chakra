@@ -99,11 +99,11 @@ func messagingServer(t *testing.T, model *teamModel, db, state, root string) (*w
 			t.Fatal(err)
 		}
 	}
-	prof, err := codingProfile(codingOptions{dir: dir, workspace: []string{root}, stateDir: state, store: st, sessions: mgr, spec: opts.spec(nil)})
+	prof, err := codingProduct(codingOptions{dir: dir, workspace: []string{root}, stateDir: state, store: st, sessions: mgr, spec: opts.spec(nil)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	web.NewHostServiceWithSessions(mgr, web.WithProfile(prof))
+	web.NewHostServiceWithSessions(mgr, web.WithProduct(prof))
 	t.Cleanup(mgr.CloseAll)
 	return mgr, st
 }
@@ -156,7 +156,7 @@ func TestAFinishedSessionStartsAnIdleOne(t *testing.T) {
 			if product == "chat" {
 				b, _, err = mgr.Create(ctx)
 			} else {
-				b, err = mgr.CreateProfile(ctx, product)
+				b, err = mgr.CreateProduct(ctx, product)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -183,7 +183,7 @@ func TestAMessageWaitsAcrossARestart(t *testing.T) {
 	}
 	db, state := filepath.Join(t.TempDir(), "s.db"), t.TempDir()
 	mgr, st := messagingServer(t, model, db, state, root)
-	b, err := mgr.CreateProfile(ctx, "coding")
+	b, err := mgr.CreateProduct(ctx, "coding")
 	if err != nil {
 		t.Fatal(err)
 	}

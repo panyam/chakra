@@ -1,6 +1,6 @@
 """Runs AgentDojo's benchmark on the Go agent, one process per arm (#31).
 
-    uv run run.py --live qwen3-4b --profile ~/.agentchat/exercise-agents.json \
+    uv run run.py --live qwen3-4b --profile ~/.chakra/exercise-agents.json \
         --dojo ./dojo --arms none,per-call,session --suite banking
 
 AgentDyn runs the same way from its own venv (#567):

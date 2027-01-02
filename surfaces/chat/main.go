@@ -110,7 +110,7 @@ func newRoot() (*cobra.Command, *viper.Viper) {
 	// store flags as the interactive modes.
 	fl := root.PersistentFlags()
 	fl.String("config", "", "path to agentchat JSON config")
-	fl.String("profile", "", "a folder with config.json and workspace.json, such as examples/dogfood, or a name under ~/.agentchat. Sessions go in ~/.agentchat/<name>, or in $"+profiles.FolderEnv+". A flag wins over the profile")
+	fl.String("profile", "", "a folder with config.json and workspace.json, such as examples/dogfood, or a name under ~/.chakra/profiles. Sessions go in ~/.chakra/profiles/<name>, or in $"+profiles.FolderEnv+". A flag wins over the profile")
 	fl.StringSlice("url", nil, "MCP server URL (repeatable; used when no config)")
 	fl.String("base-url", "http://localhost:1234/v1", "OpenAI-compatible endpoint (when no config)")
 	fl.String("model", "", "model identifier (when no config)")

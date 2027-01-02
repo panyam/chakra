@@ -7,7 +7,7 @@ for (const [name, query, size] of [
   ["phone", "?layout=mobile", { width: 390, height: 700 }],
 ] as const) {
   test(`an answer's markdown is formatted on a ${name}, and after a reload`, async ({ page, request }) => {
-    const res = await request.post("/chakra.web.v1.HostService/CreateSession", { data: { profile: "markdown" } });
+    const res = await request.post("/chakra.web.v1.HostService/CreateSession", { data: { product: "markdown" } });
     const { sessionId } = await res.json();
     await page.setViewportSize(size);
     const libraries: string[] = [];

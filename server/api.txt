@@ -21,7 +21,7 @@ pkg github.com/panyam/chakra/server, func WithChatSources(...Source) Option
 pkg github.com/panyam/chakra/server, func WithIdentity(Identity) Option
 pkg github.com/panyam/chakra/server, func WithLinks(Links) Option
 pkg github.com/panyam/chakra/server, func WithPrivateSessions() Option
-pkg github.com/panyam/chakra/server, func WithProfile(Profile) Option
+pkg github.com/panyam/chakra/server, func WithProduct(Product) Option
 pkg github.com/panyam/chakra/server, func WithSessionBuilder(SessionBuilder) Option
 pkg github.com/panyam/chakra/server, func WithWatchWindow(time.Duration) Option
 pkg github.com/panyam/chakra/server, method (*HostService) Cancel(context.Context, *connect.Request[webv1.CancelRequest]) (*connect.Response[webv1.CancelResponse], error)
@@ -37,11 +37,11 @@ pkg github.com/panyam/chakra/server, method (*HostService) Handler() (string, ht
 pkg github.com/panyam/chakra/server, method (*HostService) InterruptToolCalls(context.Context, *connect.Request[webv1.InterruptToolCallsRequest]) (*connect.Response[webv1.InterruptToolCallsResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) ListCommands(context.Context, *connect.Request[webv1.ListCommandsRequest]) (*connect.Response[webv1.ListCommandsResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) ListEvents(context.Context, *connect.Request[webv1.ListEventsRequest]) (*connect.Response[webv1.ListEventsResponse], error)
-pkg github.com/panyam/chakra/server, method (*HostService) ListProfiles(context.Context, *connect.Request[webv1.ListProfilesRequest]) (*connect.Response[webv1.ListProfilesResponse], error)
+pkg github.com/panyam/chakra/server, method (*HostService) ListProducts(context.Context, *connect.Request[webv1.ListProductsRequest]) (*connect.Response[webv1.ListProductsResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) ListRuns(context.Context, *connect.Request[webv1.ListRunsRequest]) (*connect.Response[webv1.ListRunsResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) ListSessions(context.Context, *connect.Request[webv1.ListSessionsRequest]) (*connect.Response[webv1.ListSessionsResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) MessageSession(context.Context, *connect.Request[webv1.MessageSessionRequest]) (*connect.Response[webv1.MessageSessionResponse], error)
-pkg github.com/panyam/chakra/server, method (*HostService) Profiles() []Profile
+pkg github.com/panyam/chakra/server, method (*HostService) Products() []Product
 pkg github.com/panyam/chakra/server, method (*HostService) ResizeProcess(context.Context, *connect.Request[webv1.ResizeProcessRequest]) (*connect.Response[webv1.ResizeProcessResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) RespondToAsk(context.Context, *connect.Request[webv1.RespondToAskRequest]) (*connect.Response[webv1.RespondToAskResponse], error)
 pkg github.com/panyam/chakra/server, method (*HostService) SessionPath(string) string
@@ -54,7 +54,7 @@ pkg github.com/panyam/chakra/server, method (*SessionManager) Adopt(context.Cont
 pkg github.com/panyam/chakra/server, method (*SessionManager) Close(string) bool
 pkg github.com/panyam/chakra/server, method (*SessionManager) CloseAll()
 pkg github.com/panyam/chakra/server, method (*SessionManager) Create(context.Context) (string, *host.App, error)
-pkg github.com/panyam/chakra/server, method (*SessionManager) CreateProfile(context.Context, string, ...string) (string, error)
+pkg github.com/panyam/chakra/server, method (*SessionManager) CreateProduct(context.Context, string, ...string) (string, error)
 pkg github.com/panyam/chakra/server, method (*SessionManager) CreateWith(context.Context, CreateRequest) (string, *host.App, error)
 pkg github.com/panyam/chakra/server, method (*SessionManager) Delete(context.Context, string) error
 pkg github.com/panyam/chakra/server, method (*SessionManager) Get(context.Context, string) (*host.App, bool)
@@ -80,14 +80,14 @@ pkg github.com/panyam/chakra/server, type Links struct
 pkg github.com/panyam/chakra/server, type Links struct, Addresses func() []string
 pkg github.com/panyam/chakra/server, type Links struct, TokenRequired bool
 pkg github.com/panyam/chakra/server, type Option func(*HostService)
-pkg github.com/panyam/chakra/server, type Profile struct
-pkg github.com/panyam/chakra/server, type Profile struct, Build func(context.Context, SessionSpec) (*host.App, error)
-pkg github.com/panyam/chakra/server, type Profile struct, Close func(string)
-pkg github.com/panyam/chakra/server, type Profile struct, Description string
-pkg github.com/panyam/chakra/server, type Profile struct, Name string
-pkg github.com/panyam/chakra/server, type Profile struct, Path string
-pkg github.com/panyam/chakra/server, type Profile struct, Sources func(context.Context) []Source
-pkg github.com/panyam/chakra/server, type Profile struct, Title string
+pkg github.com/panyam/chakra/server, type Product struct
+pkg github.com/panyam/chakra/server, type Product struct, Build func(context.Context, SessionSpec) (*host.App, error)
+pkg github.com/panyam/chakra/server, type Product struct, Close func(string)
+pkg github.com/panyam/chakra/server, type Product struct, Description string
+pkg github.com/panyam/chakra/server, type Product struct, Name string
+pkg github.com/panyam/chakra/server, type Product struct, Path string
+pkg github.com/panyam/chakra/server, type Product struct, Sources func(context.Context) []Source
+pkg github.com/panyam/chakra/server, type Product struct, Title string
 pkg github.com/panyam/chakra/server, type SessionBuilder func(context.Context, *webv1.ProviderSpec) (*host.App, error)
 pkg github.com/panyam/chakra/server, type SessionInfo struct
 pkg github.com/panyam/chakra/server, type SessionInfo struct, Activity host.Activity
@@ -281,7 +281,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) Prot
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Content) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) GetProfile() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) GetProduct() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) GetProvider() *ProviderSpec
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) GetSourceIds() []string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CreateSessionRequest) ProtoMessage()
@@ -513,17 +513,17 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListEventsRes
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListEventsResponse) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListEventsResponse) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListEventsResponse) String() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesRequest) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesRequest) ProtoMessage()
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesRequest) ProtoReflect() protoreflect.Message
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesRequest) Reset()
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesRequest) String() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesResponse) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesResponse) GetProfiles() []*ProfileInfo
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesResponse) ProtoMessage()
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesResponse) ProtoReflect() protoreflect.Message
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesResponse) Reset()
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProfilesResponse) String() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsRequest) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsRequest) ProtoMessage()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsRequest) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsRequest) Reset()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsRequest) String() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) GetProducts() []*ProductInfo
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) ProtoMessage()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) Reset()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListProductsResponse) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsRequest) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsRequest) GetCursor() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ListRunsRequest) GetSessionId() string
@@ -638,16 +638,16 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProcessOutput
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProcessOutput) ProtoReflect() protoreflect.Message
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProcessOutput) Reset()
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProcessOutput) String() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) Descriptor() ([]byte, []int)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) GetDescription() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) GetName() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) GetPath() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) GetSources() []*SessionSource
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) GetTitle() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) ProtoMessage()
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) ProtoReflect() protoreflect.Message
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) Reset()
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProfileInfo) String() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) Descriptor() ([]byte, []int)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) GetDescription() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) GetName() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) GetPath() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) GetSources() []*SessionSource
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) GetTitle() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) ProtoMessage()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) ProtoReflect() protoreflect.Message
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) Reset()
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProductInfo) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProviderHealth) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProviderHealth) GetActive() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ProviderHealth) GetConsecutiveFailures() int32
@@ -834,7 +834,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) Desc
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetCreatedAt() *timestamppb.Timestamp
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetOwner() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetPath() string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetProfile() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetProduct() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetSessionId() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetSources() []*SessionSource
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*Session) GetStatus() SessionStatus
@@ -1350,7 +1350,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, T
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Type string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Content struct, Uri string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct, Profile string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct, Product string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct, Provider *ProviderSpec
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionRequest struct, SourceIds []string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CreateSessionResponse struct
@@ -1496,9 +1496,9 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListEventsRespons
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListEventsResponse struct, Frames []*Frame
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListEventsResponse struct, More bool
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListEventsResponse struct, NextCursor string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProfilesRequest struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProfilesResponse struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProfilesResponse struct, Profiles []*ProfileInfo
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProductsRequest struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProductsResponse struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListProductsResponse struct, Products []*ProductInfo
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsRequest struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsRequest struct, Cursor string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ListRunsRequest struct, SessionId string
@@ -1561,12 +1561,12 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProcessOutput str
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProcessOutput struct, Source string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProcessOutput struct, Text string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProcessOutput struct, Tty bool
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProfileInfo struct
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProfileInfo struct, Description string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProfileInfo struct, Name string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProfileInfo struct, Path string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProfileInfo struct, Sources []*SessionSource
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProfileInfo struct, Title string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProductInfo struct
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProductInfo struct, Description string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProductInfo struct, Name string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProductInfo struct, Path string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProductInfo struct, Sources []*SessionSource
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProductInfo struct, Title string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProviderHealth struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProviderHealth struct, Active string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ProviderHealth struct, ConsecutiveFailures int32
@@ -1701,7 +1701,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, CreatedAt *timestamppb.Timestamp
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Owner string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Path string
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Profile string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Product string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, SessionId string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Sources []*SessionSource
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type Session struct, Status SessionStatus
@@ -1913,7 +1913,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, const Hos
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, const HostServiceInterruptToolCallsProcedure
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, const HostServiceListCommandsProcedure
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, const HostServiceListEventsProcedure
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, const HostServiceListProfilesProcedure
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, const HostServiceListProductsProcedure
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, const HostServiceListRunsProcedure
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, const HostServiceListSessionsProcedure
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, const HostServiceMessageSessionProcedure
@@ -1938,7 +1938,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, method (U
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) InterruptToolCalls(context.Context, *connect.Request[v1.InterruptToolCallsRequest]) (*connect.Response[v1.InterruptToolCallsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ListCommands(context.Context, *connect.Request[v1.ListCommandsRequest]) (*connect.Response[v1.ListCommandsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ListProducts(context.Context, *connect.Request[v1.ListProductsRequest]) (*connect.Response[v1.ListProductsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, method (UnimplementedHostServiceHandler) MessageSession(context.Context, *connect.Request[v1.MessageSessionRequest]) (*connect.Response[v1.MessageSessionResponse], error)
@@ -1961,7 +1961,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type Host
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, InterruptToolCalls(context.Context, *connect.Request[v1.InterruptToolCallsRequest]) (*connect.Response[v1.InterruptToolCallsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ListCommands(context.Context, *connect.Request[v1.ListCommandsRequest]) (*connect.Response[v1.ListCommandsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ListProducts(context.Context, *connect.Request[v1.ListProductsRequest]) (*connect.Response[v1.ListProductsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceClient interface, MessageSession(context.Context, *connect.Request[v1.MessageSessionRequest]) (*connect.Response[v1.MessageSessionResponse], error)
@@ -1984,7 +1984,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type Host
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, InterruptToolCalls(context.Context, *connect.Request[v1.InterruptToolCallsRequest]) (*connect.Response[v1.InterruptToolCallsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ListCommands(context.Context, *connect.Request[v1.ListCommandsRequest]) (*connect.Response[v1.ListCommandsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ListEvents(context.Context, *connect.Request[v1.ListEventsRequest]) (*connect.Response[v1.ListEventsResponse], error)
-pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ListProducts(context.Context, *connect.Request[v1.ListProductsRequest]) (*connect.Response[v1.ListProductsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, ListSessions(context.Context, *connect.Request[v1.ListSessionsRequest]) (*connect.Response[v1.ListSessionsResponse], error)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1/webv1connect, type HostServiceHandler interface, MessageSession(context.Context, *connect.Request[v1.MessageSessionRequest]) (*connect.Response[v1.MessageSessionResponse], error)
@@ -2034,7 +2034,7 @@ pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct, Err
 pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct, Open bool
 pkg github.com/panyam/chakra/server/hostclient, type ConnectionState struct, RetryIn time.Duration
 pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct
-pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct, Profile string
+pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct, Product string
 pkg github.com/panyam/chakra/server/hostclient, type CreateOptions struct, Provider *webv1.ProviderSpec
 pkg github.com/panyam/chakra/server/hostclient, type DispatchOptions struct
 pkg github.com/panyam/chakra/server/hostclient, type DispatchOptions struct, MessageID string

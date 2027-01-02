@@ -16,15 +16,15 @@ import (
 	"github.com/panyam/chakra/store"
 )
 
-// recordingProfile builds coding-model Apps over store and records the ids
+// recordingProduct builds coding-model Apps over store and records the ids
 // it built and closed.
-type recordingProfile struct {
+type recordingProduct struct {
 	mu            sync.Mutex
 	built, closed []string
 }
 
-func (r *recordingProfile) profile(st agent.RunStore) Profile {
-	return Profile{
+func (r *recordingProduct) product(st agent.RunStore) Product {
+	return Product{
 		Name: "coding",
 		Path: "/code/",
 		Build: func(_ context.Context, spec SessionSpec) (*host.App, error) {
@@ -47,20 +47,20 @@ func (r *recordingProfile) profile(st agent.RunStore) Profile {
 }
 
 // A coding session on a server with a session store survives a restart as a
-// coding session, rebuilt by its profile under the same id (#244).
-func TestProfileSessionSurvivesRestartAsItsOwnKind(t *testing.T) {
+// coding session, rebuilt by its product under the same id (#244).
+func TestProductSessionSurvivesRestartAsItsOwnKind(t *testing.T) {
 	ctx := context.Background()
 	st := store.NewInMemoryRunStore()
-	rec := &recordingProfile{}
+	rec := &recordingProduct{}
 
 	mgr1 := NewSessionManagerWithStore(persistedFactory(t, st), st)
-	NewHostServiceWithSessions(mgr1, WithProfile(rec.profile(st)))
-	id, err := mgr1.CreateProfile(ctx, "coding")
+	NewHostServiceWithSessions(mgr1, WithProduct(rec.product(st)))
+	id, err := mgr1.CreateProduct(ctx, "coding")
 	if err != nil {
-		t.Fatalf("CreateProfile with a store: %v", err)
+		t.Fatalf("CreateProduct with a store: %v", err)
 	}
-	if profileOf(id) != "coding" {
-		t.Errorf("id %q doesn't name its profile", id)
+	if productOf(id) != "coding" {
+		t.Errorf("id %q doesn't name its product", id)
 	}
 	app, _ := mgr1.Get(ctx, id)
 	if err := app.RunTurn(ctx, "remember 42"); err != nil {
@@ -72,14 +72,14 @@ func TestProfileSessionSurvivesRestartAsItsOwnKind(t *testing.T) {
 	}
 
 	mgr2 := NewSessionManagerWithStore(persistedFactory(t, st), st)
-	NewHostServiceWithSessions(mgr2, WithProfile(rec.profile(st)))
+	NewHostServiceWithSessions(mgr2, WithProduct(rec.product(st)))
 	t.Cleanup(mgr2.CloseAll)
 	again, ok := mgr2.Get(ctx, id)
 	if !ok {
 		t.Fatal("the coding session didn't come back after a restart")
 	}
 	if again.ModelLabel() != "coding-model" {
-		t.Errorf("rehydrated as %q, want the coding profile's App", again.ModelLabel())
+		t.Errorf("rehydrated as %q, want the coding product's App", again.ModelLabel())
 	}
 	if !slices.Equal(rec.built, []string{id, id}) {
 		t.Errorf("built %v, want the same id at create and at resume", rec.built)
@@ -91,10 +91,10 @@ func TestProfileSessionSurvivesRestartAsItsOwnKind(t *testing.T) {
 }
 
 func TestListSessionsNamesEachSessionsKind(t *testing.T) {
-	rec := &recordingProfile{}
-	_, client := profileServer(t, WithProfile(rec.profile(nil)))
+	rec := &recordingProduct{}
+	_, client := productServer(t, WithProduct(rec.product(nil)))
 	ctx := context.Background()
-	code, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Profile: "coding"}))
+	code, err := client.CreateSession(ctx, connect.NewRequest(&webv1.CreateSessionRequest{Product: "coding"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestListSessionsNamesEachSessionsKind(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, s := range list.Msg.GetSessions() {
-		got[s.GetSessionId()] = s.GetProfile() + " at " + s.GetPath()
+		got[s.GetSessionId()] = s.GetProduct() + " at " + s.GetPath()
 	}
 	want := map[string]string{
 		code.Msg.GetSessionId(): "coding at /code/sessions/" + code.Msg.GetSessionId(),
@@ -125,18 +125,18 @@ func TestListSessionsNamesEachSessionsKind(t *testing.T) {
 	}
 }
 
-// Without a store a closed session can't come back, so its profile removes
+// Without a store a closed session can't come back, so its product removes
 // what it left on disk, on CloseSession and on shutdown.
-func TestClosingAProfileSessionCleansUpWithoutAStore(t *testing.T) {
+func TestClosingAProductSessionCleansUpWithoutAStore(t *testing.T) {
 	ctx := context.Background()
-	rec := &recordingProfile{}
+	rec := &recordingProduct{}
 	mgr := NewSessionManager(func(context.Context) (*host.App, error) { return modelApp(t, "chat-model"), nil })
-	NewHostServiceWithSessions(mgr, WithProfile(rec.profile(nil)))
-	a, err := mgr.CreateProfile(ctx, "coding")
+	NewHostServiceWithSessions(mgr, WithProduct(rec.product(nil)))
+	a, err := mgr.CreateProduct(ctx, "coding")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := mgr.CreateProfile(ctx, "coding")
+	b, err := mgr.CreateProduct(ctx, "coding")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,11 +155,11 @@ func TestClosingAProfileSessionCleansUpWithoutAStore(t *testing.T) {
 	}
 }
 
-func TestProfileNameCantHoldADash(t *testing.T) {
+func TestProductNameCantHoldADash(t *testing.T) {
 	defer func() {
 		if r := recover(); r == nil || !strings.Contains(r.(error).Error(), "dash") {
 			t.Errorf("recover() = %v, want a refusal naming the dash", r)
 		}
 	}()
-	NewHostServiceWithSessions(NewSessionManager(nil), WithProfile(Profile{Name: "code-review"}))
+	NewHostServiceWithSessions(NewSessionManager(nil), WithProduct(Product{Name: "code-review"}))
 }

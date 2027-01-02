@@ -54,7 +54,7 @@ Each of these is its own Go module, so only the modules that need a heavy depend
 | `surfaces/` | Shared surface plumbing (run-store construction from a spec). |
 | `store/redis/`, `store/gorm/` | RunStore and memory backends that need a driver. |
 | `ext/files/` | Workspace file tools. Stale and ambiguous edits are refused. |
-| `ext/exec/` | Allowlisted project commands, sandboxed. darwin backend; elsewhere it refuses. |
+| `ext/exec/` | Allowlisted project commands, sandboxed on macOS and Linux. It refuses to start elsewhere, unless the config says `unconfined`. |
 | `ext/checkpoint/` | Reversal seam (restore versus compensate) plus file checkpoints. |
 | `ext/lsp/` | Language servers in the loop: diagnostics on two paths, symbol-addressed navigation. |
 | `ext/agentsmd/` | Loads a repository's instruction files, such as `AGENTS.md`, into the agent's context. |

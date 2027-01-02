@@ -23,14 +23,14 @@ import (
 	"github.com/panyam/mcpkit/core"
 )
 
-// ConfigFile and WorkspaceFile are the files Profile.Dir holds.
+// ConfigFile and WorkspaceFile are the files Spec.Dir holds.
 const (
 	ConfigFile    = "config.json"
 	WorkspaceFile = "workspace.json"
 )
 
-// Profile describes one coding-agent session. Build turns it into an App.
-type Profile struct {
+// Spec describes one coding-agent session. Build turns it into an App.
+type Spec struct {
 	// Dir holds ConfigFile and WorkspaceFile. Required.
 	Dir string
 
@@ -82,11 +82,11 @@ type Profile struct {
 	// a surface can resume it after a restart. Nil keeps it in memory.
 	RunStore agent.RunStore
 
-	// Spec is the rest of what the surface gives its sessions: the
+	// App is the rest of what the surface gives its sessions: the
 	// tool-result store, memory, compaction and telemetry. Its
 	// Workspace.Roots are extra roots, after Root. Build fills in the config,
 	// the connection and the stores above.
-	Spec agentsurfaces.AppSpec
+	App agentsurfaces.AppSpec
 }
 
 // Preset turns on what the coding agent adds to any config, which today is
@@ -114,7 +114,7 @@ func ApplyPreset(name string, cfg *host.Config) error {
 }
 
 // Build makes the session's App. It is shaped as a SessionManager factory.
-func (p Profile) Build(context.Context) (*host.App, error) {
+func (p Spec) Build(context.Context) (*host.App, error) {
 	if p.Dir == "" || p.Root == "" {
 		return nil, fmt.Errorf("coding: Dir and Root are required")
 	}
@@ -169,7 +169,7 @@ func (p Profile) Build(context.Context) (*host.App, error) {
 
 	Preset(cfg)
 
-	spec := p.Spec
+	spec := p.App
 	spec.Config = cfg
 	spec.Active, spec.Model = "", "" // chosen above
 	spec.Workspace.Roots = append([]string{p.Root}, spec.Workspace.Roots...)

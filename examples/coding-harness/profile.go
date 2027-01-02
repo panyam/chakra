@@ -49,7 +49,7 @@ type profile struct {
 // build is the SessionManager factory: one host.App per session, built by
 // surfaces/coding with the harness's recorder and step routing on top.
 func (p profile) build(ctx context.Context) (*host.App, error) {
-	cp := coding.Profile{
+	cp := coding.Spec{
 		Dir:             p.dir,
 		Root:            p.root,
 		Provider:        p.provider,

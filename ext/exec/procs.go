@@ -58,8 +58,8 @@ type ProcessConfig struct {
 	// command keeps running after the session closes, for tasks that leave a
 	// server up for whatever checks the work afterwards. It starts in its own
 	// session, reads stdin from /dev/null and writes its output to a log file
-	// in the system temp dir, outside the workspace. Close leaves it running,
-	// and the log file stays behind. It still runs under the sandbox. The
+	// under StateDir, beside its registry entry. Close leaves it running, and
+	// the log file stays behind. It still runs under the sandbox. The
 	// network proxy closes with the session, so a detached command that needs
 	// the network through it loses that when the session ends. Every detached
 	// call asks for approval unless the shell rules forbid the command.

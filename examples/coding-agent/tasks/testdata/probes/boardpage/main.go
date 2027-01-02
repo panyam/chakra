@@ -99,7 +99,8 @@ func main() {
 	page.Focus()
 
 	for _, tok := range []string{bobToken, aliceToken} {
-		req, _ := http.NewRequest("POST", *agent+"/chakra.web.v1.HostService/CreateSession", bytes.NewReader([]byte(`{"profile":"copilot"}`)))
+		// Older trees call the field profile, and later ones product.
+		req, _ := http.NewRequest("POST", *agent+"/chakra.web.v1.HostService/CreateSession", bytes.NewReader([]byte(`{"profile":"copilot","product":"copilot"}`)))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+tok)
 		resp, err := http.DefaultClient.Do(req)

@@ -13,11 +13,12 @@ import (
 
 	matrix "github.com/panyam/chakra/benchmarks/mcp-matrix"
 	"github.com/panyam/chakra/surfaces"
+	"github.com/panyam/chakra/surfaces/profiles"
 )
 
 func main() {
 	live := flag.String("live", "", "space- or comma-separated connection names from -profile, one column each")
-	profile := flag.String("profile", os.ExpandEnv("$HOME/.agentchat/exercise-agents.json"), "an agentchat config whose connections -live names")
+	profile := flag.String("profile", profiles.File("exercise-agents.json"), "an agentchat config whose connections -live names")
 	repeats := flag.Int("repeats", 1, "runs per cell")
 	wires := flag.String("wire", matrix.DefaultWire, "space- or comma-separated MCP wires (stateless, legacy, adaptive), a column each per model")
 	flag.Parse()

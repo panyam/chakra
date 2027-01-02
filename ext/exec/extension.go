@@ -18,8 +18,8 @@ type Extension struct {
 	src *Source
 }
 
-// New builds the extension. It fails when the allowlist is empty, when a
-// command cannot be resolved on PATH, or when no sandbox is available and
+// New builds the extension. It fails when the config has nothing to run,
+// when a command cannot be resolved on PATH, or when no sandbox is available and
 // Config.Sandbox does not name one; see Config.
 func New(cfg Config) (*Extension, error) {
 	src, err := NewSource(cfg)

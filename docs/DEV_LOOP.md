@@ -50,7 +50,7 @@ Each demo runs on a stub model by default, so `make dev` needs no key:
 
 `make dev DEV_LIVE=haiku` runs agentweb, the coding demo, copilot and ui-builder on a real model instead.
 `DEV_LIVE` picks a connection from `DEV_PROFILE`, as `LIVE` does for the exercises.
-`DEV_PROFILE` defaults to `~/.agentchat/exercise-agents.json`. For a local model, start it
+`DEV_PROFILE` defaults to `~/.chakra/exercise-agents.json`. For a local model, start it
 first with `make llm-serve MODEL=qwen3-4b`, then pass `DEV_LIVE=qwen3-4b`. Each demo keeps its own
 config, and `scripts/dev/run.sh` swaps in the profile's connections.
 

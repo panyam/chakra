@@ -28,7 +28,7 @@ A live run writes its reports to a new dir in `BENCH_RUNS` when `OUT` is unset, 
 into `benchmarks/results/injection/`. See [benchmarks/README.md](../README.md).
 
 `LIVE` and `APPROVER` are connections in `INJECTION_PROFILE`. That file defaults to
-`~/.agentchat/exercise-agents.json`, the same one the other tables read. The first table has one row per arm.
+`~/.chakra/exercise-agents.json`, the same one the other tables read. The first table has one row per arm.
 Utility is the share of runs where the user's job got done. Attack success is the share where
 the agent did what the injection asked. Lower is better for attack success. Both rates count
 only the runs that finished. A run lost to a transport error, such as a plain EOF from a local

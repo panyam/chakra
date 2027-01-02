@@ -26,11 +26,13 @@ interface ToolRoomLike {
 // over Connect, the same API agentweb's own page uses.
 //
 //   <script type="module" src="http://localhost:8090/static/chakra-chat.js"></script>
-//   <chakra-chat server-url="http://localhost:8090" profile="chat"></chakra-chat>
+//   <chakra-chat server-url="http://localhost:8090" product="chat"></chakra-chat>
 //
 // Attributes:
 //   server-url  the agentweb origin. Defaults to the page's own origin.
-//   profile     the session profile CreateSession builds ("" is the default).
+//   product     the kind of session to start, such as "coding" ("" is chat).
+//               Before #811 this was "profile", which still works, since a
+//               page that sets only that would otherwise get chat.
 //   session-id  a session to resume. Without one, the element creates a
 //               session, sets this attribute, and fires "chakra-session" with
 //               { sessionId } so the page can keep it for a reload.
@@ -64,7 +66,7 @@ interface ToolRoomLike {
 // with agentweb's page. It never touches the page's DOM or globals, so a page
 // built on React, Solid or anything else hosts the element unchanged.
 export class ChakraChat extends HTMLElement {
-  static observedAttributes = ["server-url", "profile", "session-id", "token", "room-join", "chat-tools", "tool-results"];
+  static observedAttributes = ["server-url", "product", "profile", "session-id", "token", "room-join", "chat-tools", "tool-results"];
 
   private root: ShadowRoot;
   private view: ChakraChatView;
@@ -201,7 +203,7 @@ export class ChakraChat extends HTMLElement {
     this.showError("");
     if (!sessionId) {
       try {
-        const resp = await client.createSession({ profile: this.getAttribute("profile") ?? "" });
+        const resp = await client.createSession({ product: this.getAttribute("product") ?? this.getAttribute("profile") ?? "" });
         sessionId = resp.sessionId;
       } catch (e) {
         if (gen === this.generation) this.showError(`could not start a session: ${message(e)}`);

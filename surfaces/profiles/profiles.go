@@ -13,7 +13,7 @@ import (
 )
 
 // FolderEnv names the environment variable that says where a profile's
-// sessions go, in place of ~/.agentchat/<name>. It wins over --profile.
+// sessions go, in place of ~/.chakra/profiles/<name>. It wins over --profile.
 const FolderEnv = "CHAKRA_PROFILE_FOLDER"
 
 // The files a profile's folder holds.
@@ -35,11 +35,17 @@ type Profile struct {
 
 	// spec is what --profile said, for messages.
 	spec string
+	// old says that State is still in ~/.agentchat, and newState is where it
+	// belongs.
+	old      bool
+	newState string
 }
 
 // Open finds the profile that spec names. A spec with a slash, or "." or "..",
 // is a path to the folder with the config, and anything else is a name under
-// ~/.agentchat. It returns nil when spec is empty and FolderEnv is unset.
+// ~/.chakra/profiles. It returns nil when spec is empty and FolderEnv is unset.
+// A profile that is only in ~/.agentchat, where they all used to be, is used
+// from there.
 //
 // A profile that spec names must have a config.json, so a typo is an error.
 // FolderEnv alone may point at an empty or missing folder, since it then only
@@ -75,7 +81,8 @@ func Open(spec string) (*Profile, error) {
 		if err != nil {
 			return nil, err
 		}
-		p.State = filepath.Join(home, ".agentchat", p.Name)
+		p.newState = filepath.Join(home, homeDir, profilesDir, p.Name)
+		p.State, p.old = pick(p.newState, filepath.Join(home, oldHomeDir, p.Name))
 	}
 	if !isPath {
 		p.Dir = p.State

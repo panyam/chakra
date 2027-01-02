@@ -52,7 +52,7 @@ func main() {
 	configPath := flag.String("config", "", "path to a host config JSON (servers, model, policies)")
 	// A host that can't pass flags (App Engine's app.yaml sets env_variables)
 	// sets these two through AGENTWEB_DEMO and AGENTWEB_ALLOW_ORIGIN instead.
-	profile := flag.String("profile", "", "a folder with config.json and workspace.json, such as examples/dogfood, or a name under ~/.agentchat. Sessions go in ~/.agentchat/<name>, or in $"+profiles.FolderEnv+". One server runs a profile at a time, and agentchat up attaches to it. A flag wins over the profile")
+	profile := flag.String("profile", "", "a folder with config.json and workspace.json, such as examples/dogfood, or a name under ~/.chakra/profiles. Sessions go in ~/.chakra/profiles/<name>, or in $"+profiles.FolderEnv+". One server runs a profile at a time, and agentchat up attaches to it. A flag wins over the profile")
 	demo := flag.Bool("demo", os.Getenv("AGENTWEB_DEMO") != "", "run over an offline streaming demo provider (no config needed; default on when AGENTWEB_DEMO is set)")
 	sessionStore := flag.String("session-store", "", "session persistence backend: memory | sqlite://path.db | redis://host:port | postgres://user:pass@host:port/db (empty = off, sessions live only in memory)")
 	blobDir := flag.String("blob-dir", "", "with -session-store, keep each session's images and big tool results in <dir>/<session id>/blobs (empty = a folder beside the sqlite file; with redis or postgres, images are stored inline and big results only in memory)")
@@ -155,11 +155,11 @@ func main() {
 		// They have --coding-instructions of their own.
 		co.spec = opts.spec(nil)
 		co.spec.Instructions = ""
-		prof, err := codingProfile(co)
+		prof, err := codingProduct(co)
 		if err != nil {
 			log.Fatalf("agentweb: %v", err)
 		}
-		svcOpts = append(svcOpts, web.WithProfile(prof))
+		svcOpts = append(svcOpts, web.WithProduct(prof))
 		fmt.Fprintln(os.Stderr, "agentweb: the coding agent is at /code/ on this server")
 	}
 	if *byok {

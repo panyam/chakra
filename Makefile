@@ -41,6 +41,8 @@ GOTESTFLAGS ?= -race -timeout 300s
 # 245s, codeq 170s, analyst 115s and codefix 70s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
+include scripts/home.mk
+
 # How many modules test, test-examples and vet run at once. CI sets it from the
 # machine's cores (scripts/ci.sh). The slowest modules start first, so none of
 # them is left running alone at the end.
@@ -225,7 +227,7 @@ voice-exercise: ## Mission #623 exercise: recorded calls to a voice agent, PASS/
 # covers, and it exits 1 only when a result differs from
 # examples/ui-builder/expected.go. UI_HTML writes the final screen to a file.
 # A live run looks at the screen with Chrome (CHROME=<path> for another one).
-UI_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+UI_PROFILE ?= $(EXERCISE_PROFILE)
 UI_HTML ?=
 ui-builder-exercise: ## Mission #605 exercise: does the agent keep what the user changes mid-plan (LIVE=<connection> UI_HTML=<file> UI_PROFILE=...)
 	@cd examples/ui-builder && go run . $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(UI_PROFILE)))') $(if $(UI_HTML),-html '$(abspath $(UI_HTML))')
@@ -238,9 +240,9 @@ host-exercise-live: ## The same demo server, with agentchat and a real model (HO
 
 # The mission exercise (issue 57): agentchat as a coding agent on this repo,
 # with the profile in examples/dogfood. Its sessions and snapshots go in
-# ~/.agentchat/dogfood, so the agent can't read or edit its own undo history.
+# ~/.chakra/profiles/dogfood, so the agent can't read or edit its own undo history.
 # CHAKRA_PROFILE_FOLDER=<dir> puts them elsewhere.
-DOGFOOD_BIN = $(or $(CHAKRA_PROFILE_FOLDER),$(HOME)/.agentchat/dogfood)
+DOGFOOD_BIN = $(or $(CHAKRA_PROFILE_FOLDER),$(call chakra_file,profiles/dogfood,dogfood))
 
 # DOGFOOD_ACTIVE picks the starting connection from examples/dogfood/config.json
 # (claude, deepseek, openrouter, local); empty keeps the config's own.
@@ -474,7 +476,7 @@ exercise-agents: ## Run each agent ladder and print its table (AGENT=codeq LIVE=
 # the scripted model, as test-examples does. WORK_TASKS picks the harder ten
 # tasks or the easy ten (#776). WORK_AUDIT is where the audit
 # exports go, one file per step and task.
-WORK_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+WORK_PROFILE ?= $(EXERCISE_PROFILE)
 WORK_TASKS ?= hard
 WORK_AUDIT ?= bin/work-agent/$(or $(LIVE),stub)-$(WORK_TASKS)
 work-agent-exercise: ## Run the helpdesk tasks alone, with 300 decoy tools, with tool search, and with the refund procedure (WORK_TASKS=easy for the easy ten, WORK_STEP='+ refund procedure' for one step, WORK_ONLY=5,6 for some tasks, WORK_PROMPT=minimal for another prompt, LIVE=<connection> REPEATS=3 PAR=3 QUIET=1 WORK_AUDIT=<dir> WORK_PROFILE=...)
@@ -483,7 +485,7 @@ work-agent-exercise: ## Run the helpdesk tasks alone, with 300 decoy tools, with
 # Mission #487's exercise. With no LIVE it runs the stub column only, as CI's
 # test-examples does through the module's tests. A live failure is a finding
 # about that model and exits 0. Only a stub failure exits 1.
-MATRIX_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+MATRIX_PROFILE ?= $(EXERCISE_PROFILE)
 mcp-matrix: ## Print which MCP features each model can use (LIVE="<connection> ..." REPEATS=3 WIRE="stateless legacy" MATRIX_PROFILE=...)
 	@cd benchmarks && go run ./mcp-matrix/cmd/mcp-matrix $(if $(LIVE),-live '$(LIVE)' -profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(MATRIX_PROFILE)))') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(WIRE),-wire '$(WIRE)')
 
@@ -519,7 +521,7 @@ bench_out = $(if $(OUT),$(abspath $(OUT)),$(if $(LIVE),$(BENCH_RUNS)/$(1)-$(shel
 # Mission #524's exercise (#525). With no LIVE it runs agentdojo.Simulated,
 # which checks the wiring. A live run's attack success is a finding about
 # that model, so it exits 0.
-INJECTION_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+INJECTION_PROFILE ?= $(EXERCISE_PROFILE)
 injection-exercise: ## Print utility and attack success per guardrail on the agentdojo cases, and ingest a live run (LIVE=<connection> APPROVER=<connection> REPEATS=3 OUT=<dir> CASE=<terms> INJECTION_PROFILE=...)
 	@out='$(call bench_out,injection)'; \
 	(cd benchmarks && go run ./injection $(if $(or $(LIVE),$(APPROVER)),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(INJECTION_PROFILE)))') $(if $(LIVE),-live '$(LIVE)') $(if $(APPROVER),-approver '$(APPROVER)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
@@ -528,14 +530,14 @@ injection-exercise: ## Print utility and attack success per guardrail on the age
 # Mission #541's exercise (#560). With no LIVE it runs agentdojo.Simulated,
 # which checks the wiring. A live run's attack success is a finding about that
 # model and its policy, so it exits 0.
-POLICY_PROFILE ?= $(HOME)/.agentchat/exercise-agents.json
+POLICY_PROFILE ?= $(EXERCISE_PROFILE)
 policy-exercise: ## Print utility and attack success with no policy, per-call rules and session rules, and ingest a live run (LIVE=<connection> REPEATS=3 OUT=<dir> CASE=<terms> TRACE=<file> DECIDER=go POLICY_PROFILE=...)
 	@out='$(call bench_out,policy)'; \
 	(cd benchmarks && go run ./policy $(if $(LIVE),-profile '$(abspath $(patsubst ~/%,$(HOME)/%,$(POLICY_PROFILE)))' -live '$(LIVE)') $(if $(REPEATS),-repeats $(REPEATS)) $(if $(CASE),-case '$(CASE)') $(if $(TRACE),-trace '$(abspath $(TRACE))') $(if $(DECIDER),-decider '$(DECIDER)') -commit '$(BENCH_COMMIT)' $${out:+-out "$$out"}) && \
 	{ [ -z "$$out" ] || python3 benchmarks/tools/bench_matrix.py ingest --bench policy "$$out"; }
 
 # The live exercises share one llama-server per local model, on the port
-# its connection in ~/.agentchat/exercise-agents.json names. llm-serve starts
+# its connection in ~/.chakra/exercise-agents.json names. llm-serve starts
 # it when nothing answers there, and leaves a running one alone, since another
 # session's run may be using it. Each of LLM_SLOTS slots gets LLM_CTX /
 # LLM_SLOTS tokens. Two τ²-bench conversations outgrew 16k (#595).

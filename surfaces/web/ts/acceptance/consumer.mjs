@@ -50,7 +50,7 @@ const kinds = (evs) => evs.map((e) => e.kind);
 const count = (evs, kind) => evs.filter((e) => e.event.case === kind).length;
 
 const direct = hostClient("", server.href);
-const { sessionId } = await direct.createSession({ profile: "element" });
+const { sessionId } = await direct.createSession({ product: "element" });
 const session = scoped(direct, sessionId);
 
 const seen = [];
