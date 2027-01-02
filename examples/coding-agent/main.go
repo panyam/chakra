@@ -213,6 +213,14 @@ func mainErr(argv []string, stdout io.Writer) error {
 		if err := os.MkdirAll(*out, 0o755); err != nil {
 			return err
 		}
+		if scripted {
+			// The task file's workspace needs gopls and a sandbox, and a CI
+			// runner has neither.
+			tf.Workspace = filepath.Join(*out, "stub-workspace.json")
+			if err := os.WriteFile(tf.Workspace, []byte(stubWorkspace), 0o644); err != nil {
+				return err
+			}
+		}
 		if tf.Workspace, err = habitWorkspace(tf.path(tf.Workspace), *out); err != nil {
 			return err
 		}
