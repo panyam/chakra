@@ -78,7 +78,8 @@ back. `App.SubscribeFrom(cursor)` sends the events after the last
 `HostEvent.TurnStart` lets it replay the turn it came back into (#681). A
 server on the host keeps its own entries, such as a receipt for a message or
 a refusal, with `App.Record`. The record joins the log in order with the
-agent's events and replays like them (#682). Neither reaches the model,
+agent's events and replays like them (#682). An extension writes one by implementing
+`Recorder`, and its `RestoreRun` finds it again after a restart (#729). Neither reaches the model,
 since both act on the log and not on a turn (`host/subscribe.go`,
 `host/records.go`).
 

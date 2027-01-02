@@ -197,6 +197,19 @@ type Announcer interface {
 	SetAnnounce(announce func(message string))
 }
 
+// Recorder is an optional interface an Extension implements to write its own
+// entries into the session's event log, such as the address of a dev server
+// that its tool was told to show. The host calls SetRecord once, while applying
+// extensions and before any turn, with App.Record. So a record reaches every
+// surface as a HostRecord, and a reload or a second client gets it again at the
+// same place. A RunRestorer finds it in the run's events after a restart.
+//
+// Name a record's kind after the extension, such as "preview.ready". The
+// "chakra." prefix is the host's. An Observer must not call record.
+type Recorder interface {
+	SetRecord(record func(ctx context.Context, r agent.Record) (cursor string, err error))
+}
+
 // ToolsChanger is an optional interface an Extension implements when its tool
 // list can change while a session runs, as ext/git's does once the agent runs
 // git init. The host keeps the merged tool list between steps, and calling
@@ -612,6 +625,9 @@ func (a *App) applyExtensions(exts []Extension, provider agent.Provider) ([]agen
 		}
 		if an, ok := ext.(Announcer); ok {
 			an.SetAnnounce(func(msg string) { a.emit(HostEvent{Kind: HostMessage, Message: msg}) })
+		}
+		if rc, ok := ext.(Recorder); ok {
+			rc.SetRecord(a.Record)
 		}
 		if tc, ok := ext.(ToolsChanger); ok {
 			tc.SetToolsChanged(a.sources.Invalidate)
