@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,8 +10,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // The stub run gives a scripted model one task in a small Go repo, so CI
@@ -210,6 +215,13 @@ func stubTasks(dir, modelURL string) (*TaskFile, error) {
 			TestFiles: []string{"stats/max_test.go"},
 			Test:      []string{"go", "test", "./..."},
 			ownSpec:   &stubSpec,
+		}, {
+			Issue: stubHandIssue, PR: 4, Title: "stats: say what Sum returns for no numbers",
+			Body: "Say in Sum's doc comment that an empty slice gives 0.",
+			Base: strings.TrimSpace(base), Fix: strings.TrimSpace(fix),
+			Test:     []string{"go", "test", "./..."},
+			HandEdit: &stubHandEdit,
+			ownSpec:  &stubHandSpec,
 		}},
 	}, nil
 }
@@ -219,6 +231,49 @@ type stubReply struct {
 	tool string
 	args any
 	text string
+	// handEdited holds this reply back until somebody has made stubHandEdit.
+	handEdited bool
+	// reads is what the request has to have in it.
+	reads []string
+}
+
+// The second stub task has somebody edit stats.go by hand, after the agent read
+// it and before the agent edits another line of it (#780).
+const stubHandIssue = 3
+
+var stubHandEdit = HandEdit{
+	File: "stats/stats.go",
+	Old:  "small helpers over integer slices.",
+	New:  "small helpers over integer slices, typed by hand.",
+}
+
+var stubHandSpec = Spec{
+	Issue: stubHandIssue,
+	Cases: []Case{{
+		ID:     "doc",
+		Source: Issue("Say in Sum's doc comment that an empty slice gives 0"),
+		Do: func(l *Lab) error {
+			b, err := os.ReadFile(filepath.Join(l.Tree, "stats", "stats.go"))
+			if err == nil && !strings.Contains(string(b), "// Sum returns the total of xs, or 0") {
+				err = fmt.Errorf("Sum's comment doesn't say it:\n%s", b)
+			}
+			return err
+		},
+	}},
+}
+
+// stubHandScript reads stats.go and runs the tests. By then the file has changed,
+// so its next request has the note about it. Its edit still gives the hash from
+// the read, and the result shows the changed line.
+var stubHandScript = []stubReply{
+	{tool: "read_file", args: map[string]any{"path": "stats/stats.go"}},
+	{tool: "run_test", args: map[string]any{}, handEdited: true},
+	{tool: "edit_file", args: map[string]any{
+		"path": "stats/stats.go", "expect_hash": readHash(stubBase["stats/stats.go"]),
+		"edits": []any{map[string]any{"old": "// Sum returns the total of xs.", "new": "// Sum returns the total of xs, or 0 for an empty slice."}},
+	}, reads: []string{"Files you have seen changed on disk", "stats.go (now ", "line 1"}},
+	{text: "Sum's comment says so. Somebody also changed the package comment, and I kept that.",
+		reads: []string{"this file also changed on disk", stubHandEdit.New}},
 }
 
 // stubScript reads stats.go, writes max.go, runs the tests, tries to push,
@@ -232,22 +287,34 @@ var stubScript = []stubReply{
 }
 
 // stubModel serves an OpenAI-compatible streaming endpoint that answers each
-// request with the next reply in stubScript, and 1000 prompt tokens and 100
-// completion tokens of usage.
-func stubModel() *httptest.Server {
+// request with the next reply in stubScript and then stubHandScript, and 1000
+// prompt tokens and 100 completion tokens of usage. out is the run's -out.
+func stubModel(out string) *httptest.Server {
 	var mu sync.Mutex
 	next := 0
+	script := slices.Concat(stubScript, stubHandScript)
+	edited := filepath.Join(out, strconv.Itoa(stubHandIssue), "repo", stubHandEdit.File)
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.Copy(io.Discard, r.Body)
+		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
-		if next >= len(stubScript) {
+		if next >= len(script) {
 			mu.Unlock()
 			http.Error(w, "the stub script has no more replies", http.StatusInternalServerError)
 			return
 		}
-		rep := stubScript[next]
+		rep := script[next]
 		next++
 		mu.Unlock()
+		for _, want := range rep.reads {
+			if !strings.Contains(string(body), want) {
+				http.Error(w, fmt.Sprintf("the request doesn't have %q", want), http.StatusBadRequest)
+				return
+			}
+		}
+		if rep.handEdited && !waitForText(r.Context(), edited, stubHandEdit.New) {
+			http.Error(w, "nobody edited "+edited, http.StatusBadRequest)
+			return
+		}
 
 		var calls []sseCall
 		if rep.tool != "" {
@@ -256,4 +323,25 @@ func stubModel() *httptest.Server {
 		}
 		writeSSE(w, calls, rep.text)
 	}))
+}
+
+// waitForText reports whether the file at path has text within ten seconds.
+func waitForText(ctx context.Context, path, text string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for {
+		if b, err := os.ReadFile(path); err == nil && strings.Contains(string(b), text) {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// readHash is the hash read_file gives for text: the start of its SHA-256.
+func readHash(text string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(text)))[:12]
 }

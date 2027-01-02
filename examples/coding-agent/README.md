@@ -11,7 +11,8 @@ make coding-agent-exercise LIVE=deepseek          # every task in tasks/chakra.j
 make coding-agent-exercise LIVE=deepseek CA_ONLY=661,641
 make coding-agent-exercise AGENT=codex CA_ONLY=661  # Codex on the same task
 make coding-agent-exercise AGENT=claude CA_ONLY=661 # Claude Code on the same task
-make coding-agent-exercise                        # one stub task on a scripted model; CI runs this
+make coding-agent-exercise LIVE=deepseek CA_TASKS=tasks/handedit.json  # somebody edits a file mid-run
+make coding-agent-exercise                        # two stub tasks on a scripted model; CI runs this
 ```
 
 `LIVE` picks a connection in the task file's config. For chakra that file is
@@ -28,7 +29,8 @@ counts it. A shell ask counts as risky. The mission expects those, and wants eve
 
 ```
 #1    spec=3/3 tests=PASS pr_tests=PASS risky_asks=1 other_asks=0 diff=+15/-0 tools=4 steps=5 first_edit=2 rereads=0 compactions=0 lost_rereads=0 exit=0 tokens=5000/500 edits=0/0 edit_chars=0 edit_call=2 outside=0 $0.01 2s
-total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1 edited=1/1 median_other_asks=0 $0.01 2s
+#3    spec=1/1 tests=PASS pr_tests=PASS risky_asks=0 other_asks=0 diff=+2/-2 tools=3 steps=4 first_edit=3 rereads=0 compactions=0 lost_rereads=0 exit=0 tokens=4000/400 edits=1/1 edit_chars=87 edit_call=3 outside=0 hand_edit=kept $0.00 1s
+total tasks=2 spec=4/4 tests=2/2 pr_tests=2/2 edited=2/2 median_other_asks=0 $0.01 2s
 ```
 
 | Field | Meaning |
@@ -51,10 +53,27 @@ total tasks=1 spec=3/3 tests=1/1 pr_tests=1/1 edited=1/1 median_other_asks=0 $0.
 | `edit_call` | which tool call first changed a file, or `-` for none. Agents count steps differently, so compare two agents on this |
 | `outside` | calls that looked where the fix may be: another checkout of the repo, a released copy in the Go module cache, or GitHub. Read `outside.log` before you trust that score |
 | `tokens`, `$` | input and output tokens over every call, and their price. `$?` means the connection has no `price` |
+| `hand_edit` | only for a task with a `handEdit`. See below |
 
 Each task's directory under the output keeps `transcript.jsonl`, `agent.diff`, `tests.log`,
 `spec.log`, `pr_tests.log`, `asks.log`, `outside.log` and `exec.stderr`. `-keep` also keeps the task's
 repo.
+
+## Somebody edits a file during the run
+
+A developer often has the same files open as the agent (#780). A task with a `handEdit` tests that:
+
+```json
+"handEdit": {"file": "host/config.go", "old": "Negative turns", "new": "A negative value turns"}
+```
+
+The driver watches the transcript. Once the agent has been shown `old`, the driver puts `new` in its
+place. `hand_edit` says what became of it. `kept` means the agent's final file still has it, and `lost`
+means it doesn't. `unmade` means the agent never saw that line, or changed it first, so the run says
+nothing about hand edits.
+
+`tasks/handedit.json` has one live task, #661 with a comment changed in `host/config.go`. The fix adds a
+field to the same struct. Its runs are recorded apart from the others, as `+hand-edit`.
 
 ## Other agents
 

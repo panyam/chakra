@@ -1,0 +1,33 @@
+{
+  "repo": "../../..",
+  "config": "../../dogfood/config.json",
+  "workspace": "../workspace.json",
+  "testPrefix": [
+    "sh",
+    "scripts/test-pkg.sh"
+  ],
+  "tasks": [
+    {
+      "issue": 661,
+      "pr": 669,
+      "title": "host: ToolSource on sub-agent tool events, and a config block for the stuck detector",
+      "body": "Two leftovers from #660. That PR closes #657, #658 and #659.\n\n## ToolSource on sub-agent and team tool events\n\n#660 puts `HostEvent.ToolSource` on the main agent's tool events. A sub-agent's tool events reach surfaces as `HostSubAgentEvent`, and a team member's do too. Neither has the field. A persona sees `servers.tools`, so its owner lookup would go there rather than to `a.sources`.\n\n## A config block for the stuck detector\n\nA Go program installs the detector with `host.WithStepStages(agent.NewStuckDetector(cfg))`. An agentchat user has no way to turn the detector on from config. A `stuck` block with the thresholds and a collapse switch would serve that user. A custom key stays Go-only.\n\n## Trigger\n\nWaiting until a surface shows sub-agent tool calls by server, or an agentchat user asks for the detector.",
+      "base": "9f5626171de42ca51840acbe328940ed2aeb3fde",
+      "fix": "df4861298e6594ed2068cc67b1113ed7ac691c8b",
+      "testFiles": [
+        "host/stuckconfig_test.go",
+        "host/toolowner_test.go"
+      ],
+      "test": [
+        "sh",
+        "scripts/test-pkg.sh",
+        "./host"
+      ],
+      "handEdit": {
+        "file": "host/config.go",
+        "old": "quarter of MaxSteps and at least 3. Negative turns the note off.",
+        "new": "quarter of MaxSteps and at least 3. A negative value turns the note off."
+      }
+    }
+  ]
+}

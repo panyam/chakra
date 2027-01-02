@@ -100,6 +100,9 @@ type result struct {
 	// outside.log before trusting the score.
 	Outside      int      `json:"outside"`
 	OutsideCalls []string `json:"-"`
+	// HandEdit says what became of the task's HandEdit: "kept", "lost" or
+	// "unmade". It is empty for a task without one.
+	HandEdit string `json:"handEdit,omitempty"`
 	// Unreported lists the line's fields that the agent's transcript doesn't
 	// have. They print as "-".
 	Unreported []string `json:"unreported,omitempty"`
@@ -171,6 +174,16 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 	if err != nil {
 		return res, err
 	}
+	editCtx, stopEdit := context.WithCancel(ctx)
+	defer stopEdit()
+	edited := make(chan bool, 1)
+	if t.HandEdit != nil {
+		// A rerun into the same -out has the last run's transcript there.
+		if err := os.RemoveAll(transcript); err != nil {
+			return res, err
+		}
+		go func() { edited <- t.HandEdit.make(editCtx, wt, transcript) }()
+	}
 	start := time.Now()
 	if err := runLogged(ctx, o.timeout, wt, env, transcript, filepath.Join(dir, "exec.stderr"), argv[0], argv[1:]...); err != nil {
 		var ee *exec.ExitError
@@ -180,6 +193,10 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 		res.ExitCode = ee.ExitCode()
 	}
 	res.Duration = time.Since(start)
+	if t.HandEdit != nil {
+		stopEdit()
+		res.HandEdit = t.HandEdit.outcome(<-edited, wt)
+	}
 	if err := o.agent.read(transcript, &res); err != nil {
 		return res, err
 	}
@@ -355,10 +372,14 @@ func (r result) line() string {
 	if r.USD != nil {
 		usd = fmt.Sprintf("$%.2f", *r.USD)
 	}
-	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s compactions=%s lost_rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d %s %s",
+	hand := ""
+	if r.HandEdit != "" {
+		hand = " hand_edit=" + r.HandEdit
+	}
+	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s compactions=%s lost_rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d%s %s %s",
 		r.Issue, specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.field("risky_asks", r.RiskyAsks), r.field("other_asks", r.OtherAsks), r.Added, r.Removed,
 		r.ToolCalls, r.field("steps", r.Steps), orDash(r.FirstEdit), r.field("rereads", r.Rereads), r.field("compactions", r.Compactions), r.field("lost_rereads", r.LostRereads), r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits,
-		r.field("edit_chars", r.EditChars), orDash(r.EditCall), r.Outside, usd, r.Duration.Round(time.Second))
+		r.field("edit_chars", r.EditChars), orDash(r.EditCall), r.Outside, hand, usd, r.Duration.Round(time.Second))
 }
 
 // field prints a count, or "-" when the agent doesn't report it.
