@@ -189,6 +189,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CancelRespons
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*CancelResponse) String() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ChatMessage) Descriptor() ([]byte, []int)
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ChatMessage) GetId() string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ChatMessage) GetInterrupted() bool
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ChatMessage) GetParts() []*MediaPart
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ChatMessage) GetRole() string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, method (*ChatMessage) GetText() string
@@ -1283,6 +1284,7 @@ pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CancelResponse st
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type CancelResponse struct, Cancelled bool
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ChatMessage struct
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ChatMessage struct, Id string
+pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ChatMessage struct, Interrupted bool
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ChatMessage struct, Parts []*MediaPart
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ChatMessage struct, Role string
 pkg github.com/panyam/chakra/server/gen/go/chakra/web/v1, type ChatMessage struct, Text string
