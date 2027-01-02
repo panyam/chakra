@@ -1,0 +1,34 @@
+{
+  "id": "93",
+  "about": "exchange a laptop for a faster one",
+  "voice": "onyx",
+  "lines": [
+    {
+      "text": "Hi, this is Lei Wilson, L E I, zip code 3 2 2 5 5. I want to exchange the laptop from order number W 4 0 7 3 6 7 3 for a 15 inch one, in black, with an i 7 processor, 8 gigabytes of memory and a 1 terabyte drive. Use my original credit card."
+    },
+    {
+      "text": "Yes, that's right. Please go ahead."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W4073673"
+  ],
+  "expect": [
+    {
+      "name": "exchange_delivered_order_items",
+      "args": {
+        "order_id": "#W4073673",
+        "item_ids": [
+          "2216662955"
+        ],
+        "new_item_ids": [
+          "9844888101"
+        ],
+        "payment_method_id": "credit_card_3677959"
+      }
+    }
+  ]
+}

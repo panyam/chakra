@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,14 +20,14 @@ func record(tasks []Task) error {
 			if _, err := os.Stat(path); err == nil {
 				continue
 			}
-			pcm, err := speak(l.Text)
+			pcm, err := speak(cmp.Or(t.Voice, "coral"), l.Text)
 			if err != nil {
 				return fmt.Errorf("%s: %w", path, err)
 			}
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				return err
 			}
-			if err := os.WriteFile(path, writeWAV(phone(pcm)), 0o644); err != nil {
+			if err := os.WriteFile(path, writeWAV(shortenPauses(phone(pcm))), 0o644); err != nil {
 				return err
 			}
 			fmt.Println("recorded", path)
@@ -35,10 +36,10 @@ func record(tasks []Task) error {
 	return nil
 }
 
-func speak(text string) ([]byte, error) {
+func speak(voice, text string) ([]byte, error) {
 	body, err := json.Marshal(map[string]string{
-		"model": "gpt-4o-mini-tts", "voice": "coral", "input": text, "response_format": "pcm",
-		"instructions": "A customer on the phone. Speak at a normal pace. Read digits one at a time.",
+		"model": "gpt-4o-mini-tts", "voice": voice, "input": text, "response_format": "pcm",
+		"instructions": "A customer on the phone. Speak at a normal pace. Say every sentence exactly as written, to the very end. Read digits and spelled letters one at a time.",
 	})
 	if err != nil {
 		return nil, err

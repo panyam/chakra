@@ -1,0 +1,28 @@
+{
+  "id": "40",
+  "about": "pay for an order with another card",
+  "voice": "nova",
+  "lines": [
+    {
+      "text": "Hi, this is Isabella Lopez. My email is isabella dot lopez 3 2 7 1 at example dot com. I'd like to pay for my pending order, number W 4 9 2 3 2 2 7, with my Visa card and not with the Mastercard."
+    },
+    {
+      "text": "Yes, the Visa, please."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W4923227"
+  ],
+  "expect": [
+    {
+      "name": "modify_pending_order_payment",
+      "args": {
+        "order_id": "#W4923227",
+        "payment_method_id": "credit_card_8897086"
+      }
+    }
+  ]
+}

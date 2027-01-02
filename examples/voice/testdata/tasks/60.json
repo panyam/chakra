@@ -1,0 +1,34 @@
+{
+  "id": "60",
+  "about": "change earbuds to blue",
+  "voice": "onyx",
+  "lines": [
+    {
+      "text": "Hi, Chen Johnson here, C H E N, zip code 7 7 0 0 4. In my pending order, number W 5 0 6 1 1 0 9, please change the wireless earbuds to blue ones that aren't water resistant, with the same 8 hours of battery. Use PayPal for the difference. I'm in a hurry."
+    },
+    {
+      "text": "Fine by me, go ahead."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W5061109"
+  ],
+  "expect": [
+    {
+      "name": "modify_pending_order_items",
+      "args": {
+        "order_id": "#W5061109",
+        "item_ids": [
+          "3694871183"
+        ],
+        "new_item_ids": [
+          "6077640618"
+        ],
+        "payment_method_id": "paypal_3742148"
+      }
+    }
+  ]
+}

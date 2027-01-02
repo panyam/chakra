@@ -1,0 +1,35 @@
+{
+  "id": "80",
+  "about": "exchange a t-shirt, and cut in",
+  "voice": "nova",
+  "lines": [
+    {
+      "text": "Hi, this is Amelia Gonzalez. My email is amelia dot gonzalez 4 2 7 1 at example dot com. From order number W 7 2 0 9 9 3 2, please exchange the blue t-shirt for a red one, size double X L, in cotton, with a crew neck. Use my gift card."
+    },
+    {
+      "text": "Yes, that's right, go for it.",
+      "cutInMs": 2500
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W7209932"
+  ],
+  "expect": [
+    {
+      "name": "exchange_delivered_order_items",
+      "args": {
+        "order_id": "#W7209932",
+        "item_ids": [
+          "5047954489"
+        ],
+        "new_item_ids": [
+          "9354168549"
+        ],
+        "payment_method_id": "gift_card_2611937"
+      }
+    }
+  ]
+}

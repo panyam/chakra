@@ -1,0 +1,34 @@
+{
+  "id": "77",
+  "about": "exchange a perfume for a bigger bottle",
+  "voice": "echo",
+  "lines": [
+    {
+      "text": "Hi, I'm Ivan Johnson, zip code 9 4 1 8 3. I love the perfume from order number W 1 6 7 1 8 3 5. I'd like to exchange my bottle for the largest size of the same woody scent for men. Use PayPal for the difference."
+    },
+    {
+      "text": "Yes, that's right. Please go ahead."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W1671835"
+  ],
+  "expect": [
+    {
+      "name": "exchange_delivered_order_items",
+      "args": {
+        "order_id": "#W1671835",
+        "item_ids": [
+          "5081446110"
+        ],
+        "new_item_ids": [
+          "3399869890"
+        ],
+        "payment_method_id": "paypal_6918118"
+      }
+    }
+  ]
+}

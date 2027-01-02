@@ -1,0 +1,33 @@
+{
+  "id": "108",
+  "about": "return everything but a tablet",
+  "voice": "fable",
+  "lines": [
+    {
+      "text": "Hi, it's Yusuf Gonzalez, Y U S U F, zip code 9 1 4 5 5. I'd like to return everything in order number W 1 6 7 9 2 1 1 except for the tablet. Please refund my PayPal. How much will I get back?"
+    },
+    {
+      "text": "Great, please do that."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W1679211"
+  ],
+  "expect": [
+    {
+      "name": "return_delivered_order_items",
+      "args": {
+        "order_id": "#W1679211",
+        "item_ids": [
+          "9612497925",
+          "7127170374",
+          "6268080249"
+        ],
+        "payment_method_id": "paypal_3022415"
+      }
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "0",
+  "about": "exchange a keyboard and a thermostat",
+  "voice": "ash",
+  "lines": [
+    {
+      "text": "Hi, this is Yusuf Rossi, Y U S U F, zip code 1 9 1 2 2. From order number W 2 3 7 8 1 5 6, I'd like to exchange two things. The mechanical keyboard, for a full size one with clicky switches and no backlight. And the smart thermostat, for a black one that works with Google. Use my original credit card."
+    },
+    {
+      "text": "Yes, that's right. Please go ahead."
+    },
+    {
+      "text": "Yes, please go ahead. That's everything, thank you."
+    }
+  ],
+  "orders": [
+    "#W2378156"
+  ],
+  "expect": [
+    {
+      "name": "exchange_delivered_order_items",
+      "args": {
+        "order_id": "#W2378156",
+        "item_ids": [
+          "1151293680",
+          "4983901480"
+        ],
+        "new_item_ids": [
+          "7706410293",
+          "7747408585"
+        ],
+        "payment_method_id": "credit_card_9513926"
+      }
+    }
+  ]
+}

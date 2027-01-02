@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // The exercise uses phone audio: 8000 samples a second, one µ-law byte each.
@@ -62,6 +63,27 @@ func writeWAV(samples []byte) []byte {
 		uint16(ulawFormat), uint16(1), uint32(bytesPerSecond), uint32(bytesPerSecond), uint16(1), uint16(8), uint16(0),
 		[]byte("data"), uint32(len(samples)), samples, make([]byte, pad))
 	return b.Bytes()
+}
+
+// maxPause is the longest pause a recording keeps. It is well under
+// endOfSpeech, so the agent never answers half a sentence.
+const maxPause = bytesPerSecond / 2
+
+// shortenPauses cuts every pause in phone audio to maxPause.
+func shortenPauses(samples []byte) []byte {
+	const step = bytesPerSecond / 50
+	var out []byte
+	pause := 0
+	for chunk := range slices.Chunk(samples, step) {
+		loud := slices.ContainsFunc(chunk, func(b byte) bool { return ^b&0x7F > 0x20 })
+		if pause += len(chunk); loud {
+			pause = 0
+		}
+		if pause <= maxPause {
+			out = append(out, chunk...)
+		}
+	}
+	return out
 }
 
 // phone turns 24 kHz PCM16, which text-to-speech returns, into phone audio.
