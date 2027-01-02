@@ -113,10 +113,13 @@ func mainErr(argv []string, stdout io.Writer) error {
 		}
 	}
 	if *pickN > 0 {
-		return pick(stdout, tf.path(tf.Repo), *pickN, tf.TestPrefix)
+		return pick(stdout, tf, *pickN)
 	}
 	tasks, err := selectTasks(tf.Tasks, *only)
 	if err != nil {
+		return err
+	}
+	if err := tf.checkRepo(tasks); err != nil {
 		return err
 	}
 

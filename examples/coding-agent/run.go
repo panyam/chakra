@@ -168,6 +168,9 @@ func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, erro
 		defer os.RemoveAll(wt)
 	}
 
+	if err := tf.setup(wt); err != nil {
+		return res, err
+	}
 	if res.lookout, err = newLookout(tf.path(tf.Repo), wt); err != nil {
 		return res, err
 	}
@@ -265,13 +268,15 @@ func checkTask(ctx context.Context, tf *TaskFile, t Task, o options) (taskSignal
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return sig, err
 	}
-	repo := tf.path(tf.Repo)
-	wt, err := checkout(repo, filepath.Join(dir, "repo"), t.Base)
+	wt, err := checkout(tf.path(tf.Repo), filepath.Join(dir, "repo"), t.Base)
 	if err != nil {
 		return sig, err
 	}
 	defer os.RemoveAll(wt)
 
+	if err := tf.setup(wt); err != nil {
+		return sig, err
+	}
 	if err := overlay(wt, t); err != nil {
 		return sig, err
 	}
@@ -279,9 +284,13 @@ func checkTask(ctx context.Context, tf *TaskFile, t Task, o options) (taskSignal
 	if _, err := run(wt, "git", "checkout", "--force", t.Fix); err != nil {
 		return sig, err
 	}
+	// The fix may have other packages than base.
+	if err := tf.setup(wt); err != nil {
+		return sig, err
+	}
 	sig.PRPassesAtFix = runTest(ctx, o.timeout, wt, filepath.Join(dir, "fix.log"), t.Test) == nil
 	sig.HasSpec = t.spec() != nil
-	if sig.Spec, err = checkSpec(ctx, repo, t, filepath.Join(dir, "spec")); err != nil {
+	if sig.Spec, err = checkSpec(ctx, tf, t, filepath.Join(dir, "spec")); err != nil {
 		return sig, err
 	}
 	return sig, nil

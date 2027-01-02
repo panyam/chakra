@@ -21,6 +21,15 @@ type TaskFile struct {
 	// file. The fix commits must be in its history.
 	Repo string `json:"repo"`
 
+	// Clone is the repo's address. Without a checkout at Repo, the error
+	// gives the git clone command. The exercise never clones by itself.
+	Clone string `json:"clone,omitempty"`
+
+	// Setup is a command each checkout needs before its tests run, such as an
+	// install of its packages. It runs in the agent's tree before the agent
+	// starts, and in every tree a spec grades.
+	Setup []string `json:"setup,omitempty"`
+
 	// Config and Workspace are agentchat's --config and --workspace-config,
 	// relative to the task file. They pick the tools, the allowlist and the
 	// connections.
@@ -30,6 +39,10 @@ type TaskFile struct {
 	// TestPrefix is the command a task's packages are appended to, run in
 	// the worktree. -pick uses it to fill each task's Test.
 	TestPrefix []string `json:"testPrefix"`
+
+	// TestMatch is a regular expression for the paths of the repo's test
+	// files, which -pick looks for. Empty means Go's.
+	TestMatch string `json:"testMatch,omitempty"`
 
 	Tasks []Task `json:"tasks"`
 
@@ -128,6 +141,37 @@ func loadTasks(path string) (*TaskFile, error) {
 		}
 	}
 	return &tf, nil
+}
+
+// setup runs the Setup command in dir, a checkout of the repo.
+func (tf *TaskFile) setup(dir string) error {
+	if len(tf.Setup) == 0 {
+		return nil
+	}
+	if _, err := run(dir, tf.Setup[0], tf.Setup[1:]...); err != nil {
+		return fmt.Errorf("setup: %w", err)
+	}
+	return nil
+}
+
+// checkRepo says what to run when this machine has no checkout of the repo, or
+// one that is too old to have the tasks' commits.
+func (tf *TaskFile) checkRepo(tasks []Task) error {
+	repo := tf.path(tf.Repo)
+	if _, err := os.Stat(repo); err != nil {
+		if tf.Clone == "" {
+			return err
+		}
+		return fmt.Errorf("no checkout of %s. Get one with\n  git clone %s %s", tf.Name, tf.Clone, repo)
+	}
+	for _, t := range tasks {
+		for _, commit := range []string{t.Base, t.Fix} {
+			if _, err := run(repo, "git", "cat-file", "-e", commit+"^{commit}"); err != nil {
+				return fmt.Errorf("%s: %s has no commit %s. Get it with\n  git -C %s fetch", t.label(), repo, commit, repo)
+			}
+		}
+	}
+	return nil
 }
 
 // path resolves p against the task file's directory.
