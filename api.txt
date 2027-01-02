@@ -1784,6 +1784,12 @@ pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckRepeats
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindow int
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, StuckWindowRepeats int
 pkg github.com/panyam/chakra/presets, type GraphQueryTuning struct, Temperature float64
+pkg github.com/panyam/chakra/procedure, func Ask[T any](context.Context, *durable.Exec, string, Question) (T, error)
+pkg github.com/panyam/chakra/procedure, func Run[T any](context.Context, *durable.Engine, string, string, any) (T, error)
+pkg github.com/panyam/chakra/procedure, type Question struct
+pkg github.com/panyam/chakra/procedure, type Question struct, Instructions string
+pkg github.com/panyam/chakra/procedure, type Question struct, Provider agent.Provider
+pkg github.com/panyam/chakra/procedure, type Question struct, Text string
 pkg github.com/panyam/chakra/provider, const DefaultGeminiBaseURL
 pkg github.com/panyam/chakra/provider, const DefaultLlamaCppBaseURL
 pkg github.com/panyam/chakra/provider, const DefaultLocalMaxTokens
