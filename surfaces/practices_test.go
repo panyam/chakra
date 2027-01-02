@@ -50,6 +50,9 @@ func runPractice(t *testing.T, repo bool, block, section string, maxSteps int, t
 		command("break", "touch bug.txt", "1m"),
 		command("undo", "rm bug.txt", "1m"),
 		command("fix", "mv bug.txt fixed.txt", "1m"),
+		command("messy", "mkdir sub; echo messy > sub/a.txt; echo tidy > sub/b.txt; echo messy > c.md", "1m"),
+		command("tidy", "echo tidy > sub/a.txt", "1m"),
+		withArgs(command("list_messy", `grep -l messy "$0" || true`, "1m")),
 	}}}
 	if block != "" {
 		file["practices"] = json.RawMessage(block)
@@ -253,5 +256,43 @@ func TestLastLines(t *testing.T) {
 	}
 	if got := lastLines("one\ntwo\nthree", 8); got != "...\nthree" {
 		t.Errorf("long: %q", got)
+	}
+}
+
+// withArgs lets a command take one path.
+func withArgs(c map[string]any) map[string]any {
+	c["args"] = map[string]any{"max": 1, "match": `\./[\w./-]+`, "paths": true}
+	return c
+}
+
+func TestAPracticeChecksOnlyTheChangedFiles(t *testing.T) {
+	messy, tidy, done := calls("run_messy", map[string]string{}), calls("run_tidy", map[string]string{}), answer("done")
+	block := func(with string) string {
+		return `[{"name": "format", "kind": "command_passes", "maxRefusals": 1, "with": ` + with + `}]`
+	}
+	perFile := `{"command": "list_messy", "args": ["{file}"], "extensions": [".txt"], "quiet": true}`
+	for _, tc := range []struct {
+		name, with string
+		noRepo     bool
+		turns      []chakratest.StubTurn
+		steps      int
+		unverified string
+	}{
+		{name: "the report has the file to fix", with: perFile, turns: []chakratest.StubTurn{messy, done, done}, steps: 3,
+			unverified: "format still failed after 1 refusal\nlist_messy ./sub/a.txt printed:\n./sub/a.txt"},
+		{name: "fixing it is enough", with: perFile, turns: []chakratest.StubTurn{messy, done, tidy, done}, steps: 4},
+		{name: "without quiet, output is fine", with: strings.Replace(perFile, `"quiet": true`, `"quiet": false`, 1), turns: []chakratest.StubTurn{messy, done}, steps: 2},
+		{name: "no changed file counts", with: strings.Replace(perFile, ".txt", ".go", 1), turns: []chakratest.StubTurn{messy, done}, steps: 2},
+		{name: "without git nothing is checked", with: perFile, noRepo: true, turns: []chakratest.StubTurn{messy, done}, steps: 2,
+			unverified: "format couldn't run: can't tell which files changed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := runPractice(t, !tc.noRepo, block(tc.with), "", 0, tc.turns...)
+			unverified := strings.Join(got.result.Unverified, "|")
+			if got.result.Steps != tc.steps || tc.unverified == "" && unverified != "" || !strings.HasPrefix(unverified, tc.unverified) {
+				t.Errorf("%d steps, unverified %q, want %d and %q", got.result.Steps, unverified, tc.steps, tc.unverified)
+			}
+		})
 	}
 }

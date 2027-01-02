@@ -64,6 +64,20 @@ func (s *Source) RunCommand(ctx context.Context, name string, args ...string) (C
 	return run, nil
 }
 
+// ArgsFor returns the argument lists to run the command called name with, for
+// these changed files. Each goes to RunCommand. args may hold {file} and {dir},
+// which mean what they do in CheckSpec.Argv, and then there is one list for
+// each different expansion. A deleted file has none. Without a placeholder
+// there is one list, args itself. extensions limits which files count, and
+// when none of them does there is no list.
+func (s *Source) ArgsFor(name string, args, extensions, files []string) ([][]string, error) {
+	c, err := s.command(name)
+	if err != nil {
+		return nil, err
+	}
+	return check{cmd: &command{spec: CommandSpec{Argv: args}, dir: c.dir}, exts: extensions}.argvsAfter(files), nil
+}
+
 // CheckCommand reports whether RunCommand would accept name and args, without
 // running anything. A caller that gets both from configuration calls it at
 // startup, so a typo fails there.
@@ -72,7 +86,7 @@ func (s *Source) CheckCommand(name string, args ...string) error {
 	return err
 }
 
-func (s *Source) commandFor(name string, args []string) (*command, []string, error) {
+func (s *Source) command(name string) (*command, error) {
 	c, ok := s.cmds[toolPrefix+name]
 	if !ok {
 		var have []string
@@ -82,9 +96,17 @@ func (s *Source) commandFor(name string, args []string) (*command, []string, err
 			}
 		}
 		if len(have) == 0 {
-			return nil, nil, fmt.Errorf("no command %q, since exec.commands is empty", name)
+			return nil, fmt.Errorf("no command %q, since exec.commands is empty", name)
 		}
-		return nil, nil, fmt.Errorf("no command %q in exec.commands (have %s)", name, strings.Join(have, ", "))
+		return nil, fmt.Errorf("no command %q in exec.commands (have %s)", name, strings.Join(have, ", "))
+	}
+	return c, nil
+}
+
+func (s *Source) commandFor(name string, args []string) (*command, []string, error) {
+	c, err := s.command(name)
+	if err != nil {
+		return nil, nil, err
 	}
 	m := map[string]any{}
 	if len(args) > 0 {

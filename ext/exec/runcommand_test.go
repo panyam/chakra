@@ -3,6 +3,9 @@ package exec
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -81,5 +84,43 @@ func TestRunCommandKeepsOutputOnTimeout(t *testing.T) {
 	}
 	if output != "started" {
 		t.Errorf("output %q, want %q", output, "started")
+	}
+}
+
+func TestArgsFor(t *testing.T) {
+	root := t.TempDir()
+	for _, f := range []string{"a.go", "sub/b.go", "sub/c.go", "sub/d.md", "only/x.md"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, f)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := NewSource(Config{Roots: []string{root}, Sandbox: Unconfined(), Commands: []CommandSpec{{Name: "fmt", Argv: []string{"true"}, Description: "d"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, f := range []string{"a.go", "sub/b.go", "sub/c.go", "sub/d.md", "sub/gone.go", "only/gone.go"} {
+		files = append(files, filepath.Join(root, f))
+	}
+	for _, tc := range []struct {
+		args, exts, files []string
+		want              string
+	}{
+		{[]string{"{file}"}, []string{".go"}, files, "[[./a.go] [./sub/b.go] [./sub/c.go]]"},
+		{[]string{"-l", "{dir}"}, []string{".go"}, files, "[[-l ./.] [-l ./sub]]"},
+		{[]string{"all"}, []string{".go"}, files, "[[all]]"},
+		{[]string{"all"}, []string{".ts"}, files, "[]"},
+		{[]string{"{file}"}, nil, []string{"/elsewhere/a.go"}, "[]"},
+	} {
+		got, err := s.ArgsFor("fmt", tc.args, tc.exts, tc.files)
+		if err != nil || fmt.Sprint(got) != tc.want {
+			t.Errorf("ArgsFor(%q, %q) = %v, %v, want %s", tc.args, tc.exts, got, err, tc.want)
+		}
+	}
+	if _, err := s.ArgsFor("nope", nil, nil, nil); err == nil {
+		t.Error("an unknown command has arguments")
 	}
 }

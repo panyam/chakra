@@ -3,6 +3,9 @@ package git
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -84,5 +87,37 @@ func TestChangedThisTurnSeesARepositoryMadeMidTurn(t *testing.T) {
 	write(t, dir, "main.go", "package main\n")
 	if got, err := e.ChangedThisTurn(context.Background()); err != nil || !got {
 		t.Errorf("ChangedThisTurn = %v, %v", got, err)
+	}
+}
+
+func TestChangedFiles(t *testing.T) {
+	ctx := context.Background()
+	dir := repo(t)
+	write(t, dir, ".gitignore", "*.log\n")
+	write(t, dir, "dirty.txt", "the user's own unfinished work")
+	write(t, dir, "old name.txt", "the same words in both places\n")
+	e := started(t, Config{Roots: []string{dir}})
+	if got, err := e.ChangedFiles(ctx); err != nil || len(got) != 0 {
+		t.Errorf("before any change: %q, %v", got, err)
+	}
+	write(t, dir, "sub/é.go", "x")
+	write(t, dir, "out.log", "x")
+	sh(t, dir, "rm", "-q", "a.txt")
+	if err := os.Rename(filepath.Join(dir, "old name.txt"), filepath.Join(dir, "new name.txt")); err != nil {
+		t.Fatal(err)
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"a.txt", "new name.txt", "old name.txt", "sub/é.go"}
+	for i, w := range want {
+		want[i] = filepath.Join(real, w)
+	}
+	if got, err := e.ChangedFiles(ctx); err != nil || !slices.Equal(got, want) {
+		t.Errorf("ChangedFiles = %q, %v\nwant %q", got, err, want)
+	}
+	if _, err := started(t, Config{Roots: []string{t.TempDir()}, AllowNone: true}).ChangedFiles(ctx); !errors.Is(err, ErrNoRepository) {
+		t.Errorf("outside a repository: %v", err)
 	}
 }

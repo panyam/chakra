@@ -748,6 +748,9 @@ end of the output and keeps working.
 | `name` | what the agent and the surfaces call it |
 | `kind` | `command_passes`: the command exits 0 |
 | `with.command`, `with.args` | an `exec.commands` name, and arguments its `args` rule permits |
+| `{file}`, `{dir}` in `with.args` | runs once for each changed file or directory, as in `exec.checks` |
+| `with.extensions` | only changed files with one of these endings count, e.g. `[".go"]` |
+| `with.quiet` | printing anything is a failure; `gofmt -l` needs it, since it exits 0 either way |
 | `when` | `turn_end`, the default and the only value |
 | `onFail` | `continue` (default) sends the agent back; `report` only marks the answer |
 | `maxRefusals` | times per turn it sends the agent back; default 3 |
@@ -756,7 +759,7 @@ end of the output and keeps working.
 | Case | What happens |
 |---|---|
 | the turn changed no files | the command doesn't run; a change made through the shell counts |
-| a workspace folder is outside git | the command runs on every answer |
+| a workspace folder is outside git | the command runs on every answer; with `{file}`, `{dir}` or `extensions` it can't run |
 | only ignored files changed | counts as no change |
 | it still fails at the limit, or on the last step | the answer is accepted and marked unverified |
 | a timeout, or exit 126 or 127 | couldn't run: marked unverified, never sent back |

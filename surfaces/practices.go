@@ -19,19 +19,46 @@ import (
 // wants exit status 0. It skips a turn that changed no files.
 //
 //	"with": {"command": "test", "args": ["./..."]}
+//
+// It can check only what the turn changed. {file} and {dir} in args mean what
+// they do in exec.checks, and the command then runs once for each changed file
+// or directory. extensions limits which files count. quiet also fails a
+// command that prints anything, for one such as gofmt -l that exits 0 either
+// way.
+//
+//	"with": {"command": "format_check", "args": ["{file}"], "extensions": [".go"], "quiet": true}
 const CommandPasses = "command_passes"
 
 // reportBytes caps how much of a failing command's output goes back to the
 // model. Test output ends with what failed, so the end is kept.
 const reportBytes = 4000
 
+// turnFiles says what the turn changed.
+type turnFiles interface {
+	ChangedThisTurn(context.Context) (bool, error)
+	ChangedFiles(context.Context) ([]string, error)
+}
+
+// noGit is turnFiles without git.
+type noGit struct{}
+
+func (noGit) ChangedThisTurn(context.Context) (bool, error) {
+	return false, errors.New("git isn't installed")
+}
+
+func (noGit) ChangedFiles(context.Context) ([]string, error) {
+	return nil, errors.New("git isn't installed")
+}
+
 // commandPasses makes CommandPasses checks over src. A nil src has no
 // commands.
-func commandPasses(src *exec.Source, changed func(context.Context) (bool, error)) practice.Factory {
+func commandPasses(src *exec.Source, turn turnFiles) practice.Factory {
 	return func(with core.RawJSON) (practice.Check, error) {
 		var w struct {
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
+			Command    string   `json:"command"`
+			Args       []string `json:"args"`
+			Extensions []string `json:"extensions"`
+			Quiet      bool     `json:"quiet"`
 		}
 		if err := practice.DecodeWith(with, &w); err != nil {
 			return nil, err
@@ -42,24 +69,72 @@ func commandPasses(src *exec.Source, changed func(context.Context) (bool, error)
 		if src == nil {
 			return nil, fmt.Errorf("with.command %q: the workspace file has no exec section", w.Command)
 		}
-		if err := src.CheckCommand(w.Command, w.Args...); err != nil {
+		// A placeholder is checked as it would be filled in for some file.
+		example := "./file"
+		if len(w.Extensions) > 0 {
+			example += w.Extensions[0]
+		}
+		filled := strings.NewReplacer("{file}", example, "{dir}", "./dir")
+		args, each := make([]string, len(w.Args)), false
+		for i, a := range w.Args {
+			args[i] = filled.Replace(a)
+			each = each || args[i] != a
+		}
+		if err := src.CheckCommand(w.Command, args...); err != nil {
 			return nil, fmt.Errorf("with.command: %w", err)
 		}
-		return practice.IfChanged(changed, func(ctx context.Context, _ agent.TurnEndInfo) (practice.Result, error) {
-			run, err := src.RunCommand(ctx, w.Command, w.Args...)
+		// runOnce says why the command failed, and "" when it passed.
+		runOnce := func(ctx context.Context, args []string) (string, error) {
+			run, err := src.RunCommand(ctx, w.Command, args...)
 			if err != nil {
-				return practice.Result{}, err
+				return "", err
 			}
+			line := strings.Join(append([]string{w.Command}, args...), " ")
 			out := lastLines(run.Output, reportBytes)
-			switch run.Exit {
-			case 0:
-				return practice.Result{OK: true}, nil
-			case 126, 127:
+			switch {
+			case run.Exit == 126 || run.Exit == 127:
 				// A shell exits with these when it can't run or can't find a
 				// program, so the tests never started.
-				return practice.Result{}, fmt.Errorf("%s exited %d: %s", w.Command, run.Exit, lastLines(out, 300))
+				return "", fmt.Errorf("%s exited %d: %s", line, run.Exit, lastLines(out, 300))
+			case run.Exit != 0:
+				return fmt.Sprintf("%s exited %d:\n%s", line, run.Exit, out), nil
+			case w.Quiet && strings.TrimSpace(run.Output) != "":
+				return fmt.Sprintf("%s printed:\n%s", line, out), nil
 			}
-			return practice.Result{Report: fmt.Sprintf("%s exited %d:\n%s", w.Command, run.Exit, out)}, nil
+			return "", nil
+		}
+		if each || len(w.Extensions) > 0 {
+			return func(ctx context.Context, _ agent.TurnEndInfo) (practice.Result, error) {
+				files, err := turn.ChangedFiles(ctx)
+				if err != nil {
+					return practice.Result{}, fmt.Errorf("can't tell which files changed: %w", err)
+				}
+				runs, err := src.ArgsFor(w.Command, w.Args, w.Extensions, files)
+				if err != nil {
+					return practice.Result{}, err
+				}
+				var failed []string
+				size := 0
+				for i, args := range runs {
+					why, err := runOnce(ctx, args)
+					if err != nil {
+						return practice.Result{}, err
+					}
+					if why == "" {
+						continue
+					}
+					failed = append(failed, why)
+					if size += len(why); size >= reportBytes && i < len(runs)-1 {
+						failed = append(failed, fmt.Sprintf("The other %d weren't run.", len(runs)-1-i))
+						break
+					}
+				}
+				return practice.Result{OK: len(failed) == 0, Report: strings.Join(failed, "\n")}, nil
+			}, nil
+		}
+		return practice.IfChanged(turn.ChangedThisTurn, func(ctx context.Context, _ agent.TurnEndInfo) (practice.Result, error) {
+			why, err := runOnce(ctx, w.Args)
+			return practice.Result{OK: err == nil && why == "", Report: why}, err
 		}), nil
 	}
 }
@@ -99,13 +174,11 @@ func newPracticesExtension(cfg WorkspaceConfig, src *exec.Source, gx *git.Extens
 			x.watch, gx = w, w
 		}
 	}
-	changed := func(ctx context.Context) (bool, error) {
-		if gx == nil {
-			return false, errors.New("git isn't installed")
-		}
-		return gx.ChangedThisTurn(ctx)
+	var turn turnFiles = noGit{}
+	if gx != nil {
+		turn = gx
 	}
-	kinds := practice.Kinds{CommandPasses: commandPasses(src, changed)}
+	kinds := practice.Kinds{CommandPasses: commandPasses(src, turn)}
 	maps.Copy(kinds, cfg.PracticeKinds)
 	ps, err := kinds.Build(cfg.Practices)
 	if err != nil {
