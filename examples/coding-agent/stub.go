@@ -215,13 +215,6 @@ func stubTasks(dir, modelURL string) (*TaskFile, error) {
 			TestFiles: []string{"stats/max_test.go"},
 			Test:      []string{"go", "test", "./..."},
 			ownSpec:   &stubSpec,
-		}, {
-			Issue: stubHandIssue, PR: 4, Title: "stats: say what Sum returns for no numbers",
-			Body: "Say in Sum's doc comment that an empty slice gives 0.",
-			Base: strings.TrimSpace(base), Fix: strings.TrimSpace(fix),
-			Test:     []string{"go", "test", "./..."},
-			HandEdit: &stubHandEdit,
-			ownSpec:  &stubHandSpec,
 		}},
 	}, nil
 }
@@ -260,6 +253,19 @@ var stubHandSpec = Spec{
 			return err
 		},
 	}},
+}
+
+// stubHandTask is the second task, in the same repo as the first. Only the
+// scripted run has it.
+func stubHandTask(first Task) Task {
+	return Task{
+		Issue: stubHandIssue, PR: 4, Title: "stats: say what Sum returns for no numbers",
+		Body: "Say in Sum's doc comment that an empty slice gives 0.",
+		Base: first.Base, Fix: first.Fix,
+		Test:     first.Test,
+		HandEdit: &stubHandEdit,
+		ownSpec:  &stubHandSpec,
+	}
 }
 
 // stubHandScript reads stats.go and runs the tests. By then the file has changed,

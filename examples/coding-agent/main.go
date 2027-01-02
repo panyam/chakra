@@ -105,6 +105,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 		if tf, err = stubTasks(filepath.Join(*out, "stub"), srv.URL); err != nil {
 			return err
 		}
+		tf.Tasks = append(tf.Tasks, stubHandTask(tf.Tasks[0]))
 	} else {
 		var err error
 		if tf, err = loadTasks(*tasksPath); err != nil {
