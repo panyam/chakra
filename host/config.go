@@ -29,6 +29,14 @@ type Config struct {
 	// MaxSteps caps model calls per turn. Zero uses the agent default.
 	MaxSteps int `json:"maxSteps,omitempty"`
 
+	// ReadOnlyTools offers the main agent only the tools that declare
+	// readOnlyHint, such as read_file and a command marked readOnly, and
+	// refuses a call to any other. A reviewer runs with it. Sub-agent tools
+	// have no hint, so none is offered, and a team ignores it. The hint is the
+	// tool author's word: a command marked readOnly still runs in its sandbox,
+	// where it can write if it does more than it says.
+	ReadOnlyTools bool `json:"readOnlyTools,omitempty"`
+
 	// StepBudgetWithin is a threshold on the steps a turn has left. Once a
 	// turn has that many steps left or fewer, each call tells the model its
 	// remaining step budget (see agent.StepBudgetStage). Zero uses the default, a

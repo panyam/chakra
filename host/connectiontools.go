@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/panyam/chakra"
@@ -59,10 +60,11 @@ func (a *App) setConnections(name string, ext Extension) error {
 
 // toolsFor narrows tools to what connection is offered. A name that is no
 // connection, such as a custom router's label, gets the active connection's
-// tools.
+// tools. A ConnectionTools answer can bring back a tool that ReadOnlyTools
+// took out, so that filter runs last.
 func (a *App) toolsFor(ctx context.Context, connection string, tools []core.ToolDef) ([]core.ToolDef, error) {
 	if len(a.connectionTools) == 0 {
-		return tools, nil
+		return a.offered(tools), nil
 	}
 	if _, ok := a.connections.conns[connection]; !ok {
 		connection = a.connections.Active()
@@ -74,7 +76,15 @@ func (a *App) toolsFor(ctx context.Context, connection string, tools []core.Tool
 		}
 		tools = narrow(ct, connection, own, tools)
 	}
-	return tools, nil
+	return a.offered(tools), nil
+}
+
+// offered is tools without the ones that Config.ReadOnlyTools hides.
+func (a *App) offered(tools []core.ToolDef) []core.ToolDef {
+	if !a.cfg.ReadOnlyTools {
+		return tools
+	}
+	return slices.DeleteFunc(slices.Clone(tools), func(d core.ToolDef) bool { return !offeredReadOnly(d) })
 }
 
 // narrow puts ct's answer in place of its own tools, and leaves every other
