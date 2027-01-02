@@ -110,3 +110,19 @@ func TestWrongSaysWhatDiffers(t *testing.T) {
 		t.Errorf("got %q %v, want %q", got, err, want)
 	}
 }
+
+// No customer in the data can do this, so τ²-bench's tools have no result for it.
+func TestPayingAnotherWayRefundsTheGiftCard(t *testing.T) {
+	s, err := newShop()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := s.db.Orders["#W5061109"]
+	o.PaymentHistory[0].Method = "gift_card_3406421"
+	if _, err := s.modifyPayment(args{OrderID: o.OrderID, PaymentMethodID: "paypal_3742148"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *s.db.Users[o.UserID].PaymentMethods["gift_card_3406421"].Balance; got != 1398.43 {
+		t.Errorf("the gift card has %v, want its 79 plus the refund of 1319.43", got)
+	}
+}
