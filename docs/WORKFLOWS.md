@@ -478,7 +478,8 @@ Durable suspend resumes at a turn boundary. Some work needs finer resumes: a pro
 code steps with model steps, or a set of tasks where the process might die halfway. The `durable`
 package records each step's result in a journal before the step returns. After a restart, the
 workflow runs again from the top, and finished steps return their recorded results without
-running. A step a model would run is the same, a function that calls a `Runner`.
+running. A model can run a step too. The step's function calls a `Runner`, or asks one typed question
+with [`procedure.Ask`](../procedure/README.md).
 
 The program below plays two processes over one journal. The first checks eligibility and stops at
 the manager's approval. The second gets the approval, resumes, and issues the refund. It never

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/panyam/chakra"
+	"github.com/panyam/chakra/durable"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/host"
 	"github.com/panyam/chakra/store"
@@ -169,8 +170,11 @@ type taskSet struct {
 	// instructions and maxSteps replace the agent's when set.
 	instructions string
 	maxSteps     int
-	// pinned are the tools the last step offers without a search.
+	// pinned are the tools tool search offers without a search.
 	pinned []string
+	// procedure adds a step with the refund procedure on. It needs the harder
+	// desk's policy and amounts.
+	procedure bool
 }
 
 var easySet = taskSet{tasks: tasks, tickets: tickets, desk: NewDesk, plan: easyPlan, pinned: []string{"list_tickets", "get_ticket"}}
@@ -238,6 +242,8 @@ type Exercise struct {
 	// AuditDir is where each session's audit export goes, one JSON lines file
 	// per step and task. Empty writes none.
 	AuditDir string
+	// Step runs only the step with this name. Empty runs them all.
+	Step string
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -251,6 +257,8 @@ type wiring struct {
 	// search turns on the host's tool search, with the tools that read
 	// tickets pinned.
 	search bool
+	// procedure turns on the refund procedure (refunds.go).
+	procedure bool
 }
 
 // Ladder is the exercise's three steps over its ten tasks.
@@ -269,8 +277,18 @@ func (x *Exercise) ladder(name string, set taskSet) (eval.Ladder, func(), error)
 		})
 	}
 	var steps []eval.Step
-	for _, w := range []wiring{{name: "helpdesk"}, {name: "+ 300 decoys", decoys: true}, {name: "+ tool search", decoys: true, search: true}} {
+	wirings := []wiring{{name: "helpdesk"}, {name: "+ 300 decoys", decoys: true}, {name: "+ tool search", decoys: true, search: true}}
+	if set.procedure {
+		wirings = append(wirings, wiring{name: "+ refund procedure", decoys: true, search: true, procedure: true})
+	}
+	for _, w := range wirings {
+		if x.Step != "" && x.Step != w.name {
+			continue
+		}
 		steps = append(steps, eval.Step{Name: w.name, Driver: x.driver(w, set)})
+	}
+	if len(steps) == 0 {
+		return eval.Ladder{}, nil, fmt.Errorf("helpdesk: no step %q in these tasks", x.Step)
 	}
 	return eval.Ladder{Name: name, Steps: steps, Cases: cs}, func() {}, nil
 }
@@ -361,6 +379,20 @@ func (x *Exercise) driver(w wiring, set taskSet) eval.Driver {
 				},
 			}),
 		}
+		// The procedure's model calls happen inside tool calls, so the turn
+		// doesn't count them.
+		meter := eval.NewMeter(cfg.Provider, "")
+		if w.procedure {
+			r, err := newRefunds(durable.NewMemoryJournal(), meter)
+			if err != nil {
+				return nil, err
+			}
+			hc.Instructions += refundInstructions
+			if hc.ToolSearch != nil {
+				hc.ToolSearch.Pinned = append(slices.Clip(hc.ToolSearch.Pinned), checkRefund)
+			}
+			opts = append(opts, host.WithExtension(r))
+		}
 		if w.decoys {
 			opts = append(opts, host.WithToolSource("apps", others))
 		}
@@ -395,6 +427,13 @@ func (x *Exercise) driver(w wiring, set taskSet) eval.Driver {
 		}
 		for _, r := range results {
 			s.events = append(s.events, r.Events...)
+		}
+		if t := results[len(results)-1].Turn; t != nil {
+			spent := meter.Spent()[""]
+			t.Usage = t.Usage.Add(spent)
+			if t.UsageByModel != nil {
+				t.UsageByModel[""] = t.UsageByModel[""].Add(spent)
+			}
 		}
 		name := x.keep(s)
 		for i := range results {

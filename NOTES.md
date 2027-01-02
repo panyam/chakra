@@ -1242,6 +1242,25 @@ used some of the budget, and its source would show in `EventRetrieved`.
 `memory.NewInMemoryRetriever` refuses a document with no readers, so a forgotten list neither hides
 it nor leaks it.
 
+### A procedure decides, and the agent's own call does it (#640)
+
+Omar asks what Quin is due, and the agent says $34. Quin then phones to cancel, and Omar says "go
+ahead". The agent refunded Quin in 4 of 9 sessions. So `refund_order` runs the refund check again on
+the ticket as it is now, and refuses before Omar is asked.
+
+The check doesn't send the refund itself. The approval gate asks its questions in the order of the
+model's own calls, and holds the rest of the step after a no. A write from inside a tool has no place
+in that order. So `CallTool` takes read-only tools only. We'll need an order for inner writes when a
+product has to send one.
+
+The first plan had the check in the `PolicyDecider`. `PolicyGate` holds a lock while it decides, and
+the check's own read goes through the same gate, so it would have waited forever. The check is a
+middleware ahead of the gate instead.
+
+`durable` records a failed step as the step's result. That is right for code, and wrong for a model
+that was down for a minute. `procedure.Run` cancels its own context when an `Ask` gets no answer, since
+`durable` records nothing from a cancelled run.
+
 ### A refusal that costs no step (#281)
 
 Imagine a strict validator in front of an edit tool. It refuses an edit that doesn't parse, before

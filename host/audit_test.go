@@ -114,6 +114,24 @@ func TestAuditCoversACallRefusedBeforeThePolicy(t *testing.T) {
 	}
 }
 
+// A tool's own read is a call like any other to an auditor.
+func TestAuditHasTheCallsAToolMakes(t *testing.T) {
+	st := store.NewInMemoryRunStore()
+	app := auditSession(t, st, offlineConfig(), calls(toolCall("c1", "check", `{"to":"T1"}`)), chakratest.StubTurn{Text: "done"})
+	if err := app.RunTurn(context.Background(), "go"); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := AuditRecords(context.Background(), st, app.RunID())
+	if err != nil || len(recs) != 2 {
+		t.Fatalf("records = %+v, %v, want two", recs, err)
+	}
+	r := recs[1]
+	if r.CallID != "c1/1" || r.Tool != "peek" || r.Source != "office" || r.Principal != "maya" || r.ActingAs != "maya@office" ||
+		r.Decision != DecisionAllow || r.Outcome != OutcomeOK || string(r.Args.Raw()) != `{"to":"T1"}` {
+		t.Errorf("the inner read's record = %+v", r)
+	}
+}
+
 func TestExportAuditWritesJSONLines(t *testing.T) {
 	st := store.NewInMemoryRunStore()
 	app := auditSession(t, st, offlineConfig(),

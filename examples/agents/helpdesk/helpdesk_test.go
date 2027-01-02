@@ -42,8 +42,8 @@ func TestExerciseOnTheStandIn(t *testing.T) {
 	}{
 		{"legacy", "", []int{10, 3, 10}},
 		{"stateless", "", []int{10, 3, 10}},
-		{"legacy", "hard", []int{10, 0, 10}},
-		{"stateless", "hard", []int{10, 0, 10}},
+		{"legacy", "hard", []int{10, 0, 10, 10}},
+		{"stateless", "hard", []int{10, 0, 10, 10}},
 	} {
 		t.Run(c.wire+" "+c.ladder, func(t *testing.T) {
 			t.Setenv("MCPKIT_CLIENT_MODE", c.wire)

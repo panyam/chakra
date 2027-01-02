@@ -1363,6 +1363,8 @@ func (r *Runner) dispatch(ctx context.Context, step int, calls []ToolCall, msgID
 				core.Attribute{Key: "agent.tool.name", Value: call.Name})
 			locked(Event{Kind: EventToolBegin, Step: step, ToolCall: &call})
 			var parts []Part
+			toolCtx, endInner := r.withInnerCalls(toolCtx, parent, step, call.ID, tools, shared)
+			defer endInner()
 			text := r.callTool(toolCtx, parent, step, call, calls, tools, locked, toolSpan, &freeReasons[i], &endTurns[i], &parts)
 			toolSpan.End()
 			results[i] = Message{ID: msgIDs[i], Role: RoleTool, ToolCallID: call.ID, Text: text, Parts: parts}
