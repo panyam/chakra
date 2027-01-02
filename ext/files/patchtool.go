@@ -170,7 +170,7 @@ func (s *Source) planPatch(patches []filePatch) ([]patchOp, error) {
 				return nil, errors.New(escapeMessage(fp.Path, err))
 			}
 			op.had, op.old, op.mode = true, string(b), info.Mode().Perm()
-			s.seen.add(wr.abs(rel), op.old, byOthers)
+			s.seen.add(wr.abs(rel), op.old, s.seen.runningNow())
 		case !errors.Is(statErr, os.ErrNotExist):
 			return nil, errors.New(escapeMessage(fp.Path, statErr))
 		}

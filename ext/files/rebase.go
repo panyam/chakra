@@ -23,7 +23,7 @@ func (s *Source) sinceHash(path, current, hash string) ([]fileVersion, error) {
 // changedSince is changeReport for a call that is refused because the file no
 // longer has the hash it gave. It is "" when the old text isn't held.
 func (s *Source) changedSince(path, current, hash string) string {
-	s.seen.add(path, current, byOthers)
+	s.seen.add(path, current, s.seen.runningNow())
 	versions, err := s.sinceHash(path, current, hash)
 	if err != nil {
 		return ""
@@ -127,6 +127,26 @@ func clashReport(versions []fileVersion, current string, clash []lineChange) str
 // agent's next write would pass the check, and delete a line it never saw.
 func changeReport(versions []fileVersion) string {
 	var w report
+	for _, o := range othersChanges(versions) {
+		w.b.WriteString("\nSince you read it, this file also changed on disk" + o.by.when() + ":")
+		w.changes(o.before, o.after, o.changes, o.later)
+	}
+	w.cut()
+	return w.b.String()
+}
+
+// othersChange is what one author other than the agent changed in a row.
+type othersChange struct {
+	by            author
+	before, after []string
+	changes       []lineChange
+	// later starts with the version these changes led to.
+	later []fileVersion
+}
+
+// othersChanges lists what others changed from the first version to the last.
+func othersChanges(versions []fileVersion) []othersChange {
+	var out []othersChange
 	for i := 1; i < len(versions); i++ {
 		by := versions[i].by
 		if by == byAgent {
@@ -137,23 +157,20 @@ func changeReport(versions []fileVersion) string {
 			i++
 		}
 		after := splitLines(versions[i].text)
-		changes := lineChanges(before, after)
-		if len(changes) == 0 {
-			continue
+		if changes := lineChanges(before, after); len(changes) > 0 {
+			out = append(out, othersChange{by, before, after, changes, versions[i:]})
 		}
-		w.b.WriteString("\nSince you read it, this file also changed on disk" + by.when() + ":")
-		w.changes(before, after, changes, versions[i:])
 	}
-	w.cut()
-	return w.b.String()
+	return out
 }
 
-// when says what was running when a change was made. It doesn't say who made it.
+// when says which call a change was made during. It doesn't say who made it: the
+// call may have waited for an approval while a developer saved the file.
 func (a author) when() string {
 	if a == byOthers {
 		return ""
 	}
-	return fmt.Sprintf(" while `%s` ran", string(a))
+	return fmt.Sprintf(" during your `%s` call", string(a))
 }
 
 // report builds a list of changed lines.

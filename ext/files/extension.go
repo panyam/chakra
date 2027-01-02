@@ -94,6 +94,28 @@ func (e *Extension) WritePaths(args map[string]any) []string {
 	return []string{r.abs(rel)}
 }
 
+// StepStages tells the main agent which files it has seen changed on disk, before
+// its next model call. See note.
+func (e *Extension) StepStages() []agent.StepStage {
+	return []agent.StepStage{{
+		Name:  "files.changes",
+		Scope: agent.ScopeSession,
+		Run: func(_ context.Context, _ agent.StepInfo, v agent.StepView) (agent.StepView, error) {
+			if note := e.src.note(v.Messages); note != "" {
+				v.Messages = append(slices.Clip(v.Messages), agent.Message{Role: agent.RoleSystem, Text: note})
+			}
+			return v, nil
+		},
+	}}
+}
+
+// Middleware looks at the files before and after each call that may write, so a
+// change made by a command or a formatter is told apart from one made between
+// two calls.
+func (e *Extension) Middleware() []agent.ToolMiddleware {
+	return []agent.ToolMiddleware{e.src.watch}
+}
+
 // PromptSections states the edit discipline the tools enforce, for the edit
 // tools the active connection is offered. The prompt is built once per turn,
 // so a step routed to another connection keeps it, and that model learns its

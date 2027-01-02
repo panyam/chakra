@@ -535,7 +535,7 @@ func (s *Source) read(ctx context.Context, args map[string]any) *core.ToolResult
 	}
 	content := string(b)
 	hash := Hash(content)
-	s.seen.add(shown, content, byOthers)
+	s.seen.add(shown, content, s.seen.runningNow())
 	s.writing.Unlock()
 	lines := strings.SplitAfter(content, "\n")
 	if lines[len(lines)-1] == "" {
@@ -637,7 +637,7 @@ func (s *Source) edit(args map[string]any) *core.ToolResult {
 			return toolError(escapeMessage(path, err))
 		}
 		current := string(b)
-		s.seen.add(abs, current, byOthers)
+		s.seen.add(abs, current, s.seen.runningNow())
 		versions, err := s.sinceHash(abs, current, expect)
 		if err != nil {
 			return toolError(fmt.Sprintf("%s: %v; re-read it before editing", path, err))
