@@ -184,17 +184,20 @@ const (
 // runMutants tries up to n mutants of t's fix against spec. Each worker has
 // its own copy of the fix's tree under dir, and changes one line of it at a
 // time.
-func runMutants(ctx context.Context, repo string, t Task, spec *Spec, n int, dir string) ([]mutantResult, error) {
-	added, err := addedLines(repo, t)
+func runMutants(ctx context.Context, tf *TaskFile, t Task, spec *Spec, n int, dir string) ([]mutantResult, error) {
+	added, err := addedLines(tf.path(tf.Repo), t)
 	if err != nil {
 		return nil, err
+	}
+	if len(added) == 0 {
+		return nil, fmt.Errorf("-mutants changes Go code, and the fix for %s added no Go line", t.label())
 	}
 	// Each copy of the tree and its binaries is hundreds of megabytes.
 	defer os.RemoveAll(dir)
 	var workers []string
 	for i := range mutantWorkers {
 		src := filepath.Join(dir, fmt.Sprint(i), "tree")
-		if _, err := prepareTree(ctx, repo, t.Fix, "", src, "mutant"); err != nil {
+		if _, err := prepareTree(ctx, tf, t.Fix, "", src, "mutant"); err != nil {
 			return nil, err
 		}
 		workers = append(workers, src)
@@ -316,8 +319,8 @@ func firstFailure(ctx context.Context, t *tree, spec *Spec, runs string) string 
 
 // reportMutants writes how many of the fix's mutants the spec catches, and
 // each one it doesn't. dir/mutants.txt says what caught each.
-func reportMutants(ctx context.Context, repo string, t Task, spec *Spec, n int, dir string, w io.Writer) error {
-	results, err := runMutants(ctx, repo, t, spec, n, filepath.Join(dir, "trees"))
+func reportMutants(ctx context.Context, tf *TaskFile, t Task, spec *Spec, n int, dir string, w io.Writer) error {
+	results, err := runMutants(ctx, tf, t, spec, n, filepath.Join(dir, "trees"))
 	if err != nil {
 		return err
 	}

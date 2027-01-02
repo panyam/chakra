@@ -516,6 +516,14 @@ class ToolTableTest(unittest.TestCase):
             "make coding-agent-exercise LIVE=b CA_ONLY=544 CA_EDIT_TOOLS=edit_file CA_CHECKS=checks.json",
         ])
 
+    def test_reruns_another_repos_tasks_from_their_own_task_file(self):
+        picks = [(t, "edit_file/a", None) for t in ("devloop-57", "661", "notations-121", "devloop-49", "notations-69")]
+        self.assertEqual(m.coding_commands(picks), [
+            "make coding-agent-exercise LIVE=a CA_TASKS=tasks/devloop.json CA_ONLY=49,57 CA_EDIT_TOOLS=edit_file",
+            "make coding-agent-exercise LIVE=a CA_ONLY=661 CA_EDIT_TOOLS=edit_file",
+            "make coding-agent-exercise LIVE=a CA_TASKS=tasks/notations.json CA_ONLY=69,121 CA_EDIT_TOOLS=edit_file",
+        ])
+
     def test_reruns_a_changed_compaction_limit_and_skips_an_unrecorded_prompt(self):
         picks = [("544", "edit_file+compact-150000/a", None), ("544", "edit_file+prompt-added/a", None)]
         self.assertEqual(m.coding_commands(picks), [

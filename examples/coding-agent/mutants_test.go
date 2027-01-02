@@ -77,7 +77,7 @@ func TestMutantsMeasureASpec(t *testing.T) {
 	}
 	score := func(calls ...string) (caught, built int) {
 		spec := &Spec{Cases: []Case{{ID: "max", Do: func(l *Lab) error { return stubMaxIs(l, calls...) }}}}
-		results, err := runMutants(context.Background(), tf.Repo, task, spec, -1, filepath.Join(t.TempDir(), "m"))
+		results, err := runMutants(context.Background(), tf, task, spec, -1, filepath.Join(t.TempDir(), "m"))
 		if err != nil {
 			t.Fatal(err)
 		}

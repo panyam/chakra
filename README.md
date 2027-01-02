@@ -101,14 +101,14 @@ examples live in `examples/`, and `examples/README.md` explains what each one de
 make test              # every module
 make test-examples     # the SDK examples
 make testall           # both, plus every gate below
-make ci                # everything CI runs, several groups at once (scripts/ci.sh)
+make ci                # everything CI runs, group by group (scripts/ci.sh)
 make tidy-all          # required after touching a shared import
 make setup-hooks       # install local-ci's pre-commit and pre-push hooks
 make pg                # playground: demo server + agentchat TUI
 ```
 
 CI lives in `scripts/ci.sh`, on panyam/ci-actions' local-ci. Each job in
-`.github/workflows/test.yml` sets up tools and runs one `make ci-<group>`: `ci-gates`, `ci-test`,
+`.github/workflows/test.yml` sets up tools and runs one `make ci-<group>`: `ci-gates`, `ci-static`, `ci-test`,
 `ci-test-web`, `ci-test-web-e2e` and `ci-test-examples`. `make ci` runs every group, and
 `scripts/local-ci check-workflows` fails if a workflow step runs anything else. `make hooks` installs
 local-ci's pre-push hook, which runs `make prepush` while CI runs on GitHub.

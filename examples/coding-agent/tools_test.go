@@ -62,6 +62,7 @@ func TestWriteRunHasOneRowPerTask(t *testing.T) {
 	rs := []result{
 		{Issue: 544, Steps: 9, Tests: true, Spec: &specScore{Pass: 3, Total: 4}, Tools: toolCounts{"shell": {Calls: 2}}},
 		{Issue: 641, ExitCode: 5},
+		{Repo: "devloop", Issue: 57, Steps: 3},
 	}
 	if err := writeRun(dir, "deepseek", "edit_ranges", "abc", time.Unix(0, 0).UTC(), rs); err != nil {
 		t.Fatal(err)
@@ -77,6 +78,7 @@ func TestWriteRunHasOneRowPerTask(t *testing.T) {
 	want := runFile{Bench: "coding", Live: "deepseek", Commit: "abc", Started: time.Unix(0, 0).UTC(), Rows: []runRow{
 		{Task: "544", Setup: "edit_ranges/deepseek", Scores: map[string]float64{"tests": 1, "pr_tests": 0, "spec": 0.75}, Tools: toolCounts{"shell": {Calls: 2}}},
 		{Task: "641", Setup: "edit_ranges/deepseek", Scores: map[string]float64{"tests": 0, "pr_tests": 0}, Error: "the agent took no step, exit 5"},
+		{Task: "devloop-57", Setup: "edit_ranges/deepseek", Scores: map[string]float64{"tests": 0, "pr_tests": 0}},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("run.json = %s", b)

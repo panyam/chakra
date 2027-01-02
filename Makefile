@@ -43,15 +43,18 @@ AGENTS_TIMEOUT := -timeout 600s
 
 include scripts/home.mk
 
-# How many modules test, test-examples and vet run at once. CI sets it from the
-# machine's cores (scripts/ci.sh). The slowest modules start first, so none of
+# SHARD=2/4 make test-examples runs the second of four shards, split by package
+# (scripts/shard.py). It works for make test too.
+
+# How many modules test, test-examples and vet run at once. CI passes its
+# CI_JOBS (scripts/ci.sh). The slowest modules start first, so none of
 # them is left running alone at the end.
 JOBS ?= 1
 SLOWEST := examples/agents examples/coding-agent ext/exec ext/lsp examples/attach-exercise host surfaces
 slowest_first = $(filter $(1),$(SLOWEST)) $(filter-out $(SLOWEST),$(1))
 each_module = python3 scripts/each_module.py
 
-.PHONY: install help dev build test test-examples test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live responses-live attach-exercise ui-builder-exercise voice-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
+.PHONY: install help dev build test test-examples test-examples-python shard-packages test-web test-web-e2e test-web-client testall vet fmt check-fmt cover tidy-all sync-mcpkit bump-siblings tag tag-push pg exercise-agents work-agent-exercise mcp-matrix injection-exercise policy-exercise agentdojo agentdyn agentdojo-test llm-serve tau2 tau2-test tau2-data tau2-rejudge tau2-vai exec-linux-live responses-live attach-exercise ui-builder-exercise voice-exercise dogfood dogfood-build dogfood-serve dogfood-web dogfood-stop coding-agent-exercise replay coding-harness-exercise coding-harness-exercise-live coding-harness-web coding-harness-parity tbench-build tbench tbench-report tbench-ingest tbench-matrix tbench-stale bench-ingest bench-matrix bench-stale bench-stale-locked tbench-ref mission-tbench deploy-web weblogs \
         check-no-binaries check-ext-isolation check-dep-consistency setup-hooks api-report api-update vulncheck \
         docsite-build docsite-serve docsite-exercise docsite-quickstart check-quickstart-pin \
         ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
@@ -70,17 +73,24 @@ build: ## Build every module
 	done
 
 test: ## Test every module (not the examples)
-	@$(each_module) test $(JOBS) 'go test ./... $(GOTESTFLAGS)' $(call slowest_first,$(MODULES))
+	@$(each_module) test $(JOBS) 'go test $${pkgs:-./...} $(GOTESTFLAGS)' $(call slowest_first,$(MODULES))
 
 test-examples: ## Test the SDK examples (and the host exercise)
-	@$(each_module) test $(JOBS) 'go test ./... $(GOTESTFLAGS) $$([ $$m = examples/agents ] && echo $(AGENTS_TIMEOUT))' $(call slowest_first,$(EXAMPLES))
+	@$(each_module) test $(JOBS) 'go test $${pkgs:-./...} $(GOTESTFLAGS) $$([ $$m = examples/agents ] && echo $(AGENTS_TIMEOUT))' $(call slowest_first,$(EXAMPLES))
+	@case "$${SHARD:-1/1}" in 1/*) $(MAKE) -s test-examples-python ;; esac
+
+shard-packages: ## List the example packages in SHARD=i/n
+	@python3 scripts/shard.py $(SHARD) $(EXAMPLES)
+
+test-examples-python: ## Test the benchmarks' Python tools. test-examples runs this, in shard 1 when it is sharded
 	@echo "==> test benchmarks/terminal-bench and benchmarks/tools (python)"
 	@cd benchmarks/terminal-bench && python3 -m unittest discover -q -p 'test_*.py'
 	@python3 -m unittest discover -q -s benchmarks/tools -p 'test_*.py'
+	@python3 -m unittest discover -q -s scripts -p 'test_*.py'
 
 # Each job in .github/workflows/test.yml sets up tools and runs one ci-<group>, named after the
 # job. make ci runs every group (scripts/ci.sh, panyam/ci-actions local-ci).
-CI_GROUPS := gates test test-web test-web-e2e test-examples
+CI_GROUPS := gates static test test-web test-web-e2e test-examples
 
 ci: ## Run every CI group, the same commands GitHub's test workflow runs
 	@bash scripts/ci.sh all

@@ -12,6 +12,9 @@ CI_SLOTS=N also limits the whole machine to N modules at a time, across every
 checkout, because local CI runs several branches at once and the timing tests
 fail on an overloaded machine. A slot is a locked file, and the kernel drops the
 lock when this process exits, however it exits.
+
+SHARD=i/n runs one shard of the packages (shard.py). The command then gets the
+module's packages in $pkgs, and a module with none in this shard is skipped.
 """
 import fcntl
 import os
@@ -22,6 +25,8 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+
+import shard
 
 
 def slot_dir():
@@ -44,24 +49,30 @@ def take_slot(slots):
         time.sleep(0.2)
 
 
-def child_env(module):
+def child_env(module, pkgs):
     # A test can run make or this script itself. It must not inherit this run's
     # jobs, or wait for a slot while its own module holds one.
-    drop = {"MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "CI_SLOTS"}
+    drop = {"MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "CI_SLOTS", "SHARD"}
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env["m"] = module
+    if pkgs:
+        env["pkgs"] = " ".join("./" + os.path.relpath(p, module) for p in pkgs)
     return env
 
 
 def main():
     label, jobs, command, modules = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4:]
     slots = int(os.environ.get("CI_SLOTS") or 0)
+    pkgs = {}
+    if os.environ.get("SHARD"):
+        pkgs = shard.split(os.environ["SHARD"], modules)
+        modules = list(pkgs)
 
     if jobs <= 1:
         for module in modules:
             slot = take_slot(slots) if slots else None
             print(f"==> {label} {module}", flush=True)
-            code = subprocess.call(["sh", "-c", command], cwd=module, env=child_env(module))
+            code = subprocess.call(["sh", "-c", command], cwd=module, env=child_env(module, pkgs.get(module)))
             if slot:
                 slot.close()
             if code:
@@ -84,7 +95,8 @@ def main():
         try:
             start = time.monotonic()
             with tempfile.TemporaryFile() as out:
-                p = subprocess.Popen(["sh", "-c", command], cwd=module, env=child_env(module),
+                p = subprocess.Popen(["sh", "-c", command], cwd=module,
+                                     env=child_env(module, pkgs.get(module)),
                                      stdout=out, stderr=subprocess.STDOUT)
                 running.add(p)
                 code = p.wait()

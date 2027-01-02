@@ -1,0 +1,21 @@
+# Seconds each slow package's tests take in local CI, for scripts/shard.py.
+# A rough number is enough. It only decides which shard the package joins.
+224 examples/agents
+164 examples/agents/codeq
+162 examples/agents/wordprob
+118 examples/agents/helpdesk
+108 examples/agents/analyst
+105 examples/coding-agent
+100 examples/agents/codefix
+56 examples/attach-exercise
+54 examples/agents/research
+11 examples/agents/memory
+8 benchmarks/mcp-matrix
+7 examples/host-exercise
+79 ext/exec
+73 ext/lsp
+24 surfaces
+23 host
+15 ext/git
+13 surfaces/chat
+8 surfaces/web/cmd/agentweb

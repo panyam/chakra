@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -95,5 +98,41 @@ func TestLabProbeLeavesTheTreeAlone(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "mod", "specprobe")); !os.IsNotExist(err) {
 		t.Errorf("the tree has a specprobe folder: %v", err)
+	}
+}
+
+// A probe runs in the tree, so it can import the tree's code, and its file
+// isn't added there.
+func TestNodeProbeRunsInTheTree(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("needs node")
+	}
+	tree := t.TempDir()
+	writeFiles(t, tree, map[string]string{
+		"node_modules/tsx/package.json": `{"name": "tsx", "version": "0.0.0", "type": "module", "main": "index.js"}`,
+		"node_modules/tsx/index.js":     "",
+		"package.json":                  `{"type": "module"}`,
+		"src/index.ts": `export function load(text) {
+  if (text == "bad") throw new Error("no");
+  return [{ children: () => [{ TYPE: "Line", layoutParams: { cycle: "|3|", lineBreaks: [1, 2] } }] }, null, [{ message: text }]];
+}`,
+	})
+	l := testLab(t, tree)
+	got, err := loadNotation(l, "hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Lines, []string{"|3| [1,2]"}) || !slices.Equal(got.Errors, []string{"hello"}) || got.Thrown != "" {
+		t.Errorf("loaded %+v", got)
+	}
+	if got, err = loadNotation(l, "bad"); err != nil || got.Thrown != "no" {
+		t.Errorf("a load that throws: %+v, %v", got, err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(tree, "*.mts")); len(files) > 0 {
+		t.Errorf("the probe left %q in the tree", files)
+	}
+	writeFiles(t, tree, map[string]string{"src/index.ts": "export const other = 1;"})
+	if _, err := l.Node("layouts", "x"); err == nil || !strings.Contains(err.Error(), "layouts probe exits") {
+		t.Errorf("a tree without load: %v", err)
 	}
 }

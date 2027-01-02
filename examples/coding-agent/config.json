@@ -1,0 +1,63 @@
+{
+  "instructions": "You are a careful coding agent working in the repository you were started in. Read before you edit. Stop reading once you can name the files to change and the tests to update. Make your first edit then, and read anything else when the work needs it. Keep changes small, and run the tests and the format check for what you touched before saying you are done. If a test fails, read the failure and fix the cause. When asked for a pull request, make a branch, commit only the files you changed, push the branch, and open a draft with gh pr create. git push and gh need the network, so call shell with escalate and say why.",
+  "approval": {
+    "mode": "read-only-auto",
+    "outside": "ask",
+    "readable": [
+      "~/go/pkg/mod",
+      "~/Library/pnpm/store",
+      "~/.local/share/pnpm/store"
+    ]
+  },
+  "maxSteps": 150,
+  "stuck": {},
+  "offload": {
+    "thresholdBytes": 16384
+  },
+  "compaction": {
+    "maxTokens": 60000,
+    "keepRecent": 8
+  },
+  "connections": {
+    "active": "claude",
+    "connections": {
+      "claude": {
+        "type": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "apiKeyEnv": "ANTHROPIC_API_KEY"
+      },
+      "deepseek": {
+        "baseUrl": "https://api.deepseek.com/v1",
+        "model": "deepseek-chat",
+        "apiKeyEnv": "DEEPSEEK_API_KEY",
+        "responseSchema": false,
+        "compactAt": 150000
+      },
+      "gpt-5.5": {
+        "type": "openai",
+        "model": "gpt-5.5",
+        "apiKeyEnv": "OPENAI_API_KEY",
+        "price": {
+          "input": 5,
+          "cachedInput": 0.5,
+          "output": 30
+        },
+        "editTools": [
+          "edit_ranges",
+          "apply_patch"
+        ],
+        "compactAt": 150000
+      },
+      "openrouter": {
+        "type": "openrouter",
+        "model": "deepseek/deepseek-chat",
+        "apiKeyEnv": "OPENROUTER_API_KEY"
+      },
+      "local": {
+        "type": "lmstudio",
+        "model": "qwen2.5-coder-32b-instruct"
+      }
+    }
+  },
+  "servers": []
+}
