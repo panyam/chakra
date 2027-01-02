@@ -122,7 +122,7 @@ func codingProduct(o codingOptions) (web.Product, error) {
 			spec.Options = append(spec.Options, host.WithExtension(o.sessions.Messaging(id)))
 		}
 		spec.Workspace.Roots = roots[1:]
-		return coding.Profile{
+		return coding.Spec{
 			Dir:             o.dir,
 			Root:            roots[0],
 			Provider:        o.provider(),
@@ -131,7 +131,7 @@ func codingProduct(o codingOptions) (web.Product, error) {
 			Instructions:    o.instructions,
 			CheckpointStore: filepath.Join(dir, "checkpoints"),
 			RunStore:        o.store,
-			Spec:            spec,
+			App:             spec,
 		}.Build(ctx)
 	}
 	remove := func(id string) { os.RemoveAll(filepath.Join(base, id)) }

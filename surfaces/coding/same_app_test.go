@@ -10,7 +10,7 @@ import (
 
 func TestBuildMakesTheSharedApp(t *testing.T) {
 	f := surfacestest.NewFixture(t)
-	app, err := Profile{Dir: f.Dir, Root: f.Root, CheckpointStore: t.TempDir()}.Build(context.Background())
+	app, err := Spec{Dir: f.Dir, Root: f.Root, CheckpointStore: t.TempDir()}.Build(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestPresetAddsTheStuckDetector(t *testing.T) {
 
 func TestInstructionsOffLoadsNone(t *testing.T) {
 	f := surfacestest.NewFixture(t)
-	app, err := Profile{Dir: f.Dir, Root: f.Root, CheckpointStore: t.TempDir(), Instructions: "off"}.Build(context.Background())
+	app, err := Spec{Dir: f.Dir, Root: f.Root, CheckpointStore: t.TempDir(), Instructions: "off"}.Build(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

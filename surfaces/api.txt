@@ -157,25 +157,25 @@ pkg github.com/panyam/chakra/surfaces/coding, func AwaitSurface(context.Context,
 pkg github.com/panyam/chakra/surfaces/coding, func BuildConnection(*host.Config, string, string) (agent.Provider, string, error)
 pkg github.com/panyam/chakra/surfaces/coding, func CopyFixture(string, string) error
 pkg github.com/panyam/chakra/surfaces/coding, func Preset(*host.Config)
-pkg github.com/panyam/chakra/surfaces/coding, method (Profile) Build(context.Context) (*host.App, error)
+pkg github.com/panyam/chakra/surfaces/coding, method (Spec) Build(context.Context) (*host.App, error)
 pkg github.com/panyam/chakra/surfaces/coding, method (StandInSandbox) Available() error
 pkg github.com/panyam/chakra/surfaces/coding, method (StandInSandbox) Confine(*osexec.Cmd, exec.Policy) error
 pkg github.com/panyam/chakra/surfaces/coding, method (StandInSandbox) Name() string
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Active string
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Approval string
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, CheckpointStore string
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Dir string
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, ElicitationUI agent.ElicitationUI
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Extensions func(*host.Config) ([]host.Extension, error)
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Instructions string
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Model string
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Provider agent.Provider
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Root string
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, RunStore agent.RunStore
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Sandbox exec.Sandbox
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, Spec agentsurfaces.AppSpec
-pkg github.com/panyam/chakra/surfaces/coding, type Profile struct, WrapProvider func(agent.Provider) agent.Provider
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Active string
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, App agentsurfaces.AppSpec
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Approval string
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, CheckpointStore string
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Dir string
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, ElicitationUI agent.ElicitationUI
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Extensions func(*host.Config) ([]host.Extension, error)
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Instructions string
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Model string
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Provider agent.Provider
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Root string
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, RunStore agent.RunStore
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, Sandbox exec.Sandbox
+pkg github.com/panyam/chakra/surfaces/coding, type Spec struct, WrapProvider func(agent.Provider) agent.Provider
 pkg github.com/panyam/chakra/surfaces/coding, type StandInSandbox struct
 pkg github.com/panyam/chakra/surfaces/profiles, const FolderEnv
 pkg github.com/panyam/chakra/surfaces/profiles, func Folders([]string) ([]string, error)
