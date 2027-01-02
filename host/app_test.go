@@ -725,3 +725,13 @@ func TestRequiredTimeoutSecBoundsBoot(t *testing.T) {
 		t.Fatalf("error should name the server that didn't connect: %v", err)
 	}
 }
+
+// A sub-agent has a limit even when the main agent has none, since a background
+// one runs on after the user's cancel.
+func TestSubAgentsKeepAStepLimit(t *testing.T) {
+	for main, want := range map[int]int{0: 0, 12: 12, -1: UnattendedMaxSteps} {
+		if got := childMaxSteps(&Config{MaxSteps: main}); got != want {
+			t.Errorf("maxSteps %d gives a sub-agent %d, want %d", main, got, want)
+		}
+	}
+}

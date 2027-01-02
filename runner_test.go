@@ -352,6 +352,37 @@ func TestRunnerStepCap(t *testing.T) {
 	}
 }
 
+// A negative MaxSteps runs past the default of 8, with no note about steps that
+// are left, and a hook sees that the next step isn't the last.
+func TestRunnerWithNoStepLimit(t *testing.T) {
+	stub := NewStubProvider(dumpCalls(20)...)
+	var ended TurnEndInfo
+	r, err := NewRunner(RunnerConfig{
+		Provider: stub, Tools: bigTool(1), MaxSteps: -1, StepStages: []StepStage{StepBudgetStage(0)},
+		TurnEnd: []TurnEndHook{func(_ context.Context, info TurnEndInfo) (TurnEndVerdict, error) {
+			ended = info
+			return TurnEndVerdict{}, nil
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.Run(context.Background(), []Message{{Role: RoleUser, Text: "go"}}, nil)
+	if err != nil || res.Steps != 21 {
+		t.Fatalf("res = %+v, err = %v, want all 21 steps", res, err)
+	}
+	if ended.StepsLeft <= 1 {
+		t.Errorf("StepsLeft = %d, so a hook takes this for the last step", ended.StepsLeft)
+	}
+	for i, req := range stub.Requests() {
+		for _, m := range req.Messages {
+			if m.Role == RoleSystem && strings.HasPrefix(m.Text, "Step ") {
+				t.Fatalf("request %d has a step note: %q", i+1, m.Text)
+			}
+		}
+	}
+}
+
 // TestRunnerStepCapDropsUnpairedToolCall covers the other side of the cap.
 // Imagine a turn killed mid-dispatch. It ends on an assistant message, and
 // that message's tool calls have no tool results yet. A provider rejects that

@@ -163,7 +163,7 @@ func (a *App) personaRunnerConfig(sub SubAgentConfig, serverTools *agent.MultiSo
 		Provider:       provider,
 		Tools:          tools,
 		Instructions:   sub.Instructions,
-		MaxSteps:       a.cfg.MaxSteps,
+		MaxSteps:       childMaxSteps(a.cfg),
 		TracerProvider: tp,
 		MeterProvider:  mp,
 		ResponseSchema: core.NewRawJSON(sub.ResponseSchema),
@@ -199,4 +199,19 @@ func (a *App) registerFanOut(multi, serverTools *agent.MultiSource, provider age
 		}
 	}
 	return nil
+}
+
+// UnattendedMaxSteps caps a turn that nobody watches, such as a sub-agent's or
+// one of agentchat exec's, when the config sets no limit for it. The coding
+// exercise's biggest task took up to 248 steps (#695).
+const UnattendedMaxSteps = 250
+
+// childMaxSteps is the step cap for a sub-agent of an App with cfg. It has one
+// even when the main agent doesn't, since a background child outlives the turn
+// that a user can cancel.
+func childMaxSteps(cfg *Config) int {
+	if cfg.MaxSteps < 0 {
+		return UnattendedMaxSteps
+	}
+	return cfg.MaxSteps
 }

@@ -59,6 +59,7 @@ pkg github.com/panyam/chakra/host, const OutsideAsk
 pkg github.com/panyam/chakra/host, const OutsideRefuse
 pkg github.com/panyam/chakra/host, const SessionMessageSource
 pkg github.com/panyam/chakra/host, const ToolResultIndent
+pkg github.com/panyam/chakra/host, const UnattendedMaxSteps
 pkg github.com/panyam/chakra/host, func AuditRecords(context.Context, agent.RunStore, string) ([]AuditRecord, error)
 pkg github.com/panyam/chakra/host, func BuildEmbedder(ConnectionConfig, core.TracerProvider) (agent.Embedder, error)
 pkg github.com/panyam/chakra/host, func DefaultProviderBuilder(ConnectionConfig) (agent.Provider, error)

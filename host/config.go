@@ -26,7 +26,9 @@ type Config struct {
 	// Instructions is the system prompt. Optional.
 	Instructions string `json:"instructions,omitempty"`
 
-	// MaxSteps caps model calls per turn. Zero uses the agent default.
+	// MaxSteps caps model calls per turn. Zero uses the agent default, and a
+	// negative value means no limit. Somebody has to watch a turn with no
+	// limit, so its sub-agents stop at UnattendedMaxSteps.
 	MaxSteps int `json:"maxSteps,omitempty"`
 
 	// ReadOnlyTools offers the main agent only the tools that declare

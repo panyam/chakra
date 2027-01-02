@@ -54,12 +54,12 @@ const (
 type StepInfo struct {
 	// Step is the model call about to be made, counting from one.
 	Step int
-	// MaxSteps is the turn's step cap.
+	// MaxSteps is the turn's step cap, and negative when there is none.
 	MaxSteps int
 	// StepsLeft is how many steps the turn may still count, this one
 	// included. Step counts model calls, and a free refusal doesn't use up a
 	// step (#281). So a note about the step budget reads StepsLeft, not
-	// MaxSteps - Step.
+	// MaxSteps - Step. It is math.MaxInt when there is no cap.
 	StepsLeft int
 	// Usage counts what the turn has spent so far, before this step.
 	Usage Usage
@@ -206,12 +206,16 @@ func selectorStage(sel ToolSelector) StepStage {
 // says where the turn got to. The note is per request. So it never joins the
 // record, and it only uses tokens on the steps where it appears.
 //
-// Within of zero or less means a quarter of MaxSteps, and at least 3.
+// Within of zero or less means a quarter of MaxSteps, and at least 3. A turn
+// with no cap gets no note.
 func StepBudgetStage(within int) StepStage {
 	return StepStage{
 		Name:  "agent.step_budget",
 		Scope: ScopeRequest,
 		Run: func(_ context.Context, info StepInfo, v StepView) (StepView, error) {
+			if info.MaxSteps < 0 {
+				return v, nil
+			}
 			w := within
 			if w <= 0 {
 				w = max(info.MaxSteps/4, 3)

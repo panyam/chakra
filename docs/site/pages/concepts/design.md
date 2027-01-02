@@ -55,7 +55,7 @@ sequenceDiagram
 | unknown tool, bad args, transport error | model reads it as text |
 | tool result with `IsError` | model reads it as text |
 | ctx cancelled, provider failure | turn ends with an error |
-| `MaxSteps` hit (default 8) | partial `TurnResult` and `ErrMaxSteps` |
+| `MaxSteps` hit (default 8, negative for none) | partial `TurnResult` and `ErrMaxSteps` |
 
 ```go run
 package main

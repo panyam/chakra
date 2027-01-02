@@ -436,7 +436,7 @@ func (s *realtimeSession) readHeard() error {
 func (s *realtimeSession) startReply() error {
 	s.openTurn()
 	s.replyDue, s.replying, s.turn.answered = false, true, false
-	if s.turn.inARow >= s.r.cfg.MaxSteps {
+	if s.r.stepsLeft(s.turn.inARow) <= 0 {
 		return fmt.Errorf("%w (%d replies to one message)", ErrMaxSteps, s.r.cfg.MaxSteps)
 	}
 	if !treeBudgetFrom(s.ctx).consumeStep() {
