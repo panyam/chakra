@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -15,20 +16,32 @@ import (
 	"github.com/panyam/chakra/server/hostclient"
 )
 
-// binaries builds agentchat and agentweb once, side by side as make install
-// leaves them, in binDir.
+// binaries builds agentchat and agentweb once for every test, side by side in
+// binDir, with make dogfood-build. Go links again for each new folder, even
+// when every package is cached, and -w cuts agentchat's link from 9s to 3s by
+// leaving out the debug info.
 var binDir string
 
 var binaries = sync.OnceValues(func() (string, error) {
-	bin, _, err := buildAgentchat()
-	if err != nil {
+	var err error
+	if binDir, err = os.MkdirTemp("", "attach-exercise-"); err != nil {
 		return "", err
 	}
-	binDir = filepath.Dir(bin)
-	cmd := exec.Command("go", "build", "-o", filepath.Join(binDir, "agentweb"), "./cmd/agentweb")
-	cmd.Dir = filepath.Join("..", "..", "surfaces", "web")
-	cmd.Stderr = os.Stderr
-	return binDir, cmd.Run()
+	// The target refuses to run without gopls. The scripted model never calls it,
+	// so an empty one will do on a machine that has none, such as GitHub's.
+	path := os.Getenv("PATH")
+	if _, err := exec.LookPath("gopls"); err != nil {
+		if err := os.WriteFile(filepath.Join(binDir, "gopls"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			return "", err
+		}
+		path = binDir + string(os.PathListSeparator) + path
+	}
+	cmd := exec.Command("make", "-C", filepath.Join("..", ".."), "dogfood-build", "DOGFOOD_BIN="+binDir)
+	cmd.Env = append(os.Environ(), "PATH="+path, "GOFLAGS="+os.Getenv("GOFLAGS")+" -ldflags=-w")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("make dogfood-build: %v\n%s", err, out)
+	}
+	return binDir, nil
 })
 
 func TestMain(m *testing.M) {
@@ -280,21 +293,12 @@ func TestUpAfterAKilledServer(t *testing.T) {
 }
 
 // The make targets are a build and the commands above.
+// -o skips the build, which binaries has done.
 func TestMakeDogfood(t *testing.T) {
-	// The build refuses to run without gopls. The scripted model never calls it,
-	// so an empty one will do on a machine that has none, such as GitHub's.
-	path := os.Getenv("PATH")
-	if _, err := exec.LookPath("gopls"); err != nil {
-		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "gopls"), []byte("#!/bin/sh\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		path = dir + string(os.PathListSeparator) + path
-	}
 	d := newServed(t)
 	mk := func(target string) (string, error) {
-		return d.run("hello\n/quit\n", "make", "-C", filepath.Join("..", ".."), target,
-			"DOGFOOD_ADDR="+d.addr, "DOGFOOD_UI=plain", "DOGFOOD_ACTIVE=", "DOGFOOD_ARGS=--demo", "CHAKRA_PROFILE_FOLDER="+d.state, "PATH="+path)
+		return d.run("hello\n/quit\n", "make", "-C", filepath.Join("..", ".."), "-o", "dogfood-build", target, "DOGFOOD_BIN="+d.bin,
+			"DOGFOOD_ADDR="+d.addr, "DOGFOOD_UI=plain", "DOGFOOD_ACTIVE=", "DOGFOOD_ARGS=--demo", "CHAKRA_PROFILE_FOLDER="+d.state)
 	}
 	out, err := mk("dogfood")
 	says(t, out, err, true, "attached to session")
