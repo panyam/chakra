@@ -141,6 +141,7 @@ pkg github.com/panyam/chakra, func CallTool(context.Context, string, core.RawJSO
 pkg github.com/panyam/chakra, func CapabilitiesOf(Provider) Capabilities
 pkg github.com/panyam/chakra, func CheckBlobHash(string) error
 pkg github.com/panyam/chakra, func CheckBlobPrefix(string) error
+pkg github.com/panyam/chakra, func ClassifierScreen(ClassifierScreenConfig) (MessageScreen, error)
 pkg github.com/panyam/chakra, func CollapseStuckSteps(StuckKeyFunc) StuckPolicy
 pkg github.com/panyam/chakra, func CombineClassifiers(...ClassifyFunc) ClassifyFunc
 pkg github.com/panyam/chakra, func CombineReach(...ReachFunc) ReachFunc
@@ -444,6 +445,14 @@ pkg github.com/panyam/chakra, type Classification []LabelScore
 pkg github.com/panyam/chakra, type Classifier interface
 pkg github.com/panyam/chakra, type Classifier interface, Classify(context.Context, ClassifySeam, []string) ([]Classification, error)
 pkg github.com/panyam/chakra, type ClassifierFunc func(context.Context, ClassifySeam, []string) ([]Classification, error)
+pkg github.com/panyam/chakra, type ClassifierScreenConfig struct
+pkg github.com/panyam/chakra, type ClassifierScreenConfig struct, AllowOnError bool
+pkg github.com/panyam/chakra, type ClassifierScreenConfig struct, Classifier Classifier
+pkg github.com/panyam/chakra, type ClassifierScreenConfig struct, Thresholds []ClassifierThreshold
+pkg github.com/panyam/chakra, type ClassifierThreshold struct
+pkg github.com/panyam/chakra, type ClassifierThreshold struct, Block float64
+pkg github.com/panyam/chakra, type ClassifierThreshold struct, Flag float64
+pkg github.com/panyam/chakra, type ClassifierThreshold struct, Label string
 pkg github.com/panyam/chakra, type ClassifyFunc func(context.Context, ToolCallInfo) (CallClass, bool)
 pkg github.com/panyam/chakra, type ClassifySeam string
 pkg github.com/panyam/chakra, type ClientSource struct
