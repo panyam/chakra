@@ -149,8 +149,8 @@ github.com/muesli/cancelreader v0.2.2 h1:3I4Kt4BQjOR54NavqnDogx/MIoWBFa0StPA8ELU
 github.com/muesli/cancelreader v0.2.2/go.mod h1:3XuTXfFS2VjM+HTLZY9Ak0l6eUKfijIfMUZ4EgX0QYo=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ=
-github.com/panyam/demokit v0.0.36 h1:rL1okxAneUr/azY+zYddt53E+QhizSapNXDtHZ5+SG8=
-github.com/panyam/demokit v0.0.36/go.mod h1:+ss2m59rPDmk3TVB3hf+NYcq7hwC1aB3Z75GQ2jebyk=
+github.com/panyam/demokit v0.0.37 h1:/0SqKsUyeOvtJ9AWwRwBrBhJyyfYvfIPWrYPAP1vTGw=
+github.com/panyam/demokit v0.0.37/go.mod h1:9aCD+NYwH/KOTng2oldFpPJDSJmAn8HShdGDBqavOp4=
 github.com/panyam/eventkit v0.0.2 h1:uJzS75HxG34JpqvGFL+5SjiDqZSVzAFWlmm9zcSd8zk=
 github.com/panyam/eventkit v0.0.2/go.mod h1:yXP0ECwAG+RqpFqnGu9KslJ1S2bWhZJFzwJS2+RnmL4=
 github.com/panyam/goapplib v0.8.49 h1:PaU3DiztZO/L1Cq8Utc11KyuoBgJHgOw2uTzd+9Ucfo=

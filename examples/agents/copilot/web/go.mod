@@ -82,7 +82,7 @@ require (
 	github.com/panyam/chakra/provider/anthropic v0.10.1 // indirect
 	github.com/panyam/chakra/store/gorm v0.10.1 // indirect
 	github.com/panyam/chakra/store/redis v0.10.1 // indirect
-	github.com/panyam/demokit v0.0.36 // indirect
+	github.com/panyam/demokit v0.0.37 // indirect
 	github.com/panyam/eventkit v0.0.2 // indirect
 	github.com/panyam/goapplib v0.8.49 // indirect
 	github.com/panyam/gocurrent v0.1.8 // indirect

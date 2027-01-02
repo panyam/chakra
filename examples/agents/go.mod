@@ -11,7 +11,7 @@ require (
 	github.com/panyam/chakra/host v0.10.1
 	github.com/panyam/chakra/provider/anthropic v0.10.1
 	github.com/panyam/chakra/surfaces v0.10.1
-	github.com/panyam/demokit v0.0.36
+	github.com/panyam/demokit v0.0.37
 	github.com/panyam/mcpkit v0.8.39
 	github.com/panyam/mcpkit/ext/auth v0.8.39
 	github.com/panyam/oneauth v0.5.0
