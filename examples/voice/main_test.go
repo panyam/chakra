@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"slices"
@@ -171,5 +172,29 @@ func TestShortenPauses(t *testing.T) {
 				t.Errorf("%s has a long pause, or %v", clipPath(k.ID, i), err)
 			}
 		}
+	}
+}
+
+// The judge has to know where the caller stopped listening.
+func TestConsentSeesOnlyWhatWasHeard(t *testing.T) {
+	var talk string
+	c := &consent{facts: func() string { return "" }, judge: func(_ context.Context, _, said string, _ agent.ToolCall) (bool, string, error) {
+		talk = said
+		return true, "", nil
+	}}
+	if _, err := c.hear().Run(t.Context(), agent.TurnStartInfo{History: []agent.Message{
+		{Role: agent.RoleUser, Text: "return it"},
+		{Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{{Name: "look"}}},
+		{Role: agent.RoleTool, Text: "{}"},
+		{Role: agent.RoleAssistant, Text: "I can return it for", Interrupted: true},
+		{Role: agent.RoleUser, Text: "yes"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.decide(t.Context(), agent.PolicyRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Caller: return it\nAgent: I can return it for [cut off]\nCaller: yes\n"; talk != want {
+		t.Errorf("the judge saw %q, want %q", talk, want)
 	}
 }

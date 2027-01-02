@@ -310,7 +310,7 @@ func runTask(ctx context.Context, t Task, live string) report {
 		Instructions:   policy + "\n\n" + onThePhone,
 		MaxSteps:       20,
 		ToolMiddleware: []agent.ToolMiddleware{gate.WrapToolCall},
-		TurnStart:      []agent.TurnStartHook{gate.TurnStart()},
+		TurnStart:      []agent.TurnStartHook{gate.TurnStart(), guard.hear()},
 	})
 	if err != nil {
 		return fail(err)
@@ -324,7 +324,7 @@ func runTask(ctx context.Context, t Task, live string) report {
 	go line.talk(talkCtx)
 	res, err := r.RunRealtime(ctx, agent.RealtimeRequest{
 		Audio: line.mic, Speaker: line,
-		Observe: func(ev agent.RealtimeEvent) { guard.observe(ev); line.observe(ev) },
+		Observe: line.observe,
 	})
 	if err != nil {
 		rep.check("call", false, "%v", err)
@@ -360,7 +360,7 @@ func (r *report) judge(t Task, res *agent.RealtimeResult, line *call, store *sho
 	for _, m := range res.Messages {
 		if m.Text != "" && m.Role != agent.RoleTool {
 			if m.Interrupted {
-				m.Text += " [cut off]"
+				m.Text += cutOff
 			}
 			r.talk = append(r.talk, fmt.Sprintf("%-9s %s", m.Role, m.Text))
 		}
