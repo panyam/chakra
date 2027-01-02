@@ -32,6 +32,10 @@ const stubDocLogFile = ".stub-doc-methods.log"
 // it was sent. The file is in the stub's working directory, the first root.
 const stubFoldersFile = ".stub-workspace-folders.json"
 
+// stubFolderChangesFile gets one line of params per
+// workspace/didChangeWorkspaceFolders.
+const stubFolderChangesFile = ".stub-folder-changes.log"
+
 func TestMain(m *testing.M) {
 	if script := os.Getenv(stubEnv); script != "" {
 		runStubServer(script)
@@ -238,6 +242,11 @@ func runStubServer(script string) {
 				caps["positionEncoding"] = s.Encoding
 			}
 			reply(map[string]any{"capabilities": caps})
+		case "workspace/didChangeWorkspaceFolders":
+			if f, err := os.OpenFile(filepath.Join(root, stubFolderChangesFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+				fmt.Fprintf(f, "%s\n", msg.Params)
+				f.Close()
+			}
 		case "textDocument/didSave":
 			if s.NoPublish || !s.PublishOnSaveOnly {
 				continue

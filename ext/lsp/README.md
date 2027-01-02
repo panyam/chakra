@@ -258,6 +258,11 @@ Paths are absolute, in and out, for the same reason as in `ext/files`. Two
 repositories can both hold `src/main.go`, so a bare relative path could name
 either. A relative path on the way in still resolves against the first root.
 
+`AddRoot` widens the running servers mid-session, and the host calls it for `/add-dir` and
+`add_folder`. Each server gets `workspace/didChangeWorkspaceFolders`, and the repository map is built
+again in the background (#522). The roots take turns filling the map's file cap, so a big first
+repository can't keep an added one out.
+
 **Cross-language references remain out of reach.** A Go server cannot tell you
 that a TypeScript file calls the endpoint you renamed. The language server sets
 that boundary, not the number of roots. So a cross-language rename still takes

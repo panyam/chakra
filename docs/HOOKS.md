@@ -102,7 +102,7 @@ A user command can also widen what an extension's tools may touch. Say the
 user types `/add-dir ../sibling` mid-session. `App.AddRoot` calls `AddRoot`
 on every extension that implements `RootAdder`, in registration order. Then
 it declares the new root to MCP servers through `SetRoots` (#506). `ext/files`,
-`ext/exec` and `ext/git` implement it. If one refuses, the extensions before it
+`ext/exec`, `ext/git`, `ext/lsp` and `ext/agentsmd` implement it. If one refuses, the extensions before it
 get `RemoveRoot`, and the host declares nothing. No turn point fits, since the
 change belongs to the session. The model can ask for one too, with the
 `add_folder` tool, and the permission gate puts it to the user (#732,
