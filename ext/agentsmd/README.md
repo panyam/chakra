@@ -126,6 +126,14 @@ the model's ordinary file tools, so the approval gate sees that read like any ot
   far, with a stat per file, and says which version a changed file replaces or that a file no longer
   applies.
 
+## Folders added mid-session
+
+Say the user types `/add-dir ../sibling`. The sibling's `AGENTS.md` and rules reach the model from its
+next call, each marked with the folder it applies to (#522). They go in the per-call block, like a
+subdirectory's files, so the system prompt is unchanged. A folder added before the first turn joins
+the prompt instead. The `codex`, `claude` and `cursor` presets read startup files for the first root
+only, so an added folder gives them none. A subdirectory in it still loads under `claude` and `cursor`.
+
 ## What the user sees
 
 The extension implements `host.Announcer`, so each surface shows a line in the conversation when the
