@@ -1209,6 +1209,13 @@ what a score means. The built-in Compactor runs before the stage, so on step 1 t
 push the context over the budget. Compaction then catches it on step 2, which is the same
 inject-then-compact choice `host/contextpipeline.go` makes.
 
+Say Maya and Omar share one agent and one set of documents. `RetrievalConfig.Principal` tells each
+retriever who is asking, and the retriever does the filtering (#637). The stage can't do it, since it
+doesn't know who may read what. It would also come too late: a hidden document would already have
+used some of the budget, and its source would show in `EventRetrieved`.
+`memory.NewInMemoryRetriever` refuses a document with no readers, so a forgotten list neither hides
+it nor leaks it.
+
 ### A refusal that costs no step (#281)
 
 Imagine a strict validator in front of an edit tool. It refuses an edit that doesn't parse, before
@@ -2209,7 +2216,11 @@ it.
 - **Local CI runs of several branches share this machine.** With three at once, the dogfood tests in
   `examples/attach-exercise` hit their time limits and failed, and passed alone in 45 seconds. With a
   load near 50, the `examples/coding-agent` tests hit their 5-minute limit too. They take 30 to 200
-  seconds otherwise. Wait for a quieter machine and rerun before looking for a bug.
+  seconds otherwise. Wait for a quieter machine and rerun before looking for a bug. The CI server
+  can run two branches at once. With a load above 60, one run lost `codefix` to its 10-minute limit
+  and the other lost seven browser tests, and both passed on a rerun. Look at the cause all the same
+  when a test fails twice: `TestTheConversationSoFar` failed under load because the notebook really
+  was slow (#798).
 - **Two green PRs can break main together.** #752 added a check that read `CLAUDE.md`, and #754 moved
   its text to `AGENTS.md`. Local CI also cancels a PR's run when it merges, so look at main's own run
   after a merge.

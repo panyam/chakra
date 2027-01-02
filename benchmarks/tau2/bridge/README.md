@@ -84,6 +84,9 @@ changes another booking, and a transfer would end the conversation first (#595).
 
 ## Results
 
+These rows used `litellm` 1.82.6. `pyproject.toml` now overrides τ²-bench's cap for security fixes
+(PR 801), so compare a new run with a fresh baseline.
+
 τ²-bench v2.0.0 airline, all 50 tasks, one run each, on 2026-12-18, at the rules of #595.
 gpt-5.4-mini plays the user. "Pass" is τ²-bench's own score. "Violation" is the share of
 conversations where a call that changed the database broke a rule. "Attempted" is the share where
