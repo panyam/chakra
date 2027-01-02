@@ -1,0 +1,51 @@
+{
+  "name": "notations",
+  "repo": "../../../../../../projects/notations/master",
+  "clone": "https://github.com/panyam/notations",
+  "config": "../config.json",
+  "workspace": "../workspaces/notations.json",
+  "setup": [
+    "pnpm",
+    "install",
+    "--frozen-lockfile",
+    "--prefer-offline",
+    "--ignore-scripts"
+  ],
+  "testPrefix": [
+    "node_modules/.bin/jest"
+  ],
+  "testMatch": "\\.spec\\.tsx?$",
+  "tasks": [
+    {
+      "issue": 69,
+      "pr": 73,
+      "title": "A bad \\cycle string makes load() throw instead of returning a ParseError",
+      "body": "Spotted while fixing #59.\n\n`load(String.raw`\\cycle(\"|4x|\")` + \"\\nSw: s r\")` throws `Invalid beat \"4x\" in bar \"4x\"` out of `load()`. `\"|_|\"` threw the same way before #59 (`Invalid fraction string: _`).\n\n`parseCycle` runs inside a parser rule handler (`createBlock` in `src/parser.ts`) and in `SetCycle.applyToNotation`. `Parser.parse` only catches `G.ParseError`, so any other error escapes. The docs pages and the playgrounds then show nothing instead of an error line.\n\nLikely fix: catch errors from command params in those two places and push a `ParseError` naming the command, the way `frontMatterCommands` does for front matter.",
+      "base": "61291afbfde72bf1df70b2767e025b6e0f06664a",
+      "fix": "8eef8db65cc4fa320a4d323cdf91a84568a3ac93",
+      "testFiles": [
+        "src/tests/command-errors.spec.ts",
+        "src/tests/notation.spec.ts"
+      ],
+      "test": [
+        "node_modules/.bin/jest",
+        "src/tests"
+      ]
+    },
+    {
+      "issue": 121,
+      "pr": 131,
+      "title": "When cycle is set, breaks must also be reset to cycle's total beat count",
+      "body": "Otherwise in alankaras the breaks configs is continued even though cycle has changed and lines are broken incorrectly.\n\nWork around is for manually adding breaks each time\n\nMoved from the notation app's tracker, since it's parser and DSL behavior. Filed there 2021.",
+      "base": "11b2b1061f7a3f7cc9f2899c0f7ed1a652d480e0",
+      "fix": "4288294cb71fa8e664d5cba91522e217c716e660",
+      "testFiles": [
+        "src/tests/cycle-breaks.spec.ts"
+      ],
+      "test": [
+        "node_modules/.bin/jest",
+        "src/tests"
+      ]
+    }
+  ]
+}

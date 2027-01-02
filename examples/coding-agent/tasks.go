@@ -112,8 +112,9 @@ func taskLabel(repo string, issue int) string {
 // specs maps a repo, by its task file's Name, and an issue to the issue's spec.
 // chakra's are under "".
 var specs = map[string]map[int]*Spec{
-	"":        {498: &spec498, 506: &spec506, 531: &spec531, 544: &spec544, 545: &spec545, 546: &spec546, 560: &spec560, 561: &spec561, 652: &spec652, 661: &spec661},
-	"devloop": {49: &specDevloop49, 57: &specDevloop57},
+	"":          {498: &spec498, 506: &spec506, 531: &spec531, 544: &spec544, 545: &spec545, 546: &spec546, 560: &spec560, 561: &spec561, 652: &spec652, 661: &spec661},
+	"devloop":   {49: &specDevloop49, 57: &specDevloop57},
+	"notations": {69: &specNotations69, 121: &specNotations121},
 }
 
 func loadTasks(path string) (*TaskFile, error) {

@@ -245,6 +245,15 @@ func TestCodingExerciseShellRules(t *testing.T) {
 			"git push":                 false,
 			"go install ./cmd/dagbump": false,
 		},
+		"workspaces/notations.json": {
+			"pnpm exec jest src/tests 2>&1 | tail -20": true,
+			"npx tsc --noEmit -p tsconfig.json":        true,
+			"pnpm test":                                true,
+			"pnpm add left-pad":                        false,
+			"npx some-package":                         false,
+			"pnpm publish":                             false,
+			"node -e 'x()'":                            false,
+		},
 	} {
 		t.Run(file, func(t *testing.T) { codingExerciseShellRules(t, file, scripts) })
 	}
@@ -260,6 +269,8 @@ func codingExerciseShellRules(t *testing.T, file string, scripts map[string]bool
 		t.Fatal(err)
 	}
 	cfg.LanguageServers, cfg.RepoMap = nil, false
+	// The named commands need their programs, and CI's Go jobs have no pnpm.
+	cfg.Exec.Commands = nil
 	if runtime.GOOS != "darwin" {
 		cfg.Exec.Sandbox = exec.Unconfined()
 	}

@@ -158,6 +158,28 @@ func (l *Lab) Probe(name, dir string) (string, error) {
 	return l.Bin("probe-"+name, dir, "./specprobe", "-overlay", overlay)
 }
 
+// Node runs tasks/testdata/probes/<name>.mts in a TypeScript tree, and returns
+// what it prints. The tree needs tsx in its packages. The file is outside the
+// tree, so the probe imports the tree's code by its working directory.
+func (l *Lab) Node(name string, args ...string) (string, error) {
+	file, err := l.tree.do("node "+name, func() (string, error) {
+		src, err := probes.ReadFile("tasks/testdata/probes/" + name + ".mts")
+		if err != nil {
+			return "", err
+		}
+		file := filepath.Join(l.tree.bin, name+".mts")
+		return file, os.WriteFile(file, src, 0o644)
+	})
+	if err != nil {
+		return "", err
+	}
+	r, err := l.Command(".", nil, "node", append([]string{"--import", "tsx", file}, args...)...)
+	if err == nil && r.Exit != 0 {
+		err = fmt.Errorf("the %s probe exits %d: %s", name, r.Exit, strings.TrimSpace(r.Out))
+	}
+	return r.Out, err
+}
+
 // Result is what a command printed, and its exit code.
 type Result struct {
 	Out  string // stdout and stderr together
