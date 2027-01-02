@@ -156,7 +156,7 @@ refinement of shipped primitives.
 | Structured output *inside the loop* | Mastra, Genkit, Eino | ✅ **shipped** (#931) |
 | Durable suspend/resume workflows; branch/parallel | Mastra, Eino, agno-Go, Genkit | 🟡 `durable` (#641): suspend, resume, parallel steps and acyclic graphs; conditional branches stay out (A8) |
 | RAG pipeline (chunk/embed/retrieve/index) | Mastra, Eino, Genkit, agno-Go | 🟡 recall path shipped; standalone doc-RAG VectorStore tracked (#1021) |
-| Prompt versioning / templating | Genkit (Dotprompt) | ❌ still minimal (`Instructions` + skills) — no issue |
+| Prompt versioning / templating | Genkit (Dotprompt) | 🟡 a preset holds a prompt with its tools and limits (#811). No versions or templates, and no issue |
 | Voice (STT/TTS) | Mastra only | 🟡 speech-to-speech sessions shipped on OpenAI's Realtime API (#625). The record keeps only what the caller heard (#626), and they can talk while a tool runs (#628) |
 
 mcpkit has moved from "behind on memory/multi-agent/evals" to **at or ahead of the Go field** on

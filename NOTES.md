@@ -2259,8 +2259,29 @@ it.
   v0.5.2, and it failed. `check_dep_consistency` caught the split, and `otel/log` moved ahead of
   the `otelslog` bridge. Re-tidying every module against mcpkit main superseded it.
 
+### A prompt, a preset and a step limit (#695, #811)
+
+`presets.GraphQuery` is code. The presets of `surfaces/presets` are files: a prompt, some tools and
+limits, picked with `--preset` or for each session. A profile says whose agent it is, and a preset
+says how it behaves.
+
+- **Measure a prompt line on small traps, then on real issues.** `make coding-agent-habits` runs 11
+  small repos in minutes, and a line that works there can still hurt a real issue. "Do everything that
+  was asked" read well, and the agent then left a contradicting test alone in 5 of 15 runs, down from 12.
+- **A low step limit can look like a bad prompt.** At 150 steps the new prompt got 3 of 28 spec cases
+  on #498, and the old one 19. At 250 both got 17 of 21. Before you drop a prompt, raise the limit.
+- **The note about steps left makes an agent stop early.** One stopped at step 228 of 250 with a test
+  still failing. So a session that somebody watches has no limit and no note.
+- **A filter on the tools goes last.** A connection's `editTools` come after the other tools, and they
+  brought edits back to a read-only session until the filter moved behind them.
+- **A preset can only make shell rules stricter.** `exec.ShellConfig.MoreRules` is a second set, and
+  the stricter of the two answers decides. Joined into one list, a preset's longer prefix would win.
+
 ## Testing
 
+- **A scripted run can't use dogfood's workspace file.** That file starts `gopls` and asks for a
+  sandbox. A developer's Mac has both and a GitHub runner has neither, so `TestHabitsRunScripted` passed
+  here and failed there. Local CI runs on the Mac too. Use `stubWorkspace` in `examples/coding-agent`.
 - **Rerun local CI through the server, so both of its results update.** A run posts two results
   on the head: the `ci/local` status and the `local-ci` check. `scripts/local-ci local-ci
   --branch <b>` updates only `ci/local`, and the PR keeps showing the old `local-ci` failure.
