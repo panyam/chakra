@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // edit replaces old with new in one file of the module.
@@ -129,13 +130,23 @@ func (t task) prompt() string {
 // base is the correct shopkit module.
 func base() (string, error) { return fixture("base") }
 
-// fixture is the correct module in testdata/name.
-func fixture(name string) (string, error) {
+// packageDir is this package's directory. Every case asks for it, so go list
+// runs once per process.
+var packageDir = sync.OnceValues(func() (string, error) {
 	out, err := exec.Command("go", "list", "-f", "{{.Dir}}", "github.com/panyam/chakra/examples/agents/codefix").Output()
 	if err != nil {
 		return "", fmt.Errorf("codefix: finding the fixture: %w", err)
 	}
-	return filepath.Join(strings.TrimSpace(string(out)), "testdata", name), nil
+	return strings.TrimSpace(string(out)), nil
+})
+
+// fixture is the correct module in testdata/name.
+func fixture(name string) (string, error) {
+	dir, err := packageDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "testdata", name), nil
 }
 
 // workspace copies the module into a new directory under parent and brings
@@ -198,7 +209,8 @@ func replace(path, old, new string) error {
 // runTests runs go test ./... in dir and returns its output and whether it
 // passed. With count above 1 it runs each test that many times, and fails
 // if any run fails. -trimpath lets two copies of the module share go's test
-// cache, so a passing package another case already ran is cached.
+// cache, so a passing package another case already ran is cached. It keeps the
+// caller's GOFLAGS, since CI sets -p there to limit the load.
 func runTests(dir string, count int) (string, bool) {
 	args := []string{"test", "-trimpath"}
 	if count > 1 {
@@ -206,7 +218,7 @@ func runTests(dir string, count int) (string, bool) {
 	}
 	cmd := exec.Command("go", append(args, "./...")...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod")
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS="+os.Getenv("GOFLAGS")+" -mod=mod")
 	out, err := cmd.CombinedOutput()
 	return string(out), err == nil
 }

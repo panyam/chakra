@@ -37,8 +37,8 @@ GOTESTFLAGS ?= -race -timeout 300s
 
 # examples/agents gets 600s, added after GOTESTFLAGS so it wins. Its ladders run
 # real work per case: codefix runs go test in a copy of a module, and its
-# packages run in parallel. codefix takes about 95s alone and 180-300s in CI,
-# with codeq, wordprob and the root package at 170-225s (#518).
+# packages run in parallel. On a busy machine the root package takes about
+# 245s, codeq 170s, analyst 115s and codefix 70s (#518).
 AGENTS_TIMEOUT := -timeout 600s
 
 # How many modules test, test-examples and vet run at once. CI sets it from the
