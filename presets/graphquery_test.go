@@ -327,6 +327,23 @@ func TestGraphQueryRequiresAProvider(t *testing.T) {
 	}
 }
 
+func TestGraphQueryRetrieversGetThePrincipal(t *testing.T) {
+	r := newRig(t, chakratest.StubTurn{Text: "answer"})
+	maya := &core.Claims{Subject: "maya"}
+	r.q.Principal = func(context.Context) *core.Claims { return maya }
+	var got *core.Claims
+	r.q.Retrievers = []memory.Retriever{memory.NewRetriever("sample", func(_ context.Context, q memory.RetrievalQuery) ([]memory.Snippet, error) {
+		got = q.Principal
+		return nil, nil
+	})}
+	if _, err := r.run(t); err != nil {
+		t.Fatal(err)
+	}
+	if got != maya {
+		t.Errorf("the retriever got principal %v, want maya", got)
+	}
+}
+
 // A host swaps one stage and drops another by name, and appends its own.
 func TestReplaceAndRemoveWorkByName(t *testing.T) {
 	cfg, err := GraphQuery{Provider: llama{chakratest.NewStubProvider()}, Retrievers: []memory.Retriever{

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	agent "github.com/panyam/chakra"
@@ -205,6 +206,37 @@ func TestRetrievalInfoIsWireSafe(t *testing.T) {
 		return
 	}
 	t.Fatal("no retrieval event")
+}
+
+func TestRetrieversGetThePrincipal(t *testing.T) {
+	type userKey struct{}
+	var mu sync.Mutex
+	var asked []*core.Claims
+	note := NewRetriever("notes", func(_ context.Context, q RetrievalQuery) ([]Snippet, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, q.Principal)
+		return nil, nil
+	})
+	reads := 0
+	cfg := RetrievalConfig{Retrievers: []Retriever{note, note}, Principal: func(ctx context.Context) *core.Claims {
+		reads++
+		who, _ := ctx.Value(userKey{}).(*core.Claims)
+		return who
+	}}
+	stage := NewRetrievalStage(cfg)
+	maya := &core.Claims{Subject: "maya", Tenant: "acme"}
+	for _, who := range []*core.Claims{maya, nil} {
+		asked, reads = nil, 0
+		ctx := context.WithValue(context.Background(), userKey{}, who)
+		view := agent.StepView{Messages: []agent.Message{{Role: agent.RoleUser, Text: "hi"}}}
+		if _, err := stage.Run(ctx, agent.StepInfo{Step: 1, Emit: func(agent.Event) {}}, view); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(asked, []*core.Claims{who, who}) || reads != 1 {
+			t.Errorf("principal %v: retrievers got %v after %d reads, want it twice after one read", who, asked, reads)
+		}
+	}
 }
 
 func TestRetrievalKeepsOneCopyOfADuplicate(t *testing.T) {
