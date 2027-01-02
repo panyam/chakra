@@ -1,0 +1,45 @@
+{
+  "name": "devloop",
+  "repo": "../../../../../devloop/main",
+  "clone": "https://github.com/panyam/devloop",
+  "config": "../config.json",
+  "workspace": "../workspaces/devloop.json",
+  "testPrefix": [
+    "go",
+    "test"
+  ],
+  "tasks": [
+    {
+      "issue": 57,
+      "pr": 59,
+      "title": "dagbump: list and plan --changed skip a project whose .dagbump.yaml fails to load",
+      "body": "Found while working on PR for #39.\n\nA project with a broken `.dagbump.yaml` (for example `version_files: [{file: Dockerfile, match: 'VERSION=\\S+'}]`) gets a `LoadErr` and no units.\n\n- `dagbump release kit` and `dagbump plan kit` now name the error (#39).\n- `dagbump list` prints no row for the project.\n- `dagbump status` and `plan --changed` count it as having nothing to release.\n\nExpected: `list` shows the project with its load error, and `status` and `plan --changed` report it as a clone warning.",
+      "base": "b56a38b91ea61315c1ae3beed4e29f41217231dd",
+      "fix": "ca611b4b85c5efcdc416fab645fcfd6433243aa2",
+      "testFiles": [
+        "dagbump/loaderr_test.go"
+      ],
+      "test": [
+        "go",
+        "test",
+        "./dagbump"
+      ]
+    },
+    {
+      "issue": 49,
+      "pr": 50,
+      "title": "dagbump: npm-only apps with a private package.json never join a plan",
+      "body": "Suppose `web` is an npm-only app whose package.json has `\"private\": true` and depends on `@demo/uikit`. uikit releases in a cascade. `dagbump plan` leaves web out, so web never moves to the new uikit.\n\n`graph.go` builds the npm edge with `Propagates: !n.Private && d.Section != \"devDependencies\"`. The plan follows only propagating edges when it collects dependents. An app's package.json is nearly always private, so an npm-only app never joins a plan. `graph` also shows it with no dependencies.\n\nGo apps don't hit this, because an app's root module counts as tagged. An app with both Go and npm edges is fine too. Its Go edge pulls it into the plan, and then its npm updates run. That's how notation got its npm updates in the Nov 30 run.\n\nThe dagbump talk demo (five fixture repos) shows it. `web` depends on `@demo/uikit` and never appears in `dagbump plan base`.\n\nProposal:\n1. A private package in an app unit pulls that unit into the plan as an `update`. A private package in a lib still doesn't force a release, since examples and docs sites are private too.\n2. `graph` lists the dependency for an npm-only app.\n\nAlso in this fix: after `plan --write --carry`, the summary line still says \"2 release(s) need bump and notes\" when both units carried their notes. It should count only the units without notes.\n",
+      "base": "99dfc310af10106060261ae26ea254d4fcab8688",
+      "fix": "f955f0188bda898ea6aea58ad0480e1802035fd0",
+      "testFiles": [
+        "dagbump/npmapp_test.go"
+      ],
+      "test": [
+        "go",
+        "test",
+        "./dagbump"
+      ]
+    }
+  ]
+}

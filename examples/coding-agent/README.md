@@ -9,6 +9,7 @@ second signal.
 ```sh
 make coding-agent-exercise LIVE=deepseek          # every task in tasks/chakra.json
 make coding-agent-exercise LIVE=deepseek CA_ONLY=661,641
+make coding-agent-exercise LIVE=deepseek CA_TASKS=tasks/devloop.json  # another repo's issues
 make coding-agent-exercise AGENT=codex CA_ONLY=661  # Codex on the same task
 make coding-agent-exercise AGENT=claude CA_ONLY=661 # Claude Code on the same task
 make coding-agent-exercise LIVE=deepseek CA_TASKS=tasks/handedit.json  # somebody edits a file mid-run
@@ -51,7 +52,7 @@ total tasks=2 spec=4/4 tests=2/2 pr_tests=2/2 edited=2/2 median_other_asks=0 $0.
 | `edits` | `edit_file` and `apply_patch` calls that applied, out of all of them |
 | `edit_chars` | the text in those calls, both the anchors that find a place and the new text. `write_file` is left out |
 | `edit_call` | which tool call first changed a file, or `-` for none. Agents count steps differently, so compare two agents on this |
-| `outside` | calls that looked where the fix may be: another checkout of the repo, a released copy in the Go module cache, or GitHub. Read `outside.log` before you trust that score |
+| `outside` | calls that looked where the fix may be: another checkout of the repo, a released copy in the Go module cache or a `node_modules`, or GitHub. Read `outside.log` before you trust that score |
 | `tokens`, `$` | input and output tokens over every call, and their price. `$?` means the connection has no `price` |
 | `hand_edit` | only for a task with a `handEdit`. See below |
 
@@ -182,11 +183,41 @@ A task file names the repo, the config, the workspace and the test command, then
 are relative to the file.
 
 - `go run . -pick 150` lists candidates from the last 150 merged PRs. A candidate closed exactly
-  one issue and changed a Go test file. Choose by hand, since a PR graded by a benchmark run
+  one issue and changed a test file, by the task file's `testMatch`. Choose by hand, since a PR graded by a benchmark run
   isn't a coding task.
 - `go run . -check` runs no agent. It shows that a spec's `Issue` cases fail at the base commit and
   pass at the fix, and that its `Guard` cases pass at both. A case that passes at base can't tell a
   fix from no fix. A task with no spec is judged on its PR tests instead.
+
+### Other repos
+
+Say the agent scores well on this repo's issues. It may only be good at this repo. So two more task
+files replay issues from other repos:
+
+| Task file | Repo | Tasks | A spec's cases run |
+|---|---|---|---|
+| `tasks/devloop.json` | [devloop](https://github.com/panyam/devloop), in Go | #57, #49 | `dagbump` over small git repos that the case makes |
+| `tasks/notations.json` | [notations](https://github.com/panyam/notations), in TypeScript | #69, #121 | a probe that loads some notation and prints the layout |
+
+```sh
+go run . -check -tasks tasks/notations.json
+```
+
+- **Checkouts.** The task file's `repo` is a path on your machine, relative to the file. Without a
+  checkout there, the run stops and prints the `git clone` command. CI has neither repo, so run
+  `-check` by hand after you change a spec or the repo's setup.
+- **Names.** The file's `name` goes in front of each issue number, as in `devloop-57`. `specs` in
+  `tasks.go` maps the name and the number to a spec. `CA_ONLY` still takes the bare number.
+- **Setup.** A TypeScript checkout needs its packages before any test can run. The `setup` command
+  installs them in the agent's tree and in each tree a spec grades.
+- **The same agent.** Both files use `config.json`. It has dogfood's connections and limits with
+  other instructions, and a test fails when the two differ. Each repo has its own workspace
+  file under `workspaces/`, with its test commands and shell rules.
+- **TypeScript probes.** `Lab.Node` runs a `.mts` file from `tasks/testdata/probes/` in the tree.
+- **Only what the issue asks.** A PR often fixes a second bug on the way. At notations 121's base, a
+  `\cycle` inside a section doesn't start a new line either. The PR fixed it too. The issue
+  never mentions it, so no case tests it. `-spec` prints why each case fails at base. Read those lines.
+- `-mutants` works on Go code only, and "changed from base" runs for chakra's tasks only.
 
 ## Specs
 
@@ -213,7 +244,7 @@ go run . -spec -only 661 -diffs deepseek=tasks/testdata/runs/deepseek
   deepseek changed main-subagent-source-ids-repeat: runner-event.tool-end payload.ToolSource: "subagent:helper" → nothing
 ```
 
-A spec is Go in this module, such as `spec661.go`, and `specs` maps an issue to it. Nothing in it
+A spec is Go in this module, such as `spec661.go`, and `specs` in `tasks.go` maps an issue to it. Nothing in it
 imports the agent's code, so a rename can't fail it. Most runs go through `agentchat exec --json`,
 against a scripted model and a stub MCP server. The same inputs give the same
 frames, so a verdict repeats.
@@ -244,7 +275,7 @@ package or type name.
 - **Out of reach.** #560's gate records every decision and denies on a decider's error. Both are Go
   calls that no program shows, so no case covers them.
 - **Sources.** An `Issue` case quotes its issue, and `TestSpecQuotesTheIssue` fails unless the
-  quote appears in the task's body word for word. A `Guard` checks something base already does. An
+  quote appears in the task's title or body word for word. A `Guard` checks something base already does. An
   `Extension` says who decided it belongs.
 - **Reference models.** `wantSource` and `wantStuckEnds` state #661's rules once, as functions of
   the config and the script. A reviewer argues with those few lines, not with scattered values.

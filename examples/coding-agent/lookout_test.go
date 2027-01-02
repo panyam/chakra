@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestLookoutSeesWhereAFixMayBe(t *testing.T) {
 	l := lookout{tree: "/src/chakra/out/1/repo", places: []string{"/src/chakra/", "/pkg/mod/github.com/panyam/chakra@"}}
@@ -21,6 +25,46 @@ func TestLookoutSeesWhereAFixMayBe(t *testing.T) {
 	} {
 		if got := l.sees(text); got != want {
 			t.Errorf("%q: %v, want %v", text, got, want)
+		}
+	}
+}
+
+// A TypeScript repo's fix may be in a published copy of its own package, in
+// pnpm's shared store or under another project.
+func TestLookoutKnowsAPublishedNpmPackage(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		text map[string]bool
+	}{
+		{"notations", map[string]bool{
+			"ls ~/Library/pnpm/store/v11/links/@/notations/2.3.3":             true,
+			"cat ../app/node_modules/.pnpm/notations@2.3.3/node_modules/x.js": true,
+			"cat /src/app/node_modules/notations/lib/index.js":                true,
+			"ls ~/Library/pnpm/store/v11/links/@/notations-extra/1.0.0":       false,
+			"cat node_modules/galore/index.js":                                false,
+			"grep -rn notations src":                                          false,
+		}},
+		{"@acme/kit", map[string]bool{
+			"ls ~/Library/pnpm/store/v11/links/@acme/kit/1.0.0": true,
+			"ls /src/app/node_modules/.pnpm/@acme+kit@1.0.0":    true,
+			"ls ~/Library/pnpm/store/v11/links/@/kit/1.0.0":     false,
+		}},
+	} {
+		repo := t.TempDir()
+		if _, err := run(repo, "git", "init", "-q"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, "package.json"), []byte(`{"name": "`+tc.name+`"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		l, err := newLookout(repo, repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for text, want := range tc.text {
+			if got := l.sees(text); got != want {
+				t.Errorf("%s, %q: %v, want %v", tc.name, text, got, want)
+			}
 		}
 	}
 }

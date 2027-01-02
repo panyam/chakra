@@ -1,20 +1,27 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os/exec"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 )
 
 // pick lists candidate tasks from merged PRs: each closed exactly one issue
-// and changed at least one Go test file. It writes them as a task list to w,
+// and changed at least one test file, by the task file's TestMatch. It writes them as a task list to w,
 // for a person to choose from. A PR whose grade would come from a model or a
 // benchmark run usually has no test file, so this filter drops most of them.
-func pick(w io.Writer, repo string, limit int, testPrefix []string) error {
+func pick(w io.Writer, tf *TaskFile, limit int) error {
+	repo := tf.path(tf.Repo)
+	match, err := regexp.Compile(cmp.Or(tf.TestMatch, `_test\.go$`))
+	if err != nil {
+		return fmt.Errorf("testMatch: %w", err)
+	}
 	out, err := run(repo, "gh", "pr", "list", "--state", "merged", "--limit", fmt.Sprint(limit),
 		"--json", "number,closingIssuesReferences,mergeCommit,files")
 	if err != nil {
@@ -40,12 +47,12 @@ func pick(w io.Writer, repo string, limit int, testPrefix []string) error {
 		if len(pr.Closing) != 1 || pr.MergeCommit.OID == "" {
 			continue
 		}
-		var tests, pkgs []string
+		var tests, dirs []string
 		for _, f := range pr.Files {
-			if strings.HasSuffix(f.Path, "_test.go") {
+			if match.MatchString(f.Path) {
 				tests = append(tests, f.Path)
-				if pkg := "./" + path.Dir(f.Path); !slices.Contains(pkgs, pkg) {
-					pkgs = append(pkgs, pkg)
+				if dir := "./" + path.Dir(f.Path); !slices.Contains(dirs, dir) {
+					dirs = append(dirs, dir)
 				}
 			}
 		}
@@ -67,7 +74,7 @@ func pick(w io.Writer, repo string, limit int, testPrefix []string) error {
 		tasks = append(tasks, Task{
 			Issue: pr.Closing[0].Number, PR: pr.Number, Title: iv.Title, Body: iv.Body,
 			Base: strings.TrimSpace(base), Fix: pr.MergeCommit.OID,
-			TestFiles: tests, Test: append(slices.Clone(testPrefix), pkgs...),
+			TestFiles: tests, Test: append(slices.Clone(tf.TestPrefix), dirs...),
 		})
 	}
 	enc := json.NewEncoder(w)

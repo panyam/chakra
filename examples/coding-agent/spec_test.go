@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math/rand/v2"
@@ -101,7 +102,7 @@ func TestSourcesMatch(t *testing.T) {
 // A seed gives the same input every time, and the tool-source fuzzer
 // soon makes a child reuse its parent's call id.
 func TestFuzzersAreSeeded(t *testing.T) {
-	for issue, spec := range specs {
+	for issue, spec := range specs[""] {
 		for _, f := range spec.Fuzz {
 			if f.Do != nil {
 				continue
@@ -136,15 +137,24 @@ func TestFuzzersAreSeeded(t *testing.T) {
 // Every issue case quotes its issue word for word, so a case can't claim a
 // sentence the issue doesn't have.
 func TestSpecQuotesTheIssue(t *testing.T) {
-	tf, err := loadTasks("tasks/chakra.json")
+	for repo := range specs {
+		t.Run(cmp.Or(repo, "chakra"), func(t *testing.T) { specQuotesTheIssue(t, repo) })
+	}
+}
+
+func specQuotesTheIssue(t *testing.T, repo string) {
+	tf, err := loadTasks("tasks/" + cmp.Or(repo, "chakra") + ".json")
 	if err != nil {
 		t.Fatal(err)
 	}
+	if tf.Name != repo {
+		t.Errorf("the task file is called %q, and its specs are under %q", tf.Name, repo)
+	}
 	bodies := map[int]string{}
 	for _, task := range tf.Tasks {
-		bodies[task.Issue] = task.Body
+		bodies[task.Issue] = task.Title + "\n" + task.Body
 	}
-	for issue, spec := range specs {
+	for issue, spec := range specs[repo] {
 		body, ok := bodies[issue]
 		if !ok {
 			t.Errorf("spec for #%d, and no such task", issue)
@@ -183,7 +193,7 @@ func TestSpecRunsOnThisCheckout(t *testing.T) {
 	tr := thisCheckout(t)
 	ctx := context.Background()
 	var cases []Case
-	for issue, spec := range specs {
+	for issue, spec := range specs[""] {
 		for _, c := range spec.Cases {
 			if c.Changed == "" {
 				c.ID = fmt.Sprintf("%d-%s", issue, c.ID)
@@ -196,7 +206,7 @@ func TestSpecRunsOnThisCheckout(t *testing.T) {
 			t.Errorf("#%s: %s", cases[i].ID, whys[0])
 		}
 	}
-	for issue, spec := range specs {
+	for issue, spec := range specs[""] {
 		for _, f := range spec.Fuzz {
 			if res := runFuzz(ctx, tr, f, 4, t.TempDir()); res.Fail > 0 {
 				t.Errorf("#%d fuzz %s: %d of 4 seeds fail; seed %d: %s\n  input: %s", issue, f.ID, res.Fail, res.FirstSeed, res.First, res.Input)

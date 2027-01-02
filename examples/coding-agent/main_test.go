@@ -330,7 +330,7 @@ func TestSpecGiven(t *testing.T) {
 // An assumption's text goes to the agent, so it can't mention how the PR or
 // another run did it.
 func TestAssumptionsGiveAwayNoRun(t *testing.T) {
-	for issue, spec := range specs {
+	for issue, spec := range specs[""] {
 		for _, a := range spec.assumptions() {
 			if low := strings.ToLower(a); strings.Contains(low, "pr #") || strings.Contains(low, "agent run") || strings.Contains(low, "the issue") {
 				t.Errorf("#%d: %q", issue, a)

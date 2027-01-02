@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -138,7 +137,7 @@ func writeRun(dir, live, arm, commit string, started time.Time, results []result
 		}
 		doc.Rows = append(doc.Rows, runRow{
 			Error:  lost,
-			Task:   strconv.Itoa(r.Issue),
+			Task:   taskID(r.Repo, r.Issue),
 			Setup:  arm + "/" + live,
 			Scores: r.scores(),
 			Tools:  r.Tools,

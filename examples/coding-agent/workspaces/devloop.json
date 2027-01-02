@@ -1,0 +1,198 @@
+{
+  "skills": {
+    "dirs": [
+      ".agents/skills",
+      ".claude/skills"
+    ]
+  },
+  "repoMap": true,
+  "languageServers": [
+    {
+      "command": [
+        "gopls"
+      ],
+      "extensions": [
+        ".go"
+      ],
+      "languageId": "go"
+    }
+  ],
+  "exec": {
+    "sandbox": "platform",
+    "commands": [
+      {
+        "name": "test",
+        "argv": [
+          "go",
+          "test"
+        ],
+        "description": "Run the Go tests of the named packages, e.g. ./dagbump or ./cmd/... Pass package paths only.",
+        "args": {
+          "max": 3,
+          "match": "\\./[\\w./-]*(\\.\\.\\.)?",
+          "paths": true
+        },
+        "readOnly": true,
+        "timeout": "5m"
+      },
+      {
+        "name": "test_all",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "description": "Run every test. Slow: use it to confirm a finished change, and run_test while iterating.",
+        "readOnly": true,
+        "timeout": "10m"
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "description": "go vet every package.",
+        "readOnly": true,
+        "timeout": "5m"
+      },
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "./..."
+        ],
+        "description": "Compile every package.",
+        "readOnly": true,
+        "timeout": "5m"
+      }
+    ],
+    "shell": {
+      "timeout": "5m",
+      "rules": [
+        {
+          "prefix": [
+            "go",
+            [
+              "test",
+              "vet",
+              "build",
+              "list",
+              "env",
+              "version",
+              "doc"
+            ]
+          ],
+          "decision": "allow"
+        },
+        {
+          "prefix": [
+            [
+              "gofmt"
+            ]
+          ],
+          "decision": "allow"
+        },
+        {
+          "prefix": [
+            "git",
+            [
+              "status",
+              "diff",
+              "log",
+              "show",
+              "grep",
+              "blame"
+            ]
+          ],
+          "decision": "allow"
+        },
+        {
+          "prefix": [
+            [
+              "ls",
+              "cat",
+              "head",
+              "tail",
+              "wc",
+              "grep",
+              "rg",
+              "pwd",
+              "find",
+              "which",
+              "echo"
+            ]
+          ],
+          "decision": "allow"
+        },
+        {
+          "prefix": [
+            "cd"
+          ],
+          "decision": "allow",
+          "justification": "the rest of the script is judged on its own, and a folder outside the session still asks"
+        },
+        {
+          "prefix": [
+            "sed",
+            "-n"
+          ],
+          "decision": "allow",
+          "justification": "prints line ranges, often of module sources outside the workspace; the sandbox confines a w command's write to the workspace"
+        },
+        {
+          "prefix": [
+            "rm",
+            [
+              "-rf",
+              "-fr",
+              "-r",
+              "-R"
+            ]
+          ],
+          "decision": "prompt",
+          "justification": "recursive delete; checkpoints don't cover it"
+        },
+        {
+          "prefix": [
+            "git",
+            "reset",
+            "--hard"
+          ],
+          "decision": "prompt",
+          "justification": "discards uncommitted work"
+        },
+        {
+          "prefix": [
+            "git",
+            "branch",
+            [
+              "-D",
+              "--delete"
+            ]
+          ],
+          "decision": "prompt",
+          "justification": "deletes a branch"
+        },
+        {
+          "prefix": [
+            "git",
+            "clean"
+          ],
+          "decision": "prompt",
+          "justification": "deletes untracked files"
+        },
+        {
+          "prefix": [
+            "git",
+            "push"
+          ],
+          "decision": "prompt",
+          "justification": "publishes the branch"
+        }
+      ]
+    }
+  }
+}

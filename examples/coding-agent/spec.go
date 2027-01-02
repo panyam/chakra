@@ -361,13 +361,13 @@ func decodeRun(out []byte) Run {
 	return r
 }
 
-// prepareTree extracts commit from repo into dir, and applies diff when
-// given. The tree's binaries go in dir's sibling <label>-bin.
-func prepareTree(ctx context.Context, repo, commit, diff, dir, label string) (*tree, error) {
+// prepareTree extracts commit from tf's repo into dir, applies diff when
+// given, and runs the repo's setup. The tree's binaries go in dir's sibling <label>-bin.
+func prepareTree(ctx context.Context, tf *TaskFile, commit, diff, dir, label string) (*tree, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	archive := exec.CommandContext(ctx, "git", "-C", repo, "archive", commit)
+	archive := exec.CommandContext(ctx, "git", "-C", tf.path(tf.Repo), "archive", commit)
 	untar := exec.CommandContext(ctx, "tar", "-x", "-C", dir)
 	pipe, err := archive.StdoutPipe()
 	if err != nil {
@@ -391,6 +391,9 @@ func prepareTree(ctx context.Context, repo, commit, diff, dir, label string) (*t
 		if out, err := run(dir, "git", "apply", abs); err != nil {
 			return nil, fmt.Errorf("apply %s: %v\n%s", diff, err, out)
 		}
+	}
+	if err := tf.setup(dir); err != nil {
+		return nil, err
 	}
 	return newTree(dir, filepath.Join(filepath.Dir(dir), label+"-bin"), label)
 }
@@ -459,7 +462,7 @@ func gradeSpec(ctx context.Context, task Task, wt, dir string) (*specScore, erro
 	if err != nil {
 		return nil, err
 	}
-	for _, why := range reportSpec(ctx, task.Issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log) {
+	for _, why := range reportSpec(ctx, task.label(), spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log) {
 		if why[0] == "" {
 			score.Pass++
 		}
@@ -474,7 +477,7 @@ const gradeSeeds = 10
 // checkSpec grades base and fix, and returns what is wrong with the spec. An
 // issue case has to fail at base and pass at fix, since one that passes at
 // base can't tell a fix from no fix. A guard has to pass at both.
-func checkSpec(ctx context.Context, repo string, t Task, dir string) ([]string, error) {
+func checkSpec(ctx context.Context, tf *TaskFile, t Task, dir string) ([]string, error) {
 	spec := t.spec()
 	if spec == nil {
 		return nil, nil
@@ -482,11 +485,11 @@ func checkSpec(ctx context.Context, repo string, t Task, dir string) ([]string, 
 	if err := os.RemoveAll(dir); err != nil {
 		return nil, err
 	}
-	base, err := prepareTree(ctx, repo, t.Base, "", filepath.Join(dir, "trees", "base"), "base")
+	base, err := prepareTree(ctx, tf, t.Base, "", filepath.Join(dir, "trees", "base"), "base")
 	if err != nil {
 		return nil, err
 	}
-	fix, err := prepareTree(ctx, repo, t.Fix, "", filepath.Join(dir, "trees", "fix"), "fix")
+	fix, err := prepareTree(ctx, tf, t.Fix, "", filepath.Join(dir, "trees", "fix"), "fix")
 	if err != nil {
 		return nil, err
 	}
@@ -781,13 +784,13 @@ type specOptions struct{ seeds, mutants int }
 // runSpec grades base, fix and each candidate against one task's spec, and
 // writes a table to w.
 func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []candidate, o specOptions, out string, w io.Writer) error {
-	work := filepath.Join(out, fmt.Sprintf("spec-%d", task.Issue))
+	work := filepath.Join(out, "spec-"+task.id())
 	if err := os.RemoveAll(work); err != nil {
 		return err
 	}
 	var trees []*tree
 	add := func(commit, diff, label string) error {
-		t, err := prepareTree(ctx, tf.path(tf.Repo), commit, diff, filepath.Join(work, "trees", label), label)
+		t, err := prepareTree(ctx, tf, commit, diff, filepath.Join(work, "trees", label), label)
 		if err != nil {
 			return err
 		}
@@ -802,18 +805,21 @@ func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []c
 	}
 	for _, c := range cands {
 		if err := add(task.Base, c.Diff, c.Label); err != nil {
-			fmt.Fprintf(w, "#%d %s: %v\n", task.Issue, c.Label, err)
+			fmt.Fprintf(w, "%s %s: %v\n", task.label(), c.Label, err)
 		}
 	}
 	runs := filepath.Join(work, "runs")
-	whys := reportSpec(ctx, task.Issue, spec, trees, o.seeds, runs, w)
-	if err := reportFrames(ctx, spec, whys, trees, runs, w); err != nil {
-		return err
+	whys := reportSpec(ctx, task.label(), spec, trees, o.seeds, runs, w)
+	// The frames and the scenarios are agentchat's, and only chakra has one.
+	if tf.Name == "" {
+		if err := reportFrames(ctx, spec, whys, trees, runs, w); err != nil {
+			return err
+		}
 	}
 	if o.mutants == 0 {
 		return nil
 	}
-	return reportMutants(ctx, tf.path(tf.Repo), task, spec, o.mutants, filepath.Join(work, "mutants"), w)
+	return reportMutants(ctx, tf, task, spec, o.mutants, filepath.Join(work, "mutants"), w)
 }
 
 // tableRow writes one row of a spec's table, with a cell for each tree.
@@ -827,8 +833,8 @@ func tableRow(w io.Writer, name, source string, cells []string) {
 
 // reportSpec runs every case and fuzzer of spec on each tree, and writes
 // the table. It returns runCases' answers.
-func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) [][]string {
-	fmt.Fprintf(w, "#%d spec: %d cases, %d fuzzers x %d seeds\n", issue, len(spec.Cases), len(spec.Fuzz), seeds)
+func reportSpec(ctx context.Context, label string, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) [][]string {
+	fmt.Fprintf(w, "%s spec: %d cases, %d fuzzers x %d seeds\n", label, len(spec.Cases), len(spec.Fuzz), seeds)
 	row := func(name, source string, cells []string) { tableRow(w, name, source, cells) }
 	var labels []string
 	for _, t := range trees {
