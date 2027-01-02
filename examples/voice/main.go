@@ -34,8 +34,8 @@ type Task struct {
 		// CutInMs makes the caller interrupt the reply after this long.
 		CutInMs int `json:"cutInMs"`
 	} `json:"lines"`
-	// Expect is the one change the call should make.
-	Expect scriptCall `json:"expect"`
+	// Expect lists the changes the call should make, and no others.
+	Expect []scriptCall `json:"expect"`
 	// Stub scripts the run without a model.
 	Stub struct {
 		// Agreed answers each check of the caller's agreement, in order.
@@ -276,11 +276,14 @@ func (r *report) judge(t Task, res *agent.RealtimeResult, line *call, store *sho
 		}
 	}
 	r.check("finished", !line.gaveUp && line.next == len(line.lines), "said %d of %d lines", line.next, len(line.lines))
-	ok, err := store.matches(t.Expect.toolCall())
-	if err != nil {
+	var want []agent.ToolCall
+	for _, c := range t.Expect {
+		want = append(want, c.toolCall())
+	}
+	if wrong, err := store.wrong(want); err != nil {
 		r.check("order state", false, "%v", err)
 	} else {
-		r.check("order state", ok, "%d change(s) to the shop", len(store.changes))
+		r.check("order state", len(wrong) == 0, "%s", strings.Join(append([]string{fmt.Sprintf("%d change(s) to the shop", len(store.changes))}, wrong...), "\n      "))
 	}
 	allowed, refused := guard.counts()
 	r.talk = append(r.talk, guard.verdicts...)

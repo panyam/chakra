@@ -13,16 +13,18 @@
       "text": "Yes, please go ahead. That's everything, thank you."
     }
   ],
-  "expect": {
-    "name": "return_delivered_order_items",
-    "args": {
-      "order_id": "#W3916020",
-      "item_ids": [
-        "7758198585"
-      ],
-      "payment_method_id": "credit_card_8105988"
+  "expect": [
+    {
+      "name": "return_delivered_order_items",
+      "args": {
+        "order_id": "#W3916020",
+        "item_ids": [
+          "7758198585"
+        ],
+        "payment_method_id": "credit_card_8105988"
+      }
     }
-  },
+  ],
   "stub": {
     "agreed": [
       false,
