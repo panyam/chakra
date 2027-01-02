@@ -459,7 +459,7 @@ func gradeSpec(ctx context.Context, task Task, wt, dir string) (*specScore, erro
 	if err != nil {
 		return nil, err
 	}
-	for _, why := range reportSpec(ctx, task.Issue, spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log) {
+	for _, why := range reportSpec(ctx, task.label(), spec, []*tree{t}, gradeSeeds, filepath.Join(work, "runs"), log) {
 		if why[0] == "" {
 			score.Pass++
 		}
@@ -781,7 +781,7 @@ type specOptions struct{ seeds, mutants int }
 // runSpec grades base, fix and each candidate against one task's spec, and
 // writes a table to w.
 func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []candidate, o specOptions, out string, w io.Writer) error {
-	work := filepath.Join(out, fmt.Sprintf("spec-%d", task.Issue))
+	work := filepath.Join(out, "spec-"+task.id())
 	if err := os.RemoveAll(work); err != nil {
 		return err
 	}
@@ -802,13 +802,16 @@ func runSpec(ctx context.Context, tf *TaskFile, task Task, spec *Spec, cands []c
 	}
 	for _, c := range cands {
 		if err := add(task.Base, c.Diff, c.Label); err != nil {
-			fmt.Fprintf(w, "#%d %s: %v\n", task.Issue, c.Label, err)
+			fmt.Fprintf(w, "%s %s: %v\n", task.label(), c.Label, err)
 		}
 	}
 	runs := filepath.Join(work, "runs")
-	whys := reportSpec(ctx, task.Issue, spec, trees, o.seeds, runs, w)
-	if err := reportFrames(ctx, spec, whys, trees, runs, w); err != nil {
-		return err
+	whys := reportSpec(ctx, task.label(), spec, trees, o.seeds, runs, w)
+	// The frames and the scenarios are agentchat's, and only chakra has one.
+	if tf.Name == "" {
+		if err := reportFrames(ctx, spec, whys, trees, runs, w); err != nil {
+			return err
+		}
 	}
 	if o.mutants == 0 {
 		return nil
@@ -827,8 +830,8 @@ func tableRow(w io.Writer, name, source string, cells []string) {
 
 // reportSpec runs every case and fuzzer of spec on each tree, and writes
 // the table. It returns runCases' answers.
-func reportSpec(ctx context.Context, issue int, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) [][]string {
-	fmt.Fprintf(w, "#%d spec: %d cases, %d fuzzers x %d seeds\n", issue, len(spec.Cases), len(spec.Fuzz), seeds)
+func reportSpec(ctx context.Context, label string, spec *Spec, trees []*tree, seeds int, runs string, w io.Writer) [][]string {
+	fmt.Fprintf(w, "%s spec: %d cases, %d fuzzers x %d seeds\n", label, len(spec.Cases), len(spec.Fuzz), seeds)
 	row := func(name, source string, cells []string) { tableRow(w, name, source, cells) }
 	var labels []string
 	for _, t := range trees {

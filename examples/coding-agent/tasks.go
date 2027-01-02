@@ -5,12 +5,18 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 )
 
 // TaskFile lists one repo's tasks: closed issues that one merged PR closed.
 // The exercise gives the agent each issue at the PR's parent commit, then
 // grades its change against the issue's spec.
 type TaskFile struct {
+	// Name is the repo's short name, such as devloop. It goes in front of the
+	// issue number in folder names, the report and run.json, since two repos
+	// can both have an issue 57. chakra's own task files leave it out.
+	Name string `json:"name,omitempty"`
+
 	// Repo is the checkout the worktrees come from, relative to the task
 	// file. The fix commits must be in its history.
 	Repo string `json:"repo"`
@@ -53,6 +59,9 @@ type Task struct {
 	// HandEdit, when set, is a change somebody makes to a file mid-run.
 	HandEdit *HandEdit `json:"handEdit,omitempty"`
 
+	// repo is the task file's Name.
+	repo string
+
 	// ownSpec is the stub task's spec. Every other task's is in specs.
 	ownSpec *Spec
 }
@@ -62,7 +71,35 @@ func (t Task) spec() *Spec {
 	if t.ownSpec != nil {
 		return t.ownSpec
 	}
-	return specs[t.Issue]
+	return specs[t.repo][t.Issue]
+}
+
+// id is the issue number, after the repo's name when the task file has one:
+// 661, or devloop-57. It is the task's folder under -out and its name in
+// run.json.
+func (t Task) id() string { return taskID(t.repo, t.Issue) }
+
+// label is the id in the report. An issue of this repo prints as #661.
+func (t Task) label() string { return taskLabel(t.repo, t.Issue) }
+
+func taskID(repo string, issue int) string {
+	if repo == "" {
+		return strconv.Itoa(issue)
+	}
+	return fmt.Sprintf("%s-%d", repo, issue)
+}
+
+func taskLabel(repo string, issue int) string {
+	if repo == "" {
+		return fmt.Sprintf("#%d", issue)
+	}
+	return taskID(repo, issue)
+}
+
+// specs maps a repo, by its task file's Name, and an issue to the issue's spec.
+// chakra's are under "".
+var specs = map[string]map[int]*Spec{
+	"": {498: &spec498, 506: &spec506, 531: &spec531, 544: &spec544, 545: &spec545, 546: &spec546, 560: &spec560, 561: &spec561, 652: &spec652, 661: &spec661},
 }
 
 func loadTasks(path string) (*TaskFile, error) {
@@ -80,6 +117,7 @@ func loadTasks(path string) (*TaskFile, error) {
 	}
 	tf.dir = filepath.Dir(abs)
 	for i, t := range tf.Tasks {
+		tf.Tasks[i].repo = tf.Name
 		if t.Base == "" || t.Fix == "" || len(t.Test) == 0 {
 			return nil, fmt.Errorf("%s: task %d (#%d) needs base, fix and test", path, i, t.Issue)
 		}

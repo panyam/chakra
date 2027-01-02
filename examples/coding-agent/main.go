@@ -129,14 +129,14 @@ func mainErr(argv []string, stdout io.Writer) error {
 		for _, t := range tasks {
 			sig, err := checkTask(ctx, tf, t, o)
 			if err != nil {
-				return fmt.Errorf("#%d: %w", t.Issue, err)
+				return fmt.Errorf("%s: %w", t.label(), err)
 			}
 			verdict := "ok"
 			if !sig.ok() {
 				verdict = "BAD"
 				bad++
 			}
-			fmt.Fprintf(stdout, "#%-4d base+pr_tests=%s fix=%s %s\n", t.Issue, passFail(!sig.PRFailsAtBase), passFail(sig.PRPassesAtFix), verdict)
+			fmt.Fprintf(stdout, "%-5s base+pr_tests=%s fix=%s %s\n", t.label(), passFail(!sig.PRFailsAtBase), passFail(sig.PRPassesAtFix), verdict)
 			for _, p := range sig.Spec {
 				fmt.Fprintf(stdout, "      spec %s\n", p)
 			}
@@ -193,7 +193,7 @@ func mainErr(argv []string, stdout io.Writer) error {
 	for _, t := range tasks {
 		r, err := runTask(ctx, tf, t, o)
 		if err != nil {
-			return fmt.Errorf("#%d: %w", t.Issue, err)
+			return fmt.Errorf("%s: %w", t.label(), err)
 		}
 		fmt.Fprintln(stdout, r.line())
 		results = append(results, r)
@@ -307,13 +307,13 @@ func specTasks(ctx context.Context, tf *TaskFile, tasks []Task, diffs string, o 
 		}
 		var cands []candidate
 		for _, d := range dirs {
-			p := filepath.Join(d.Diff, strconv.Itoa(t.Issue), "agent.diff")
+			p := filepath.Join(d.Diff, t.id(), "agent.diff")
 			if st, err := os.Stat(p); err == nil && st.Size() > 0 {
 				cands = append(cands, candidate{Label: d.Label, Diff: p})
 			}
 		}
 		if err := runSpec(ctx, tf, t, spec, cands, o, out, w); err != nil {
-			return fmt.Errorf("#%d: %w", t.Issue, err)
+			return fmt.Errorf("%s: %w", t.label(), err)
 		}
 		ran++
 	}

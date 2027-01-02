@@ -37,7 +37,9 @@ type options struct {
 
 // result is one task's row in the report.
 type result struct {
-	Issue int `json:"issue"`
+	// Repo is the Name of the task file, and empty for chakra.
+	Repo  string `json:"repo,omitempty"`
+	Issue int    `json:"issue"`
 
 	// Tests is whether Test passed on the agent's change, before the
 	// overlay. PRTests is whether it passed with the PR's tests copied in.
@@ -147,14 +149,14 @@ func prompt(t Task, given []string) string {
 
 // runTask replays one task: a worktree at Base, the agent in it, then
 // the grade. It keeps the transcript, the diff and both
-// test logs under out/<issue>.
+// test logs under out/<id>.
 func runTask(ctx context.Context, tf *TaskFile, t Task, o options) (result, error) {
-	res := result{Issue: t.Issue, SpecGiven: o.specGiven}
+	res := result{Repo: t.repo, Issue: t.Issue, SpecGiven: o.specGiven}
 	var given []string
 	if spec := t.spec(); o.specGiven && spec != nil {
 		given = spec.assumptions()
 	}
-	dir := filepath.Join(o.out, strconv.Itoa(t.Issue))
+	dir := filepath.Join(o.out, t.id())
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return res, err
 	}
@@ -259,7 +261,7 @@ func (s taskSignal) ok() bool {
 // the task can tell a fix from no fix.
 func checkTask(ctx context.Context, tf *TaskFile, t Task, o options) (taskSignal, error) {
 	var sig taskSignal
-	dir := filepath.Join(o.out, "check", strconv.Itoa(t.Issue))
+	dir := filepath.Join(o.out, "check", t.id())
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return sig, err
 	}
@@ -376,8 +378,8 @@ func (r result) line() string {
 	if r.HandEdit != "" {
 		hand = " hand_edit=" + r.HandEdit
 	}
-	return fmt.Sprintf("#%-4d %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s compactions=%s lost_rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d%s %s %s",
-		r.Issue, specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.field("risky_asks", r.RiskyAsks), r.field("other_asks", r.OtherAsks), r.Added, r.Removed,
+	return fmt.Sprintf("%-5s %s=%s tests=%s pr_tests=%s risky_asks=%s other_asks=%s diff=+%d/-%d tools=%d steps=%s first_edit=%s rereads=%s compactions=%s lost_rereads=%s exit=%d tokens=%d/%d edits=%d/%d edit_chars=%s edit_call=%s outside=%d%s %s %s",
+		taskLabel(r.Repo, r.Issue), specField(r.SpecGiven), r.Spec, passFail(r.Tests), passFail(r.PRTests), r.field("risky_asks", r.RiskyAsks), r.field("other_asks", r.OtherAsks), r.Added, r.Removed,
 		r.ToolCalls, r.field("steps", r.Steps), orDash(r.FirstEdit), r.field("rereads", r.Rereads), r.field("compactions", r.Compactions), r.field("lost_rereads", r.LostRereads), r.ExitCode, r.InTokens, r.OutTokens, r.Edits-r.FailedEdits, r.Edits,
 		r.field("edit_chars", r.EditChars), orDash(r.EditCall), r.Outside, hand, usd, r.Duration.Round(time.Second))
 }
