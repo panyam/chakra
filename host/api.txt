@@ -254,7 +254,9 @@ pkg github.com/panyam/chakra/host, type BaseExtension struct
 pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct
 pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, APIKeyEnv string
 pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, AllowOnError bool
+pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, Replies string
 pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, Thresholds []ClassifierThresholdConfig
+pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, ToolResults string
 pkg github.com/panyam/chakra/host, type ClassifierScreeningConfig struct, URL string
 pkg github.com/panyam/chakra/host, type ClassifierThresholdConfig struct
 pkg github.com/panyam/chakra/host, type ClassifierThresholdConfig struct, Block float64

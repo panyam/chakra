@@ -1034,13 +1034,17 @@ func NewApp(cfg *Config, out io.Writer, in io.Reader, opts ...AppOption) (*App, 
 	// Screening's tool-output strip can go anywhere in the chain, since a
 	// fence marker holds no hidden characters. The message chain runs in
 	// RunTurn.
-	if chain, strip, err := cfg.Screening.build(prov); err != nil {
+	flagReply := func(reason string) {
+		app.emit(HostEvent{Kind: HostMessage, Message: "Screening flagged this reply: " + reason})
+	}
+	if sc, err := cfg.Screening.build(prov, cfg.HoldReply, flagReply); err != nil {
 		app.Close()
 		return nil, err
 	} else {
-		app.screen = chain
-		if strip != nil {
-			runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, strip)
+		app.screen = sc.Chain
+		runnerCfg.ToolMiddleware = append(runnerCfg.ToolMiddleware, sc.Tools...)
+		if sc.Reply != nil {
+			runnerCfg.ReplyChecks = append(runnerCfg.ReplyChecks, sc.Reply)
 		}
 	}
 
