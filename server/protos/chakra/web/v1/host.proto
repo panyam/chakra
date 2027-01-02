@@ -417,6 +417,12 @@ message CreateSessionRequest {
   // Empty picks the only source of a product with one, and is InvalidArgument
   // for a product with several. So is an id the product doesn't have.
   repeated string source_ids = 3;
+  // preset is how the session's agent behaves: a name from
+  // ListProductsResponse.presets, or a spec that combines them, such as
+  // "coding,reviewer" or "coding,-stuck". Empty is the server's default. One
+  // that the server doesn't have is InvalidArgument, and so is any on a server
+  // that lists none. It can't change once the session exists.
+  string preset = 4;
 }
 message CreateSessionResponse {
   // session_id of the freshly created conversation (App).
@@ -538,6 +544,8 @@ message Session {
   // only id and name set. A chat session has the folders that the server gives
   // every chat session. It is empty for a session with nothing of the kind.
   repeated SessionSource sources = 9;
+  // preset is CreateSessionRequest.preset, and empty for the default.
+  string preset = 10;
 }
 
 // SessionSource is something a session can work on, such as a folder on the
@@ -561,6 +569,17 @@ message SessionSource {
 message ListProductsRequest {}
 message ListProductsResponse {
   repeated ProductInfo products = 1;
+  // presets are how a new session of any product can behave, for
+  // CreateSessionRequest.preset. Empty when the server lets nobody pick.
+  repeated PresetInfo presets = 2;
+}
+
+// PresetInfo describes one preset.
+message PresetInfo {
+  // name is what CreateSessionRequest.preset takes, such as "reviewer".
+  string name = 1;
+  // description is a line for a picker, and can be empty.
+  string description = 2;
 }
 
 // ProductInfo describes one kind of session a server builds.

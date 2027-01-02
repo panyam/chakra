@@ -55,6 +55,8 @@ const (
 	// LabelSources holds what a product session works on, as a JSON list of
 	// ids and names.
 	LabelSources = "sources"
+	// LabelPreset holds the preset the session was created with.
+	LabelPreset = "preset"
 )
 
 // titleRunes caps the title made from the first user message.
@@ -80,6 +82,9 @@ type SessionInfo struct {
 	// Sources are what a product session was created to work on, primary
 	// first, with only ID and Name set. Nil for a product without sources.
 	Sources []Source
+	// Preset is the preset the session was created with (WithPresets), or ""
+	// for the server's default.
+	Preset string
 	// Activity is what the session is doing as Sessions or Info returns. A
 	// session that isn't loaded is host.ActivityIdle.
 	Activity host.Activity
@@ -99,6 +104,10 @@ type SessionSpec struct {
 	// primary first. The product has each of them, also when a session is
 	// rebuilt after a restart. Empty for a product without Sources.
 	Sources []string
+	// Preset is how the session's agent should behave, as the client asked
+	// (WithPresets). "" is the server's default. It is the same when a session
+	// is rebuilt after a restart.
+	Preset string
 }
 
 // CreateRequest is what SessionManager.CreateWith takes.
@@ -112,7 +121,7 @@ type CreateRequest struct {
 // reservedLabel reports whether the manager or the host writes the label.
 func reservedLabel(name string) bool {
 	switch name {
-	case LabelOwner, LabelTitle, LabelSession, LabelSources, host.LabelClientMessages, host.LabelFolders:
+	case LabelOwner, LabelTitle, LabelSession, LabelSources, LabelPreset, host.LabelClientMessages, host.LabelFolders:
 		return true
 	}
 	return false
@@ -241,7 +250,7 @@ func (m *SessionManager) SetDefault(app *host.App) {
 // roster and survives a restart. An AttachRun error is propagated and nothing is
 // stored. Without a store the id is just an in-memory key and no run is created.
 func (m *SessionManager) Create(ctx context.Context) (string, *host.App, error) {
-	return m.create(ctx, "", nil)
+	return m.create(ctx, SessionInfo{})
 }
 
 // CreateWith is Create with labels. The labels are on the session's run
@@ -254,19 +263,20 @@ func (m *SessionManager) CreateWith(ctx context.Context, req CreateRequest) (str
 			return "", nil, fmt.Errorf("%w: %s", ErrReservedLabel, k)
 		}
 	}
-	return m.create(ctx, "", maps.Clone(req.Labels))
+	return m.create(ctx, SessionInfo{Labels: maps.Clone(req.Labels)})
 }
 
-func (m *SessionManager) create(ctx context.Context, owner string, labels map[string]string) (string, *host.App, error) {
+// create is Create for a session with with's owner, labels and preset.
+func (m *SessionManager) create(ctx context.Context, with SessionInfo) (string, *host.App, error) {
 	if m.factory == nil {
 		return "", nil, ErrNoSessionFactory
 	}
 	id := m.mintID()
-	app, err := m.factory(ctx, SessionSpec{ID: id, Labels: maps.Clone(labels)})
+	app, err := m.factory(ctx, SessionSpec{ID: id, Labels: maps.Clone(with.Labels), Preset: with.Preset})
 	if err != nil {
 		return "", nil, err
 	}
-	if err := m.adoptAs(ctx, id, app, SessionInfo{Owner: owner, Labels: labels}); err != nil {
+	if err := m.adoptAs(ctx, id, app, with); err != nil {
 		return "", nil, err
 	}
 	return id, app, nil
@@ -289,7 +299,7 @@ func (m *SessionManager) adopt(ctx context.Context, app *host.App, owner string)
 }
 
 // adoptAs stores app under id, attaching a run first when there is a store.
-// with has the owner, the sources and the caller's labels, already checked
+// with has the owner, the sources, the preset and the caller's labels, already checked
 // against the reserved names. With a store they all go on the run.
 func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App, with SessionInfo) error {
 	owner := with.Owner
@@ -300,6 +310,9 @@ func (m *SessionManager) adoptAs(ctx context.Context, id string, app *host.App, 
 		labels := agent.MergeLabels(maps.Clone(with.Labels), m.scopeFor(id, owner))
 		if len(with.Sources) > 0 {
 			labels = agent.MergeLabels(labels, map[string]string{LabelSources: encodeSources(with.Sources)})
+		}
+		if with.Preset != "" {
+			labels = agent.MergeLabels(labels, map[string]string{LabelPreset: with.Preset})
 		}
 		if owner != "" {
 			labels = agent.MergeLabels(labels, map[string]string{LabelOwner: owner})
@@ -395,7 +408,7 @@ func (m *SessionManager) load(ctx context.Context, id string) (*host.App, error)
 			if err != nil {
 				return nil, err
 			}
-			return p.Build(ctx, SessionSpec{ID: rid, Sources: sourceIDs(chosen)})
+			return p.Build(ctx, SessionSpec{ID: rid, Sources: sourceIDs(chosen), Preset: info.Preset})
 		}
 	} else if m.factory != nil {
 		// The factory gets the labels the session was created with, so it
@@ -405,7 +418,7 @@ func (m *SessionManager) load(ctx context.Context, id string) (*host.App, error)
 			if !ok {
 				return nil, ErrSessionNotFound
 			}
-			return m.factory(ctx, SessionSpec{ID: rid, Labels: info.Labels})
+			return m.factory(ctx, SessionSpec{ID: rid, Labels: info.Labels, Preset: info.Preset})
 		}
 	}
 	if build == nil {
@@ -572,10 +585,10 @@ func (m *SessionManager) addProduct(p Product) error {
 // only source of a product with one. An id the product doesn't have, or none
 // for a product with several, is ErrBadSource.
 func (m *SessionManager) CreateProduct(ctx context.Context, name string, sources ...string) (string, error) {
-	return m.createProduct(ctx, name, "", sources)
+	return m.createProduct(ctx, name, SessionInfo{}, sources)
 }
 
-func (m *SessionManager) createProduct(ctx context.Context, name, owner string, sources []string) (string, error) {
+func (m *SessionManager) createProduct(ctx context.Context, name string, with SessionInfo, sources []string) (string, error) {
 	m.mu.Lock()
 	p, ok := m.products[name]
 	m.mu.Unlock()
@@ -587,9 +600,10 @@ func (m *SessionManager) createProduct(ctx context.Context, name, owner string, 
 		return "", err
 	}
 	id := name + "-" + m.mintID()
-	app, err := p.Build(ctx, SessionSpec{ID: id, Sources: sourceIDs(chosen)})
+	with.Sources = chosen
+	app, err := p.Build(ctx, SessionSpec{ID: id, Sources: sourceIDs(chosen), Preset: with.Preset})
 	if err == nil {
-		err = m.adoptAs(ctx, id, app, SessionInfo{Owner: owner, Sources: chosen})
+		err = m.adoptAs(ctx, id, app, with)
 	}
 	if err != nil {
 		if p.Close != nil {
@@ -679,7 +693,7 @@ func (m *SessionManager) info(ctx context.Context, rid string) (SessionInfo, boo
 }
 
 func infoFromRunInfo(r agent.RunInfo) SessionInfo {
-	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Labels: callerLabels(r.Labels), Sources: decodeSources(r.Labels[LabelSources])}
+	return SessionInfo{ID: r.ID, Owner: r.Labels[LabelOwner], Title: r.Labels[LabelTitle], CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Labels: callerLabels(r.Labels), Sources: decodeSources(r.Labels[LabelSources]), Preset: r.Labels[LabelPreset]}
 }
 
 // SetTitle replaces the session's title, for example with one a model wrote
