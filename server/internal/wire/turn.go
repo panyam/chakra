@@ -237,7 +237,7 @@ func toTurnResult(m *webv1.TurnResult) *agent.TurnResult {
 
 func message(a agent.Message) *webv1.ChatMessage {
 	return &webv1.ChatMessage{
-		Id: a.ID, Role: string(a.Role), Text: a.Text, ToolCallId: a.ToolCallID, Timestamp: stamp(a.Timestamp),
+		Id: a.ID, Role: string(a.Role), Text: a.Text, ToolCallId: a.ToolCallID, Timestamp: stamp(a.Timestamp), Interrupted: a.Interrupted,
 		ToolCalls: each(a.ToolCalls, func(c agent.ToolCall) *webv1.ToolCall { return toolCall(&c) }),
 		Parts: each(a.Parts, func(p agent.Part) *webv1.MediaPart {
 			return &webv1.MediaPart{Type: p.Type, MimeType: p.MimeType, Data: p.Data}
@@ -247,7 +247,7 @@ func message(a agent.Message) *webv1.ChatMessage {
 
 func toMessage(m *webv1.ChatMessage) agent.Message {
 	return agent.Message{
-		ID: m.GetId(), Role: agent.Role(m.GetRole()), Text: m.GetText(), ToolCallID: m.GetToolCallId(), Timestamp: toTime(m.GetTimestamp()),
+		ID: m.GetId(), Role: agent.Role(m.GetRole()), Text: m.GetText(), ToolCallID: m.GetToolCallId(), Timestamp: toTime(m.GetTimestamp()), Interrupted: m.GetInterrupted(),
 		ToolCalls: each(m.GetToolCalls(), func(c *webv1.ToolCall) agent.ToolCall { return *toToolCall(c) }),
 		Parts: each(m.GetParts(), func(p *webv1.MediaPart) agent.Part {
 			return agent.Part{Type: p.GetType(), MimeType: p.GetMimeType(), Data: p.GetData()}

@@ -70,6 +70,12 @@ type Message struct {
 	// wire carries, as Capabilities.Media lists, and sends PartNote for the
 	// rest.
 	Parts []Part `json:"parts,omitempty"`
+
+	// Interrupted marks an assistant message that somebody cut off in a voice
+	// session, most often by speaking (#626). Text then has only the words that
+	// were heard, so it can end in the middle of a sentence. Like Timestamp it
+	// is session metadata, and providers never send it to the model.
+	Interrupted bool `json:"interrupted,omitempty"`
 }
 
 // ToolCall is one model-requested tool invocation.

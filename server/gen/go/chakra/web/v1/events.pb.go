@@ -4239,9 +4239,12 @@ type ChatMessage struct {
 	Text      string      `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
 	ToolCalls []*ToolCall `protobuf:"bytes,4,rep,name=tool_calls,json=toolCalls,proto3" json:"tool_calls,omitempty"`
 	// tool_call_id is the call that a tool message answers.
-	ToolCallId    string                 `protobuf:"bytes,5,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
-	Timestamp     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	Parts         []*MediaPart           `protobuf:"bytes,7,rep,name=parts,proto3" json:"parts,omitempty"`
+	ToolCallId string                 `protobuf:"bytes,5,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
+	Timestamp  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
+	Parts      []*MediaPart           `protobuf:"bytes,7,rep,name=parts,proto3" json:"parts,omitempty"`
+	// interrupted marks a reply that the caller cut off in a voice session. text
+	// has only the words they heard.
+	Interrupted   bool `protobuf:"varint,8,opt,name=interrupted,proto3" json:"interrupted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4323,6 +4326,13 @@ func (x *ChatMessage) GetParts() []*MediaPart {
 		return x.Parts
 	}
 	return nil
+}
+
+func (x *ChatMessage) GetInterrupted() bool {
+	if x != nil {
+		return x.Interrupted
+	}
+	return false
 }
 
 // MediaPart is an image or a sound in a message.
@@ -5698,7 +5708,7 @@ const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\n" +
 	"TopLogprob\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x18\n" +
-	"\alogprob\x18\x02 \x01(\x01R\alogprob\"\x89\x02\n" +
+	"\alogprob\x18\x02 \x01(\x01R\alogprob\"\xab\x02\n" +
 	"\vChatMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12\x12\n" +
@@ -5708,7 +5718,8 @@ const file_chakra_web_v1_events_proto_rawDesc = "" +
 	"\ftool_call_id\x18\x05 \x01(\tR\n" +
 	"toolCallId\x128\n" +
 	"\ttimestamp\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12.\n" +
-	"\x05parts\x18\a \x03(\v2\x18.chakra.web.v1.MediaPartR\x05parts\"P\n" +
+	"\x05parts\x18\a \x03(\v2\x18.chakra.web.v1.MediaPartR\x05parts\x12 \n" +
+	"\vinterrupted\x18\b \x01(\bR\vinterrupted\"P\n" +
 	"\tMediaPart\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x1b\n" +
 	"\tmime_type\x18\x02 \x01(\tR\bmimeType\x12\x12\n" +

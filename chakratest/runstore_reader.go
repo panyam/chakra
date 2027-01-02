@@ -35,7 +35,7 @@ func CheckRunReader(t *testing.T, s agent.RunStore) {
 			n++
 			_, err := s.AppendEvents(ctx, agent.AppendEventsRequest{RunID: id, Events: []agent.Event{{Kind: agent.EventTextDelta, Text: fmt.Sprint(id, n)}}})
 			must(err)
-			_, err = s.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: id, Messages: []agent.Message{{Role: agent.RoleUser, Text: fmt.Sprint(id, n)}}})
+			_, err = s.AppendMessages(ctx, agent.AppendMessagesRequest{RunID: id, Messages: []agent.Message{{Role: agent.RoleAssistant, Text: fmt.Sprint(id, n), Interrupted: true}}})
 			must(err)
 		}
 	}
@@ -63,6 +63,9 @@ func CheckRunReader(t *testing.T, s agent.RunStore) {
 			}
 			if got, want := ms.Messages[i].Text, whole.Run.Messages[at].Text; got != want {
 				t.Errorf("%s: message %d = %q, want %q", what, at, got, want)
+			}
+			if !ms.Messages[i].Interrupted {
+				t.Errorf("%s: message %d isn't interrupted any more", what, at)
 			}
 		}
 		return ev.Next
