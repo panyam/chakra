@@ -336,9 +336,10 @@ refused pages the agent had read. One store shared across conversations shows a 
 that bare stub on its first fetch. So give each conversation its own store, and clear it between
 eval cases. research's `caseStore` does both.
 
-Deferred: binary offloading (#979), and streaming/handle-based results for hundreds of MB via
-MCP resource links plus a ranged store (#980). `Put` is not the bottleneck. Upstream
-materialization is.
+A result over 1 MB is stored in three blobs: its text, the whole result as JSON, and a small index
+that the ref leads to (#3). So `read_tool_result` opens only the text, and seeks in it. Reading 100
+characters of a 100 MB result used to load all of it, and allocated 524 MB. The first copy is still
+made in memory, since mcpkit's client reads a whole response before chakra sees it.
 
 **A new tool must not reinvent this** (#1284). Writing `list_files` and `search_files`, the obvious
 instinct is to cap the returned bytes so a big repo cannot blow the context window. That is already

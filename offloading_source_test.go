@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strconv"
@@ -282,7 +283,7 @@ func TestGrepLines_MergesOverlappingAndSeparatesDistantBlocks(t *testing.T) {
 		"3", "4", "5", "6", "7", "8", "9",
 		"10 hit", // far away: its own block
 	}
-	got := grepLines(lines, regexp.MustCompile("hit"), 1, 0, "res:x", "hit")
+	got := grepText(t, lines, regexp.MustCompile("hit"), 1, 0, "res:x", "hit")
 
 	// The first two hits merge into one contiguous run, so no separator
 	// appears between them and line 1 is not emitted twice.
@@ -303,7 +304,7 @@ func TestGrepLines_BoundedByLimit(t *testing.T) {
 	for i := range 500 {
 		lines = append(lines, fmt.Sprintf("line %d hit", i))
 	}
-	got := grepLines(lines, regexp.MustCompile("hit"), 0, 10, "res:x", "hit")
+	got := grepText(t, lines, regexp.MustCompile("hit"), 0, 10, "res:x", "hit")
 
 	body, _, _ := strings.Cut(got, "… ")
 	if n := len(strings.Split(strings.TrimSpace(body), "\n")); n > 10 {
@@ -316,7 +317,7 @@ func TestGrepLines_BoundedByLimit(t *testing.T) {
 	// The default bound applies when the caller sets no limit. Offloading just
 	// removed the payload, and the bound stops a loose pattern from
 	// re-inlining all of it.
-	unbounded := grepLines(lines, regexp.MustCompile("hit"), 0, 0, "res:x", "hit")
+	unbounded := grepText(t, lines, regexp.MustCompile("hit"), 0, 0, "res:x", "hit")
 	if n := strings.Count(unbounded, "\n"); n > defaultGrepMaxLines+1 {
 		t.Fatalf("unbounded grep returned %d lines, want <= %d", n, defaultGrepMaxLines)
 	}
@@ -324,14 +325,14 @@ func TestGrepLines_BoundedByLimit(t *testing.T) {
 
 func TestGrepLines_ContextClampsAtEdges(t *testing.T) {
 	lines := []string{"first hit", "middle", "last hit"}
-	got := grepLines(lines, regexp.MustCompile("hit"), 50, 0, "res:x", "hit")
+	got := grepText(t, lines, regexp.MustCompile("hit"), 50, 0, "res:x", "hit")
 	if !strings.Contains(got, "first hit") || !strings.Contains(got, "last hit") {
 		t.Fatalf("context past both ends should clamp, not drop: %q", got)
 	}
 }
 
 func TestGrepLines_NoMatchIsGraceful(t *testing.T) {
-	got := grepLines([]string{"a", "b"}, regexp.MustCompile("zzz"), 3, 0, "res:x", "zzz")
+	got := grepText(t, []string{"a", "b"}, regexp.MustCompile("zzz"), 3, 0, "res:x", "zzz")
 	if !strings.Contains(got, "no lines") {
 		t.Fatalf("want the graceful no-match answer, got %q", got)
 	}
@@ -452,5 +453,93 @@ func TestReadToolResult_ACutLineSaysWhereToRead(t *testing.T) {
 	at, _ := strconv.Atoi(m[1])
 	if window := read(map[string]any{"offset": at, "limit": maxGrepLine}); !strings.Contains(window, "needle") {
 		t.Fatalf("offset %d doesn't show the match: %q", at, window)
+	}
+}
+
+func grepText(t *testing.T, lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern string) string {
+	t.Helper()
+	out, err := grepLines(strings.NewReader(strings.Join(lines, "\n")), re, ctx, limit, ref, pattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// readCounter counts the bytes that reads take from a store. plain hides Seek,
+// as a store over a network would.
+type readCounter struct {
+	BlobStore
+	plain bool
+	read  int64
+}
+
+func (c *readCounter) GetBlob(ctx context.Context, req GetBlobRequest) (GetBlobResponse, error) {
+	got, err := c.BlobStore.GetBlob(ctx, req)
+	if got.Found {
+		body := countedBody{got.Body, c}
+		got.Body = body
+		if s, ok := body.ReadCloser.(io.Seeker); ok && !c.plain {
+			got.Body = seekingBody{body, s}
+		}
+	}
+	return got, err
+}
+
+type countedBody struct {
+	io.ReadCloser
+	c *readCounter
+}
+
+func (b countedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	b.c.read += int64(n)
+	return n, err
+}
+
+type seekingBody struct {
+	countedBody
+	io.Seeker
+}
+
+func TestABigResultIsReadWithoutLoadingIt(t *testing.T) {
+	line := strings.Repeat("x", 99) + "\n"
+	big := strings.Repeat(line, 20_000) + "needle\n" + strings.Repeat(line, 20_000)
+	result := core.ToolResult{Content: []core.Content{{Type: "text", Text: big}}, StructuredContent: map[string]any{"ok": true}}
+	for _, plain := range []bool{false, true} {
+		t.Run(fmt.Sprintf("plain=%v", plain), func(t *testing.T) {
+			store := &readCounter{BlobStore: newMemBlobs(), plain: plain}
+			run := RunBlobs{Store: store, RunID: "r"}
+			o := NewOffloadingSource(&scriptedSource{def: core.ToolDef{Name: "dump"}, result: result}, func(context.Context) RunBlobs { return run }, OffloadConfig{})
+			ref := extractRef(t, toolResultText(callDump(t, o)))
+			read := func(args map[string]any) string {
+				args["ref"] = ref
+				res, err := o.Call(context.Background(), ReadToolResultName, args)
+				if err != nil || res.IsError {
+					t.Fatalf("%v %+v", err, res)
+				}
+				return toolResultText(res)
+			}
+
+			store.read = 0
+			if got := read(map[string]any{"offset": 2_000_000, "limit": 6}); !strings.HasPrefix(got, "needle\n… (2000001 more chars; call again with offset=2000006)") {
+				t.Errorf("window = %q", got)
+			}
+			if !plain && store.read > 1000 {
+				t.Errorf("a read of 6 characters took %d bytes from the store", store.read)
+			}
+			if got := read(map[string]any{"pattern": "needle"}); got != "needle" {
+				t.Errorf("search = %q", got)
+			}
+			if got := read(map[string]any{"offset": len(big)}); !strings.Contains(got, "past the end") {
+				t.Errorf("past the end = %q", got)
+			}
+			if again := toolResultText(callDump(t, o)); extractRef(t, again) != ref || !strings.Contains(again, "identical to an earlier result") {
+				t.Errorf("the same result again = %.300q", again)
+			}
+			full, found, err := run.OffloadedResult(context.Background(), ref)
+			if err != nil || !found || toolResultText(&full) != big || full.StructuredContent == nil {
+				t.Errorf("the full result came back changed: found %v, %v", found, err)
+			}
+		})
 	}
 }

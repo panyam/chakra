@@ -45,7 +45,7 @@ func (s *memBlobs) GetBlob(_ context.Context, req GetBlobRequest) (GetBlobRespon
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	b, ok := s.m[req.Hash]
-	return GetBlobResponse{Body: io.NopCloser(bytes.NewReader(b)), Size: int64(len(b)), Found: ok}, nil
+	return GetBlobResponse{Body: memBody{bytes.NewReader(b)}, Size: int64(len(b)), Found: ok}, nil
 }
 
 func (s *memBlobs) FindBlob(_ context.Context, req FindBlobRequest) (FindBlobResponse, error) {
@@ -62,3 +62,8 @@ func (s *memBlobs) FindBlob(_ context.Context, req FindBlobRequest) (FindBlobRes
 func textResult(s string) core.ToolResult {
 	return core.ToolResult{Content: []core.Content{{Type: "text", Text: s}}}
 }
+
+// memBody seeks, as the real stores' blobs do.
+type memBody struct{ *bytes.Reader }
+
+func (memBody) Close() error { return nil }

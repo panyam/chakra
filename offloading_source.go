@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -205,7 +206,7 @@ func (o *OffloadingSource) maybeOffload(ctx context.Context, name string, res *c
 	if len(text) < threshold && !o.mediaOver(media) {
 		return res, nil
 	}
-	ref, seen, err := o.blobs(ctx).putResult(ctx, res)
+	ref, seen, err := o.blobs(ctx).putResult(ctx, res, text)
 	if err != nil {
 		return nil, fmt.Errorf("agent: offloading %q result: %w", name, err)
 	}
@@ -388,40 +389,68 @@ func OffloadedRef(res *core.ToolResult) (ref string, ok bool) {
 // unknown ref is a graceful (non-error) answer, since a stub can outlive
 // its blob, and a model can mistype a ref.
 func (o *OffloadingSource) readToolResult(ctx context.Context, in readToolResultArgs) (string, error) {
-	res, found, err := o.stored(ctx, in.Ref)
+	text, size, found, err := o.openText(ctx, in.Ref)
 	if err != nil {
 		return "", fmt.Errorf("reading tool result %q: %w", in.Ref, err)
 	}
 	if !found {
 		return fmt.Sprintf("tool result %q is no longer available; re-run the tool if you still need it.", in.Ref), nil
 	}
-	text := toolResultText(&res)
+	defer text.Close()
 
 	if in.Pattern != "" {
 		re, err := regexp.Compile(in.Pattern)
 		if err != nil {
 			return "", fmt.Errorf("invalid pattern %q: %w", in.Pattern, err)
 		}
-		return grepLines(strings.Split(text, "\n"), re, in.Context, in.Limit, in.Ref, in.Pattern), nil
+		out, err := grepLines(text, re, in.Context, in.Limit, in.Ref, in.Pattern)
+		if err != nil {
+			return "", fmt.Errorf("reading tool result %q: %w", in.Ref, err)
+		}
+		return out, nil
 	}
 
-	offset := in.Offset
-	if offset < 0 {
-		offset = 0
-	}
-	if offset >= len(text) {
-		return fmt.Sprintf("offset %d is past the end of %s (%d chars).", offset, in.Ref, len(text)), nil
+	offset := int64(max(0, in.Offset))
+	if offset >= size {
+		return fmt.Sprintf("offset %d is past the end of %s (%d chars).", offset, in.Ref, size), nil
 	}
 	limit := in.Limit
 	if limit <= 0 {
 		limit = defaultReadLimit
 	}
-	end := min(offset+min(limit, maxReadChars), len(text))
-	window := text[offset:end]
-	if end < len(text) {
-		window += fmt.Sprintf("\n… (%d more chars; call again with offset=%d)", len(text)-end, end)
+	if err := skipTo(text, offset); err != nil {
+		return "", fmt.Errorf("reading tool result %q: %w", in.Ref, err)
+	}
+	b := make([]byte, min(int64(min(limit, maxReadChars)), size-offset))
+	if _, err := io.ReadFull(text, b); err != nil {
+		return "", fmt.Errorf("reading tool result %q: %w", in.Ref, err)
+	}
+	window := string(b)
+	if end := offset + int64(len(b)); end < size {
+		window += fmt.Sprintf("\n… (%d more chars; call again with offset=%d)", size-end, end)
 	}
 	return window, nil
+}
+
+// skipTo moves r, which is at its start, to offset. A store whose blobs can't
+// seek reads up to it.
+func skipTo(r io.Reader, offset int64) error {
+	if s, ok := r.(io.Seeker); ok {
+		_, err := s.Seek(offset, io.SeekStart)
+		return err
+	}
+	_, err := io.CopyN(io.Discard, r, offset)
+	return err
+}
+
+// grepBlock is one run of lines that a search returns together: matches and
+// the context around them.
+type grepBlock struct {
+	end   int // the line after the last one
+	count int
+	// lines are the clipped lines, as many as could still be shown.
+	lines []string
+	size  int
 }
 
 // grepLines returns the lines matching re and widens each by ctx lines on
@@ -436,91 +465,119 @@ func (o *OffloadingSource) readToolResult(ctx context.Context, in readToolResult
 //
 // A long line is cut around its match (clipLine), and the whole result stops
 // at maxReadChars.
-func grepLines(lines []string, re *regexp.Regexp, ctx, limit int, ref, pattern string) string {
-	if ctx < 0 {
-		ctx = 0
-	}
+//
+// It reads r a line at a time and keeps only what it may show, so a search of
+// a huge result needs memory for its longest line.
+func grepLines(r io.Reader, re *regexp.Regexp, ctx, limit int, ref, pattern string) (string, error) {
+	ctx = max(0, ctx)
 	if limit <= 0 {
 		limit = defaultGrepMaxLines
 	}
 
-	var hits []int
-	starts := make([]int, len(lines)) // each line's offset in the result
-	for i, line := range lines {
-		if i > 0 {
-			starts[i] = starts[i-1] + len(lines[i-1]) + 1
-		}
-		if re.MatchString(line) {
-			hits = append(hits, i)
-		}
-	}
-	if len(hits) == 0 {
-		return fmt.Sprintf("no lines in %s match %q.", ref, pattern)
-	}
-
-	// Widen each hit, then merge. Ranges are half-open [start, end).
-	type span struct{ start, end int }
-	var spans []span
-	for _, h := range hits {
-		s := span{start: max(0, h-ctx), end: min(len(lines), h+ctx+1)}
-		// Merge when this span touches or overlaps the previous one.
-		// Touching counts: there is no gap to mark with a separator.
-		if n := len(spans); n > 0 && s.start <= spans[n-1].end {
-			if s.end > spans[n-1].end {
-				spans[n-1].end = s.end
-			}
-			continue
-		}
-		spans = append(spans, s)
-	}
-
 	var out []string
-	shown, blocks, size := 0, 0, 0
-	full := false
-	for _, s := range spans {
-		if shown+(s.end-s.start) > limit {
-			break
+	var block *grepBlock
+	shown, size, total := 0, 0, 0 // lines shown, their bytes, and lines found
+	hidden, hiddenBlocks, blocks := 0, 0, 0
+	full, over := false, false // stopped by maxReadChars, or by limit
+	flush := func() {
+		if block == nil {
+			return
+		}
+		b := block
+		block = nil
+		total += b.count
+		if full {
+			return
+		}
+		if over = over || b.count > limit-shown; over {
+			hidden += b.count
+			hiddenBlocks++
+			return
 		}
 		if blocks > 0 {
 			out = append(out, "--")
 		}
-		for i := s.start; i < s.end; i++ {
-			line := clipLine(lines[i], re, starts[i])
+		blocks++
+		for _, line := range b.lines {
 			if size += len(line) + 1; size > maxReadChars {
 				full = true
-				break
+				return
 			}
 			out = append(out, line)
 			shown++
 		}
-		if full {
+	}
+	add := func(line string, start int) {
+		block.count++
+		// One line past either cap is enough to see that it was passed.
+		if full || over || block.count > limit-shown || size+block.size > maxReadChars {
+			return
+		}
+		line = clipLine(line, re, start)
+		block.lines = append(block.lines, line)
+		block.size += len(line) + 1
+	}
+
+	type pending struct {
+		text  string
+		start int
+	}
+	var before []pending // the last ctx lines that are in no block
+	trail := 0           // lines the open block still takes after its match
+	br := bufio.NewReader(r)
+	for i, start := 0, 0; ; i++ {
+		raw, err := br.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return "", err
+		}
+		line := strings.TrimSuffix(raw, "\n")
+		switch {
+		case re.MatchString(line):
+			// Touching the open block counts as overlapping it, since there
+			// is no gap to mark with a separator.
+			if block != nil && i-len(before) > block.end {
+				flush()
+			}
+			if block == nil {
+				block = &grepBlock{}
+			}
+			for _, p := range before {
+				add(p.text, p.start)
+			}
+			add(line, start)
+			before, trail, block.end = before[:0], ctx, i+1
+		case trail > 0:
+			add(line, start)
+			trail--
+			block.end = i + 1
+		case ctx > 0:
+			if len(before) == ctx {
+				before = append(before[:0], before[1:]...)
+			}
+			before = append(before, pending{line, start})
+		}
+		start += len(raw)
+		if err == io.EOF {
 			break
 		}
-		blocks++
 	}
-	if full {
-		total := 0
-		for _, s := range spans {
-			total += s.end - s.start
-		}
+	flush()
+
+	switch {
+	case total == 0:
+		return fmt.Sprintf("no lines in %s match %q.", ref, pattern), nil
+	case full:
 		out = append(out, fmt.Sprintf(
 			"… %d more line(s) not shown, since a search returns at most %d chars; narrow the pattern.",
 			total-shown, maxReadChars))
-		return strings.Join(out, "\n")
-	}
-
-	// Every block over the limit is reported, including the case where
-	// even the first one does not fit.
-	if blocks < len(spans) {
-		var hidden int
-		for _, s := range spans[blocks:] {
-			hidden += s.end - s.start
-		}
+	case hiddenBlocks > 0:
+		// Every block over the limit is reported, including the case where
+		// even the first one does not fit.
 		out = append(out, fmt.Sprintf(
 			"… %d more matching line(s) in %d more block(s) not shown (limit %d); narrow the pattern or raise limit.",
-			hidden, len(spans)-blocks, limit))
+			hidden, hiddenBlocks, limit))
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(out, "\n"), nil
 }
 
 // clipLine cuts a line longer than maxGrepLine to the part around re's first
@@ -548,6 +605,30 @@ func clipLine(line string, re *regexp.Regexp, start int) string {
 		line[from:to], from, to, len(line), start+from)
 }
 
+type textBody struct{ *strings.Reader }
+
+func (textBody) Close() error { return nil }
+
+// openText opens the text of the result under ref, and gives its length. It
+// doesn't load a big one.
+func (o *OffloadingSource) openText(ctx context.Context, ref string) (text io.ReadCloser, size int64, found bool, err error) {
+	run := o.blobs(ctx)
+	res, big, found, err := run.lookup(ctx, ref)
+	if err != nil || !found {
+		return nil, 0, false, err
+	}
+	if big.Text != "" {
+		got, err := run.Store.GetBlob(ctx, GetBlobRequest{RunID: run.RunID, Hash: big.Text})
+		return got.Body, got.Size, got.Found, err
+	}
+	full, err := run.UnpackResult(ctx, &res)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	s := toolResultText(full)
+	return textBody{strings.NewReader(s)}, int64(len(s)), true, nil
+}
+
 // stored returns the full result under ref, with its media.
 func (o *OffloadingSource) stored(ctx context.Context, ref string) (core.ToolResult, bool, error) {
 	run := o.blobs(ctx)
@@ -566,10 +647,23 @@ func (o *OffloadingSource) stored(ctx context.Context, ref string) (core.ToolRes
 // into its next call, so it is short.
 const refDigits = 12
 
+// bigText is the size from which a result's text gets a blob of its own. A
+// smaller one is quick to read whole.
+const bigText = 1 << 20
+
+// storedBig is what a ref leads to for a result with a big text. Text is the
+// blob with the text that read_tool_result shows, so a read opens only that
+// one. Result is the blob with the whole result as JSON.
+type storedBig struct {
+	Text   string `json:"chakraText"`
+	Result string `json:"chakraResult"`
+}
+
 // putResult stores res as JSON, with its media in blobs of their own, and
-// returns its ref. The ref is the start of the JSON's hash, so equal results
+// returns its ref. A result whose text is over bigText is stored as a
+// storedBig. The ref is the start of the stored JSON's hash, so equal results
 // get one ref, and seen says that the run already had this one.
-func (r RunBlobs) putResult(ctx context.Context, res *core.ToolResult) (ref string, seen bool, err error) {
+func (r RunBlobs) putResult(ctx context.Context, res *core.ToolResult, text string) (ref string, seen bool, err error) {
 	packed, err := r.PackResult(ctx, res)
 	if err != nil {
 		return "", false, err
@@ -577,6 +671,13 @@ func (r RunBlobs) putResult(ctx context.Context, res *core.ToolResult) (ref stri
 	raw, err := json.Marshal(packed)
 	if err != nil {
 		return "", false, err
+	}
+	var parts [][]byte // what the stored JSON refers to
+	if len(text) > bigText {
+		parts = [][]byte{[]byte(text), raw}
+		if raw, err = json.Marshal(storedBig{Text: BlobHash(parts[0]), Result: BlobHash(parts[1])}); err != nil {
+			return "", false, err
+		}
 	}
 	hash := BlobHash(raw)
 	ref = "res:" + strings.TrimPrefix(hash, blobHashPrefix)[:refDigits]
@@ -587,8 +688,13 @@ func (r RunBlobs) putResult(ctx context.Context, res *core.ToolResult) (ref stri
 	if got.Found {
 		return ref, true, got.Body.Close()
 	}
-	_, err = r.Store.PutBlob(ctx, PutBlobRequest{RunID: r.RunID, Body: bytes.NewReader(raw)})
-	return ref, false, err
+	// The ref's own blob goes last, so a ref never leads to a missing part.
+	for _, b := range append(parts, raw) {
+		if _, err := r.Store.PutBlob(ctx, PutBlobRequest{RunID: r.RunID, Body: bytes.NewReader(b)}); err != nil {
+			return "", false, err
+		}
+	}
+	return ref, false, nil
 }
 
 // OffloadedResult returns the full result that an OffloadingSource stored
@@ -596,26 +702,48 @@ func (r RunBlobs) putResult(ctx context.Context, res *core.ToolResult) (ref stri
 // BlobData, and UnpackResult puts the bytes back. found is false for a ref
 // this run doesn't have, including one that isn't a ref at all.
 func (r RunBlobs) OffloadedResult(ctx context.Context, ref string) (res core.ToolResult, found bool, err error) {
+	res, big, found, err := r.lookup(ctx, ref)
+	if err != nil || !found || big.Result == "" {
+		return res, found, err
+	}
+	raw, found, err := r.readAll(ctx, big.Result)
+	if err != nil || !found {
+		return res, false, err
+	}
+	return res, json.Unmarshal(raw, &res) == nil, nil
+}
+
+// lookup reads what is stored under ref: a result, or big for one that is
+// stored apart.
+func (r RunBlobs) lookup(ctx context.Context, ref string) (res core.ToolResult, big storedBig, found bool, err error) {
 	digits, ok := strings.CutPrefix(ref, "res:")
 	if !ok || CheckBlobPrefix(blobHashPrefix+digits) != nil {
-		return res, false, nil
+		return res, big, false, nil
 	}
 	at, err := r.Store.FindBlob(ctx, FindBlobRequest{RunID: r.RunID, Prefix: blobHashPrefix + digits})
 	if err != nil || !at.Found {
-		return res, false, err
+		return res, big, false, err
 	}
-	got, err := r.Store.GetBlob(ctx, GetBlobRequest{RunID: r.RunID, Hash: at.Hash})
+	raw, found, err := r.readAll(ctx, at.Hash)
+	if err != nil || !found {
+		return res, big, false, err
+	}
+	if json.Unmarshal(raw, &big) == nil && CheckBlobHash(big.Text) == nil && CheckBlobHash(big.Result) == nil {
+		return res, big, true, nil
+	}
+	big = storedBig{}
+	if json.Unmarshal(raw, &res) != nil || res.Content == nil {
+		return core.ToolResult{}, big, false, nil // the ref matched an image or a file
+	}
+	return res, big, true, nil
+}
+
+func (r RunBlobs) readAll(ctx context.Context, hash string) ([]byte, bool, error) {
+	got, err := r.Store.GetBlob(ctx, GetBlobRequest{RunID: r.RunID, Hash: hash})
 	if err != nil || !got.Found {
-		return res, false, err
+		return nil, false, err
 	}
 	defer got.Body.Close()
 	raw, err := io.ReadAll(got.Body)
-	if err != nil {
-		return res, false, err
-	}
-	var packed core.ToolResult
-	if json.Unmarshal(raw, &packed) != nil || packed.Content == nil {
-		return res, false, nil // the ref matched an image or a file
-	}
-	return packed, true, nil
+	return raw, err == nil, err
 }
