@@ -38,8 +38,8 @@ const (
 // ends when they speak again or the session is over. Its TurnResult has the
 // caller's messages too. TurnStart hooks run for each message from the caller,
 // once its words are known, and they can't add messages for the model.
-// MaxSteps caps the replies in one turn, and passing it ends the session with
-// ErrMaxSteps.
+// MaxSteps caps the replies since the caller last spoke, and passing it ends
+// the session with ErrMaxSteps.
 //
 // A speech-to-speech model runs its own loop, so settings that change what one
 // model call sends, or judge an answer before it is given, have no effect here.
@@ -195,6 +195,8 @@ type realtimeTurn struct {
 	messages []*Message
 	usage    Usage
 	steps    int
+	// inARow counts the replies since the caller last spoke.
+	inARow int
 	// last is the reply that answered the caller, and finish overrides how
 	// the turn ended.
 	last   *Message
@@ -340,7 +342,7 @@ func (s *realtimeSession) drop(p *spokenReply) {
 // the model may answer before them, so the message takes its place now.
 func (s *realtimeSession) hearing(id string) {
 	s.openTurn()
-	s.turn.answered = false
+	s.turn.answered, s.turn.inARow = false, 0
 	m := s.record(&Message{ID: s.ids.next(), Role: RoleUser})
 	s.items[id] = m
 	s.unheard = append(s.unheard, heardItem{id: id, msg: m})
@@ -390,13 +392,14 @@ func (s *realtimeSession) startReply() error {
 	s.replyDue, s.replying, s.turn.answered = false, true, false
 	// The model has read every result sent before it began.
 	s.unread = false
-	if s.turn.steps >= s.r.cfg.MaxSteps {
-		return fmt.Errorf("%w (%d replies in one turn)", ErrMaxSteps, s.r.cfg.MaxSteps)
+	if s.turn.inARow >= s.r.cfg.MaxSteps {
+		return fmt.Errorf("%w (%d replies to one message)", ErrMaxSteps, s.r.cfg.MaxSteps)
 	}
 	if !treeBudgetFrom(s.ctx).consumeStep() {
 		return fmt.Errorf("%w (aggregate across the agent tree)", ErrTreeBudget)
 	}
 	s.turn.steps++
+	s.turn.inARow++
 	// A reply that starts while the caller speaks is never heard.
 	s.reply = &spokenReply{id: s.ids.next(), cut: s.speaking}
 	if !s.speaking {

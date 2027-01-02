@@ -492,6 +492,24 @@ func TestRealtimeStopsAModelThatNeverStopsCalling(t *testing.T) {
 
 // Every RunnerConfig field is either honored by a session or refused. A new
 // field fails this test until someone decides which.
+// A slow tool keeps the turn open, and the caller can talk all the while.
+func TestRealtimeTalkDuringASlowToolIsNotALoop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tools := &recordingTools{names: []string{"search"}, block: make(chan struct{})}
+		f := startCall(t, RunnerConfig{Tools: tools, MaxSteps: 2})
+		f.server(says("u1", "search")...)
+		f.server(replies("a1", "", "search")...)
+		for i := range 4 {
+			f.server(says(fmt.Sprint("more", i), "and?")...)
+			f.server(replies(fmt.Sprint("wait", i), "Still looking.")...)
+		}
+		close(tools.block)
+		if res, err := f.hangUp(); err != nil || !strings.Contains(transcript(res.Messages), "search ok") {
+			t.Errorf("%v", err)
+		}
+	})
+}
+
 func TestRealtimeDecidesAboutEverySetting(t *testing.T) {
 	honored := []string{"Provider", "Realtime", "Tools", "Instructions", "InstructionsFunc", "MaxSteps", "TreeBudget", "TracerProvider", "MeterProvider", "ToolMiddleware", "TurnStart"}
 	// These only tune a setting that is refused.
