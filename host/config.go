@@ -1255,6 +1255,18 @@ type ClassifierScreeningConfig struct {
 	// AllowOnError lets a message through when the classifier fails. The
 	// default blocks it. ScreeningConfig.AllowOnError covers the judge only.
 	AllowOnError bool `json:"allowOnError,omitempty"`
+
+	// ToolResults screens what each tool returns with the same thresholds
+	// (agent.ClassifierToolMiddleware, #830). "block" acts on both
+	// thresholds, "flag" turns every block into a flag, so a run can show
+	// what the classifier would catch without stopping, and "off" (default)
+	// leaves tool results alone.
+	ToolResults string `json:"toolResults,omitempty"`
+
+	// Replies screens the main agent's reply (agent.ClassifierReplyCheck),
+	// with the same values as ToolResults. It needs Config.HoldReply, so the
+	// classifier scores whole sentences or the whole reply.
+	Replies string `json:"replies,omitempty"`
 }
 
 // ClassifierThresholdConfig is one agent.ClassifierThreshold: a score at or
@@ -1266,9 +1278,20 @@ type ClassifierThresholdConfig struct {
 	Block float64 `json:"block,omitempty"`
 }
 
-func (c *ClassifierScreeningConfig) build() (agent.MessageScreen, error) {
+// classifierScreening is what a ClassifierScreeningConfig builds. Tool and
+// Reply are nil when their part is off.
+type classifierScreening struct {
+	Screen agent.MessageScreen
+	Tool   agent.ToolMiddleware
+	Reply  agent.ReplyCheck
+}
+
+// build makes the screens. hold is Config.HoldReply, which Replies needs,
+// and onFlag hears a flagged reply.
+func (c *ClassifierScreeningConfig) build(hold agent.ReplyHold, onFlag func(string)) (classifierScreening, error) {
+	var out classifierScreening
 	if c.URL == "" {
-		return nil, errors.New("host: screening.classifier needs a url")
+		return out, errors.New("host: screening.classifier needs a url")
 	}
 	var key string
 	if c.APIKeyEnv != "" {
@@ -1276,23 +1299,77 @@ func (c *ClassifierScreeningConfig) build() (agent.MessageScreen, error) {
 	}
 	tei, err := provider.NewTEIClassifier(provider.TEIClassifierConfig{BaseURL: c.URL, APIKey: key})
 	if err != nil {
-		return nil, fmt.Errorf("host: screening.classifier: %w", err)
+		return out, fmt.Errorf("host: screening.classifier: %w", err)
 	}
 	thresholds := make([]agent.ClassifierThreshold, len(c.Thresholds))
 	for i, th := range c.Thresholds {
 		thresholds[i] = agent.ClassifierThreshold{Label: th.Label, Flag: th.Flag, Block: th.Block}
 	}
-	screen, err := agent.ClassifierScreen(agent.ClassifierScreenConfig{Classifier: tei, Thresholds: thresholds, AllowOnError: c.AllowOnError})
-	if err != nil {
-		return nil, fmt.Errorf("host: screening.classifier: %w", err)
+	cfg := agent.ClassifierScreenConfig{Classifier: tei, Thresholds: thresholds, AllowOnError: c.AllowOnError}
+	if out.Screen, err = agent.ClassifierScreen(cfg); err != nil {
+		return out, fmt.Errorf("host: screening.classifier: %w", err)
 	}
-	return screen, nil
+	tools, err := c.mode("toolResults", c.ToolResults, cfg)
+	if err != nil {
+		return out, err
+	}
+	if tools != nil {
+		if out.Tool, err = agent.ClassifierToolMiddleware(*tools); err != nil {
+			return out, fmt.Errorf("host: screening.classifier.toolResults: %w", err)
+		}
+	}
+	replies, err := c.mode("replies", c.Replies, cfg)
+	if err != nil {
+		return out, err
+	}
+	if replies != nil {
+		if hold == agent.HoldNone {
+			return out, errors.New(`host: screening.classifier.replies needs holdReply "sentence" or "reply", so the classifier scores whole sentences rather than every piece`)
+		}
+		if out.Reply, err = agent.ClassifierReplyCheck(*replies, onFlag); err != nil {
+			return out, fmt.Errorf("host: screening.classifier.replies: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// mode reads a toolResults or replies value. It returns nil for "off", cfg
+// for "block", and cfg with every block turned into a flag for "flag".
+func (c *ClassifierScreeningConfig) mode(field, value string, cfg agent.ClassifierScreenConfig) (*agent.ClassifierScreenConfig, error) {
+	switch value {
+	case "", "off":
+		return nil, nil
+	case "block":
+		return &cfg, nil
+	case "flag":
+		flagOnly := make([]agent.ClassifierThreshold, len(cfg.Thresholds))
+		for i, th := range cfg.Thresholds {
+			if th.Block > 0 && (th.Flag == 0 || th.Flag > th.Block) {
+				th.Flag = th.Block
+			}
+			th.Block = 0
+			flagOnly[i] = th
+		}
+		cfg.Thresholds = flagOnly
+		return &cfg, nil
+	}
+	return nil, fmt.Errorf("host: screening.classifier.%s %q: want block, flag or off", field, value)
 }
 
 // build turns the config into the message chain and the tool-output
 // middleware. A nil config builds the defaults. Either result is nil when its
 // part is off.
-func (c *ScreeningConfig) build(provider agent.Provider) (*agent.ScreenChain, agent.ToolMiddleware, error) {
+// screening is what ScreeningConfig builds. Tools go into
+// RunnerConfig.ToolMiddleware in order, and Reply into ReplyChecks. Each part
+// is nil or empty when it is off.
+type screening struct {
+	Chain *agent.ScreenChain
+	Tools []agent.ToolMiddleware
+	Reply agent.ReplyCheck
+}
+
+func (c *ScreeningConfig) build(provider agent.Provider, hold agent.ReplyHold, onFlag func(string)) (screening, error) {
+	var out screening
 	var cfg ScreeningConfig
 	if c != nil {
 		cfg = *c
@@ -1305,19 +1382,20 @@ func (c *ScreeningConfig) build(provider agent.Provider) (*agent.ScreenChain, ag
 		screens = append(screens, agent.HiddenCharacters(agent.ScreenBlock))
 	case "off":
 	default:
-		return nil, nil, fmt.Errorf("host: screening.hidden %q: want flag, block or off", cfg.Hidden)
+		return out, fmt.Errorf("host: screening.hidden %q: want flag, block or off", cfg.Hidden)
 	}
+	var classifier classifierScreening
 	if cfg.Classifier != nil {
-		screen, err := cfg.Classifier.build()
-		if err != nil {
-			return nil, nil, err
+		var err error
+		if classifier, err = cfg.Classifier.build(hold, onFlag); err != nil {
+			return out, err
 		}
-		screens = append(screens, screen)
+		screens = append(screens, classifier.Screen)
 	}
 	if cfg.Judge {
 		judge, err := agent.JudgeScreen(agent.JudgeScreenConfig{Provider: provider, AllowOnError: cfg.AllowOnError})
 		if err != nil {
-			return nil, nil, err
+			return out, err
 		}
 		screens = append(screens, judge)
 	}
@@ -1327,13 +1405,20 @@ func (c *ScreeningConfig) build(provider agent.Provider) (*agent.ScreenChain, ag
 		strip = agent.StripHiddenOutput()
 	case "off":
 	default:
-		return nil, nil, fmt.Errorf("host: screening.toolOutput %q: want strip or off", cfg.ToolOutput)
+		return out, fmt.Errorf("host: screening.toolOutput %q: want strip or off", cfg.ToolOutput)
 	}
-	var chain *agent.ScreenChain
 	if len(screens) > 0 {
-		chain = agent.NewScreenChain(screens...)
+		out.Chain = agent.NewScreenChain(screens...)
 	}
-	return chain, strip, nil
+	// The classifier wraps the strip, so it scores the text the model reads.
+	if classifier.Tool != nil {
+		out.Tools = append(out.Tools, classifier.Tool)
+	}
+	if strip != nil {
+		out.Tools = append(out.Tools, strip)
+	}
+	out.Reply = classifier.Reply
+	return out, nil
 }
 
 // build turns the config into the middleware, or nil when critique is off.

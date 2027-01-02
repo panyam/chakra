@@ -141,7 +141,9 @@ pkg github.com/panyam/chakra, func CallTool(context.Context, string, core.RawJSO
 pkg github.com/panyam/chakra, func CapabilitiesOf(Provider) Capabilities
 pkg github.com/panyam/chakra, func CheckBlobHash(string) error
 pkg github.com/panyam/chakra, func CheckBlobPrefix(string) error
+pkg github.com/panyam/chakra, func ClassifierReplyCheck(ClassifierScreenConfig, func(string)) (ReplyCheck, error)
 pkg github.com/panyam/chakra, func ClassifierScreen(ClassifierScreenConfig) (MessageScreen, error)
+pkg github.com/panyam/chakra, func ClassifierToolMiddleware(ClassifierScreenConfig) (ToolMiddleware, error)
 pkg github.com/panyam/chakra, func CollapseStuckSteps(StuckKeyFunc) StuckPolicy
 pkg github.com/panyam/chakra, func CombineClassifiers(...ClassifyFunc) ClassifyFunc
 pkg github.com/panyam/chakra, func CombineReach(...ReachFunc) ReachFunc

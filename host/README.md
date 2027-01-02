@@ -535,6 +535,8 @@ instruction in Unicode tag characters. The model reads it, and the user can't se
 | `judge` | off by default | one model call per message: injection or jailbreak? |
 | `allowOnError` | off by default | lets a message through when the judge fails |
 | `classifier` | off by default | a classifier model on a TEI server scores each message, before the judge (#542) |
+| `classifier.toolResults` | `block`, `flag`, `off` (default) | the same classifier on each tool result. `flag` never blocks |
+| `classifier.replies` | `block`, `flag`, `off` (default) | the same on the main agent's reply. It needs `holdReply` |
 
 | On a block | Detail |
 |---|---|
@@ -553,8 +555,15 @@ label's score. `make guard-bench` compares models (`benchmarks/guard/README.md`)
 Start one with `docker run -p 18080:80 ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.10
 --model-id protectai/deberta-v3-base-prompt-injection-v2`. Use the `cpu-1.10` image on x86. The
 labels are the model's own, as its `config.json` spells them, and a label the model doesn't report
-fails the first message. `apiKeyEnv` names the variable that holds the server's `--api-key`.
+fails the first message. `apiKeyEnv` is the variable that holds the server's `--api-key`.
 `allowOnError` here covers the classifier only.
+
+With `toolResults`, a blocked result reaches the model as a note saying a classifier withheld it,
+and why. A flagged one keeps its text, plus a line saying what the classifier found. With
+`replies`, a block stops the reply and ends the turn, and a flag reaches the surfaces as a message.
+`"holdReply": "sentence"` scores each sentence with the words before it, and `"reply"` scores the
+whole reply. A text over 250 words is scored in windows of 250 that overlap by 50. TEI cuts input
+at 512 tokens, and the windows keep an injection near the end of a long page from going unscored.
 
 ## Taint gate
 
